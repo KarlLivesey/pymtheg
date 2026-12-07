@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import {
+  coalescedRead,
+  readForChange,
+  readNow,
+  whileWriting,
+} from "./coalescedRead";
 import { CodeIndexNotice, useCodeIndex } from "./ReindexCode";
+import { shownRecordId } from "./display";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
 interface Counts {
@@ -23,6 +30,8 @@ interface Item {
   reason?: string;
   /** The stored entry as shown; sent back with a drop, carry or replan. */
   entry?: string;
+  /** Linked already when planned, and that code has not changed since. */
+  unchangedSincePlanned?: true;
   links: { id: string; state: string; identity: string; path: string }[];
   builtThrough?: {
     item: string;
@@ -79,6 +88,11 @@ interface Drift {
   titles?: Record<string, string>;
 }
 
+/** A question is answered (built) by the decision that satisfies it. */
+const questionLabel: Record<string, string> = {
+  built: "Answered",
+  planned: "Open",
+};
 const stateLabel: Record<string, string> = {
   planned: "To build",
   built: "Built",
@@ -94,13 +108,16 @@ const progressText = (c: Counts) =>
 
 /** Plan versions panel. `onChanged` refreshes the surrounding architecture
  * view after a change saves a new plan checkpoint; each count of `changes`
- * (a planning store change made anywhere) reads the versions again. */
+ * (a planning store change made anywhere, received at `changedAt`) reads the
+ * versions again unless a read started after it was received. */
 export function PlanVersionsPanel({
   onChanged,
   changes = 0,
+  changedAt = 0,
 }: {
   onChanged: () => void;
   changes?: number;
+  changedAt?: number;
 }) {
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
@@ -124,34 +141,61 @@ export function PlanVersionsPanel({
   const [nextItems, setNextItems] = useState<number | null>(null);
   const [addGroup, setAddGroup] = useState("");
 
-  // Bumped after a change, so the effect reads the new checkpoint.
+  // Completed reads of the versions: the code-index notice reads with each.
   const [reads, setReads] = useState(0);
+  // This panel's own saves (and refused stale ones): the record picker starts
+  // again with each, so a change made elsewhere keeps what is typed in it.
+  const [saves, setSaves] = useState(0);
+  const shownFor = useRef(selected);
+  const versions = useRef(coalescedRead());
+  const read = async () => {
+    const version = shownFor.current;
+    try {
+      const [s, d, n] = await Promise.all([
+        api(
+          "plan-versions" +
+            (version ? "?version=" + encodeURIComponent(version) : ""),
+        ),
+        api("plan-versions/drift"),
+        api("plan-versions/next"),
+      ]);
+      // Another version was chosen meanwhile: read that one.
+      if (version !== shownFor.current) return false;
+      setStatus(s as Status);
+      setMoreItems([]);
+      setNextItems((s as Status).version?.nextOffset ?? null);
+      setDrift(d as Drift);
+      setToBuild(n as NextToBuild);
+      setReads((r) => r + 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+    return true;
+  };
+  const readSelected = useEffectEvent(() => {
+    shownFor.current = selected;
+    readNow(versions.current, read);
+  });
   useEffect(() => {
-    let live = true;
-    Promise.all([
-      api(
-        "plan-versions" +
-          (selected ? "?version=" + encodeURIComponent(selected) : ""),
-      ),
-      api("plan-versions/drift"),
-      api("plan-versions/next"),
-    ])
-      .then(([s, d, n]) => {
-        if (!live) return;
-        setStatus(s as Status);
-        setMoreItems([]);
-        setNextItems((s as Status).version?.nextOffset ?? null);
-        setDrift(d as Drift);
-        setToBuild(n as NextToBuild);
-      })
-      .catch(
-        (e: unknown) =>
-          live && setError(e instanceof Error ? e.message : String(e)),
-      );
+    const state = versions.current;
+    state.closed = false;
     return () => {
-      live = false;
+      state.closed = true;
     };
-  }, [selected, reads, changes]);
+  }, []);
+  useEffect(() => readSelected(), [selected]);
+  // A planning store change anywhere (counted by the caller): read again,
+  // unless a read started after it was received, as the read this panel's
+  // own write makes usually has by the time that write's change is shown.
+  const seenChanges = useRef(changes);
+  const changeRead = useEffectEvent(() =>
+    readForChange(versions.current, read, changedAt),
+  );
+  useEffect(() => {
+    if (changes === seenChanges.current) return;
+    seenChanges.current = changes;
+    changeRead();
+  }, [changes]);
 
   // Once saved, `done` clears only the fields of the form that asked, so
   // what was typed elsewhere meanwhile (the version may refresh before the
@@ -166,18 +210,24 @@ export function PlanVersionsPanel({
       data.action !== "start" && shown?.status === "open"
         ? { expectedVersion: shown.id }
         : {};
-    try {
-      await api("plan-versions", { ...data, ...expected });
-      done();
-      setReads((n) => n + 1);
-      onChanged();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      // A conflict means the page is stale: read the versions again.
-      if (e instanceof ApiError && e.status === 409) setReads((n) => n + 1);
-    } finally {
-      setBusy(false);
-    }
+    // This panel's read of the save is asked before the view around it
+    // reloads, as that view is not shown.
+    const saved = await whileWriting(versions.current, read, async () => {
+      try {
+        await api("plan-versions", { ...data, ...expected });
+        done();
+        setSaves((n) => n + 1);
+        return true;
+      } catch (e) {
+        // A conflict means the page is stale: the read after reads it again.
+        setError(e instanceof Error ? e.message : String(e));
+        if (e instanceof ApiError && e.status === 409) setSaves((n) => n + 1);
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    });
+    if (saved) onChanged();
   };
 
   const v = status?.version ?? null;
@@ -201,7 +251,7 @@ export function PlanVersionsPanel({
       );
   };
   const stale = status?.graph?.staleFiles ?? [];
-  const codeIndex = useCodeIndex(changes + reads);
+  const codeIndex = useCodeIndex(reads);
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
       <h2 id="plan-versions-heading">Plan versions</h2>
@@ -210,7 +260,7 @@ export function PlanVersionsPanel({
       <CodeIndexNotice
         index={codeIndex}
         staleFiles={stale.length}
-        onIndexed={() => setReads((n) => n + 1)}
+        onIndexed={() => readNow(versions.current, read)}
       />
       {status?.versions.length ? (
         <nav aria-label="Versions" className="tabs">
@@ -260,7 +310,7 @@ export function PlanVersionsPanel({
               <ul>
                 {v.missingCode.map((m) => (
                   <li key={m.item}>
-                    {m.item} {m.title}:{" "}
+                    {shownRecordId(m.item)} {m.title}:{" "}
                     {m.links.map((l) => (
                       <span key={l.id}>
                         <code>{l.identity}</code> in {l.path}{" "}
@@ -287,12 +337,22 @@ export function PlanVersionsPanel({
               {[...v.items, ...moreItems].map((i) => (
                 <tr key={i.item}>
                   <td>
-                    {i.item} {i.title}
+                    {shownRecordId(i.item)} {i.title}
                     {i.group ? ` [${i.group}]` : ""}
                   </td>
                   <td>
-                    {stateLabel[i.state] ?? i.state}
+                    {(i.kind === "question"
+                      ? questionLabel[i.state]
+                      : undefined) ??
+                      stateLabel[i.state] ??
+                      i.state}
                     {i.reason ? ` (${i.reason})` : ""}
+                    {i.unchangedSincePlanned && (
+                      <div className="muted">
+                        Its linked code is unchanged since it was planned; it
+                        counts as built once that code changes.
+                      </div>
+                    )}
                   </td>
                   <td>
                     {i.links.length
@@ -304,7 +364,10 @@ export function PlanVersionsPanel({
                       : i.builtThrough?.length
                         ? i.builtThrough.map((t) => (
                             <div key={t.item}>
-                              Built through {t.item} {t.title}
+                              {i.kind === "question"
+                                ? "Answered by"
+                                : "Built through"}{" "}
+                              {shownRecordId(t.item)} {t.title}
                               {t.links.map((l) => (
                                 <span key={l.identity + l.path}>
                                   {": "}
@@ -313,7 +376,9 @@ export function PlanVersionsPanel({
                               ))}
                             </div>
                           ))
-                        : "No linked code"}
+                        : i.kind === "question"
+                          ? "No answer yet"
+                          : "No linked code"}
                   </td>
                   {open ? (
                     <td>
@@ -432,7 +497,7 @@ export function PlanVersionsPanel({
               }}
             >
               <RecordPicker
-                key={reads}
+                key={saves}
                 label="Add a record"
                 scope="plan"
                 notInVersion={v.id}
@@ -441,7 +506,8 @@ export function PlanVersionsPanel({
               />
               {adding ? (
                 <p>
-                  Adding {bare(adding.id)} {adding.name} ({adding.kind})
+                  Adding {shownRecordId(adding.id)} {adding.name} ({adding.kind}
+                  )
                 </p>
               ) : null}
               <label>
@@ -553,7 +619,11 @@ export function PlanVersionsPanel({
           {!drift.unplanned.length &&
           !drift.missing.length &&
           !drift.unconfirmed.length ? (
-            <p>No drift: the code and the plan connect the same items.</p>
+            <p>
+              {drift.compared
+                ? "No drift: the code and the plan connect the same items."
+                : "Nothing to compare yet: drift needs planned connections between built items."}
+            </p>
           ) : (
             <ul aria-label="Drift">
               {drift.unplanned.map((d) => (

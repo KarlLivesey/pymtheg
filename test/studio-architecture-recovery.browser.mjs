@@ -59,7 +59,9 @@ try {
   await expect(
     page.getByRole("heading", { name: "Architecture workspace", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/requirement: Unfinished idea\./)).toBeVisible();
+  await expect(
+    page.getByText(/Unsaved requirement “Unfinished idea”/),
+  ).toBeVisible();
   const addRecord = page.getByRole("button", {
     name: "Add planning record",
     exact: true,

@@ -7,7 +7,7 @@ import { newPlanItem } from "./planning.js";
 import { parentLoops } from "./planning-integrity.js";
 import { refusedStatus } from "./plan-status.js";
 import { PlanVersionError } from "./plan-versions.js";
-import { planItemSchema, type PlanItem } from "./schema.js";
+import { canonicalPlanPath, planItemSchema, type PlanItem } from "./schema.js";
 
 export type ConnectionKind = PlanItem["links"][number]["kind"];
 export interface PlanRecordInput {
@@ -33,6 +33,38 @@ export interface PlanRecordInput {
   connections?: { kind: ConnectionKind; to: string }[] | undefined;
   /** Planned connections from this record, removed. Each must exist. */
   disconnect?: { kind: ConnectionKind; to: string }[] | undefined;
+  /** The heading this record is planned from (its identity, `heading:…`):
+   * a `supports` link to it (plan-from-document.ts). */
+  heading?: string | undefined;
+  /** A record made from that heading: what it last gave the record. */
+  fromHeading?: PlanItem["fromHeading"] | undefined;
+  /** The record's ID before this change (`R1`): it is renamed to `item`,
+   * and connections and parents naming it follow. */
+  renameFrom?: string | undefined;
+}
+
+/** `items` with record `from` renamed to `to`: the record, and every
+ * connection, parent and link baseline that names it. */
+function renameRecord(items: PlanItem[], from: string, to: string) {
+  const record = items.find((i) => i.id === from);
+  if (!record || items.some((i) => i.id === to))
+    throw new PlanVersionError(
+      "invalid-input",
+      record
+        ? `Cannot rename ${from} to ${to}: ${to} is already a record; nothing was saved.`
+        : `Cannot rename ${from} to ${to}: there is no record ${from}; nothing was saved.`,
+      [from, to],
+    );
+  record.id = to;
+  const [old, now] = ["plan:" + from, "plan:" + to];
+  for (const item of items) {
+    for (const link of item.links) if (link.target === old) link.target = now;
+    if (item.parent === old) item.parent = now;
+    if (item.linkBaselines?.[old] !== undefined) {
+      const { [old]: baseline, ...rest } = item.linkBaselines;
+      item.linkBaselines = { ...rest, [now]: baseline! };
+    }
+  }
 }
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -48,7 +80,10 @@ export function planRecords(
   headRevision: string,
 ): PlanItem[] {
   const next = structuredClone(items) as PlanItem[];
-  const before = new Set(items.map((i) => i.id));
+  for (const input of inputs)
+    if (input.renameFrom)
+      renameRecord(next, bare(input.renameFrom), bare(input.item));
+  const before = new Set(next.map((i) => i.id));
   const missingTitle = inputs
     .filter((i) => !before.has(bare(i.item)) && !i.title?.trim())
     .map((i) => bare(i.item));
@@ -70,6 +105,7 @@ export function planRecords(
     if (input.note !== undefined) record.detail = input.note;
     if (input.acceptance !== undefined) record.acceptance = input.acceptance;
     if (input.owner?.trim()) record.owner = input.owner.trim();
+    if (input.fromHeading) record.fromHeading = input.fromHeading;
     for (const gone of input.disconnect ?? []) {
       const target = "plan:" + bare(gone.to);
       const at = record.links.findIndex(
@@ -95,7 +131,11 @@ export function planRecords(
     else if (input.parent !== undefined)
       record.parent = "plan:" + bare(input.parent);
     if (input.location === null) delete record.location;
-    else if (input.location !== undefined) record.location = input.location;
+    else if (input.location !== undefined)
+      record.location =
+        input.location.path === undefined
+          ? input.location
+          : { ...input.location, path: canonicalPlanPath(input.location.path) };
     if (input.status !== undefined) {
       const refused = refusedStatus(record.kind, input.status);
       if (refused) throw new PlanVersionError("invalid-input", refused, [id]);
@@ -131,6 +171,19 @@ export function planRecords(
     );
   for (const input of inputs) {
     const record = next.find((i) => i.id === bare(input.item))!;
+    if (
+      input.heading &&
+      !record.links.some(
+        (l) => l.kind === "supports" && l.target === input.heading,
+      )
+    ) {
+      record.links.push({ kind: "supports", target: input.heading });
+      if (headRevision)
+        record.linkBaselines = {
+          ...record.linkBaselines,
+          [input.heading]: headRevision,
+        };
+    }
     for (const c of input.connections ?? []) {
       const target = "plan:" + bare(c.to);
       if (target === "plan:" + record.id)

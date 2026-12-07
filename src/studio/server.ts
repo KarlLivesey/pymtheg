@@ -33,7 +33,11 @@ import {
 } from "./server-code-index.js";
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
-import { stopPlanningWatch, watchPlanning } from "./planning-watch.js";
+import {
+  holdPlanning,
+  stopPlanningWatch,
+  watchPlanning,
+} from "./planning-watch.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 export async function startStudio(options: {
   path: string;
@@ -86,15 +90,15 @@ export async function startStudio(options: {
   const streams = new Set<ServerResponse>();
   // A planning store change by any process tells open screens the head
   // revision, so they refresh records, versions and code links.
-  const planning = watchPlanning(root, () => {
-    void studio
+  const planning = watchPlanning(root, () =>
+    studio
       .architectureHead(service)
       .catch(() => null)
       .then((revision) => {
         const line = JSON.stringify({ kind: "planning", revision }) + "\n";
         for (const stream of streams) if (!stream.destroyed) stream.write(line);
-      });
-  });
+      }),
+  );
   // A new code index revision (auto-sync, or any index) tells open screens
   // to read code-link states and graph views again.
   const code = watchCode(root, (revision) => {
@@ -103,6 +107,13 @@ export async function startStudio(options: {
   });
   let origin = "";
   const server = createServer((req, res) => {
+    // A request that may write holds the planning watcher's interval looks
+    // while it runs and answers only after any planning change it made has
+    // been announced: one announcement per write, before its answer, so a
+    // screen that reads after the answer has already been told of it.
+    const settle = req.method === "GET" ? null : holdPlanning(planning);
+    if (settle) res.once("close", () => void settle());
+    const announced = () => settle?.() ?? Promise.resolve();
     void (async () => {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
@@ -119,7 +130,7 @@ export async function startStudio(options: {
       const send = (value: unknown, status = 200): true => {
         res.statusCode = status;
         res.setHeader("Content-Type", "application/json; charset=utf-8");
-        res.end(json(value));
+        void announced().then(() => res.end(json(value)));
         return true;
       };
       if (url.pathname.startsWith("/api/")) {
@@ -182,8 +193,11 @@ export async function startStudio(options: {
         )[extname(path)] ?? "application/octet-stream",
       );
       res.end(content);
-    })().catch((error) => sendError(res, error));
+    })().catch((error) => announced().then(() => sendError(res, error)));
   });
+  // Clients are served only once both watchers hold the state they compare
+  // with, so a change made after any read a client can make is announced.
+  await Promise.all([planning.ready, code.ready]);
   await new Promise<void>((yes, no) => {
     server.once("error", no);
     server.listen(options.port ?? 0, "127.0.0.1", () => {

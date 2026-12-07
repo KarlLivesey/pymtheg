@@ -292,7 +292,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
   const added: AddedLink[] = [];
   indexGlobalFacts(r, added);
   const scope = r.context.resolutionFiles;
-  if (!scope) toolchainImplementsLinks(r.toolchainRoute, added);
+  toolchainImplementsLinks(r.toolchainRoute, added, scope);
   for (const pkg of r.pkgs.values())
     if (pkg.symbol && (!scope || scope.has(pkg.symbol.file)))
       for (const path of pkg.files) {

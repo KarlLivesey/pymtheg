@@ -60,6 +60,8 @@ export interface LinkSummary {
   sourceTruncated: boolean;
   message: string;
   publicRule: string | null;
+  /** A write's paths the shared design and a private source both hold. */
+  privateConflicts?: string[];
   textClipped: boolean;
   totals: Record<string, number>;
 }

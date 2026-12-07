@@ -6,6 +6,7 @@ import { useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
 import { api, ApiError } from "./api";
+import { shownRecordId } from "./display";
 import { PlanEditor } from "./PlanEditor";
 import {
   useArchitectureOverview,
@@ -45,13 +46,13 @@ import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
  */
 export function ArchitectureView({
   refresh = 0,
-  planningChange = { count: 0, revision: null },
+  planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
   openRecord,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
-  planningChange?: { count: number; revision: string | null };
+  planningChange?: { count: number; revision: string | null; at: number };
   onOpenSource?: ((file: string) => void) | undefined;
   /** A record another screen asked to open (`plan:R1`), counted per ask. */
   openRecord?: { id: string; count: number } | undefined;
@@ -90,6 +91,8 @@ export function ArchitectureView({
     loadOlderRevisions,
     activeRevision,
     sources,
+    localDocuments,
+    privateConflicts,
     detail,
     setDetail,
     openedDocument,
@@ -211,6 +214,18 @@ export function ArchitectureView({
     openPlanEditor(index?.id ?? "", initial, target);
   }
   async function finishSavedEdit(message: string, id?: string) {
+    // Busy until the saved revision is shown: a reload for a planning change
+    // (this save's, announced before its answer, or the draft cleared below)
+    // would otherwise replace the load below and the saved record would
+    // never open. Once no longer busy, a newer change reloads as usual.
+    setBusy(true);
+    try {
+      await showSavedEdit(message, id);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function showSavedEdit(message: string, id?: string) {
     // Persistence is already confirmed. Close the saved form regardless of
     // follow-up recovery/network failures, and never label it an unsaved edit.
     setPlanning(false);
@@ -349,6 +364,21 @@ export function ArchitectureView({
           <button onClick={() => void load().catch((e) => setError(String(e)))}>
             Return to current architecture
           </button>
+        </p>
+      )}
+      {privateConflicts.length > 0 && (
+        <p
+          role="status"
+          aria-label="Private source conflicts"
+          className="message notice-message"
+        >
+          The shared design and a private source both hold{" "}
+          {privateConflicts
+            .map((c) => `${c.path} (private source “${c.source}”)`)
+            .join(", ")}
+          . The shared text is kept; the private text stays in this
+          machine&apos;s history. To resolve this, rename the document in the
+          private source and import that source again.
         </p>
       )}
       {(planning || editing) && (
@@ -564,6 +594,7 @@ export function ArchitectureView({
           {view === "versions" ? (
             <PlanVersionsPanel
               changes={planningChange.count}
+              changedAt={planningChange.at}
               onChanged={() => {
                 void load().catch((e) => setError(String(e)));
               }}
@@ -593,6 +624,7 @@ export function ArchitectureView({
           ) : (
             <ArchitectureViewBrowser
               index={index}
+              kindCounts={summary?.kinds ?? {}}
               view={view}
               query={query}
               setQuery={setQuery}
@@ -609,6 +641,7 @@ export function ArchitectureView({
               setVisibleCount={setVisibleCount}
               search={search}
               planningDocuments={planningDocuments}
+              localDocuments={localDocuments}
               planningChanges={planningChange.count}
               workspaceFileLimit={workspaceFileLimit}
               setWorkspaceFileLimit={setWorkspaceFileLimit}
@@ -636,7 +669,7 @@ export function ArchitectureView({
                   setDetail(null);
                   setError("");
                   setNotice(
-                    `Deleted planning record ${id} in a new revision; earlier revisions keep it.`,
+                    `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,
                   );
                   void load().catch((e) => setError(String(e)));
                 }}

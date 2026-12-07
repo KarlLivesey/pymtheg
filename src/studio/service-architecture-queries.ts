@@ -3,6 +3,11 @@
 // and documents, search, open work, planning impact, exports and comparison.
 import { codeAttention } from "./code-attention.js";
 import {
+  designBoundary,
+  privateConflictText,
+} from "../architecture/design-local.js";
+import { storeConflicts } from "../architecture/design-next.js";
+import {
   attachmentState,
   readAttachmentPage,
   revisionAttachments,
@@ -41,13 +46,15 @@ import {
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { StudioError } from "./errors.js";
+import { settledByStatus } from "../architecture/plan-progress.js";
+import { planQuestionAnswers } from "../architecture/plan-versions-store.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import {
   exportStoreBundle,
-  exportStoreHistory,
+  exportStoreHistoryReport,
   readStoreDocument,
   readStoreDraft,
   readStoreIndexAsync,
@@ -195,6 +202,21 @@ export async function architectureOverview(
           childCount: 0,
         }),
     activeRevision: head?.id ?? null,
+    // Paths the shared design and a private source both hold.
+    privateConflicts: store && head ? storeConflicts(store) : [],
+    // Kept on this machine: a private source's documents (design-local.ts).
+    localDocuments:
+      store && index
+        ? [
+            ...designBoundary(
+              (path) =>
+                index.documents.some((d) => d.path === path)
+                  ? readStoreDocument(store, index.id, path).text
+                  : undefined,
+              index.documents.map((d) => d.path),
+            ).local,
+          ]
+        : [],
     sources: head
       ? sourceRegistry(
           head.documents.map((d) => readStoreDocument(store!, head.id, d.path)),
@@ -206,6 +228,14 @@ export async function architectureOverview(
         }))
       : [],
   };
+}
+/** A write's paths the shared design and a private source both hold
+ * (design-local.ts), as its reply states them. */
+export async function architecturePrivateConflicts(
+  architecture: ArchitectureAccess,
+) {
+  const store = await architectureAccess.open(architecture);
+  return store ? storeConflicts(store).map(privateConflictText) : [];
 }
 /** One page of stored revisions, newest first, and the named ones that exist. */
 export async function architectureRevisionPage(
@@ -393,7 +423,21 @@ export async function architectureWork(
     const previous = await readStoreIndexAsync(store, id);
     if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
   }
-  const issues = openArchitectureWork(index, history, provenance, records);
+  // Question answers read today's code: only for the current revision.
+  const answers =
+    index.id === storeActiveRevisionId(store)
+      ? await planQuestionAnswers({
+          root: architecture.root,
+          storedGraph: true,
+        }).catch(() => undefined)
+      : undefined;
+  const issues = openArchitectureWork(
+    index,
+    history,
+    provenance,
+    records,
+    answers,
+  );
   const native = authoredDocuments(index, provenance, records);
   const sourcePlans = [];
   for (const { entity, record } of sourceLinkedPlans(store, index, records))
@@ -424,9 +468,40 @@ export async function architectureRecord(
   const entity = index.entities.find((e) => e.id === id);
   if (!entity) throw new StudioError(404, "Architecture record not found");
   const document = readStoreDocument(store, revision, entity.document);
+  // A question's answers, by the rule its status reads: in the current
+  // revision, the satisfiers built by the plan's progress (their code
+  // included); in an older one, where code is not read, the satisfiers
+  // their status settles (an accepted decision).
+  const byStatus = () =>
+    index.edges
+      .filter(
+        (e) =>
+          e.to === id &&
+          e.kind === "satisfies" &&
+          settledByStatus(
+            index.entities.find((x) => x.id === e.from) ?? {
+              kind: "",
+              status: "",
+            },
+          ),
+      )
+      .map((e) => e.from);
+  const answeredBy =
+    entity.kind !== "question"
+      ? undefined
+      : index.id === storeActiveRevisionId(store)
+        ? await planQuestionAnswers({
+            root: architecture.root,
+            storedGraph: true,
+          }).then(
+            (answers) => answers.get(id) ?? byStatus(),
+            () => byStatus(),
+          )
+        : byStatus();
   return {
     entity,
     data: architectureDetail(document, entity.pointer),
+    ...(answeredBy ? { answeredBy } : {}),
     dependents: affectedEntities(index, id),
     impact: architectureImpact(index, id),
     /** Relationships out of the record, and the records that are its parts:
@@ -528,12 +603,15 @@ export async function architectureDraft(architecture: ArchitectureAccess) {
     (store ? readStoreDraft(store) : undefined) ?? { version: 0, draft: null }
   );
 }
+/** The history archive, without a private source's documents unless
+ * `includePrivate`, and how many private paths it left out. */
 export async function exportArchitectureHistory(
   architecture: ArchitectureAccess,
+  options: { includePrivate?: boolean } = {},
 ) {
   const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture stored");
-  return exportStoreHistory(store);
+  return exportStoreHistoryReport(store, options);
 }
 export async function exportArchitecture(
   architecture: ArchitectureAccess,

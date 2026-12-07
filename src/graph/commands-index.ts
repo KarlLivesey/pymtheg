@@ -200,7 +200,10 @@ export async function runCommandIndex(
         (request.dependencyAnswers?.rust ?? settings.dependencies?.rust) !==
         "no",
       // Only an explicit index asks the package managers online again.
-      ...(request.command !== "index" && { refreshDependencies: false }),
+      ...(request.command !== "index" && {
+        refreshDependencies: false,
+        retryFailures: false,
+      }),
       ...(run
         ? {
             kept: (module: LanguageModule) =>

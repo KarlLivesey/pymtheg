@@ -177,8 +177,43 @@ matching `--attach` (MCP `attach`) patterns, as an attachment (up to 1 GiB):
 its path, size and SHA-256 are recorded in the import inventory, while its
 content stays in the source folder and is never stored or parsed. Studio's
 documents view lists attachments and reads them a page at a time.
+`--private` (MCP `private`) keeps a folder source on this machine: its
+documents, inventory and headings stay in the local planning store, which
+Git ignores, and never reach `.pymtheg/design/`. `read_architecture` and
+Studio's document list mark them local, and `doctor` reports them and fails if
+any sit in the folder. Studio's bundle and history exports and `design_history`
+export leave them out too, naming a checkpoint that changed only them by a fixed
+label; `design_history` `includePrivate` keeps them and says so. A path the
+shared design also holds (a teammate's document pulled at the same path) keeps
+the shared text; `doctor`, every plan, link and document write's reply
+(`privateConflicts`) and a banner in Studio's design view name it as a conflict.
 `--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
 with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
+
+**Architecture catalogues** are JSON objects that Pymtheg indexes. These are
+the fields it reads; any other field stays in the document, unread.
+
+- `functions`: a list. Each entry has `id`, `name` and `owner`, and may have
+  `symbol`, `status`, `description`, `args` (argument name to type, in
+  parameter order), `returns`, `calls` (callee IDs) and `edges`
+  (`{callee, kind, bindings, order}`).
+- `types`: an object keyed by type name. Each value is a type expression, or
+  an object with `number`, `owner` and the type fields `type`, `fields`,
+  `variants`, `items`, `element`, `key`, `value` and `target`. A type may
+  also give `rustPath`, another name it is referenced by. Prose fields are
+  never read as types.
+- Stable IDs: a function's `symbol` and a type's `number`. Catalogues that
+  share them are revisions of one catalogue.
+- Other sections:
+  - `publicRoutes` and `adminRoutes`: objects keyed by route name.
+  - `replicatedCommands`: keyed by command name. A command invokes the
+    function of its own name.
+  - `profiles`: keyed by profile name.
+  - `reviewFindings`: a list of entries with `id`.
+  - `releaseState`.
+- Links from these sections: any entry may give `callees` (functions),
+  `targets` (any record) and `evaluator` (a function). A link without a
+  definition of the right kind stays unresolved.
 
 ## Code graph
 
@@ -446,7 +481,9 @@ present and new or changed since the item entered the version; a link the
 graph cannot confirm makes it `unverified`. A linked symbol counts its members
 (a Go type its methods, a Rust struct its impl methods). Finishing is refused
 until every item is built, dropped or carried. Drift compares planned
-connections with resolved links: `unplanned`, `missing` and `unconfirmed`.
+connections with resolved links: `unplanned`, `missing` and `unconfirmed` (a
+planned `depends-on` that no code shows is `unconfirmed`, never `missing`: a
+dependency need not be a code connection).
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 
@@ -469,7 +506,21 @@ with its stable ID as `item`; running the same file again changes nothing:
 `plan_versions` `plan` with the same `items`). Fields: `item`, `group`, `title`,
 `kind`, `note`, `status`, `acceptance`, `owner`, `parent`, `location`,
 `connections`. Imported documents stay as retained sources; only records planned
-this way take part in versions and progress.
+this way take part in versions and progress. `--from-document PATH` on `plan
+start` or `plan add` (MCP `fromDocument`) plans an imported Markdown or RST
+document's headings with an ID of their own (`## R1 Title`) as those records,
+each linked to its heading; again after an edit it rewrites only records made
+from a changed heading (a record that existed before keeps its own fields),
+renames the record of a heading whose ID changed under a kept anchor, and lists
+records whose heading is gone or has lost its ID, keeping them.
+
+Restore (CLI `plan checkpoints` and `plan restore CHECKPOINT`, MCP
+`plan_versions` `checkpoints`/`restore`, Studio's "Restore this version")
+makes an earlier checkpoint's records and documents current again as a new
+checkpoint, so history is kept and a restore can be restored away. It is
+refused while a record it would delete has a code link or is planned in the
+open version. Private sources stay as they are now. Plan versions and code
+links are not part of a checkpoint and are left as they are.
 
 ## Architecture and Studio
 

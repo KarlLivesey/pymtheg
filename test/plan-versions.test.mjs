@@ -21,6 +21,7 @@ import {
 import {
   changePlanVersion,
   planItemDetail,
+  planQuestionAnswers,
   planItemsWithCodeAt,
   plannedAtPath,
   plannedParts,
@@ -322,12 +323,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R2", note: "Later, in v2." }],
     });
+    const r2 = await planItemDetail({ ...options, item: "R2" });
     assert.deepEqual(
       [
         (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
-        (await planItemDetail({ ...options, item: "R2" })).note,
+        r2.note,
       ],
       ["", "Later, in v2."],
+    );
+    // Each save that changed R2 is in its history, newest first.
+    assert.deepEqual(
+      [r2.changes[0].change, r2.changes.at(-1).change],
+      ["changed", "added"],
     );
     // A built item planned again is built only once its linked code changes.
     await changePlanVersion({
@@ -358,15 +365,16 @@ test("plan versions: built comes from code links; finish needs every item built,
     await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
     const drift = await planDrift(options);
     // R2's call into R1 is not in the plan (its parent was removed);
-    // R3 depends on R1 with no code connection.
+    // R3 depends on R1 with no code connection: a dependency need not be a
+    // code connection, so it is unconfirmed, never offered for removal.
     assert.deepEqual(
       drift.unplanned.map((d) => [d.from, d.to, d.kinds]),
       [["plan:R2", "plan:R1", ["calls"]]],
     );
+    assert.deepEqual(drift.missing, [], JSON.stringify(drift));
     assert.deepEqual(
-      drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
-      [["plan:R3", "plan:R1", "depends-on", undefined]],
-      JSON.stringify(drift),
+      drift.unconfirmed.map((d) => [d.from, d.to, d.kind, d.notByCode]),
+      [["plan:R3", "plan:R1", "depends-on", true]],
     );
     // CLI: status text, finish, and a refused finish (exit 1, items named).
     assert.match(
@@ -378,7 +386,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     // The finish names what it left open: the drift above and R1's link.
     assert.match(
       finished.stdout,
-      /^Left open: 1 code connection not in the plan, 1 planned connection not in the code, 1 code link changed since review\./m,
+      /^Left open: 1 code connection not in the plan, 1 planned connection the code cannot confirm, 1 code link changed since review\./m,
     );
     // R1's link still reads "changed" from v2; planned again, it is not
     // built until its code changes again.
@@ -448,7 +456,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       items: [{ item: "R7", connections: [{ kind: "depends-on", to: "R2" }] }],
     });
     assert.deepEqual(
-      (await planDrift(options)).missing.map((d) => [d.from, d.to]),
+      (await planDrift(options)).unconfirmed.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
     );
     // An unresolved link leaves a planned connection unconfirmed only when
@@ -480,11 +488,13 @@ test("plan versions: built comes from code links; finish needs every item built,
         gaps.unconfirmed.map((d) => [d.from, d.to, d.reason]),
       ],
       [
+        [["plan:R8", "plan:R1", "calls"]],
         [
-          ["plan:R3", "plan:R1", "depends-on"],
-          ["plan:R8", "plan:R1", "calls"],
-        ],
-        [
+          [
+            "plan:R3",
+            "plan:R1",
+            "no code connects them, and a dependency need not be a code connection",
+          ],
           [
             "plan:R9",
             "plan:R1",
@@ -955,6 +965,163 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ],
         ["PB1"],
       ],
+    );
+    // A question's answers are the satisfiers that are built, by the rule
+    // its status reads: an accepted function with no code is not one.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "Q2", title: "Which clock?", kind: "question" },
+        {
+          item: "F2",
+          title: "clock()",
+          kind: "function",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: "Q2" }],
+        },
+      ],
+    });
+    const q2 = await planItemDetail({ ...options, item: "Q2" });
+    assert.deepEqual([q2.status, q2.answeredBy], ["open", []]);
+    // Its code linked, the function is built and answers the question: the
+    // status, answeredBy and the answers open work and Studio read agree.
+    await createCodeLink({ ...options, record: "F2", selector: "start" });
+    const answered = await planItemDetail({ ...options, item: "Q2" });
+    assert.deepEqual(
+      [
+        answered.status,
+        answered.answeredBy,
+        (await planQuestionAnswers(options)).get("plan:Q2"),
+      ],
+      ["answered", ["plan:F2"], ["plan:F2"]],
+    );
+    // finish with rest carries every item left into the next version in
+    // the same change: one call, not one per item.
+    const v3 = await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v3" },
+      rest: "carry",
+      reason: "later",
+    });
+    const v2 = (await planVersionStatus({ ...options, version: "v2" })).version;
+    assert.deepEqual(
+      [v2.progress.carried + v2.progress.built, v3.version.progress.planned],
+      [v2.progress.total, v2.progress.carried],
+    );
+    // Planned again with their code (a baseline), F1 and Q1 are new work in
+    // v3: read in v3, the function is planned and the question open, with
+    // no answer from outside v3; outside any version they stay as built.
+    await createCodeLink({ ...options, record: "Q1", selector: "start" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "F1" }, { item: "Q1" }],
+    });
+    const shown = async (version) => {
+      const f = await planItemDetail({ ...options, item: "F1", version });
+      const q = await planItemDetail({ ...options, item: "Q1", version });
+      return [f.status, q.status, q.answeredBy];
+    };
+    assert.deepEqual(
+      [await shown("v3"), await shown(undefined)],
+      [
+        ["planned", "open", []],
+        ["built", "answered", ["plan:D1"]],
+      ],
+    );
+    // A Markdown design's headings with IDs become records in one call,
+    // each linked to its heading; planning it again writes only changes,
+    // and a record whose heading went is reported, not deleted.
+    const design = (text) =>
+      mkdir(join(root, "design"), { recursive: true }).then(() =>
+        writeFile(join(root, "design/requirements.md"), text),
+      );
+    const imported = async (...flags) => {
+      const run = await pym(
+        root,
+        "import-architecture",
+        "design",
+        "--into",
+        ".",
+        "--format",
+        "json",
+        ...flags,
+      );
+      // A heading a record links to may go only when allowed (exit 2).
+      assert.equal(JSON.parse(run.stdout).committed, true, run.stderr);
+    };
+    // Q1 exists already: it is adopted (linked), and keeps its own fields.
+    const q1Heading =
+      "\n## Q1 The document's words for Q1\n\nNot the record's.\n";
+    await design(
+      "# Design\n\n## R10 Back up files\n\nReads the paths.\n\n## D10 Decision: One store\n\nOne file.\n" +
+        q1Heading,
+    );
+    await imported();
+    const fromDocument = async () =>
+      (
+        await changePlanVersion({
+          ...options,
+          action: "plan",
+          items: [],
+          fromDocument: "requirements.md",
+        })
+      ).fromDocument;
+    const first = await fromDocument();
+    assert.deepEqual(
+      [first.created, first.linked, first.skipped],
+      [["R10", "D10"], ["Q1"], 1],
+    );
+    const d10 = await planItemDetail({ ...options, item: "D10" });
+    assert.deepEqual(
+      [d10.kind, d10.status, d10.title, d10.note],
+      ["decision", "proposed", "One store", "One file."],
+    );
+    assert.ok(
+      d10.connections.some(
+        (c) => c.kind === "supports" && c.target.startsWith("heading:"),
+      ),
+    );
+    assert.deepEqual((await fromDocument()).unchanged, ["R10", "D10", "Q1"]);
+    await design(
+      "# Design\n\n## R10 Risk: Back up files\n\nReads every path.\n" +
+        q1Heading,
+    );
+    await imported("--allow-broken-links");
+    const again = await fromDocument();
+    const detail = (item) => planItemDetail({ ...options, item });
+    assert.deepEqual(
+      [
+        again.created,
+        again.updated,
+        again.removed.map((r) => r.item),
+        (await detail("R10")).kind,
+        (await detail("Q1")).title,
+      ],
+      [[], ["R10"], ["D10"], "risk", "Where does the count start?"],
+    );
+    // A heading that keeps its anchor and changes its ID renames the record
+    // it made; one that drops its ID leaves its record, reported as removed.
+    await design(
+      "# Design\n\n## R12 Keep data {#keep-data}\n\nSurvive a restart.\n\n## R13 Old rule {#old-rule}\n\nGone soon.\n",
+    );
+    await imported("--allow-broken-links");
+    await fromDocument();
+    await design(
+      "# Design\n\n## R14 Keep data {#keep-data}\n\nSurvive a restart.\n\n## Old rule {#old-rule}\n\nGone soon.\n",
+    );
+    await imported("--allow-broken-links");
+    const changedIds = await fromDocument();
+    assert.deepEqual(
+      [
+        changedIds.renamed,
+        changedIds.created,
+        changedIds.removed.map((r) => r.item).filter((i) => i === "R13"),
+        (await detail("R14")).title,
+      ],
+      [[{ from: "R12", to: "R14" }], [], ["R13"], "Keep data"],
     );
   } finally {
     await rm(root, { recursive: true, force: true });

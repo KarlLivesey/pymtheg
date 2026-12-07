@@ -107,10 +107,56 @@ test("agents search every part of long records in a read-only store without chan
               name: "composeServices",
               owner: "node",
               description: padding,
-              args: { config: "NodeConfig", lifetime: "NodeLifetime" },
+              args: {
+                config: "NodeConfig",
+                lifetime: "NodeLifetime",
+                // Prose in a descriptor names no type.
+                seed: { type: "Nat", description: "Never a NodeSecret value" },
+                // A dotted name is one qualified name, never its last segment.
+                address: "node.NodeAddress",
+                // With no exact definition it stays unresolved.
+                fallback: "legacy.NodeAddress",
+                // A string-literal type names values, not types.
+                mode: '"NodeReady" | "NodeFailed"',
+                // A template's placeholder is type text: it names NodeLabel.
+                label: "`node-${NodeLabel}`",
+                // Qualified by an expression: never the local NodeAddress.
+                remote: 'import("./node").NodeAddress',
+                // An associated type belongs to its qualified path, not the
+                // local NodeItem.
+                item: "<NodeIter as Iterator>::NodeItem",
+                // Parameter and property labels are no types; their
+                // annotations are.
+                callback:
+                  "(NodeOwner: string, options?: { NodeMode?: NodeSetting }, ...NodeRest: string[]) => void",
+                // Go struct fields: their names are labels; an embedded
+                // field (one name path, perhaps with a tag) is a type.
+                fields:
+                  'struct{ NodeHost, NodePort NodeSetting; NodeConn `json:"c"`\n io.NodeReader }',
+              },
+              // An inline enum: its case names are no types, its payload is.
+              returns: {
+                kind: "enum",
+                variants: "NodeMissing | NodePresent(NodeConfig)",
+              },
             },
           ],
           types: {
+            NodeSecret: { type: "String" },
+            NodeMissing: { type: "String" },
+            "node.NodeAddress": { type: "String" },
+            NodeAddress: { type: "Nat" },
+            NodeReady: { type: "String" },
+            NodeLabel: { type: "String" },
+            NodeItem: { type: "String" },
+            NodeOwner: { type: "String" },
+            NodeMode: { type: "String" },
+            NodeRest: { type: "String" },
+            NodeHost: { type: "String" },
+            NodePort: { type: "String" },
+            NodeConn: { type: "String" },
+            "io.NodeReader": { type: "String" },
+            NodeSetting: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -130,6 +176,10 @@ test("agents search every part of long records in a read-only store without chan
             ["svc.caller", "F7", { calls: ["svc.gone"] }],
             // Calls a function no revision defines; only v1 has a type Foo.
             ["svc.cross", "F8", { calls: ["Foo"] }],
+            // The same record as in v2, its keys in another order.
+            ["svc.order", "F9", { retries: 3, mode: "fast" }],
+            // Its parameters reordered in v2: a change.
+            ["svc.params", "F10", { args: { a: "Nat", b: "Nat" } }],
           ],
           {
             Shared: { number: 1, owner: "svc" },
@@ -146,6 +196,8 @@ test("agents search every part of long records in a read-only store without chan
             // The same text as in v1; what it calls is gone here.
             ["svc.caller", "F7", { calls: ["svc.gone"] }],
             ["svc.cross", "F8", { calls: ["Foo"] }],
+            ["svc.order", "F9", { mode: "fast", retries: 3 }],
+            ["svc.params", "F10", { args: { b: "Nat", a: "Nat" } }],
           ],
           { Shared: { number: 1, owner: "svc" } },
         ],
@@ -171,6 +223,30 @@ test("agents search every part of long records in a read-only store without chan
               { args: { delay: "Duration" }, returns: "Duration" },
             ],
             ["svc.settle", "T4", { returns: "Receipt", calls: ["pay.charge"] }],
+            // A type as the catalogue's language writes it (a Rust path).
+            [
+              "svc.keep",
+              "T12",
+              {
+                args: { receipt: "crate::Receipt" },
+                returns: "crate::Receipt",
+              },
+            ],
+            // Facts the model does not express: a type modifier and
+            // function fields.
+            [
+              "svc.commit",
+              "T11",
+              {
+                args: {
+                  capacity: { type: "Nat", optional: true },
+                  label: { type: "Nat", description: "shown to people" },
+                },
+                errors: ["ENOSPC"],
+                idempotent: false,
+                edges: ["svc.load"],
+              },
+            ],
             [
               "svc.merge",
               "T5",
@@ -214,7 +290,9 @@ test("agents search every part of long records in a read-only store without chan
             ["x.y_z", "S1"],
             ["x.y-z", "S2"],
           ],
-          { Receipt: { number: 60, owner: "svc" } },
+          { Receipt: { number: 60, owner: "svc", rustPath: "crate::Receipt" } },
+          // A command pay.json lists too: the two catalogues stay apart.
+          { replicatedCommands: { sync: {} } },
         ],
         // A callee's types come from its own catalogue, which defines a
         // different Receipt.
@@ -226,11 +304,13 @@ test("agents search every part of long records in a read-only store without chan
           ],
           // A nominal type under a built-in's name.
           {
-            Receipt: { number: 50, owner: "pay" },
+            // Its alias is its own name: still one Receipt.
+            Receipt: { number: 50, owner: "pay", rustPath: "Receipt" },
             Bool: { number: 52, owner: "pay" },
           },
+          { replicatedCommands: { sync: {} } },
         ],
-      ].map(([path, functions, types]) => ({
+      ].map(([path, functions, types, more]) => ({
         path,
         text: JSON.stringify({
           functions: functions.map(([id, symbol, extra]) => ({
@@ -243,6 +323,7 @@ test("agents search every part of long records in a read-only store without chan
             ...extra,
           })),
           types,
+          ...more,
         }),
       })),
     ]);
@@ -284,6 +365,69 @@ test("agents search every part of long records in a read-only store without chan
           .length,
         0,
       );
+      // A command named in two independent catalogues makes them no
+      // revisions of each other: svc.settle's call to pay.charge resolves.
+      const settler = await read({ section: "record", id: "function:T4" });
+      assert.ok(
+        settler.outgoing.some(
+          (edge) => edge.kind === "call" && edge.to === "function:P1",
+        ),
+        JSON.stringify(settler.outgoing),
+      );
+      // A type descriptor is read through its type fields only: the seed
+      // argument's description mentions NodeSecret, which it does not use.
+      const compose = await read({
+        section: "record",
+        id: "function:node.composeServices",
+      });
+      const usesTypes = compose.outgoing
+        .filter((edge) => edge.kind === "uses-type")
+        .map((edge) => edge.to);
+      assert.ok(
+        usesTypes.includes("type:NodeConfig"),
+        JSON.stringify(usesTypes),
+      );
+      assert.ok(
+        !usesTypes.includes("type:NodeSecret"),
+        JSON.stringify(usesTypes),
+      );
+      // A type whose rustPath is its own name is one definition: pay.charge
+      // returns Receipt (type:50).
+      const charge = await read({ section: "record", id: "function:P1" });
+      assert.ok(
+        charge.outgoing.some(
+          (edge) => edge.kind === "uses-type" && edge.to === "type:50",
+        ),
+        JSON.stringify(charge.outgoing),
+      );
+      // node.NodeAddress names the qualified type, not the type NodeAddress.
+      assert.ok(
+        usesTypes.includes("type:node.NodeAddress") &&
+          usesTypes.includes("unresolved:type:legacy.NodeAddress") &&
+          !usesTypes.includes("type:NodeAddress"),
+        JSON.stringify(usesTypes),
+      );
+      // "NodeReady" in quotes is a string value, not the type NodeReady.
+      assert.ok(
+        !usesTypes.includes("type:NodeReady") &&
+          usesTypes.includes("type:NodeLabel") &&
+          !usesTypes.includes("type:NodeAddress") &&
+          !usesTypes.includes("type:NodeItem") &&
+          !usesTypes.includes("type:NodeOwner") &&
+          !usesTypes.includes("type:NodeMode") &&
+          !usesTypes.includes("type:NodeRest") &&
+          !usesTypes.includes("type:NodeHost") &&
+          !usesTypes.includes("type:NodePort") &&
+          usesTypes.includes("type:NodeConn") &&
+          usesTypes.includes("type:io.NodeReader") &&
+          usesTypes.includes("type:NodeSetting"),
+        JSON.stringify(usesTypes),
+      );
+      // The inline enum's case NodeMissing is a case, not the type NodeMissing.
+      assert.ok(
+        !usesTypes.includes("type:NodeMissing"),
+        JSON.stringify(usesTypes),
+      );
       // Two catalogue revisions compared by stable ID, paged.
       const compared = await read({
         section: "compare",
@@ -295,13 +439,16 @@ test("agents search every part of long records in a read-only store without chan
       assert.deepEqual(compared.totals, {
         added: 1,
         removed: 4,
-        changed: 3,
-        unchanged: 2,
+        // F10's arguments are reordered: changed. F9 differs from v1 only
+        // in its other keys' order: unchanged.
+        changed: 4,
+        unchanged: 3,
       });
       assert.deepEqual(
         compared.items.map((i) => [i.stableId, i.change, i.changedIn ?? null]),
         [
           ["function:F1", "changed", "content"],
+          ["function:F10", "changed", "content"],
           ["function:F2", "changed", "both"],
           ["function:F3", "removed", null],
           ["function:F4", "added", null],
@@ -321,7 +468,13 @@ test("agents search every part of long records in a read-only store without chan
           ["call svc.gone (unresolved: only in catalogue/v1.json)"],
         ],
       );
-      const [renamed, run] = compared.items;
+      const item = (id) => compared.items.find((i) => i.stableId === id);
+      const [renamed, run] = [item("function:F1"), item("function:F2")];
+      // An argument reorder is shown as the order of the arguments.
+      assert.deepEqual(
+        item("function:F10").fields.map((f) => [f.path, f.before, f.after]),
+        [["/args (order)", "a, b", "b, a"]],
+      );
       assert.deepEqual(
         [renamed.renamed, renamed.from.name, renamed.to.name],
         [true, "svc.keep", "svc.renamed"],
@@ -361,6 +514,35 @@ test("agents search every part of long records in a read-only store without chan
         lease.source,
       );
       assert.ok(!lease.source.includes("type Duration"), lease.source);
+      // A type spelled as the catalogue's language writes it is the type the
+      // index resolved that spelling to.
+      const keep = await read({ section: "model", id: "function:T12" });
+      assert.ok(
+        keep.source.includes("flow svc_keep(receipt: Receipt) -> Receipt {"),
+        keep.source,
+      );
+      assert.deepEqual(
+        keep.unresolved.map((u) => u.where),
+        ["svc_keep.returns"],
+      );
+      // A fact the model does not express is withheld and named, never
+      // dropped: a type modifier, and a function's own fields.
+      const commit = await read({ section: "model", id: "function:T11" });
+      assert.ok(
+        commit.source.includes(
+          "flow svc_commit(capacity: Unresolved_svc_commit_capacity, label: Nat) -> Unit {",
+        ),
+        commit.source,
+      );
+      assert.deepEqual(
+        commit.unresolved.map((u) => u.what),
+        [
+          'type {"type":"Nat","optional":true}: optional not modelled',
+          'svc.commit errors: ["ENOSPC"] is not modelled',
+          "svc.commit idempotent: false is not modelled",
+          'edges[0] "svc.load": not an edge naming its callee; not modelled',
+        ],
+      );
       assert.deepEqual(
         lease.unresolved.map((u) => u.where),
         ["svc_lease.returns"],
@@ -446,7 +628,7 @@ test("agents search every part of long records in a read-only store without chan
       });
       assert.deepEqual(
         [second.items.map((i) => i.stableId), second.nextOffset],
-        [["function:F3", "function:F4"], 4],
+        [["function:F2", "function:F3"], 4],
       );
       const unrelated = await raw({
         section: "compare",

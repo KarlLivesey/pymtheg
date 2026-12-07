@@ -234,7 +234,11 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
           : {
               kind: "error",
               id,
-              error: operationError(error, "GRAPH_REQUEST_FAILED"),
+              error: operationError(
+                error,
+                "GRAPH_REQUEST_FAILED",
+                request.root,
+              ),
             };
     } finally {
       waitForWriteLocks(previousWait);

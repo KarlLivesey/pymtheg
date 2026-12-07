@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  chmod,
   mkdtemp,
   writeFile,
   rm,
@@ -206,6 +207,24 @@ test("every documented MCP call executes as written, including explicit legacy r
           "design.json",
           "secret.md",
         ]);
+        // A file system refusal names the project-relative file and a plain
+        // cause, never the system's message with the machine path.
+        await mkdir(join(root, "read-only"));
+        await chmod(join(root, "read-only"), 0o555);
+        const denied = JSON.stringify(
+          (
+            await refuse("design_history", {
+              action: "export",
+              file: "read-only/history.json",
+            })
+          ).result.content,
+        );
+        assert.ok(
+          denied.includes("read-only/history.json: permission denied") &&
+            !denied.includes(root),
+          denied,
+        );
+        await chmod(join(root, "read-only"), 0o755);
         // One spelling per document path: another spelling of a file is
         // refused, never stored as a second document over the same file.
         for (const path of ["a//b.md", "./b.md", "a/./b.md", "a/", "/b.md"])

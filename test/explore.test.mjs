@@ -241,7 +241,7 @@ machine M {
   // Time that is not exact is refused, never rounded or guessed.
   const timeDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {
-    for (const [body, reason] of [
+    for (const [body, reason, other] of [
       [
         "clock 1min; timer t upto 30s;",
         /30s is not a whole number of clock steps/,
@@ -254,18 +254,30 @@ machine M {
         "clock 1s; timer t upto 5s; state d: Duration in 0s..9s = 0s; event e when true { d = t; }",
         /exact only up to/,
       ],
-      ["timer t upto 5s;", /declare how time passes/],
+      ["timer t upto 5s;", /add a clock to M/],
+      [
+        "clock 1s; timer t upto 2s; invariant o = Other.t <= 2min;",
+        /M composes machines with different clock steps \(1s, 1min\)/,
+        "machine Other { clock 1min; timer t upto 2min; }",
+      ],
+      [
+        "state b: Nat in 0..9007199254740992 = 0;",
+        /Behavioural domain b exceeds the supported exact range/,
+      ],
     ]) {
       const file = join(timeDir, "main.pym");
-      writeFileSync(file, `machine M { ${body} invariant i = true; }`);
-      const { ir } = analyseFile(file);
+      writeFileSync(
+        file,
+        `${other ?? ""}machine M { ${body} invariant i = true; }`,
+      );
+      const { ir, report } = analyseFile(file);
       const plan = lower(ir, "M");
-      // Refused by lowering, or by the checker before it.
+      // Refused by lowering, and reported by check as a located error.
+      assert.ok(plan.kind !== "supported", body);
       assert.ok(
-        plan.kind !== "supported" &&
-          [...plan.reasons, ...ir.diagnostics.map((d) => d.message)].some((r) =>
-            reason.test(r),
-          ),
+        report.diagnostics.some(
+          (d) => d.severity === "error" && reason.test(d.message),
+        ),
         body,
       );
     }

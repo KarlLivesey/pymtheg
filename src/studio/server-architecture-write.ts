@@ -15,6 +15,20 @@ function linkChanged(error: unknown): never {
   throw error;
 }
 
+/** A save's paths the shared design and a private source both hold. */
+async function conflictsOf(service: studio.StudioService) {
+  const conflicts = await studio.architecturePrivateConflicts(service);
+  return conflicts.length ? { privateConflicts: conflicts } : {};
+}
+/** A link write's answer with the paths the shared design and a private
+ * source both hold, read after the write. */
+async function withConflicts<T extends object>(
+  service: studio.StudioService,
+  answer: T,
+) {
+  return { ...answer, ...(await conflictsOf(service)) };
+}
+
 // Architecture POST routes: drafts, imports, history, reviews, plans and documents.
 export async function architectureWriteRoutes({
   req,
@@ -39,7 +53,12 @@ export async function architectureWriteRoutes({
         selector: data.selector,
         noSync: true,
       });
-      return send({ status: result.status, message: result.message });
+      return send(
+        await withConflicts(service, {
+          status: result.status,
+          message: result.message,
+        }),
+      );
     }
     if (url.pathname === "/api/architecture/code-links/remove") {
       if (
@@ -57,7 +76,7 @@ export async function architectureWriteRoutes({
           ? { expectedTarget: data.expectedTarget }
           : {}),
       }).catch(linkChanged);
-      return send({ status: "removed" });
+      return send(await withConflicts(service, { status: "removed" }));
     }
     if (url.pathname === "/api/architecture/code-links/refresh") {
       // Accept the current code (and record) of a link after review.
@@ -77,7 +96,12 @@ export async function architectureWriteRoutes({
           ? { expectedTarget: data.expectedTarget }
           : {}),
       }).catch(linkChanged);
-      return send({ status: result.status, message: result.message });
+      return send(
+        await withConflicts(service, {
+          status: result.status,
+          message: result.message,
+        }),
+      );
     }
     if (url.pathname === "/api/architecture/draft") {
       if (!object(data) || !Number.isSafeInteger(data.version))
@@ -172,6 +196,17 @@ export async function architectureWriteRoutes({
             ),
       );
     }
+    if (url.pathname === "/api/architecture/restore") {
+      if (!object(data) || typeof data.revision !== "string")
+        throw new StudioError(400, "Choose the version to restore");
+      return send(
+        await studio.restoreArchitectureRevision(
+          service,
+          data.revision,
+          abortOnClose(res).signal,
+        ),
+      );
+    }
     if (!object(data) || typeof data.label !== "string")
       throw new StudioError(400, "Name this architecture revision");
     const cancel = abortOnClose(res);
@@ -244,8 +279,9 @@ export async function architectureWriteRoutes({
       // `answer: "saved"`: only the new revision and the saved record's ID,
       // not the whole index (megabytes for a large plan); Studio reloads
       // what it shows.
-      if (data.answer !== "saved") return send(saved);
-      const id = object(data.item) ? String(data.item.id) : "";
+      if (data.answer !== "saved")
+        return send(await withConflicts(service, saved));
+      const id = saved.record;
       const document = target?.document ?? "architecture/plan.json";
       const entity = saved.entities.find(
         (e) =>
@@ -257,7 +293,11 @@ export async function architectureWriteRoutes({
           500,
           "Saved record is not present in the returned revision",
         );
-      return send({ id: saved.id, record: entity.id });
+      return send({
+        id: saved.id,
+        record: entity.id,
+        ...(await conflictsOf(service)),
+      });
     }
     if (url.pathname === "/api/architecture/document") {
       if (
@@ -280,7 +320,12 @@ export async function architectureWriteRoutes({
       );
       // `answer: "saved"`: only the new revision, not the whole index (tens
       // of megabytes for a large design); Studio reloads what it shows.
-      return send(data.answer === "saved" ? { id: saved.id } : saved);
+      return send(
+        await withConflicts(
+          service,
+          data.answer === "saved" ? { id: saved.id } : saved,
+        ),
+      );
     }
   }
   return false;

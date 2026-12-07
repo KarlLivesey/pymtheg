@@ -43,6 +43,8 @@ export function useArchitectureImport({
     token: string;
     revisions: number;
     documents: number;
+    versions: number;
+    codeLinks: number;
     hasDraft: boolean;
     keepsCurrent: boolean;
   } | null>(null);
@@ -175,6 +177,8 @@ export function useArchitectureImport({
           token: raw.token,
           revisions: raw.revisions,
           documents: raw.documents,
+          versions: typeof raw.versions === "number" ? raw.versions : 0,
+          codeLinks: typeof raw.codeLinks === "number" ? raw.codeLinks : 0,
           hasDraft: raw.hasDraft,
           keepsCurrent: raw.keepsCurrent,
         });

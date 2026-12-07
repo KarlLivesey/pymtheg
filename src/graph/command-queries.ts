@@ -71,7 +71,9 @@ export function queryGraph(
       path.includes("\\") ||
       path.split("/").some((part) => !part || part === "." || part === "..")
     )
-      throw Error("Expected a project-relative POSIX file path");
+      throw Error(
+        `“${path}” is not a path inside the project. Give it relative to the project root, with “/” between folders, such as “src/main.go”.`,
+      );
     const exists = graphStore.hasFile(store, path);
     const symbols = graphStore.symbolsForFile(store, path, limit + 1);
     const found = graphStore.linksForFile(store, path, limit + 1);

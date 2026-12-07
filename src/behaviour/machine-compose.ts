@@ -5,6 +5,7 @@
 // `M.s`, `M.e`, `M.rule`. Expansion (machine-expand.ts) then runs once.
 import type { Expr, Machine, MachineIndex } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
+import { formatDuration } from "../language/lexer.js";
 /** The machines `entry` composes with, entry first, in reach order. */
 export function composedParts(ir: ProjectIR, entry: Machine): Machine[] {
   const parts: Machine[] = [entry];
@@ -168,6 +169,21 @@ function rename(
         }
       : {}),
   };
+}
+/** Composed parts share one clock, so parts with different clock steps are
+ * refused: the reason, or undefined when the steps agree. */
+export function clockStepRefusal(
+  ir: ProjectIR,
+  entry: Machine,
+): string | undefined {
+  const steps = new Set(
+    composedParts(ir, entry).flatMap((m) =>
+      m.clock ? [formatDuration(m.clock.step)] : [],
+    ),
+  );
+  return steps.size > 1
+    ? `${entry.name} composes machines with different clock steps (${[...steps].join(", ")}); give them one clock step`
+    : undefined;
 }
 /** One clock for the composed machine: time passes for every part at once,
  * so it may pass only while every part's clock guard holds. Parts with

@@ -193,6 +193,44 @@ export function writeCodeLinksIn(
   );
 }
 
+/**
+ * Moves record `from`'s active code links to its new ID `to`, inside the
+ * caller's transaction: each link is keyed by its record, so it is recorded
+ * as removed and added again under the new key. `reviewed` maps a link's
+ * reviewed record hash to the renamed record's (or keeps it).
+ */
+export function renameCodeLinksIn(
+  db: Database,
+  recorded: RecordedHistory,
+  from: string,
+  to: string,
+  reviewed: (hash: unknown) => unknown,
+) {
+  const prefix = JSON.stringify(["plan:" + from]).slice(0, -1) + ",";
+  for (const row of db
+    .prepare(
+      "SELECT key, body FROM code_links WHERE removed = 0 AND key >= ? AND key < ?",
+    )
+    .all(prefix, prefix + "\uffff")) {
+    const key = JSON.parse(String(row.key)) as unknown[];
+    const body = JSON.parse(String(row.body)) as Record<string, unknown>;
+    putCodeLink(db, recorded, String(row.key), null, false);
+    putCodeLink(
+      db,
+      recorded,
+      JSON.stringify(["plan:" + to, ...key.slice(1)]),
+      {
+        ...body,
+        record: "plan:" + to,
+        ...("reviewedRecordHash" in body
+          ? { reviewedRecordHash: reviewed(body.reviewedRecordHash) }
+          : {}),
+      },
+      false,
+    );
+  }
+}
+
 /** Several code link changes in one transaction: all are made, or none. */
 export function writeCodeLinks(
   db: Database,

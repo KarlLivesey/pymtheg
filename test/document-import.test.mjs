@@ -6,6 +6,8 @@ import {
   mkdtemp,
   mkdir,
   open,
+  readdir,
+  readFile,
   rm,
   stat,
   symlink,
@@ -15,7 +17,14 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { readArchitectureFolder } from "../dist/architecture/store.js";
+import {
+  closeArchitectureStore,
+  exportStoreBundle,
+  exportStoreHistory,
+  openArchitectureStore,
+  readArchitectureFolder,
+  readStoreIndex,
+} from "../dist/architecture/store.js";
 import {
   indexArchitecture,
   architectureDetail,
@@ -32,6 +41,13 @@ import {
   selectAttachment,
 } from "../dist/architecture/attachments.js";
 import { recordImportLocation } from "../dist/architecture/import-locations.js";
+import {
+  privateConflicts,
+  sharedDesign,
+  withLocalDesign,
+} from "../dist/architecture/design-local.js";
+import { storeHeadDocuments } from "../dist/architecture/design-next.js";
+import { existsSync } from "node:fs";
 import {
   documentationDirectory,
   projectDocumentationPath,
@@ -454,6 +470,117 @@ test("human import preview lists source changes without committing the architect
     assert.match(run.stdout, /Added:/);
     assert.match(run.stdout, /decisions.md/);
     assert.doesNotMatch(run.stdout, /^\{/);
+    // A private source: saved in the planning store, never written to the
+    // committed design folder, and kept when the folder is loaded again.
+    const saved = spawnSync(
+      process.execPath,
+      [
+        "dist/cli/main.js",
+        "import-architecture",
+        source,
+        "--into",
+        project,
+        "--private",
+        "--format",
+        "json",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(saved.status, 0, saved.stdout + saved.stderr);
+    const documents = join(project, ".pymtheg/design/documents");
+    assert.equal(existsSync(join(documents, "decisions.md")), false);
+    for (const name of await readdir(documents, { recursive: true }))
+      assert.doesNotMatch(
+        await readFile(join(documents, name), "utf8").catch(() => ""),
+        /Retain backups|decisions\.md/,
+        name,
+      );
+    const store = await openArchitectureStore(project, { readOnly: true });
+    let held;
+    try {
+      held = storeHeadDocuments(store);
+      // Exports leave the private source out as the folder does; the
+      // checkpoint that only imported it is exported under a fixed label.
+      const head = readStoreIndex(store).id;
+      const privateText = /Retain backups|decisions\.md/;
+      assert.doesNotMatch(
+        JSON.stringify(exportStoreBundle(store, head)),
+        privateText,
+      );
+      const archive = exportStoreHistory(store);
+      assert.doesNotMatch(JSON.stringify(archive), privateText);
+      assert.equal(
+        archive.revisions.find((r) => r.id === head).label,
+        "A change to a private design source",
+      );
+      assert.match(
+        JSON.stringify(exportStoreHistory(store, { includePrivate: true })),
+        privateText,
+      );
+    } finally {
+      closeArchitectureStore(store);
+    }
+    assert.ok(held.some((d) => d.path === "decisions.md"));
+    const shared = sharedDesign(held);
+    assert.equal(
+      shared.some((d) => d.path === "decisions.md"),
+      false,
+    );
+    const loaded = withLocalDesign(shared, held);
+    assert.ok(loaded.some((d) => d.path === "decisions.md"));
+    assert.deepEqual(sharedDesign(loaded), shared);
+    // A pulled shared document at the private path keeps its text: the
+    // private one never replaces it, and the collision is named.
+    const team = "# Team decision\n";
+    const pulled = withLocalDesign(
+      [...shared, { path: "decisions.md", text: team }],
+      held,
+    );
+    const teamText = (documents) =>
+      documents.find((d) => d.path === "decisions.md")?.text;
+    assert.equal(teamText(pulled), team);
+    assert.equal(teamText(sharedDesign(pulled)), team);
+    assert.deepEqual(
+      privateConflicts(pulled).map((c) => c.path),
+      ["decisions.md"],
+    );
+    // A source made private since stays private when an earlier checkpoint,
+    // which shared it, is restored: its text stays out of the folder.
+    const later = join(root, "later");
+    await mkdir(later);
+    const cli = (...args) => {
+      const ran = spawnSync(process.execPath, ["dist/cli/main.js", ...args], {
+        encoding: "utf8",
+      });
+      assert.equal(ran.status, 0, ran.stdout + ran.stderr);
+      return ran.stdout;
+    };
+    const into = (...more) =>
+      cli("import-architecture", source, "--into", later, ...more);
+    into("--format", "json");
+    const sharedAt = JSON.parse(
+      cli("plan", "checkpoints", "--root", later, "--json"),
+    ).current;
+    const laterDocuments = join(later, ".pymtheg/design/documents");
+    assert.ok(existsSync(join(laterDocuments, "decisions.md")));
+    await writeFile(
+      join(source, "decisions.md"),
+      "# Design\nRetain backups privately.",
+    );
+    into("--private", "--format", "json");
+    assert.equal(existsSync(join(laterDocuments, "decisions.md")), false);
+    cli("plan", "restore", sharedAt, "--root", later, "--json");
+    assert.equal(existsSync(join(laterDocuments, "decisions.md")), false);
+    const laterStore = await openArchitectureStore(later, { readOnly: true });
+    try {
+      assert.match(
+        storeHeadDocuments(laterStore).find((d) => d.path === "decisions.md")
+          ?.text ?? "",
+        /privately/,
+      );
+    } finally {
+      closeArchitectureStore(laterStore);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

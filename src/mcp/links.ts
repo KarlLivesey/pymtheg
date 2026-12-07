@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { autoSyncSettled, graphSyncStatus } from "./graph-sync.js";
+import {
+  autoSyncSettled,
+  graphSyncStatus,
+  workerInventory,
+} from "./graph-sync.js";
 import { operationError } from "./operation-errors.js";
 import { agentLimits } from "./limits.js";
 import { z } from "zod";
@@ -348,9 +352,12 @@ export function registerLinkTools(
         const auto = workspace.sync
           ? await graphSyncStatus(workspace.sync)
           : undefined;
+        const watched = auto?.mode === "watching" || auto?.mode === "reading";
+        // A link added while nothing is pending is added to the code as the
+        // watched index holds it, which is the code on disk.
         if (
-          readActions.has(a.action) &&
-          (auto?.mode === "watching" || auto?.mode === "reading")
+          watched &&
+          (readActions.has(a.action) || (a.action === "add" && !auto?.pending))
         ) {
           input.noSync = true;
           // An edit auto-sync has noticed but not synced would be read as
@@ -385,7 +392,15 @@ export function registerLinkTools(
         if (a.action === "requirement" || a.action === "add")
           if (await agentWorkspace.trustForFirstWrite(workspace, a.trust))
             input.trust = a.trust;
-        const started = linkJobs.start(workspace.links, a.action, input);
+        // While the tree is watched, the job's graph requests (one per pair
+        // of a batch add) read the live inventory instead of each walking
+        // and hashing every file.
+        const started = linkJobs.start(
+          workspace.links,
+          a.action,
+          input,
+          await workerInventory(workspace.sync, ctx.mcpReq.signal),
+        );
         job = started;
         slot?.release(started.done);
         // A record create is a short write: when waiting, return the record

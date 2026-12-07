@@ -93,6 +93,9 @@ export interface IndexOptions {
   fetchDependencies?: boolean;
   /** False for a sync: see ProjectAnalysisContext.refreshDependencies. */
   refreshDependencies?: boolean;
+  /** False for a sync: a stored failure that is retried stays while its
+   * file is unchanged (indexer-parse.ts). */
+  retryFailures?: boolean;
   /** C-109: this machine's declared Rust compiler inputs. */
   rustInputs?: import("../shared/config.js").RustInputs;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */
@@ -293,6 +296,7 @@ async function indexStaged(
         completed,
         canReuse: canReuse === true,
         unfinished,
+        retryFailures: options.retryFailures !== false,
         onFileCompared: options.onFileCompared,
         staging,
       },

@@ -30,6 +30,8 @@ export interface Detail {
   edges: import("zod").infer<typeof edgeSchema>[];
   /** Records whose parent is this one. */
   parts: string[];
+  /** A question's answers: the satisfiers that make it answered. */
+  answeredBy?: string[];
 }
 /** The stored planning record an edit replaces. */
 export type PlanTarget = {
@@ -58,6 +60,14 @@ export function useArchitectureOverview({
   const [activeRevision, setActiveRevision] = useState("");
   const [sources, setSources] = useState<
     import("zod").infer<typeof importSourceSchema>[]
+  >([]);
+  // A private source's documents: kept on this machine, never committed.
+  const [localDocuments, setLocalDocuments] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  // Paths the shared design and a private source both hold.
+  const [privateConflicts, setPrivateConflicts] = useState<
+    { path: string; source: string }[]
   >([]);
   const [index, setIndex] = useState<ArchitectureIndex | null>(null),
     // The overview's counts: `index` comes without its records and edges,
@@ -141,6 +151,8 @@ export function useArchitectureOverview({
     });
     setActiveRevision(data.activeRevision ?? data.index?.id ?? "");
     setSources(data.sources ?? []);
+    setLocalDocuments(new Set(data.localDocuments ?? []));
+    setPrivateConflicts(data.privateConflicts ?? []);
     return data;
   }
   function overviewSettled(request: AbortController) {
@@ -156,11 +168,16 @@ export function useArchitectureOverview({
     }
   }
   /** Reads the newest overview while the shown one stays on screen; null
-   * when a later load replaced this one. */
+   * when a later load replaced this one. It replaces any load under way, so
+   * it settles that load's pending overview too, as the load would have. */
   async function refreshLatest() {
     const request = startLoad();
-    const data = await fetchOverview(request);
-    return request.signal.aborted ? null : showOverview(request, data);
+    try {
+      const data = await fetchOverview(request);
+      return request.signal.aborted ? null : showOverview(request, data);
+    } finally {
+      overviewSettled(request);
+    }
   }
   if (useChanged([refresh])) clearOverviewView();
   const loadLatest = useEffectEvent(() => {
@@ -214,6 +231,13 @@ export function useArchitectureOverview({
         parts: Array.isArray(raw.parts)
           ? raw.parts.filter((p): p is string => typeof p === "string")
           : [],
+        ...(Array.isArray(raw.answeredBy)
+          ? {
+              answeredBy: raw.answeredBy.filter(
+                (a): a is string => typeof a === "string",
+              ),
+            }
+          : {}),
       });
       setDocument(null);
     } catch (e) {
@@ -299,6 +323,8 @@ export function useArchitectureOverview({
     loadOlderRevisions,
     activeRevision,
     sources,
+    localDocuments,
+    privateConflicts,
     detail,
     setDetail,
     openedDocument,

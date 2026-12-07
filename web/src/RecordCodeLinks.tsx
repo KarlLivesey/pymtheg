@@ -39,24 +39,27 @@ export function RecordCodeLinks({
     links?: Links;
     error?: string;
   } | null>(null);
+  // A read a newer one replaces is cancelled, so a burst of changes never
+  // leaves reads queued behind each other.
   useEffect(() => {
-    let live = true;
-    api("architecture/code-links?record=" + encodeURIComponent(record))
-      .then(
-        (value) =>
-          live && setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
+    const request = new AbortController();
+    api(
+      "architecture/code-links?record=" + encodeURIComponent(record),
+      undefined,
+      request.signal,
+    )
+      .then((value) =>
+        setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
-          live &&
+          !request.signal.aborted &&
           setLoaded({
             key,
             error: e instanceof Error ? e.message : String(e),
           }),
       );
-    return () => {
-      live = false;
-    };
+    return () => request.abort();
   }, [record, key]);
   // Code that may be this record's: read after its links, for this read.
   const [candidates, setCandidates] = useState<{
@@ -65,26 +68,24 @@ export function RecordCodeLinks({
     error?: string;
   } | null>(null);
   useEffect(() => {
-    let live = true;
+    const request = new AbortController();
     api(
       "architecture/code-links/candidates?record=" + encodeURIComponent(record),
+      undefined,
+      request.signal,
     )
-      .then(
-        (value) =>
-          live &&
-          setCandidates({ key, found: recordCandidatesSchema.parse(value) }),
+      .then((value) =>
+        setCandidates({ key, found: recordCandidatesSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
-          live &&
+          !request.signal.aborted &&
           setCandidates({
             key,
             error: e instanceof Error ? e.message : String(e),
           }),
       );
-    return () => {
-      live = false;
-    };
+    return () => request.abort();
   }, [record, key]);
   const [notice, setNotice] = useState("");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -99,21 +100,30 @@ export function RecordCodeLinks({
     }
     setLoaded({ key, error: e instanceof Error ? e.message : String(e) });
   };
+  // A done change is told by the code's name, not the link's ID; any other
+  // answer (unchanged, refused) as the server words it.
+  const told =
+    (done: string, name: string, notice: (name: string) => string) =>
+    (value: unknown) => {
+      const answer = value as { status: string; message: string };
+      setNotice(answer.status === done ? notice(name) : answer.message);
+      setVersion((v) => v + 1);
+    };
   // Accept a changed link after review (the CLI and MCP refresh), as shown.
-  const accept = (link: string, expectedTarget: string) =>
+  const accept = (link: string, expectedTarget: string, name: string) =>
     api("architecture/code-links/refresh", { link, expectedTarget })
-      .then((value) => {
-        setNotice((value as { message: string }).message);
-        setVersion((v) => v + 1);
-      })
+      .then(
+        told(
+          "refreshed",
+          name,
+          (n) => `Accepted the change to ${n}: it is the reviewed code now.`,
+        ),
+      )
       .catch(failed);
   // Link a proposed or candidate symbol the user chose (never automatic).
-  const linkSymbol = (ref: string) =>
+  const linkSymbol = (ref: string, name: string) =>
     api("architecture/code-links/add", { record, selector: ref })
-      .then((value) => {
-        setNotice((value as { message: string }).message);
-        setVersion((v) => v + 1);
-      })
+      .then(told("created", name, (n) => `Linked ${n} to this record.`))
       .catch((e: unknown) =>
         setLoaded({
           key,
@@ -164,7 +174,12 @@ export function RecordCodeLinks({
               . <span className="muted">{links.proposal.reason}</span>{" "}
               <button
                 type="button"
-                onClick={() => void linkSymbol(links.proposal!.ref!)}
+                onClick={() =>
+                  void linkSymbol(
+                    links.proposal!.ref!,
+                    links.proposal!.name ?? links.proposal!.ref!,
+                  )
+                }
               >
                 Link {links.proposal.kind} {links.proposal.name}
               </button>
@@ -233,7 +248,9 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => void accept(link.id, link.target)}
+                      onClick={() =>
+                        void accept(link.id, link.target, link.name)
+                      }
                     >
                       Accept change to {link.name}
                     </button>
@@ -280,7 +297,7 @@ export function RecordCodeLinks({
                   <button
                     type="button"
                     className="text-link"
-                    onClick={() => void linkSymbol(c.ref)}
+                    onClick={() => void linkSymbol(c.ref, c.name)}
                   >
                     Link {c.name}
                   </button>

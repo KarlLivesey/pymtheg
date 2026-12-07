@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg plan …`: plan versions. Formatting only; logic is in
  * src/architecture/plan-versions-store.ts and plan-drift.ts. */
+import { identity } from "../shared/identity.js";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
+import {
+  checkpointPage,
+  restoreCheckpoint,
+} from "../architecture/plan-restore.js";
 import {
   changePlanVersion,
   planItemDetail,
@@ -21,6 +26,7 @@ import { runGraphInWorker } from "./graph-runner.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
+import type { DocumentRecords } from "../architecture/plan-from-document.js";
 import {
   planConnectionKinds,
   planItemSchema,
@@ -35,8 +41,13 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
   item RECORD [VERSION]                  one record's note, connections, code links and versions;
                                          VERSION reads the record as that version shaped it
   drift                                  code connections the plan lacks, and planned ones the code lacks
-  start ID [--title TEXT] [--note TEXT]  open a version
+  start ID [--title TEXT] [--note TEXT] [--from-document PATH]
+                                         open a version
   add RECORD... [--group NAME]           plan records into the open version
+  add --from-document PATH               plan a design document's headings with an ID
+                                         of their own (## R1 Title) as records R1…, each
+                                         linked to its heading; again after an edit,
+                                         only changed headings are written
   add RECORD [--group NAME] [--title TEXT] [--kind KIND] [--note TEXT]
       [--status STATUS] [--acceptance TEXT] [--owner NAME] [--parent RECORD|none]
       [--path PATH] [--symbol NAME] [--signature TEXT]
@@ -53,9 +64,36 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
   remove RECORD                          delete a record nothing depends on (no connections,
                                          parts, document references, code links or finished
                                          version); earlier revisions keep it
+  checkpoints [--limit N]                saved checkpoints of the plan and documents, newest first
+  restore CHECKPOINT                     make an earlier checkpoint current again (ID or a prefix
+                                         of 8+ characters), saved as a new checkpoint; refused
+                                         while a record it would delete has a code link or is
+                                         planned in the open version; versions and links stay
   finish NEXT_ID [--title TEXT] [--note TEXT]
                                          exit 1 while items are neither built, dropped nor carried
 `;
+/** What planning a document's headings did, in one line. */
+function documentText(r: DocumentRecords) {
+  const part = (label: string, ids: readonly string[]) =>
+    ids.length ? [`${label} ${ids.join(", ")}`] : [];
+  const parts = [
+    ...part("created", r.created),
+    ...part(
+      "renamed",
+      r.renamed.map((x) => `${x.from} to ${x.to}`),
+    ),
+    ...part("updated", r.updated),
+    ...part("linked", r.linked),
+    ...(r.unchanged.length ? [`${r.unchanged.length} unchanged`] : []),
+    ...(r.skipped ? [`${r.skipped} heading(s) without an ID skipped`] : []),
+    ...(r.removed.length
+      ? [
+          `heading gone for ${r.removed.map((x) => x.item).join(", ")} (records kept)`,
+        ]
+      : []),
+  ];
+  return `From ${r.document}: ${parts.join("; ") || "no headings with an ID"}.`;
+}
 const usage = (message: string) =>
   new PlanVersionError("invalid-input", message);
 
@@ -128,7 +166,9 @@ async function fileItems(values: Map<string, string>) {
     parsed = JSON.parse(await readFile(path, "utf8"));
   } catch (error) {
     throw usage(
-      `${path} is not a readable JSON file: ${error instanceof Error ? error.message : String(error)}`,
+      (error as NodeJS.ErrnoException).code === "ENOENT"
+        ? `${path} was not found. plan add --file takes a JSON file listing the items to plan.`
+        : `${path} is not a readable JSON file: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
   const items = z.array(plannedItemSchema).min(1).safeParse(parsed);
@@ -156,7 +196,7 @@ function statusText(s: PlanVersionStatus): string[] {
       );
   for (const i of v.items)
     lines.push(
-      `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}` +
+      `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}${i.unchangedSincePlanned ? " (linked code unchanged since planned: built once it changes)" : ""}` +
         i.links
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
@@ -205,6 +245,8 @@ export async function planCommand(
       "--group",
       "--reason",
       "--file",
+      "--from-document",
+      "--limit",
       ...recordOptions,
     ];
     for (let i = 1; i < args.length; i++) {
@@ -229,7 +271,8 @@ export async function planCommand(
     const text = (name: string) =>
       values.has(name) ? { [name.slice(2)]: values.get(name)! } : {};
     const one = (what: string) => {
-      if (positional.length !== 1) throw usage(`plan ${sub} takes ${what}`);
+      if (positional.length !== 1)
+        throw usage(`Use: ${identity.cli} plan ${sub} ${what}`);
       return positional[0]!;
     };
     let data: object;
@@ -259,7 +302,7 @@ export async function planCommand(
           ? [
               d.answeredBy.length
                 ? `  answered by: ${d.answeredBy.join(", ")}`
-                : "  open: no accepted decision satisfies it yet",
+                : "  open: nothing that satisfies it is accepted or built yet",
             ]
           : []),
         `  owner: ${d.owner} · status: ${d.status}`,
@@ -282,6 +325,10 @@ export async function planCommand(
           (v) =>
             `  ${v.version} (${v.status}): ${v.state}${v.reason ? ` (${v.reason})` : ""}`,
         ),
+        ...d.changes.map((c) => `  ${c.change} ${c.created} "${c.label}"`),
+        ...(d.changesTotal > d.changes.length
+          ? [`  … ${d.changesTotal - d.changes.length} earlier changes`]
+          : []),
       ];
     } else if (sub === "versions") {
       if (positional.length) throw usage("plan versions takes no arguments");
@@ -320,6 +367,35 @@ export async function planCommand(
           (m) => `UNCONFIRMED ${m.from} ${m.kind} ${m.to}: ${m.reason}`,
         ),
       ];
+    } else if (sub === "checkpoints") {
+      if (positional.length) throw usage("plan checkpoints takes no arguments");
+      const limit = Number(values.get("--limit") ?? 20);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+        throw usage("--limit must be a whole number from 1 to 100");
+      const page = await checkpointPage(common, 0, limit);
+      data = page;
+      lines = page.items.length
+        ? [
+            ...page.items.map(
+              (c) =>
+                `${c.id.slice(0, 12)}  ${c.created}  ${c.id === page.current ? "current  " : ""}${c.label}`,
+            ),
+            ...(page.total > page.items.length
+              ? [`${page.total - page.items.length} older not shown`]
+              : []),
+          ]
+        : ["No checkpoints yet."];
+    } else if (sub === "restore") {
+      const restored = await restoreCheckpoint({
+        ...common,
+        checkpoint: one("CHECKPOINT"),
+      });
+      data = restored;
+      lines = [
+        restored.unchanged
+          ? `Checkpoint ${restored.restored} already matches the current plan; nothing was saved.`
+          : `Restored ${restored.restored}; new checkpoint ${restored.checkpoint.slice(0, 12)}.`,
+      ];
     } else if (sub === "remove") {
       const removed = await removePlanRecord({
         ...common,
@@ -331,16 +407,23 @@ export async function planCommand(
       ];
     } else {
       let change: PlanVersionChange;
+      // A design document's headings, planned as records (start and add).
+      const fromDocument = values.has("--from-document")
+        ? { fromDocument: values.get("--from-document")! }
+        : {};
       if (sub === "start")
         change = {
           action: "start",
           id: one("ID"),
           ...text("--title"),
           ...text("--note"),
+          ...fromDocument,
         };
       else if (sub === "add") {
         const record = recordFields(values, lists);
-        if (values.has("--file")) {
+        if (values.has("--from-document") && !positional.length)
+          change = { action: "plan", items: [], ...fromDocument };
+        else if (values.has("--file")) {
           if (positional.length || Object.keys(record).length)
             throw usage(
               "plan add --file FILE takes its records from the file only",
@@ -363,6 +446,7 @@ export async function planCommand(
               group: values.get("--group"),
               ...record,
             })),
+            ...fromDocument,
           };
         }
       } else if (sub === "drop" || sub === "carry" || sub === "replan")
@@ -392,6 +476,8 @@ export async function planCommand(
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
         ...(notice ? [notice] : []),
+        ...(s.privateConflicts ?? []).map((c) => "Conflict: " + c),
+        ...(s.fromDocument ? [documentText(s.fromDocument)] : []),
         ...statusText(s),
       ];
     }

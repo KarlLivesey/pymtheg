@@ -30,6 +30,9 @@ export const typeScriptHelpers = {
     "    for (const [k, v] of a) if (!b.has(k) || !pymthegEqual(v, b.get(k))) return false;",
     "    return true;",
     "  }",
+    // Nor has a Set; its elements are scalars.
+    "  if (a instanceof Set || b instanceof Set)",
+    "    return a instanceof Set && b instanceof Set && a.size === b.size && [...a].every((x) => b.has(x));",
     "  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;",
     "  const keys = Object.keys(x);",
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
@@ -160,6 +163,17 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "length":
       return `BigInt([...${expression(f, e.base)}].length)`;
+    case "set": {
+      const set = e.receiver ? expression(f, e.receiver) : "",
+        [x] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Set()",
+        size: `BigInt(${set}.size)`,
+        has: `${set}.has(${x})`,
+        insert: `new Set(${set}).add(${x})`,
+        remove: `new Set([...${set}].filter((item) => item !== ${x}))`,
+      }[e.op];
+    }
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -180,7 +194,12 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `{ tag: ${JSON.stringify(e.name)}, value: ${expression(f, e.payload)} }`
         : `{ tag: ${JSON.stringify(e.name)} }`;
     case "record":
-      return `{ ${e.fields.map((x) => `${objectKey(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
+      return `{ ${[
+        ...(e.base ? [`...${expression(f, e.base)}`] : []),
+        ...e.fields.map(
+          (x) => `${objectKey(x.name)}: ${expression(f, x.value)}`,
+        ),
+      ].join(", ")} }`;
     case "list":
       return `[${e.items.map((x) => expression(f, x)).join(", ")}]`;
     case "unary":
@@ -199,14 +218,42 @@ function expression(f: Frame, e: ContractExpr): string {
       const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
       return `(${left} ${op} ${right})`;
     }
+    case "member": {
+      const item = fresh(f, "item"),
+        x = expression(f, e.item);
+      if (!e.structural)
+        return `${expression(f, e.list)}.some((${item}) => ${item} === ${x})`;
+      f.scope.helpers.add("pymthegEqual");
+      return `${expression(f, e.list)}.some((${item}) => pymthegEqual(${item}, ${x}))`;
+    }
     case "quantifier": {
       const index = fresh(f, "index"),
         binder = local(f, e.binder);
+      if (e.over === "list")
+        return `${expression(f, e.size)}.${e.op === "all" ? "every" : "some"}((${binder}) => ${expression(f, e.body)})`;
       return `Array.from({ length: Number(${expression(f, e.size)}) }, (_, ${index}) => BigInt(${index})).${e.op === "all" ? "every" : "some"}((${binder}) => ${expression(f, e.body)})`;
     }
     case "unknown":
       f.scope.helpers.add("pymthegOpen");
       return `pymthegOpen(${JSON.stringify(e.reason)})`;
+    case "if":
+      return `(${expression(f, e.test)} ? ${expression(f, e.yes)} : ${expression(f, e.no)})`;
+    case "match": {
+      // An immediately called arrow whose switch returns the arm's value.
+      const awaited = f.awaits;
+      f.awaits = false;
+      const subject = fresh(f, "matched"),
+        arms = e.arms.map(
+          (a) =>
+            `case ${JSON.stringify(a.tag)}: { ${a.binding ? `const ${local(f, a.binding)} = ${subject}.value; ` : ""}return ${expression(f, a.value)}; }`,
+        );
+      if (f.awaits)
+        throw new TypeScriptUnsupported(
+          "A suspending call inside a match expression",
+        );
+      f.awaits = awaited;
+      return `((${subject}): ${f.scope.type(e.type)} => { switch (${subject}.tag) { ${arms.join(" ")} } throw new Error("Unreachable: every outcome is matched"); })(${expression(f, e.value)})`;
+    }
   }
 }
 const returns = (body: ContractStatement[]) => {
@@ -366,13 +413,37 @@ function statements(
       }
       case "retry": {
         const attempt = fresh(f, "attempt"),
-          attempts = fresh(f, "attempts");
+          attempts = fresh(f, "attempts"),
+          started = s.within ? fresh(f, "started") : "",
+          wait = s.backoff ? fresh(f, "wait") : "";
+        // Durations are milliseconds; the wait is an awaited timer.
+        if (s.backoff) f.awaits = true;
+        const between = [
+          ...(s.backoff
+            ? [
+                `${indent}    // Backoff: ${s.backoff.text}.`,
+                `${indent}    await new Promise<void>((resolve) => setTimeout(resolve, ${wait}));`,
+                s.backoff.cap
+                  ? `${indent}    ${wait} = Math.min(${wait} * 2, ${expression(f, s.backoff.cap)});`
+                  : `${indent}    ${wait} *= 2;`,
+              ]
+            : []),
+          ...(s.within
+            ? [
+                `${indent}    // Start no attempt once ${s.within.text} have passed.`,
+                `${indent}    if (Date.now() - ${started} >= ${expression(f, s.within.limit)}) break;`,
+              ]
+            : []),
+        ];
         out.push(
           `${indent}const ${attempts} = ${expression(f, s.count)};`,
+          ...(s.within ? [`${indent}const ${started} = Date.now();`] : []),
+          ...(s.backoff
+            ? [`${indent}let ${wait} = ${expression(f, s.backoff.base)};`]
+            : []),
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${attempts}; ${attempt}++) {`,
-          ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
-          ...(s.within
-            ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
+          ...(between.length
+            ? [`${indent}  if (${attempt} > 1n) {`, ...between, `${indent}  }`]
             : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,

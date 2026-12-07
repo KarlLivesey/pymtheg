@@ -153,10 +153,11 @@ export function ArchitectureViewHeader({
               Name current version
             </button>
             <button
+              title="This revision's documents and planning records; plan versions and code links are in Export all history."
               className="button secondary"
               onClick={() => void exportBundle()}
             >
-              Export this revision
+              Export documents and records
             </button>
             <button
               className="button secondary"

@@ -54,6 +54,10 @@ export interface ImportOptions {
   /** Folder files kept as attachments whatever their size (path, size and
    * SHA-256 only); kept with the source like include and exclude. */
   attach?: readonly string[] | undefined;
+  /** Keep this source on this machine: its documents stay in the local
+   * store, out of the committed design folder (design-local.ts). Once
+   * private, a source stays private through refreshes. */
+  private?: boolean | undefined;
 }
 /** What an import did, as the CLI prints it, and its exit code: 2 when it
  * stopped at conflicts or newly broken links. */
@@ -291,6 +295,7 @@ export async function importArchitectureFolder(
     ...(include?.length ? { include: [...include] } : {}),
     ...(exclude?.length ? { exclude: [...exclude] } : {}),
     ...(attach?.length ? { attach: [...attach] } : {}),
+    ...(options.private || existing?.private ? { private: true } : {}),
   };
   const documents = withImportInventory(
     loaded.documents,

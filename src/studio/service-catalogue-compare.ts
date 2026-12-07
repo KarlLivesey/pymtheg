@@ -13,7 +13,8 @@
  * target by its stable ID, or by name and "(unresolved)"). */
 import { fieldChanges, type FieldChange } from "../architecture/diff.js";
 import { architectureDetail } from "../architecture/model.js";
-import { edgeTargetKind } from "../architecture/model-build.js";
+import { edgeTargetKind, joinsRevisions } from "../architecture/model-build.js";
+import { orderedFunctionFields } from "../architecture/model-catalogue.js";
 import type {
   ArchitectureDocument,
   ArchitectureEntity,
@@ -54,11 +55,12 @@ export interface CatalogueChange {
 
 const stable = (e: ArchitectureEntity) => e.conflictOf ?? e.id;
 
-/** The documents each catalogue shares a stable ID with, transitively. */
+/** The documents each catalogue shares a declared stable ID with,
+ * transitively: the index's revision-family rule (`joinsRevisions`). */
 function revisionFamily(index: ArchitectureIndex, document: string) {
   const byId = new Map<string, Set<string>>();
   for (const e of index.entities)
-    if (e.conflictOf)
+    if (e.conflictOf && joinsRevisions(e))
       byId.set(
         e.conflictOf,
         (byId.get(e.conflictOf) ?? new Set()).add(e.document),
@@ -201,7 +203,12 @@ export async function compareCatalogues(
       };
       if (row.change !== "changed") return item;
       const [a, b] = [row.a!, row.b!];
-      const fields = fieldChanges(data(a), data(b), shownFields);
+      const fields = fieldChanges(
+        data(a),
+        data(b),
+        shownFields,
+        a.kind === "function" ? orderedFunctionFields : [],
+      );
       const [was, now] = [edgesOf(a), edgesOf(b)];
       const added = [...now].filter((x) => !was.has(x)).sort();
       const removed = [...was].filter((x) => !now.has(x)).sort();

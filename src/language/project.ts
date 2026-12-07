@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { fileErrorText, isFileError, rootsOf } from "../shared/file-errors.js";
 import { sourceIncluded } from "./source-selection.js";
 import {
   sourceDirectoryExcluded,
@@ -48,6 +49,11 @@ export interface SourceOptions {
   related?: boolean;
   sourcePolicy?: SourcePolicy;
 }
+/** A path as the user would type it: relative to the current folder when inside it. */
+const shown = (path: string) => {
+  const near = relative(process.cwd(), path);
+  return near && !near.startsWith("..") && !isAbsolute(near) ? near : path;
+};
 export function loadProject(
   entry: string,
   options: SourceOptions = {},
@@ -63,6 +69,14 @@ export function loadProject(
     tokens = 0,
     discoveryEntries = 0,
     discoveryDirectories = 0;
+  /** The entry as visit sees it (a buffer-only entry has no real path). */
+  const entryFile = () => {
+    try {
+      return realpathSync(resolve(entry));
+    } catch {
+      return resolve(entry);
+    }
+  };
   function visit(input: string): string {
     const absolute = resolve(input);
     let file: string;
@@ -73,10 +87,14 @@ export function loadProject(
         file = absolute;
       else if ((e as NodeJS.ErrnoException).code === "ENOENT")
         throw Error(
-          "Source file was not found: " +
-            (relative(options.root ?? dirname(resolve(entry)), absolute) ||
-              ".") +
-            ". Check the import path or provide the missing file in buffers.",
+          absolute === resolve(entry)
+            ? `Design file not found: ${shown(absolute)}. The path is relative to the current folder.`
+            : "Source file was not found: " +
+                (relative(options.root ?? dirname(resolve(entry)), absolute) ||
+                  ".") +
+                (options.buffers
+                  ? ". Check the import path or provide the missing file in buffers."
+                  : ". Check the import path."),
           { cause: e },
         );
       else throw e;
@@ -110,7 +128,11 @@ export function loadProject(
         "Selected analysis exceeds 2,048 source files; narrow sources.include/exclude or use entry scope",
       );
     if (extname(file) !== identity.extension)
-      throw Error(`Expected ${identity.extension} source: ${file}`);
+      throw Error(
+        file === entryFile()
+          ? `${shown(file)} is not a design file: checks read ${identity.extension} files.`
+          : `Expected ${identity.extension} source: ${file}`,
+      );
     let text = "",
       stable = false;
     const cached = parsedCache.get(file);
@@ -128,7 +150,20 @@ export function loadProject(
       const before = statSync(file);
       if (before.size > sourceFileByteLimit)
         throw Error("File size limit (2 MiB) exceeded");
-      text = decodeUtf8(readSourceBytesSync(file), file);
+      try {
+        text = decodeUtf8(readSourceBytesSync(file), file);
+      } catch (error) {
+        // A file it cannot read: named as the project names it, not by the
+        // system's message with the machine path.
+        if (!isFileError(error)) throw error;
+        throw Error(
+          fileErrorText(
+            error,
+            rootsOf(options.root ?? dirname(resolve(entry))),
+          ),
+          { cause: error },
+        );
+      }
       const after = statSync(file);
       if (
         before.size === after.size &&

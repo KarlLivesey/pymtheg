@@ -33,13 +33,25 @@ const precedence: Record<string, number> = {
   "<=": 4,
   ">": 4,
   ">=": 4,
+  in: 4,
   "+": 5,
   "-": 5,
   "*": 6,
   "/": 6,
   "%": 6,
 };
+/** A type reference, nested no deeper than an expression may be. */
 export function typeRef(c: Cursor): TypeRef {
+  if (c.depth + 1 > 200)
+    throw new ParseError(peek(c), "Type nesting exceeds 200");
+  c.depth++;
+  try {
+    return typeRefAt(c);
+  } finally {
+    c.depth--;
+  }
+}
+function typeRefAt(c: Cursor): TypeRef {
   if (is(c, "("))
     throw new ParseError(
       peek(c),
@@ -196,17 +208,28 @@ export function expr(c: Cursor, min = 0): Expr {
       e = { kind: "call", name, args: args(c), span: span(c, t.span) };
     else if (
       is(c, "{") &&
-      c.tokens[c.p + 1]?.kind === "id" &&
-      c.tokens[c.p + 2]?.text === ":"
+      ((c.tokens[c.p + 1]?.kind === "id" && c.tokens[c.p + 2]?.text === ":") ||
+        c.tokens[c.p + 1]?.text === "..")
     ) {
       take(c);
       const fields: { name: string; value: Expr }[] = [];
+      let base: Expr | undefined;
       list(c, "}", () => {
-        const name = id(c);
-        need(c, ":");
-        fields.push({ name, value: expr(c) });
+        if (base) throw new ParseError(peek(c), "..base must come last");
+        if (eat(c, "..")) base = expr(c);
+        else {
+          const name = id(c);
+          need(c, ":");
+          fields.push({ name, value: expr(c) });
+        }
       });
-      e = { kind: "record", name, fields, span: span(c, t.span) };
+      e = {
+        kind: "record",
+        name,
+        fields,
+        ...(base ? { base } : {}),
+        span: span(c, t.span),
+      };
     } else {
       const parts = name.split(".");
       e = { kind: "name", name: parts[0]!, span: t.span };

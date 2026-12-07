@@ -123,6 +123,37 @@ test("imported records, documents, versions, search and plans round-trip through
         await ok(`architecture/record?revision=${planned.id}&id=function%3AF1`)
       ).dependents.includes("plan:durability"),
     );
+    // A question's answers come with its record: the satisfiers that make
+    // it answered (an accepted decision), not an accepted unbuilt function.
+    let at = planned.id;
+    for (const item of [
+      { ...newPlanItem("Q"), kind: "question", title: "Which store?" },
+      {
+        ...newPlanItem("D"),
+        kind: "decision",
+        title: "SQLite",
+        status: "accepted",
+        links: [{ kind: "satisfies", target: "plan:Q" }],
+      },
+      {
+        ...newPlanItem("F"),
+        kind: "function",
+        title: "open()",
+        status: "accepted",
+        links: [{ kind: "satisfies", target: "plan:Q" }],
+      },
+    ])
+      at = (
+        await ok("architecture/plan", {
+          revision: at,
+          label: "Plan " + item.id,
+          item: { ...item, owner: "service" },
+        })
+      ).id;
+    assert.deepEqual(
+      (await ok(`architecture/record?revision=${at}&id=plan%3AQ`)).answeredBy,
+      ["plan:D"],
+    );
     const restored = await ok("architecture/import", {
       label: "Reimport older bundle",
       bundle: { ...full, index: { ...full.index, indexVersion: 2 } },
@@ -376,12 +407,38 @@ test("a planning record shows its requirement links to code and their state afte
       file,
       "export function total(n: number) { return n + 1; }\n",
     );
+    // The first planning write made outside Studio after it starts is
+    // announced: Studio serves no one before its watcher holds the state it
+    // compares with. A request that may write makes it look before answering.
+    const watching = new AbortController();
+    const events = await fetch(new URL("/api/events", app.url), {
+      headers: { Authorization: "Bearer " + app.token },
+      signal: watching.signal,
+    });
+    const firstPlanning = (async () => {
+      let text = "";
+      for await (const chunk of events.body.pipeThrough(
+        new TextDecoderStream(),
+      ))
+        for (text += chunk; text.includes("\n"); ) {
+          const line = text.slice(0, text.indexOf("\n"));
+          text = text.slice(line.length + 1);
+          if (JSON.parse(line).kind === "planning") return true;
+        }
+      return false;
+    })();
     await createRequirement({
       root,
       id: "R1",
       title: "Totals",
       trust: "source-only",
     });
+    await fetch(new URL("/api/architecture/look", app.url), {
+      method: "POST",
+      headers: { Authorization: "Bearer " + app.token },
+    });
+    assert.equal(await firstPlanning, true);
+    watching.abort();
     // Before any code index exists the record simply has no linked code.
     assert.deepEqual(
       (await ok("architecture/code-links?record=plan:R1")).links,
@@ -413,6 +470,26 @@ test("a planning record shows its requirement links to code and their state afte
       shown.links.map((l) => [l.name, l.path, l.state, l.recordChanged]),
       [["total", "total.ts", "ok", false]],
     );
+    // A code item linked to the code shows built at the head; an earlier
+    // revision shows the status it stored, as MCP's reads do.
+    await ok("architecture/plan", {
+      revision: (await ok("architecture")).index.id,
+      label: "Plan total",
+      item: { ...newPlanItem("F1"), kind: "function", title: "total" },
+    });
+    await ok("architecture/code-links/add", {
+      record: "F1",
+      selector: hit.node.id,
+    });
+    const linkedAt = (await ok("architecture")).index.id;
+    const shownF1 = async (revision) =>
+      (
+        await ok(
+          "architecture/records-page?kind=function" +
+            (revision ? "&revision=" + revision : ""),
+        )
+      ).items.find((r) => r.id === "plan:F1").status;
+    assert.equal(await shownF1(linkedAt), "built");
     const linkOfR1 = async () =>
       (await ok("architecture/code-links?record=plan:R1")).links[0];
     // Accepting the record changes where it is in its life, not what it
@@ -427,6 +504,18 @@ test("a planning record shows its requirement links to code and their state afte
       target: { document: toAccept.entity.document, originalId: "R1" },
       item: { ...toAccept.data, status: "accepted" },
     });
+    const acceptedAt = (await ok("architecture")).index.id;
+    assert.deepEqual(
+      [await shownF1(linkedAt), await shownF1(acceptedAt), await shownF1()],
+      ["proposed", "built", "built"],
+    );
+    assert.deepEqual(
+      [
+        await ok("architecture/code-status?revision=" + linkedAt),
+        (await ok("architecture/code-status?revision=" + acceptedAt)).F1,
+      ],
+      [{}, "built"],
+    );
     assert.equal((await linkOfR1()).recordChanged, false);
     // A link recorded before then holds the record's full hash, status
     // included: it is not marked either.

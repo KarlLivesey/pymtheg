@@ -39,6 +39,16 @@ export function documentPathProblem(path: string): string | null {
     ? `Use a relative document path, spelt one way: ${JSON.stringify(path)} has an empty, "." or ".." segment, a leading or trailing "/", a "\\" or a NUL.`
     : null;
 }
+/** A planned location's path spelt one way: empty and "." segments
+ * dropped, so "src/", "./src" and "src//" all read "src" (a location names
+ * a folder or a file, whichever the code has). */
+export function canonicalPlanPath(path: string): string {
+  const canonical = path
+    .split("/")
+    .filter((s) => s !== "" && s !== ".")
+    .join("/");
+  return canonical || path;
+}
 /** Why the first of these input paths is not canonical, or null. */
 export function nonCanonicalDocumentPath(
   paths: Iterable<string>,
@@ -138,7 +148,7 @@ export const edgeSchema = z
   })
   .strict();
 export type ArchitectureEdge = z.infer<typeof edgeSchema>;
-export const architectureIndexVersion = 21 as const;
+export const architectureIndexVersion = 32 as const;
 export const indexSchema = z
   .object({
     schema: z.literal("pymtheg.architecture/v1"),
@@ -314,6 +324,12 @@ export const overviewSchema = z
     /** How many saved versions continue from the displayed one. */
     childCount: z.number(),
     activeRevision: z.string().nullable().optional(),
+    /** Documents kept on this machine: those of private import sources. */
+    localDocuments: z.array(z.string()).optional(),
+    /** Paths the shared design and a private source both hold. */
+    privateConflicts: z
+      .array(z.object({ path: z.string(), source: z.string() }).strict())
+      .optional(),
     sources: z.array(importSourceSchema).optional(),
   })
   .strict();
@@ -534,6 +550,16 @@ export const planItemSchema = z
       .max(8192)
       .optional(),
     location: planLocationSchema.optional(),
+    /** Made from a design document's heading (plan-from-document.ts): the
+     * heading's identity and a hash of the kind, title and note it last
+     * gave the record. Only such a record is updated from its heading. */
+    fromHeading: z
+      .object({
+        heading: z.string().min(1).max(8192),
+        hash: z.string().length(64),
+      })
+      .strict()
+      .optional(),
     links: z
       .array(
         z.object({

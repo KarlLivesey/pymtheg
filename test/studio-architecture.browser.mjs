@@ -75,6 +75,8 @@ try {
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
+  // A record saved without an ID got the first readable one.
+  await expect(form.getByLabel("Record ID")).toHaveValue("R1");
   await form.getByLabel("Status", { exact: true }).selectOption("accepted");
   await form
     .getByRole("button", { name: "Save planning record", exact: true })

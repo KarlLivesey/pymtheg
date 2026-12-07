@@ -179,7 +179,13 @@ export function witnessInputs(
             shape = ["call", e.args.map((a) => a.mode), child];
             break;
           case "record":
-            shape = ["record", e.name, e.fields.map((f) => f.name), child];
+            shape = [
+              "record",
+              e.name,
+              e.fields.map((f) => f.name),
+              Boolean(e.base),
+              child,
+            ];
             break;
           case "unknown":
             shape = ["unknown"];
