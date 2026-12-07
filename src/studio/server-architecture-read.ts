@@ -408,6 +408,22 @@ export async function architectureReadRoutes({
         url.searchParams.get("path") ?? "",
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/architecture/attachments")
+    return send(
+      await studio.architectureAttachments(
+        service,
+        url.searchParams.get("revision") ?? "",
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/attachment")
+    return send(
+      await studio.architectureAttachmentPage(
+        service,
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("path") ?? "",
+        Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0),
+      ),
+    );
   if (req.method === "GET" && url.pathname === "/api/architecture/history")
     return send(await studio.storageHooks.exportArchitectureHistory(service));
   if (req.method === "GET" && url.pathname === "/api/architecture/export")

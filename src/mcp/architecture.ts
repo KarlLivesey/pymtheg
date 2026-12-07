@@ -17,10 +17,6 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import type { AgentWorkspace } from "./workspace.js";
 import * as studio from "../studio/service.js";
-import {
-  readAttachmentPage,
-  revisionAttachments,
-} from "../architecture/attachments.js";
 
 /** Search text is an index detail, not part of a record's public shape. */
 function withoutSearchText<T extends { searchText?: string | undefined }>(
@@ -351,31 +347,22 @@ export function registerArchitectureTools(
         case "documents":
           return output(paged(index.documents));
         case "attachments":
-        case "attachment": {
-          // Large files a folder import kept by path, size and hash: listed
-          // from the revision's import inventories, read from the source
-          // folder a page at a time while they still match.
-          const inventories = await Promise.all(
-            index.documents
-              .filter((d) => d.path.startsWith(".pymtheg-imports/"))
-              .map((d) =>
-                studio.architectureDocument(workspace.access, index.id, d.path),
-              ),
+          // Large files a folder import kept by path, size and hash, each
+          // with whether its file still holds that content.
+          return output(
+            paged(await studio.architectureAttachments(workspace.access, index.id)),
           );
-          const attachments = revisionAttachments(inventories);
-          if (a.section === "attachments") return output(paged(attachments));
-          const attachment = attachments.find((x) => x.path === a.path);
-          if (!attachment) throw Error("Choose a recorded attachment path");
+        case "attachment":
+          if (!a.path) throw Error("Choose a recorded attachment path");
           return output({
             ...common,
-            ...(await readAttachmentPage(
-              workspace.root,
-              attachment,
+            ...(await studio.architectureAttachmentPage(
+              workspace.access,
+              index.id,
+              a.path,
               a.byteOffset,
             )),
-          });
-        }
-        case "record": {
+          });        case "record": {
           if (!a.id) throw Error("Choose a record ID");
           const record = await studio.architectureRecord(
             workspace.access,

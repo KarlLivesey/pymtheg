@@ -2,6 +2,11 @@
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
 import { codeAttention } from "./code-attention.js";
+import {
+  attachmentState,
+  readAttachmentPage,
+  revisionAttachments,
+} from "../architecture/attachments.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { BranchState } from "../architecture/store-revisions.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
@@ -443,6 +448,41 @@ export async function architectureDocument(
   if (!index.documents.some((d) => d.path === path))
     throw new StudioError(404, "Architecture document not found");
   return readStoreDocument(store, revision, path);
+}
+/** The large files the revision's folder imports keep by path, size and
+ * SHA-256, each with whether its file still holds that content. */
+export async function architectureAttachments(
+  architecture: ArchitectureAccess,
+  revision: string,
+) {
+  const store = await architectureAccess.open(architecture);
+  if (!store) throw new StudioError(404, "No architecture has been imported");
+  const index = await readStoreIndexAsync(store, revision);
+  if (!index) throw new StudioError(404, "Architecture revision not found");
+  const attachments = revisionAttachments(
+    index.documents
+      .filter((d) => d.path.startsWith(".pymtheg-imports/"))
+      .map((d) => readStoreDocument(store, revision, d.path)),
+  );
+  const listed = [];
+  for (const attachment of attachments)
+    listed.push({
+      ...attachment,
+      state: (await attachmentState(architecture.root, attachment)).state,
+    });
+  return listed;
+}
+/** One page of an attachment's text, read while it holds its recorded content. */
+export async function architectureAttachmentPage(
+  architecture: ArchitectureAccess,
+  revision: string,
+  path: string,
+  byteOffset: number,
+) {
+  const attachment = (await architectureAttachments(architecture, revision))
+    .find((a) => a.path === path);
+  if (!attachment) throw new StudioError(404, "Attachment not found");
+  return readAttachmentPage(architecture.root, attachment, byteOffset);
 }
 export async function searchArchitecturePage(
   architecture: ArchitectureAccess,

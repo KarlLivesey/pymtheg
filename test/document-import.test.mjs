@@ -271,6 +271,32 @@ test("oversized documents are rejected with a too-large discovery reason", async
       (await readAttachmentPage(scratch, recorded, 0)).state,
       "changed",
     );
+    // An attach pattern keeps a matching file as an attachment whatever its
+    // size; an excluded one stays out.
+    const small = join(scratch, "export.json");
+    await writeFile(small, '{"generated":true}');
+    const named = await readArchitectureFolder(scratch, {
+      attachLarge: true,
+      attach: ["*.json"],
+    });
+    assert.deepEqual(
+      named.attachments.map((a) => [a.path, a.bytes]),
+      [
+        ["export.json", 18],
+        ["large.rst", 16 * 1024 * 1024 + 2],
+      ],
+    );
+    assert.deepEqual(named.documents, []);
+    const left = await readArchitectureFolder(scratch, {
+      attachLarge: true,
+      attach: ["*.json"],
+      exclude: ["export.json"],
+    });
+    assert.deepEqual(
+      left.attachments.map((a) => a.path),
+      ["large.rst"],
+    );
+    await rm(small);
     // Past the attachment limit the import is refused, before any read.
     await truncate(file, 1024 * 1024 * 1024 + 1);
     await assert.rejects(

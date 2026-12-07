@@ -42,7 +42,7 @@ export function renderImportSummary(value: ImportSummary): string {
   const attachments = value.attachments ?? [];
   if (attachments.length) {
     lines.push(
-      `Attachments: ${attachments.length} files over the 16 MiB document limit, kept by path, size and SHA-256 (not stored or parsed):`,
+      `Attachments: ${attachments.length} files kept by path, size and SHA-256 (not stored or parsed):`,
     );
     for (const row of attachments.slice(0, 20))
       lines.push(`  ${row.path} — ${row.bytes} bytes, sha256 ${row.sha256}`);
