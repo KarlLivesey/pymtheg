@@ -4,6 +4,7 @@ import type {
   AddedLink,
   AnalyzedFile,
   GraphFile,
+  GraphLink,
   Json,
   ResolutionResult,
 } from "../../types.js";
@@ -20,7 +21,6 @@ import {
   crateRoots,
   decodedInput,
   OPEN_DATA,
-  resolutionInput,
   type RustAnalysisInput,
   type ScopedRequest,
   type ToolchainDecisions,
@@ -56,7 +56,7 @@ function scopedAnalysis(request: ScopedRequest):
       files: Pick<GraphFile, "path" | "result">[];
       scope: readonly string[];
       /** The resolution of the scope over the analyzed records. */
-      resolution: ReturnType<typeof rustPhases.resolve>["result"];
+      resolution: ResolutionResult;
       cuts: number;
       isomorphic: boolean;
     } {
@@ -107,23 +107,32 @@ function scopedAnalysis(request: ScopedRequest):
     scope = widened;
   }
   const restored = files.map((file) => before.get(file.path) ?? file);
+  // One resolver for both passes (resolve-twice.ts): the analysis of the
+  // scope and the scope's resolution over the analyzed records, which the
+  // resolution phase would read back from the store.
+  const cut = (pass: { decisionCuts: number; resolveDecisionCuts?: number }) =>
+    pass.decisionCuts > 0 || (pass.resolveDecisionCuts ?? 0) > 0;
   const analysis = rustPhases.analyze({
     projectId,
     files,
     contextFiles,
     ...sources,
     scope,
+    handOverScope: true,
   });
-  if (analysis.decisionCuts) return { reason: "lookup-cut" };
+  if (cut(analysis) || !analysis.resolution) return { reason: "lookup-cut" };
   if (
     !isomorphic &&
-    rustPhases.analyze({
-      projectId,
-      files: restored,
-      contextFiles,
-      ...sources,
-      scope,
-    }).decisionCuts
+    cut(
+      rustPhases.analyze({
+        projectId,
+        files: restored,
+        contextFiles,
+        ...sources,
+        scope,
+        handOverScope: true,
+      }),
+    )
   )
     return { reason: "lookup-cut" };
   const analyzed = new Map(analysis.files.map((file) => [file.path, file]));
@@ -137,34 +146,41 @@ function scopedAnalysis(request: ScopedRequest):
     }
     isomorphic &&= rustFingerprint(now, "all") === rustFingerprint(old, "all");
   }
-  const after = files.map((file) => {
-    const result = analyzed.get(file.path)?.result;
-    return result ? { ...file, result } : file;
-  });
-  // The check over the analyzed records is the scope's resolution: the
-  // resolution phase would read the same records back from the store.
-  const resolved = rustPhases.resolve({
-    ...resolutionInput(projectId, after, contextFiles, dependencySources),
-    ...(dependencyReader ? { dependencyReader } : {}),
-    scope,
-  });
-  if (resolved.decisionCuts) return { reason: "lookup-cut" };
-  if (
-    !isomorphic &&
-    rustPhases.resolve({
-      ...resolutionInput(projectId, restored, contextFiles, dependencySources),
-      ...(dependencyReader ? { dependencyReader } : {}),
-      scope,
-    }).decisionCuts
-  )
-    return { reason: "lookup-cut" };
   return {
     files: analysis.files,
     scope,
-    resolution: resolved.result,
+    resolution: analysis.resolution,
     cuts: analysis.cuts,
     isomorphic,
   };
+}
+
+/**
+ * A stored link's data as the resolve phase reads it. Publication clears
+ * open-link facts after an accepted library offer. An unchanged analysis
+ * leaves those settled rows in place. Compare the retained offer against
+ * its original source facts again, without changing the published row or
+ * requiring an unchanged file write.
+ */
+function resolvedData(stored: Json | undefined): Json | undefined {
+  const data = (stored ?? {}) as Record<string, Json>;
+  const offer = data.toolchainLibrary as Record<string, Json> | undefined;
+  const routeOff = offer?.routeOff;
+  if (
+    !offer?.library ||
+    "clears" in offer ||
+    !routeOff ||
+    typeof routeOff !== "object" ||
+    Array.isArray(routeOff)
+  )
+    return stored;
+  const missing = OPEN_DATA.filter((key) => !(key in data) && key in routeOff);
+  return missing.length
+    ? {
+        ...data,
+        ...Object.fromEntries(missing.map((key) => [key, routeOff[key]!])),
+      }
+    : stored;
 }
 
 export const rustPhases = {
@@ -200,6 +216,8 @@ export const rustPhases = {
     resolution?: ResolutionResult;
     cuts: number;
     decisionCuts: number;
+    /** With `resolution`: the cuts its decisions met. */
+    resolveDecisionCuts?: number;
   } {
     const {
       projectId,
@@ -209,6 +227,7 @@ export const rustPhases = {
       dependencyReader,
       toolchain,
       scope,
+      handOverScope,
     } = decodedInput(encoded);
     const files = pathOrder(listed),
       contextFiles = pathOrder(contexts);
@@ -250,7 +269,7 @@ export const rustPhases = {
     // also makes the resolve phase's decisions, from the same setup and
     // decision loop (resolve-twice.ts), and hands them over with the derived
     // links: the resolver runs once.
-    const handOver = !inScope && !toolchain;
+    const handOver = (!inScope || !!handOverScope) && !toolchain;
     const answered: { id: string; data?: Json | undefined }[] = [];
     const args: Parameters<typeof resolveRust> = [
       {
@@ -303,7 +322,17 @@ export const rustPhases = {
       undefined,
       decide,
     ];
-    const twice = handOver ? resolveRustTwice(...args) : undefined;
+    // A scope's resolve tail reads every other file's links as the resolve
+    // pass reads them: as stored.
+    const outside = new Map<GraphLink, Json | undefined>();
+    if (handOver && inScope)
+      files.forEach((file, i) => {
+        if (inScope.has(file.path)) return;
+        file.result.links.forEach((link, j) =>
+          outside.set(facts[i]!.links[j]!, resolvedData(link.data)),
+        );
+      });
+    const twice = handOver ? resolveRustTwice(args, outside) : undefined;
     const resolutions = twice ? twice.analysis : resolveRust(...args);
     for (let i = 0; i < updated.length; i++) {
       const f = updated[i]!,
@@ -390,6 +419,7 @@ export const rustPhases = {
         : {}),
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
+      ...(twice ? { resolveDecisionCuts: twice.resolveDecisionCuts } : {}),
       ...(toolchain
         ? {
             toolchain: decideToolchain(
@@ -429,33 +459,10 @@ export const rustPhases = {
       // changing the published row or requiring an unchanged file write.
       links: linkOrder(
         input.links.map((link) => {
-          const data = (link.data ?? {}) as Record<string, Json>;
-          const offer = data.toolchainLibrary as
-            | Record<string, Json>
-            | undefined;
-          const routeOff = offer?.routeOff;
-          if (
-            !offer?.library ||
-            "clears" in offer ||
-            !routeOff ||
-            typeof routeOff !== "object" ||
-            Array.isArray(routeOff)
-          )
-            return link;
-          const missing = OPEN_DATA.filter(
-            (key) => !(key in data) && key in routeOff,
-          );
-          return missing.length
-            ? {
-                ...link,
-                data: {
-                  ...data,
-                  ...Object.fromEntries(
-                    missing.map((key) => [key, routeOff[key]!]),
-                  ),
-                },
-              }
-            : link;
+          const data = resolvedData(link.data);
+          return data === link.data || data === undefined
+            ? link
+            : { ...link, data };
         }),
       ),
     };
