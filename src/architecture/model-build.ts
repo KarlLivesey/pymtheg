@@ -30,6 +30,15 @@ export interface ArchitectureBuild {
   }[];
   /** Catalogue identities defined once in each of several documents. */
   sharedAcrossDocuments: Set<string>;
+  /** Each catalogue that shares stable identities with another (a revision
+   * of the same catalogue), mapped to its family's first document. */
+  revisionFamilies: Map<string, string>;
+  /** Per document, the names it references that only another revision of
+   * it defines: they stay unresolved (with a warning naming the others). */
+  otherRevisionOnly: Map<
+    string,
+    { names: Set<string>; documents: Set<string> }
+  >;
 }
 
 export function newArchitectureBuild(visit: () => void): ArchitectureBuild {
@@ -49,6 +58,8 @@ export function newArchitectureBuild(visit: () => void): ArchitectureBuild {
     pendingEdges: [],
     foreignLinks: [],
     sharedAcrossDocuments: new Set(),
+    revisionFamilies: new Map(),
+    otherRevisionOnly: new Map(),
   };
 }
 
@@ -62,15 +73,61 @@ export function onePerDocument(
   );
 }
 
-/** The definition a reference in `document` names: the single one in that
- * document, else the single unconflicted one in the project. */
+/** Groups catalogues that share a stable identity (each defined once per
+ * document) into revision families. */
+export function findRevisionFamilies(build: ArchitectureBuild): void {
+  const parent = new Map<string, string>();
+  const find = (d: string): string => {
+    const p = parent.get(d) ?? d;
+    if (p === d) return d;
+    const root = find(p);
+    parent.set(d, root);
+    return root;
+  };
+  for (const id of build.sharedAcrossDocuments) {
+    const [first, ...rest] = (build.buckets.get(id) ?? []).map(
+      (e) => e.document,
+    );
+    for (const other of rest) {
+      const [a, b] = [find(first!), find(other)];
+      if (a !== b) parent.set(b, a);
+    }
+  }
+  for (const document of parent.keys())
+    build.revisionFamilies.set(document, find(document));
+  for (const root of new Set(build.revisionFamilies.values()))
+    build.revisionFamilies.set(root, root);
+}
+
+/** The definition `name` in `document` refers to: the single one in that
+ * document; else, unless another revision of the document defines it (a
+ * stale reference to a definition the revision dropped), the single
+ * unconflicted one in the project. */
 export function chooseDefinition(
+  build: ArchitectureBuild,
   definitions: readonly ArchitectureEntity[] | undefined,
   document: string,
+  name: string,
 ): ArchitectureEntity | undefined {
   if (!definitions) return undefined;
   const local = definitions.filter((d) => d.document === document);
   if (local.length) return local.length === 1 ? local[0] : undefined;
+  const family = build.revisionFamilies.get(document);
+  const revisions = family
+    ? definitions.filter(
+        (d) => build.revisionFamilies.get(d.document) === family,
+      )
+    : [];
+  if (revisions.length) {
+    const noted = build.otherRevisionOnly.get(document) ?? {
+      names: new Set<string>(),
+      documents: new Set<string>(),
+    };
+    noted.names.add(name);
+    for (const d of revisions) noted.documents.add(d.document);
+    build.otherRevisionOnly.set(document, noted);
+    return undefined;
+  }
   return definitions.length === 1 && !definitions[0]!.conflictOf
     ? definitions[0]
     : undefined;

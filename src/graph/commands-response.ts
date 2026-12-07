@@ -240,6 +240,23 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       files,
       ...(incomplete ? { incomplete } : {}),
     });
+  // No index has completed: the answer reads the files stored so far.
+  const noneCompleted =
+    !["index", "status", "sync"].includes(request.command) &&
+    (!store || !finalState);
+  if (noneCompleted) {
+    const staleNow = new Set(stale.map((file) => file.path));
+    const indexedFiles = store
+      ? inventory.filter((file) => !staleNow.has(file.path)).length
+      : 0;
+    response.partial = { indexedFiles, totalFiles: inventory.length };
+    response.warnings.push({
+      code: "index-partial",
+      incomplete: true,
+      message: `Partial: ${indexedFiles} of ${inventory.length} files indexed, and no index has completed yet. A symbol, caller or link missing from this answer may be in files not yet indexed or not yet resolved; it is not absent.`,
+      files: [],
+    });
+  }
   if (store && !trusted)
     response.warnings.push({
       code: "index-incomplete",
@@ -320,7 +337,12 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     (request.command === "index" && !trusted) ||
     (request.command !== "status" && (!store || !finalState));
   if (executionFailure) {
-    if (response.status === "ok") response.status = "incomplete";
+    // Nothing found in a partial index is not proof of absence.
+    if (
+      response.status === "ok" ||
+      (noneCompleted && response.status === "not-found")
+    )
+      response.status = "incomplete";
     response.exitCode = 2;
   }
   return response;

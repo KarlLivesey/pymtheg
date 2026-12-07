@@ -25,12 +25,10 @@ import {
   parseDesignText,
   planFileProblems,
   writeDesignText,
-  type DesignContent,
   type DesignText,
 } from "./design-text.js";
 import {
   blankState,
-  fileDigest,
   folderDigest,
   manifestOf,
   noManifest,
@@ -41,42 +39,34 @@ import {
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
+import {
+  changedNext,
+  digestsOfState,
+  empty,
+  fullNext,
+  storeDesignContent,
+} from "./design-next.js";
 import { hashParts } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { withDesignLock } from "./design-lock.js";
-import {
-  exportDesignData,
-  heldBefore,
-  replaceDesignData,
-} from "./store-design.js";
+import { heldBefore, replaceDesignData } from "./store-design.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
-  readStoreDocument,
   saveStoreCheckpoint,
   storeActiveRevisionId,
-  storeDocumentPaths,
   type ArchitectureStore,
 } from "./store.js";
 
+export { storeDesignContent };
+
 const written = "design-text",
+  /** The native plan's hash when the folder was last held by a save. */
+  heldPlan = "design-text-plan",
   dirty = "design-text-dirty",
   loading = "design-text-loading",
   writing = "design-text-writing";
-
-/** The store's head documents and design data. */
-export function storeDesignContent(store: ArchitectureStore): DesignContent {
-  const head = storeActiveRevisionId(store);
-  return {
-    documents: head
-      ? storeDocumentPaths(store, head).map((path) =>
-          readStoreDocument(store, head, path),
-        )
-      : [],
-    design: exportDesignData(store.db),
-  };
-}
 
 function meta(store: ArchitectureStore, key: string) {
   const value = store.db
@@ -110,9 +100,6 @@ async function setMeta(
     }
   });
 }
-
-const empty = ({ documents, design }: DesignContent) =>
-  !documents.length && Object.values(design).every((rows) => !rows.length);
 
 /** Marks a design write as started: until its text is written, the next
  * command compares the store with the folder. */
@@ -158,20 +145,21 @@ export function saveDesignText(
 
 async function save(store: ArchitectureStore, force: boolean) {
   const root = store.projectRoot;
-  const content = storeDesignContent(store);
   const manifest = readManifest(store.db);
   // Files unchanged since the manifest are not read.
   let folder = scanDesignFolder(root, manifest, false);
-  if (!folder && empty(content)) {
+  // The folder this store last wrote or loaded: only what changed since is
+  // read and made. Any other folder is compared with the whole design.
+  const known = !!folder && stateDigest(folder) === meta(store, written);
+  const next = known
+    ? changedNext(store, digestsOfState(folder!), meta(store, heldPlan))
+    : fullNext(store);
+  if (!folder && next.empty) {
     await setMeta(store, { [dirty]: null });
     return "unchanged" as const;
   }
-  const next = designText(content);
-  const nextDigests = new Map(
-    [...next].map(([path, text]) => [path, fileDigest(text)]),
-  );
-  const digest = folderDigest(nextDigests);
-  if (folder && stateDigest(folder) !== meta(store, written)) {
+  const digest = folderDigest(next.digests);
+  if (folder && !known) {
     // Not the folder this store last wrote or loaded: read in full and
     // checked. A record file the folder holds but does not list is never
     // written over.
@@ -194,18 +182,21 @@ async function save(store: ArchitectureStore, force: boolean) {
     }
   }
   if (folder && stateDigest(folder) === digest) {
-    await holdFolder(store, manifest, folder);
+    await holdFolder(store, manifest, folder, { [heldPlan]: next.plan });
     return "unchanged" as const;
   }
   // Marked first: a stop part way through is finished from the store.
   await setMeta(store, { [writing]: digest });
-  const held =
-    folder && new Map([...folder].map(([path, file]) => [path, file.digest]));
-  await writeDesignText(root, next, nextDigests, held);
+  await writeDesignText(
+    root,
+    next.digests,
+    next.textOf,
+    folder && digestsOfState(folder),
+  );
   // The folder now: files left as they were keep their stat; written ones
   // are read at the next check.
   const now: FolderState = new Map();
-  for (const [path, fileDigestNow] of nextDigests) {
+  for (const [path, fileDigestNow] of next.digests) {
     const kept = folder?.get(path);
     now.set(
       path,
@@ -214,7 +205,10 @@ async function save(store: ArchitectureStore, force: boolean) {
         : { digest: fileDigestNow, stat: "", modifiedNs: 0n },
     );
   }
-  await holdFolder(store, manifest, now, { [writing]: null });
+  await holdFolder(store, manifest, now, {
+    [writing]: null,
+    [heldPlan]: next.plan,
+  });
   return "written" as const;
 }
 
@@ -372,7 +366,10 @@ async function reconcile(
     const held = storeDesignContent(store),
       heldDigest = designTextHash(designText(held));
     if (heldDigest === digest) {
-      await holdFolder(store, manifest, state, { [loading]: null });
+      await holdFolder(store, manifest, state, {
+        [loading]: null,
+        [heldPlan]: null,
+      });
       return "current" as const;
     }
     const storeChanged =
@@ -418,7 +415,7 @@ async function reconcile(
     );
   await setMeta(
     store,
-    { [written]: digest, [dirty]: null, [loading]: null },
+    { [written]: digest, [dirty]: null, [loading]: null, [heldPlan]: null },
     () => {
       replaceDesignData(store.db, content.design);
       writeManifest(store.db, manifest, manifestOf(state));

@@ -16,14 +16,17 @@ import { parseArgs } from "node:util";
 export function fileTimes(summary, files, importsOf) {
   const times = new Map(files.map((file) => [file, undefined]));
   for (const entry of summary.files) {
+    // Wall time where measured: a file whose tests run at once takes less
+    // than their sum.
+    const ms = entry.wallMs ?? entry.ms;
     if (times.has(entry.file)) {
-      times.set(entry.file, (times.get(entry.file) ?? 0) + entry.ms);
+      times.set(entry.file, (times.get(entry.file) ?? 0) + ms);
       continue;
     }
     const name = entry.file.slice(entry.file.lastIndexOf("/") + 1);
     const importers = files.filter((file) => importsOf(file).includes(name));
     for (const file of importers)
-      times.set(file, (times.get(file) ?? 0) + entry.ms / importers.length);
+      times.set(file, (times.get(file) ?? 0) + ms / importers.length);
   }
   const known = [...times.values()]
     .filter((ms) => ms !== undefined)

@@ -293,6 +293,24 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         ["save_rs", "name has save"],
       ],
     );
+    // A record that calls a linked one is near that code's callers, even
+    // with no word in common.
+    const callsR1 = await call("plan_versions", {
+      action: "plan",
+      items: [
+        {
+          item: "R10",
+          title: "Zzz tally",
+          connections: [{ kind: "calls", to: "R1" }],
+        },
+      ],
+    });
+    assert.equal(callsR1.error, undefined, JSON.stringify(callsR1.error));
+    const near = (await link("candidates", { record: "R10" })).items[0];
+    assert.deepEqual(
+      near.candidates.map((c) => [c.identity, c.near]),
+      [["CallerGo", "near R1's linked code (calls it)"]],
+    );
     // A batch add writes every pair, or none when one is refused.
     const batch = await link("add", {
       links: [

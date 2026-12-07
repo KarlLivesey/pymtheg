@@ -75,7 +75,7 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
             /[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*/g,
           ) ?? []) {
             const names = typeNames.get(token),
-              target = chooseDefinition(names, catalogue.path);
+              target = chooseDefinition(build, names, catalogue.path, token);
             if (target) targets.set(target.id, { entity: target, name: token });
             else if (
               names ||

@@ -74,6 +74,20 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       await readFile(join(into, ".pymtheg/design/documents/adr.md"), "utf8"),
       "# Decisions",
     );
+    // A scoped import leaves out excluded files, and a refresh without
+    // patterns keeps the source's scope.
+    const scoped = join(root, "scoped");
+    await mkdir(join(scoped, "generated"), { recursive: true });
+    await writeFile(join(scoped, "keep.md"), "# Keep");
+    await writeFile(join(scoped, "generated", "export.md"), "# Generated");
+    const excluded = cli(scoped, "--into", into, "--exclude", "generated/**");
+    assert.equal(excluded.status, 0, excluded.stdout + excluded.stderr);
+    await writeFile(join(scoped, "generated", "more.md"), "# Generated");
+    await writeFile(join(scoped, "also.md"), "# Also");
+    assert.equal(cli(scoped, "--into", into).status, 0);
+    const paths = (await head(app(into))).documents.map((d) => d.path);
+    assert.ok(paths.includes("keep.md") && paths.includes("also.md"), paths);
+    assert.ok(!paths.some((p) => p.includes("generated")), paths);
     const sourceId = first.changes.sources[0].id,
       original = join(root, "requirements"),
       moved = join(root, "moved");

@@ -135,12 +135,16 @@ test(
     assert.equal(launches, 0);
     assert.deepEqual(rows(), decided);
 
+    // A changed input makes the route stale, with source-only rows; the
+    // same input again is the cached index (a changed input re-running
+    // rust-analyzer is the fake toolchain's case, graph-rust-toolchain-runs).
     write(manifest, cargo("app") + "# changed input\n");
     assert.equal((await file(true)).data, null);
     assert.equal((await file()).toolchain.rust.state, "stale");
     assert.equal(launches, 0);
     assert.deepEqual(rows(), bare);
-    assert.equal((await index()).toolchain.rust.cached, false);
+    write(manifest, cargo("app"));
+    assert.equal((await index()).toolchain.rust.cached, true);
     assert.deepEqual(rows(), decided);
 
     const config = join(cargoHome, "config.toml");

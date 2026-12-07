@@ -73,13 +73,21 @@ function bySite(links: unknown[]): Row[] {
 }
 
 /** The whole explore answer as text; the MCP answer pages it. */
-export function exploreText(explore: unknown, inputs: unknown): string {
+export function exploreText(
+  explore: unknown,
+  inputs: unknown,
+  partial?: { indexedFiles: number; totalFiles: number },
+): string {
   const data = record(explore);
   const out: string[] = [];
+  if (partial)
+    out.push(
+      `Partial: ${partial.indexedFiles} of ${partial.totalFiles} files indexed, and no index has completed yet. Symbols, callers and callees in files not yet indexed or resolved are missing from this answer, not absent; counts below cover the indexed files only.`,
+    );
   const selectors = list(inputs).map(record);
   for (const input of selectors.filter((i) => !list(i.matches).length))
     out.push(
-      `Selector ${JSON.stringify(text(input.input))} selected nothing.${list(input.nearMatches).length ? ` Similar names: ${list(input.nearMatches).map(place).join(", ")}.` : ""}`,
+      `Selector ${JSON.stringify(text(input.input))} selected nothing${partial ? " in the files indexed so far" : ""}.${list(input.nearMatches).length ? ` Similar names: ${list(input.nearMatches).map(place).join(", ")}.` : ""}`,
     );
   const symbols = list(data.symbols).map(record);
   out.push(

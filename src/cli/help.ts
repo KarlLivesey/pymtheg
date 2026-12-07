@@ -62,7 +62,7 @@ const commands = [
     `Let coding agents check designs and read architecture. Without a directory it serves the project the agent is opened in (the client's roots, else the working folder).`,
   ],
   [
-    "import-architecture SOURCE --into PROJECT [--name LABEL] [--source-id ID|--new-source] [--source-name LABEL] [--resolutions FILE.json] [--preview] [--format text|json] [--allow-broken-links]",
+    "import-architecture SOURCE --into PROJECT [--name LABEL] [--source-id ID|--new-source] [--source-name LABEL] [--include PATTERN]... [--exclude PATTERN]... [--resolutions FILE.json] [--preview] [--format text|json] [--allow-broken-links]",
     "Retain architecture documents and their provenance.",
   ],
   [

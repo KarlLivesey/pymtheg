@@ -8,6 +8,7 @@
 #
 # Upgrade:   pymtheg upgrade (or run the same command again).
 # Uninstall: curl -fsSL .../install.sh | sh -s -- --uninstall
+#            (refused while Pymtheg sessions run from it; --uninstall --force removes it anyway)
 #
 # Environment:
 #   PYMTHEG_VERSION        release tag to install (default: the latest release)
@@ -110,24 +111,41 @@ remove_version() {
   if [ -L "$d" ]; then rm -f "$d"; elif [ -d "$d" ]; then rm -rf "$d"; fi
 }
 
-# Sets $used to the versions running processes use, one per line: each
+# Sets $used to the versions running processes use, one per line, and
+# $holders to those processes, "PID (version)" per line: each
 # process marks its version in $root/.in-use/<pid> and removes the mark at
 # exit (version-in-use.ts, bin/pymtheg). A mark whose process has gone is
 # stale and removed. An empty mark is a launch still resolving `current`;
-# it counts as "*", and then nothing is pruned.
+# it counts as "*", and then nothing is pruned. A process started from a
+# version folder also names it on its command line (bin/pymtheg runs node by
+# the folder's path), which covers releases whose processes write no marks.
 in_use() {
   used=""
+  holders=""
+  running="$(ps -A -ww -o pid= -o args= 2>/dev/null)" || running=""
+  for d in "$root/versions"/*; do
+    [ -d "$d" ] || continue
+    for pid in $(printf '%s\n' "$running" | grep -F -e "$d/" | awk '{ print $1 }'); do
+      hold "$pid" "${d##*/}"
+    done
+  done
   for m in "$root/.in-use"/*; do
     [ -f "$m" ] || continue
     pid=${m##*/}
-    case $pid in '' | *[!0-9]* | "$$") continue ;; esac
+    case $pid in '' | *[!0-9]*) continue ;; esac
     if ps -p "$pid" >/dev/null 2>&1; then
       v="$(sed -n 1p "$m")"
-      used="$used$nl${v:-*}"
+      hold "$pid" "${v:-*}"
     else
       rm -f "$m"
     fi
   done
+}
+# Records process $1 as using version $2 ("*": still choosing one); never this installer.
+hold() {
+  [ "$1" != "$$" ] || return 0
+  used="$used$nl$2"
+  case "$nl$holders" in *"$nl$1 "*) ;; *) holders="$holders$nl$1 ($([ "$2" = "*" ] && echo starting || echo "$2"))" ;; esac
 }
 
 # Deletes the recorded versions other than $1 that no running process uses;
@@ -160,10 +178,26 @@ if [ "${1:-}" = "--prune" ]; then
 fi
 
 if [ "${1:-}" = "--uninstall" ]; then
-  [ $# -eq 1 ] || fail "--uninstall takes no other arguments."
+  force=""
+  [ "${2:-}" != "--force" ] || force=1
+  [ $# -eq 1 ] || { [ $# -eq 2 ] && [ -n "$force" ]; } || fail "--uninstall takes only --force."
   if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
     resolve_root
     claim
+    # Running sessions would fail at their next file load: refuse, changing
+    # nothing, unless --force.
+    in_use
+    if [ -n "$holders" ] && [ -z "$force" ]; then
+      {
+        printf 'pymtheg: running Pymtheg processes use %s:\n' "$INSTALL_DIR"
+        printf '%s\n' "$holders" | sed '/^$/d; s/^/  process /'
+      } >&2
+      fail "close these sessions (agents, Studio), then run uninstall again; nothing was removed. --uninstall --force removes it anyway."
+    fi
+    if [ -n "$holders" ]; then
+      say "Removing anyway; these processes will fail at their next file load:"
+      printf '%s\n' "$holders" | sed '/^$/d; s/^/  process /'
+    fi
   fi
   if ! our_link; then
     say "Left $link: it is not a link into $INSTALL_DIR."

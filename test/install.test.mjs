@@ -6,7 +6,7 @@
 // the agent is opened in.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { resolve, join } from "node:path";
 import { createHash } from "node:crypto";
 import {
@@ -235,7 +235,7 @@ test(
     skip:
       process.platform === "win32" && "install.ps1 is the Windows installer",
   },
-  () => {
+  async () => {
     const dir = mkdtempSync(join(tmpdir(), "pym-install-sh-"));
     const os = process.platform === "darwin" ? "darwin" : "linux";
     const arch = process.arch === "arm64" ? "arm64" : "x64";
@@ -329,6 +329,22 @@ test(
       assert.equal(sh({}, "--prune").status, 0);
       assert.ok(existsSync(join(installed, "versions", "v1.0.0")));
       rmSync(join(marks, String(process.pid)));
+      // A process from a release that writes no marks is found by the
+      // version folder on its command line.
+      const unmarked = spawn(
+        "/bin/sh",
+        [
+          "-c",
+          "read line",
+          join(installed, "versions", "v1.0.0", "bin", "pymtheg"),
+        ],
+        { stdio: ["pipe", "ignore", "ignore"] },
+      );
+      assert.equal(sh({}, "--prune").status, 0);
+      assert.ok(existsSync(join(installed, "versions", "v1.0.0")));
+      const ended = new Promise((resolve) => unmarked.once("exit", resolve));
+      unmarked.stdin.end("\n");
+      await ended;
       writeFileSync(join(marks, String(r.pid)), "v1.0.0\n");
       r = sh({ PYMTHEG_VERSION: "1.1.0" });
       assert.equal(r.status, 0, r.stderr);
@@ -359,7 +375,20 @@ test(
       assert.match(r.stderr, /is not a link into .*nothing changed/);
       assert.ok(!existsSync(join(dir, "second")));
       assert.equal(version(), "1.1.0");
+      // A running session's version is never removed under it: uninstall
+      // names the process and changes nothing; --force removes it anyway.
+      writeFileSync(join(marks, String(process.pid)), "v1.1.0\n");
       r = sh({}, "--uninstall");
+      assert.equal(r.status, 1);
+      assert.match(
+        r.stderr,
+        new RegExp(`process ${process.pid} \\(v1\\.1\\.0\\)`),
+      );
+      assert.match(r.stderr, /nothing was removed/);
+      assert.ok(
+        existsSync(link) && existsSync(join(installed, "versions", "v1.1.0")),
+      );
+      r = sh({}, "--uninstall", "--force");
       assert.equal(r.status, 0, r.stderr);
       assert.ok(!existsSync(link) && !existsSync(installed));
     } finally {

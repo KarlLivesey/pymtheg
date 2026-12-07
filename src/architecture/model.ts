@@ -19,6 +19,7 @@ import {
 import {
   addEntity,
   chooseDefinition,
+  findRevisionFamilies,
   newArchitectureBuild,
   onePerDocument,
   record,
@@ -103,6 +104,7 @@ export function indexArchitecture(
       identity: "name-derived",
     });
   separateConflicts(build);
+  findRevisionFamilies(build);
   const ids = new Set(entities.map((e) => e.id));
   resolveForeignLinks(build);
   for (const { owner, edge } of build.pendingEdges)
@@ -120,6 +122,12 @@ export function indexArchitecture(
     warnings.push(
       `${shared.length} identities are defined once in each of several documents (for example ${shared.slice(0, 5).join(", ")}). Every definition stays visible; a reference resolves to the definition in its own document, and a reference from any other document is unresolved.`,
     );
+  for (const [document, noted] of build.otherRevisionOnly) {
+    const names = [...noted.names];
+    warnings.push(
+      `${document}: ${names.length} references name definitions found only in another revision (${[...noted.documents].sort().join(", ")}), so they stay unresolved: ${names.slice(0, 5).join(", ")}${names.length > 5 ? ", …" : ""}.`,
+    );
+  }
   if (!catalogues.length && !entities.length)
     warnings.push(
       "Documents retained; no supported catalogue or structured planning records were found.",
@@ -179,8 +187,10 @@ function resolveForeignLinks(build: ArchitectureBuild): void {
   }
   for (const link of build.foreignLinks) {
     const target = chooseDefinition(
+      build,
       build.functions.get(link.target) ?? namedEntities.get(link.target),
       link.owner.document,
+      link.target,
     );
     build.edges.push({
       from: link.owner.id,
