@@ -43,11 +43,15 @@ const errorText = async (s, name, args) => {
   assert.equal(result.isError, true, JSON.stringify(body));
   return body.error?.message ?? result.content[0].text;
 };
+/** Follows a running job to its end: each result wait is bounded. */
+const settle = async (s, tool, reply) => {
+  while (reply.state === "running")
+    reply = await s.call(tool, { jobId: reply.jobId, wait: true });
+  return reply;
+};
 const links = async (s, action, args = {}) => {
   const first = await s.call("requirement_links", { action, ...args });
-  return first.state === "running"
-    ? s.call("link_result", { jobId: first.jobId, wait: true })
-    : first;
+  return settle(s, "link_result", first);
 };
 const machine =
   "machine Counter {\n  state n: Nat in 0..2 = 0;\n  event inc when n < 2 { n = n + 1; }\n  invariant small = n <= 2;\n}\n";
@@ -124,8 +128,7 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         assert.match(before.initialisation, /not initialised/);
         // A graph index alone does not initialise the project.
         const index = await s.call("code_graph", { action: "index" });
-        if (index.state === "running")
-          await s.call("graph_result", { jobId: index.jobId, wait: true });
+        await settle(s, "graph_result", index);
         assert.equal((await s.call("project_info", {})).initialised, false);
         // D22: without the trust answer the write returns the question and
         // initialises nothing.
@@ -244,9 +247,7 @@ test("F: callers report the true possible-caller total over MCP, as the CLI does
         limit: 20,
       });
       const answer =
-        first.state === "running"
-          ? await s.call("graph_result", { jobId: first.jobId, wait: true })
-          : first;
+        await settle(s, "graph_result", first);
       assert.deepEqual(answer.summary.query.classCounts, {
         definite: 0,
         unresolved: many,
@@ -291,9 +292,7 @@ test("F: callers count direct calls and calls resolved to several targets in ful
       limit: 20,
     });
     const answer =
-      first.state === "running"
-        ? await s.call("graph_result", { jobId: first.jobId, wait: true })
-        : first;
+      await settle(s, "graph_result", first);
     // `x.m()` on `A | B` is resolved to both members: a definite caller.
     assert.deepEqual(answer.summary.query.classCounts, {
       definite: 2 * each,
@@ -331,9 +330,7 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
     async (s, root) => {
       const ask = async (query) => {
         const first = await s.call("code_graph", { action: "symbol", query });
-        return first.state === "running"
-          ? s.call("graph_result", { jobId: first.jobId, wait: true })
-          : first;
+        return settle(s, "graph_result", first);
       };
       // A Rust path as written in source selects the impl method.
       const plain = await ask("B::new");
