@@ -338,7 +338,14 @@ flow spaced() -> Result<Unit, E> effects(remote.S) {
 flow limited() -> Result<Unit, E> effects(remote.S) {
   retry 10 on Busy backoff 1s..4s within 6s { call busy() as r; match r { Ok(v) => { return Ok(unit); } Busy => { } } }
   return Busy;
-}`,
+}
+flow pause() -> Unit {
+  retry 2 on Busy backoff 1s { call busy() as r; match r { Ok(v) => { return unit; } Busy => { } } }
+  return unit;
+}
+flow cb() -> Unit { call ca(); return unit; }
+flow ca() -> Unit { call cc(); call pause(); return unit; }
+flow cc() -> Unit { call cb(); return unit; }`,
     );
     const { ir } = analyseFile(file);
     const source = scaffold(ir).source;
@@ -381,6 +388,18 @@ flow limited() -> Result<Unit, E> effects(remote.S) {
     );
     assert.ok(rust.includes("pymtheg_sleep(wait).await;"), rust);
     assert.ok(rust.includes("async fn pymtheg_sleep("), rust);
+    // A recursive cycle suspends as a whole when one member waits (cb -> ca
+    // -> cc -> cb, ca waits in pause): every member is async, and Go passes
+    // the caller's context round the cycle.
+    assert.deepEqual(
+      [
+        ["cb", "ca", "cc"].filter(
+          (name) => !source.includes(`export async function ${name}(`),
+        ),
+        go.includes("context.TODO()"),
+      ],
+      [[], false],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

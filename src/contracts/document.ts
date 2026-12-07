@@ -214,28 +214,43 @@ export function contractDocument(
     return type(resolved);
   };
   // A callable suspends when it reaches remote or io, waits in a retry's
-  // backoff, or calls (at any depth) a callable that does.
-  const suspension = new Map<string, boolean>();
+  // backoff, or calls (at any depth) a callable that does. Computed once over
+  // the whole call graph, from the callables that suspend themselves back
+  // along call edges to every caller: in a recursive cycle every member then
+  // has the same answer, never one cached while the cycle was half walked.
   const waits = (body: Stmt[]): boolean =>
     body.some(
       (s) => (s.kind === "retry" && !!s.backoff) || blocks(s).some(waits),
     );
+  const suspendsItself = (d: Callable): boolean =>
+    [...(ir.effects.get(d.id) ?? [])].some((effect) =>
+      /^(remote|io)\./.test(effect),
+    ) || waits(d.body ?? []);
+  let suspending: Set<string> | undefined;
   const suspends = (d: Callable): boolean => {
-    const known = suspension.get(d.id);
-    if (known !== undefined) return known;
-    suspension.set(d.id, false);
-    const result =
-      [...(ir.effects.get(d.id) ?? [])].some((effect) =>
-        /^(remote|io)\./.test(effect),
-      ) ||
-      waits(d.body ?? []) ||
-      ir.edges.some((e) => {
-        if (e.from !== d.id || e.kind !== "call") return false;
-        const callee = ir.symbols.get(e.to);
-        return !!callee && callable(callee) && suspends(callee);
-      });
-    suspension.set(d.id, result);
-    return result;
+    if (!suspending) {
+      const callers = new Map<string, string[]>();
+      for (const e of ir.edges)
+        if (e.kind === "call")
+          callers.set(e.to, [...(callers.get(e.to) ?? []), e.from]);
+      const found = new Set<string>();
+      const reached: string[] = [];
+      for (const [id, symbol] of ir.symbols)
+        if (callable(symbol) && suspendsItself(symbol)) {
+          found.add(id);
+          reached.push(id);
+        }
+      // A caller suspends; only a callable declaration passes it on.
+      while (reached.length)
+        for (const caller of callers.get(reached.pop()!) ?? []) {
+          if (found.has(caller)) continue;
+          found.add(caller);
+          const symbol = ir.symbols.get(caller);
+          if (symbol && callable(symbol)) reached.push(caller);
+        }
+      suspending = found;
+    }
+    return suspending.has(d.id) || suspendsItself(d);
   };
   const origin = (d: Decl) => ({
     symbolId: d.id,
