@@ -707,6 +707,87 @@ test("plan versions: built comes from code links; finish needs every item built,
     } finally {
       await rm(clone, { recursive: true, force: true });
     }
+    // CLI finish --rest carries every item left into the next version, in
+    // the same change; another value is refused before anything is saved.
+    const badRest = await pym(root, "plan", "finish", "v4", "--rest", "keep");
+    assert.equal(badRest.code, 3);
+    const rested = await pym(
+      root,
+      "plan",
+      "finish",
+      "v4",
+      "--rest",
+      "carry",
+      "--reason",
+      "Next round",
+    );
+    assert.equal(rested.code, 0, rested.stdout + rested.stderr);
+    const v3 = (await planVersionStatus({ ...options, version: "v3" })).version;
+    assert.equal(v3.status, "finished");
+    assert.ok(
+      v3.items.every((i) => ["built", "dropped", "carried"].includes(i.state)),
+    );
+    assert.deepEqual(
+      v3.items
+        .filter((i) => ["R3", "R1"].includes(i.item))
+        .map((i) => [i.item, i.state, i.reason]),
+      [
+        ["R3", "carried", "Next round"],
+        ["R1", "carried", "Next round"],
+      ],
+    );
+    // CLI history: the whole history moves to another checkout through a
+    // file and merges there; the same file again adds nothing, and an
+    // existing file is never overwritten.
+    const moved = await mkdtemp(join(tmpdir(), "pym-history-moved-"));
+    const target = await mkdtemp(join(tmpdir(), "pym-history-target-"));
+    try {
+      const archive = join(moved, "history.json");
+      const out = await pym(root, "history", "export", archive, "--json");
+      assert.equal(out.code, 0, out.stdout + out.stderr);
+      assert.equal(JSON.parse(out.stdout).planVersions, 4);
+      const again = await pym(root, "history", "export", archive);
+      assert.equal(again.code, 3);
+      assert.match(again.stderr, /already exists; choose a new file/);
+      const into = await pym(target, "history", "import", archive, "--json");
+      assert.equal(into.code, 0, into.stdout + into.stderr);
+      assert.deepEqual(JSON.parse(into.stdout).design, {
+        planVersions: 4,
+        codeLinks: (await designAt(root)).design.codeLinks.length,
+        recordedChanges: (await designAt(root)).design.changes.length,
+      });
+      const versionsAt = async (at) =>
+        JSON.parse((await pym(at, "plan", "versions", "--json")).stdout)
+          .versions;
+      assert.deepEqual(await versionsAt(target), await versionsAt(root));
+      assert.deepEqual(
+        (await codeLinkHistory({ root: target, writer })).entries,
+        (await codeLinkHistory(options)).entries,
+      );
+      const twice = await pym(target, "history", "import", archive, "--json");
+      assert.deepEqual(JSON.parse(twice.stdout).design, {
+        planVersions: 0,
+        codeLinks: 0,
+        recordedChanges: 0,
+      });
+      await writeFile(join(moved, "notes.txt"), "not an archive\n");
+      const missing = await pym(target, "history", "import", "missing.json");
+      assert.equal(missing.code, 3);
+      assert.match(
+        missing.stderr,
+        /^History error: missing\.json: not found$/m,
+      );
+      const garbage = await pym(
+        target,
+        "history",
+        "import",
+        join(moved, "notes.txt"),
+      );
+      assert.match(garbage.stderr, /is not a history archive \(not JSON\)/);
+    } finally {
+      await rm(moved, { recursive: true, force: true });
+      await rm(target, { recursive: true, force: true });
+    }
     // A save checks on disk only the files it writes: one changed outside
     // since the folder was held is kept, and the save is refused.
     const direct = await openArchitectureStore(root, { writer });

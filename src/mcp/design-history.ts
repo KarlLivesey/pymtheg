@@ -4,13 +4,13 @@
  * "Export all history" and history import run, with their refusals and
  * results. Sharing a design normally needs neither: `.pymtheg/design/` is
  * committed with the code. */
-import { writeFile } from "node:fs/promises";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { architectureLimits } from "../architecture/limits.js";
 import { sharedProjectPath } from "../storage/paths.js";
-import * as studio from "../studio/service.js";
-import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
+import {
+  exportHistoryFile,
+  importHistoryFile,
+} from "../studio/history-file.js";
 import { insideProject, insideProjectForWrite } from "./inside-project.js";
 import { operationError } from "./operation-errors.js";
 import { output } from "./server-shared.js";
@@ -62,68 +62,27 @@ export function registerDesignHistoryTools(
       try {
         await slot?.ready;
         const relative = sharedProjectPath(workspace.root, a.file);
-        if (a.action === "export") {
+        if (a.action === "export")
           // Checked before the archive is built: no write leaves the project.
-          const file = await insideProjectForWrite(workspace.root, relative);
-          const { archive, omittedPrivate } =
-            await studio.exportArchitectureHistoryReport(workspace.access, {
-              includePrivate: a.includePrivate === true,
-            });
-          const text = JSON.stringify(archive, null, 2);
-          await writeFile(file, text, { flag: "wx" }).catch((error) => {
-            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-            throw Object.assign(
-              Error(`${relative} already exists; choose a new file.`),
-              { code: "invalid-input" },
-            );
-          });
-          return output({
-            file: relative,
-            bytes: Buffer.byteLength(text),
-            checkpoints: archive.revisions.length,
-            planVersions: archive.design.planVersions.length,
-            codeLinks: archive.design.codeLinks.length,
-            recordedChanges: archive.design.changes.length,
-            ...(a.includePrivate
-              ? {
-                  privateSources:
-                    "included: this archive holds the documents of import sources marked private; share it only where they may go.",
-                }
-              : omittedPrivate
-                ? {
-                    privateSources: `left out: ${omittedPrivate} document${omittedPrivate === 1 ? "" : "s"} from import sources marked private stay on this machine.`,
-                  }
-                : {}),
-          });
-        }
+          return output(
+            await exportHistoryFile(
+              workspace.access,
+              await insideProjectForWrite(workspace.root, relative),
+              relative,
+              a.includePrivate === true,
+            ),
+          );
         if (a.trust) await agentWorkspace.answerTrust(workspace, a.trust);
         else await agentWorkspace.trustForFirstWrite(workspace, undefined);
-        // Inside the project once links are followed, read as a regular
-        // file and bounded before it is parsed.
-        let bytes: Buffer;
-        try {
-          bytes = await readSourceBytes(
-            await insideProject(workspace.root, relative),
-            ctx.mcpReq.signal,
-            architectureLimits.archiveBytes,
-          );
-        } catch (error) {
-          if (error instanceof SourceReadError && error.kind === "too-large")
-            throw Error(
-              "History archive exceeds the 64 MiB archive limit. Nothing was imported.",
-              { cause: error },
-            );
-          throw error;
-        }
-        const raw: unknown = JSON.parse(bytes.toString("utf8"));
-        return output({
-          file: relative,
-          ...(await studio.importArchitectureHistory(
+        // Inside the project once links are followed.
+        return output(
+          await importHistoryFile(
             workspace.access,
-            raw,
+            await insideProject(workspace.root, relative),
+            relative,
             ctx.mcpReq.signal,
-          )),
-        });
+          ),
+        );
       } catch (error) {
         return output(
           { error: operationError(error, "invalid-input", workspace.root) },
