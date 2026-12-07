@@ -101,12 +101,7 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
           // A built-in's name its own document does not define is the
           // built-in: no reference.
           if (designBuiltins.has(token) && !names?.length) continue;
-          const target = chooseDefinition(
-            build,
-            names,
-            catalogue.path,
-            token,
-          );
+          const target = chooseDefinition(build, names, catalogue.path, token);
           if (target) targets.set(target.id, { entity: target, name: token });
           else if (
             names ||
