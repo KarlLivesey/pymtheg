@@ -20,7 +20,12 @@ interface Row {
   edgesRemoved?: string[];
 }
 interface Comparison {
-  totals: { added: number; removed: number; changed: number; unchanged: number };
+  totals: {
+    added: number;
+    removed: number;
+    changed: number;
+    unchanged: number;
+  };
   items: Row[];
   nextOffset: number | null;
 }

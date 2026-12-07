@@ -134,7 +134,14 @@ try {
     text: JSON.stringify({
       types: {},
       functions: [
-        { id: "report", name: "report", symbol: "R1", owner: "service", args: {}, returns },
+        {
+          id: "report",
+          name: "report",
+          symbol: "R1",
+          owner: "service",
+          args: {},
+          returns,
+        },
         ...extra,
       ],
     }),
@@ -142,7 +149,14 @@ try {
   for (const document of [
     report("reports-v1.json", "Nat"),
     report("reports-v2.json", "Text", [
-      { id: "summary", name: "summary", symbol: "R2", owner: "service", args: {}, returns: "Nat" },
+      {
+        id: "summary",
+        name: "summary",
+        symbol: "R2",
+        owner: "service",
+        args: {},
+        returns: "Nat",
+      },
     ]),
   ])
     await studio.editArchitectureDocument(
@@ -169,9 +183,9 @@ try {
   await expect(compare.getByLabel("Comparison totals")).toHaveText(
     "From reports-v1.json to reports-v2.json: 1 added, 0 removed, 1 changed, 0 unchanged.",
   );
-  await expect(compare.getByRole("list", { name: "Catalogue changes" })).toContainText(
-    "function:R1 function changed: report · fields /returns",
-  );
+  await expect(
+    compare.getByRole("list", { name: "Catalogue changes" }),
+  ).toContainText("function:R1 function changed: report · fields /returns");
   console.log(
     "Planning GUI: changed-contract evidence is flagged, unknown links are rejected, and requirement-heading names resolve without copying IDs.",
   );

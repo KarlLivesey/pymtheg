@@ -394,7 +394,10 @@ export async function architectureReadRoutes({
         url.searchParams.get("from") ?? "",
         url.searchParams.get("to") ?? "",
         Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0),
-        Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? 50) || 50)),
+        Math.min(
+          100,
+          Math.max(1, Number(url.searchParams.get("limit") ?? 50) || 50),
+        ),
       ),
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/document")
