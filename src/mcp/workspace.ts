@@ -490,11 +490,8 @@ async function execute(
         "Planning impact is unavailable because this run did not retain a source catalogue.";
   }
   if (signal.aborted) report.session.state = "Cancelled";
-  workspace.runs.set(run.id, run);
   saveRun(workspace.history, run);
-  retainNewest(workspace);
-  while (workspace.runs.size > 10)
-    workspace.runs.delete(workspace.runs.keys().next().value!);
+  remember(workspace, run);
   return run;
 }
 
@@ -518,6 +515,16 @@ async function analysisSettings(
       )
     ).config.sources,
   };
+}
+
+/** A run used now becomes this connection's newest: at most 10 runs stay in
+ * memory (older ones are read back from the project's history). */
+function remember(workspace: AgentWorkspace, run: AgentRun) {
+  workspace.runs.delete(run.id);
+  workspace.runs.set(run.id, run);
+  retainNewest(workspace);
+  while (workspace.runs.size > 10)
+    workspace.runs.delete(workspace.runs.keys().next().value!);
 }
 
 /** Only the three most recently used runs keep their typed model in memory. */
@@ -555,9 +562,7 @@ export async function typedModel(
   );
   if (!ir || ir.snapshot.id !== run.report.snapshot.id) return null;
   run.ir = ir;
-  workspace.runs.delete(run.id);
-  workspace.runs.set(run.id, run);
-  retainNewest(workspace);
+  remember(workspace, run);
   return ir;
 }
 
@@ -566,7 +571,11 @@ export async function get(
   id: string,
   signal: AbortSignal,
 ): Promise<AgentRun> {
-  const run = workspace.runs.get(id) ?? loadRun(workspace.history, id);
+  let run = workspace.runs.get(id);
+  if (!run) {
+    run = loadRun(workspace.history, id);
+    if (run) remember(workspace, run);
+  }
   if (!run)
     throw Error(
       "Unknown run ID: no run with this ID is kept in this project (an uninitialised project keeps runs only for the connection). Run check_design on the design file again and use the runId it returns.",
