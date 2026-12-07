@@ -33,6 +33,24 @@ export interface EvidenceSnapshot {
  * a callee removed changes it while the record's own text stays the same. */
 const resolutionOf = (edges: readonly ArchitectureIndex["edges"][number][]) =>
   JSON.stringify(edges.map((e) => `${e.kind} ${e.to}`).sort());
+/** Whether a linked target changed since a retained snapshot of it: its own
+ * text (by its relationship hash when both record one, which leaves review
+ * bookkeeping out, else its content), or what its own relationships
+ * resolve to, when the snapshot recorded that (a callee removed). The one
+ * comparison a link review and evidence staleness read. */
+function targetChanged(
+  was: EvidenceSnapshot["entities"][number],
+  now: Pick<ArchitectureEntity, "contentHash" | "relationshipHash">,
+  outgoingNow: readonly ArchitectureIndex["edges"][number][],
+) {
+  return (
+    (was.relationshipHash && now.relationshipHash
+      ? was.relationshipHash !== now.relationshipHash
+      : was.contentHash !== now.contentHash) ||
+    (was.resolution !== undefined &&
+      was.resolution !== resolutionOf(outgoingNow))
+  );
+}
 /** Extra retained targets needed to review links into a local import fork. */
 export function forkReviewTargets(
   index: ArchitectureIndex,
@@ -296,9 +314,7 @@ export function openArchitectureWork(
         !plan.hasEvidence &&
         before &&
         after &&
-        (before.relationshipHash && after.relationshipHash
-          ? before.relationshipHash !== after.relationshipHash
-          : before.contentHash !== after.contentHash)
+        targetChanged(before, after, outgoing.get(link.to) ?? [])
       )
         addLink(
           "changed-target",
@@ -321,16 +337,12 @@ export function openArchitectureWork(
       continue;
     }
     const before = previousEntities.get(previous.id)!;
-    // Changed: the target's own text, or what its relationships resolve to
-    // (a callee removed changes what was reviewed, the text unchanged).
     const changed = (target: string) => {
       const was = before.get(target),
         now = current.get(target);
       return !was || !now
         ? was !== now
-        : was.contentHash !== now.contentHash ||
-            (was.resolution !== undefined &&
-              was.resolution !== resolutionOf(outgoing.get(target) ?? []));
+        : targetChanged(was, now, outgoing.get(target) ?? []);
     };
     for (const target of new Set(links.map((link) => link.to)))
       if (changed(target))
