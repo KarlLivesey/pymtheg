@@ -1,5 +1,27 @@
 # Changes
 
+## 0.2.6
+
+**Code questions.** `code_graph` has `references` (every link to a symbol, any
+kind) and `implementations` (types that implement or extend it, and their
+overriding members), paged and marked partial or unresolved as `callers` is.
+
+**Plan and code together.** Code planned before it exists gets a link proposal
+once written, also when it was moved ("Moved?") or renamed ("Renamed?"), and
+status offers one change that links every proposal; candidates use the
+planned location. Studio's planning view shows drift hints and an "Apply to
+plan" button that lists the changes and asks before applying.
+
+**Faster.** An index completes while files that always fail stay listed as
+failed (retried by an explicit index, an edit or an upgrade), so a large
+project's restart reports current in seconds instead of minutes and its
+queries no longer read the whole file list. Go parses changed files on several
+threads. A Rust edit that only moves a file's facts keeps its analysis. Studio
+document saves answer with the new revision only.
+
+**Releases** now check themselves after publishing: npm and the standalone
+installers on Linux, macOS and Windows.
+
 ## 0.2.5
 
 **Design and code together.** Drift explains each item with the records'
