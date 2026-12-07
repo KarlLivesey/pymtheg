@@ -22,6 +22,7 @@ import {
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
+import { importArchitectureFolder } from "../dist/studio/import-source.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -135,6 +136,32 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
     } finally {
       closeArchitectureStore(store);
     }
+    // A refresh committed to the store without writing the shared design
+    // files (stopped between the two) is reported with both revisions, and
+    // the next import publishes the store's revision to the files.
+    await writeFile(join(moved, "added.md"), "# Added");
+    const direct = await openArchitectureStore(into);
+    try {
+      await importArchitectureFolder(into, direct, moved, { sourceId }, signal);
+    } finally {
+      closeArchitectureStore(direct);
+    }
+    const behind = cli(
+      moved,
+      "--into",
+      into,
+      "--source-id",
+      sourceId,
+      "--preview",
+    ).json().designFiles;
+    assert.equal(behind?.filesRevision, refreshed.json().revision);
+    assert.notEqual(behind.storeRevision, behind.filesRevision);
+    const published = cli(moved, "--into", into, "--source-id", sourceId);
+    assert.equal(published.json().designFiles, undefined);
+    assert.equal(
+      await readFile(join(into, ".pymtheg/design/documents/added.md"), "utf8"),
+      "# Added",
+    );
     // A design exported from Studio imports as the design it holds.
     const exported = join(root, "design.json");
     const source = app(into);

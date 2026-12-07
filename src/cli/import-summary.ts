@@ -14,6 +14,8 @@ interface ImportSummary {
   skipped?: SkippedDocuments;
   attachments?: ImportAttachment[];
   newlyBrokenAuthoredLinks?: { name: string; target: string }[];
+  /** The store and the shared design files on different revisions. */
+  designFiles?: { message?: string | undefined };
   [key: string]: unknown;
 }
 /** Human import view; JSON remains available for full machine-readable detail. */
@@ -27,6 +29,8 @@ export function renderImportSummary(value: ImportSummary): string {
   ];
   if (value.revision) lines.push("Revision: " + value.revision);
   if (value.message) lines.push(value.message);
+  if (value.designFiles)
+    lines.push("Design files: " + value.designFiles.message);
   for (const [label, rows] of [
     ["Added", value.changes.added],
     ["Changed", value.changes.changed],

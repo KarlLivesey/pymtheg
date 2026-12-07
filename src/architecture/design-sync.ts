@@ -198,13 +198,13 @@ export interface DesignFilesState {
   filesRevision: string | null;
   message?: string;
 }
-export function designFilesState(store: ArchitectureStore): DesignFilesState {
+export function designFilesState(
+  store: ArchitectureStore,
+  /** The project's root (a read-only store does not know it). */
+  root: string,
+): DesignFilesState {
   const storeRevision = storeActiveRevisionId(store) ?? null;
-  const folder = scanDesignFolder(
-    store.projectRoot,
-    readManifest(store.db),
-    false,
-  );
+  const folder = scanDesignFolder(root, readManifest(store.db), false);
   const outside = !!folder && stateDigest(folder) !== meta(store, written);
   // A store from before the revision was recorded holds the folder it last
   // wrote unless a write is under way.
@@ -213,7 +213,8 @@ export function designFilesState(store: ArchitectureStore): DesignFilesState {
       ? null
       : (meta(store, writtenRevision) ??
         (meta(store, dirty) === undefined ? storeRevision : null));
-  if (filesRevision === storeRevision) return { inSync: true, storeRevision, filesRevision };
+  if (filesRevision === storeRevision)
+    return { inSync: true, storeRevision, filesRevision };
   return {
     inSync: false,
     storeRevision,
@@ -233,7 +234,7 @@ export async function designFilesReport(
   if (!(await storeExists(root))) return {};
   const store = await openArchitectureStore(root, { readOnly: true });
   try {
-    const state = designFilesState(store);
+    const state = designFilesState(store, root);
     return state.inSync ? {} : { designFiles: state };
   } finally {
     closeArchitectureStore(store);
