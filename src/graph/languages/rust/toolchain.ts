@@ -23,7 +23,14 @@
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  realpath,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import {
   basename,
   dirname,
@@ -254,13 +261,34 @@ export async function runAnalyzer(
     };
   if (cacheOnly) return { pending: true };
   const id = randomUUID();
-  const run = join(
-    manifest || macroConfigs ? await realpath(workDir) : workDir,
-    `run-${id}`,
+  const runs = manifest || macroConfigs ? await realpath(workDir) : workDir;
+  // The runs of one checkout, toolchain and configuration share a warm
+  // folder: its Cargo home (the crate sources Cargo unpacks) and its target
+  // folder (build scripts, proc macros, dependencies) are kept, so Cargo's
+  // own fingerprints decide what to build again, as in a developer's next
+  // `cargo check`. The project is copied afresh for every run. A run that
+  // finds the folder in use takes a folder of its own, as every run did.
+  const warm = join(
+    runs,
+    `warm-${hashParts(
+      root,
+      install.analyzer,
+      install.rustc,
+      install.host,
+      install.sysroot,
+      manifest ?? "",
+      controls.noDefaultFeatures
+        ? "no-default-features"
+        : controls.allFeatures
+          ? "all-features"
+          : "default",
+    ).slice(0, 32)}`,
   );
+  const warmLock = lockRun(`${warm}.lock`);
+  const run = warmLock ? warm : join(runs, `run-${id}`);
   // Held for the whole run; the operating system releases it if this
   // process dies, so the next run's sweep can remove the folder.
-  const lock = lockRun(`${run}.lock`);
+  const lock = warmLock ?? lockRun(`${run}.lock`);
   const project = join(run, "project");
   const cwd = manifest ? join(project, posix.dirname(manifest)) : project;
   const target = join(run, "target");
@@ -296,6 +324,11 @@ export async function runAnalyzer(
       );
     };
     mark("copy");
+    // The previous run's copy, in a warm folder, is never reused.
+    if (warmLock && !(await removeRun(project)))
+      return {
+        unavailable: "the previous run's project copy cannot be removed",
+      };
     await copyProject(root, project, signal);
     if (
       manifest &&
@@ -622,9 +655,17 @@ export async function runAnalyzer(
     };
   } finally {
     // Never masks the run's own outcome: a folder that cannot be removed is
-    // left for the next sweep.
-    await removeRun(run);
-    lock?.close();
-    await rm(`${run}.lock`, { force: true }).catch(() => {});
+    // left for the next sweep. A warm folder keeps its Cargo home and target
+    // folder, and is marked used now (the sweep removes long-unused ones).
+    if (warmLock) {
+      await removeRun(project);
+      const now = new Date();
+      await utimes(run, now, now).catch(() => {});
+      warmLock.close();
+    } else {
+      await removeRun(run);
+      lock?.close();
+      await rm(`${run}.lock`, { force: true }).catch(() => {});
+    }
   }
 }
