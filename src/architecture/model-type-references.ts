@@ -108,37 +108,111 @@ export function enumPayloads(text: string): {
   return { payloads, unsupported };
 }
 /**
- * Type text with the contents of its quoted literals removed: `"…"`, `` `…` ``
- * and `'…'`, escapes included, so a string-literal type (`"Ready" | "Failed"`)
- * names no type. A quote followed by a name and no closing quote is a
- * lifetime (`'a`, `'static`), also no type. Undefined when another quote is
- * not closed: syntax this does not read.
+ * Type text with the contents of its quoted literals removed: `"…"`, `'…'`
+ * and the text of `` `…` `` templates, escapes included, so a string-literal
+ * type (`"Ready" | "Failed"`) names no type. A template's `${…}` placeholders
+ * are type text and are kept (`` `ready-${Ready}` `` names `Ready`), read by
+ * the same rules. A quote followed by a name and no closing quote is a
+ * lifetime (`'a`, `'static`), also no type. Otherwise `unknown` names the
+ * syntax this does not read: a quote not closed, or a placeholder not
+ * balanced.
  */
-export function withoutLiterals(text: string): string | undefined {
+export function withoutLiterals(
+  text: string,
+): { text: string } | { unknown: string } {
   let out = "";
   for (let i = 0; i < text.length; ) {
     const quote = text[i]!;
-    if (quote !== '"' && quote !== "'" && quote !== "`") {
+    if (quote === "`") {
+      const template = templateText(text, i);
+      if ("unknown" in template) return template;
+      out += " " + template.text + " ";
+      i = template.end;
+      continue;
+    }
+    if (quote !== '"' && quote !== "'") {
       out += quote;
       i++;
       continue;
     }
     if (quote === "'") {
-      const lifetime = /^'[A-Za-z_][A-Za-z_0-9]*/.exec(text.slice(i));
-      if (lifetime && text[i + lifetime[0].length] !== "'") {
+      const lifetime = lifetimeAt(text, i);
+      if (lifetime) {
         out += " ";
-        i += lifetime[0].length;
+        i += lifetime;
         continue;
       }
     }
-    let end = i + 1;
-    while (end < text.length && text[end] !== quote)
-      end += text[end] === "\\" ? 2 : 1;
-    if (end >= text.length) return undefined;
+    const end = closingQuote(text, i);
+    if (end < 0) return { unknown: "<unterminated quote>" };
     out += " ";
     i = end + 1;
   }
-  return out;
+  return { text: out };
+}
+/** The length of a lifetime (`'a`) at `at`, or 0. */
+function lifetimeAt(text: string, at: number): number {
+  const lifetime = /^'[A-Za-z_][A-Za-z_0-9]*/.exec(text.slice(at));
+  return lifetime && text[at + lifetime[0].length] !== "'"
+    ? lifetime[0].length
+    : 0;
+}
+/** Where the `'…'` or `"…"` literal opened at `start` closes, or -1. */
+function closingQuote(text: string, start: number): number {
+  let end = start + 1;
+  while (end < text.length && text[end] !== text[start])
+    end += text[end] === "\\" ? 2 : 1;
+  return end < text.length ? end : -1;
+}
+/** The placeholders' type text of the template opened at `start`, and
+ * where it ends. */
+function templateText(
+  text: string,
+  start: number,
+): { text: string; end: number } | { unknown: string } {
+  let placeholders = "";
+  for (let i = start + 1; i < text.length; ) {
+    if (text[i] === "\\") i += 2;
+    else if (text[i] === "`") return { text: placeholders, end: i + 1 };
+    else if (text[i] === "$" && text[i + 1] === "{") {
+      const close = placeholderEnd(text, i + 2);
+      if (close < 0) return { unknown: "<unsupported template literal>" };
+      const inner = withoutLiterals(text.slice(i + 2, close));
+      if ("unknown" in inner) return inner;
+      placeholders += " " + inner.text + " ";
+      i = close + 1;
+    } else i++;
+  }
+  return { unknown: "<unterminated quote>" };
+}
+/** The `}` closing a placeholder whose body starts at `start`, past nested
+ * braces and literals, or -1 when it is not balanced. */
+function placeholderEnd(text: string, start: number): number {
+  let depth = 0;
+  for (let i = start; i < text.length; ) {
+    const c = text[i]!;
+    if (c === "}" && depth === 0) return i;
+    if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (c === "`") {
+      const template = templateText(text, i);
+      if ("unknown" in template) return -1;
+      i = template.end;
+      continue;
+    } else if (c === '"' || c === "'") {
+      const lifetime = c === "'" ? lifetimeAt(text, i) : 0;
+      if (lifetime) {
+        i += lifetime;
+        continue;
+      }
+      const end = closingQuote(text, i);
+      if (end < 0) return -1;
+      i = end + 1;
+      continue;
+    }
+    i++;
+  }
+  return -1;
 }
 /** Design built-in type names (`Nat`, `Duration`, …): a catalogue type of
  * one of these names is that catalogue's own; elsewhere the name stays the
@@ -162,11 +236,12 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
       >();
       const scan = (written: string) => {
         visit();
-        const text = withoutLiterals(written);
-        if (text === undefined) {
-          unknown.add("<unterminated quote>");
+        const stripped = withoutLiterals(written);
+        if ("unknown" in stripped) {
+          unknown.add(stripped.unknown);
           return;
         }
+        const text = stripped.text;
         // A qualified name (`a::b::C` or `a.b.C`) is one name, looked up
         // whole: never by its last segment.
         for (const token of text.match(
