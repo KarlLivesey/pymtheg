@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import "./isolated-config.mjs";
-import test from "node:test";
+import { describe, test as nodeTest } from "node:test";
+
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +9,11 @@ import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { initializeWorkspace } from "../dist/project/workspace.js";
+
+// The tests share no state (each copies its own project), so they run at
+// once: the file takes as long as its slowest test, not their sum.
+const cases = [];
+const test = (...args) => cases.push(args);
 const sources = {
   "go.mod": "module example.test/links\n\ngo 1.22\n",
   "a.go":
@@ -537,3 +543,7 @@ test("two stdio servers indexing the same project return completion or actionabl
       await second.close();
     }
   }));
+
+describe("MCP links", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});
