@@ -312,6 +312,28 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       near.candidates.map((c) => [c.identity, c.near]),
       [["CallerGo", "near R1's linked code (calls it)"]],
     );
+    // A planned item can name its code: created and linked in one change,
+    // or, when a selector is refused, neither.
+    const withCode = await call("plan_versions", {
+      action: "plan",
+      items: [{ item: "R11", title: "Calls the Go save", code: ["CallerGo"] }],
+    });
+    assert.deepEqual(
+      withCode.version.items
+        .find((i) => i.item === "R11")
+        .code.map((c) => c.identity),
+      ["CallerGo"],
+    );
+    const refusedCode = await raw("plan_versions", {
+      action: "plan",
+      items: [{ item: "R12", title: "Nowhere", code: ["NoSuchSymbol"] }],
+    });
+    assert.equal(refusedCode.structuredContent.error.code, "code-refused");
+    assert.equal(
+      (await raw("plan_versions", { action: "item", item: "R12" }))
+        .structuredContent.error.code,
+      "item-not-found",
+    );
     // A batch add writes every pair, or none when one is refused.
     const batch = await link("add", {
       links: [

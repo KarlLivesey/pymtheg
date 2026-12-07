@@ -177,6 +177,22 @@ export function writeCodeLink(
   return writeCodeLinks(db, recorded, [{ key, value, onlyIfAbsent }])[0]!;
 }
 
+/** Code link changes inside the caller's transaction (a plan save that
+ * links its records' code). */
+export function writeCodeLinksIn(
+  db: Database,
+  recorded: RecordedHistory,
+  changes: readonly {
+    key: string;
+    value: Record<string, unknown> | null;
+    onlyIfAbsent?: boolean;
+  }[],
+): { id: string; changed: boolean }[] {
+  return changes.map((c) =>
+    putCodeLink(db, recorded, c.key, c.value, c.onlyIfAbsent ?? false),
+  );
+}
+
 /** Several code link changes in one transaction: all are made, or none. */
 export function writeCodeLinks(
   db: Database,
@@ -189,9 +205,7 @@ export function writeCodeLinks(
 ): { id: string; changed: boolean }[] {
   beginImmediate(db);
   try {
-    const written = changes.map((c) =>
-      putCodeLink(db, recorded, c.key, c.value, c.onlyIfAbsent ?? false),
-    );
+    const written = writeCodeLinksIn(db, recorded, changes);
     db.exec("COMMIT");
     return written;
   } catch (error) {
