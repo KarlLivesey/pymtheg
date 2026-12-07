@@ -267,9 +267,7 @@ export function decisionDigest(
     ranks.has(value) ? ["@", ranks.get(value)!] : value;
   return contentHash(
     JSON.stringify([
-      resolutions
-        .map(canonical)
-        .sort((a, b) => compare(a.linkId, b.linkId)),
+      resolutions.map(canonical).sort((a, b) => compare(a.linkId, b.linkId)),
       derived
         .map((link) => ({
           ...link,

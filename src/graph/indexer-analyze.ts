@@ -278,7 +278,9 @@ export async function analyzeModule(
                   previousLinks: async (paths: ReadonlySet<string>) =>
                     await store.analysisLinksAt!(
                       module.id,
-                      new Set([...paths].filter((path) => heldPaths.includes(path))),
+                      new Set(
+                        [...paths].filter((path) => heldPaths.includes(path)),
+                      ),
                     ),
                 }),
               }
