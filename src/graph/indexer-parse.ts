@@ -35,6 +35,9 @@ export interface ParseInput {
   completed: ReadonlyMap<string, string> | undefined;
   canReuse: boolean;
   unfinished: boolean;
+  /** False for a sync: a stored failure that is retried stays while its
+   * file is unchanged; the next explicit index retries it (#926). */
+  retryFailures: boolean;
   onFileCompared: IndexOptions["onFileCompared"];
   /** Receives each changed file's parsed record. */
   staging: ParseStaging;
@@ -83,6 +86,7 @@ export async function parseChanged(
         rebuild,
         reuse,
         undecodable: input.undecodable.get(path),
+        retryFailures: input.retryFailures,
       }),
     );
     if (previous.unchanged) {
@@ -169,6 +173,7 @@ async function previousParse(
     reuse: boolean;
     /** The decoding failure this run gave the captured bytes, if any (C-85). */
     undecodable: string | undefined;
+    retryFailures: boolean;
   },
 ): Promise<{ unchanged: boolean; file?: GraphFile }> {
   if (
@@ -229,7 +234,11 @@ async function previousParse(
             ?.length === 0)
       )
         return { unchanged: true };
-    }
+    } else if (!options.retryFailures && !options.rebuild)
+      // A sync keeps a failure that is retried (an internal error, a
+      // compiler limit) while its file, module and version are unchanged:
+      // the next explicit index retries it (#926).
+      return { unchanged: true };
   }
   return {
     unchanged: false,

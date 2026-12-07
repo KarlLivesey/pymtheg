@@ -2,33 +2,33 @@
 assert	args	neutral
 assert_eq	args	neutral
 assert_ne	args	neutral
-cfg	consume	neutral
-column	consume	neutral
+cfg	consume	neutral	result=bool
+column	consume	neutral	result=u32
 compile_error	consume	neutral
-concat	consume	neutral
+concat	consume	neutral	result=&str
 dbg	args	neutral
 debug_assert	args	neutral
 debug_assert_eq	args	neutral
 debug_assert_ne	args	neutral
-env	consume	neutral
+env	consume	neutral	result=&str
 eprint	args	neutral
 eprintln	args	neutral
-file	consume	neutral
-format	args	neutral
-format_args	args	neutral
+file	consume	neutral	result=&str
+format	args	neutral	result=alloc::string::String
+format_args	args	neutral	result=core::fmt::Arguments
 include_bytes	consume	neutral
-include_str	consume	neutral
-line	consume	neutral
-matches	first	neutral
-module_path	consume	neutral
-option_env	consume	neutral
+include_str	consume	neutral	result=&str
+line	consume	neutral	result=u32
+matches	first	neutral	result=bool
+module_path	consume	neutral	result=&str
+option_env	consume	neutral	result=core::option::Option
 panic	args	neutral
 print	args	neutral
 println	args	neutral
-stringify	consume	neutral
+stringify	consume	neutral	result=&str
 todo	args	neutral
 unimplemented	args	neutral
 unreachable	args	neutral
-vec	args	semi	neutral
+vec	args	semi	neutral	result=alloc::vec::Vec
 write	args	neutral
 writeln	args	neutral

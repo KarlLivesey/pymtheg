@@ -118,6 +118,13 @@ test("agents search every part of long records in a read-only store without chan
                 fallback: "legacy.NodeAddress",
                 // A string-literal type names values, not types.
                 mode: '"NodeReady" | "NodeFailed"',
+                // A template's placeholder is type text: it names NodeLabel.
+                label: "`node-${NodeLabel}`",
+                // Qualified by an expression: never the local NodeAddress.
+                remote: 'import("./node").NodeAddress',
+                // An associated type belongs to its qualified path, not the
+                // local NodeItem.
+                item: "<NodeIter as Iterator>::NodeItem",
               },
               // An inline enum: its case names are no types, its payload is.
               returns: {
@@ -132,6 +139,8 @@ test("agents search every part of long records in a read-only store without chan
             "node.NodeAddress": { type: "String" },
             NodeAddress: { type: "Nat" },
             NodeReady: { type: "String" },
+            NodeLabel: { type: "String" },
+            NodeItem: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -384,7 +393,10 @@ test("agents search every part of long records in a read-only store without chan
       );
       // "NodeReady" in quotes is a string value, not the type NodeReady.
       assert.ok(
-        !usesTypes.includes("type:NodeReady"),
+        !usesTypes.includes("type:NodeReady") &&
+          usesTypes.includes("type:NodeLabel") &&
+          !usesTypes.includes("type:NodeAddress") &&
+          !usesTypes.includes("type:NodeItem"),
         JSON.stringify(usesTypes),
       );
       // The inline enum's case NodeMissing is a case, not the type NodeMissing.

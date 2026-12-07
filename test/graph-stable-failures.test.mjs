@@ -138,7 +138,12 @@ test("module-version changes retry stored JS/TS content failures; context change
 
 test("real TypeScript operational failures are retried by an explicit index and named meanwhile", async () => {
   await project(
-    { "fault.ts": "export function good() { return 1; }" },
+    {
+      "fault.ts": "export function good() { return 1; }",
+      "kept.ts": "export const kept = 1;\n",
+      "go.mod": "module example.com/other\n",
+      "other.go": "package other\n\nfunc Other() int { return 1 }\n",
+    },
     async (root) => {
       injectedExtractionFaults.add("fault.ts");
       const run = () =>
@@ -147,7 +152,7 @@ test("real TypeScript operational failures are retried by an explicit index and 
       try {
         const first = await run();
         assert.equal(first.sync.mode, "updated");
-        assert.equal(first.sync.report.indexed, 1);
+        assert.equal(first.sync.report.indexed, 3);
         assert.deepEqual(failed(first), ["fault.ts"]);
         assert.match(first.failedFiles[0].reason, /Internal error/);
         // A sync answers from the index, naming the file; it does not retry.
@@ -161,6 +166,16 @@ test("real TypeScript operational failures are retried by an explicit index and 
       } finally {
         injectedExtractionFaults.delete("fault.ts");
       }
+      // Another language's edit: the sync keeps the failure of the
+      // unchanged file and TypeScript reuses its analysis; the fault is
+      // gone, but only an explicit index retries the file.
+      await writeFile(
+        join(root, "other.go"),
+        "package other\n\nfunc Other() int { return 2 }\n",
+      );
+      const edited = await run();
+      assert.equal(edited.sync.mode, "updated");
+      assert.deepEqual(failed(edited), ["fault.ts"]);
       const recovered = await executeGraph({ root, command: "index" });
       assert.equal(recovered.sync.complete, true);
       assert.deepEqual(recovered.failedFiles, []);
@@ -171,15 +186,17 @@ test("real TypeScript operational failures are retried by an explicit index and 
 
 test("unclassified/context-dependent analysis failures are retried by an explicit index; thrown analysis and bad output by every sync", async () => {
   for (const kind of ["unclassified", "transient", "throw", "invalid"])
-    await project({ "a.x": "x" }, async (root) => {
+    await project({ "a.x": "x", "b.y": "y" }, async (root) => {
       let calls = 0;
+      let changed;
       const registry = languageRegistry([
         {
           id: "x",
           version: "1",
           extensions: [".x"],
-          analyze() {
+          analyze(context) {
             calls++;
+            changed = context.changedFiles;
             if (kind === "throw") throw Error("analysis crashed");
             return [
               {
@@ -199,6 +216,22 @@ test("unclassified/context-dependent analysis failures are retried by an explici
             ];
           },
         },
+        {
+          id: "y",
+          version: "1",
+          extensions: [".y"],
+          analyze: () => [
+            {
+              path: "b.y",
+              result: {
+                status: "clean",
+                diagnostics: [],
+                symbols: [],
+                links: [],
+              },
+            },
+          ],
+        },
       ]);
       // A module error leaves no completion, so every sync runs again.
       const everySync = kind === "throw" || kind === "invalid";
@@ -216,8 +249,18 @@ test("unclassified/context-dependent analysis failures are retried by an explici
         assert.equal(result.sync.complete, !everySync, kind);
       }
       if (!everySync) {
+        // Another module's edit: a sync keeps the failure of the unchanged
+        // file, so its module is told nothing of its own changed; an
+        // explicit index retries the file.
+        await writeFile(join(root, "b.y"), "y2");
+        const edited = await executeGraph(
+          { root, command: "search", args: ["x"] },
+          { registry },
+        );
+        assert.equal(edited.sync.mode, "updated", kind);
+        assert.deepEqual(changed, [], kind);
         await executeGraph({ root, command: "index" }, { registry });
-        assert.equal(calls, 2, kind);
+        assert.deepEqual(changed, ["a.x"], kind);
       }
     });
 });

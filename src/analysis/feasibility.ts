@@ -37,7 +37,8 @@ export function scalarFeasibility(
   let supported = true,
     impossible = false;
   for (const v of variables) {
-    if (v.type.name === "Int" || v.type.name === "Nat")
+    // A Duration is a signed whole number of milliseconds.
+    if (["Int", "Nat", "Duration"].includes(v.type.name))
       ranges.set(v.path, {
         lo: v.type.name === "Nat" ? 0n : null,
         hi: bounds[v.path] ?? null,

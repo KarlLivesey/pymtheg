@@ -34,7 +34,7 @@ import {
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 import {
-  lookPlanning,
+  holdPlanning,
   stopPlanningWatch,
   watchPlanning,
 } from "./planning-watch.js";
@@ -107,11 +107,13 @@ export async function startStudio(options: {
   });
   let origin = "";
   const server = createServer((req, res) => {
-    // A request that may write answers only after any planning change it
-    // made has been announced, so a screen that reads after the answer has
-    // already been told of that change, not on a later look.
-    const announced = () =>
-      req.method === "GET" ? Promise.resolve() : lookPlanning(planning);
+    // A request that may write holds the planning watcher's interval looks
+    // while it runs and answers only after any planning change it made has
+    // been announced: one announcement per write, before its answer, so a
+    // screen that reads after the answer has already been told of it.
+    const settle = req.method === "GET" ? null : holdPlanning(planning);
+    if (settle) res.once("close", () => void settle());
+    const announced = () => settle?.() ?? Promise.resolve();
     void (async () => {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
@@ -193,6 +195,9 @@ export async function startStudio(options: {
       res.end(content);
     })().catch((error) => announced().then(() => sendError(res, error)));
   });
+  // Clients are served only once both watchers hold the state they compare
+  // with, so a change made after any read a client can make is announced.
+  await Promise.all([planning.ready, code.ready]);
   await new Promise<void>((yes, no) => {
     server.once("error", no);
     server.listen(options.port ?? 0, "127.0.0.1", () => {

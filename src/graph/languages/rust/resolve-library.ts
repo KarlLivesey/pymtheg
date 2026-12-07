@@ -13,6 +13,12 @@ import {
   valuePathKind,
 } from "./library.js";
 import { compilerFloor } from "./core-methods.js";
+import {
+  preludeTraitKeys,
+  standardHome,
+  standardOwnerTraits,
+  standardTraitsNamed,
+} from "./library-std.js";
 import { FIRST_PIECE_ONLY, standardFormatName } from "./macro-rules-tokens.js";
 import { compact, data, str } from "./resolve-common.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
@@ -26,6 +32,8 @@ import {
   standardUnsafe,
 } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
+import { traitRisk } from "./resolve-trait-risk.js";
+import { stdTraitItems } from "./std-table.js";
 import { textualMacro } from "./resolve-text-macros.js";
 import type { Data, Found, Place } from "./resolve-types.js";
 
@@ -305,10 +313,20 @@ export function libraryAt(
       };
     }
     if (!st.libraryProbe && l.kind !== "imports" && namespace === "value") {
-      const kind = valuePathKind(
-        path,
-        compilerFloor(loc.crate.edition, loc.crate.rustVersionMinor),
+      const floor = compilerFloor(
+        loc.crate.edition,
+        loc.crate.rustVersionMinor,
       );
+      let kind = valuePathKind(path, floor);
+      // A std type's function from the one trait that supplies it.
+      const traitPath =
+        !kind && l.kind === "calls"
+          ? stdTraitFunctionPath(st, path, floor, loc, scope)
+          : undefined;
+      if (traitPath) {
+        path = traitPath;
+        kind = "owner";
+      }
       if (!kind)
         return (
           // A checkout trait declaring this name may supply the item.
@@ -367,6 +385,54 @@ export function libraryAt(
     st.libraryLookup = false;
     st.libraryAttributeStart = undefined;
   }
+}
+
+/**
+ * `Type::name` where a std type declares no inherent item `name`: Rust
+ * takes the item of a trait in scope the type implements. When exactly one
+ * std trait declares a function of the name and the type may implement it,
+ * the trait is in the edition's prelude or imported, and no other trait in
+ * scope (unknown, third-party or another std one) declares the name, the
+ * path names that trait's function (`String::from` -> `convert::From::from`).
+ */
+function stdTraitFunctionPath(
+  st: RustResolver,
+  path: LibraryPath,
+  floor: number | undefined,
+  loc: Place,
+  scope: string,
+): LibraryPath | undefined {
+  const edition = loc.crate.edition;
+  if (path.unit.ecosystem !== "rust-std" || floor === undefined || !edition)
+    return undefined;
+  const name = path.parts.at(-1)!;
+  const traits = standardOwnerTraits(path.unit.unit, path.parts, floor);
+  const trait = traits.length === 1 ? traits[0]! : undefined;
+  if (!trait || st.extensionNames.has(name)) return undefined;
+  const risk = traitRisk(st, scope, loc);
+  const imported = [...risk.standard].some((n) =>
+    standardTraitsNamed(n).includes(trait),
+  );
+  const competing = [...risk.standard].some((n) =>
+    standardTraitsNamed(n).some(
+      (t) => t !== trait && stdTraitItems(t, name).length > 0,
+    ),
+  );
+  if (
+    risk.other ||
+    risk.glob ||
+    risk.names.has(name) ||
+    competing ||
+    !(preludeTraitKeys(edition).has(trait) || imported)
+  )
+    return undefined;
+  const unit = trait.split("::")[0]!;
+  const home = standardHome(unit, trait);
+  if (!home) return undefined;
+  return {
+    unit: { ecosystem: "rust-std", unit },
+    parts: [...home.split("::"), name],
+  };
 }
 
 /**

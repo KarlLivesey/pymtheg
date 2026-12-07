@@ -287,6 +287,10 @@ function expression(f: Frame, e: ContractExpr): string {
       }
       return `(${left} ${e.op} ${right})`;
     }
+    case "member":
+      throw new GoUnsupported(
+        "List membership is not emitted in Go bodies yet",
+      );
     case "quantifier": {
       if (!f.machine) throw new GoUnsupported("Quantifier outside a machine");
       f.scope.helpers.add(e.op === "all" ? "pymthegAll" : "pymthegAny");
