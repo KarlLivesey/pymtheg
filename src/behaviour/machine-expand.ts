@@ -116,7 +116,9 @@ export function expandMachine(source: Machine): Machine {
       value = evaluateScalar(at, {});
     } catch {
       // Fixed only by the state: one choice per element, `at == k`.
-      const key = keyOf(at);
+      // Keyed by the size too: the same index may be inside one array's
+      // range and outside a shorter one's.
+      const key = keyOf([size, at]);
       value = choices.get(key);
       if (value === undefined)
         throw new Undecided(

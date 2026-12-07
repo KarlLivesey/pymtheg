@@ -375,6 +375,19 @@ machine M(clients: Nat = 2) {
 }`).model,
   ).properties.find((p) => p.property === "never_fired");
   assert.equal(past.verdict, "violated");
+  // Past a shorter array's range, a longer one's element is still read.
+  const longer = explore(
+    fixture(`machine M {
+  state ready[1]: Bool = false;
+  state enabled[2]: Bool = false;
+  state cursor: Nat in 0..1 = 1;
+  state fired: Bool = false;
+  event prepare when true { enabled[1] = true; }
+  event fire when (cursor >= 1 || ready[cursor]) && enabled[cursor] { fired = true; }
+  invariant safe = !fired;
+}`).model,
+  ).properties.find((p) => p.property === "safe");
+  assert.equal(longer.verdict, "violated");
   // Integer / and %: a divisor the state may make zero must not be zero
   // where it is reached; a guard that excludes zero is that proof.
   const stripe = (guard, update = "lane = pos % width;") =>
