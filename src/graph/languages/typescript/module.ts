@@ -101,7 +101,15 @@ export function typescriptAnalysis(
           failedFilesDigest?: string;
           invalid?: boolean;
         };
-      const recorded = kept[0] && dataOf(kept[0]).failedFilesDigest;
+      // A failure a sync keeps unchanged (#926: an internal error, a
+      // compiler limit; retried by the next explicit index) carries no
+      // analysis data: it stands as stored, and the others are checked.
+      const analysed = kept.filter(
+        (file) =>
+          file.result.status !== "failed" ||
+          dataOf(file).analyzer !== undefined,
+      );
+      const recorded = analysed[0] && dataOf(analysed[0]).failedFilesDigest;
       // The recorded failed files, if only their markers changed: the kept
       // files that failed as invalid code and every changed file, each with
       // its current content.
@@ -115,7 +123,8 @@ export function typescriptAnalysis(
       ]);
       if (
         !context.changedContextFiles.length &&
-        kept.every(
+        analysed.length > 0 &&
+        analysed.every(
           (file) =>
             dataOf(file).analyzer === MODULE_VERSION &&
             dataOf(file).failedFilesDigest === recorded,

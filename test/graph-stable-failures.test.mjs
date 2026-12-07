@@ -138,7 +138,12 @@ test("module-version changes retry stored JS/TS content failures; context change
 
 test("real TypeScript operational failures are retried by an explicit index and named meanwhile", async () => {
   await project(
-    { "fault.ts": "export function good() { return 1; }" },
+    {
+      "fault.ts": "export function good() { return 1; }",
+      "kept.ts": "export const kept = 1;\n",
+      "go.mod": "module example.com/other\n",
+      "other.go": "package other\n\nfunc Other() int { return 1 }\n",
+    },
     async (root) => {
       injectedExtractionFaults.add("fault.ts");
       const run = () =>
@@ -147,7 +152,7 @@ test("real TypeScript operational failures are retried by an explicit index and 
       try {
         const first = await run();
         assert.equal(first.sync.mode, "updated");
-        assert.equal(first.sync.report.indexed, 1);
+        assert.equal(first.sync.report.indexed, 3);
         assert.deepEqual(failed(first), ["fault.ts"]);
         assert.match(first.failedFiles[0].reason, /Internal error/);
         // A sync answers from the index, naming the file; it does not retry.
@@ -161,6 +166,16 @@ test("real TypeScript operational failures are retried by an explicit index and 
       } finally {
         injectedExtractionFaults.delete("fault.ts");
       }
+      // Another language's edit: the sync keeps the failure of the
+      // unchanged file and TypeScript reuses its analysis; the fault is
+      // gone, but only an explicit index retries the file.
+      await writeFile(
+        join(root, "other.go"),
+        "package other\n\nfunc Other() int { return 2 }\n",
+      );
+      const edited = await run();
+      assert.equal(edited.sync.mode, "updated");
+      assert.deepEqual(failed(edited), ["fault.ts"]);
       const recovered = await executeGraph({ root, command: "index" });
       assert.equal(recovered.sync.complete, true);
       assert.deepEqual(recovered.failedFiles, []);
