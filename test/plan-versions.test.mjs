@@ -1004,6 +1004,60 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       [v2.progress.carried + v2.progress.built, v3.version.progress.planned],
       [v2.progress.total, v2.progress.carried],
     );
+    // A Markdown design's headings with IDs become records in one call,
+    // each linked to its heading; planning it again writes only changes,
+    // and a record whose heading went is reported, not deleted.
+    const design = (text) =>
+      mkdir(join(root, "design"), { recursive: true }).then(() =>
+        writeFile(join(root, "design/requirements.md"), text),
+      );
+    const imported = async (...flags) => {
+      const run = await pym(
+        root,
+        "import-architecture",
+        "design",
+        "--into",
+        ".",
+        "--format",
+        "json",
+        ...flags,
+      );
+      // A heading a record links to may go only when allowed (exit 2).
+      assert.equal(JSON.parse(run.stdout).committed, true, run.stderr);
+    };
+    await design(
+      "# Design\n\n## R10 Back up files\n\nReads the paths.\n\n## D10 Decision: One store\n\nOne file.\n",
+    );
+    await imported();
+    const fromDocument = async () =>
+      (
+        await changePlanVersion({
+          ...options,
+          action: "plan",
+          items: [],
+          fromDocument: "requirements.md",
+        })
+      ).fromDocument;
+    const first = await fromDocument();
+    assert.deepEqual([first.created, first.skipped], [["R10", "D10"], 1]);
+    const d10 = await planItemDetail({ ...options, item: "D10" });
+    assert.deepEqual(
+      [d10.kind, d10.status, d10.title, d10.note],
+      ["decision", "proposed", "One store", "One file."],
+    );
+    assert.ok(
+      d10.connections.some(
+        (c) => c.kind === "supports" && c.target.startsWith("heading:"),
+      ),
+    );
+    assert.deepEqual((await fromDocument()).unchanged, ["R10", "D10"]);
+    await design("# Design\n\n## R10 Back up files\n\nReads every path.\n");
+    await imported("--allow-broken-links");
+    const again = await fromDocument();
+    assert.deepEqual(
+      [again.created, again.updated, again.removed.map((r) => r.item)],
+      [[], ["R10"], ["D10"]],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
