@@ -10,6 +10,8 @@ import {
   readdir,
   rename,
   rm,
+  stat,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
@@ -589,6 +591,36 @@ test("plan versions: built comes from code links; finish needs every item built,
     } finally {
       closeArchitectureStore(store);
     }
+    // A save keeps the stat key of each design file older than the racy
+    // window, so later checks need not read it again; a file it has just
+    // written keeps none, so an edit made in the same clock tick is read.
+    const designRoot = join(root, ".pymtheg/design");
+    const earlier = new Date("2020-01-01T00:00:00Z");
+    for (const path of text.keys())
+      await utimes(join(designRoot, path), earlier, earlier);
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", note: "Keyed" }],
+    });
+    const keyed = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const rows = keyed.db
+        .prepare("SELECT path, stat FROM design_text_files")
+        .all();
+      assert.ok(
+        rows.some((r) => r.path === "plan/records/R2.json" && r.stat === ""),
+      );
+      // Unkeyed exactly when the save just wrote it.
+      for (const { path, stat: key } of rows)
+        assert.equal(
+          (await stat(join(designRoot, path))).mtimeMs > earlier.getTime(),
+          key === "",
+          path,
+        );
+    } finally {
+      closeArchitectureStore(keyed);
+    }
     // A clone has the folder but no database: its first command loads it,
     // with the same versions, links and link history.
     const clone = await mkdtemp(join(tmpdir(), "pym-code-links-clone-"));
@@ -876,6 +908,24 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         ["even", 5001],
         ["odd", 5000],
       ],
+    );
+    // A plan past the 16 MiB a document holds is refused plainly, and
+    // nothing is saved.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: Array.from({ length: 175 }, (_, i) => ({
+          item: "Big" + i,
+          title: "Big",
+          note: "x".repeat(99999),
+        })),
+      }),
+      /would make architecture\/plan\.json 16\.\d MiB; a design document holds at most 16 MiB, and the plan keeps all its records in one document\. Nothing was saved\./,
+    );
+    assert.equal(
+      (await planVersionStatus({ ...options, limit: 1 })).version.itemsTotal,
+      10001,
     );
   } finally {
     await rm(root, { recursive: true, force: true });
