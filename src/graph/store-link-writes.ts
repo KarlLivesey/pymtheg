@@ -4,7 +4,6 @@ import type { fileFacts } from "./identity.js";
 import { count } from "./work.js";
 import type { GraphFile, GraphLink } from "./types.js";
 import { linkBody } from "./store-link-body.js";
-import { targetUpdate } from "./store-schema.js";
 
 /** A write operation's statements, each prepared once (see `writer`). */
 export type Sql = (sql: string) => StatementSync;
@@ -150,7 +149,10 @@ export function writeTargets(
       )
         return;
       count("store.linkTargetsRewritten");
-      sql(targetUpdate).run(link.targetId, link.id);
+      sql("UPDATE graph_links SET target=? WHERE id=?").run(
+        link.targetId,
+        link.id,
+      );
       sql("DELETE FROM graph_candidates WHERE link=?").run(link.id);
       for (const candidate of link.candidates)
         sql("INSERT INTO graph_candidates VALUES (?,?,?)").run(
