@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 import type { Expr } from "../language/ast.js";
 import { fieldPathsAsNames, type Facts } from "./facts-core.js";
-import { relationRange, unitDifference } from "./facts-relations.js";
+import {
+  linearRange,
+  relationRange,
+  unitDifference,
+} from "./facts-relations.js";
 export type Affine = { constant: bigint; terms: Map<string, bigint> };
 export function affine(
   e: Expr,
@@ -94,7 +98,9 @@ export function difference(
     max = max !== null && high !== null ? max + factor * high : null;
   }
   const pair = unitDifference(terms);
-  const related = pair ? relationRange(env, ...pair) : null;
+  const related = pair
+    ? relationRange(env, ...pair)
+    : linearRange(env, terms);
   if (!related) return ranged ? { min, max } : null;
   const low = related.min === null ? null : related.min + offset,
     high = related.max === null ? null : related.max + offset;

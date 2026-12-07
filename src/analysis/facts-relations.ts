@@ -81,3 +81,61 @@ export function* relations(
       yield { x: x!, y: y!, min: fact.min, max: fact.max };
   }
 }
+
+const linearPrefix = "\0linear";
+/** The key of a combination `Σ factor·value` of two or more values (not a
+ * unit difference), normalised so its first value's factor is positive, and
+ * the sign that normalised it. Keys name each path's binding, as relations do. */
+function linearKey(
+  env: Facts,
+  terms: ReadonlyMap<string, bigint>,
+): { key: string; sign: bigint } | null {
+  const variables = [...terms]
+    .filter(([, factor]) => factor !== 0n)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  if (variables.length < 2) return null;
+  const sign = variables[0]![1] > 0n ? 1n : -1n;
+  const parts = variables.map(([path, factor]) => [
+    path,
+    binding(env, path),
+    String(sign * factor),
+  ]);
+  return { key: linearPrefix + JSON.stringify(parts), sign };
+}
+/** What is known of the combination `terms` (as `h + len - buf.count`). */
+export function linearRange(
+  env: Facts,
+  terms: ReadonlyMap<string, bigint>,
+): { min: bigint | null; max: bigint | null } | null {
+  const at = linearKey(env, terms);
+  const known = at && env.get(at.key);
+  if (known?.kind !== "integer") return null;
+  return at!.sign > 0n
+    ? { min: known.min, max: known.max }
+    : {
+        min: known.max === null ? null : -known.max,
+        max: known.min === null ? null : -known.min,
+      };
+}
+/** Records that the combination `terms` lies in [`min`, `max`]: a guard or
+ * precondition over a sum (`buf.count >= h + len`) is read back by any later
+ * comparison of the same values. */
+export function relateLinear(
+  env: Facts,
+  terms: ReadonlyMap<string, bigint>,
+  min: bigint | null,
+  max: bigint | null,
+): void {
+  const at = linearKey(env, terms);
+  if (!at) return;
+  const old = linearRange(env, terms);
+  const low = old?.min ?? null,
+    high = old?.max ?? null;
+  const lo = low === null ? min : min === null || min < low ? low : min,
+    hi = high === null ? max : max === null || max > high ? high : max;
+  env.set(at.key, {
+    kind: "integer",
+    min: at.sign > 0n ? lo : hi === null ? null : -hi,
+    max: at.sign > 0n ? hi : lo === null ? null : -lo,
+  });
+}
