@@ -75,8 +75,8 @@ import { versionShape, type PlanReading } from "./plan-version-shape.js";
 import { recordHistory } from "./plan-rows.js";
 import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
-import { planEntity } from "./plan-entity.js";
-import { writeCodeLinksIn } from "./store-records.js";
+import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
+import { renameCodeLinksIn, writeCodeLinksIn } from "./store-records.js";
 
 export {
   PlanVersionError,
@@ -921,6 +921,24 @@ async function documentRecords(input: ChangePlanVersionInput, path: string) {
   );
 }
 
+/** Moves a renamed record's version entries and code links to its new ID;
+ * a link that had reviewed the record keeps that review under the new ID. */
+function renameStored(
+  target: table.VersionTarget,
+  items: readonly PlanItem[],
+  from: string,
+  to: string,
+) {
+  table.renameItemIn(target, from, to);
+  const old = items.find((i) => i.id === from);
+  const before = old && [reviewHash(old), contentHash(old)];
+  renameCodeLinksIn(target.db, target.recorded, from, to, (hash) =>
+    old && before!.includes(String(hash))
+      ? reviewHash({ ...old, id: to })
+      : hash,
+  );
+}
+
 /** Applies one change and returns the status of the version changed (or
  * started). A change that edits records saves them and the version change
  * as one checkpoint transaction, so a refused or interrupted change saves
@@ -991,6 +1009,16 @@ async function applyPlanVersionChange(
             if (action.action === "plan")
               requireExpectedOpen(db, input.expectedVersion);
             const target = { db, recorded };
+            // A record renamed (plan-from-document.ts) keeps its version
+            // entries and code links, under its new ID.
+            for (const item of items)
+              if (item.renameFrom)
+                renameStored(
+                  target,
+                  snapshot.plan.items,
+                  bare(item.renameFrom),
+                  item.item,
+                );
             changed =
               action.action === "start"
                 ? table.startVersionIn(

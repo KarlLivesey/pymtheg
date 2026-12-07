@@ -424,6 +424,22 @@ export function startVersionIn(
 ): PlanVersion {
   return writeIn(target, start(input, items, linksOf));
 }
+/** Renames a record in every version's entries, inside the caller's
+ * transaction: a record whose ID changes keeps its version history. */
+export function renameItemIn(target: VersionTarget, from: string, to: string) {
+  writeIn(target, (w) => {
+    for (const row of w.db
+      .prepare("SELECT * FROM plan_version_entries WHERE item = ?")
+      .all(from)) {
+      w.db
+        .prepare(
+          "UPDATE plan_version_entries SET item = ? WHERE version = ? AND item = ?",
+        )
+        .run(to, String(row.version), from);
+      touch(w, String(row.version), { ...toEntry(row), item: to });
+    }
+  });
+}
 export function planItemsIn(
   target: VersionTarget,
   items: Planned,
