@@ -192,12 +192,12 @@ export async function architectureWriteRoutes({
           service,
           url.pathname.endsWith("withdraw-review")
             ? await studio.withdrawArchitectureReview(
-              service,
-              data.tip,
-              data.active,
-              cancel.signal,
-              metadata,
-            )
+                service,
+                data.tip,
+                data.active,
+                cancel.signal,
+                metadata,
+              )
             : await studio.reviewArchitectureBranch(
                 service,
                 data.tip,

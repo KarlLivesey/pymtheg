@@ -35,9 +35,11 @@ export type RemovePlanRecordInput = CodeLinkOptions &
 /** A removal read from a plan another write then moved (another writer, or
  * Studio taking in a changed design folder first) is read and checked again
  * on the newer plan; anything it refuses there is refused. */
-export async function removePlanRecord(
-  input: RemovePlanRecordInput,
-): Promise<{ removed: string; checkpoint: string; privateConflicts?: string[] }> {
+export async function removePlanRecord(input: RemovePlanRecordInput): Promise<{
+  removed: string;
+  checkpoint: string;
+  privateConflicts?: string[];
+}> {
   for (let attempt = 1; ; attempt++)
     try {
       const removed = await removeOnce(input);
