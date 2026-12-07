@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // `pymtheg upgrade`: for a standalone install (install.sh / install.ps1),
 // runs the installer the bundle carries, which installs the latest release
-// (or PYMTHEG_VERSION) with the same PYMTHEG_* settings, then refreshes the
-// agent entries `pymtheg install` made. An npm install is upgraded with npm.
+// (or PYMTHEG_VERSION) with the same PYMTHEG_* settings and then refreshes
+// the agent entries `pymtheg install` made. An npm install is upgraded with npm.
 //
 // The installer runs under the system shell (or Windows PowerShell) named by
 // absolute path, with a system PATH: upgrade is often run inside a project,
@@ -78,30 +78,20 @@ export function upgradeCommand(args: readonly string[]): number {
     process.stdout.write(
       `This ${identity.cli} was not installed by install.sh. With npm, upgrade with:\n` +
         `  npm install --global ${identity.cli}@latest\n` +
-        `then refresh the agents it is added to with: ${identity.cli} install --refresh --yes\n`,
+        `then refresh the agents it is added to with: ${identity.cli} install --refresh --yes\n` +
+        `npm replaces the running version's files in place: restart agent sessions and Studio afterwards.\n` +
+        `(A standalone install from install.sh keeps running sessions on their version until they end.)\n`,
     );
     return 1;
   }
+  // The installer also refreshes the agent entries with the new version
+  // (PYMTHEG_UPGRADE_REFRESH), while it holds the install folder's lock, so
+  // two upgrades at once take turns.
   const host = installerHost(installer, windows);
   const installed = spawnSync(host.command, host.args, {
     stdio: "inherit",
-    env: installerEnv(host.path),
+    env: { ...installerEnv(host.path), PYMTHEG_UPGRADE_REFRESH: "1" },
   });
   if (installed.error) throw installed.error;
-  if (installed.status !== 0) return installed.status ?? 1;
-  // The installer moved the `current` link; run the new version's launcher.
-  const current = join(
-    bundle,
-    "..",
-    "..",
-    "current",
-    "bin",
-    windows ? `${identity.cli}.cmd` : identity.cli,
-  );
-  const refreshed = spawnSync(current, ["install", "--refresh", "--yes"], {
-    stdio: "inherit",
-    shell: windows,
-  });
-  if (refreshed.error) throw refreshed.error;
-  return refreshed.status ?? 1;
+  return installed.status ?? 1;
 }

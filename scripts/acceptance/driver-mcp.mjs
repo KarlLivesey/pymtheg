@@ -258,10 +258,12 @@ export async function mcpSteps(pym) {
   );
 
   // Code graph over MCP (R1-C): index, search and exact callers in all three languages.
-  const graph = async (args) => {
-    const first = await tool("code_graph", args);
-    return first.state === "running" ? await tool("graph_result", { jobId: first.jobId, wait: true }) : first;
+  // Each result wait is bounded (about 45 s): follow a running job to its end.
+  const settle = async (name, reply, extra = {}) => {
+    while (reply.state === "running") reply = await tool(name, { jobId: reply.jobId, wait: true, ...extra });
+    return reply;
   };
+  const graph = async (args) => settle("graph_result", await tool("code_graph", args));
   await call("mcp-code_graph-index", 'code_graph {action:"index"}', ["code_graph", "graph_result"], guarded(() => graph({ action: "index" })), {
     expect: ok((j) => same([j.state, j.summary?.status, j.summary?.failedFileCount], ["complete", "ok", 0], "index job")),
   });
@@ -309,7 +311,7 @@ export async function mcpSteps(pym) {
   // refresh, undo; requirements_for; unlinked; one link_result handle followed.
   const links = async (action, args = {}) => {
     const first = await tool("requirement_links", { action, ...args });
-    return first.state === "running" ? await tool("link_result", { jobId: first.jobId, wait: true, section: args.section ?? "items" }) : first;
+    return settle("link_result", first, { section: args.section ?? "items" });
   };
   const linkIds = {};
   const MONEY = join(PROJECT, "web/src/money.ts");
@@ -375,7 +377,7 @@ export async function mcpSteps(pym) {
   // A handle followed from running to finished.
   await linkCall("mcp-link_result-handle", 'requirement_links {action:"check", wait:false}, then link_result {jobId, wait:true}', async () => {
     const handle = await tool("requirement_links", { action: "check", wait: false });
-    const done = await tool("link_result", { jobId: handle.jobId, wait: true });
+    const done = await settle("link_result", { state: "running", jobId: handle.jobId });
     return { handle, done };
   }, ({ handle, done }) =>
     same([handle.state, typeof handle.jobId, done.state, done.jobId === handle.jobId, done.summary?.passed, (done.items ?? []).map(row).sort()], ["running", "string", "complete", true, true, allLinks()], "handle → result"),

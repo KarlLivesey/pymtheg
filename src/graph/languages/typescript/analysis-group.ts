@@ -257,7 +257,11 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
         !taintFinished(normal.checker)) ||
       exhaustedSessions.has(normal) ||
       assumedTexts.size ||
-      workspaceAssumed
+      // An assumed workspace entry: the program without it, below, gives
+      // this file's result as in a full analysis only when no file's
+      // tokens changed, so the files that can see the entry and what the
+      // route declares are the same (analysis-scoped.ts).
+      (workspaceAssumed && !scope.sameSyntax())
     ) {
       scope.broken = true;
       return;

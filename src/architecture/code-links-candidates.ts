@@ -19,7 +19,8 @@
  * per record, never the program. */
 import type { ArchitectureEntity } from "./schema.js";
 import { kindFits, namesCode } from "./code-links-select.js";
-import { graphView, openGraph, syncGraph } from "./code-links-graph.js";
+import { graphView, openGraph } from "./code-links-graph.js";
+import { resolveAll } from "./code-links-resolve.js";
 import {
   planningRecords,
   projectRoot,
@@ -35,9 +36,16 @@ import {
   type SymbolSummary,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
+import { nearLinkedCode } from "./code-links-near.js";
+import { planRowsFresh } from "./plan-rows.js";
 
 /** Candidates kept per record. */
 export const candidatesPerRecord = 5;
+/** What the record's planned structure adds: a symbol it points to
+ * directly (a member, caller or callee of linked code, or that code
+ * itself), or a word match in the file of a linked part or sibling. */
+const nearSymbolBonus = 8;
+const nearFileBonus = 3;
 /** Words shorter than this are not compared. */
 const shortest = 3;
 
@@ -63,6 +71,8 @@ export interface LinkCandidate extends SymbolSummary {
   nameWords: string[];
   ownerWords: string[];
   docWords: string[];
+  /** Why the record's planned structure points here, if it does. */
+  near: string | null;
 }
 export interface RecordCandidates {
   id: string;
@@ -79,11 +89,24 @@ export interface LinkCandidatesResult {
 
 interface Ranked {
   id: string;
+  /** The stable order of equal scores: path, qualified name, offset. */
+  file: string;
+  identity: string;
+  start: number;
   score: number;
   nameWords: string[];
   ownerWords: string[];
   docWords: string[];
+  near: string | null;
 }
+
+/** Higher score first; equal scores by path, qualified name and offset,
+ * so one commit always ranks the same way (graph IDs are not ordered). */
+const ranking = (a: Ranked, b: Ranked) =>
+  b.score - a.score ||
+  (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) ||
+  (a.identity < b.identity ? -1 : a.identity > b.identity ? 1 : 0) ||
+  a.start - b.start;
 
 /** A word that only begins like the record's word counts this much. */
 const prefixFactor = 0.7;
@@ -207,6 +230,7 @@ export async function linkCandidates(
                     c.ownerWords.length
                       ? `owner has ${c.ownerWords.join(", ")}`
                       : "",
+                    c.near ?? "",
                     c.docWords.length
                       ? `doc comment has ${c.docWords.join(", ")}`
                       : "",
@@ -217,6 +241,7 @@ export async function linkCandidates(
                   nameWords: c.nameWords,
                   ownerWords: c.ownerWords,
                   docWords: c.docWords,
+                  near: c.near,
                 },
               ]
             : [];
@@ -226,9 +251,23 @@ export async function linkCandidates(
       message:
         "Candidates share words with each record's title and note; they are suggestions to review, never applied. Link the right one with add (record and the candidate's ref).",
     });
-    if (!chosen.length || !usedBy.size)
-      return result([], null, () => undefined);
-    const { summary } = await syncGraph(root, input);
+    if (!chosen.length) return result([], null, () => undefined);
+    // Each record's linked symbols as the graph has them now (a moved or
+    // re-indexed symbol by its current ID), as check resolves them.
+    const { resolved, graph: summary } = await resolveAll(
+      root,
+      links,
+      records,
+      input,
+    );
+    const linkedTo = new Map<string, Set<string>>();
+    for (const r of resolved)
+      linkedTo.set(
+        r.link.record,
+        (linkedTo.get(r.link.record) ?? new Set()).add(
+          r.current?.graphId ?? r.link.hint.graphId,
+        ),
+      );
     const graph = openGraph(root);
     if (!graph) return result([], summary, () => undefined);
     try {
@@ -254,17 +293,31 @@ export async function linkCandidates(
         const docWeight = (word: string) =>
           Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) / 2;
         // Pass 2: each record's best few declarations.
-        const linkedTo = new Map<string, Set<string>>();
-        for (const l of links)
-          linkedTo.set(
-            l.record,
-            (linkedTo.get(l.record) ?? new Set()).add(l.hint.graphId),
-          );
+        // Code near each record's linked parent, parts, siblings and
+        // planned connections (`code-links-near.ts`).
+        const near = nearLinkedCode(
+          store && planRowsFresh(store.db) ? store.db : null,
+          graph,
+          chosen,
+          linkedTo,
+        );
+        const nearBy = new Map<string, number[]>();
+        near.forEach((n, index) => {
+          for (const id of n.symbols.keys())
+            nearBy.set(id, [...(nearBy.get(id) ?? []), index]);
+        });
         const ranked: Ranked[][] = chosen.map(() => []);
         for (const row of graphStore.symbolWordRows(graph)) {
           const hit = matchedWords(match, row);
-          if (!hit.name.size && !hit.owner.size && !hit.doc.size) continue;
-          const touched = new Set<number>();
+          const nearRecords = nearBy.get(row.id) ?? [];
+          if (
+            !hit.name.size &&
+            !hit.owner.size &&
+            !hit.doc.size &&
+            !nearRecords.length
+          )
+            continue;
+          const touched = new Set<number>(nearRecords);
           for (const word of [
             ...hit.name.keys(),
             ...hit.owner.keys(),
@@ -282,9 +335,18 @@ export async function linkCandidates(
             const docWords = [...hit.doc.keys()].filter(
               (w) => words.has(w) && !hit.name.has(w) && !hit.owner.has(w),
             );
-            // Without a name word, two other words must match to count.
-            if (!nameWords.length && ownerWords.length + docWords.length < 2)
+            const nearSymbol = near[index]!.symbols.get(row.id);
+            // Without a name word, two other words must match to count,
+            // unless the record's planned structure points here.
+            if (
+              !nearSymbol &&
+              !nameWords.length &&
+              ownerWords.length + docWords.length < 2
+            )
               continue;
+            const nearFile = nearSymbol
+              ? undefined
+              : near[index]!.files.get(row.file);
             const score =
               nameWords.reduce(
                 (sum, w) => sum + nameWeight(w) * hit.name.get(w)!,
@@ -302,15 +364,29 @@ export async function linkCandidates(
               hit.filled +
               (namesCode(record.kind) && kindFits(record.kind, row.kind)
                 ? 0.5
-                : 0);
+                : 0) +
+              (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0);
             const kept = ranked[index]!;
+            const candidate: Ranked = {
+              id: row.id,
+              file: row.file,
+              identity: row.identity,
+              start: row.start,
+              // Sums of the same weights in another order can differ in the
+              // last bits; rounded, equal evidence ties.
+              score: Math.round(score * 1e6) / 1e6,
+              nameWords,
+              ownerWords,
+              docWords,
+              near: nearSymbol ?? nearFile ?? null,
+            };
             if (
               kept.length === candidatesPerRecord &&
-              score <= kept[kept.length - 1]!.score
+              ranking(candidate, kept[kept.length - 1]!) >= 0
             )
               continue;
-            kept.push({ id: row.id, score, nameWords, ownerWords, docWords });
-            kept.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+            kept.push(candidate);
+            kept.sort(ranking);
             if (kept.length > candidatesPerRecord) kept.pop();
           }
         }

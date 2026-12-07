@@ -6,7 +6,8 @@
 //
 // A unit is a test whose ancestors are all suites (a test with subtests
 // counts once, with its subtests' time). Per file the JSON keeps the unit
-// count, the summed unit time, and the units that took at least LIST_FLOOR_MS;
+// count, the summed unit time, its wall time (wallMs, what shard.mjs balances),
+// and the units that took at least LIST_FLOOR_MS;
 // faster units are only counted, which keeps the file small.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -47,6 +48,20 @@ export function units(lines) {
   return out;
 }
 
+/** Each file's wall time: its top-level tests and suites, which run one
+ * after another (a suite whose tests run at once counts as long as it took). */
+export function walls(lines) {
+  const ms = new Map();
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const e = JSON.parse(line);
+    if (!e.file || e.nesting !== 0) continue;
+    const file = repoPath(e.file);
+    ms.set(file, (ms.get(file) ?? 0) + e.ms);
+  }
+  return ms;
+}
+
 /** Repository-relative path of a test file (the log holds absolute ones). */
 const repoPath = (file) => file.slice(file.lastIndexOf("/test/") + 1);
 
@@ -74,8 +89,11 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     );
     process.exit(64);
   }
-  const all = units(readFileSync(input, "utf8").split("\n"));
+  const lines = readFileSync(input, "utf8").split("\n");
+  const all = units(lines);
   const files = summarise(all);
+  const wall = walls(lines);
+  for (const f of files) f.wallMs = Math.round(wall.get(f.file) ?? f.ms);
   const totalMs = files.reduce((s, f) => s + f.ms, 0);
   const result = {
     note: flag === "--note" ? note : undefined,
