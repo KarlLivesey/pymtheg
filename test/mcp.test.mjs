@@ -7,6 +7,7 @@ import { mkdtemp, writeFile, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
 async function fixture(fn, modern = false, plugins = []) {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-"));
   const original =
@@ -331,7 +332,8 @@ test("one MCP session: source targets before an architecture store; discovery an
     }
   }));
 test("modern MCP discovery supports scaffolds and preserves incomplete independent results", async () =>
-  fixture(async (client) => {
+  fixture(async (client, root) => {
+    await initializeWorkspace(root);
     const source =
       'flow unfinished() -> Unit { unknown "payment decision"; } rule ready(n: Nat) -> Bool = n > 0;';
     const run = await call(client, "check_design", {
@@ -380,6 +382,26 @@ test("modern MCP discovery supports scaffolds and preserves incomplete independe
     assert.ok(!generated.omitted.some((d) => d.name === "unfinished"));
     assert.match(generated.source, /function unfinished/);
     assert.match(generated.source, /Open decision/);
+    // An initialised project keeps every run: after 14 more checks, the
+    // first reads back by its ID with the same results.
+    const first = await Promise.all(
+      ["summary", "properties", "findings"].map((section) =>
+        call(client, "read_run", { runId: run.runId, section }),
+      ),
+    );
+    for (let i = 0; i < 14; i++)
+      await call(client, "check_design", { file: "main.pym" });
+    const kept = await call(client, "project_info");
+    assert.equal(kept.keptRuns, 15);
+    assert.ok(!kept.runIds.includes(run.runId));
+    assert.deepEqual(
+      await Promise.all(
+        ["summary", "properties", "findings"].map((section) =>
+          call(client, "read_run", { runId: run.runId, section }),
+        ),
+      ),
+      first,
+    );
   }, true));
 test("MCP cancellation reaches the production CPU-worker coordinator", async () => {
   const { InMemoryTransport } = await import("@modelcontextprotocol/server");

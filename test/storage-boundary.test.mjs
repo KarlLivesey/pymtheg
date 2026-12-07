@@ -75,8 +75,16 @@ test("initialization and all project stores use only .pymtheg", () =>
       assert.match(path, /^\.pymtheg\//, item);
       // The sync lease exists only while a process keeps the graph current,
       // the files it read only once it has, and the import locations once a
-      // folder outside the project is imported.
-      if (!["graphSync", "knownFiles", "importLocations"].includes(item))
+      // folder outside the project is imported, and the kept runs once a
+      // check has run.
+      if (
+        ![
+          "graphSync",
+          "knownFiles",
+          "importLocations",
+          "verification",
+        ].includes(item)
+      )
         await readFile(storagePath(root, item));
     }
   }));

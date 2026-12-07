@@ -57,8 +57,33 @@ export function otherDraft(db: Database, key: string) {
     )
     .get(key);
   if (!row) return null;
-  const other = readDraft(db, String(row.key));
-  return other.draft ? { tab: String(row.key), ...other } : null;
+  const tab = String(row.key),
+    other = readDraft(db, tab),
+    writer = draftWriter(db, tab);
+  return other.draft ? { tab, ...other, ...(writer ? { writer } : {}) } : null;
+}
+
+/** The Studio that last wrote a session's draft: its process and the
+ * Studio instance in it. Drafts from before this was kept have none. */
+export interface DraftWriter {
+  pid: number;
+  instance: string;
+}
+const writerTable =
+  "CREATE TABLE IF NOT EXISTS authoring_draft_writer (key TEXT PRIMARY KEY,pid INTEGER NOT NULL,instance TEXT NOT NULL)";
+function draftWriter(db: Database, key: string): DraftWriter | null {
+  if (
+    !db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE name='authoring_draft_writer'",
+      )
+      .get()
+  )
+    return null;
+  const row = db
+    .prepare("SELECT pid,instance FROM authoring_draft_writer WHERE key=?")
+    .get(key);
+  return row ? { pid: Number(row.pid), instance: String(row.instance) } : null;
 }
 
 /** The draft a history export carries: the shared slot's, or else any
@@ -78,10 +103,20 @@ function putDraft(
   before: unknown,
   text: string,
   draft: unknown,
+  writer: DraftWriter | undefined,
 ) {
   db.prepare(
     "INSERT INTO authoring_draft VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET version=excluded.version,json=excluded.json",
   ).run(key, version, text);
+  // Who keeps the draft: a draft whose writer is gone is offered to the
+  // next tab as its own (service.ts architectureDraft).
+  db.exec(writerTable);
+  if (text === "null" || !writer)
+    db.prepare("DELETE FROM authoring_draft_writer WHERE key=?").run(key);
+  else
+    db.prepare(
+      "INSERT INTO authoring_draft_writer VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET pid=excluded.pid,instance=excluded.instance",
+    ).run(key, writer.pid, writer.instance);
   if (JSON.stringify(before) !== text)
     recordChange(
       recorded,
@@ -99,6 +134,7 @@ export function saveDraft(
   expectedVersion: number,
   raw: unknown,
   key = sharedDraftKey,
+  writer?: DraftWriter,
 ) {
   const draft = architectureDraftSchema.nullable().parse(raw);
   if (draft?.kind === "document")
@@ -124,6 +160,7 @@ export function saveDraft(
       current.draft,
       text,
       draft,
+      writer,
     );
     db.exec("COMMIT");
     return { version: expectedVersion + 1, draft };
@@ -143,6 +180,7 @@ export function adoptDraft(
   expectedVersion: number,
   from: string,
   fromVersion: number,
+  writer?: DraftWriter,
 ) {
   beginImmediate(db);
   try {
@@ -166,8 +204,18 @@ export function adoptDraft(
       current.draft,
       text,
       other.draft,
+      writer,
     );
-    putDraft(db, recorded, from, fromVersion + 1, other.draft, "null", null);
+    putDraft(
+      db,
+      recorded,
+      from,
+      fromVersion + 1,
+      other.draft,
+      "null",
+      null,
+      undefined,
+    );
     db.exec("COMMIT");
     return { version: expectedVersion + 1, draft: other.draft };
   } catch (error) {
