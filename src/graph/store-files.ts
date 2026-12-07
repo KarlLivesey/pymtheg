@@ -210,6 +210,8 @@ export function symbolsOfFiles(
 }
 /** Whether any indexed file lies under `folder` (a project-relative path). */
 export function hasFilesUnder(db: DatabaseSync, folder: string): boolean {
+  // The project root ("") holds every file.
+  if (!folder) return !!db.prepare("SELECT 1 FROM graph_files LIMIT 1").get();
   // Paths under "a/b" sort between "a/b/" and "a/b0" ("0" follows "/").
   return !!db
     .prepare("SELECT 1 FROM graph_files WHERE path >= ? AND path < ? LIMIT 1")

@@ -484,6 +484,12 @@ until every item is built, dropped or carried. Drift compares planned
 connections with resolved links: `unplanned`, `missing` and `unconfirmed` (a
 planned `depends-on` that no code shows is `unconfirmed`, never `missing`: a
 dependency need not be a code connection).
+A review gate (MCP `plan_versions` `review`; Studio's Plan versions panel shows
+it) records whether target records are accepted by independent review of a
+frozen design: criteria with point caps, a threshold, how many reviewers (never
+the record's owner), and the documents whose content each round freezes. A
+change to those documents since the freeze accepts nothing until a new round;
+earlier rounds keep their scores. Acceptance is separate from built.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 

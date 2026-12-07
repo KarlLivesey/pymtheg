@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useState } from "react";
+import { api } from "./api";
+
+type State = "pending" | "accepted" | "rejected" | "disputed" | "reconciled";
+interface Gate {
+  id: string;
+  title: string;
+  round: number;
+  inputCurrent: boolean;
+  missingInputs: string[];
+  targets: number;
+  accepted: number;
+  items: {
+    target: string;
+    state: State;
+    threshold: number;
+    totals: { reviewer: string; total: number }[];
+    reconciled?: number;
+    reviewersNeeded: number;
+  }[];
+  next: string;
+}
+
+const stateText: Record<State, string> = {
+  pending: "waiting for reviewers",
+  accepted: "accepted",
+  rejected: "not accepted",
+  disputed: "reviewers disagree",
+  reconciled: "accepted after reconciliation",
+};
+
+/**
+ * The design review gates (plan_versions review): per gate, how many of its
+ * targets are accepted by independent review of the frozen design, and
+ * each target's state. Read again whenever the panel reads (`reads`).
+ */
+export function ReviewGates({ reads }: { reads: number }) {
+  const [gates, setGates] = useState<Gate[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const request = new AbortController();
+    api("plan-versions/reviews", undefined, request.signal)
+      .then((value) => setGates((value as { gates: Gate[] }).gates))
+      .catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === "AbortError"))
+          setError(String(e));
+      });
+    return () => request.abort();
+  }, [reads]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!gates?.length) return null;
+  return (
+    <section aria-labelledby="review-gates-heading">
+      <h3 id="review-gates-heading">Review gates</h3>
+      {gates.map((g) => (
+        <section key={g.id} aria-label={"Review gate " + g.id}>
+          <h4>
+            {g.title || g.id}: {g.accepted} of {g.targets} accepted
+            <small> · round {g.round}</small>
+          </h4>
+          {!g.inputCurrent && (
+            <p role="status" className="message notice-message">
+              The design under review changed since this round was frozen, so
+              nothing in it counts as accepted until a new round is frozen and
+              reviewed.
+            </p>
+          )}
+          <ul aria-label={"Targets of " + g.id}>
+            {g.items.map((t) => (
+              <li key={t.target}>
+                <strong>{t.target}</strong> {stateText[t.state]}
+                <small>
+                  {" "}
+                  · needs {t.threshold}
+                  {t.totals.length
+                    ? " · " +
+                      t.totals.map((x) => `${x.reviewer} ${x.total}`).join(", ")
+                    : ""}
+                  {t.reconciled !== undefined
+                    ? ` · reconciled ${t.reconciled}`
+                    : ""}
+                  {t.reviewersNeeded
+                    ? ` · ${t.reviewersNeeded} more reviewer${t.reviewersNeeded === 1 ? "" : "s"}`
+                    : ""}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </section>
+  );
+}

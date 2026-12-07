@@ -1,0 +1,426 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Design review gates: whether a set of planning records (the gate's
+ * targets) has been accepted by independent review of a frozen design. A
+ * gate is a design document (`architecture/reviews/<id>.json`), so it is
+ * kept, shared, exported and restored with the rest of the design.
+ *
+ * A gate names its criteria, each with the most points it can give; the
+ * threshold a target's total must reach; how many independent reviewers
+ * each target needs; and the input documents under review. Reviews happen
+ * in rounds: a round freezes the inputs' content hash, and every score
+ * records that hash. A target is accepted in the current round when the
+ * required number of reviewers (none of them the record's owner) scored it
+ * at or above its threshold, or a reconciliation settled their
+ * disagreement. A design that changed since the freeze accepts nothing
+ * until a new round is frozen; earlier rounds keep their scores.
+ *
+ * Acceptance is a review decision, separate from built (code links) and
+ * from finishing a plan version.
+ */
+import { z } from "zod";
+import { PlanVersionError } from "./plan-versions.js";
+
+export const reviewGateSchema = "pymtheg.review-gate/v1" as const;
+export const reviewGateFolder = "architecture/reviews/";
+export const reviewGatePath = (id: string) => `${reviewGateFolder}${id}.json`;
+
+const text = z.string().max(10000);
+const criterionSchema = z
+  .object({
+    id: z.string().min(1).max(60),
+    title: z.string().min(1).max(240),
+    /** The most points this criterion gives (the cap). */
+    max: z.number().int().min(1).max(1000),
+  })
+  .strict();
+const scoreSchema = z
+  .object({
+    target: z.string().min(1).max(120),
+    reviewer: z.string().min(1).max(120),
+    /** Points per criterion ID, each at most the criterion's max. */
+    points: z.record(z.string(), z.number().int().min(0)),
+    evidence: text,
+    /** The revision the reviewer reviewed (the design at the time). */
+    revision: z.string().max(120),
+  })
+  .strict();
+const reconciliationSchema = z
+  .object({
+    target: z.string().min(1).max(120),
+    /** The agreed total. */
+    total: z.number().int().min(0),
+    reason: text,
+    by: z.string().min(1).max(120),
+  })
+  .strict();
+const roundSchema = z
+  .object({
+    /** Content hash of the input documents when the round was frozen. */
+    input: z.string().length(64),
+    /** The design revision the round was frozen at. */
+    frozenAt: z.string().max(120),
+    scores: z.array(scoreSchema),
+    reconciliations: z.array(reconciliationSchema),
+  })
+  .strict();
+export const gateSchema = z
+  .object({
+    schema: z.literal(reviewGateSchema),
+    id: z.string().min(1).max(60),
+    title: z.string().max(240),
+    /** Planning record IDs under review. */
+    targets: z.array(z.string().min(1).max(120)).min(1).max(10000),
+    criteria: z.array(criterionSchema).min(1).max(50),
+    /** The total a target needs, unless `targetThresholds` names it. */
+    threshold: z.number().int().min(0),
+    targetThresholds: z.record(z.string(), z.number().int().min(0)).optional(),
+    /** Independent reviewers each target needs. */
+    reviewers: z.number().int().min(1).max(20),
+    /** The documents under review; their content is frozen per round. */
+    inputs: z.array(z.string().min(1).max(4096)).min(1).max(4096),
+    rounds: z.array(roundSchema).min(1),
+  })
+  .strict();
+export type ReviewGate = z.infer<typeof gateSchema>;
+export type GateRound = ReviewGate["rounds"][number];
+
+export function parseGate(path: string, text: string): ReviewGate {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new PlanVersionError(
+      "invalid-input",
+      `${path} is not valid JSON; restore it or define the gate again.`,
+    );
+  }
+  const parsed = gateSchema.safeParse(raw);
+  if (!parsed.success)
+    throw new PlanVersionError(
+      "invalid-input",
+      `${path} is not a valid review gate: ${parsed.error.issues
+        .slice(0, 3)
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join("; ")}.`,
+    );
+  const gate = parsed.data;
+  const problem = definitionProblem(gate);
+  if (problem)
+    throw new PlanVersionError("invalid-input", `${path}: ${problem}`);
+  return gate;
+}
+
+/** Why a gate's definition does not hold together, or null. */
+function definitionProblem(gate: ReviewGate): string | null {
+  const ids = gate.criteria.map((c) => c.id);
+  if (new Set(ids).size !== ids.length) return "criterion IDs repeat";
+  if (new Set(gate.targets).size !== gate.targets.length)
+    return "targets repeat";
+  const most = gate.criteria.reduce((n, c) => n + c.max, 0);
+  for (const [target, need] of [
+    ["", gate.threshold] as const,
+    ...Object.entries(gate.targetThresholds ?? {}),
+  ]) {
+    if (target && !gate.targets.includes(target))
+      return `a threshold names ${target}, which is not a target`;
+    if (need > most)
+      return `a threshold of ${need} is above the ${most} points the criteria can give`;
+  }
+  return null;
+}
+
+export const gateText = (gate: ReviewGate) =>
+  JSON.stringify(gate, null, 2) + "\n";
+
+const current = (gate: ReviewGate) => gate.rounds[gate.rounds.length - 1]!;
+
+export interface GateDefinition {
+  id: string;
+  title?: string | undefined;
+  targets: string[];
+  criteria: ReviewGate["criteria"];
+  threshold: number;
+  targetThresholds?: Record<string, number> | undefined;
+  reviewers: number;
+  inputs: string[];
+}
+
+/** A new gate, or a changed definition of one whose current round has no
+ * scores yet (a definition under review is fixed; freeze a new round). */
+export function defineGate(
+  before: ReviewGate | null,
+  definition: GateDefinition,
+  input: string,
+  revision: string,
+): ReviewGate {
+  if (before && current(before).scores.length)
+    throw new PlanVersionError(
+      "invalid-input",
+      `Gate ${definition.id} already has scores in its current round; its definition is fixed while they count. Freeze a new round first (review freeze), then define it again.`,
+    );
+  const gate: ReviewGate = {
+    schema: reviewGateSchema,
+    id: definition.id,
+    title: definition.title ?? before?.title ?? "",
+    targets: definition.targets,
+    criteria: definition.criteria,
+    threshold: definition.threshold,
+    ...(definition.targetThresholds
+      ? { targetThresholds: definition.targetThresholds }
+      : {}),
+    reviewers: definition.reviewers,
+    inputs: definition.inputs,
+    rounds: [
+      ...(before ? before.rounds.slice(0, -1) : []),
+      { input, frozenAt: revision, scores: [], reconciliations: [] },
+    ],
+  };
+  const parsed = gateSchema.safeParse(gate);
+  if (!parsed.success)
+    throw new PlanVersionError(
+      "invalid-input",
+      `The gate is not valid: ${parsed.error.issues
+        .slice(0, 3)
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join("; ")}.`,
+    );
+  const problem = definitionProblem(gate);
+  if (problem) throw new PlanVersionError("invalid-input", problem);
+  return gate;
+}
+
+/** A new round reviewing the inputs as they are now; earlier rounds keep
+ * their scores. Refused when nothing changed since the current round. */
+export function freezeRound(
+  gate: ReviewGate,
+  input: string,
+  revision: string,
+): ReviewGate {
+  if (current(gate).input === input)
+    throw new PlanVersionError(
+      "invalid-input",
+      `The inputs of gate ${gate.id} have not changed since its current round was frozen; nothing to freeze.`,
+    );
+  return {
+    ...gate,
+    rounds: [
+      ...gate.rounds,
+      { input, frozenAt: revision, scores: [], reconciliations: [] },
+    ],
+  };
+}
+
+/** A reviewer's points for one target in the current round (replacing
+ * their earlier points for it), checked against the criteria's caps, the
+ * frozen input and the reviewer's independence from the record. */
+export function addScore(
+  gate: ReviewGate,
+  score: z.infer<typeof scoreSchema>,
+  owner: string | undefined,
+  input: string,
+): ReviewGate {
+  if (!gate.targets.includes(score.target))
+    throw new PlanVersionError(
+      "invalid-input",
+      `${score.target} is not a target of gate ${gate.id}.`,
+      [score.target],
+    );
+  if (current(gate).input !== input)
+    throw new PlanVersionError(
+      "invalid-input",
+      `The design under gate ${gate.id} changed since its current round was frozen, so a score would not be of the frozen input. Freeze a new round (review freeze), then score.`,
+    );
+  if (
+    owner &&
+    owner.trim().toLowerCase() === score.reviewer.trim().toLowerCase()
+  )
+    throw new PlanVersionError(
+      "invalid-input",
+      `${score.reviewer} owns ${score.target}; a review must be independent of the record's owner.`,
+      [score.target],
+    );
+  for (const c of gate.criteria)
+    if (score.points[c.id] === undefined)
+      throw new PlanVersionError(
+        "invalid-input",
+        `Give points for every criterion; ${c.id} (${c.title}) is missing.`,
+      );
+  for (const [id, n] of Object.entries(score.points)) {
+    const c = gate.criteria.find((x) => x.id === id);
+    if (!c)
+      throw new PlanVersionError(
+        "invalid-input",
+        `${id} is not a criterion of gate ${gate.id}.`,
+      );
+    if (n > c.max)
+      throw new PlanVersionError(
+        "invalid-input",
+        `${n} points for ${id} is above its cap of ${c.max}.`,
+      );
+  }
+  const round = current(gate);
+  return withRound(gate, {
+    ...round,
+    scores: [
+      ...round.scores.filter(
+        (s) => !(s.target === score.target && s.reviewer === score.reviewer),
+      ),
+      score,
+    ],
+  });
+}
+
+/** An agreed total for a target whose reviewers disagree, in the current
+ * round; it decides the target in place of their scores. */
+export function reconcile(
+  gate: ReviewGate,
+  reconciliation: z.infer<typeof reconciliationSchema>,
+): ReviewGate {
+  const status = targetStatus(gate, reconciliation.target, undefined);
+  if (status.state !== "disputed" && status.state !== "reconciled")
+    throw new PlanVersionError(
+      "invalid-input",
+      `${reconciliation.target} is ${status.state} in gate ${gate.id}; only a target whose reviewers disagree is reconciled.`,
+      [reconciliation.target],
+    );
+  const most = gate.criteria.reduce((n, c) => n + c.max, 0);
+  if (reconciliation.total > most)
+    throw new PlanVersionError(
+      "invalid-input",
+      `A total of ${reconciliation.total} is above the ${most} points the criteria can give.`,
+    );
+  const round = current(gate);
+  return withRound(gate, {
+    ...round,
+    reconciliations: [
+      ...round.reconciliations.filter(
+        (r) => r.target !== reconciliation.target,
+      ),
+      reconciliation,
+    ],
+  });
+}
+
+const withRound = (gate: ReviewGate, round: GateRound): ReviewGate => ({
+  ...gate,
+  rounds: [...gate.rounds.slice(0, -1), round],
+});
+
+export type TargetState =
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "disputed"
+  | "reconciled";
+export interface TargetStatus {
+  target: string;
+  state: TargetState;
+  threshold: number;
+  /** Each counted reviewer's total, in the current round. */
+  totals: { reviewer: string; total: number }[];
+  /** The reconciled total, when one decides the target. */
+  reconciled?: number;
+  /** Independent reviewers still needed. */
+  reviewersNeeded: number;
+}
+
+const totalOf = (points: Record<string, number>) =>
+  Object.values(points).reduce((n, p) => n + p, 0);
+
+/** One target in the current round. `owner` (the record's owner) is not an
+ * independent reviewer, so that reviewer's scores do not count. */
+export function targetStatus(
+  gate: ReviewGate,
+  target: string,
+  owner: string | undefined,
+): TargetStatus {
+  const round = current(gate);
+  const threshold = gate.targetThresholds?.[target] ?? gate.threshold;
+  const independent = (reviewer: string) =>
+    !owner || owner.trim().toLowerCase() !== reviewer.trim().toLowerCase();
+  const totals = round.scores
+    .filter((s) => s.target === target && independent(s.reviewer))
+    .map((s) => ({ reviewer: s.reviewer, total: totalOf(s.points) }));
+  const reviewersNeeded = Math.max(0, gate.reviewers - totals.length);
+  const settled = round.reconciliations.find((r) => r.target === target);
+  const base = { target, threshold, totals, reviewersNeeded };
+  if (reviewersNeeded) return { ...base, state: "pending" };
+  if (settled)
+    return {
+      ...base,
+      state: settled.total >= threshold ? "reconciled" : "rejected",
+      reconciled: settled.total,
+    };
+  const passing = totals.filter((t) => t.total >= threshold).length;
+  return {
+    ...base,
+    state:
+      passing === totals.length
+        ? "accepted"
+        : passing === 0
+          ? "rejected"
+          : "disputed",
+  };
+}
+
+export interface GateStatus {
+  id: string;
+  title: string;
+  path: string;
+  /** Rounds so far; the current one is the last. */
+  round: number;
+  frozenAt: string;
+  /** Whether the inputs still hold the frozen content. While they do not,
+   * nothing is accepted: freeze a new round to review the change. */
+  inputCurrent: boolean;
+  /** Input documents missing from the design now. */
+  missingInputs: string[];
+  targets: number;
+  accepted: number;
+  counts: Record<TargetState, number>;
+  items: TargetStatus[];
+  next: string;
+}
+
+/** The gate as it stands: each target's state in the current round, and
+ * how many are accepted (none while the input changed since the freeze). */
+export function gateStatus(
+  gate: ReviewGate,
+  path: string,
+  input: string,
+  missingInputs: string[],
+  owners: (target: string) => string | undefined,
+): GateStatus {
+  const items = gate.targets.map((t) => targetStatus(gate, t, owners(t)));
+  const counts: Record<TargetState, number> = {
+    pending: 0,
+    accepted: 0,
+    rejected: 0,
+    disputed: 0,
+    reconciled: 0,
+  };
+  for (const i of items) counts[i.state]++;
+  const inputCurrent = current(gate).input === input && !missingInputs.length;
+  const accepted = inputCurrent ? counts.accepted + counts.reconciled : 0;
+  return {
+    id: gate.id,
+    title: gate.title,
+    path,
+    round: gate.rounds.length,
+    frozenAt: current(gate).frozenAt,
+    inputCurrent,
+    missingInputs,
+    targets: items.length,
+    accepted,
+    counts,
+    items,
+    next: !inputCurrent
+      ? "The design under review changed since this round was frozen, so nothing in it is accepted. Freeze a new round (review freeze) and review the change; earlier rounds keep their scores."
+      : counts.disputed
+        ? "Reviewers disagree on the disputed targets: reconcile each (review reconcile) with the agreed total and reason."
+        : counts.pending
+          ? "Pending targets need more independent reviewers: score them (review score)."
+          : `${accepted} of ${items.length} targets accepted.`,
+  };
+}
