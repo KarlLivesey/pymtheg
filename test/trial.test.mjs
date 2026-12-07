@@ -51,9 +51,15 @@ test("example execution preserves large integers and refuses to choose external 
       const cut = (a, b) =>
         tryFlow(ir, "cut", { s: "a\u{1F600}bc", a, b }).output;
       assert.equal(cut("1", "3"), "\u{1F600}b");
-      // Both ends clamp to the length.
-      assert.equal(cut("2", "99"), "bc");
-      assert.equal(cut("3", "1"), "");
+      // Bounds outside the String fail, as a list slice's do.
+      for (const [a, b] of [
+        ["2", "99"],
+        ["3", "1"],
+      ]) {
+        const out = tryFlow(ir, "cut", { s: "a\u{1F600}bc", a, b });
+        assert.equal(out.completion, "violated");
+        assert.equal(out.violation.code, "index");
+      }
       assert.equal(
         tryFlow(ir, "under", { p: "src/a.ts", d: "src" }).output,
         true,

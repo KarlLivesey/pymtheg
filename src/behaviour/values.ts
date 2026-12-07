@@ -10,7 +10,7 @@ import type { ProjectIR } from "../semantic/core.js";
 import { valueKey } from "./value-identity.js";
 import { isMap, mapCall } from "./map-values.js";
 import { isSet, setCall } from "./set-values.js";
-import { stringCall } from "./string-values.js";
+import { OutOfRange, stringCall } from "./string-values.js";
 export type Value =
   | Scalar
   | Value[]
@@ -212,10 +212,16 @@ export function expressionValue(
               ? env[e.name.slice(0, dot)]
               : undefined,
           args = e.args.map((a) => expressionValue(ir, a.expr, env, depth + 1));
-        const result =
-          mapCall(target, receiver, args) ??
-          setCall(target, receiver, args) ??
-          stringCall(target, receiver, args);
+        let result: Value | undefined;
+        try {
+          result =
+            mapCall(target, receiver, args) ??
+            setCall(target, receiver, args) ??
+            stringCall(target, receiver, args);
+        } catch (error) {
+          if (!(error instanceof OutOfRange)) throw error;
+          throw new EvaluationViolation("index", error.message, e.span);
+        }
         if (result !== undefined) return result;
       }
       if (d?.kind === "rule" && d.expr) {
