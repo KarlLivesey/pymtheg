@@ -98,6 +98,9 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    // With no code links or planned locations, status reads no code, so it
+    // neither syncs the graph nor waits for one.
+    assert.equal((await call("plan_versions", {})).graphUpdate, undefined);
     // A drop, carry or replan names the entry a status row showed; a
     // changed entry is refused with advice to read it again.
     const row = version.version.items.find((i) => i.item === "R0");
