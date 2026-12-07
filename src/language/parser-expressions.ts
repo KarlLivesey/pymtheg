@@ -275,7 +275,17 @@ export function expr(c: Cursor, min = 0): Expr {
   } else throw new ParseError(t, `Expected expression, found '${t.text}'`);
   while (true) {
     if (eat(c, ".")) {
-      e = { kind: "field", base: e, name: id(c), span: span(c, t.span) };
+      const name = id(c);
+      // `x.f(a).m(b)`: a method called on the value so far.
+      e = is(c, "(")
+        ? {
+            kind: "call",
+            name: `${receiverText(e)}.${name}`,
+            args: args(c),
+            receiver: e,
+            span: span(c, t.span),
+          }
+        : { kind: "field", base: e, name, span: span(c, t.span) };
       continue;
     }
     if (eat(c, "[")) {
@@ -340,4 +350,21 @@ export function params(c: Cursor): Param[] {
     a.push({ mode, name, type: typeRef(c), span: span(c, start) });
   });
   return a;
+}
+
+/** How a method call's receiver reads in the call's name (`s.slice().contains`). */
+function receiverText(e: Expr): string {
+  switch (e.kind) {
+    case "name":
+      return e.name;
+    case "field":
+      return `${receiverText(e.base)}.${e.name}`;
+    case "call":
+      return `${e.name}()`;
+    case "index":
+    case "slice":
+      return `${receiverText(e.base)}[]`;
+    default:
+      return "(…)";
+  }
 }

@@ -46,8 +46,9 @@ export type Expr = Located &
         kind: "call";
         name: string;
         args: Arg[];
-        /** `a.f.m(x)`: the receiver `a.f` when it reads a field; a call on
-         * a local alone (`a.m(x)`) names it in `name`. */
+        /** The receiver of `a.f.m(x)` (`a.f`) or of a method called on any
+         * other value (`s.slice(0, 1).contains(x)`); a call on a local alone
+         * (`a.m(x)`) names it in `name`. */
         receiver?: Expr;
       }
     | {
