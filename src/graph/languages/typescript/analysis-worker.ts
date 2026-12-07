@@ -10,6 +10,7 @@ import { createDependencyInputs } from "../../dependency-inputs.js";
 import type { ContextFile, GraphFile, ParseResult } from "../../types.js";
 import { groupName } from "./analysis-common.js";
 import { analyzeGroup, type GroupRun } from "./analysis-group.js";
+import { ALLOWED_WORKERS, NEXT_GROUP } from "./analysis-parallel.js";
 import { libraryReader } from "./library.js";
 import {
   projectModel,
@@ -24,8 +25,14 @@ export interface WorkerInput {
   readonly contexts: ContextFile[];
   /** The project root of the installed declarations, if the run reads them. */
   readonly root: string | undefined;
-  /** Shared: the next group index to take. */
+  /**
+   * Shared: the next group index to take (`NEXT_GROUP`), and how many
+   * workers may take groups (`ALLOWED_WORKERS`): a worker whose `id` is
+   * not below it takes no further group.
+   */
   readonly counter: SharedArrayBuffer;
+  /** This worker's place among the workers started, from 0. */
+  readonly id: number;
   /** The coordinator's renames of these files, so no worker renames again. */
   readonly renamed: ProjectRenames;
 }
@@ -37,7 +44,14 @@ export type GroupEvent =
 
 export type WorkerMessage =
   | {
+      /** The model is built: the heap it holds before any program. */
+      readonly kind: "ready";
+      readonly heap: number;
+    }
+  | {
       readonly kind: "group";
+      /** This worker's largest heap so far (see `heapNow`). */
+      readonly heap: number;
       readonly index: number;
       readonly name: string;
       readonly events: GroupEvent[];
@@ -88,15 +102,29 @@ const run: GroupRun = {
   loadedBy,
   askedBy,
 };
+/** The heap this worker holds now: its isolate's heap and external memory. */
+const heapNow = () => {
+  const memory = process.memoryUsage();
+  return memory.heapTotal + memory.external;
+};
+let largest = heapNow();
+parentPort!.postMessage({
+  kind: "ready",
+  heap: largest,
+} satisfies WorkerMessage);
 const counter = new Int32Array(input.counter);
 for (;;) {
-  const index = Atomics.add(counter, 0, 1);
+  // Asked to stop (memory near the budget): the group stays for another.
+  if (input.id >= Atomics.load(counter, ALLOWED_WORKERS)) break;
+  const index = Atomics.add(counter, NEXT_GROUP, 1);
   if (index >= model.groups.length) break;
   const group = model.groups[index]!;
   events = [];
   analyzeGroup(run, group);
+  largest = Math.max(largest, heapNow());
   const message: WorkerMessage = {
     kind: "group",
+    heap: largest,
     index,
     name: groupName(group),
     events,

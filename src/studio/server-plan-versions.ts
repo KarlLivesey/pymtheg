@@ -35,7 +35,12 @@ const changeSchema = z.discriminatedUnion("action", [
       items: z
         .array(
           z
-            .object({ item: z.string().min(1).max(120), group: text(120) })
+            .object({
+              item: z.string().min(1).max(120),
+              group: text(120),
+              // The entry as the page showed it; null: not in the version.
+              expectedEntry: z.string().min(1).max(64).nullable().optional(),
+            })
             .strict(),
         )
         .min(1)
@@ -60,6 +65,8 @@ const changeSchema = z.discriminatedUnion("action", [
         .object({ id: name, title: text(240), note: text(10000) })
         .strict(),
       expectedVersion,
+      // Every entry as the page showed it: a changed version is kept.
+      expectedEntries: z.string().min(1).max(64).optional(),
     })
     .strict(),
 ]);
@@ -70,6 +77,8 @@ export function planVersionStudioError(error: unknown): unknown {
   if (!(error instanceof PlanVersionError)) return error;
   const conflict = [
     "conflict",
+    "version-changed",
+    "entry-changed",
     "unfinished-items",
     "version-open",
     "version-exists",
