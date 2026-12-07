@@ -6,11 +6,13 @@
  */
 import { lockError, projectRoot, withStore } from "./code-links-store.js";
 import { fileNameProblem } from "./design-text.js";
+import { localPaths } from "./design-local.js";
 import {
   ArchitectureConflict,
   DocumentChanged,
-  nativePlanPath,
   rebaseWhenStale,
+  sourceRegistry,
+  sourceRegistryPath,
   StaleRevision,
   withoutNativeDocument,
 } from "./import-merge.js";
@@ -31,28 +33,43 @@ import {
   type GateStatus,
   type ReviewGate,
 } from "./review-gate.js";
-import { planSchema, type ArchitectureDocument } from "./schema.js";
+import type { ArchitectureDocument } from "./schema.js";
 import {
   readStoreDocument,
+  readStoreIndex,
   storeActiveRevisionId,
   storeDocumentHashes,
   type ArchitectureStore,
 } from "./store.js";
 
 /** What the head holds for review: its revision, every gate, the content
- * hash of a set of inputs, and each record's owner. */
+ * hash of a set of inputs, each record's owner, and the documents only
+ * private sources hold. */
 function headReview(store: ArchitectureStore) {
   const revision = storeActiveRevisionId(store) ?? "";
   const hashes = revision
     ? storeDocumentHashes(store, revision)
     : new Map<string, string>();
   const read = (path: string) => readStoreDocument(store, revision, path).text;
+  // Records of every plan document (the native plan and any other
+  // `pymtheg.plan/v1` document), as the design indexes them.
   const owners = new Map<string, string>();
-  if (hashes.has(nativePlanPath)) {
-    const plan = planSchema.safeParse(JSON.parse(read(nativePlanPath)));
-    if (plan.success)
-      for (const item of plan.data.items) owners.set(item.id, item.owner);
-  }
+  if (revision)
+    for (const entity of readStoreIndex(store, revision)?.entities ?? [])
+      if (
+        entity.id.startsWith("plan:") &&
+        !entity.conflictOf &&
+        !owners.has(entity.id.slice(5))
+      )
+        owners.set(entity.id.slice(5), entity.owner);
+  const local = localPaths(
+    sourceRegistry(
+      hashes.has(sourceRegistryPath)
+        ? [{ path: sourceRegistryPath, text: read(sourceRegistryPath) }]
+        : [],
+    ),
+    hashes.keys(),
+  );
   const gates = [...hashes.keys()]
     .filter((p) => p.startsWith(reviewGateFolder) && p.endsWith(".json"))
     .sort()
@@ -65,7 +82,7 @@ function headReview(store: ArchitectureStore) {
     ),
     missing: paths.filter((p) => !hashes.has(p)),
   });
-  return { revision, gates, input, owners };
+  return { revision, gates, input, owners, local };
 }
 
 /** Every gate's status, or one gate's (`gate`). */
@@ -110,6 +127,8 @@ export type ReviewChange =
       reviewer: string;
       points: Record<string, number>;
       evidence?: string | undefined;
+      /** The round the score was made in (the status read before it). */
+      round: number;
     }
   | {
       op: "reconcile";
@@ -251,6 +270,15 @@ function prepare(
             "invalid-input",
             `No design document ${missing.join(", ")}. A gate freezes documents the design holds.`,
           );
+        // A gate is shared with the design (the design folder, history
+        // exports), so it names no document a private source keeps on this
+        // machine: not even its path may leave it.
+        const local = change.inputs.filter((p) => head.local.has(p));
+        if (local.length)
+          throw new PlanVersionError(
+            "invalid-input",
+            `${local.join(", ")} ${local.length === 1 ? "is a document" : "are documents"} of a private source, which stays on this machine. A review gate is shared with the design, so its inputs are shared documents; choose shared ones.`,
+          );
         gate = defineGate(
           before,
           change,
@@ -287,6 +315,7 @@ function prepare(
           },
           head.owners.get(change.target),
           head.input(before!.inputs).hash,
+          change.round,
         );
         break;
       case "reconcile":
