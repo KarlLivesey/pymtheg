@@ -1,5 +1,24 @@
 # Changes
 
+## 0.2.4
+
+**Fewer agent calls.** `plan_versions` items can name their code
+(`code: [selector, …]`): the record is created or updated and linked in one
+change, all or none. The guides MCP serves lead with the shortest path; an
+agent that knows the code connects an 8-record design in about 5 calls.
+
+**Faster.** The first query on a fresh project uses the index auto-sync is
+already building instead of indexing again (a large Rust project: 300 s
+instead of 470 s). A comment-only Rust edit that only moves a file's facts
+re-indexes just that file (clap: 7 s instead of 20 s). Editing one document of
+a large design reuses every other document's index (a 300-document design:
+about 1.7 s instead of 3 s).
+
+**Windows installer.** Running the installer from PowerShell 7, upgrading
+while a session runs, `-Uninstall -Force` with sessions open, and installing
+on another drive than the temp folder all work; macOS and Windows installs
+now run in CI.
+
 ## 0.2.3
 
 **Graceful upgrades.** A standalone `pymtheg upgrade` no longer breaks running
