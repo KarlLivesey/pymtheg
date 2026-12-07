@@ -432,8 +432,13 @@ export function targetStatus(
     !owner || reviewerKey(owner) !== reviewerKey(reviewer);
   // One total per reviewer identity (the latest score, first spelling).
   const byReviewer = new Map<string, { reviewer: string; total: number }>();
+  // A blank reviewer (saved before names were checked) is no reviewer.
   for (const s of round.scores)
-    if (s.target === target && independent(s.reviewer)) {
+    if (
+      s.target === target &&
+      reviewerKey(s.reviewer) &&
+      independent(s.reviewer)
+    ) {
       const key = reviewerKey(s.reviewer);
       byReviewer.set(key, {
         reviewer: byReviewer.get(key)?.reviewer ?? s.reviewer,

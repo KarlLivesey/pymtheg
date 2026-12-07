@@ -1493,8 +1493,37 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         }),
         /private source/,
       );
+      // A gate on a shared document whose source then turns private keeps
+      // the document locally; the shared gate and an export name it by a
+      // fixed label only.
+      const flip = join(notes, "flip");
+      await mkdir(flip);
+      await writeFile(join(flip, "handoff-notes.md"), "# Handoff\n");
+      const into = (...flags) =>
+        pym(root, "import-architecture", flip, "--into", ".", ...flags);
+      assert.equal((await into("--name", "flip")).code, 0);
+      await review({
+        op: "define",
+        id: "flip",
+        targets: ["R4"],
+        criteria: [{ id: "C1", title: "Complete", max: 5 }],
+        threshold: 4,
+        reviewers: 1,
+        inputs: ["handoff-notes.md"],
+      });
+      await writeFile(join(flip, "handoff-notes.md"), "# Handoff\n\nMore.\n");
+      assert.equal((await into("--private")).code, 0);
+      await review({ op: "freeze", id: "flip" });
+      const [flipped] = (await reviewStatus({ ...options, gate: "flip" }))
+        .gates;
+      assert.deepEqual(
+        [flipped.inputs, flipped.round, flipped.inputCurrent],
+        [["handoff-notes.md"], 2, true],
+      );
       const archive = join(notes, "history.json");
       assert.equal((await pym(root, "history", "export", archive)).code, 0);
+      // The always-private document is in no revision of the export (the
+      // flipped one was shared in earlier revisions, as their history).
       assert.ok(
         !(await readFile(archive, "utf8")).includes("secret-intent-notes"),
       );
@@ -1503,13 +1532,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         recursive: true,
         withFileTypes: true,
       }))
-        if (entry.isFile())
-          assert.ok(
-            !(
-              await readFile(join(entry.parentPath, entry.name), "utf8")
-            ).includes("secret-intent-notes"),
-            entry.name,
-          );
+        if (entry.isFile()) {
+          const text = await readFile(join(entry.parentPath, entry.name), "utf8");
+          assert.ok(!text.includes("secret-intent-notes"), entry.name);
+          assert.ok(!text.includes("handoff-notes"), entry.name);
+        }
     } finally {
       await rm(notes, { recursive: true, force: true });
     }

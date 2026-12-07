@@ -12,6 +12,7 @@
  */
 import { hash } from "../shared/identity.js";
 import { headingRegistryPath } from "./headings.js";
+import { reviewGateFolder } from "./review-gate.js";
 import {
   registryDocument,
   sourceRegistry,
@@ -131,6 +132,39 @@ function sharedHeadings(text: string, local: Set<string>) {
   );
 }
 
+const isGate = (path: string) =>
+  path.startsWith(reviewGateFolder) && path.endsWith(".json");
+/** A review gate as the folder holds it: an input only private sources hold
+ * is named by a fixed label, never by its path; undefined when it names
+ * none. The store keeps the gate as it is, so it still works locally. */
+function sharedGate(text: string, local: Set<string>): string | undefined {
+  let gate: { inputs?: unknown } | null;
+  try {
+    gate = JSON.parse(text) as { inputs?: unknown } | null;
+  } catch {
+    return undefined;
+  }
+  const inputs = gate?.inputs;
+  if (
+    !Array.isArray(inputs) ||
+    !inputs.some((p) => typeof p === "string" && local.has(p))
+  )
+    return undefined;
+  let n = 0;
+  return (
+    JSON.stringify(
+      {
+        ...gate,
+        inputs: inputs.map((p: unknown) =>
+          typeof p === "string" && local.has(p) ? `private input ${++n}` : p,
+        ),
+      },
+      null,
+      2,
+    ) + "\n"
+  );
+}
+
 /**
  * How the folder holds the head's documents: `local` paths are left out and
  * a registry document's text is given in its shared form by `shared`
@@ -156,6 +190,10 @@ export function designBoundary(
       if (path === headingRegistryPath) {
         const text = read(path);
         return text === undefined ? undefined : sharedHeadings(text, local);
+      }
+      if (isGate(path)) {
+        const text = read(path);
+        return text === undefined ? undefined : sharedGate(text, local);
       }
       return undefined;
     },
@@ -210,6 +248,14 @@ export function withLocalDesign(
     nativeDocuments: [...registry.nativeDocuments, ...unclaimed],
     divergedDocuments: registry.divergedDocuments,
   };
+  // A gate the folder holds in the shared form of this store's own keeps
+  // the store's text, with its private inputs named.
+  const heldLocal = localPaths(heldRegistry, heldByPath.keys());
+  for (const [path, text] of out) {
+    const mine = isGate(path) ? heldByPath.get(path) : undefined;
+    if (mine !== undefined && sharedGate(mine, heldLocal) === text)
+      out.set(path, mine);
+  }
   const local = localPaths(merged, heldByPath.keys());
   for (const path of out.keys()) local.delete(path);
   for (const path of local) out.set(path, heldByPath.get(path)!);
