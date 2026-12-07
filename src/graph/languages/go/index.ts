@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { parseInWorkers } from "../../parse-pool.js";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -140,7 +141,8 @@ async function dependencyParser(
   };
 }
 
-async function parse(source: SourceInput): Promise<ParseResult> {
+/** A file's parse; exported for parse-pool.ts workers (`parseMany`). */
+export async function parseGo(source: SourceInput): Promise<ParseResult> {
   const tags = await parser();
   pending = source;
   try {
@@ -554,7 +556,16 @@ const go: LanguageModule = {
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,
   scopedFileLinkKinds: ["embeds"],
-  parse,
+  parse: parseGo,
+  // Each file's parse reads that file alone, so many are spread over worker
+  // threads (parse-pool.ts), with the outcomes a parse here gives.
+  parseMany: (sources, signal) =>
+    parseInWorkers(
+      new URL("./index.js", import.meta.url),
+      "parseGo",
+      sources,
+      signal,
+    ),
   analyze,
   resolve: async (context) => {
     count(

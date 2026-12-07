@@ -69,3 +69,14 @@ jobs:
           case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/bundles/* \
             --title "Pymtheg $VERSION" --notes-file "$RUNNER_TEMP/notes.md" $prerelease
+
+  # After publishing: what users install, checked on Linux, macOS and Windows
+  # (release-check.yml). A failure opens an issue; publishing is done.
+  check:
+    needs: release
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/release-check.yml
+    with:
+      version: ${{ github.ref_name }}

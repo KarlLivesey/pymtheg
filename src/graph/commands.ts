@@ -249,6 +249,8 @@ const arity: Record<GraphCommand, number> = {
   file: 1,
   uses: 1,
   explore: 1,
+  references: 1,
+  implementations: 1,
 };
 /** explore takes one to this many selectors. */
 export const EXPLORE_SELECTORS = 8;
@@ -485,11 +487,14 @@ async function executeGraphOnce(
       );
     }
     const verifiedNoEdit = verified !== null;
+    // A failure that is retried (an operational one: a module's internal
+    // error, a compiler limit) is retried by the next explicit index; a
+    // sync answers from the completed index, which names the file as failed.
     const wouldIndex =
       (request.command === "index" && !verifiedNoEdit) ||
       (request.command !== "status" &&
         !request.noSync &&
-        (!exists || stale.length > 0 || retryable || !complete));
+        (!exists || stale.length > 0 || !complete));
     let invalidatedRustKey: string | undefined;
     let toolchainCurrent = true;
     if (

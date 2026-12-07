@@ -139,7 +139,11 @@ export async function captureSources(
       }
     } catch (error) {
       diagnostic = message(error);
-      report.errors.push({ path, message: diagnostic });
+      // Bytes that do not decode are the file's content (C-85): a named
+      // failure, as a syntax error is, not an error of the run that would
+      // keep every run from completing. A read error is the run's.
+      if (!undecodable.has(path))
+        report.errors.push({ path, message: diagnostic });
     }
     return {
       path,
