@@ -52,6 +52,12 @@ export function binary(op: string, a: Scalar, b: Scalar): Scalar {
         return op === "/" ? a / b : a % b;
       }
       break;
+    // Shifts of a Nat: times or floor-divided by a power of two.
+    case "<<":
+    case ">>":
+      if (typeof a === "bigint" && typeof b === "bigint" && a >= 0n && b >= 0n)
+        return op === "<<" ? a << b : a >> b;
+      break;
     case "<":
       if (typeof a === "bigint" && typeof b === "bigint") return a < b;
       if (typeof a === "string" && typeof b === "string")

@@ -25,6 +25,15 @@ export function compareRules(ir: ProjectIR): AnalysisResult[] {
           return ["param", params.get(e.name) ?? `unresolved:${e.name}`];
         case "field":
           return ["field", canon(e.base), e.name];
+        case "index":
+          return ["index", canon(e.base), canon(e.index)];
+        case "slice":
+          return [
+            "slice",
+            canon(e.base),
+            e.from ? canon(e.from) : null,
+            e.to ? canon(e.to) : null,
+          ];
         case "call":
           return [
             "call",

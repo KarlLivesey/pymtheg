@@ -34,12 +34,25 @@ const precedence: Record<string, number> = {
   ">": 4,
   ">=": 4,
   in: 4,
-  "+": 5,
-  "-": 5,
-  "*": 6,
-  "/": 6,
-  "%": 6,
+  "<<": 5,
+  ">>": 5,
+  "+": 6,
+  "-": 6,
+  "*": 7,
+  "/": 7,
+  "%": 7,
 };
+/** `<<` or `>>`: two adjacent `<` or `>` tokens. The lexer keeps them apart
+ * so that nested type arguments such as List<List<Nat>> still close. */
+function shiftAt(c: Cursor): string | undefined {
+  const a = peek(c),
+    b = c.tokens[c.p + 1];
+  return (a.text === "<" || a.text === ">") &&
+    b?.text === a.text &&
+    b.span.start === a.span.end
+    ? a.text + b.text
+    : undefined;
+}
 /** A type reference, nested no deeper than an expression may be. */
 export function typeRef(c: Cursor): TypeRef {
   if (c.depth + 1 > 200)
@@ -148,7 +161,7 @@ export function expr(c: Cursor, min = 0): Expr {
       `Describe this as a separate call statement, for example call ${peek(c).text}(input) as result; then use result. Model delayed outcomes with an event machine; JavaScript-style await is not supported.`,
     );
   else if (t.text === "!" || t.text === "-")
-    e = { kind: "unary", op: t.text, expr: expr(c, 7), span: span(c, t.span) };
+    e = { kind: "unary", op: t.text, expr: expr(c, 8), span: span(c, t.span) };
   else if (t.text === "(") {
     e = expr(c);
     need(c, ")");
@@ -243,15 +256,24 @@ export function expr(c: Cursor, min = 0): Expr {
       continue;
     }
     if (eat(c, "[")) {
-      const index = expr(c);
-      need(c, "]");
-      e = { kind: "index", base: e, index, span: span(c, t.span) };
+      // `xs[i]`, or a slice `xs[a..b]` with either bound left out.
+      const from = is(c, "..") ? null : expr(c);
+      if (eat(c, "..")) {
+        const to = is(c, "]") ? null : expr(c);
+        need(c, "]");
+        e = { kind: "slice", base: e, from, to, span: span(c, t.span) };
+      } else {
+        need(c, "]");
+        e = { kind: "index", base: e, index: from!, span: span(c, t.span) };
+      }
       continue;
     }
-    const op = peek(c).text,
+    const shift = shiftAt(c),
+      op = shift ?? peek(c).text,
       prec = precedence[op];
     if (prec === undefined || prec < min) break;
     take(c);
+    if (shift) take(c);
     const right = expr(c, prec + 1);
     e = { kind: "binary", op, left: e, right, span: span(c, t.span) };
   }
