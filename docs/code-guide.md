@@ -15,6 +15,23 @@ handle requirement links: `requirement_links` and `link_result`. Code is Go,
 Rust or TypeScript/JavaScript. Pymtheg never edits code; `read_source` reads
 only Pymtheg design files (`.pym`), so read code with your own file tools.
 
+## Connecting a design to existing code: the short path
+
+Index once (`code_graph` `index`; on a cold project wait for the job with
+`graph_result`). Then:
+
+- **You know the code:** one `plan_versions` `start` (or `plan`) whose items
+  carry `code: [selector, …]`. Records, version entries and links are saved
+  together, or nothing is when a selector is refused.
+- **You don't:** create the records with `plan_versions` `start`, then
+  `requirement_links` `candidates` (likely code per record, with reasons),
+  then one `add` with `links: [{record, selector}, …]` for the right ones,
+  then `candidates` again for the rest: code linked so far ranks code near it.
+
+`start`, `plan` and `add` answer with each item's progress and link states,
+so do not follow them with `status`, `list` or `check`. Use `drift` when the
+design plans connections between records.
+
 ## The example project
 
 The session starts in a folder that was never initialised (no
