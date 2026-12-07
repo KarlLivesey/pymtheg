@@ -305,6 +305,8 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     );
     const checked = await link({ action: "check" });
     assert.equal(checked.summary.counts.changed, 1, JSON.stringify(checked));
+    // Synced and nothing pending: read as indexed, no second walk of files.
+    assert.equal(checked.summary.graph.syncMode, "stored");
     revision = await synced(revision);
     if (revision === null) return;
     // plan_versions reads the graph as indexed exactly when auto-sync holds
