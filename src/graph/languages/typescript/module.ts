@@ -140,15 +140,24 @@ export function typescriptAnalysis(
         if (again.every(([, failure]) => failure)) {
           statistics.reused++;
           note("reused");
+          const checked = again.map(([file, failure]) => ({
+            path: file.path,
+            result: {
+              ...invalidResult(failure!, recorded),
+              failureKind: "content" as const,
+            },
+          }));
+          // Where the core accepts a scoped result, only the files parsed
+          // again are decided again: the kept ones keep their stored
+          // decisions, so another language's edit resolves nothing here.
+          if (context.previousFiles)
+            return {
+              files: checked,
+              resolutionFiles: checked.map((file) => file.path),
+            };
           return [
             ...kept.map((file) => ({ path: file.path, result: file.result })),
-            ...again.map(([file, failure]) => ({
-              path: file.path,
-              result: {
-                ...invalidResult(failure!, recorded),
-                failureKind: "content" as const,
-              },
-            })),
+            ...checked,
           ];
         }
       }
