@@ -15,6 +15,7 @@ import type {
   ContractExpr,
   ContractMachine,
   ContractStatement,
+  ChannelReceive,
 } from "./body.js";
 import type { ContractType } from "./document.js";
 
@@ -67,6 +68,50 @@ export const typeScriptHelpers = {
     "  if (from < 0n || from > to || to > BigInt(list.length))",
     "    throw new RangeError(`Slice ${from}..${to} is outside a list of ${list.length}`);",
     "  return list.slice(Number(from), Number(to));",
+    "}",
+  ],
+  // A flow's bounded channel: a plain record and functions. A waiting send,
+  // receive or select is woken whenever a channel it waits on changes.
+  pymthegChannel: [
+    "interface PymthegChannel<T> { items: T[]; capacity: number; closed: boolean; waiters: (() => void)[] }",
+    "function pymthegChannel<T>(capacity: bigint): PymthegChannel<T> {",
+    "  return { items: [], capacity: Number(capacity), closed: false, waiters: [] };",
+    "}",
+    "function pymthegChanged(c: PymthegChannel<unknown>): void {",
+    "  const waiting = c.waiters;",
+    "  c.waiters = [];",
+    "  for (const wake of waiting) wake();",
+    "}",
+    "/** Whether a receive (a value queued, or closed) or a send (room, or closed) can go on. */",
+    'function pymthegReady(c: PymthegChannel<unknown>, op: "recv" | "send"): boolean {',
+    '  return c.closed || (op === "recv" ? c.items.length > 0 : c.items.length < c.capacity);',
+    "}",
+    "function pymthegWait(channels: PymthegChannel<unknown>[]): Promise<void> {",
+    "  return new Promise((resolve) => { for (const c of channels) c.waiters.push(resolve); });",
+    "}",
+    "function pymthegPut<T>(c: PymthegChannel<T>, value: T): void {",
+    '  if (c.closed) throw new Error("Send on a closed channel");',
+    "  c.items.push(value);",
+    "  pymthegChanged(c);",
+    "}",
+    'function pymthegTake<T>(c: PymthegChannel<T>): { tag: "Some"; value: T } | { tag: "None" } {',
+    '  if (!c.items.length) return { tag: "None" };',
+    "  const value = c.items.shift()!;",
+    "  pymthegChanged(c);",
+    '  return { tag: "Some", value };',
+    "}",
+    "function pymthegClose(c: PymthegChannel<unknown>): void {",
+    '  if (c.closed) throw new Error("A channel is closed twice");',
+    "  c.closed = true;",
+    "  pymthegChanged(c);",
+    "}",
+    "async function pymthegSend<T>(c: PymthegChannel<T>, value: T): Promise<void> {",
+    '  while (!pymthegReady(c, "send")) await pymthegWait([c]);',
+    "  pymthegPut(c, value);",
+    "}",
+    'async function pymthegRecv<T>(c: PymthegChannel<T>): Promise<{ tag: "Some"; value: T } | { tag: "None" }> {',
+    '  while (!pymthegReady(c, "recv")) await pymthegWait([c]);',
+    "  return pymthegTake(c);",
     "}",
   ],
 } as const;
@@ -346,6 +391,63 @@ function statements(
           );
         break;
       }
+      case "channel":
+        f.scope.helpers.add("pymthegChannel");
+        out.push(
+          `${indent}const ${local(f, s.name)}: PymthegChannel<${f.scope.type(s.element)}> = pymthegChannel(${expression(f, s.capacity)});`,
+        );
+        break;
+      case "branches":
+        // Each branch is an async function; the block ends when all have.
+        f.awaits = true;
+        out.push(`${indent}await Promise.all([`);
+        for (const branch of s.branches)
+          out.push(
+            `${indent}  (async () => {`,
+            ...statements(f, branch, indent + "    ", unit),
+            `${indent}  })(),`,
+          );
+        out.push(`${indent}]);`);
+        break;
+      case "send":
+        f.awaits = true;
+        out.push(
+          `${indent}await pymthegSend(${local(f, s.channel)}, ${expression(f, s.value)});`,
+        );
+        break;
+      case "close":
+        out.push(`${indent}pymthegClose(${local(f, s.channel)});`);
+        break;
+      case "recv":
+        f.awaits = true;
+        out.push(
+          `${indent}const ${local(f, s.name)}: ${optionType(f, s)} = await pymthegRecv(${local(f, s.channel)});`,
+        );
+        break;
+      case "select": {
+        // The first arm that can go on runs; otherwise wait for a change.
+        f.awaits = true;
+        const label = fresh(f, "selecting"),
+          channels = [...new Set(s.arms.map((a) => local(f, a.channel)))];
+        out.push(`${indent}${label}: for (;;) {`);
+        for (const arm of s.arms) {
+          const channel = local(f, arm.channel);
+          out.push(
+            `${indent}  if (pymthegReady(${channel}, "${arm.op}")) {`,
+            arm.op === "recv"
+              ? `${indent}    const ${local(f, arm.name)}: ${optionType(f, arm)} = pymthegTake(${channel});`
+              : `${indent}    pymthegPut(${channel}, ${expression(f, arm.value)});`,
+            ...statements(f, arm.body, indent + "    ", unit),
+            `${indent}    break ${label};`,
+            `${indent}  }`,
+          );
+        }
+        out.push(
+          `${indent}  await pymthegWait([${channels.join(", ")}]);`,
+          `${indent}}`,
+        );
+        break;
+      }
       case "parallel": {
         if (f.tracksTag)
           throw new TypeScriptUnsupported(
@@ -421,6 +523,20 @@ function statements(
         break;
       }
       case "for": {
+        if (s.over === "channel") {
+          // Receives until the channel is closed and drained.
+          f.awaits = true;
+          const received = fresh(f, "received");
+          out.push(
+            `${indent}for (;;) {`,
+            `${indent}  const ${received} = await pymthegRecv(${expression(f, s.source)});`,
+            `${indent}  if (${received}.tag === "None") break;`,
+            `${indent}  const ${local(f, s.name)} = ${received}.value;`,
+            ...nested(s.body),
+            `${indent}}`,
+          );
+          break;
+        }
         // A loop's count or source is read once, before the loop.
         const name = local(f, s.name),
           source = expression(f, s.source),
@@ -711,4 +827,13 @@ function fanOut(
     `${indent}const ${outcomes} = ${all};`,
     `${indent}const ${local(f, c.binding)} = ${outcomes}.find((o) => o.tag !== "Ok") ?? { tag: "Ok" as const, value: undefined };`,
   ];
+}
+
+/** The TypeScript type of a receive's Option local. */
+function optionType(f: Frame, r: ChannelReceive): string {
+  return f.scope.type({
+    kind: "named",
+    symbolId: r.option.unionId,
+    ...(r.option.unionArgs ? { args: r.option.unionArgs } : {}),
+  });
 }

@@ -234,7 +234,11 @@ export function contractDocument(
   // has the same answer, never one cached while the cycle was half walked.
   const waits = (body: Stmt[]): boolean =>
     body.some(
-      (s) => (s.kind === "retry" && !!s.backoff) || blocks(s).some(waits),
+      (s) =>
+        (s.kind === "retry" && !!s.backoff) ||
+        // Branch blocks wait on each other's channels.
+        (s.kind === "parallel" && s.body.some((b) => b.kind === "branch")) ||
+        blocks(s).some(waits),
     );
   const suspendsItself = (d: Callable): boolean =>
     [...(ir.effects.get(d.id) ?? [])].some((effect) =>
