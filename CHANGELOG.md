@@ -1,5 +1,53 @@
 # Changes
 
+## 0.4.0
+
+The design language covers real systems: the shapes real designs write now
+check, verify and scaffold.
+
+**Lists, Strings and values.** Join lists with `+`, and a loop that collects
+results carries a size bound. List indexing, slicing and bit shifts work in
+flows and rules. Strings have `startsWith`, `endsWith`, `contains` and
+slicing; a slice outside its String fails like a list slice. A value
+compares with a variant (`s == Planned`, `m.get(k) == Some(v)`). `?` keeps a
+Result's Ok payload size. A loop index is in range of its count, and a
+comparison over a sum (`buf[h..h + len]`) is a relation fact.
+
+**Calls and flows.** Call a method through a record field or on a call's
+result. Preconditions can relate a parameter to a record field
+(`n <= c.max`). Flows and rules take type parameters. Owned resources can
+sit in a created `List<R>` result.
+
+**Concurrency.** Branch blocks, channels, `recv` and `select` in flows are
+checked, costed and explored. Protocol calls work from helper flows in
+parallel branches, and with resources. A helper's waiting parallel block
+parks its branch. Protocol machines with enum or record state are linked.
+`verify` stops with a reported memory budget instead of running out of
+memory on a large flow graph.
+
+**Machines.** An index chosen by machine state (`ready[selected]`) and an
+`if` that picks an enum value in an event update check and verify; each
+state-dependent index is checked in range.
+
+**Scaffolds.** TypeScript, Go and Rust scaffolds emit timed machines with an
+injected clock, `?` bodies across Result types, channels, and (Go and Rust)
+quantifiers, list membership and Set operations. A scaffold exits 0 when
+only specifications are left out.
+
+**Planning.** Review gates record whether target records are accepted by
+independent review of a frozen design: criteria, reviewers, a threshold and
+frozen documents; acceptance is separate from built. MCP `plan_versions`
+`review` and Studio's Plan versions panel add, edit, score, freeze and
+remove them. A planned path `.` matches the project root everywhere. The CLI
+has `history export` and `import` and `plan finish --rest`.
+
+**Studio.** A second architecture save is queued instead of refused, each
+tab keeps its own recovery draft, and saving a record keeps the list order.
+A one-record design save writes only its files.
+
+**Code graph.** Catalogue type text: binders and label positions are not
+type references.
+
 ## 0.3.0
 
 The usability release: design and code connect with fewer calls, check and
