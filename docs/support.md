@@ -442,6 +442,27 @@ connections with resolved links: `unplanned`, `missing` and `unconfirmed`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 
+Records from another plan (a roadmap, delivery packages, a review table) are
+planned in one step from a JSON list you generate from it, one entry per record,
+with its stable ID as `item`; running the same file again changes nothing:
+
+```json
+[
+  { "item": "REQ-1", "kind": "requirement", "title": "Customers can export invoices",
+    "status": "accepted", "group": "Roadmap",
+    "acceptance": "An export of 10,000 invoices finishes in under a minute." },
+  { "item": "PKG-3", "kind": "milestone", "title": "Delivery package 3",
+    "status": "in-progress", "group": "Delivery",
+    "connections": [{ "kind": "satisfies", "to": "REQ-1" }] }
+]
+```
+
+`pymtheg plan start v1`, then `pymtheg plan add --file records.json` (MCP:
+`plan_versions` `plan` with the same `items`). Fields: `item`, `group`, `title`,
+`kind`, `note`, `status`, `acceptance`, `owner`, `parent`, `location`,
+`connections`. Imported documents stay as retained sources; only records planned
+this way take part in versions and progress.
+
 ## Architecture and Studio
 
 - **Planning records** keep their own acceptance criteria and evidence notes.
