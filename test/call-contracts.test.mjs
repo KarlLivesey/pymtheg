@@ -280,14 +280,18 @@ test("guarded calls stay established and definite violations retain their existi
   assert.equal(outside.completion, "violated");
   assert.equal(outside.violation.code, "index");
   // A frame `b[h..h + n]` is in range by a guard, a length checked against
-  // what is left, or a precondition over the sum; not without one.
+  // what is left, a precondition over the sum, or a guard on a local holding
+  // the sum, including a length a loop sums from Nat values; not without one.
   const framing =
-    "flow cut(b: List<Nat>, h: Nat, n: Nat) -> List<Nat> { if b.count < h + n { return []; } return b[h..h + n]; } flow left(f: List<Nat>, h: Nat, n: Nat) -> List<Nat> { if n > f.count - h { return []; } return f[h..h + n]; } rule whole(g: List<Nat>, h: Nat, n: Nat) -> List<Nat> requires h + n <= g.count = g[h..h + n]; rule loose(k: List<Nat>, h: Nat, n: Nat) -> List<Nat> requires h <= k.count = k[h..h + n];";
+    "flow cut(b: List<Nat>, h: Nat, n: Nat) -> List<Nat> { if b.count < h + n { return []; } return b[h..h + n]; } flow left(f: List<Nat>, h: Nat, n: Nat) -> List<Nat> { if n > f.count - h { return []; } return f[h..h + n]; } rule whole(g: List<Nat>, h: Nat, n: Nat) -> List<Nat> requires h + n <= g.count = g[h..h + n]; flow ends(m: List<Nat>, h: Nat, n: Nat) -> List<Nat> { let end = h + n; if end > m.count { return []; } return m[h..end]; } flow headed(p: List<Nat>, h: Nat) -> List<Nat> bound p <= 8 bound h <= 4 { if p.count < h { return []; } let mut n = 0; for i in h { n = n + p[i]; } let end = h + n; if end > p.count { return []; } return p[h..end]; } rule loose(k: List<Nat>, h: Nat, n: Nat) -> List<Nat> requires h <= k.count = k[h..h + n];";
   assert.deepEqual(
     check(framing)
       .report.results.filter((r) => r.analysisKind === "index")
       .map((r) => [r.outcome, r.diagnostics.map((d) => d.code).join()]),
     [
+      ["established", ""],
+      ["established", ""],
+      ["established", ""],
       ["established", ""],
       ["established", ""],
       ["established", ""],

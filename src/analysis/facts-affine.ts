@@ -3,6 +3,8 @@ import type { Expr } from "../language/ast.js";
 import { fieldPathsAsNames, type Facts } from "./facts-core.js";
 import {
   linearRange,
+  relate,
+  relateLinear,
   relationRange,
   unitDifference,
 } from "./facts-relations.js";
@@ -107,4 +109,44 @@ export function difference(
     min: min === null ? low : low === null || low < min ? min : low,
     max: max === null ? high : high === null || high > max ? max : high,
   };
+}
+/**
+ * `v = e` where `e` is a sum of other values (`let end = h + n`): `v - e` is
+ * its constant, and `v` stands against each value of `e` as `e` does
+ * (`end - h` is `n`, at least 0), so later guards and positions over `v`
+ * combine with what is known of `e`. Nothing is recorded when `e` reads `v`.
+ */
+export function relateDefinition(env: Facts, name: string, e: Expr): void {
+  const value = affine(fieldPathsAsNames(e));
+  if (!value) return;
+  const paths = [...value.terms]
+    .filter(([, factor]) => factor !== 0n)
+    .map(([path]) => path);
+  if (
+    !paths.length ||
+    paths.some((path) => path === name || path.startsWith(`${name}.`))
+  )
+    return;
+  for (const path of paths) {
+    const range = difference(
+      e,
+      { kind: "name", name: path, span: e.span },
+      env,
+    );
+    if (range && (range.min !== null || range.max !== null))
+      relate(env, name, path, range.min, range.max);
+  }
+  if (paths.length > 1)
+    relateLinear(
+      env,
+      new Map([
+        [name, 1n],
+        ...[...value.terms].map(([path, factor]): [string, bigint] => [
+          path,
+          -factor,
+        ]),
+      ]),
+      value.constant,
+      value.constant,
+    );
 }
