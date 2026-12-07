@@ -4315,3 +4315,10 @@ select {
   border-top-style: dotted;
   --edge: #7a4ea3;
 }
+/* A private source's document in the document list: kept on this machine. */
+.architecture-row strong .local-marker {
+  display: inline-block;
+  margin-left: 8px;
+  font-weight: normal;
+  vertical-align: middle;
+}

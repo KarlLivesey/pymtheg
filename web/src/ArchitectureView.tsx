@@ -90,6 +90,7 @@ export function ArchitectureView({
     loadOlderRevisions,
     activeRevision,
     sources,
+    localDocuments,
     detail,
     setDetail,
     openedDocument,
@@ -610,6 +611,7 @@ export function ArchitectureView({
               setVisibleCount={setVisibleCount}
               search={search}
               planningDocuments={planningDocuments}
+              localDocuments={localDocuments}
               planningChanges={planningChange.count}
               workspaceFileLimit={workspaceFileLimit}
               setWorkspaceFileLimit={setWorkspaceFileLimit}

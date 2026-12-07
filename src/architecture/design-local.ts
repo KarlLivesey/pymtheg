@@ -10,6 +10,7 @@
  * store's local part. A project with no private source is unchanged: every
  * document is shared, byte for byte.
  */
+import { hash } from "../shared/identity.js";
 import { headingRegistryPath } from "./headings.js";
 import {
   registryDocument,
@@ -214,4 +215,32 @@ export function withLocalDesign(
     );
   }
   return [...out].map(([path, text]) => ({ path, text }));
+}
+
+/**
+ * A snapshot's document identities as the folder would hold them, for an
+ * export: local paths left out and each registry given its shared text
+ * (listed in `texts`, by hash). `text` gives a stored text by its hash; only
+ * the registries' texts are read.
+ */
+export function sharedSnapshot(
+  documents: readonly { path: string; hash: string }[],
+  text: (hash: string) => string | undefined,
+) {
+  const byPath = new Map(documents.map((d) => [d.path, d.hash]));
+  const boundary = designBoundary((path) => {
+    const at = byPath.get(path);
+    return at === undefined ? undefined : text(at);
+  }, byPath.keys());
+  const texts: { hash: string; text: string }[] = [];
+  const kept = documents
+    .filter((d) => !boundary.local.has(d.path))
+    .map((d) => {
+      const shared = boundary.shared(d.path);
+      if (shared === undefined) return d;
+      const at = hash(shared);
+      texts.push({ hash: at, text: shared });
+      return { path: d.path, hash: at };
+    });
+  return { documents: kept, texts, local: boundary.local };
 }

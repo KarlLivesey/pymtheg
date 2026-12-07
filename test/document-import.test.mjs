@@ -19,8 +19,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   closeArchitectureStore,
+  exportStoreBundle,
+  exportStoreHistory,
   openArchitectureStore,
   readArchitectureFolder,
+  readStoreIndex,
 } from "../dist/architecture/store.js";
 import {
   indexArchitecture,
@@ -495,6 +498,24 @@ test("human import preview lists source changes without committing the architect
     let held;
     try {
       held = storeHeadDocuments(store);
+      // Exports leave the private source out as the folder does; the
+      // checkpoint that only imported it is exported under a fixed label.
+      const head = readStoreIndex(store).id;
+      const privateText = /Retain backups|decisions\.md/;
+      assert.doesNotMatch(
+        JSON.stringify(exportStoreBundle(store, head)),
+        privateText,
+      );
+      const archive = exportStoreHistory(store);
+      assert.doesNotMatch(JSON.stringify(archive), privateText);
+      assert.equal(
+        archive.revisions.find((r) => r.id === head).label,
+        "A change to a private design source",
+      );
+      assert.match(
+        JSON.stringify(exportStoreHistory(store, { includePrivate: true })),
+        privateText,
+      );
     } finally {
       closeArchitectureStore(store);
     }
