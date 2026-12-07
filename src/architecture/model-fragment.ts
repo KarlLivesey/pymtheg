@@ -20,7 +20,7 @@ import {
   indexPlan,
   indexSourceCatalogue,
 } from "./model-documents.js";
-import type { ArchitectureDocument } from "./schema.js";
+import type { ArchitectureDocument, ArchitectureEntity } from "./schema.js";
 
 /** A build's collections from one document, and the visits they took. */
 type Fragment = Omit<ArchitectureBuild, "visit"> & { visits: number };
@@ -77,6 +77,48 @@ const append = <K, V>(to: Map<K, V[]>, from: Map<K, V[]>) => {
   }
 };
 
+/** A copy of a kept fragment that the build's later steps may change:
+ * they set an entity's `id` and `conflictOf` and an edge's `unresolved`, and
+ * change nothing nested, so entities and edges are copied shallowly and
+ * every collection is relinked to the copies. Texts are shared, not copied. */
+function copyFragment(f: Fragment): Fragment {
+  const copies = new Map<ArchitectureEntity, ArchitectureEntity>();
+  const copy = (entity: ArchitectureEntity) => {
+    let copied = copies.get(entity);
+    if (!copied) copies.set(entity, (copied = { ...entity }));
+    return copied;
+  };
+  const lists = <K>(map: Map<K, ArchitectureEntity[]>) =>
+    new Map([...map].map(([key, list]) => [key, list.map(copy)]));
+  const single = <K>(map: Map<K, ArchitectureEntity>) =>
+    new Map([...map].map(([key, entity]) => [key, copy(entity)]));
+  return {
+    entities: f.entities.map(copy),
+    edges: f.edges.map((edge) => ({ ...edge })),
+    warnings: [...f.warnings],
+    buckets: lists(f.buckets),
+    functions: lists(f.functions),
+    typeNames: lists(f.typeNames),
+    parameters: new Map(
+      [...f.parameters].map(([entity, names]) => [copy(entity), names]),
+    ),
+    functionSources: single(f.functionSources),
+    typeSources: single(f.typeSources),
+    owners: new Set(f.owners),
+    catalogues: [...f.catalogues],
+    pendingEdges: f.pendingEdges.map(({ owner, edge }) => ({
+      owner: copy(owner),
+      edge: { ...edge },
+    })),
+    foreignLinks: f.foreignLinks.map((link) => ({
+      ...link,
+      owner: copy(link.owner),
+    })),
+    sharedAcrossDocuments: new Set(f.sharedAcrossDocuments),
+    visits: f.visits,
+  };
+}
+
 /** Adds one document's fragment to `build` (a copy of the kept one: the
  * build's later steps change its entities) and returns its visits. */
 export function addDocument(
@@ -95,7 +137,7 @@ export function addDocument(
   const kept = remember(cache, key, () =>
     documentFragment(d, headings, maxVisits),
   );
-  const f = cache ? structuredClone(kept) : kept;
+  const f = cache ? copyFragment(kept) : kept;
   for (const entity of f.entities) build.entities.push(entity);
   for (const edge of f.edges) build.edges.push(edge);
   for (const warning of f.warnings) build.warnings.push(warning);
