@@ -107,10 +107,16 @@ test("agents search every part of long records in a read-only store without chan
               name: "composeServices",
               owner: "node",
               description: padding,
-              args: { config: "NodeConfig", lifetime: "NodeLifetime" },
+              args: {
+                config: "NodeConfig",
+                lifetime: "NodeLifetime",
+                // Prose in a descriptor names no type.
+                seed: { type: "Nat", description: "Never a NodeSecret value" },
+              },
             },
           ],
           types: {
+            NodeSecret: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -277,6 +283,17 @@ test("agents search every part of long records in a read-only store without chan
           .length,
         0,
       );
+      // A type descriptor is read through its type fields only: the seed
+      // argument's description mentions NodeSecret, which it does not use.
+      const compose = await read({
+        section: "record",
+        id: "function:node.composeServices",
+      });
+      const usesTypes = compose.outgoing
+        .filter((edge) => edge.kind === "uses-type")
+        .map((edge) => edge.to);
+      assert.ok(usesTypes.includes("type:NodeConfig"), JSON.stringify(usesTypes));
+      assert.ok(!usesTypes.includes("type:NodeSecret"), JSON.stringify(usesTypes));
       // Two catalogue revisions compared by stable ID, paged.
       const compared = await read({
         section: "compare",
