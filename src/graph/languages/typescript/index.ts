@@ -61,8 +61,8 @@ export function typescriptModule(
       }
       return (await analysis()).analyze(context);
     },
-    // Its declared symbols from syntax alone, for a first index's early
-    // answers (symbols-declared.ts, the visit's own symbol rules).
+    // Its declared symbols and call sites from syntax alone, for a first
+    // index's early answers (symbols-declared.ts, the visit's own rules).
     outline: async ({ path, text }) =>
       (await import("./symbols-declared.js")).outlineSource(path, text),
     resolve: async (context) =>

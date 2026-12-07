@@ -205,6 +205,23 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       outlined.data.matches.map((symbol) => [symbol.name, symbol.status]),
       [["hello", "partial"]],
     );
+    // The outline's call sites too: b.ts's call of hello is a possible
+    // caller, never a definite one.
+    const outlinedCallers = await executeGraph({
+      command: "callers",
+      args: ["hello"],
+      root,
+      noSync: true,
+    });
+    assert.ok(outlinedCallers.partial);
+    assert.deepEqual(outlinedCallers.data.links, []);
+    assert.deepEqual(
+      outlinedCallers.data.possibleCallers.map((call) => [
+        call.file,
+        call.targetName,
+      ]),
+      [["src/b.ts", "hello"]],
+    );
     analysing.open();
     assert.equal((await first).sync.complete, true);
     // Analysis wrote the file whole: the same symbol, now from analysis.
