@@ -17,7 +17,9 @@ import {
   captureTree,
   type CapturedPath,
   type InventoryListing,
+  type KnownFile,
 } from "./command-snapshot.js";
+import { loadKnownFiles, saveKnownFiles } from "./known-files.js";
 import { compare } from "./identity.js";
 import type { LanguageRegistry } from "./registry.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
@@ -44,6 +46,11 @@ export interface LiveInventory {
   readonly counter: Int32Array;
   /** The capture in progress, so captures never overlap. */
   busy: Promise<unknown> | undefined;
+  /** Files read, by stat key and hash: a walk takes an unchanged one unread. */
+  known: Map<string, KnownFile>;
+  /** Where `known` is kept between starts (rebuildable storage), if anywhere. */
+  readonly knownPath: string | undefined;
+  knownLoaded: boolean;
 }
 
 /** A capture of the tree, as `captureInventory` and its listing give it. */
@@ -67,8 +74,12 @@ export function liveInventory(
   root: string,
   registry: LanguageRegistry,
   loadFilter: () => Promise<SourceFilter>,
+  knownPath?: string,
 ): LiveInventory {
   return {
+    known: new Map(),
+    knownPath,
+    knownLoaded: false,
     root,
     registry,
     loadFilter,
@@ -119,13 +130,24 @@ async function refresh(
       unclaimed: [],
       ignoredSymlinks: [],
     };
+    // A warm start takes the files read before, unchanged, unread.
+    if (!inventory.knownLoaded && inventory.knownPath)
+      inventory.known = loadKnownFiles(inventory.knownPath);
+    inventory.knownLoaded = true;
+    const cache = {
+      known: inventory.known,
+      next: new Map<string, KnownFile>(),
+    };
     const files = await captureInventory(
       inventory.root,
       inventory.registry,
       signal,
       listing,
       inventory.filter,
+      cache,
     );
+    inventory.known = cache.next;
+    keepKnownFiles(inventory);
     inventory.files.clear();
     for (const file of files) inventory.files.set(file.path, file);
     replace(inventory.unclaimed, listing.unclaimed);
@@ -160,6 +182,13 @@ function drop(inventory: LiveInventory, path: string): void {
     if (gone(key)) inventory.unclaimed.delete(key);
   for (const key of [...inventory.symlinks])
     if (gone(key)) inventory.symlinks.delete(key);
+  for (const key of [...inventory.known.keys()])
+    if (gone(key)) inventory.known.delete(key);
+}
+
+/** Keeps the files read so far for the next start (when it has a place). */
+export function keepKnownFiles(inventory: LiveInventory): void {
+  if (inventory.knownPath) saveKnownFiles(inventory.knownPath, inventory.known);
 }
 
 /** Reads `path` again as the walk reaches it: through its folders' rules. */
@@ -220,10 +249,20 @@ async function recapture(
       decision.ignored,
       listing,
       filter,
+      undefined,
+      { known: inventory.known, next: inventory.known },
     );
     for (const file of files) inventory.files.set(file.path, file);
   } else if (stats.isFile()) {
-    const file = await captureFile(root, registry, signal, path, listing);
+    const file = await captureFile(
+      root,
+      registry,
+      signal,
+      path,
+      listing,
+      undefined,
+      { known: inventory.known, next: inventory.known },
+    );
     if (file) inventory.files.set(file.path, file);
   }
   for (const item of listing.unclaimed) inventory.unclaimed.add(item);
