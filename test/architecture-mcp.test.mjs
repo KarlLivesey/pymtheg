@@ -118,6 +118,41 @@ test("agents search every part of long records in a read-only store without chan
           },
         }),
       },
+      // Two revisions of one catalogue, sharing stable IDs (symbol, number).
+      ...[
+        [
+          "catalogue/v1.json",
+          [
+            ["svc.keep", "F1"],
+            ["svc.legacy", "F3"],
+            ["app.run", "F2", { calls: ["svc.keep"] }],
+          ],
+          { Shared: { number: 1, owner: "svc" }, Legacy: { number: 3, owner: "svc" } },
+        ],
+        [
+          "catalogue/v2.json",
+          [
+            ["svc.renamed", "F1"],
+            ["app.run", "F2", { calls: ["svc.renamed"], returns: "Shared" }],
+            ["svc.added", "F4"],
+          ],
+          { Shared: { number: 1, owner: "svc" } },
+        ],
+      ].map(([path, functions, types]) => ({
+        path,
+        text: JSON.stringify({
+          functions: functions.map(([id, symbol, extra]) => ({
+            id,
+            name: id.split(".")[1],
+            symbol,
+            owner: "svc",
+            args: {},
+            returns: "Unit",
+            ...extra,
+          })),
+          types,
+        }),
+      })),
     ]);
     closeArchitectureStore(store);
     const dir = join(root, ".pymtheg/shared"),
@@ -131,7 +166,7 @@ test("agents search every part of long records in a read-only store without chan
       files = await readdir(dir),
       longHeading = index.entities.find((e) => e.name === "Long section").id;
 
-    const errors = await withMcp(root, async ({ read }) => {
+    const errors = await withMcp(root, async ({ read, raw }) => {
       const headings = await read({ section: "records", kind: "heading" });
       assert.equal(headings.revision, index.id);
       assert.ok(headings.items.some((e) => e.key === "R03"));
@@ -157,6 +192,52 @@ test("agents search every part of long records in a read-only store without chan
           .length,
         0,
       );
+      // Two catalogue revisions compared by stable ID, paged.
+      const compared = await read({
+        section: "compare",
+        path: "catalogue/v1.json",
+        toPath: "catalogue/v2.json",
+      });
+      assert.deepEqual(compared.totals, {
+        added: 1,
+        removed: 2,
+        changed: 2,
+        unchanged: 1,
+      });
+      assert.deepEqual(
+        compared.items.map((i) => [i.stableId, i.change]),
+        [
+          ["function:F1", "changed"],
+          ["function:F2", "changed"],
+          ["function:F3", "removed"],
+          ["function:F4", "added"],
+          ["type:3", "removed"],
+        ],
+      );
+      const [renamed, run] = compared.items;
+      assert.deepEqual(
+        [renamed.renamed, renamed.from.name, renamed.to.name],
+        [true, "svc.keep", "svc.renamed"],
+      );
+      assert.deepEqual(run.edgesAdded, ["uses-type type:1"]);
+      assert.ok(run.fields.some((f) => f.path === "/returns"));
+      const second = await read({
+        section: "compare",
+        path: "catalogue/v1.json",
+        toPath: "catalogue/v2.json",
+        offset: 2,
+        limit: 2,
+      });
+      assert.deepEqual(
+        [second.items.map((i) => i.stableId), second.nextOffset],
+        [["function:F3", "function:F4"], 4],
+      );
+      const unrelated = await raw({
+        section: "compare",
+        path: "catalogue/v1.json",
+        toPath: "catalogue.json",
+      });
+      assert.match(JSON.stringify(unrelated), /not two revisions of one catalogue/);
     });
     assert.equal(errors, "");
     assert.deepEqual(await readFile(file), bytes);
