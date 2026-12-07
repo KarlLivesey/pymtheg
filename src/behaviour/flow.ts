@@ -177,11 +177,23 @@ export function blockedStep(
     };
   return { message: "The flow cannot complete: no step can follow", span };
 }
-export function flowGraph(plan: FlowProgram): FlowGraph {
+/**
+ * What the stored states of one flow graph may hold, counted as twice each
+ * state's key (the key, and the state it describes). A state cap alone lets
+ * large states outgrow a verify worker's 512 MiB heap before it fires: a
+ * graph counted at about 250 MiB still verifies there, one at about 400 MiB
+ * ran out of memory. The budget fires first, as a reported result.
+ */
+export const FLOW_GRAPH_BYTES = 256 * 1024 * 1024;
+export function flowGraph(
+  plan: FlowProgram,
+  byteBudget = FLOW_GRAPH_BYTES,
+): FlowGraph {
   const states: FlowState[] = [],
     ids = new Map<string, number>(),
     edges: FlowGraph["edges"] = [],
     limit = plan.scope.maxStates ?? 5000;
+  let held = 0;
   const put = (s: FlowState): number => {
     const key = valueKey(s),
       existing = ids.get(key);
@@ -189,6 +201,11 @@ export function flowGraph(plan: FlowProgram): FlowGraph {
     if (states.length >= limit)
       throw new FlowUnsupported(
         `Flow graph exceeds maxStates=${limit}; no truncated check was performed`,
+      );
+    held += key.length * 2;
+    if (held > byteBudget)
+      throw new FlowUnsupported(
+        `Flow graph exceeds its memory budget: ${states.length} states hold about ${Math.round(held / 1048576)} MiB (budget ${Math.round(byteBudget / 1048576)} MiB); no truncated check was performed`,
       );
     const id = states.length;
     states.push(s);
