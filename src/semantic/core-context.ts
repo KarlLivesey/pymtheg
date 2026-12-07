@@ -45,6 +45,9 @@ export interface CheckContext {
   // stays Nat. Names bind once per scope and machine updates read the state
   // before the event, so a bound holds throughout its region.
   floors: Map<string, bigint>;
+  /** How many `branch` blocks enclose the statement being checked: channel
+   * statements belong inside one. */
+  branchDepth: number;
 }
 /** Lower bounds a true condition gives its names: `n > 0`, `n >= 2`, `1 <= n`, joined by `&&`. */
 /**

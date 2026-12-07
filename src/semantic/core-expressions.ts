@@ -351,6 +351,39 @@ function branchType(ctx: CheckContext, types: Type[], span: Span): Type {
     }
   return joined;
 }
+/** `channel(4)` for a local stated as `Channel<T>`: a bounded queue whose
+ * capacity is a positive whole number, so every state of it is explored. */
+function channelValue(
+  ctx: CheckContext,
+  e: Extract<Expr, { kind: "call" }>,
+  env: Env,
+  owner: Decl,
+  expected: Type | undefined,
+): Type {
+  const capacity = e.args[0];
+  if (
+    e.args.length !== 1 ||
+    capacity!.mode !== "value" ||
+    capacity!.expr.kind !== "literal" ||
+    typeof capacity!.expr.value !== "bigint" ||
+    capacity!.expr.value < 1n
+  )
+    add(
+      ctx,
+      "C013",
+      "A channel's capacity is a positive whole number, for example channel(4)",
+      e.span,
+    );
+  else expression(ctx, capacity!.expr, env, owner, primitive("Nat"));
+  if (expected?.kind === "channel") return expected;
+  add(
+    ctx,
+    "C013",
+    "State the channel's element type: let ch: Channel<T> = channel(4);",
+    e.span,
+  );
+  return errorType;
+}
 export function expression(
   ctx: CheckContext,
   e: Expr,
@@ -389,6 +422,13 @@ export function expression(
       if (v) {
         t = v.type;
         local = e.name;
+        if (t.kind === "channel")
+          add(
+            ctx,
+            "C013",
+            `Channel ${e.name} is used only by send ${e.name}(v);, close ${e.name}; and for x in ${e.name} { ... } inside a branch block`,
+            e.span,
+          );
       } else {
         const vs = expected
           ? variants(ctx.ir, expected)
@@ -514,6 +554,10 @@ export function expression(
       if (viaMap) {
         t = viaMap;
         target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
+        break;
+      }
+      if (e.name === "channel" && !ctx.visible.get(e.span.file)?.has(e.name)) {
+        t = channelValue(ctx, e, env, owner, expected);
         break;
       }
       const vs = expected

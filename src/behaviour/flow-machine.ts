@@ -48,6 +48,12 @@ export function propertyKinds(
     kinds.push("assertion");
   if (declarations.some((d) => d.meta.requires.length))
     kinds.push("precondition");
+  const usesChannels = (body: Stmt[]): boolean =>
+    body.some(
+      (s) => s.kind === "send" || s.kind === "close" || blocks(s).some(usesChannels),
+    );
+  if (declarations.some((d) => usesChannels(d.body ?? [])))
+    kinds.push("channel");
   if (declarations.some((d) => d.kind !== "op" && d.meta.ensures.length))
     kinds.push("postcondition");
   if (states.some((s) => Object.keys(s.resources).length))
@@ -124,6 +130,8 @@ export function graphMachine(
           ? "assertionsHold"
           : code === "precondition"
             ? "callContractsHold"
+            : code === "channel"
+              ? "channelsUsedSafely"
             : code === "resource"
               ? "resourcesSettled"
               : code === "environment"

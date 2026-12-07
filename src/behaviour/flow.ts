@@ -106,6 +106,10 @@ export function flowSuccessors(
     delete current.pending;
     delete current.parallel;
     delete current.fanout;
+    // Branch blocks stop with the flow; its handler sees its own locals.
+    const threads = current.threads && Object.values(current.threads)[0];
+    if (threads) current.env = threads.outer;
+    delete current.threads;
     current.pc = program.cancel ?? 0;
     return {
       state: cancelled,
@@ -138,6 +142,24 @@ export function blockedStep(
     program = plan.programs.get(frame.flow)!,
     stmt = program.code[frame.pc]?.stmt;
   const span = stmt?.span ?? program.flow.span;
+  const threads = frame.threads && Object.values(frame.threads)[0];
+  if (threads) {
+    // Every branch left waits on a channel: name what each waits for.
+    const waits = threads.pcs
+      .filter((pc) => pc !== frame.pc)
+      .map((pc) => {
+        const s = program.code[pc]!.stmt;
+        return s?.kind === "send"
+          ? `a send on ${s.channel}, which is full`
+          : s?.kind === "for" && s.count.kind === "name"
+            ? `a value from ${s.count.name}, which is empty and never closed`
+            : "another branch";
+      });
+    return {
+      message: `The branches wait on each other and none can go on: ${[...new Set(waits)].join("; ")}`,
+      span,
+    };
+  }
   const pending = frame.pending && plan.ir.symbols.get(frame.pending.op);
   if (pending)
     return {

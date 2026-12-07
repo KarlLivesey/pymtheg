@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Statement checking for flow bodies and cancellation handlers.
 import { outcomeHandled } from "../shared/judgements.js";
-import type { Callable, Expr, Stmt } from "../language/ast.js";
-import { exprChildren, expressions, nodeKey } from "../language/ast.js";
+import type { Callable, Decl, Expr, Stmt } from "../language/ast.js";
+import {
+  assignedNames,
+  blocks,
+  exprChildren,
+  expressions,
+  nodeKey,
+} from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import {
   add,
@@ -73,6 +79,7 @@ export function statements(
     switch (s.kind) {
       case "let": {
         const declared = s.type ? resolve(ctx, s.type, owner) : undefined;
+        if (declared?.kind === "channel") channelLocal(ctx, s, declared, owner);
         let t = expression(ctx, s.expr, env, owner, declared);
         if (declared) {
           expect(ctx, t, declared, s.expr.span, [s.type!.span]);
@@ -149,12 +156,24 @@ export function statements(
               s.span,
             );
         }
+        const blocksUsed = s.body.some((b) => b.kind === "branch");
+        if (blocksUsed && s.body.some((b) => b.kind !== "branch"))
+          add(
+            ctx,
+            "C013",
+            "When one branch is a branch { ... } block, write every branch as one: branch { call fetch(a); }",
+            s.span,
+          );
         for (const b of s.body) {
+          if (b.kind === "branch" && !s.each) {
+            branchBlock(ctx, b, before, owner);
+            continue;
+          }
           if (b.kind !== "invoke") {
             add(
               ctx,
               "C012",
-              "Each branch of a parallel block is one call, for example call fetch(a) as x;",
+              "Each branch of a parallel block is one call, for example call fetch(a) as x;, or a branch { ... } block",
               b.span,
             );
             continue;
@@ -268,7 +287,42 @@ export function statements(
         statements(ctx, s.body, new Map(env), owner, s.bodySpan);
         break;
       }
+      case "send":
+      case "close": {
+        const t = channelUse(ctx, s.channel, s.channelSpan ?? s.span, env);
+        if (s.kind === "send") {
+          const element = t?.element;
+          const v = expression(ctx, s.value, env, owner, element);
+          if (element) expect(ctx, v, element, s.value.span);
+        }
+        break;
+      }
+      case "branch":
+        add(
+          ctx,
+          "C013",
+          "A branch { ... } block belongs directly inside a parallel block",
+          s.span,
+        );
+        break;
       case "for":
+        if (
+          s.count.kind === "name" &&
+          env.get(s.count.name)?.type.kind === "channel"
+        ) {
+          // `for x in ch`: receives until the channel is closed and drained.
+          const t = channelUse(ctx, s.count.name, s.count.span, env);
+          ctx.ir.info.set(nodeKey(s.count.span), {
+            type: env.get(s.count.name)!.type,
+            target: null,
+            local: s.count.name,
+          });
+          const local = new Map(env);
+          bind(ctx, local, s.name, t?.element ?? errorType, s.span);
+          statements(ctx, s.body, local, owner, s.bodySpan);
+          break;
+        }
+      // falls through
       case "retry": {
         const t = expression(ctx, s.count, env, owner);
         if (t.kind !== "list") expect(ctx, t, primitive("Nat"), s.count.span);
@@ -398,4 +452,118 @@ export function statements(
     ctx.ir.blockResources.set(nodeKey(bodySpan), { bindings, total });
   }
   return terminated;
+}
+
+/** A `branch { ... }` of a parallel block: its own statements, run beside
+ * the other branches. It reads the locals from before the block and keeps
+ * its own; it changes none of the outer ones, which other branches read. */
+function branchBlock(
+  ctx: CheckContext,
+  b: Extract<Stmt, { kind: "branch" }>,
+  before: Env,
+  owner: Callable,
+) {
+  for (const name of assignedNames(b.body))
+    if (before.has(name))
+      add(
+        ctx,
+        "C013",
+        `A branch cannot change ${name}, which the other branches may read at the same time; give the branch its own local, or send the value on a channel`,
+        b.span,
+      );
+  const leaving = (body: readonly Stmt[]): Stmt | undefined => {
+    for (const s of body) {
+      if (s.kind === "return" || s.kind === "propagate" || s.kind === "try")
+        return s;
+      if (s.kind !== "parallel")
+        for (const inner of blocks(s)) {
+          const found = leaving(inner);
+          if (found) return found;
+        }
+    }
+    return undefined;
+  };
+  const nestedBlock = (body: readonly Stmt[]): Stmt | undefined => {
+    for (const s of body) {
+      if (s.kind === "parallel") return s;
+      for (const inner of blocks(s)) {
+        const found = nestedBlock(inner);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
+  const inner = nestedBlock(b.body);
+  if (inner)
+    add(
+      ctx,
+      "C013",
+      "A branch block runs no parallel block of its own yet: put its calls in branches of the enclosing block",
+      inner.span,
+    );
+  const exit = leaving(b.body);
+  if (exit)
+    add(
+      ctx,
+      "C013",
+      "A branch ends at the end of its block while the others run: leave the flow after the parallel block, passing what a branch found on a channel",
+      exit.span,
+    );
+  ctx.branchDepth++;
+  try {
+    statements(ctx, b.body, new Map(before), owner, b.bodySpan);
+  } finally {
+    ctx.branchDepth--;
+  }
+}
+
+/** A channel local: in a flow, never replaced, carrying values only. */
+function channelLocal(
+  ctx: CheckContext,
+  s: Extract<Stmt, { kind: "let" }>,
+  t: Extract<Type, { kind: "channel" }>,
+  owner: Decl,
+) {
+  if (owner.kind !== "flow")
+    add(ctx, "C013", "Channels belong to flows", s.span);
+  if (s.mutable)
+    add(ctx, "C013", `A channel is never replaced: let ${s.name}: …`, s.span);
+  const element = t.element;
+  if (
+    element.kind === "nominal" &&
+    ctx.ir.symbols.get(element.id)?.kind === "resource"
+  )
+    add(
+      ctx,
+      "C013",
+      "A channel carries values, not resources: hand a resource over with take",
+      s.span,
+    );
+}
+
+/** The channel a send, close or receive loop names, inside a branch block. */
+function channelUse(
+  ctx: CheckContext,
+  name: string,
+  span: Span,
+  env: Env,
+): Extract<Type, { kind: "channel" }> | undefined {
+  const t = env.get(name)?.type;
+  if (!t) {
+    add(ctx, "N002", `Unknown channel ${name}`, span);
+    return undefined;
+  }
+  if (t.kind !== "channel") {
+    if (t.kind !== "error")
+      add(ctx, "T002", `${name} is not a channel`, span);
+    return undefined;
+  }
+  if (!ctx.branchDepth)
+    add(
+      ctx,
+      "C013",
+      `Channel ${name} is used inside a branch { ... } of a parallel block, where another branch sends or receives`,
+      span,
+    );
+  return t;
 }
