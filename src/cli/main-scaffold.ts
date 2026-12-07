@@ -13,6 +13,7 @@ import {
   pluginDeadline,
 } from "../shared/outputs.js";
 import { identity, json } from "../shared/identity.js";
+import { isNotContractMaterial } from "../contracts/document.js";
 import { analyseInWorker } from "./coordinator.js";
 import type { CliRun } from "./main-run.js";
 export async function scaffoldCommand(run: CliRun): Promise<void> {
@@ -243,7 +244,13 @@ export async function scaffoldCommand(run: CliRun): Promise<void> {
       for (const item of generated.omitted)
         process.stderr.write(`Omitted ${item.name}: ${item.reason}\n`);
     }
+    // A machine or type alias is listed as not contract material: the
+    // scaffold is complete without it. Any other omission is incomplete.
     if (!scaffoldOptions.has("--check"))
-      process.exitCode = generated.omitted.length ? 2 : 0;
+      process.exitCode = generated.omitted.some(
+        (o) => !isNotContractMaterial(o),
+      )
+        ? 2
+        : 0;
   }
 }
