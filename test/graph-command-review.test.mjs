@@ -147,6 +147,10 @@ test("possible callers have three distinct match bases, keep reasons, and impact
           ["name-only", "receiver-qualified", "target-hint"],
         );
         assert.equal(callers.data.classCounts.unresolved, 3);
+        // references lists the same unresolved calls as possible links.
+        const refs = queryGraph(store, "references", ["Engine.step"], 5, 100);
+        assert.equal(refs.data.classCounts.unresolved, 3);
+        assert.equal(refs.data.links.length, 0);
         // explore scans once for all its symbols; each gets the possible
         // callers its own callers query finds.
         const explored = queryGraph(

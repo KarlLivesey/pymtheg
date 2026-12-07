@@ -2,7 +2,7 @@
 import { identity } from "../shared/identity.js";
 const commands = [
   [
-    "graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL] [--root DIRECTORY] [--json] [--no-sync] [--case-sensitive] [--include-possible] [--verbose] [--depth 5] [--limit 1000]",
+    "graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|references SELECTOR|implementations SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL] [--root DIRECTORY] [--json] [--no-sync] [--case-sensitive] [--include-possible] [--verbose] [--depth 5] [--limit 1000]",
     "Index and query Go, Rust and TypeScript/JavaScript code; queries sync by content, with explicit candidates, failed files and stale warnings.",
   ],
   [
@@ -93,6 +93,14 @@ const graphActions = [
     "Calls to it: definite ones, then possible (unresolved) ones.",
   ],
   ["callees SELECTOR", "Calls it makes, in source order."],
+  [
+    "references SELECTOR",
+    "Every link to it, any kind: definite ones, then possible ones.",
+  ],
+  [
+    "implementations SELECTOR",
+    "Types implementing or extending it; for a member, their same-named members.",
+  ],
   ["path FROM TO", "A shortest definite call route from FROM to TO."],
   ["impact SELECTOR", "What calls it, directly or indirectly, up to --depth."],
   [

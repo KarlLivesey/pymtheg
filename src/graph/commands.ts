@@ -249,6 +249,8 @@ const arity: Record<GraphCommand, number> = {
   file: 1,
   uses: 1,
   explore: 1,
+  references: 1,
+  implementations: 1,
 };
 /** explore takes one to this many selectors. */
 export const EXPLORE_SELECTORS = 8;
