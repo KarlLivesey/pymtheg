@@ -44,7 +44,11 @@ import {
   digestsOfState,
   empty,
   fullNext,
+  forgetDesignChanges,
   storeDesignContent,
+  trackDesignChanges,
+  trackedChanges,
+  tracksDesignChanges,
 } from "./design-next.js";
 import { hashParts } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
@@ -62,6 +66,8 @@ import {
 export { storeDesignContent };
 
 const written = "design-text",
+  /** Set when the folder was held with its recorded changes tracked. */
+  tracked = "design-text-tracked",
   /** The native plan's hash when the folder was last held by a save. */
   heldPlan = "design-text-plan",
   dirty = "design-text-dirty",
@@ -116,17 +122,27 @@ const texts = (state: FolderState): DesignText =>
 const wholeTextDigest = (text: DesignText) =>
   hashParts(...[...text].sort(([a], [b]) => compareText(a, b)).flat());
 
-/** Records the folder's state as this store's: its digest and manifest. */
+/** Records the folder's state as this store's: its digest and manifest,
+ * and the tracked changes it now holds (`seen`). */
 function holdFolder(
   store: ArchitectureStore,
   previous: Manifest,
   state: FolderState,
+  seen: readonly string[],
   also: Record<string, string | null> = {},
 ) {
   return setMeta(
     store,
-    { [written]: stateDigest(state), [dirty]: null, ...also },
-    () => writeManifest(store.db, previous, manifestOf(state)),
+    {
+      [written]: stateDigest(state),
+      [dirty]: null,
+      [tracked]: tracksDesignChanges(store.db) ? "1" : null,
+      ...also,
+    },
+    () => {
+      writeManifest(store.db, previous, manifestOf(state));
+      forgetDesignChanges(store.db, seen);
+    },
   );
 }
 
@@ -145,6 +161,11 @@ export function saveDesignText(
 
 async function save(store: ArchitectureStore, force: boolean) {
   const root = store.projectRoot;
+  // Changes are tracked from before anything is read, and the ones seen
+  // now are read first: one another writer records meanwhile stays tracked.
+  if (!tracksDesignChanges(store.db))
+    await setMeta(store, {}, () => trackDesignChanges(store.db));
+  const seen = trackedChanges(store.db);
   const manifest = readManifest(store.db);
   // Files unchanged since the manifest are not read.
   let folder = scanDesignFolder(root, manifest, false);
@@ -152,7 +173,12 @@ async function save(store: ArchitectureStore, force: boolean) {
   // read and made. Any other folder is compared with the whole design.
   const known = !!folder && stateDigest(folder) === meta(store, written);
   const next = known
-    ? changedNext(store, digestsOfState(folder!), meta(store, heldPlan))
+    ? changedNext(
+        store,
+        digestsOfState(folder!),
+        meta(store, heldPlan),
+        meta(store, tracked) === "1" ? seen : null,
+      )
     : fullNext(store);
   if (!folder && next.empty) {
     await setMeta(store, { [dirty]: null });
@@ -182,7 +208,9 @@ async function save(store: ArchitectureStore, force: boolean) {
     }
   }
   if (folder && stateDigest(folder) === digest) {
-    await holdFolder(store, manifest, folder, { [heldPlan]: next.plan });
+    await holdFolder(store, manifest, folder, seen, {
+      [heldPlan]: next.plan,
+    });
     return "unchanged" as const;
   }
   // Marked first: a stop part way through is finished from the store.
@@ -205,7 +233,7 @@ async function save(store: ArchitectureStore, force: boolean) {
         : { digest: fileDigestNow, stat: "", modifiedNs: 0n },
     );
   }
-  await holdFolder(store, manifest, now, {
+  await holdFolder(store, manifest, now, seen, {
     [writing]: null,
     [heldPlan]: next.plan,
   });
@@ -355,7 +383,8 @@ async function reconcile(
   text: DesignText,
   digest: string,
 ) {
-  const manifest = readManifest(store.db);
+  const manifest = readManifest(store.db),
+    seen = trackedChanges(store.db);
   // A folder write this store started and did not finish: finish it.
   if (meta(store, writing) !== undefined) {
     await saveDesignText(store);
@@ -366,7 +395,7 @@ async function reconcile(
     const held = storeDesignContent(store),
       heldDigest = designTextHash(designText(held));
     if (heldDigest === digest) {
-      await holdFolder(store, manifest, state, {
+      await holdFolder(store, manifest, state, seen, {
         [loading]: null,
         [heldPlan]: null,
       });
@@ -415,10 +444,18 @@ async function reconcile(
     );
   await setMeta(
     store,
-    { [written]: digest, [dirty]: null, [loading]: null, [heldPlan]: null },
+    {
+      [written]: digest,
+      [dirty]: null,
+      [loading]: null,
+      [heldPlan]: null,
+      [tracked]: tracksDesignChanges(store.db) ? "1" : null,
+    },
     () => {
       replaceDesignData(store.db, content.design);
       writeManifest(store.db, manifest, manifestOf(state));
+      // Loaded in this transaction: the folder holds every change.
+      forgetDesignChanges(store.db, "all");
     },
   );
   return "rebuilt" as const;

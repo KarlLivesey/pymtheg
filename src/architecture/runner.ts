@@ -5,6 +5,14 @@ import { maxStoredDocuments, documentCountsWithinLimits } from "./limits.js";
 import { historySchema } from "./history.js";
 import { Worker } from "node:worker_threads";
 import { architectureWork } from "./worker-work.js";
+import {
+  heldAfter,
+  holdDocuments,
+  noHeldDocuments,
+  postInput,
+  receiveOutput,
+  type HeldDocuments,
+} from "./worker-documents.js";
 import { indexSchema, type ArchitectureDocument } from "./model.js";
 /** Work posted to the architecture worker thread. */
 export type ArchitectureWorkerInput =
@@ -18,7 +26,7 @@ export type ArchitectureWorkerInput =
 /** Messages posted back by the architecture worker thread. */
 export type ArchitectureWorkerMessage =
   | { id: number; kind: "indexed"; value: unknown }
-  | { id: number; kind: "failed"; message: string };
+  | { id: number; kind: "failed"; message: string; stale?: true };
 export function indexInWorker(
   documents: ArchitectureDocument[],
   signal: AbortSignal,
@@ -97,6 +105,8 @@ interface SharedWorker {
   pending: number;
   next: number;
   idle: NodeJS.Timeout | null;
+  /** The documents the worker holds, as far as answers so far tell. */
+  held: HeldDocuments;
 }
 const idleMs = 30_000;
 let shared: SharedWorker | null = null;
@@ -107,7 +117,13 @@ function sharedWorker(): SharedWorker {
     resourceLimits: { maxOldGenerationSizeMb: 512 },
   });
   worker.unref();
-  const state: SharedWorker = { worker, pending: 0, next: 0, idle: null };
+  const state: SharedWorker = {
+    worker,
+    pending: 0,
+    next: 0,
+    idle: null,
+    held: noHeldDocuments(),
+  };
   const forget = () => {
     if (shared === state) shared = null;
   };
@@ -120,12 +136,17 @@ function runInWorker<T>(
   data: ArchitectureWorkerInput,
   signal: AbortSignal,
   schema: { parse: (value: unknown) => T },
+  /** Send every text: the worker refused references to documents it no
+   * longer holds. */
+  everyText = false,
 ): Promise<T> {
   if (signal.aborted)
     return Promise.reject(Error("Architecture import cancelled"));
   const state = sharedWorker(),
     { worker } = state,
     id = state.next++;
+  const held = everyText ? noHeldDocuments() : state.held;
+  let again = false;
   return new Promise<T>((resolve, reject) => {
     let finished = false;
     const done = (error: Error | null, value?: T) => {
@@ -157,10 +178,15 @@ function runInWorker<T>(
       if (reply.id !== id) return;
       if (reply.kind === "indexed") {
         try {
-          done(null, schema.parse(reply.value));
+          const value = receiveOutput(data, reply.value);
+          state.held = holdDocuments(id, heldAfter(data, value));
+          done(null, schema.parse(value));
         } catch (error) {
           done(Error("Invalid architecture worker output: " + String(error)));
         }
+      } else if (reply.stale && !everyText) {
+        again = true;
+        done(null);
       } else done(Error(reply.message || "Architecture indexing failed"));
     };
     const failed = (error: Error) => done(error);
@@ -173,6 +199,10 @@ function runInWorker<T>(
     if (state.idle) clearTimeout(state.idle);
     state.idle = null;
     if (state.pending++ === 0) worker.ref();
-    worker.postMessage({ id, data });
-  });
+    worker.postMessage({
+      id,
+      piece: held.piece,
+      data: postInput(data, held),
+    });
+  }).then((value) => (again ? runInWorker(data, signal, schema, true) : value));
 }

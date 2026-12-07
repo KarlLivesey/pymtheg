@@ -7,8 +7,12 @@
  * (tab and tabs, normalize and normalized); an equal word weighs more than
  * one that only begins the same way. A rarer word weighs more: a name word
  * by how few names it matches, a doc word by how few doc comments it
- * matches, at half a name word's weight. A word in the rest of the
- * declaration's identity (a method's owner type) counts half a name word.
+ * matches, at six tenths of a name word's weight. A word in the rest
+ * of the declaration's identity (a method's owner type) counts half a name
+ * word, and one only in its folders or file name a quarter. Words are
+ * compared singular (families, family), and a word most of the plan's
+ * records share weighs less. A record whose title or note names a
+ * declaration exactly (a compound identifier) points to it strongly.
  * A name the record's words fill
  * entirely ranks above one they only touch. Each candidate
  * names the words that matched, so an agent can judge it. Candidates are
@@ -45,19 +49,42 @@ export const candidatesPerRecord = 5;
  * directly (a member, caller or callee of linked code, or that code
  * itself), or a word match in the file of a linked part or sibling. */
 const nearSymbolBonus = 8;
+/** A record whose title or note names a declaration exactly (a compound
+ * identifier such as `planItemsIn` or `tab_width_at`). */
+const namedBonus = 8;
+
+/** The compound identifiers a text names: camelCase, PascalCase with
+ * more than one word, or snake_case; plain words are not names. */
+function namedIn(text: string): Set<string> {
+  const names = new Set<string>();
+  for (const [token] of text.matchAll(/[\p{L}_$][\p{L}\p{N}_$]*/gu))
+    if (/\p{Ll}\p{Lu}|[\p{L}\p{N}]_[\p{L}\p{N}]/u.test(token)) names.add(token);
+  return names;
+}
 const nearFileBonus = 3;
 /** Words shorter than this are not compared. */
 const shortest = 3;
 
+/** A word's singular: `families` is `family`, `records` is `record`
+ * (`class`, `status` and `analysis` keep their s). Other endings (ranking,
+ * normalized) are left to the prefix match. */
+function singular(word: string): string {
+  if (word.length > 4 && word.endsWith("ies")) return word.slice(0, -3) + "y";
+  if (word.length > 3 && /[^su]s$/.test(word) && !word.endsWith("is"))
+    return word.slice(0, -1);
+  return word;
+}
+
 /** The words of a text: split at camelCase and snake_case boundaries and at
- * anything that is not a letter or digit, lower-cased. */
+ * anything that is not a letter or digit, lower-cased and singular. */
 export function wordsOf(text: string): string[] {
   return text
     .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
     .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => [...word].length >= shortest);
+    .filter((word) => [...word].length >= shortest)
+    .map(singular);
 }
 
 export interface LinkCandidatesInput extends CodeLinkOptions {
@@ -71,6 +98,10 @@ export interface LinkCandidate extends SymbolSummary {
   nameWords: string[];
   ownerWords: string[];
   docWords: string[];
+  /** The record's words in the folders and file the declaration is in. */
+  pathWords: string[];
+  /** The record's title or note names the declaration exactly. */
+  named: boolean;
   /** Why the record's planned structure points here, if it does. */
   near: string | null;
 }
@@ -97,6 +128,8 @@ interface Ranked {
   nameWords: string[];
   ownerWords: string[];
   docWords: string[];
+  pathWords: string[];
+  named: boolean;
   near: string | null;
 }
 
@@ -152,23 +185,40 @@ function found(
   return { words, matchedTokens };
 }
 
-/** Which record words a declaration's name and doc comment hold. */
+/** A path without its folders and extension: a module named by its file
+ * is named by the file, not by every folder above it. */
+const baseName = (name: string) =>
+  name.includes("/")
+    ? name.slice(name.lastIndexOf("/") + 1).replace(/\.[^.]*$/, "")
+    : name;
+
+/** Which record words a declaration's name, owner, path and doc comment
+ * hold. Path words (its folders and file) are weak evidence. */
 function matchedWords(
   match: (token: string) => Map<string, number>,
-  row: { name: string; identity: string; doc: string },
+  row: { name: string; identity: string; file: string; doc: string },
 ) {
-  const nameTokens = wordsOf(row.name);
+  const nameTokens = wordsOf(baseName(row.name));
   const name = found(match, nameTokens);
   const own = new Set(nameTokens);
-  const owner = found(
-    match,
-    wordsOf(row.identity).filter((token) => !own.has(token)),
-  );
+  const ownerTokens = row.name.includes("/")
+    ? []
+    : wordsOf(row.identity).filter((token) => !own.has(token));
+  const owner = found(match, ownerTokens);
   for (const word of name.words.keys()) owner.words.delete(word);
+  const path = found(
+    match,
+    wordsOf(row.file.replace(/\.[^./]*$/, "")).filter(
+      (token) => !own.has(token) && !ownerTokens.includes(token),
+    ),
+  );
+  for (const word of [...name.words.keys(), ...owner.words.keys()])
+    path.words.delete(word);
   const doc = found(match, row.doc ? new Set(wordsOf(row.doc)) : []);
   return {
     name: name.words,
     owner: owner.words,
+    path: path.words,
     doc: doc.words,
     filled: nameTokens.length ? name.matchedTokens / nameTokens.length : 0,
   };
@@ -198,9 +248,29 @@ export async function linkCandidates(
       for (const r of records.each())
         if (!linked.has(r.id) && !r.conflictOf) chosen.push(r);
     }
-    const wordsOfRecord = chosen.map(
-      (r) => new Set(wordsOf(`${r.name}\n${r.summary}`)),
-    );
+    const recordWords = (r: ArchitectureEntity) =>
+      new Set(wordsOf(`${r.name}\n${r.summary}`));
+    const wordsOfRecord = chosen.map(recordWords);
+    const namesOfRecord = chosen.map((r) => namedIn(`${r.name}\n${r.summary}`));
+    const namedBy = new Map<string, number[]>();
+    namesOfRecord.forEach((names, index) => {
+      for (const name of names)
+        namedBy.set(name, [...(namedBy.get(name) ?? []), index]);
+    });
+    // A word most of the plan's records use (a phrase every note repeats)
+    // tells none of them apart: it weighs less, down to a tenth.
+    const inRecords = new Map<string, number>();
+    let planned = 0;
+    for (const r of records.each())
+      if (!r.conflictOf) {
+        planned++;
+        for (const word of recordWords(r))
+          inRecords.set(word, (inRecords.get(word) ?? 0) + 1);
+      }
+    const planWeight = (word: string) => {
+      const share = (inRecords.get(word) ?? 0) / Math.max(planned, 1);
+      return planned < 3 || share <= 0.5 ? 1 : Math.max(0.1, 2 * (1 - share));
+    };
     // Each word, and the records that use it.
     const usedBy = new Map<string, number[]>();
     wordsOfRecord.forEach((words, index) => {
@@ -224,6 +294,7 @@ export async function linkCandidates(
                 {
                   ...symbol,
                   reason: [
+                    c.named ? "the record names it" : "",
                     c.nameWords.length
                       ? `name has ${c.nameWords.join(", ")}`
                       : "",
@@ -234,6 +305,9 @@ export async function linkCandidates(
                     c.docWords.length
                       ? `doc comment has ${c.docWords.join(", ")}`
                       : "",
+                    c.pathWords.length
+                      ? `path has ${c.pathWords.join(", ")}`
+                      : "",
                   ]
                     .filter(Boolean)
                     .join("; "),
@@ -241,6 +315,8 @@ export async function linkCandidates(
                   nameWords: c.nameWords,
                   ownerWords: c.ownerWords,
                   docWords: c.docWords,
+                  pathWords: c.pathWords,
+                  named: c.named,
                   near: c.near,
                 },
               ]
@@ -290,8 +366,10 @@ export async function linkCandidates(
         }
         const nameWeight = (word: string) =>
           Math.log((names + 1) / ((inNames.get(word) ?? 0) + 1));
+        // A doc comment describes the declaration in prose, as a record
+        // does: its words weigh nearly as much as name words.
         const docWeight = (word: string) =>
-          Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) / 2;
+          Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) * 0.6;
         // Pass 2: each record's best few declarations.
         // Code near each record's linked parent, parts, siblings and
         // planned connections (`code-links-near.ts`).
@@ -310,14 +388,16 @@ export async function linkCandidates(
         for (const row of graphStore.symbolWordRows(graph)) {
           const hit = matchedWords(match, row);
           const nearRecords = nearBy.get(row.id) ?? [];
+          const naming = namedBy.get(row.name) ?? [];
           if (
             !hit.name.size &&
             !hit.owner.size &&
             !hit.doc.size &&
-            !nearRecords.length
+            !nearRecords.length &&
+            !naming.length
           )
             continue;
-          const touched = new Set<number>(nearRecords);
+          const touched = new Set<number>([...nearRecords, ...naming]);
           for (const word of [
             ...hit.name.keys(),
             ...hit.owner.keys(),
@@ -335,11 +415,16 @@ export async function linkCandidates(
             const docWords = [...hit.doc.keys()].filter(
               (w) => words.has(w) && !hit.name.has(w) && !hit.owner.has(w),
             );
+            const pathWords = [...hit.path.keys()].filter(
+              (w) => words.has(w) && !hit.doc.has(w),
+            );
+            const named = namesOfRecord[index]!.has(row.name);
             const nearSymbol = near[index]!.symbols.get(row.id);
             // Without a name word, two other words must match to count,
             // unless the record's planned structure points here.
             if (
               !nearSymbol &&
+              !named &&
               !nameWords.length &&
               ownerWords.length + docWords.length < 2
             )
@@ -347,25 +432,29 @@ export async function linkCandidates(
             const nearFile = nearSymbol
               ? undefined
               : near[index]!.files.get(row.file);
+            const sum = (
+              list: string[],
+              weight: (w: string) => number,
+              factors: Map<string, number>,
+            ) =>
+              list.reduce(
+                (total, w) =>
+                  total + weight(w) * factors.get(w)! * planWeight(w),
+                0,
+              );
             const score =
-              nameWords.reduce(
-                (sum, w) => sum + nameWeight(w) * hit.name.get(w)!,
-                0,
-              ) +
-              ownerWords.reduce(
-                (sum, w) => sum + (nameWeight(w) * hit.owner.get(w)!) / 2,
-                0,
-              ) +
-              docWords.reduce(
-                (sum, w) => sum + docWeight(w) * hit.doc.get(w)!,
-                0,
-              ) +
+              sum(nameWords, nameWeight, hit.name) +
+              sum(ownerWords, nameWeight, hit.owner) / 2 +
+              sum(docWords, docWeight, hit.doc) +
+              // Folders and file name: weak evidence of where it lives.
+              sum(pathWords, nameWeight, hit.path) / 4 +
               // Of two names with the same words, the one they fill.
               hit.filled +
               (namesCode(record.kind) && kindFits(record.kind, row.kind)
                 ? 0.5
                 : 0) +
-              (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0);
+              (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0) +
+              (named ? namedBonus : 0);
             const kept = ranked[index]!;
             const candidate: Ranked = {
               id: row.id,
@@ -378,6 +467,8 @@ export async function linkCandidates(
               nameWords,
               ownerWords,
               docWords,
+              pathWords,
+              named,
               near: nearSymbol ?? nearFile ?? null,
             };
             if (

@@ -10,8 +10,10 @@
 // Cargo is missing (or found inside the checkout) or cannot resolve, no
 // versions are chosen: the dependencies are not read and links into them
 // stay unresolved. A missing Cargo or a fetch that fails is reported and the
-// index goes on with what is locked and cached. Everything is asked afresh on each index run and nothing
-// of it is kept; the checkout is never written.
+// index goes on with what is locked and cached. Everything is asked afresh on each index run,
+// except an offline resolution Cargo gave before for the same Cargo files,
+// Cargo and registry cache state (cargo-lock-cache.ts); the checkout is
+// never written.
 import { posix } from "node:path";
 import type { ContextFile } from "../../types.js";
 import { configOverrides } from "./cargo-lock.js";
@@ -29,6 +31,7 @@ import {
   offlineLock,
   removeManifestCopy,
 } from "./cargo-run.js";
+import { keptOfflineLock } from "./cargo-lock-cache.js";
 import { missingDependencySources } from "./dependency-source.js";
 import { readToml, table, type TomlTable } from "./toml.js";
 
@@ -162,7 +165,9 @@ export async function withDerivedLocks(
     copy: ManifestCopy,
   ): Promise<Context | undefined> => {
     const offline = cargo
-      ? await offlineLock(root, copy, home, cargo, signal)
+      ? await keptOfflineLock(root, contexts, home, cargo, () =>
+          offlineLock(root, copy, home, cargo, signal),
+        )
       : null;
     // Cargo counts the package as a member of an enclosing workspace.
     if (offline && "member" in offline) return undefined;
