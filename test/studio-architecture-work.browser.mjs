@@ -150,7 +150,7 @@ try {
     .click();
   await page
     .locator(".architecture-list > .architecture-row")
-    .filter({ hasText: /^catalogue\.json/ })
+    .filter({ hasText: "catalogue.json" })
     .click();
   const compare = page.getByRole("region", {
     name: "Compare catalogue revisions",
