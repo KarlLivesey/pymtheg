@@ -125,6 +125,10 @@ test("agents search every part of long records in a read-only store without chan
                 // An associated type belongs to its qualified path, not the
                 // local NodeItem.
                 item: "<NodeIter as Iterator>::NodeItem",
+                // Parameter and property labels are no types; their
+                // annotations are.
+                callback:
+                  "(NodeOwner: string, options?: { NodeMode?: NodeSetting }, ...NodeRest: string[]) => void",
               },
               // An inline enum: its case names are no types, its payload is.
               returns: {
@@ -141,6 +145,10 @@ test("agents search every part of long records in a read-only store without chan
             NodeReady: { type: "String" },
             NodeLabel: { type: "String" },
             NodeItem: { type: "String" },
+            NodeOwner: { type: "String" },
+            NodeMode: { type: "String" },
+            NodeRest: { type: "String" },
+            NodeSetting: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -396,7 +404,11 @@ test("agents search every part of long records in a read-only store without chan
         !usesTypes.includes("type:NodeReady") &&
           usesTypes.includes("type:NodeLabel") &&
           !usesTypes.includes("type:NodeAddress") &&
-          !usesTypes.includes("type:NodeItem"),
+          !usesTypes.includes("type:NodeItem") &&
+          !usesTypes.includes("type:NodeOwner") &&
+          !usesTypes.includes("type:NodeMode") &&
+          !usesTypes.includes("type:NodeRest") &&
+          usesTypes.includes("type:NodeSetting"),
         JSON.stringify(usesTypes),
       );
       // The inline enum's case NodeMissing is a case, not the type NodeMissing.
