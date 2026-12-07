@@ -107,12 +107,19 @@ export async function withDerivedLocks(
 ): Promise<{ contexts: Context[]; notices: CargoNotice[] }> {
   const { cargo, fetch = false, reuse = false, signal } = options;
   const derive = () => deriveLocks(contexts, home, { cargo, fetch, signal });
-  if (!cargo || !fetch) return derive();
+  if (!cargo || !fetch) return strip(await derive());
   const kept = keptDerived(contexts, home, cargo);
   const reused = reuse ? kept.read() : undefined;
   if (reused) return { contexts: reused, notices: [] };
-  return kept.keep(derive);
+  return strip(await kept.keep(derive));
 }
+
+/** The derived contexts and notices, without the record of Cargo's part. */
+const strip = ({ contexts, notices }: Derived) => ({ contexts, notices });
+
+/** What `deriveLocks` gave, and whether Cargo was asked to resolve or fetch
+ * (nothing is kept when it was not: no Rust workspace was resolved). */
+type Derived = { contexts: Context[]; notices: CargoNotice[]; asked: boolean };
 
 async function deriveLocks(
   contexts: readonly Context[],
@@ -122,12 +129,13 @@ async function deriveLocks(
     fetch: boolean;
     signal?: AbortSignal | undefined;
   },
-): Promise<{ contexts: Context[]; notices: CargoNotice[] }> {
+): Promise<Derived> {
   const { cargo, fetch, signal } = options;
   const notices: CargoNotice[] = [];
+  let asked = false;
   const overrides = configOverrides(contexts);
   if (overrides.open || overrides.names.size || !registryDependencies(contexts))
-    return { contexts: [...contexts], notices };
+    return { contexts: [...contexts], notices, asked };
   const manifests = contexts
     .filter((c) => posix.basename(c.path) === "Cargo.toml")
     .map((c) => [c.path, c.status === "clean" ? c.text : null] as const)
@@ -155,6 +163,7 @@ async function deriveLocks(
         root,
         `no cargo outside the checkout to fetch ${missing} missing packages`,
       );
+    asked = true;
     const result = await fetchDependencies(
       root,
       copy,
@@ -190,6 +199,7 @@ async function deriveLocks(
     root: string,
     copy: ManifestCopy,
   ): Promise<Context | undefined> => {
+    asked ||= !!cargo;
     const offline = cargo
       ? await keptOfflineLock(root, contexts, home, cargo, () =>
           offlineLock(root, copy, home, cargo, signal),
@@ -270,6 +280,7 @@ async function deriveLocks(
   return {
     contexts: [...contexts.map((c) => replaced.get(c.path) ?? c), ...derived],
     notices,
+    asked,
   };
 }
 
