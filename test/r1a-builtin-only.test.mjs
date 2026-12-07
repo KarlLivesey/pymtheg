@@ -2,9 +2,9 @@
 // R1-A: options for another command are refused, engine errors exit 3, sampled
 // runs say they are not exhaustive (text and JSON), and doctor probes what the
 // product actually loads.
-import test from "node:test";
+import { describe, test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -15,22 +15,35 @@ import { writeLocalTrust } from "../dist/project/local-trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
 import * as studioService from "../dist/studio/service.js";
 
+// Each test runs its own CLI processes and projects, and passes any
+// environment to the child it starts, so the tests run at once.
+const cases = [];
+const test = (...args) => cases.push(args);
+
 const cliFile = resolve("dist/cli/main.js");
 const failWorker = resolve("test/fixtures/r1a/fail-explore-worker.mjs");
 const counter = "test/fixtures/explore/counter.pym";
-const cli = (args, { preload, cwd, env, main = cliFile } = {}) => {
-  const result = spawnSync(
-    process.execPath,
-    [...(preload ? ["--import", preload] : []), main, ...args],
-    { encoding: "utf8", cwd, env, maxBuffer: 64 * 1024 * 1024 },
-  );
-  assert.ifError(result.error);
-  return result;
-};
+/** The CLI's status and output, without blocking the other tests. */
+const cli = (args, { preload, cwd, env, main = cliFile } = {}) =>
+  new Promise((done, fail) => {
+    const child = spawn(
+      process.execPath,
+      [...(preload ? ["--import", preload] : []), main, ...args],
+      { cwd, env, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
+    child.stderr.setEncoding("utf8").on("data", (text) => (stderr += text));
+    child.once("error", fail);
+    child.once("close", (status, signal) =>
+      done({ status, signal, stdout, stderr }),
+    );
+  });
 const behaviour = (stdout) =>
   JSON.parse(stdout).results.filter((r) => r.analysisKind === "behaviour");
 
-test("options for another command and unknown options are refused by name with exit 3", () => {
+test("options for another command and unknown options are refused by name with exit 3", async () => {
   for (const [args, message] of [
     [
       ["verify", counter, "--entry", "Counter", "--seed", "1"],
@@ -53,14 +66,14 @@ test("options for another command and unknown options are refused by name with e
       /Unknown option --no-such-option/,
     ],
   ]) {
-    const result = cli(args);
+    const result = await cli(args);
     assert.equal(result.status, 3, args.join(" ") + result.stderr);
     assert.match(result.stderr, message, args.join(" "));
   }
 });
-test("a built-in worker error is a B104 failure with exit 3, never a verdict", () => {
+test("a built-in worker error is a B104 failure with exit 3, never a verdict", async () => {
   for (const command of ["verify", "simulate"]) {
-    const result = cli(
+    const result = await cli(
       [command, counter, "--entry", "Counter", "--format", "json"],
       { preload: failWorker },
     );
@@ -77,14 +90,15 @@ test("a built-in worker error is a B104 failure with exit 3, never a verdict", (
     }
   }
 });
-test("only a completed verify is exhaustive; sampled or stopped searches say they are not", () => {
-  const text = cli(["simulate", counter, "--entry", "Counter"]);
+test("only a completed verify is exhaustive; sampled or stopped searches say they are not", async () => {
+  const text = await cli(["simulate", counter, "--entry", "Counter"]);
   assert.match(
     text.stdout,
     /no_counterexample \(simulation, sampled, not exhaustive\)/,
   );
   const sampled = behaviour(
-    cli(["simulate", counter, "--entry", "Counter", "--format", "json"]).stdout,
+    (await cli(["simulate", counter, "--entry", "Counter", "--format", "json"]))
+      .stdout,
   );
   assert.ok(sampled.length > 0);
   for (const r of sampled) {
@@ -94,22 +108,25 @@ test("only a completed verify is exhaustive; sampled or stopped searches say the
     assert.equal(r.exhaustive, false);
   }
   const verified = behaviour(
-    cli(["verify", counter, "--entry", "Counter", "--format", "json"]).stdout,
+    (await cli(["verify", counter, "--entry", "Counter", "--format", "json"]))
+      .stdout,
   );
   assert.ok(
     verified.every((r) => r.exhaustive === true && r.completion === "complete"),
   );
   const budget = behaviour(
-    cli([
-      "verify",
-      counter,
-      "--entry",
-      "Counter",
-      "--state-budget",
-      "2",
-      "--format",
-      "json",
-    ]).stdout,
+    (
+      await cli([
+        "verify",
+        counter,
+        "--entry",
+        "Counter",
+        "--state-budget",
+        "2",
+        "--format",
+        "json",
+      ])
+    ).stdout,
   );
   assert.ok(
     budget.every(
@@ -201,8 +218,8 @@ test("doctor's Node check accepts the engines range and refuses older versions",
     );
   }
 });
-const doctor = (options) => {
-  const result = cli(["doctor", "--format", "json"], options);
+const doctor = async (options) => {
+  const result = await cli(["doctor", "--format", "json"], options);
   return {
     status: result.status,
     report: JSON.parse(result.stdout),
@@ -211,8 +228,8 @@ const doctor = (options) => {
 };
 const byName = (report) =>
   Object.fromEntries(report.checks.map((c) => [c.name, c]));
-test("doctor reports the engines, storage and every code graph language as ready", () => {
-  const { status, report, stderr } = doctor();
+test("doctor reports the engines, storage and every code graph language as ready", async () => {
+  const { status, report, stderr } = await doctor();
   const checks = byName(report);
   for (const name of [
     "Node",
@@ -230,10 +247,7 @@ test("doctor reports the engines, storage and every code graph language as ready
 test("doctor says when a fetch of Cargo.lock's missing sources fails, without failing", async (t) => {
   const project = await mkdtemp(join(tmpdir(), "pym-doctor-cargo-"));
   const home = await mkdtemp(join(tmpdir(), "pym-doctor-cargo-home-"));
-  const previous = process.env.CARGO_HOME;
   t.after(async () => {
-    if (previous === undefined) delete process.env.CARGO_HOME;
-    else process.env.CARGO_HOME = previous;
     await rm(project, { recursive: true, force: true });
     await rm(home, { recursive: true, force: true });
   });
@@ -246,8 +260,10 @@ test("doctor says when a fetch of Cargo.lock's missing sources fails, without fa
     join(project, "Cargo.lock"),
     `version = 4\n[[package]]\nname = "kv"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "${"0".repeat(64)}"\n`,
   );
-  process.env.CARGO_HOME = home;
-  const { status, report } = doctor({ cwd: project });
+  const { status, report } = await doctor({
+    cwd: project,
+    env: { ...process.env, CARGO_HOME: home },
+  });
   const check = byName(report)["Rust dependency source"];
   assert.equal(check?.status, "missing", JSON.stringify(check));
   // Offline (the tests' Cargo setting) or with no cargo, the fetch fails.
@@ -266,7 +282,7 @@ test("doctor says why a trusted Rust checkout stays source-only and how to add r
   await initializeWorkspace(project);
   await writeLocalTrust(project, "trusted");
   // No rust-analyzer on PATH: the route falls back, and doctor says so.
-  const { status, report } = doctor({
+  const { status, report } = await doctor({
     cwd: project,
     env: { ...process.env, PATH: dirname(process.execPath) },
   });
@@ -284,7 +300,7 @@ test("doctor says a project without Cargo.lock derives versions as Cargo resolve
     join(project, "Cargo.toml"),
     '[package]\nname = "app"\nversion = "0.1.0"\n',
   );
-  const { status, report } = doctor({ cwd: project });
+  const { status, report } = await doctor({ cwd: project });
   const check = byName(report)["Rust dependency source"];
   assert.equal(check?.status, "ready", JSON.stringify(check));
   assert.match(
@@ -293,8 +309,8 @@ test("doctor says a project without Cargo.lock derives versions as Cargo resolve
   );
   assert.equal(status, 0);
 });
-test("doctor exits 3 when an engine probe fails", () => {
-  const { status, report } = doctor({ preload: failWorker });
+test("doctor exits 3 when an engine probe fails", async () => {
+  const { status, report } = await doctor({ preload: failWorker });
   const checks = byName(report);
   assert.equal(checks.Verifier.status, "failed");
   assert.equal(checks.Simulator.status, "failed");
@@ -327,7 +343,7 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
     // A design folder a command would refuse to load is reported too.
     await mkdir(join(project, ".pymtheg/design/plan"), { recursive: true });
     await writeFile(join(project, ".pymtheg/design/plan/order"), "gone\n");
-    const { status, report } = doctor({ main, cwd: project });
+    const { status, report } = await doctor({ main, cwd: project });
     const checks = byName(report);
     assert.equal(checks["Rust code graph"].status, "failed");
     assert.equal(checks["Go code graph"].status, "ready");
@@ -340,4 +356,8 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+describe("built-in engines and doctor", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
 });

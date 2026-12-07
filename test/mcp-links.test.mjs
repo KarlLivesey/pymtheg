@@ -395,6 +395,36 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       missing: 0,
       unconfirmed: 0,
     });
+    // Code planned at a place it was not written (a.go moved to moved.go)
+    // is still proposed, and one change links every proposal.
+    await call("plan_versions", {
+      action: "plan",
+      items: [
+        {
+          item: "R14",
+          title: "Call the Go save",
+          kind: "function",
+          location: { path: "a.go", symbol: "CallerGo" },
+        },
+      ],
+    });
+    const proposing = await call("plan_versions", { action: "status" });
+    assert.match(
+      proposing.version.items.find((i) => i.item === "R14").proposedLink.reason,
+      /^Moved\? Planned as CallerGo in a\.go/,
+    );
+    // Candidates know the planned location too.
+    const located = (await link("candidates", { record: "R14" })).items[0]
+      .candidates[0];
+    assert.deepEqual(
+      [located.identity, located.planned],
+      ["CallerGo", "named as planned"],
+    );
+    const accepted = await call("plan_versions", proposing.acceptProposals);
+    assert.equal(
+      accepted.version.items.find((i) => i.item === "R14").state,
+      "built",
+    );
     const unlinked = await link("unlinked", { symbols: true });
     assert.ok(unlinked.items.some((i) => i.id === "plan:R3"));
     const syms = await call("link_result", {
