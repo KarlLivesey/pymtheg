@@ -206,6 +206,7 @@ export function registerDesignDocumentTools(
             )
           ).summary,
           ...(a.preview ? {} : await conflicts()),
+          ...(await designFilesReport(workspace.root)),
         });
       const access = workspace.access.architecture;
       if (a.preview)

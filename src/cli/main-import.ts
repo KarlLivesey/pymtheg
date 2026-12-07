@@ -131,7 +131,10 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
         options,
         signal,
       );
-      writeImport(outcome.summary);
+      writeImport({
+        ...outcome.summary,
+        ...(await designFilesReport(project)),
+      });
       process.exitCode = outcome.exitCode;
     } finally {
       await studio.close(service);

@@ -156,6 +156,22 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
     ).json().designFiles;
     assert.equal(behind?.filesRevision, refreshed.json().revision);
     assert.notEqual(behind.storeRevision, behind.filesRevision);
+    // A bundle's preview reports the same pair.
+    const bundle = join(root, "behind.json");
+    const exporter = app(into);
+    await writeFile(
+      bundle,
+      JSON.stringify(
+        await studioService.exportArchitecture(
+          exporter,
+          (await head(exporter)).id,
+        ),
+      ),
+    );
+    assert.deepEqual(
+      cli(bundle, "--into", into, "--preview").json().designFiles,
+      behind,
+    );
     const published = cli(moved, "--into", into, "--source-id", sourceId);
     assert.equal(published.json().designFiles, undefined);
     assert.equal(
