@@ -551,7 +551,7 @@ export async function get(
   const run = workspace.runs.get(id);
   if (!run)
     throw Error(
-      "Unknown or expired run ID. Runs are retained for this connection only.",
+      "Unknown or expired run ID: runs last only for this connection. Run check_design on the design file again and use the runId it returns.",
     );
   run.report.session.staleFiles = await staleSourcesAsync(
     run.report.snapshot.files.filter(

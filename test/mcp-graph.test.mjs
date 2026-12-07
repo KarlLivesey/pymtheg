@@ -471,7 +471,7 @@ test("MCP code_graph uses: unit, unit and symbol, and argument rules", async () 
       symbol: "map",
     });
     assert.equal(misplaced.isError, true);
-    assert.match(misplaced.body.error.message, /only uses takes symbol/);
+    assert.match(misplaced.body.error.message, /symbol is only for uses/);
     const empty = await call({ action: "uses", query: "zod", symbol: "" });
     assert.equal(empty.isError, true);
     assert.match(JSON.stringify(empty.body), /symbol/);

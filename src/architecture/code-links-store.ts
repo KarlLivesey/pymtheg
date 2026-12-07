@@ -174,7 +174,7 @@ export function findLink(
       found.length ? "link-ambiguous" : "link-not-found",
       found.length
         ? `Link ID prefix “${value}” matches ${found.length} links; give more characters.`
-        : `No active code link “${value}”. List links with “link list”.`,
+        : `No active code link “${value}”. List the active links with requirement_links action “list” (pymtheg link list).`,
     );
   return found[0]!;
 }

@@ -6,6 +6,8 @@ import {
   mkdtemp,
   mkdir,
   open,
+  readdir,
+  readFile,
   rm,
   stat,
   symlink,
@@ -15,7 +17,11 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { readArchitectureFolder } from "../dist/architecture/store.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+  readArchitectureFolder,
+} from "../dist/architecture/store.js";
 import {
   indexArchitecture,
   architectureDetail,
@@ -32,6 +38,12 @@ import {
   selectAttachment,
 } from "../dist/architecture/attachments.js";
 import { recordImportLocation } from "../dist/architecture/import-locations.js";
+import {
+  sharedDesign,
+  withLocalDesign,
+} from "../dist/architecture/design-local.js";
+import { storeHeadDocuments } from "../dist/architecture/design-next.js";
+import { existsSync } from "node:fs";
 import {
   documentationDirectory,
   projectDocumentationPath,
@@ -454,6 +466,47 @@ test("human import preview lists source changes without committing the architect
     assert.match(run.stdout, /Added:/);
     assert.match(run.stdout, /decisions.md/);
     assert.doesNotMatch(run.stdout, /^\{/);
+    // A private source: saved in the planning store, never written to the
+    // committed design folder, and kept when the folder is loaded again.
+    const saved = spawnSync(
+      process.execPath,
+      [
+        "dist/cli/main.js",
+        "import-architecture",
+        source,
+        "--into",
+        project,
+        "--private",
+        "--format",
+        "json",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(saved.status, 0, saved.stdout + saved.stderr);
+    const documents = join(project, ".pymtheg/design/documents");
+    assert.equal(existsSync(join(documents, "decisions.md")), false);
+    for (const name of await readdir(documents, { recursive: true }))
+      assert.doesNotMatch(
+        await readFile(join(documents, name), "utf8").catch(() => ""),
+        /Retain backups|decisions\.md/,
+        name,
+      );
+    const store = await openArchitectureStore(project, { readOnly: true });
+    let held;
+    try {
+      held = storeHeadDocuments(store);
+    } finally {
+      closeArchitectureStore(store);
+    }
+    assert.ok(held.some((d) => d.path === "decisions.md"));
+    const shared = sharedDesign(held);
+    assert.equal(
+      shared.some((d) => d.path === "decisions.md"),
+      false,
+    );
+    const loaded = withLocalDesign(shared, held);
+    assert.ok(loaded.some((d) => d.path === "decisions.md"));
+    assert.deepEqual(sharedDesign(loaded), shared);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

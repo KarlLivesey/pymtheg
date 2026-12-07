@@ -88,6 +88,12 @@ export function registerDesignDocumentTools(
             .describe(
               "import of a folder: leave out files matching these relative patterns; kept with the source like include",
             ),
+          private: z
+            .boolean()
+            .optional()
+            .describe(
+              "import of a folder: keep this source on this machine: its documents stay in the local store (ignored by Git), never in the committed .pymtheg/design folder; kept with the source",
+            ),
           attach: z
             .array(z.string().min(1).max(4096))
             .max(1000)
@@ -120,9 +126,8 @@ export function registerDesignDocumentTools(
         if (a.path === undefined || a.text === undefined)
           throw Error("put needs path and text");
         const { path, text } = a;
-        const index = await agentWorkspace.orderedPlanningWrite(
-          workspace,
-          async () =>
+        const index = await agentWorkspace
+          .orderedPlanningWrite(workspace, async () =>
             studio.editArchitectureDocument(
               workspace.access,
               a.revision ??
@@ -136,7 +141,18 @@ export function registerDesignDocumentTools(
               undefined,
               source,
             ),
-        );
+          )
+          .catch((error: unknown) => {
+            if (
+              a.revision !== undefined &&
+              error instanceof studio.StudioError &&
+              error.status === 404
+            )
+              throw Error(
+                `Revision “${a.revision}” is not one of this project's architecture revisions. Pass the revision read_architecture showed for this document, or leave revision out to replace whatever is there.`,
+              );
+            throw error;
+          });
         return output({
           revision: index.id,
           path,
@@ -156,11 +172,12 @@ export function registerDesignDocumentTools(
         include: a.include,
         exclude: a.exclude,
         attach: a.attach,
+        ...(a.private ? { private: true } : {}),
       };
       const bundle = await architectureBundle(from, signal);
-      if (bundle && (a.include || a.exclude || a.attach))
+      if (bundle && (a.include || a.exclude || a.attach || a.private))
         throw Error(
-          "include, exclude and attach apply to folder imports, not bundles",
+          "include, exclude, attach and private apply to folder imports, not bundles",
         );
       // Previewed against the current design (and committed from that
       // preview) in one place in this connection's write order.
