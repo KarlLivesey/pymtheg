@@ -239,6 +239,11 @@ test("CLI and MCP report the same located design errors and pending obligations;
       pending.stdout,
       /Establish use precondition at .*main.pym:3:3/,
     );
+    // What verify cannot lower yet is a note in check, not an error.
+    assert.match(
+      pending.stdout,
+      /main.pym:2:1 info B018: verify cannot check caller yet: Operation use has external effects/,
+    );
     const properties = await section(
       (await call("check_design", { file: "main.pym" })).runId,
       "properties",
