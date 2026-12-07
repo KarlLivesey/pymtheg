@@ -244,7 +244,14 @@ export async function recordModel(
       name === undefined
         ? []
         : index.entities
-            .filter((e) => e.kind === "type" && e.key === name)
+            .filter(
+              (e) =>
+                e.kind === "type" &&
+                e.key === name &&
+                // A built-in's name is a catalogue type only in its own
+                // document (model-type-references.ts).
+                (!builtin.has(name) || e.document === owner.document),
+            )
             .map((e) => e.document)
             .sort();
     // The built-in, when no catalogue defines a type of that name.

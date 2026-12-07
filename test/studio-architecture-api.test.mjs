@@ -349,6 +349,18 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       const after = await noteOf();
       assert.equal(after.detail, "New note from tab A");
       assert.ok(after.links.some((l) => l.target === "plan:R2"));
+      // The connect form refuses a connection to the record itself, as a
+      // plan batch does, and saves nothing.
+      const self = await call("code-graph/plan-edit", {
+        item: "R1",
+        connect: { kind: "depends-on", to: "R1" },
+      });
+      assert.ok(self.status >= 400 && self.status < 500, JSON.stringify(self));
+      assert.match(
+        self.body.error,
+        /R1 would have a depends-on connection to itself/,
+      );
+      assert.ok(!(await noteOf()).links.some((l) => l.target === "plan:R1"));
     },
     (root) =>
       writeFile(

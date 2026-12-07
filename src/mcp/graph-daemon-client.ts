@@ -5,10 +5,12 @@
  * and reads the tree and the sync state from it. A daemon running other
  * code, or one that cannot be reached, is not used: the caller then runs
  * auto-sync itself (graph-sync.ts). A daemon of an older release (after an
- * upgrade) is asked to retire: it stops its sync as it does when its last
+ * upgrade), or one serving a root since deleted and made again at the same
+ * path, is asked to retire: it stops its sync as it does when its last
  * client leaves, closes the connection, and the client starts its own.
  */
 import { spawn } from "node:child_process";
+import { statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,6 +36,23 @@ export interface DaemonHello {
   pid: number;
   /** It retires when a client of a newer release asks. */
   retire?: 1;
+  /** The identity of the root it serves (`rootIdentity`). */
+  root?: string;
+}
+
+/**
+ * A project root's identity: its device and inode. A folder deleted and made
+ * again at the same path is another root, which a process that served the
+ * old one (its working directory now gone) must not serve. Undefined when
+ * the root cannot be read.
+ */
+export function rootIdentity(root: string): string | undefined {
+  try {
+    const info = statSync(root);
+    return `${info.dev}:${info.ino}`;
+  } catch {
+    return undefined;
+  }
 }
 export type DaemonRequest =
   | { id: number; op: "status" }
@@ -213,10 +232,13 @@ function greet(
             // Not a daemon of ours.
           }
           const code = installedCodeVersion();
+          // An older release's daemon, or one that serves a root since
+          // deleted and made again at this path, is asked to retire.
           if (
             hello?.pymthegGraphDaemon === 1 &&
             hello.retire === 1 &&
-            laterRelease(code, hello.code)
+            (laterRelease(code, hello.code) ||
+              (hello.root !== undefined && hello.root !== rootIdentity(root)))
           ) {
             retiring = true;
             socket.write(JSON.stringify({ id: 0, op: "retire" }) + "\n");

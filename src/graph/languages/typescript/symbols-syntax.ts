@@ -12,6 +12,16 @@ export const isEntityName = (node: ts.Expression): boolean =>
     ts.isIdentifier(node.name) &&
     isEntityName(node.expression));
 
+/** A name, `this`, `super`, or a member chain of them (a call's spelled callee). */
+export const isEntityChain = (node: ts.Expression): boolean =>
+  ts.isIdentifier(node) ||
+  node.kind === ts.SyntaxKind.ThisKeyword ||
+  node.kind === ts.SyntaxKind.SuperKeyword ||
+  (ts.isPropertyAccessExpression(node) && isEntityChain(node.expression)) ||
+  (ts.isElementAccessExpression(node) &&
+    ts.isStringLiteralLike(node.argumentExpression) &&
+    isEntityChain(node.expression));
+
 export function unwrap(expression: ts.Expression): ts.Expression {
   let current = expression;
   while (
