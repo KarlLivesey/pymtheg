@@ -114,7 +114,7 @@ for (const target of ["typescript", "rust", "go"])
       const file = join(root, "design.pym");
       await writeFile(
         file,
-        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); type Mode = Idle | Busy; type Slot = { ready: Bool, busy: Bool }; op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; state Open: Bool = false; state mode: Mode = Idle; state slots[n]: Slot = Slot { ready: false, busy: false }; event toggle(i in n) when mode == Idle { open[i] = !open[i]; mode = Busy; } event reset when true { slots[0] = Slot { ready: true, busy: false }; slots[1] = Slot { ready: false, busy: true }; } invariant fine = true; } machine Wide { state n: Nat in 0..9223372036854775808 = 0; event top when true { n = 9223372036854775808; } invariant bounded = n <= 9223372036854775808; } rule compared(m: Mode, f: Failure, i: Input, k: Map<String, Bool>) -> Bool = m != Idle && Missing != f && f == Rejected(i) && k.get("a") == Some(true) && None != k.get("b"); flow busy(m: Mode) -> Bool { if m == Busy { return true; } return false; } type Index = { seen: Map<String, Bool> }; rule seenIn(i: Index, k: String) -> Bool = match i.seen.get(k) { Some(b) => b, None => false };`,
+        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); type Mode = Idle | Busy; type Slot = { ready: Bool, busy: Bool }; op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; state Open: Bool = false; state mode: Mode = Idle; state slots[n]: Slot = Slot { ready: false, busy: false }; event toggle(i in n) when mode == Idle { open[i] = !open[i]; mode = Busy; } event reset when true { slots[0] = Slot { ready: true, busy: false }; slots[1] = Slot { ready: false, busy: true }; } invariant fine = true; } machine Wide { state n: Nat in 0..9223372036854775808 = 0; event top when true { n = 9223372036854775808; } invariant bounded = n <= 9223372036854775808; } rule compared(m: Mode, f: Failure, i: Input, k: Map<String, Bool>) -> Bool = m != Idle && Missing != f && f == Rejected(i) && k.get("a") == Some(true) && None != k.get("b"); flow busy(m: Mode) -> Bool { if m == Busy { return true; } return false; } type Index = { seen: Map<String, Bool> }; rule seenIn(i: Index, k: String) -> Bool = match i.seen.get(k) { Some(b) => b, None => false }; machine Lease(k: Nat = 2) { clock 5min; state held[k]: Bool = false; timer age[k] upto 30min; event take(c in k) when !held[c] && all(o in k, !held[o]) { held[c] = true; age[c] = 0s; } event lose(c in k) when held[c] && age[c] >= 25min { held[c] = false; } invariant one = !(held[0] && held[1]); }`,
       );
       const { ir, report } = analyseFile(file);
       // Wide's range is beyond what verify checks exactly, so check refuses
@@ -135,14 +135,16 @@ for (const target of ["typescript", "rust", "go"])
       );
       const source = scaffold(ir, target).source;
       // Every machine is emitted, including one event writing two elements
-      // of indexed record state, except where native int64 state cannot
-      // hold a range (Go and Rust).
+      // of indexed record state and a timed one (Lease: its clock tick is
+      // a function the caller calls once per step), except where native
+      // int64 state cannot hold a range (Go and Rust).
       assert.deepEqual(
         source.match(/Machine \w+ not emitted: .*/g) ?? [],
         target === "typescript"
           ? []
           : ["Machine Wide not emitted: machine state n range exceeds int64"],
       );
+      assert.match(source, /Time is injected: call \w+ once per clock step of 300000 ms/);
       if (target === "typescript") {
         // Flow bodies and machines follow the design and must type-check.
         assert.match(source, /switch \(r\.tag\)/);
