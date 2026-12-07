@@ -91,7 +91,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
           </button>
         ))}
         {page && (
-          <div className="attachment-page" aria-label="Attachment page">
+          <section className="attachment-page" aria-label="Attachment page">
             <h3>{page.path}</h3>
             {page.text === null ? (
               <p role="status">
@@ -113,7 +113,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
                 )}
               </>
             )}
-          </div>
+          </section>
         )}
         {error && <p role="alert">{error}</p>}
       </section>
