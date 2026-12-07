@@ -6,7 +6,11 @@
  * history keeps it). Otherwise the refusal names what depends on it.
  * Removal is a new plan checkpoint, so earlier revisions keep the record;
  * its entry in the open version is removed in the same transaction. */
-import { withStore } from "./code-links-store.js";
+import {
+  privateConflictsAt,
+  projectRoot,
+  withStore,
+} from "./code-links-store.js";
 import { contentHash } from "./plan-entity.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
@@ -33,10 +37,18 @@ export type RemovePlanRecordInput = CodeLinkOptions &
  * on the newer plan; anything it refuses there is refused. */
 export async function removePlanRecord(
   input: RemovePlanRecordInput,
-): Promise<{ removed: string; checkpoint: string }> {
+): Promise<{ removed: string; checkpoint: string; privateConflicts?: string[] }> {
   for (let attempt = 1; ; attempt++)
     try {
-      return await removeOnce(input);
+      const removed = await removeOnce(input);
+      // Paths the shared design and a private source both hold.
+      const conflicts = await privateConflictsAt(
+        await projectRoot(input.root),
+        input.writer,
+      );
+      return conflicts.length
+        ? { ...removed, privateConflicts: conflicts }
+        : removed;
     } catch (error) {
       if (!staleConflict(error) || attempt >= staleAttempts) throw error;
     }

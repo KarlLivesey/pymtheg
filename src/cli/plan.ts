@@ -332,6 +332,7 @@ export async function planCommand(
       data = removed;
       lines = [
         `Removed ${removed.removed}; plan checkpoint ${removed.checkpoint.slice(0, 12)}.`,
+        ...(removed.privateConflicts ?? []).map((c) => "Conflict: " + c),
       ];
     } else {
       let change: PlanVersionChange;

@@ -77,12 +77,25 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     !["text", "json"].includes(importOptions.get("--format")!)
   )
     throw Error("Import format must be text or json");
-  const writeImport = (value: Parameters<typeof renderImportSummary>[0]) =>
+  const writeImport = async (
+    value: Parameters<typeof renderImportSummary>[0],
+  ) => {
+    // A saved import names paths the shared design and a private source
+    // both hold.
+    const conflicts = value.committed
+      ? await (
+          await import("../architecture/code-links-store.js")
+        ).privateConflictsAt(resolve(args[into + 1]!))
+      : [];
+    const shown = conflicts.length
+      ? { ...value, privateConflicts: conflicts }
+      : value;
     process.stdout.write(
       importOptions.get("--format") === "text"
-        ? renderImportSummary(value)
-        : json(value),
+        ? renderImportSummary(shown)
+        : json(shown),
     );
+  };
   const into = args.indexOf("--into"),
     named = args.indexOf("--name");
   if (into < 0 || !args[into + 1])
@@ -130,7 +143,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
         options,
         signal,
       );
-      writeImport(outcome.summary);
+      await writeImport(outcome.summary);
       process.exitCode = outcome.exitCode;
     } finally {
       await studio.close(service);
@@ -154,7 +167,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
         importArchitectureFolder(project, store, folder, options, signal),
       true,
     );
-    writeImport(outcome.summary);
+    await writeImport(outcome.summary);
     process.exitCode = outcome.exitCode;
     return;
   }
@@ -167,7 +180,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       options,
       signal,
     );
-    writeImport(outcome.summary);
+    await writeImport(outcome.summary);
     process.exitCode = outcome.exitCode;
   } finally {
     closeArchitectureStore(store);

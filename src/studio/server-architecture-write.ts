@@ -20,6 +20,14 @@ async function conflictsOf(service: studio.StudioService) {
   const conflicts = await studio.architecturePrivateConflicts(service);
   return conflicts.length ? { privateConflicts: conflicts } : {};
 }
+/** A write's answer with the paths the shared design and a private source
+ * both hold, read after the write. */
+async function withConflicts<T extends object>(
+  service: studio.StudioService,
+  answer: T,
+) {
+  return { ...answer, ...(await conflictsOf(service)) };
+}
 
 // Architecture POST routes: drafts, imports, history, reviews, plans and documents.
 export async function architectureWriteRoutes({
@@ -45,7 +53,12 @@ export async function architectureWriteRoutes({
         selector: data.selector,
         noSync: true,
       });
-      return send({ status: result.status, message: result.message });
+      return send(
+        await withConflicts(service, {
+          status: result.status,
+          message: result.message,
+        }),
+      );
     }
     if (url.pathname === "/api/architecture/code-links/remove") {
       if (
@@ -63,7 +76,7 @@ export async function architectureWriteRoutes({
           ? { expectedTarget: data.expectedTarget }
           : {}),
       }).catch(linkChanged);
-      return send({ status: "removed" });
+      return send(await withConflicts(service, { status: "removed" }));
     }
     if (url.pathname === "/api/architecture/code-links/refresh") {
       // Accept the current code (and record) of a link after review.
@@ -83,7 +96,12 @@ export async function architectureWriteRoutes({
           ? { expectedTarget: data.expectedTarget }
           : {}),
       }).catch(linkChanged);
-      return send({ status: result.status, message: result.message });
+      return send(
+        await withConflicts(service, {
+          status: result.status,
+          message: result.message,
+        }),
+      );
     }
     if (url.pathname === "/api/architecture/draft") {
       if (!object(data) || !Number.isSafeInteger(data.version))
@@ -101,10 +119,13 @@ export async function architectureWriteRoutes({
         throw new StudioError(400, "Import preview token is required");
       const cancel = abortOnClose(res);
       return send(
-        await studio.commitPreparedArchitectureImport(
+        await withConflicts(
           service,
-          data.token,
-          cancel.signal,
+          await studio.commitPreparedArchitectureImport(
+            service,
+            data.token,
+            cancel.signal,
+          ),
         ),
       );
     }
@@ -120,17 +141,23 @@ export async function architectureWriteRoutes({
       if (!object(data) || typeof data.token !== "string")
         throw new StudioError(400, "History preview is required");
       return send(
-        await studio.commitArchitectureHistory(
+        await withConflicts(
           service,
-          data.token,
-          cancel.signal,
+          await studio.commitArchitectureHistory(
+            service,
+            data.token,
+            cancel.signal,
+          ),
         ),
       );
     }
     if (url.pathname === "/api/architecture/history") {
       const cancel = abortOnClose(res);
       return send(
-        await studio.importArchitectureHistory(service, data, cancel.signal),
+        await withConflicts(
+          service,
+          await studio.importArchitectureHistory(service, data, cancel.signal),
+        ),
       );
     }
     if (
@@ -161,21 +188,24 @@ export async function architectureWriteRoutes({
       };
       const cancel = abortOnClose(res);
       return send(
-        url.pathname.endsWith("withdraw-review")
-          ? await studio.withdrawArchitectureReview(
+        await withConflicts(
+          service,
+          url.pathname.endsWith("withdraw-review")
+            ? await studio.withdrawArchitectureReview(
               service,
               data.tip,
               data.active,
               cancel.signal,
               metadata,
             )
-          : await studio.reviewArchitectureBranch(
-              service,
-              data.tip,
-              data.active,
-              cancel.signal,
-              metadata,
-            ),
+            : await studio.reviewArchitectureBranch(
+                service,
+                data.tip,
+                data.active,
+                cancel.signal,
+                metadata,
+              ),
+        ),
       );
     }
     if (!object(data) || typeof data.label !== "string")
@@ -193,21 +223,27 @@ export async function architectureWriteRoutes({
     if (url.pathname === "/api/architecture/import") {
       if (data.bundle)
         return send(
-          await studio.importArchitectureBundle(
+          await withConflicts(
             service,
-            data.label,
-            data.bundle,
-            cancel.signal,
+            await studio.importArchitectureBundle(
+              service,
+              data.label,
+              data.bundle,
+              cancel.signal,
+            ),
           ),
         );
       if (!Array.isArray(data.documents))
         throw new StudioError(400, "Choose documents to import");
       return send(
-        await studio.importArchitecture(
+        await withConflicts(
           service,
-          data.label,
-          data.documents as import("../architecture/schema.js").ArchitectureDocument[],
-          cancel.signal,
+          await studio.importArchitecture(
+            service,
+            data.label,
+            data.documents as import("../architecture/schema.js").ArchitectureDocument[],
+            cancel.signal,
+          ),
         ),
       );
     }
@@ -215,11 +251,14 @@ export async function architectureWriteRoutes({
       if (typeof data.revision !== "string")
         throw new StudioError(400, "Choose the current architecture version");
       return send(
-        await studio.nameArchitectureVersion(
+        await withConflicts(
           service,
-          data.revision,
-          data.label,
-          cancel.signal,
+          await studio.nameArchitectureVersion(
+            service,
+            data.revision,
+            data.label,
+            cancel.signal,
+          ),
         ),
       );
     }
