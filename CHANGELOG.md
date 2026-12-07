@@ -1,5 +1,46 @@
 # Changes
 
+## 0.4.1
+
+Fixes from an independent review of 0.4.0, and the first 0.5 pieces.
+
+**Verification.** A machine guard such as `cursor >= 1 || ready[cursor]`
+no longer drops its event, so a broken invariant gives a counterexample;
+this includes two arrays of different sizes indexed by one cursor. Machines
+verify `/` and `%`, with a generated invariant that each divisor is nonzero.
+`a - b` stays `Nat` where a guard or `if` proves `a >= b`, and the fact
+lapses when either side is reassigned. Flow verification takes a branch's
+purely local steps as one step, which cuts states without missing an
+interleaving. Owned resources settle through linked protocol operations.
+
+**Review gates.** A score made on an earlier round is refused after a new
+round is frozen. A blank reviewer never counts. A stale gate shows its
+targets as stale. Renaming a record in Studio carries its gates, and gates
+accept records from any plan document. A private document never appears in
+shared gate files or exports; it shows as `private input N`.
+
+**Planning.** Agreed decisions, risks, actors and external systems with no
+code count as `accepted`, not `built`; a record built by code stays `built`.
+Plan, link and drift commands work on designs of 40,000 records through the
+CLI, MCP and Studio, where they failed at about 30,000. A missing symbol
+planned at the project root reads as missing, and a common name used
+elsewhere no longer hides a planned symbol.
+
+**Design files.** Import results, previews and `project_info` report when
+the store and the shared design files are on different revisions. A history
+export reloads in a fresh checkout to the same records and document hashes.
+A heading still at its path and anchor keeps its identity when another
+document adds the same heading.
+
+**Studio.** A second Studio window no longer takes a draft another window is
+using; a draft left by a stopped Studio is still recovered.
+
+**MCP.** Every check, simulation and verification run in an initialised
+project is kept and readable by its ID with `read_run`, beyond the last ten.
+
+**Scaffolds.** Generated TypeScript `select` loops no longer leave waiters on
+idle channels.
+
 ## 0.4.0
 
 The design language covers real systems: the shapes real designs write now
