@@ -2,6 +2,7 @@
 // Editing plans and documents in Studio: refused edits change nothing,
 // concurrent and recovered edits merge or conflict visibly, and duplicate
 // IDs stay visible until resolved.
+import { architectureDraftViewSchema } from "../dist/architecture/draft.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -439,6 +440,68 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
         .filter((e) => e.id.startsWith("plan:"))
         .map((e) => e.name),
       ["Restore"],
+    );
+    // Drafts per tab: one a running Studio keeps for its tab is offered to
+    // another Studio's tab, never moved, and its own tab saves on; once that
+    // Studio stops, the next tab to open takes it over as its own.
+    await studioService.saveArchitectureDraft(
+      app,
+      (await studioService.architectureDraft(app)).version,
+      null,
+    );
+    const tabDraft = (title) => ({
+      kind: "plan",
+      baseRevision: restored.id,
+      item: item("R1", title),
+      target: target("R1", 0),
+    });
+    const kept = await studioService.saveArchitectureDraft(
+      app,
+      0,
+      tabDraft("Tab A"),
+      "tabA",
+    );
+    const offered = await studioService.architectureDraft(other, "tabB");
+    assert.deepEqual(
+      [offered.draft, offered.elsewhere?.tab, offered.elsewhere?.writer],
+      [null, "tabA", undefined],
+    );
+    await studioService.saveArchitectureDraft(
+      app,
+      kept.version,
+      tabDraft("Tab A again"),
+      "tabA",
+    );
+    await studioService.close(app);
+    const adopted = await studioService.architectureDraft(other, "tabC");
+    assert.equal(adopted.draft.item.title, "Tab A again");
+    // Two tabs open together on a left draft (a browser restoring them):
+    // one takes it over, and each reply reads as the client reads it.
+    await studioService.saveArchitectureDraft(
+      other,
+      adopted.version,
+      null,
+      "tabC",
+    );
+    const writer = studio();
+    await studioService.saveArchitectureDraft(
+      writer,
+      0,
+      tabDraft("Left"),
+      "tabW",
+    );
+    await studioService.close(writer);
+    const together = await Promise.all(
+      ["tabX", "tabY"].map((tab) =>
+        studioService.architectureDraft(other, tab),
+      ),
+    );
+    for (const reply of together) architectureDraftViewSchema.parse(reply);
+    assert.deepEqual(
+      together
+        .map((r) => r.draft?.item.title ?? r.elsewhere?.draft.item.title)
+        .sort(),
+      ["Left", "Left"],
     );
   }));
 
