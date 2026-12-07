@@ -210,12 +210,21 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     // A path that was found prints the route alone; the possible-caller
     // frontier and observed links only explain a route not found.
     const routeFound = data.found === true;
+    for (const item of (data.implementers ?? []) as {
+      symbol: DisplaySymbol;
+      certainty: string;
+      distance: number;
+    }[])
+      lines.push(
+        `  ${item.certainty} implementer at distance ${item.distance}: ${symbolLine(item.symbol)}`,
+      );
     for (const item of (data.overrides ?? []) as {
       symbol: DisplaySymbol;
+      certainty?: string;
       via: { certainty: string; source: DisplaySymbol | null };
     }[])
       lines.push(
-        `  ${item.via.certainty} override: ${symbolLine(item.symbol)}${item.via.source ? ` in ${symbolLine(item.via.source)}` : ""}`,
+        `  ${item.certainty ?? item.via.certainty} override: ${symbolLine(item.symbol)}${item.via.source ? ` in ${symbolLine(item.via.source)}` : ""}`,
       );
     if (data.kindCounts)
       lines.push(`Link kinds (totals): ${quote(data.kindCounts)}`);
