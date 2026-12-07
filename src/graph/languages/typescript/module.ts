@@ -101,7 +101,15 @@ export function typescriptAnalysis(
           failedFilesDigest?: string;
           invalid?: boolean;
         };
-      const recorded = kept[0] && dataOf(kept[0]).failedFilesDigest;
+      // A failure a sync keeps unchanged (#926: an internal error, a
+      // compiler limit; retried by the next explicit index) carries no
+      // analysis data: it stands as stored, and the others are checked.
+      const analysed = kept.filter(
+        (file) =>
+          file.result.status !== "failed" ||
+          dataOf(file).analyzer !== undefined,
+      );
+      const recorded = analysed[0] && dataOf(analysed[0]).failedFilesDigest;
       // The recorded failed files, if only their markers changed: the kept
       // files that failed as invalid code and every changed file, each with
       // its current content.
@@ -115,7 +123,8 @@ export function typescriptAnalysis(
       ]);
       if (
         !context.changedContextFiles.length &&
-        kept.every(
+        analysed.length > 0 &&
+        analysed.every(
           (file) =>
             dataOf(file).analyzer === MODULE_VERSION &&
             dataOf(file).failedFilesDigest === recorded,
@@ -131,15 +140,24 @@ export function typescriptAnalysis(
         if (again.every(([, failure]) => failure)) {
           statistics.reused++;
           note("reused");
+          const checked = again.map(([file, failure]) => ({
+            path: file.path,
+            result: {
+              ...invalidResult(failure!, recorded),
+              failureKind: "content" as const,
+            },
+          }));
+          // Where the core accepts a scoped result, only the files parsed
+          // again are decided again: the kept ones keep their stored
+          // decisions, so another language's edit resolves nothing here.
+          if (context.previousFiles)
+            return {
+              files: checked,
+              resolutionFiles: checked.map((file) => file.path),
+            };
           return [
             ...kept.map((file) => ({ path: file.path, result: file.result })),
-            ...again.map(([file, failure]) => ({
-              path: file.path,
-              result: {
-                ...invalidResult(failure!, recorded),
-                failureKind: "content" as const,
-              },
-            })),
+            ...checked,
           ];
         }
       }

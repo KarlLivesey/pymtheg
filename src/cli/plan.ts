@@ -22,6 +22,7 @@ import { runGraphInWorker } from "./graph-runner.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
+import type { DocumentRecords } from "../architecture/plan-from-document.js";
 import {
   planConnectionKinds,
   planItemSchema,
@@ -36,8 +37,13 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
   item RECORD [VERSION]                  one record's note, connections, code links and versions;
                                          VERSION reads the record as that version shaped it
   drift                                  code connections the plan lacks, and planned ones the code lacks
-  start ID [--title TEXT] [--note TEXT]  open a version
+  start ID [--title TEXT] [--note TEXT] [--from-document PATH]
+                                         open a version
   add RECORD... [--group NAME]           plan records into the open version
+  add --from-document PATH               plan a design document's headings with an ID
+                                         of their own (## R1 Title) as records R1…, each
+                                         linked to its heading; again after an edit,
+                                         only changed headings are written
   add RECORD [--group NAME] [--title TEXT] [--kind KIND] [--note TEXT]
       [--status STATUS] [--acceptance TEXT] [--owner NAME] [--parent RECORD|none]
       [--path PATH] [--symbol NAME] [--signature TEXT]
@@ -57,6 +63,24 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
   finish NEXT_ID [--title TEXT] [--note TEXT]
                                          exit 1 while items are neither built, dropped nor carried
 `;
+/** What planning a document's headings did, in one line. */
+function documentText(r: DocumentRecords) {
+  const part = (label: string, ids: readonly string[]) =>
+    ids.length ? [`${label} ${ids.join(", ")}`] : [];
+  const parts = [
+    ...part("created", r.created),
+    ...part("updated", r.updated),
+    ...part("linked", r.linked),
+    ...(r.unchanged.length ? [`${r.unchanged.length} unchanged`] : []),
+    ...(r.skipped ? [`${r.skipped} heading(s) without an ID skipped`] : []),
+    ...(r.removed.length
+      ? [
+          `heading gone for ${r.removed.map((x) => x.item).join(", ")} (records kept)`,
+        ]
+      : []),
+  ];
+  return `From ${r.document}: ${parts.join("; ") || "no headings with an ID"}.`;
+}
 const usage = (message: string) =>
   new PlanVersionError("invalid-input", message);
 
@@ -208,6 +232,7 @@ export async function planCommand(
       "--group",
       "--reason",
       "--file",
+      "--from-document",
       ...recordOptions,
     ];
     for (let i = 1; i < args.length; i++) {
@@ -335,16 +360,23 @@ export async function planCommand(
       ];
     } else {
       let change: PlanVersionChange;
+      // A design document's headings, planned as records (start and add).
+      const fromDocument = values.has("--from-document")
+        ? { fromDocument: values.get("--from-document")! }
+        : {};
       if (sub === "start")
         change = {
           action: "start",
           id: one("ID"),
           ...text("--title"),
           ...text("--note"),
+          ...fromDocument,
         };
       else if (sub === "add") {
         const record = recordFields(values, lists);
-        if (values.has("--file")) {
+        if (values.has("--from-document") && !positional.length)
+          change = { action: "plan", items: [], ...fromDocument };
+        else if (values.has("--file")) {
           if (positional.length || Object.keys(record).length)
             throw usage(
               "plan add --file FILE takes its records from the file only",
@@ -367,6 +399,7 @@ export async function planCommand(
               group: values.get("--group"),
               ...record,
             })),
+            ...fromDocument,
           };
         }
       } else if (sub === "drop" || sub === "carry" || sub === "replan")
@@ -397,6 +430,7 @@ export async function planCommand(
           : "Saved.",
         ...(notice ? [notice] : []),
         ...(s.privateConflicts ?? []).map((c) => "Conflict: " + c),
+        ...(s.fromDocument ? [documentText(s.fromDocument)] : []),
         ...statusText(s),
       ];
     }
