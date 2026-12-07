@@ -147,6 +147,29 @@ test("possible callers have three distinct match bases, keep reasons, and impact
           ["name-only", "receiver-qualified", "target-hint"],
         );
         assert.equal(callers.data.classCounts.unresolved, 3);
+        // explore scans once for all its symbols; each gets the possible
+        // callers its own callers query finds.
+        const explored = queryGraph(
+          store,
+          "explore",
+          ["Engine.step", "hint"],
+          5,
+          100,
+        );
+        assert.deepEqual(
+          explored.data.explore.symbols.map((s) => [
+            s.symbol.name,
+            s.callerCounts.possible,
+          ]),
+          [
+            ["step", 3],
+            [
+              "hint",
+              queryGraph(store, "callers", ["hint"], 5, 100).data
+                .possibleCallers.length,
+            ],
+          ],
+        );
         for (const c of callers.data.possibleCallers) {
           assert.equal(c.certainty, "unresolved");
           assert.ok(c.data.reason);

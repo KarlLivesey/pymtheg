@@ -223,7 +223,9 @@ export function* unresolvedCallHintIds(
   targets: readonly GraphSymbol[],
 ): Generator<{ id: string; targets: number[] }> {
   if (!targets.length) return;
-  const relevant = (i: number) => `(module=? AND (instr(name,?)>0 OR instr(body,?)>0 OR (instr(body,?)>0 AND EXISTS(
+  const relevant = (
+    i: number,
+  ) => `(module=? AND (instr(name,?)>0 OR instr(body,?)>0 OR (instr(body,?)>0 AND EXISTS(
         SELECT 1 FROM json_each(body,'$.data.targets') hint
         WHERE CASE WHEN hint.type='object' THEN json_extract(hint.value,'$.file') END=?
           AND CASE WHEN hint.type='object' THEN json_extract(hint.value,'$.key') END=?)))) AS t${i}`;
