@@ -240,8 +240,12 @@ export async function initializeWorkspace(
       basename(failed).endsWith(".tmp") || syscall === "mkdir"
         ? dirname(failed)
         : failed;
+    // A project folder that does not exist yet, under one that is not
+    // writable: say which folder is missing, not only the one refused.
     throw Error(
-      `Cannot initialize project: ${path} is not writable. Choose a writable directory or grant your user write permission.`,
+      !existsSync(resolve(input))
+        ? `Cannot initialize project: the folder ${resolve(input)} does not exist and cannot be made, because ${path} is not writable. Create the folder first, or choose an existing one.`
+        : `Cannot initialize project: ${path} is not writable. Choose a writable directory or grant your user write permission.`,
       { cause: error },
     );
   }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The graph command: checks the request, decides whether the stored graph is
 // current, indexes when it is not, and answers from one store snapshot.
+import { identity } from "../shared/identity.js";
 import { lstat, realpath } from "node:fs/promises";
 import {
   fingerprint,
@@ -257,6 +258,34 @@ const arity: Record<GraphCommand, number> = {
   references: 1,
   implementations: 1,
 };
+/** The project folder a request names, or why it cannot be used. */
+async function projectFolder(root: string | undefined): Promise<string> {
+  try {
+    return await realpath(root ?? ".");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    throw Error(
+      `Project folder not found: ${root ?? "."}. Check --root, or run the command inside the project.`,
+    );
+  }
+}
+/** What each action takes on the command line, for the usage a wrong count gets. */
+const GRAPH_ARGUMENTS: Record<GraphCommand, string> = {
+  index: "",
+  status: "",
+  sync: "",
+  search: "TEXT",
+  symbol: "SELECTOR",
+  callers: "SELECTOR",
+  callees: "SELECTOR",
+  path: "FROM TO",
+  impact: "SELECTOR",
+  file: "PATH",
+  uses: "UNIT [SYMBOL]",
+  explore: "SELECTOR...",
+  references: "SELECTOR",
+  implementations: "SELECTOR",
+};
 /** explore takes one to this many selectors. */
 export const EXPLORE_SELECTORS = 8;
 
@@ -290,7 +319,7 @@ export function executeGraph(
   return retryAfterTakeOver(
     async () =>
       storagePath(
-        findProjectRoot(await realpath(request.root ?? ".")),
+        findProjectRoot(await projectFolder(request.root)),
         "graph",
       ),
     () => executeGraphOnce(request, options),
@@ -315,14 +344,18 @@ async function executeGraphOnce(
         request.args!.length <= EXPLORE_SELECTORS
       ))
   )
-    throw Error("Invalid graph subcommand or argument count");
+    throw Error(
+      request.command in arity
+        ? `Use: ${identity.cli} graph ${request.command}${GRAPH_ARGUMENTS[request.command] ? " " + GRAPH_ARGUMENTS[request.command] : ""}`
+        : "Invalid graph subcommand or argument count",
+    );
   const depth = request.depth ?? 5,
     limit = request.limit ?? 1000;
   if (!Number.isInteger(depth) || depth < 0 || depth > 100)
     throw Error("Graph depth must be an integer from 0 to 100");
   if (!Number.isInteger(limit) || limit < 1 || limit > 10000)
     throw Error("Graph limit must be an integer from 1 to 10000");
-  const input = await realpath(request.root ?? ".");
+  const input = await projectFolder(request.root);
   if (!(await lstat(input)).isDirectory())
     throw Error("Graph root must be a directory");
   const root = findProjectRoot(input);
