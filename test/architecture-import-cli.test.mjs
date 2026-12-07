@@ -2,7 +2,14 @@
 // Importing design folders with `pymtheg import-architecture`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -62,6 +69,11 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       assert.deepEqual(r.json().newlyBrokenAuthoredLinks, []);
       first ??= r.json();
     }
+    // A committed import writes the shared design text before it answers.
+    assert.equal(
+      await readFile(join(into, ".pymtheg/design/documents/adr.md"), "utf8"),
+      "# Decisions",
+    );
     // A scoped import leaves out excluded files, and a refresh without
     // patterns keeps the source's scope.
     const scoped = join(root, "scoped");

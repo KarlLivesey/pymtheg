@@ -319,6 +319,20 @@ test(
       });
       assert.equal(r.status, 0, r.stderr);
       assert.equal(version(), "1.1.0");
+      // The upgrading process ran v1.0.0, so it was kept; a prune keeps it
+      // while a live process marks it, and a later install removes it once
+      // its marks name processes that have ended.
+      const marks = join(installed, ".in-use");
+      assert.match(r.stdout, /Kept\s+v1\.0\.0: still in use/);
+      assert.ok(!existsSync(join(marks, String(r.pid))));
+      writeFileSync(join(marks, String(process.pid)), "v1.0.0\n");
+      assert.equal(sh({}, "--prune").status, 0);
+      assert.ok(existsSync(join(installed, "versions", "v1.0.0")));
+      rmSync(join(marks, String(process.pid)));
+      writeFileSync(join(marks, String(r.pid)), "v1.0.0\n");
+      r = sh({ PYMTHEG_VERSION: "1.1.0" });
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(readdirSync(join(installed, "versions")), ["v1.1.0"]);
       // An install from before install records (0.2.0) is adopted.
       rmSync(join(installed, ".pymtheg-install"));
       r = sh({ PYMTHEG_VERSION: "1.1.0" });

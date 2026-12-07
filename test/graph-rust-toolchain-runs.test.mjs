@@ -37,7 +37,7 @@ import {
   runs,
   sameRows,
   scratch,
-  treeHash,
+  treeContents,
   withTrustedTools,
   writeProject,
 } from "./rust-toolchain-harness.mjs";
@@ -138,6 +138,7 @@ test("cancellation: aborting the index ends a rust-analyzer that never finishes 
     // index still ends, and the fake has exited.
     await cancel((indexing) => ready(tools.started, indexing));
     const pid = Number(readFileSync(tools.started, "utf8"));
+    assert.ok(pid > 0, `the fake recorded its pid (${pid})`);
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
     // Cancelled once the fake runs. Held read-write first, so the fake's
     // open never waits; the reader opens only after the readiness handshake,
@@ -380,7 +381,7 @@ test("C-109: verified Git-link contents reach only the compiler copy, under thei
       metadata: metadata(),
     });
     const env = { environment: environment(tools) };
-    const before = treeHash(fx.project);
+    const before = treeContents(fx.project);
     const plain = await index(fx.project, root, env);
     assert.equal(plain.state.state, "used");
     assert.equal(plain.state.inputs, undefined);
@@ -412,7 +413,7 @@ test("C-109: verified Git-link contents reach only the compiler copy, under thei
     ])
       assert.ok(seen.files.includes(file), file);
     // The checkout is never written; its Git link stays unpopulated.
-    assert.equal(treeHash(fx.project), before);
+    assert.deepEqual(treeContents(fx.project), before);
     assert.equal(existsSync(join(fx.project, "vendor")), false);
     // The capture is the same with and without the declaration.
     assert.deepEqual(ids(cold), ids(plain));

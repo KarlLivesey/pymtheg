@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { executeGraph } from "../dist/graph/commands.js";
+import { formatGraph } from "../dist/cli/graph.js";
 
 async function project(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-command-"));
@@ -132,6 +133,17 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     broken(file);
     assert.ok(file.data.symbols.some((s) => s.name === "LeafGo"));
     assert.ok(file.data.links.some((l) => l.certainty === "unresolved"));
+    // Every subcommand's JSON answer and its text (formatGraph, which the
+    // CLI prints) name the failed file; the CLI itself is run for an index
+    // (progress on stderr) and a query, in JSON and in text.
+    const shapes = (command, response, text) => {
+      assert.equal(response.schema, "pymtheg.graph/v1");
+      broken(response);
+      assert.equal(response.command, command);
+      assert.match(text, /Failed files \(1\):/);
+      assert.match(text, /broken\/bad.go/);
+      assert.match(text, new RegExp(`Graph ${command}:`));
+    };
     for (const [command, ...args] of [
       ["index"],
       ["status"],
@@ -143,17 +155,18 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       ["impact", "LeafGo"],
       ["file", "go/code.go"],
     ]) {
+      const response = await run(command, ...args);
+      shapes(command, response, formatGraph(response));
+    }
+    for (const [command, ...args] of [["index"], ["callers", "LeafGo"]]) {
       const json = cli(root, command, ...args, "--json");
-      const response = JSON.parse(json.stdout);
-      assert.equal(response.schema, "pymtheg.graph/v1");
-      broken(response);
-      assert.equal(response.command, command);
       if (command === "index")
         assert.match(json.stderr, /graph (inventory|parse|complete).*\d+\/\d+/);
-      const text = cli(root, command, ...args);
-      assert.match(text.stdout, /Failed files \(1\):/);
-      assert.match(text.stdout, /broken\/bad.go/);
-      assert.match(text.stdout, new RegExp(`Graph ${command}:`));
+      shapes(
+        command,
+        JSON.parse(json.stdout),
+        cli(root, command, ...args).stdout,
+      );
     }
     // Bounds never turn unresolved calls or a bounded absence into a
     // definite result.

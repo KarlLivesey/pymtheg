@@ -126,6 +126,22 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
   );
   // A missing source folder fails before the project's store is opened.
   const folder = await realpath(args[1]);
+  if (!previewOnly) {
+    // A committed import is a design write: the store first takes in the
+    // design folder, and the folder follows the import before it answers.
+    const { withStore } = await import("../architecture/code-links-store.js");
+    const outcome = await withStore(
+      project,
+      true,
+      undefined,
+      (store) =>
+        importArchitectureFolder(project, store, folder, options, signal),
+      true,
+    );
+    writeImport(outcome.summary);
+    process.exitCode = outcome.exitCode;
+    return;
+  }
   const store = await openArchitectureStore(project);
   try {
     const outcome = await importArchitectureFolder(

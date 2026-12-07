@@ -113,7 +113,7 @@ try {
     },
   );
 } finally {
-  cold.close();
+  graphStore.close(cold);
 }
 const differences = compareRows(rows, storeRows(coldPath));
 console.log(

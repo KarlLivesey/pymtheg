@@ -4,7 +4,9 @@
  * (graph-daemon.ts): it connects, starting the daemon when none answers,
  * and reads the tree and the sync state from it. A daemon running other
  * code, or one that cannot be reached, is not used: the caller then runs
- * auto-sync itself (graph-sync.ts).
+ * auto-sync itself (graph-sync.ts). A daemon of an older release (after an
+ * upgrade) is asked to retire: it stops its sync as it does when its last
+ * client leaves, closes the connection, and the client starts its own.
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -30,6 +32,8 @@ export interface DaemonHello {
   pymthegGraphDaemon: 1;
   code: string;
   pid: number;
+  /** It retires when a client of a newer release asks. */
+  retire?: 1;
 }
 export type DaemonRequest =
   | { id: number; op: "status" }
@@ -37,7 +41,8 @@ export type DaemonRequest =
   // An explicit index holds the daemon's syncs while it runs (holdAutoSync);
   // closing the connection releases its holds too.
   | { id: number; op: "hold" }
-  | { id: number; op: "release" };
+  | { id: number; op: "release" }
+  | { id: number; op: "retire" };
 
 export interface DaemonClient {
   readonly root: string;
@@ -68,6 +73,8 @@ export async function connectDaemon(
     const connected = await open(path);
     if (connected) {
       const client = await greet(root, connected);
+      // An older daemon has stopped and closed: start this release's.
+      if (client === "retired") continue;
       if (client) return client;
       connected.destroy();
       return undefined;
@@ -161,15 +168,32 @@ function open(path: string): Promise<Socket | undefined> {
   });
 }
 
-/** Reads the daemon's first line; a client only for a daemon of this code. */
+/** The release a code version names (`installedCodeVersion`), as numbers. */
+function release(code: string): number[] {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:\0|$)/.exec(code);
+  return match ? match.slice(1).map(Number) : [];
+}
+
+/** Whether code version `a` is a later release than `b`. */
+export function laterRelease(a: string, b: string): boolean {
+  const [x, y] = [release(a), release(b)];
+  if (x.length !== 3 || y.length !== 3) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i]! > y[i]!;
+  return false;
+}
+
+/** Reads the daemon's first line; a client only for a daemon of this code.
+ * "retired" when it was an older release's daemon, asked to stop, that has
+ * stopped writing to the project and closed the connection. */
 function greet(
   root: string,
   socket: Socket,
-): Promise<DaemonClient | undefined> {
+): Promise<DaemonClient | "retired" | undefined> {
   socket.setEncoding("utf8");
   return new Promise((resolve) => {
     let buffered = "";
     let client: DaemonClient | undefined;
+    let retiring = false;
     socket.on("data", (chunk: string) => {
       buffered += chunk;
       for (
@@ -179,6 +203,8 @@ function greet(
       ) {
         const line = buffered.slice(0, end);
         buffered = buffered.slice(end + 1);
+        // Retiring: only the close is awaited.
+        if (retiring) continue;
         if (!client) {
           let hello: DaemonHello | undefined;
           try {
@@ -186,10 +212,17 @@ function greet(
           } catch {
             // Not a daemon of ours.
           }
+          const code = installedCodeVersion();
           if (
-            hello?.pymthegGraphDaemon !== 1 ||
-            hello.code !== installedCodeVersion()
+            hello?.pymthegGraphDaemon === 1 &&
+            hello.retire === 1 &&
+            laterRelease(code, hello.code)
           ) {
+            retiring = true;
+            socket.write(JSON.stringify({ id: 0, op: "retire" }) + "\n");
+            return;
+          }
+          if (hello?.pymthegGraphDaemon !== 1 || hello.code !== code) {
             resolve(undefined);
             return;
           }
@@ -216,7 +249,7 @@ function greet(
       }
     });
     const end = () => {
-      if (!client) resolve(undefined);
+      if (!client) resolve(retiring ? "retired" : undefined);
       else {
         client.closed = true;
         for (const settle of client.waiting.values())
