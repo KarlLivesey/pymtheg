@@ -16,6 +16,8 @@ export type Type =
   | { kind: "list"; element: Type }
   /** Built-in `Map<K, V>`: a finite key/value map with scalar keys. */
   | { kind: "map"; key: Type; value: Type }
+  /** Built-in `Set<T>`: a finite set of scalar elements. */
+  | { kind: "set"; element: Type }
   | { kind: "result"; ok: Type; error: Type }
   | { kind: "error" };
 export const errorType: Type = { kind: "error" };
@@ -36,6 +38,8 @@ export const typeKey = (t: Type): string => {
       return `List<${typeKey(t.element)}>`;
     case "map":
       return `Map<${typeKey(t.key)},${typeKey(t.value)}>`;
+    case "set":
+      return `Set<${typeKey(t.element)}>`;
     case "result":
       return `Result<${typeKey(t.ok)},${typeKey(t.error)}>`;
     case "error":
@@ -139,6 +143,11 @@ export function substitute(
         key: substitute(t.key, owner, params, args),
         value: substitute(t.value, owner, params, args),
       };
+    case "set":
+      return {
+        kind: "set",
+        element: substitute(t.element, owner, params, args),
+      };
     case "result":
       return {
         kind: "result",
@@ -165,7 +174,9 @@ export function bindParams(
   else if (declared.kind === "map" && actual.kind === "map") {
     bindParams(declared.key, actual.key, owner, out);
     bindParams(declared.value, actual.value, owner, out);
-  } else if (declared.kind === "result" && actual.kind === "result") {
+  } else if (declared.kind === "set" && actual.kind === "set")
+    bindParams(declared.element, actual.element, owner, out);
+  else if (declared.kind === "result" && actual.kind === "result") {
     bindParams(declared.ok, actual.ok, owner, out);
     bindParams(declared.error, actual.error, owner, out);
   } else if (
@@ -183,6 +194,7 @@ export const hasParam = (t: Type): boolean =>
   (t.kind === "nominal" && (t.args ?? []).some(hasParam)) ||
   (t.kind === "list" && hasParam(t.element)) ||
   (t.kind === "map" && (hasParam(t.key) || hasParam(t.value))) ||
+  (t.kind === "set" && hasParam(t.element)) ||
   (t.kind === "result" && (hasParam(t.ok) || hasParam(t.error)));
 /** The type of a field or variant payload `ref` declared by the type of
  * `value`, with the value's type arguments in place of its parameters. */

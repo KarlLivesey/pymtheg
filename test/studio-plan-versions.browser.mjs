@@ -78,6 +78,11 @@ try {
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
   );
+  // Linked before it was planned: to build until that code changes, and
+  // the row says why.
+  await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
+    "Its linked code is unchanged since it was planned",
+  );
   // At 1080p the first item is on the first screen, under the tabs, not
   // pushed below it by the planning overview and revision picker.
   const first = await items

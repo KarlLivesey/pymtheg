@@ -240,6 +240,10 @@ export interface PlanVersionItem {
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
   proposal?: LinkProposal;
+  /** Still to build although code is linked: it was linked when the item
+   * entered the version, and that code has not changed since. Built is new
+   * work, so it counts once the code changes (or a new link is added). */
+  unchangedSincePlanned?: true;
 }
 export interface PlanVersionStatus {
   schema: typeof planVersionsSchema;
@@ -335,10 +339,12 @@ function itemRow(
     reason?: string;
     links?: string[];
     state?: PlanVersionEntry["state"];
+    baseline?: Record<string, string>;
   },
   state: EntryProgressState,
   current: readonly ItemLink[],
 ): PlanVersionItem {
+  const baseline = entry.baseline;
   const shown = entry.links
     ? current.filter((l) => entry.links!.includes(l.id))
     : current;
@@ -353,6 +359,12 @@ function itemRow(
     ...(entry.reason ? { reason: entry.reason } : {}),
     ...(entry.state
       ? { entry: entryDigest({ ...entry, state: entry.state }) }
+      : {}),
+    ...(state === "planned" &&
+    baseline &&
+    current.length &&
+    current.every((l) => baseline[l.id] === l.fingerprint)
+      ? { unchangedSincePlanned: true as const }
       : {}),
     links: shown.map(({ id, state, identity, path }) => ({
       id,

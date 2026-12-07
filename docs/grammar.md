@@ -9,12 +9,16 @@ its own `Option` uses that one.
 empty map where a map type is known (`let m: Map<String, Nat> = Map();`);
 `m.get(k)` is `Option<V>`, `m.insert(k, v)` and `m.remove(k)` give new maps,
 and `m.size` is a Nat that `bound m <= N` limits.
+`Set<T>` is built in, with String, Int, Nat or Bool elements. `Set()` is the
+empty set where a set type is known; `s.has(x)` is a Bool, `s.insert(x)` and
+`s.remove(x)` give new sets, and `s.size` is a Nat.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 `x in xs` tests list membership. `all(x in xs, p)` and `any(x in xs, p)`
 quantify over a list's elements, or over the indices below a Nat.
+`T { a: 1, ..t }` is a copy of record `t` with `a` replaced, as in Rust.
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
@@ -51,7 +55,8 @@ statement = 'let' ['mut'] name [ ':' typeRef ] '=' expr ['?'] ';' | name '=' exp
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
 args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
-     | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
+     | name '(' args ')' | name '{' fieldsValues [ ',' '..' expr ] '}'
+     | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string
      | 'if' expr '{' expr '}' 'else' ( '{' expr '}' | ifExpr )
      | 'match' expr '{' arm { ',' arm } [','] '}' ;

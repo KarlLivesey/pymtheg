@@ -36,6 +36,7 @@ export function compareRules(ir: ProjectIR): AnalysisResult[] {
             "record",
             ir.info.get(nodeKey(e.span))?.type,
             e.fields.map((f) => [f.name, canon(f.value)]),
+            e.base ? canon(e.base) : null,
           ];
         case "list":
           return ["list", e.items.map(canon)];

@@ -3,6 +3,7 @@
 // decoded from the user's scope or enumerated from declared types.
 import { memberType, typeKey, type Type } from "../semantic/core.js";
 import { isMap, mapOf } from "./map-values.js";
+import { isSet, setOf } from "./set-values.js";
 import { valueKey } from "./value-identity.js";
 import type { Value, Environment } from "./values.js";
 import { FlowUnsupported, type FlowProgram } from "./flow-program.js";
@@ -64,6 +65,22 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
         seen.set(id, raw);
       }
       return mapOf(entries);
+    }
+    // A set is a list of distinct elements, compared after decoding (as
+    // a map's keys are).
+    case "set": {
+      if (!Array.isArray(raw)) break;
+      const elements = raw.map((x) => decode(plan, x, type.element));
+      const seen = new Map<string, unknown>();
+      for (const [i, element] of elements.entries()) {
+        const id = valueKey(element);
+        if (seen.has(id))
+          throw new FlowUnsupported(
+            `Set input elements ${JSON.stringify(seen.get(id))} and ${JSON.stringify(raw[i])} are the same element; give each element once`,
+          );
+        seen.set(id, raw[i]);
+      }
+      return setOf(elements);
     }
     case "result":
       if (
@@ -171,13 +188,15 @@ export function domain(
           ? BigInt(v.length)
           : isMap(v)
             ? BigInt(v.map.length)
-            : type.kind === "result" &&
-                v &&
-                typeof v === "object" &&
-                "tag" in v &&
-                v.tag === "Ok"
-              ? sized(v.value)
-              : 0n;
+            : isSet(v)
+              ? BigInt(v.set.length)
+              : type.kind === "result" &&
+                  v &&
+                  typeof v === "object" &&
+                  "tag" in v &&
+                  v.tag === "Ok"
+                ? sized(v.value)
+                : 0n;
     if (bound !== undefined && values.some((v) => sized(v) > bound))
       throw new FlowUnsupported(
         `Scope for ${key} exceeds its declared bound ${bound}`,
@@ -213,8 +232,9 @@ export function domain(
       );
     }
     case "map":
+    case "set":
       throw new FlowUnsupported(
-        `Provide explicit finite map inputs for ${key}`,
+        `Provide explicit finite ${type.kind} inputs for ${key}`,
       );
     case "result":
       return [{ tag: "Ok", value: null }]

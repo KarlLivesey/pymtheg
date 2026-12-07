@@ -30,6 +30,8 @@ interface Item {
   reason?: string;
   /** The stored entry as shown; sent back with a drop, carry or replan. */
   entry?: string;
+  /** Linked already when planned, and that code has not changed since. */
+  unchangedSincePlanned?: true;
   links: { id: string; state: string; identity: string; path: string }[];
   builtThrough?: {
     item: string;
@@ -345,6 +347,12 @@ export function PlanVersionsPanel({
                       stateLabel[i.state] ??
                       i.state}
                     {i.reason ? ` (${i.reason})` : ""}
+                    {i.unchangedSincePlanned && (
+                      <div className="muted">
+                        Its linked code is unchanged since it was planned; it
+                        counts as built once that code changes.
+                      </div>
+                    )}
                   </td>
                   <td>
                     {i.links.length

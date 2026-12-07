@@ -279,7 +279,8 @@ export async function architectureWriteRoutes({
       // `answer: "saved"`: only the new revision and the saved record's ID,
       // not the whole index (megabytes for a large plan); Studio reloads
       // what it shows.
-      if (data.answer !== "saved") return send(saved);
+      if (data.answer !== "saved")
+        return send(await withConflicts(service, saved));
       const id = saved.record;
       const document = target?.document ?? "architecture/plan.json";
       const entity = saved.entities.find(
@@ -320,9 +321,10 @@ export async function architectureWriteRoutes({
       // `answer: "saved"`: only the new revision, not the whole index (tens
       // of megabytes for a large design); Studio reloads what it shows.
       return send(
-        data.answer === "saved"
-          ? { id: saved.id, ...(await conflictsOf(service)) }
-          : saved,
+        await withConflicts(
+          service,
+          data.answer === "saved" ? { id: saved.id } : saved,
+        ),
       );
     }
   }

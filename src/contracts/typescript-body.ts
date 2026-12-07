@@ -30,6 +30,9 @@ export const typeScriptHelpers = {
     "    for (const [k, v] of a) if (!b.has(k) || !pymthegEqual(v, b.get(k))) return false;",
     "    return true;",
     "  }",
+    // Nor has a Set; its elements are scalars.
+    "  if (a instanceof Set || b instanceof Set)",
+    "    return a instanceof Set && b instanceof Set && a.size === b.size && [...a].every((x) => b.has(x));",
     "  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;",
     "  const keys = Object.keys(x);",
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
@@ -160,6 +163,17 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "length":
       return `BigInt([...${expression(f, e.base)}].length)`;
+    case "set": {
+      const set = e.receiver ? expression(f, e.receiver) : "",
+        [x] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Set()",
+        size: `BigInt(${set}.size)`,
+        has: `${set}.has(${x})`,
+        insert: `new Set(${set}).add(${x})`,
+        remove: `new Set([...${set}].filter((item) => item !== ${x}))`,
+      }[e.op];
+    }
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -180,7 +194,12 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `{ tag: ${JSON.stringify(e.name)}, value: ${expression(f, e.payload)} }`
         : `{ tag: ${JSON.stringify(e.name)} }`;
     case "record":
-      return `{ ${e.fields.map((x) => `${objectKey(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
+      return `{ ${[
+        ...(e.base ? [`...${expression(f, e.base)}`] : []),
+        ...e.fields.map(
+          (x) => `${objectKey(x.name)}: ${expression(f, x.value)}`,
+        ),
+      ].join(", ")} }`;
     case "list":
       return `[${e.items.map((x) => expression(f, x)).join(", ")}]`;
     case "unary":
