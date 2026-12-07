@@ -1242,8 +1242,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       scoreIds("R15", "eve"),
       scoreIds("R15", "fay"),
     ]);
+    const [scored] = (await reviewStatus({ ...options, gate: "ids" })).gates;
     assert.deepEqual(
-      [both.length, both[1].items[0].totals.map((t) => t.reviewer).sort()],
+      [both.length, scored.items[0].totals.map((t) => t.reviewer).sort()],
       [2, ["eve", "fay"]],
     );
   } finally {
