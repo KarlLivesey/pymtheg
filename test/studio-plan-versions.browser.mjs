@@ -317,7 +317,10 @@ try {
   await reopen();
   // A gate is added and edited in Studio; it is a design document, so the
   // design folder holds it, and MCP reads the gate Studio shows.
-  const gateFile = join(root, ".pymtheg/design/architecture/reviews/design.json");
+  const gateFile = join(
+    root,
+    ".pymtheg/design/documents/architecture/reviews/design.json",
+  );
   const inFolder = async () =>
     existsSync(gateFile) ? JSON.parse(await readFile(gateFile, "utf8")) : null;
   await panel.getByRole("button", { name: "New review gate" }).click();
@@ -328,9 +331,9 @@ try {
   await adding.getByLabel("Criterion title").fill("Complete");
   await adding.getByLabel("Most points").fill("5");
   await adding.getByLabel("Points a target needs").fill("4");
-  await adding.getByLabel("Design documents under review").fill(
-    "requirements.md",
-  );
+  await adding
+    .getByLabel("Design documents under review")
+    .fill("requirements.md");
   await adding.getByRole("button", { name: "Add review gate" }).click();
   const gate = panel.getByRole("region", { name: "Review gate design" });
   await expect(gate.getByRole("heading")).toHaveText(
@@ -345,7 +348,7 @@ try {
   await expect(editing.getByLabel("Planning records reviewed")).toHaveValue(
     "R1",
   );
-  await editing.getByLabel("Title").fill("Design review");
+  await editing.getByLabel("Title", { exact: true }).fill("Design review");
   await editing.getByRole("button", { name: "Save review gate" }).click();
   await expect(gate.getByRole("heading")).toHaveText(
     "Design review: 0 of 1 accepted · round 1",

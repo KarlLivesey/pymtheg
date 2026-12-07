@@ -132,9 +132,7 @@ export function withoutNativeDocument(
 ) {
   const kept = documents.filter((d) => d.path !== path);
   const registry = sourceRegistry(kept);
-  registry.nativeDocuments = registry.nativeDocuments.filter(
-    (p) => p !== path,
-  );
+  registry.nativeDocuments = registry.nativeDocuments.filter((p) => p !== path);
   return [
     ...kept.filter((d) => d.path !== sourceRegistryPath),
     registryDocument(registry),
