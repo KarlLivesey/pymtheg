@@ -190,6 +190,10 @@ test("generic types, operations and interfaces keep their shape in every target"
         "type Fail = Lost; op putOne(id: String) -> Result<Unit, Fail> effects(remote.S); op tagOne(id: String) -> Result<Unit, Fail>; " +
         "flow putAll(ids: List<String>) -> Result<Unit, Fail> effects(remote.S) bound ids <= 4 { parallel for i in ids { call putOne(i) as r; } propagate r; } " +
         "flow tagAll(ids: List<String>) -> Result<Unit, Fail> bound ids <= 4 { parallel for i in ids { call tagOne(i) as r; } propagate r; } " +
+        // `?` and a `propagate` in an error arm pass the error on into a
+        // Result of another Ok type.
+        "flow chain(id: String) -> Result<String, Fail> { call tagOne(id) as r; let u = r?; return Ok(id); } " +
+        "flow relay(id: String) -> Result<String, Fail> { call tagOne(id) as r; match r { Ok(u) => { return Ok(id); } _ => { propagate r; } } } " +
         "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; } " +
         // Each thread shares the other locals by reference (DB-52).
         "op pair(a: String, b: String) -> Unit; flow pairAll(ids: List<String>, prefix: String) -> Unit bound ids <= 4 { parallel for i in ids { call pair(prefix, i); } } " +
@@ -304,6 +308,23 @@ test("generic types, operations and interfaces keep their shape in every target"
           rust: /if iterations\d* >= bound\d* \{/,
         }[target],
       );
+      // Each passes the error on, rebuilt in the flow's own result type.
+      for (const flow of ["chain", "relay"])
+        assert.match(
+          result.source,
+          {
+            typescript: new RegExp(
+              `function ${flow}\\(id: string\\): Result<string, Fail> \\{[^]*?case "Lost": \\{\\s*return \\{ tag: "Lost" \\};`,
+            ),
+            go: new RegExp(
+              `func ${flow[0].toUpperCase() + flow.slice(1)}\\(id string\\) \\(string, error\\) \\{[^]*?return \\*new\\(string\\), Fail_Lost\\{\\}`,
+            ),
+            rust: new RegExp(
+              `fn ${flow}\\([^)]*\\) -> std::result::Result<std::string::String, Fail> \\{[^]*?Err\\(Fail::Lost\\) => \\{\\s*return Err\\(Fail::Lost\\);`,
+            ),
+          }[target],
+          flow,
+        );
       // `match` and `if` used as values keep the design's arms.
       assert.match(
         result.source,
