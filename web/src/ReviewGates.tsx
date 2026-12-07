@@ -9,7 +9,8 @@ type State =
   | "accepted"
   | "rejected"
   | "disputed"
-  | "reconciled";
+  | "reconciled"
+  | "stale";
 interface Gate {
   id: string;
   title: string;
@@ -41,6 +42,7 @@ const stateText: Record<State, string> = {
   rejected: "not accepted",
   disputed: "reviewers disagree",
   reconciled: "accepted after reconciliation",
+  stale: "scored on a design that has changed since; freeze a new round",
 };
 
 /**
@@ -66,6 +68,7 @@ export function ReviewGates({ reads }: { reads: number }) {
   const [scoring, setScoring] = useState<{
     gate: string;
     target: string;
+    round: number;
     reviewer: string;
     points: Record<string, string>;
     evidence: string;
@@ -108,6 +111,8 @@ export function ReviewGates({ reads }: { reads: number }) {
         ...(scoring.evidence.trim()
           ? { evidence: scoring.evidence.trim() }
           : {}),
+        // The round shown when scoring began: a round frozen since refuses it.
+        round: scoring.round,
       },
       () => setScoring(null),
     );
@@ -277,6 +282,7 @@ export function ReviewGates({ reads }: { reads: number }) {
                       setScoring({
                         gate: g.id,
                         target: t.target,
+                        round: g.round,
                         reviewer: scoring?.reviewer ?? "",
                         points: {},
                         evidence: "",
