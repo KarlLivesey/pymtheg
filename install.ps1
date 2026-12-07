@@ -91,7 +91,9 @@ function Test-OurShim {
   if (-not (Test-Path -LiteralPath $Shim)) { return $true }
   if (-not (Test-Path -LiteralPath $Shim -PathType Leaf) -or (Test-Link $Shim)) { return $false }
   $lines = @(Get-Content -LiteralPath $Shim)
-  if ($lines.Count -ne 1 -or -not ($lines[0] -match '^@"(.+)\\current\\bin\\pymtheg\.cmd" %\*$')) { return $false }
+  # It names a version folder (or, written by 0.2.x, the current junction).
+  if ($lines.Count -ne 1 -or -not ($lines[0] -match '^@"(.+?)\\(current|versions\\[^\\]+)\\bin\\pymtheg\.cmd" %\*$')) { return $false }
+  if ($Matches[2] -ne 'current' -and -not (Test-Version ($Matches[2] -replace '^versions\\', ''))) { return $false }
   try { return [System.IO.Path]::GetFullPath($Matches[1]).TrimEnd('\') -eq $InstallDir } catch { return $false }
 }
 
@@ -120,10 +122,20 @@ function Lock-Install {
   }
 }
 
+# The running processes whose program lies in version folder $v (Pymtheg's
+# node.exe), or in any version folder when $v is empty.
+function Get-VersionHolders($v) {
+  $prefix = if ($v) { (Join-Path $Versions $v) + '\' } else { $Versions + '\' }
+  @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) })
+}
+
 function Remove-UnusedVersion($v) {
   $d = Join-Path $Versions $v
   if (Test-Link $d) { (Get-Item -LiteralPath $d -Force).Delete(); return $true }
   if (-not (Test-Path -LiteralPath $d -PathType Container)) { return $true }
+  # Windows renames a folder whose node.exe runs, then cannot delete it: a
+  # running process is looked for first.
+  if ((Get-VersionHolders $v).Count) { return $false }
   $aside = Join-Path $Versions (".prune-" + [guid]::NewGuid())
   try { [System.IO.Directory]::Move($d, $aside) } catch { return $false }
   [System.IO.Directory]::Delete($aside, $true)
@@ -137,9 +149,7 @@ if ($Uninstall) {
     $recorded = Get-Owned
     # Running sessions would fail at their next file load: refuse, changing
     # nothing, unless -Force.
-    $prefix = $Versions + [System.IO.Path]::DirectorySeparatorChar
-    $holders = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) } |
-      ForEach-Object { "process $($_.Id) ($(($_.Path.Substring($prefix.Length) -split '[\\/]')[0]))" })
+    $holders = @(Get-VersionHolders '' | ForEach-Object { "process $($_.Id) ($(($_.Path.Substring($Versions.Length + 1) -split '[\\/]')[0]))" })
     if ($holders.Count -and -not $Force) {
       throw ("Running Pymtheg processes use ${InstallDir}:`n  " + ($holders -join "`n  ") + "`nClose these sessions (agents, Studio), then run uninstall again; nothing was removed. -Uninstall -Force removes it anyway.")
     }
@@ -236,7 +246,9 @@ try {
 if (Test-Link $Current) { (Get-Item -LiteralPath $Current -Force).Delete() }
 New-Item -ItemType Junction -Path $Current -Target $dest | Out-Null
 New-Item -ItemType Directory -Force $BinDir | Out-Null
-Set-Content -Encoding ASCII $Shim "@`"$Current\bin\pymtheg.cmd`" %*"
+# The shim names the version folder itself, so a running process is tied to
+# its version (not to the current junction, which an upgrade moves).
+Set-Content -Encoding ASCII $Shim "@`"$dest\bin\pymtheg.cmd`" %*"
 Write-Host "Installed $dest"
 Write-Host "Linked    $Shim"
 
