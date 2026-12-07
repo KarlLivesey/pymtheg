@@ -309,7 +309,9 @@ or automatic implementation is provided here.
 Use **requirement_links** for planning-to-code work. Its actions are `requirement`
 (create), `add`, `remove`, `refresh`, `list`, `check`, `requirements_for`, `unlinked`,
 `candidates` (for each record with no link, the five declarations whose names
-and doc comments share the most words with its title and note, never applied)
+and doc comments share the most words with its title and note, ranked higher
+when near the linked code of its parent, parts, siblings or planned
+connections; never applied)
 and `history`. Use **link_result** only for a running job or further pages.
 Each action accepts only its own arguments (listed in the tool description and
 the [code guide](code-guide.md)); any other argument is refused with a message
