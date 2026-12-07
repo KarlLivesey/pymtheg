@@ -76,7 +76,14 @@ export function ordinarySuccessors(
       `Flow execution does not yet support ${stmt.kind}`,
     );
   if (instruction.op === "for-enter" && stmt.kind === "for") {
-    const values = value(stmt.count);
+    // A cancellation handler's loop over a collection the flow had not yet
+    // acquired settles nothing, as its transitions of an unacquired
+    // resource do.
+    const unacquired =
+      frame.cancelling &&
+      stmt.count.kind === "name" &&
+      !Object.hasOwn(frame.env, stmt.count.name);
+    const values = unacquired ? [] : value(stmt.count);
     if (typeof values !== "bigint" && !Array.isArray(values))
       throw new FlowUnsupported("Invalid loop cardinality");
     frame.loops[String(instruction.loop)] = { index: 0n, values };

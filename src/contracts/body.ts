@@ -19,6 +19,7 @@ import {
 import { holdsInterface } from "../semantic/core-interfaces.js";
 import { mapBuiltin } from "../semantic/core-maps.js";
 import { setBuiltin } from "../semantic/core-sets.js";
+import { stringBuiltin } from "../semantic/core-strings.js";
 import type { ContractType } from "./document.js";
 
 export type ContractExpr =
@@ -50,6 +51,14 @@ export type ContractExpr =
   | {
       kind: "set";
       op: "empty" | "has" | "insert" | "remove" | "size";
+      receiver?: ContractExpr;
+      args: ContractExpr[];
+    }
+  /** A built-in String operation: startsWith, endsWith, contains (Bools)
+   * or slice(from, to), on code points with both ends clamped. */
+  | {
+      kind: "text";
+      op: keyof typeof stringBuiltin;
       receiver?: ContractExpr;
       args: ContractExpr[];
     }
@@ -281,6 +290,7 @@ function integers(e: ContractExpr): string[] {
       return integers(e.base);
     case "map":
     case "set":
+    case "text":
       return [
         ...(e.receiver ? integers(e.receiver) : []),
         ...e.args.flatMap(integers),
@@ -375,16 +385,20 @@ function builtinCall(
 ):
   | { kind: "map"; op: keyof typeof mapBuiltin }
   | { kind: "set"; op: keyof typeof setBuiltin }
+  | { kind: "text"; op: keyof typeof stringBuiltin }
   | undefined {
   const find = <T extends Record<string, string>>(table: T) =>
     (Object.keys(table) as (keyof T)[]).find((k) => table[k] === target);
   const map = find(mapBuiltin),
-    set = find(setBuiltin);
+    set = find(setBuiltin),
+    text = find(stringBuiltin);
   return map
     ? { kind: "map", op: map }
     : set
       ? { kind: "set", op: set }
-      : undefined;
+      : text
+        ? { kind: "text", op: text }
+        : undefined;
 }
 /** Lower a flow body or rule expression; throws BodyUnsupported. */
 export function lowerBody(

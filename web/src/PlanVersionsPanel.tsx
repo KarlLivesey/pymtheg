@@ -2,6 +2,7 @@
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { ReviewGates } from "./ReviewGates";
 import { api, ApiError } from "./api";
 import {
   coalescedRead,
@@ -609,6 +610,7 @@ export function PlanVersionsPanel({
           )}
         </section>
       ) : null}
+      <ReviewGates reads={reads} />
       {drift ? (
         <section aria-labelledby="plan-drift-heading">
           <h3 id="plan-drift-heading">Drift</h3>
