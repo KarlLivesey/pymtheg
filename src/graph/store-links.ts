@@ -157,6 +157,27 @@ export function incomingCallCount(db: DatabaseSync, id: string): number {
     .get(id, id)!;
   return Number(row.links);
 }
+/** Exact counts by kind of the links to symbol `id` (its target, or one
+ * of its set of targets) of `kinds`, every kind when omitted. */
+export function incomingLinkCounts(
+  db: DatabaseSync,
+  id: string,
+  kinds?: readonly string[],
+): Record<string, number> {
+  const filter = kinds
+    ? ` AND kind IN (${kinds.map(() => "?").join(",")})`
+    : "";
+  const values = [id, ...(kinds ?? [])];
+  const counts: Record<string, number> = {};
+  for (const row of db
+    .prepare(
+      `SELECT kind, COUNT(*) AS links FROM (SELECT id, kind FROM graph_links WHERE target=?${filter}
+        UNION SELECT link, kind FROM graph_candidates WHERE symbol=?${filter}) GROUP BY kind ORDER BY kind`,
+    )
+    .all(...values, ...values))
+    counts[row.kind as string] = Number(row.links);
+  return counts;
+}
 /** The symbols and links within `depth` links of symbol `id`; `linkById`
  * reads one link as links() reports it. */
 export function neighbourhood(
@@ -221,8 +242,12 @@ export function neighbourhood(
 export function* unresolvedCallHintIds(
   db: DatabaseSync,
   targets: readonly GraphSymbol[],
+  kinds: readonly string[] | undefined = ["calls"],
 ): Generator<{ id: string; targets: number[] }> {
   if (!targets.length) return;
+  const kindFilter = kinds
+    ? `kind IN (${kinds.map(() => "?").join(",")}) AND `
+    : "";
   const relevant = (
     i: number,
   ) => `(module=? AND (instr(name,?)>0 OR instr(body,?)>0 OR (instr(body,?)>0 AND EXISTS(
@@ -232,7 +257,7 @@ export function* unresolvedCallHintIds(
   const rows = db.prepare(`SELECT * FROM (
       SELECT id, ${targets.map((_, i) => relevant(i)).join(", ")} FROM (
         SELECT id, module, body, json_extract(body,'$.targetName') AS name
-        FROM graph_links WHERE kind='calls' AND resolution='unresolved'))
+        FROM graph_links WHERE ${kindFilter}resolution='unresolved'))
       WHERE ${targets.map((_, i) => `t${i}`).join(" OR ")} ORDER BY id`);
   for (const row of rows.iterate(
     ...targets.flatMap((t) => [
@@ -243,6 +268,7 @@ export function* unresolvedCallHintIds(
       t.file,
       t.key,
     ]),
+    ...(kinds ?? []),
   ))
     yield {
       id: row.id as string,

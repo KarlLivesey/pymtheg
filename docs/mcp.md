@@ -136,8 +136,14 @@ session for the two code tools and requirement links: selector forms for Go and
 Rust, how to read each section, limits, and turning on the Go toolchain route.
 
 **code_graph** asks the existing graph command layer a question. Actions:
-`index`, `status`, `search`, `symbol`, `callers`, `callees`, `path`, `impact`, `file`, `uses`, `explore`.
-All but index/status require `query`; path also requires `to`. `explore` takes
+`index`, `status`, `search`, `symbol`, `callers`, `callees`, `path`, `impact`, `file`, `uses`, `explore`,
+`references`, `implementations`.
+All but index/status require `query`; path also requires `to`. `references`
+lists every stored link to one symbol, of any kind, with `kindCounts`;
+`implementations` lists the types implementing or extending it and, for a
+member, those types' same-named members (`override` rows, as certain as the
+link between the types). Both list unresolved links that may name the symbol
+in the `possible_callers` section, never as definite. `explore` takes
 up to 8 selectors in `query` and answers in one text (`explore`): each
 symbol's numbered source from its doc comment, its direct callers and callees,
 and the call routes among them. Symbol rows carry `doc`, the declaration's doc

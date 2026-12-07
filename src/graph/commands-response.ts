@@ -306,9 +306,15 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     response.status = query.status;
   }
   if (
-    ["callers", "impact", "path", "uses", "explore"].includes(
-      request.command,
-    ) &&
+    [
+      "callers",
+      "impact",
+      "path",
+      "uses",
+      "explore",
+      "references",
+      "implementations",
+    ].includes(request.command) &&
     response.counts.unresolved > 0
   )
     response.warnings.push({

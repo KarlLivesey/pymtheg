@@ -9,9 +9,13 @@ import type {
   GraphFile,
   GraphStorage,
   LanguageModule,
+  ParseOutcome,
   ParseResult,
 } from "./types.js";
 import { count, stage } from "./work.js";
+
+/** A module's changed files are parsed together (`parseMany`) from this many. */
+const PARSE_MANY_FILES = 64;
 
 /** A stored file's summary, as the run read it before any write. */
 type StoredSummary = {
@@ -55,6 +59,15 @@ export async function parseChanged(
   const changed = new Set<string>();
   const previousFiles = new Map<string, GraphFile>();
   const incompatible = new Set<string>();
+  // Every claimed file is compared with storage first, in claim order; the
+  // changed ones are then parsed and held in that same order.
+  const jobs: {
+    path: string;
+    module: LanguageModule;
+    source: ContextFile;
+    /** Decided without parsing (an unreadable file, no parse phase). */
+    result?: ParseResult;
+  }[] = [];
   for (const [path, module] of input.claims) {
     const source = input.captures.get(path)!;
     input.onFileCompared?.(path);
@@ -83,34 +96,63 @@ export async function parseChanged(
         count(`index.incompatible.${module.id}`);
       }
     }
-    let result: ParseResult;
-    if (source.status === "failed")
-      result = failure(source.diagnostics[0]!.message);
-    else if (!module.parse) result = failure(AWAITING_ANALYSIS);
-    else {
-      try {
-        count(`parse.${module.id}.files`);
-        result = await stage(`parse.${module.id}`, () =>
-          module.parse!({ path, text: source.text }),
-        );
-        validateResult(source.text, result);
-        if (result.status === "failed" && result.failureKind !== "transient")
-          cacheableFailures.add(path);
-      } catch (error) {
-        const detail = message(error);
-        report.errors.push({ path, message: detail });
-        result = failure(detail);
-      }
-    }
-    holdParsed(input.staging, {
+    jobs.push({
       path,
-      text: source.text,
-      hash: source.hash,
-      module: module.id,
-      version: module.version,
-      result,
+      module,
+      source,
+      ...(source.status === "failed"
+        ? { result: failure(source.diagnostics[0]!.message) }
+        : !module.parse
+          ? { result: failure(AWAITING_ANALYSIS) }
+          : {}),
     });
-    changed.add(path);
+  }
+  // A module's many changed files are parsed together where it offers that.
+  const batches = new Map<LanguageModule, AsyncIterator<ParseOutcome>>();
+  for (const module of new Set(jobs.map((job) => job.module))) {
+    const sources = jobs
+      .filter((job) => job.module === module && !job.result)
+      .map(({ path, source }) => ({ path, text: source.text }));
+    if (module.parseMany && sources.length >= PARSE_MANY_FILES)
+      batches.set(module, module.parseMany(sources)[Symbol.asyncIterator]());
+  }
+  try {
+    for (const { path, module, source, result: decided } of jobs) {
+      let result: ParseResult;
+      if (decided) result = decided;
+      else {
+        try {
+          count(`parse.${module.id}.files`);
+          const batch = batches.get(module);
+          result = await stage(`parse.${module.id}`, async () => {
+            if (!batch) return module.parse!({ path, text: source.text });
+            const next = await batch.next();
+            if (next.done)
+              throw Error(`${module.id} parsed fewer files than it was given`);
+            if ("error" in next.value) throw Error(next.value.error);
+            return next.value.result;
+          });
+          validateResult(source.text, result);
+          if (result.status === "failed" && result.failureKind !== "transient")
+            cacheableFailures.add(path);
+        } catch (error) {
+          const detail = message(error);
+          report.errors.push({ path, message: detail });
+          result = failure(detail);
+        }
+      }
+      holdParsed(input.staging, {
+        path,
+        text: source.text,
+        hash: source.hash,
+        module: module.id,
+        version: module.version,
+        result,
+      });
+      changed.add(path);
+    }
+  } finally {
+    for (const batch of batches.values()) await batch.return?.();
   }
   return { cacheableFailures, changed, previousFiles, incompatible };
 }
