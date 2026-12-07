@@ -181,6 +181,29 @@ test("agents search every part of long records in a read-only store without chan
             // identifier.
             ["svc.collide", "T6", { calls: ["function.S2", "x.y_z", "x.y-z"] }],
             ["function.S2", "S3"],
+            // A binding that is both a parameter and an earlier result, and
+            // one for a parameter the callee does not have.
+            [
+              "svc.loaded",
+              "T7",
+              {
+                args: { "svc.load": "Nat" },
+                edges: [
+                  { callee: "svc.load" },
+                  {
+                    callee: "svc.consume",
+                    bindings: { value: "svc.load", extra: "svc.load" },
+                  },
+                ],
+              },
+            ],
+            ["svc.load", "T8", { returns: "Nat" }],
+            // Catalogue text that would end a comment and become source.
+            ["svc.inject", "T9", { calls: ["svc.evil"] }],
+            [
+              "svc.evil",
+              "X\nmachine Injected { state n: Nat in 0..0 = 0; invariant i = false; } //",
+            ],
             ["x.y_z", "S1"],
             ["x.y-z", "S2"],
           ],
@@ -365,6 +388,24 @@ test("agents search every part of long records in a read-only store without chan
       );
       for (const op of ["function_S2", "x_y_z", "function_S2_2"])
         assert.equal(collide.source.split(`op ${op}(`).length, 2, op);
+      // A binding binds only when it names exactly one value.
+      const loaded = await read({ section: "model", id: "function:T7" });
+      assert.deepEqual(
+        loaded.unresolved.map((u) => u.what),
+        [
+          "value: svc.load is ambiguous: both a parameter and an earlier call's result",
+          "extra: bound, but svc.consume has no parameter of that name",
+        ],
+      );
+      // Catalogue text stays inside its comment.
+      const inject = await read({ section: "model", id: "function:T9" });
+      assert.ok(inject.source.includes("call svc_evil() as step1;"));
+      assert.ok(
+        inject.source
+          .split("\n")
+          .every((line) => !line.includes("Injected") || line.startsWith("//")),
+        inject.source,
+      );
       // A catalogue's own type named like a built-in is that type, declared.
       const nominal = await read({ section: "model", id: "function:P2" });
       for (const line of [
