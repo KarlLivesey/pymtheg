@@ -192,12 +192,15 @@ function expression(f: Frame, e: ContractExpr): string {
     case "text": {
       const s = e.receiver ? expression(f, e.receiver) : "",
         [a, b] = e.args.map((x) => expression(f, x));
-      // slice: code points; Array.slice clamps both ends to the length.
+      // slice: code points, failing outside the String as a list slice does.
+      if (e.op === "slice") {
+        f.scope.helpers.add("pymthegSlice");
+        return `pymthegSlice([...${s}], ${a}, ${b}).join("")`;
+      }
       return {
         startsWith: `${s}.startsWith(${a})`,
         endsWith: `${s}.endsWith(${a})`,
         contains: `${s}.includes(${a})`,
-        slice: `[...${s}].slice(Number(${a}), Number(${b})).join("")`,
       }[e.op];
     }
     case "index":

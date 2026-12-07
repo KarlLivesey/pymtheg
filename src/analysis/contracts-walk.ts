@@ -71,7 +71,7 @@ export function checkExpression(
     return;
   }
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
-  const need = requirement(e);
+  const need = requirement(scope.ir, e);
   if (need) checkDefined(scope, need, e.span, env);
   for (const child of exprChildren(e)) checkExpression(scope, child, env);
 }

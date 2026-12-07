@@ -3,12 +3,15 @@
  * from the path facts:
  * - `a / b` and `a % b` need `b != 0`: a divisor that is 0, or source inputs
  *   that replay to one, is C010; one not shown to be nonzero is C011.
- * - `xs[i]` needs `i < xs.count`, and `xs[a..b]` needs
- *   `a <= b && b <= xs.count`: a position outside the list, or source inputs
- *   that replay to one, is C013; one not shown in range is C014.
+ * - `xs[i]` needs `i < xs.count`, `xs[a..b]` needs `a <= b && b <= xs.count`
+ *   and a String's `s.slice(a, b)` needs `a <= b && b <= s.length`: a position
+ *   outside the list or String, or source inputs that replay to one, is C013;
+ *   one not shown in range is C014.
  * A definite finding is a warning when the path's reachability is not
  * validated. */
-import type { Expr } from "../language/ast.js";
+import { nodeKey, type Expr } from "../language/ast.js";
+import type { ProjectIR } from "../semantic/core.js";
+import { stringBuiltin } from "../semantic/core-strings.js";
 import { result } from "../reporting/report.js";
 import { finding, type Span } from "../shared/identity.js";
 import {
@@ -52,9 +55,9 @@ const compare = (op: string, left: Expr, right: Expr): Expr => ({
   span: right.span,
 });
 
-/** The requirement of a division, list index or slice; null for any other
- * expression and for a slice with no bounds. */
-export function requirement(e: Expr): Requirement | null {
+/** The requirement of a division, list index or slice, or String slice; null
+ * for any other expression and for a slice with no bounds. */
+export function requirement(ir: ProjectIR, e: Expr): Requirement | null {
   if (e.kind === "binary" && (e.op === "/" || e.op === "%"))
     return {
       mode: "arithmetic",
@@ -73,20 +76,51 @@ export function requirement(e: Expr): Requirement | null {
       obligation: "Establish that the divisor is nonzero",
       reach: "Validate source-path reachability for this division",
     };
-  if (e.kind !== "index" && e.kind !== "slice") return null;
-  const count: Expr = {
-    kind: "field",
-    base: e.base,
-    name: "count",
-    span: e.base.span,
-  };
+  if (e.kind === "index" || e.kind === "slice")
+    return positions(
+      e,
+      "list",
+      { kind: "field", base: e.base, name: "count", span: e.base.span },
+      e.kind === "index" ? { at: e.index } : { from: e.from, to: e.to },
+    );
+  // `s.slice(from, to)` on a String, by code point.
+  const dot = e.kind === "call" ? e.name.indexOf(".") : -1;
+  if (
+    e.kind === "call" &&
+    ir.info.get(nodeKey(e.span))?.target === stringBuiltin.slice &&
+    dot > 0 &&
+    e.args.length === 2
+  ) {
+    const text: Expr = {
+      kind: "name",
+      name: e.name.slice(0, dot),
+      span: e.span,
+    };
+    return positions(
+      e,
+      "String",
+      { kind: "field", base: text, name: "length", span: e.span },
+      { from: e.args[0]!.expr, to: e.args[1]!.expr },
+    );
+  }
+  return null;
+}
+/** A position `at`, or slice bounds, within a list or String of `size`. */
+function positions(
+  e: Expr,
+  what: "list" | "String",
+  size: Expr,
+  bounds: { at: Expr } | { from: Expr | null; to: Expr | null },
+): Requirement | null {
   const conditions =
-    e.kind === "index"
-      ? [compare("<", e.index, count)]
+    "at" in bounds
+      ? [compare("<", bounds.at, size)]
       : [
-          ...(e.from && e.to ? [compare("<=", e.from, e.to)] : []),
-          ...((e.to ?? e.from)
-            ? [compare("<=", (e.to ?? e.from)!, count)]
+          ...(bounds.from && bounds.to
+            ? [compare("<=", bounds.from, bounds.to)]
+            : []),
+          ...((bounds.to ?? bounds.from)
+            ? [compare("<=", (bounds.to ?? bounds.from)!, size)]
             : []),
         ];
   if (!conditions.length) return null;
@@ -97,7 +131,8 @@ export function requirement(e: Expr): Requirement | null {
     right: b,
     span: e.span,
   }));
-  const what = e.kind === "index" ? "The index is" : "The slice bounds are";
+  const bound = "at" in bounds ? "The index is" : "The slice bounds are",
+    outside = `${bound} outside the ${what}`;
   return {
     mode: "index",
     property: "index",
@@ -107,13 +142,13 @@ export function requirement(e: Expr): Requirement | null {
     codes: { violated: "C013", unshown: "C014" },
     violated: (inputs, reached) =>
       inputs
-        ? `${what} outside the list for source inputs ${inputs}. This example was replayed through the source executor.`
+        ? `${outside} for source inputs ${inputs}. This example was replayed through the source executor.`
         : reached
-          ? `${what} outside the list here`
-          : `${what} outside the list here if reached. Source-path reachability has not been validated.`,
-    unshown: `${what} not shown to be within the list. Add a guard, or a rule such as requires i < xs.count.`,
-    obligation: `Establish that ${what.toLowerCase()} within the list`,
-    reach: "Validate source-path reachability for this list position",
+          ? `${outside} here`
+          : `${outside} here if reached. Source-path reachability has not been validated.`,
+    unshown: `${bound} not shown to be within the ${what}. Add a guard, or a rule such as ${what === "list" ? "requires i < xs.count" : "requires to <= s.length"}.`,
+    obligation: `Establish that ${bound.toLowerCase()} within the ${what}`,
+    reach: `Validate source-path reachability for this ${what} position`,
   };
 }
 

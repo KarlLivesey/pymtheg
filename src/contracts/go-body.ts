@@ -125,21 +125,10 @@ export const goHelpers = {
     "    return false",
     "}",
   ],
-  // A String's code points from `from` up to `to`, each clamped to the length.
+  // A String's code points from `from` up to `to`, failing outside it.
   pymthegSlice: [
     "func pymthegSlice(s string, from *big.Int, to *big.Int) string {",
-    "    points := []rune(s)",
-    "    end := func(n *big.Int) int {",
-    "        if n.IsInt64() && n.Int64() < int64(len(points)) {",
-    "            return int(n.Int64())",
-    "        }",
-    "        return len(points)",
-    "    }",
-    "    start, stop := end(from), end(to)",
-    "    if start >= stop {",
-    '        return ""',
-    "    }",
-    "    return string(points[start:stop])",
+    "    return string(pymthegListSlice([]rune(s), from, to))",
     "}",
   ],
   pymthegFill: [
@@ -274,6 +263,8 @@ function expression(f: Frame, e: ContractExpr): string {
         [a, b] = e.args.map((x) => expression(f, x));
       if (e.op === "slice") {
         f.scope.imports.add("math/big");
+        f.scope.helpers.add("pymthegInt");
+        f.scope.helpers.add("pymthegListSlice");
         f.scope.helpers.add("pymthegSlice");
         return `pymthegSlice(${s}, ${a}, ${b})`;
       }

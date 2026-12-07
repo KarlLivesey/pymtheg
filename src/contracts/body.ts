@@ -55,7 +55,7 @@ export type ContractExpr =
       args: ContractExpr[];
     }
   /** A built-in String operation: startsWith, endsWith, contains (Bools)
-   * or slice(from, to), on code points with both ends clamped. */
+   * or slice(from, to), on code points, failing outside the String. */
   | {
       kind: "text";
       op: keyof typeof stringBuiltin;
