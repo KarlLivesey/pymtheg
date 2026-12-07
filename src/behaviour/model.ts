@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { evaluateScalar as evaluate } from "../shared/scalar-expression.js";
+import {
+  compileScalar,
+  evaluateScalar as evaluate,
+} from "../shared/scalar-expression.js";
 export { evaluateScalar as evaluate } from "../shared/scalar-expression.js";
 import { machineScope } from "../shared/config.js";
 import type { Callable, Machine, Expr } from "../language/ast.js";
@@ -99,6 +102,21 @@ export function step(m: Machine, s: State, eventName: string | null): State {
   const next = { ...s };
   for (const u of event.updates) next[u.name] = evaluate(u.expr, s);
   return next;
+}
+/** step() for one enabled event, its updates compiled once: every update
+ * reads the pre-state and unassigned variables keep their values. The caller
+ * has established that the event's guard holds. */
+export function compiledUpdates(
+  event: Machine["events"][number],
+): (s: State) => State {
+  const updates = event.updates.map(
+    (u) => [u.name, compileScalar(u.expr)] as const,
+  );
+  return (s) => {
+    const next = { ...s };
+    for (const [name, value] of updates) next[name] = value(s);
+    return next;
+  };
 }
 /**
  * The behaviour entry a simulate or verify run selects: the one flow or
