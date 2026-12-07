@@ -107,38 +107,160 @@ export function enumPayloads(text: string): {
   }
   return { payloads, unsupported };
 }
+/** The names a piece of type text refers to (`typeTextNames`). */
+export interface TypeTextNames {
+  /** Name paths, each whole: `a::b::C` and `a.b.C` are one name. */
+  names: string[];
+  /** Names qualified by an expression rather than a name path
+   * (`import("x").T`, `f().T`, `<T as U>::A`): never looked up. */
+  qualifiedByExpression: string[];
+}
+const nameStart = /[A-Za-z_]/;
+const namePart = /[A-Za-z_0-9]/;
+const closerOf: Record<string, string> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+  "<": ">",
+};
+
 /**
- * Type text with the contents of its quoted literals removed: `"…"`, `` `…` ``
- * and `'…'`, escapes included, so a string-literal type (`"Ready" | "Failed"`)
- * names no type. A quote followed by a name and no closing quote is a
- * lifetime (`'a`, `'static`), also no type. Undefined when another quote is
- * not closed: syntax this does not read.
+ * Reads type text into the names it refers to, by generic rules:
+ * - a quoted literal (`"…"`, `'…'`) is a value, never a name; a quote
+ *   followed by a name and no closing quote is a lifetime (`'a`);
+ * - in a template literal (`` `…` ``) only the `${…}` placeholders are type
+ *   text, read by these same rules;
+ * - `a::b::C` and `a.b.C` are one qualified name;
+ * - a name after `.` or `::` that follows a closing bracket is qualified by
+ *   an expression, not a name path: it is listed apart, never a name;
+ * - brackets (`(`, `[`, `{`, `<`; `=>` and `->` are arrows) must balance.
+ * An unbalanced bracket or quote makes the text `unsupported`: it names
+ * nothing.
  */
-export function withoutLiterals(text: string): string | undefined {
-  let out = "";
-  for (let i = 0; i < text.length; ) {
-    const quote = text[i]!;
-    if (quote !== '"' && quote !== "'" && quote !== "`") {
-      out += quote;
+export function typeTextNames(
+  text: string,
+): TypeTextNames | { unsupported: string } {
+  const read = readTypeText(text, 0, false);
+  return "unsupported" in read
+    ? read
+    : { names: read.names, qualifiedByExpression: read.qualifiedByExpression };
+}
+/** The end of the name path starting at `start` (a name, then `::name` or `.name`). */
+function namePathEnd(text: string, start: number): number {
+  let end = start;
+  for (;;) {
+    while (end < text.length && namePart.test(text[end]!)) end++;
+    const separator = text.startsWith("::", end)
+      ? 2
+      : text[end] === "."
+        ? 1
+        : 0;
+    if (!separator || !nameStart.test(text[end + separator] ?? "")) return end;
+    end += separator;
+  }
+}
+/** Where the `'…'` or `"…"` literal opened at `start` closes, or -1. */
+function closingQuote(text: string, start: number): number {
+  let end = start + 1;
+  while (end < text.length && text[end] !== text[start])
+    end += text[end] === "\\" ? 2 : 1;
+  return end < text.length ? end : -1;
+}
+/**
+ * Type text from `start` to the end, or (`placeholder`) to the `}` closing a
+ * template placeholder, with where it stopped.
+ */
+function readTypeText(
+  text: string,
+  start: number,
+  placeholder: boolean,
+): (TypeTextNames & { end: number }) | { unsupported: string } {
+  const names: string[] = [];
+  const qualifiedByExpression: string[] = [];
+  const open: string[] = [];
+  let afterClosing = false;
+  let i = start;
+  while (i < text.length) {
+    const c = text[i]!;
+    if (placeholder && c === "}" && !open.length)
+      return { names, qualifiedByExpression, end: i };
+    if (/\s/.test(c)) {
       i++;
       continue;
     }
-    if (quote === "'") {
-      const lifetime = /^'[A-Za-z_][A-Za-z_0-9]*/.exec(text.slice(i));
-      if (lifetime && text[i + lifetime[0].length] !== "'") {
-        out += " ";
-        i += lifetime[0].length;
+    const separator = c === "." ? 1 : c === ":" && text[i + 1] === ":" ? 2 : 0;
+    if (nameStart.test(c) || separator) {
+      const at = i + separator;
+      if (!nameStart.test(text[at] ?? "")) {
+        i = separator ? at : i + 1;
+        afterClosing = false;
         continue;
       }
+      const end = namePathEnd(text, at);
+      // `import("x").T`: the qualifier is an expression, not a name path.
+      if (separator && afterClosing)
+        qualifiedByExpression.push(text.slice(at, end));
+      else names.push(text.slice(at, end));
+      i = end;
+      afterClosing = false;
+      continue;
     }
-    let end = i + 1;
-    while (end < text.length && text[end] !== quote)
-      end += text[end] === "\\" ? 2 : 1;
-    if (end >= text.length) return undefined;
-    out += " ";
-    i = end + 1;
+    if (c === "'" || c === '"') {
+      if (c === "'") {
+        const lifetime = /^'[A-Za-z_][A-Za-z_0-9]*/.exec(text.slice(i));
+        if (lifetime && text[i + lifetime[0].length] !== "'") {
+          i += lifetime[0].length;
+          afterClosing = false;
+          continue;
+        }
+      }
+      const close = closingQuote(text, i);
+      if (close < 0) return { unsupported: "<unterminated quote>" };
+      i = close + 1;
+      afterClosing = false;
+      continue;
+    }
+    if (c === "`") {
+      let j = i + 1;
+      for (;;) {
+        if (j >= text.length) return { unsupported: "<unterminated quote>" };
+        if (text[j] === "\\") j += 2;
+        else if (text[j] === "`") break;
+        else if (text[j] === "$" && text[j + 1] === "{") {
+          const inner = readTypeText(text, j + 2, true);
+          if ("unsupported" in inner) return inner;
+          names.push(...inner.names);
+          qualifiedByExpression.push(...inner.qualifiedByExpression);
+          j = inner.end + 1;
+        } else j++;
+      }
+      i = j + 1;
+      afterClosing = false;
+      continue;
+    }
+    if ((c === "=" || c === "-") && text[i + 1] === ">") {
+      i += 2;
+      afterClosing = false;
+      continue;
+    }
+    if (closerOf[c]) {
+      open.push(closerOf[c]);
+      i++;
+      afterClosing = false;
+      continue;
+    }
+    if (c === ")" || c === "]" || c === "}" || c === ">") {
+      if (open.pop() !== c) return { unsupported: "<unbalanced brackets>" };
+      i++;
+      afterClosing = true;
+      continue;
+    }
+    i++;
+    afterClosing = false;
   }
-  return out;
+  if (placeholder) return { unsupported: "<unsupported template literal>" };
+  if (open.length) return { unsupported: "<unbalanced brackets>" };
+  return { names, qualifiedByExpression, end: i };
 }
 /** Design built-in type names (`Nat`, `Duration`, …): a catalogue type of
  * one of these names is that catalogue's own; elsewhere the name stays the
@@ -162,16 +284,15 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
       >();
       const scan = (written: string) => {
         visit();
-        const text = withoutLiterals(written);
-        if (text === undefined) {
-          unknown.add("<unterminated quote>");
+        const read = typeTextNames(written);
+        if ("unsupported" in read) {
+          unknown.add(read.unsupported);
           return;
         }
-        // A qualified name (`a::b::C` or `a.b.C`) is one name, looked up
-        // whole: never by its last segment.
-        for (const token of text.match(
-          /[A-Za-z_][A-Za-z_0-9]*(?:(?:::|\.)[A-Za-z_][A-Za-z_0-9]*)*/g,
-        ) ?? []) {
+        // `import("x").T`: never looked up, by its last segment or whole.
+        for (const name of read.qualifiedByExpression)
+          unknown.add(`<${name} qualified by an expression>`);
+        for (const token of read.names) {
           const named = typeNames.get(token),
             names = designBuiltins.has(token)
               ? named?.filter((d) => d.document === catalogue.path)
