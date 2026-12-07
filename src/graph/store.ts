@@ -68,6 +68,7 @@ export {
   claimIndexRun,
   completeGraphCommandState,
   completedAnalysis,
+  completionSequence,
   finishIndexRun,
   graphCommandState,
   hasRustToolchainLinks,

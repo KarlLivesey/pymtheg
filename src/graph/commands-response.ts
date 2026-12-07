@@ -2,7 +2,6 @@
 // The graph command's answer, read in one store snapshot: counts, failed
 // files, the toolchain state, warnings and the query's result.
 import {
-  readCheckpoint,
   readMetadata,
   type CommandCheckpoint,
   type CommandMetadata,
@@ -22,6 +21,7 @@ import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
 import { trustAnswerHow } from "../project/trust.js";
 import { stageSync } from "./work.js";
+import { keptCheckpoint } from "./query-floor.js";
 
 export interface ResponseInput {
   request: GraphRequest;
@@ -60,7 +60,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   let { report, durationMs } = input;
   const finalState = verifiedNoEdit
     ? input.verified
-    : stageSync("command.checkpointRead", () => readCheckpoint(store));
+    : stageSync("command.checkpointRead", () => keptCheckpoint(store));
   const metadata = finalState ?? readMetadata(store);
   const trusted =
     finalState?.fingerprint ===

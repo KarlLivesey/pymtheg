@@ -9,6 +9,7 @@
  * themselves (an ignore file, the project's settings) makes the next capture
  * walk the whole tree.
  */
+import { randomUUID } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -44,6 +45,8 @@ export interface LiveInventory {
   readonly counter: Int32Array;
   /** The capture in progress, so captures never overlap. */
   busy: Promise<unknown> | undefined;
+  /** This inventory's identity, carried by its snapshots. */
+  readonly epoch: string;
 }
 
 /** A capture of the tree, as `captureInventory` and its listing give it. */
@@ -53,6 +56,9 @@ export interface InventorySnapshot {
   ignoredSymlinks: string[];
   /** `notices` when the capture was taken. */
   notices: number;
+  /** The live inventory it came from (one per start): with `notices`, it
+   * names this tree, so equal pairs are the same capture. */
+  epoch?: string;
 }
 
 /** Paths whose change can change which files the walk takes. */
@@ -80,6 +86,7 @@ export function liveInventory(
     rewalk: true,
     counter: new Int32Array(new SharedArrayBuffer(4)),
     busy: undefined,
+    epoch: randomUUID(),
   };
 }
 
@@ -142,6 +149,7 @@ async function refresh(
     unclaimed: [...inventory.unclaimed].sort(compare),
     ignoredSymlinks: [...inventory.symlinks].sort(compare),
     notices,
+    epoch: inventory.epoch,
   };
 }
 
@@ -237,6 +245,8 @@ async function recapture(
 export interface InventorySource {
   capture(signal: AbortSignal): Promise<InventorySnapshot>;
   notices(): number;
+  /** Names the tree it gives when that cannot change (a fixed snapshot). */
+  key?(): string | undefined;
 }
 
 export const liveSource = (inventory: LiveInventory): InventorySource => ({
@@ -251,6 +261,10 @@ export const fixedSource = (
 ): InventorySource => ({
   capture: () => Promise.resolve(snapshot),
   notices: () => Atomics.load(counter, 0),
+  key: () =>
+    snapshot.epoch === undefined
+      ? undefined
+      : `${snapshot.epoch}:${snapshot.notices}`,
 });
 
 /** The tree's inventory: the source's when there is one, else a walk's. */
