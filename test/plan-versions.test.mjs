@@ -41,6 +41,7 @@ import {
   reviewStatus,
 } from "../dist/architecture/review-gate-store.js";
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
+import { designFilesReport } from "../dist/architecture/design-sync.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -1308,6 +1309,33 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         q1Heading,
     );
     await imported("--allow-broken-links");
+    // A plan write that stops after its store commit and plan/order, before
+    // its record file: reported as a stopped write, and the next refresh
+    // finishes writing the files instead of asking for a repair.
+    const blocked = join(root, ".pymtheg/design/plan/records/RX1.json");
+    await mkdir(blocked, { recursive: true });
+    assert.equal(
+      (await pym(root, "plan", "add", "RX1", "--title", "Stopped")).code,
+      3,
+    );
+    await rm(blocked, { recursive: true });
+    assert.match(
+      (await designFilesReport(root)).designFiles?.message ?? "",
+      /A design write stopped before all the shared design files/,
+    );
+    const refreshed = await pym(
+      root,
+      "import-architecture",
+      "design",
+      "--into",
+      ".",
+      "--format",
+      "json",
+      "--allow-broken-links",
+    );
+    assert.equal(refreshed.code, 0, refreshed.stdout + refreshed.stderr);
+    assert.match(await readFile(blocked, "utf8"), /"Stopped"/);
+    assert.equal((await designFilesReport(root)).designFiles, undefined);
     const again = await fromDocument();
     const detail = (item) => planItemDetail({ ...options, item });
     assert.deepEqual(

@@ -137,7 +137,9 @@ async function save(store: ArchitectureStore, force: boolean) {
     folder = scanDesignFolder(root, noManifest(), true);
     if (folder) {
       const current = texts(folder);
-      refuseInconsistentPlan(current);
+      // A folder this store's own stopped write left part way is written
+      // over, never refused as an inconsistent plan.
+      if (meta(store, writing) === undefined) refuseInconsistentPlan(current);
       // Text this store never wrote, or changed since it did, is kept; the
       // folder as init leaves it holds no design yet, and a folder write
       // that stopped part way is this store's own.
@@ -204,6 +206,15 @@ export function designFilesState(
   root: string,
 ): DesignFilesState {
   const storeRevision = storeActiveRevisionId(store) ?? null;
+  // A folder write that stopped part way: the next write or read check
+  // finishes it.
+  if (meta(store, writing) !== undefined)
+    return {
+      inSync: false,
+      storeRevision,
+      filesRevision: meta(store, writtenRevision) ?? null,
+      message: `A design write stopped before all the shared design files under ${designFolder} were written; the store is at revision ${storeRevision}. The next design command finishes writing them.`,
+    };
   const folder = scanDesignFolder(root, readManifest(store.db), false);
   const outside = !!folder && stateDigest(folder) !== meta(store, written);
   // A store from before the revision was recorded holds the folder it last
@@ -418,9 +429,21 @@ async function loadUnderLock(
   writer: HistoryWriter | undefined,
 ) {
   const text = texts(state),
-    digest = stateDigest(state);
+    digest = stateDigest(state),
+    view = await storeView(root);
+  // A folder write this store started and did not finish (it stopped part
+  // way) is finished first: that folder is its own, not an edit to check.
+  if (view?.marks.has(writing)) {
+    const store = await openArchitectureStore(root, writer ? { writer } : {});
+    try {
+      await saveDesignText(store);
+      return "written" as const;
+    } finally {
+      closeArchitectureStore(store);
+    }
+  }
   refuseUnloadable(text);
-  if (holds(await storeView(root), digest)) return "current";
+  if (holds(view, digest)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
     return await reconcile(store, state, text, digest);
