@@ -15,17 +15,42 @@ import {
   type DraftWriter,
 } from "../../src/architecture/draft-writer";
 
+/** This tab's recovery-draft key, kept for the tab's life (a reload keeps
+ * it; a new tab gets its own), so one tab's unsaved draft never blocks
+ * another. Without session storage the tab uses the shared slot. */
+const tab = (() => {
+  try {
+    const known = sessionStorage.getItem("pymtheg.draftTab");
+    if (known) return known;
+    const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+    sessionStorage.setItem("pymtheg.draftTab", key);
+    return key;
+  } catch {
+    return undefined;
+  }
+})();
+const draftPath = "architecture/draft" + (tab ? "?tab=" + tab : "");
+
 export function useArchitectureDraft() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [ready, setReady] = useState(false),
     [restored, setRestored] = useState<ArchitectureDraft | null>(null),
+    // A draft another tab left (open, or since closed): offered, never
+    // blocking this tab.
+    [elsewhere, setElsewhere] = useState<{
+      tab: string;
+      version: number;
+      draft: ArchitectureDraft;
+    } | null>(null),
     [status, setStatus] = useState("Loading draft recovery…"),
     [error, setError] = useState("");
   const writer = useRef<DraftWriter | null>(null);
   useEffect(() => {
     let live = true;
     const controller = new AbortController();
-    void api("architecture/draft", undefined, controller.signal)
+    void api(draftPath, undefined, controller.signal)
       .then((raw) => {
         if (!live) return;
         const result = architectureDraftViewSchema.parse(raw);
@@ -34,7 +59,7 @@ export function useArchitectureDraft() {
           result.draft,
           async (version, draft) =>
             architectureDraftViewSchema.parse(
-              await api("architecture/draft", { version, draft }),
+              await api("architecture/draft", { version, draft, tab }),
             ),
           (status, error) => {
             if (live) {
@@ -44,6 +69,7 @@ export function useArchitectureDraft() {
           },
         );
         setRestored(result.draft);
+        setElsewhere(result.elsewhere ?? null);
         setReady(true);
         setError("");
         setStatus("Draft recovery ready");
@@ -88,6 +114,22 @@ export function useArchitectureDraft() {
     if (!warning) setRestored(null);
     return warning;
   }
+  /** Moves the draft another tab left into this tab, offered as this tab's
+   * own recovered draft (restore or discard it). */
+  async function takeOver() {
+    if (!writer.current || !elsewhere || !tab) return;
+    const taken = architectureDraftViewSchema.parse(
+      await api("architecture/draft", {
+        version: writer.current.version,
+        tab,
+        adopt: { tab: elsewhere.tab, version: elsewhere.version },
+      }),
+    );
+    writer.current.version = taken.version;
+    writer.current.value = taken.draft;
+    setElsewhere(null);
+    setRestored(taken.draft);
+  }
   function download() {
     const url = URL.createObjectURL(
         new Blob([JSON.stringify(writer.current?.value ?? restored, null, 2)], {
@@ -115,6 +157,9 @@ export function useArchitectureDraft() {
     },
     ready,
     restored,
+    elsewhere: tab ? elsewhere : null,
+    takeOver,
+    leaveElsewhere: () => setElsewhere(null),
     status,
     error,
     persist,

@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: MIT
 import type { revisionSchema, PlanItem } from "../../src/architecture/schema";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
+import type { ArchitectureDraft } from "../../src/architecture/draft";
 import {
   status,
   type PlanTarget,
   type useArchitectureOverview,
 } from "./ArchitectureViewData";
 
+/** What an unfinished edit is, in a few words. */
+const draftSummary = (d: ArchitectureDraft) =>
+  d.kind === "document"
+    ? `Unsaved document ${d.document.path}`
+    : `Unsaved ${status(d.item.kind)} “${d.item.title.trim() || "Untitled " + status(d.item.kind)}”`;
+
 /**
  * Offers a stored, unfinished architecture edit for restoring, as a new
  * document, download or discard. Nothing is applied until the user chooses.
+ * A draft another tab left is only mentioned, with a way to take it over:
+ * it never blocks this tab.
  */
 export function ArchitectureViewRecovery({
   draft,
@@ -40,7 +49,31 @@ export function ArchitectureViewRecovery({
     target: PlanTarget | undefined,
   ) => void;
 }) {
-  if (!draft.restored) return null;
+  if (!draft.restored) {
+    if (!draft.elsewhere) return null;
+    return (
+      <section
+        aria-label="Draft in another tab"
+        className="message notice-message"
+      >
+        <p>
+          {draftSummary(draft.elsewhere.draft)} is kept for another tab, open
+          or since closed. This tab can work on without it.
+        </p>
+        <button
+          className="button secondary"
+          onClick={() =>
+            void draft.takeOver().catch((e) => setError(String(e)))
+          }
+        >
+          Take over that draft
+        </button>{" "}
+        <button className="button secondary" onClick={draft.leaveElsewhere}>
+          Leave it there
+        </button>
+      </section>
+    );
+  }
   return (
     <section className="architecture-import">
       <h2>Recover an unfinished architecture edit</h2>
@@ -51,9 +84,7 @@ export function ArchitectureViewRecovery({
       <p>
         {/* What the draft is first, then the revision it started from with
             that revision's own origin (where it was saved). */}
-        {draft.restored.kind === "document"
-          ? `Unsaved document ${draft.restored.document.path}`
-          : `Unsaved ${status(draft.restored.item.kind)} “${draft.restored.item.title.trim() || "Untitled " + status(draft.restored.item.kind)}”`}
+        {draftSummary(draft.restored)}
         , started from{" "}
         {(() => {
           const base = revisions.find(

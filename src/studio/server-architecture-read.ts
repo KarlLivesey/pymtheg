@@ -4,6 +4,7 @@ import {
   sourceTargetsSchema,
 } from "../shared/source-contracts.js";
 import { StudioError } from "./service.js";
+import { draftKeySchema } from "../architecture/draft.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
 import {
@@ -95,8 +96,13 @@ export async function architectureReadRoutes({
       await studio.sourceContractDetail(service, parsed.data, cancel.signal),
     );
   }
-  if (req.method === "GET" && url.pathname === "/api/architecture/draft")
-    return send(await studio.architectureDraft(service));
+  if (req.method === "GET" && url.pathname === "/api/architecture/draft") {
+    const tab = draftKeySchema.optional().safeParse(
+      url.searchParams.get("tab") ?? undefined,
+    );
+    if (!tab.success) throw new StudioError(400, "Invalid draft tab");
+    return send(await studio.architectureDraft(service, tab.data));
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture") {
     const overview = await studio.architectureOverview(
       service,

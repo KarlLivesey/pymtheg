@@ -82,8 +82,11 @@ import {
 import {
   activeRevisionId,
   codeLinkRows,
+  adoptDraft,
+  otherDraft,
   readDraft,
   saveDraft,
+  sharedDraftKey,
   writeCodeLink,
   writeCodeLinks,
 } from "./store-records.js";
@@ -681,14 +684,22 @@ export function searchStorePage(
     throw Error("Unknown architecture revision");
   return searchPage(store.db, version(store), revision, query, offset, limit);
 }
-export function readStoreDraft(store: ArchitectureStore) {
-  return readDraft(store.db);
+/** A session's recovery draft (`key`: a Studio tab's), and a draft another
+ * session left that this one may take over. */
+export function readStoreDraft(
+  store: ArchitectureStore,
+  key: string = sharedDraftKey,
+) {
+  const own = readDraft(store.db, key),
+    elsewhere = own.draft ? null : otherDraft(store.db, key);
+  return elsewhere ? { ...own, elsewhere } : own;
 }
 export async function saveStoreDraft(
   store: ArchitectureStore,
   expectedVersion: number,
   raw: unknown,
   signal?: AbortSignal,
+  key: string = sharedDraftKey,
 ) {
   writable(store);
   return withWriteLock(
@@ -700,8 +711,29 @@ export async function saveStoreDraft(
         store.projectRoot,
         expectedVersion,
         raw,
+        key,
       ),
     signal,
+  );
+}
+/** Session `key` takes over the draft session `from` left. */
+export async function adoptStoreDraft(
+  store: ArchitectureStore,
+  key: string,
+  expectedVersion: number,
+  from: string,
+  fromVersion: number,
+) {
+  writable(store);
+  return withWriteLock(store.db, () =>
+    adoptDraft(
+      store.db,
+      store.recorded!,
+      key,
+      expectedVersion,
+      from,
+      fromVersion,
+    ),
   );
 }
 export function storeStorageStats(store: ArchitectureStore) {

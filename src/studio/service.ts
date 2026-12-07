@@ -38,7 +38,7 @@ import * as studioWorkspace from "./service-workspace.js";
 import * as studioRunner from "./service-runs.js";
 import * as projectFiles from "./service-files.js";
 import * as studioRecovery from "./service-recovery.js";
-import { saveStoreDraft } from "../architecture/store.js";
+import { adoptStoreDraft, saveStoreDraft } from "../architecture/store.js";
 export { StudioError };
 export * from "./service-workspace.js";
 export interface StudioService extends StudioWorkspace {
@@ -571,14 +571,20 @@ export async function nameArchitectureVersion(
   );
 }
 
-export async function architectureDraft(service: StudioService) {
-  return queries.architectureDraft(service.architecture);
+/** A tab's recovery draft (`key`), or the shared one of a caller that
+ * names no tab. */
+export async function architectureDraft(service: StudioService, key?: string) {
+  return queries.architectureDraft(service.architecture, key);
 }
 
+/** Saves a tab's recovery draft (`key`), or, with `adopt`, takes over the
+ * draft another tab left. */
 export async function saveArchitectureDraft(
   service: StudioService,
   version: number,
   draft: unknown,
+  key?: string,
+  adopt?: { tab: string; version: number },
 ) {
   if (service.closed) throw new StudioError(503, "Studio is closing");
   // A draft is not design text (only code links and plan versions are
@@ -590,7 +596,9 @@ export async function saveArchitectureDraft(
     false,
   );
   if (service.closed) throw new StudioError(503, "Studio is closing");
-  return saveStoreDraft(store!, version, draft);
+  return adopt
+    ? adoptStoreDraft(store!, key ?? "active", version, adopt.tab, adopt.version)
+    : saveStoreDraft(store!, version, draft, undefined, key);
 }
 
 export async function savePlanItem(
