@@ -33,6 +33,7 @@ import {
 import { holdsInterface, interfaceMember } from "./core-interfaces.js";
 import { mapCall } from "./core-maps.js";
 import { setCall } from "./core-sets.js";
+import { stringCall } from "./core-strings.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -510,7 +511,8 @@ export function expression(
         expression(ctx, x, scope, owner, want);
       const viaMap =
         mapCall(ctx, e, env, owner, expected, typer) ??
-        setCall(ctx, e, env, owner, expected, typer);
+        setCall(ctx, e, env, owner, expected, typer) ??
+        stringCall(ctx, e, env, owner, typer);
       if (viaMap) {
         t = viaMap;
         target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;

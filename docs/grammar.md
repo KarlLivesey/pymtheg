@@ -16,6 +16,9 @@ empty set where a set type is known; `s.has(x)` is a Bool, `s.insert(x)` and
 a divisor not shown to be nonzero is a checked finding (C010, C011).
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
+On a String local, `s.startsWith(t)`, `s.endsWith(t)` and `s.contains(t)`
+are Bools, and `s.slice(from, to)` is the code points from `from` up to
+`to`, each clamped to the length (empty when `from >= to`).
 `xs + ys` joins two lists of one element type (`out = out + [x];` collects
 results). A loop that only adds onto a local (`out = out + [x]`,
 `n = n + 1`) leaves it a size bound for later loops: its size before plus
