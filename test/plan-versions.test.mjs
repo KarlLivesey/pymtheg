@@ -573,6 +573,16 @@ test("plan versions: built comes from code links; finish needs every item built,
     try {
       const held = storeDesignContent(store);
       assert.ok(held.design.codeLinks.length && held.design.changes.length);
+      // The reads since the last write recorded the stat key of each file
+      // it wrote, so the next command reads none of them again.
+      assert.equal(
+        store.db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM design_text_files WHERE stat = ''",
+          )
+          .get().n,
+        0,
+      );
       assert.equal(
         [...text.keys()].filter((p) => p.startsWith("links/")).length,
         held.design.codeLinks.length,
