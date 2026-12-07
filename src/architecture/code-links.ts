@@ -197,7 +197,9 @@ async function prepareLink(
   if (!choice.symbol)
     return refused({
       graph,
-      status: choice.matches.length ? "ambiguous-selector" : "selector-not-found",
+      status: choice.matches.length
+        ? "ambiguous-selector"
+        : "selector-not-found",
       matches: choice.matches,
       message: `${choice.message} Nothing was linked.`,
     });
