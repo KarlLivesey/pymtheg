@@ -1025,8 +1025,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       // A heading a record links to may go only when allowed (exit 2).
       assert.equal(JSON.parse(run.stdout).committed, true, run.stderr);
     };
+    // Q1 exists already: it is adopted (linked), and keeps its own fields.
+    const q1 = "\n## Q1 The document's words for Q1\n\nNot the record's.\n";
     await design(
-      "# Design\n\n## R10 Back up files\n\nReads the paths.\n\n## D10 Decision: One store\n\nOne file.\n",
+      "# Design\n\n## R10 Back up files\n\nReads the paths.\n\n## D10 Decision: One store\n\nOne file.\n" +
+        q1,
     );
     await imported();
     const fromDocument = async () =>
@@ -1039,7 +1042,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         })
       ).fromDocument;
     const first = await fromDocument();
-    assert.deepEqual([first.created, first.skipped], [["R10", "D10"], 1]);
+    assert.deepEqual(
+      [first.created, first.linked, first.skipped],
+      [["R10", "D10"], ["Q1"], 1],
+    );
     const d10 = await planItemDetail({ ...options, item: "D10" });
     assert.deepEqual(
       [d10.kind, d10.status, d10.title, d10.note],
@@ -1050,13 +1056,22 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         (c) => c.kind === "supports" && c.target.startsWith("heading:"),
       ),
     );
-    assert.deepEqual((await fromDocument()).unchanged, ["R10", "D10"]);
-    await design("# Design\n\n## R10 Back up files\n\nReads every path.\n");
+    assert.deepEqual((await fromDocument()).unchanged, ["R10", "D10", "Q1"]);
+    await design(
+      "# Design\n\n## R10 Risk: Back up files\n\nReads every path.\n" + q1,
+    );
     await imported("--allow-broken-links");
     const again = await fromDocument();
+    const detail = (item) => planItemDetail({ ...options, item });
     assert.deepEqual(
-      [again.created, again.updated, again.removed.map((r) => r.item)],
-      [[], ["R10"], ["D10"]],
+      [
+        again.created,
+        again.updated,
+        again.removed.map((r) => r.item),
+        (await detail("R10")).kind,
+        (await detail("Q1")).title,
+      ],
+      [[], ["R10"], ["D10"], "risk", "Where does the count start?"],
     );
   } finally {
     await rm(root, { recursive: true, force: true });

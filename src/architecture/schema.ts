@@ -540,6 +540,16 @@ export const planItemSchema = z
       .max(8192)
       .optional(),
     location: planLocationSchema.optional(),
+    /** Made from a design document's heading (plan-from-document.ts): the
+     * heading's identity and a hash of the kind, title and note it last
+     * gave the record. Only such a record is updated from its heading. */
+    fromHeading: z
+      .object({
+        heading: z.string().min(1).max(8192),
+        hash: z.string().length(64),
+      })
+      .strict()
+      .optional(),
     links: z
       .array(
         z.object({

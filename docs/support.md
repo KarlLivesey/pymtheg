@@ -509,7 +509,8 @@ with its stable ID as `item`; running the same file again changes nothing:
 this way take part in versions and progress. `--from-document PATH` on `plan
 start` or `plan add` (MCP `fromDocument`) plans an imported Markdown or RST
 document's headings with an ID of their own (`## R1 Title`) as those records,
-each linked to its heading; again after an edit it writes only what changed and
+each linked to its heading; again after an edit it rewrites only records made
+from a changed heading (a record that existed before keeps its own fields) and
 lists records whose heading is gone, keeping them.
 
 ## Architecture and Studio
