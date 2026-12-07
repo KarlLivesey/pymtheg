@@ -16,6 +16,7 @@
  *  - both changed: refused, nothing is changed.
  * After a write, `saveDesignText` writes the changed files and the digest. */
 import { lstat } from "node:fs/promises";
+import { withLocalDesign } from "./design-local.js";
 import { storagePath, openDatabase } from "../storage/local.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
@@ -46,6 +47,7 @@ import {
   fullNext,
   forgetDesignChanges,
   storeDesignContent,
+  storeHeadDocuments,
   trackDesignChanges,
   trackedChanges,
   tracksDesignChanges,
@@ -437,7 +439,9 @@ async function reconcile(
       store,
       "Loaded from .pymtheg/design",
       "design text",
-      content.documents,
+      // The folder holds the shared design; private sources' documents are
+      // this store's own and stay (design-local.ts).
+      withLocalDesign(content.documents, storeHeadDocuments(store)),
       undefined,
       storeActiveRevisionId(store) ?? null,
       { skipUnchanged: true },

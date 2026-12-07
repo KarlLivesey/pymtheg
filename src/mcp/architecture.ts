@@ -17,6 +17,8 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import type { AgentWorkspace } from "./workspace.js";
 import * as studio from "../studio/service.js";
+import { designBoundary } from "../architecture/design-local.js";
+import { sourceRegistryPath } from "../architecture/import-merge.js";
 
 /** Search text is an index detail, not part of a record's public shape. */
 function withoutSearchText<T extends { searchText?: string | undefined }>(
@@ -74,7 +76,7 @@ export function registerArchitectureTools(
     "read_architecture",
     {
       description:
-        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. model (id) turns a catalogue function record and the records it calls into design-language source to check: abstract ops for the callees, a flow calling them in order, arguments bound only where the catalogue's bindings name a parameter or an earlier call, everything else unknown and listed as unresolved. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. attachments lists the large files a folder import kept by path, size and SHA-256 (not stored or parsed); attachment (path, its sourceId when several sources keep that path, byteOffset) reads one from its source folder in pages, only while the file still matches its hash (state changed or missing otherwise). Never writes the project.",
+        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents (a private source's documents are marked local: kept on this machine, never committed); follow stable record IDs and dependencies. model (id) turns a catalogue function record and the records it calls into design-language source to check: abstract ops for the callees, a flow calling them in order, arguments bound only where the catalogue's bindings name a parameter or an earlier call, everything else unknown and listed as unresolved. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. attachments lists the large files a folder import kept by path, size and SHA-256 (not stored or parsed); attachment (path, its sourceId when several sources keep that path, byteOffset) reads one from its source folder in pages, only while the file still matches its hash (state changed or missing otherwise). Never writes the project.",
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -352,8 +354,30 @@ export function registerArchitectureTools(
             })),
           );
         }
-        case "documents":
-          return output(paged(index.documents));
+        case "documents": {
+          // Documents of private sources stay on this machine, never in the
+          // committed design folder (design-local.ts).
+          const registry = index.documents.some(
+            (d) => d.path === sourceRegistryPath,
+          )
+            ? (
+                await studio.architectureDocument(
+                  workspace.access,
+                  index.id,
+                  sourceRegistryPath,
+                )
+              ).text
+            : undefined;
+          const { local } = designBoundary(
+            (path) => (path === sourceRegistryPath ? registry : undefined),
+            index.documents.map((d) => d.path),
+          );
+          return output(
+            paged(index.documents, (d) =>
+              local.has(d.path) ? { ...d, local: true } : d,
+            ),
+          );
+        }
         case "attachments":
           // Large files a folder import kept by path, size and hash, each
           // with whether its file still holds that content.

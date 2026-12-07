@@ -20,6 +20,7 @@ import { identity } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { rustRouteCheck } from "./doctor-rust-route.js";
 import { checkDesignText } from "../architecture/design-sync.js";
+import { privateDesignCheck } from "./doctor-private-design.js";
 import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
@@ -371,6 +372,14 @@ export async function doctor(
   if (project) checks.push(project);
   const design = designFolder(findProjectRoot(process.cwd()));
   if (design) checks.push(design);
+  try {
+    const privateDesign = await privateDesignCheck(
+      findProjectRoot(process.cwd()),
+    );
+    if (privateDesign) checks.push(privateDesign);
+  } catch {
+    // The planning store's own check reports a store that cannot be read.
+  }
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);

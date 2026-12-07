@@ -177,6 +177,10 @@ matching `--attach` (MCP `attach`) patterns, as an attachment (up to 1 GiB):
 its path, size and SHA-256 are recorded in the import inventory, while its
 content stays in the source folder and is never stored or parsed. Studio's
 documents view lists attachments and reads them a page at a time.
+`--private` (MCP `private`) keeps a folder source on this machine: its
+documents, inventory and headings stay in the local planning store, which
+Git ignores, and never reach `.pymtheg/design/`. `read_architecture` marks
+them local, and `doctor` reports them and fails if any sit in the folder.
 `--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
 with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
 
