@@ -40,7 +40,17 @@ export function storagePath(
       try {
         mkdirSync(directory, { mode: 0o700 });
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        const { code, syscall } = error as NodeJS.ErrnoException;
+        if (code === "EACCES" || code === "EPERM" || code === "EROFS")
+          // Said plainly; the code and path stay for callers that name the folder.
+          throw Object.assign(
+            Error(
+              `Cannot create ${directory} (${code}): ${dirname(directory)} is not writable. Make it writable, or work in a writable copy.`,
+              { cause: error },
+            ),
+            { code, syscall, path: directory },
+          );
+        if (code !== "EEXIST") throw error;
       }
     }
     try {
