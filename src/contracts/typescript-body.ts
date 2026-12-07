@@ -207,6 +207,24 @@ function expression(f: Frame, e: ContractExpr): string {
     case "unknown":
       f.scope.helpers.add("pymthegOpen");
       return `pymthegOpen(${JSON.stringify(e.reason)})`;
+    case "if":
+      return `(${expression(f, e.test)} ? ${expression(f, e.yes)} : ${expression(f, e.no)})`;
+    case "match": {
+      // An immediately called arrow whose switch returns the arm's value.
+      const awaited = f.awaits;
+      f.awaits = false;
+      const subject = fresh(f, "matched"),
+        arms = e.arms.map(
+          (a) =>
+            `case ${JSON.stringify(a.tag)}: { ${a.binding ? `const ${local(f, a.binding)} = ${subject}.value; ` : ""}return ${expression(f, a.value)}; }`,
+        );
+      if (f.awaits)
+        throw new TypeScriptUnsupported(
+          "A suspending call inside a match expression",
+        );
+      f.awaits = awaited;
+      return `((${subject}): ${f.scope.type(e.type)} => { switch (${subject}.tag) { ${arms.join(" ")} } throw new Error("Unreachable: every outcome is matched"); })(${expression(f, e.value)})`;
+    }
   }
 }
 const returns = (body: ContractStatement[]) => {
@@ -366,13 +384,37 @@ function statements(
       }
       case "retry": {
         const attempt = fresh(f, "attempt"),
-          attempts = fresh(f, "attempts");
+          attempts = fresh(f, "attempts"),
+          started = s.within ? fresh(f, "started") : "",
+          wait = s.backoff ? fresh(f, "wait") : "";
+        // Durations are milliseconds; the wait is an awaited timer.
+        if (s.backoff) f.awaits = true;
+        const between = [
+          ...(s.backoff
+            ? [
+                `${indent}    // Backoff: ${s.backoff.text}.`,
+                `${indent}    await new Promise<void>((resolve) => setTimeout(resolve, ${wait}));`,
+                s.backoff.cap
+                  ? `${indent}    ${wait} = Math.min(${wait} * 2, ${expression(f, s.backoff.cap)});`
+                  : `${indent}    ${wait} *= 2;`,
+              ]
+            : []),
+          ...(s.within
+            ? [
+                `${indent}    // Start no attempt once ${s.within.text} have passed.`,
+                `${indent}    if (Date.now() - ${started} >= ${expression(f, s.within.limit)}) break;`,
+              ]
+            : []),
+        ];
         out.push(
           `${indent}const ${attempts} = ${expression(f, s.count)};`,
+          ...(s.within ? [`${indent}const ${started} = Date.now();`] : []),
+          ...(s.backoff
+            ? [`${indent}let ${wait} = ${expression(f, s.backoff.base)};`]
+            : []),
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${attempts}; ${attempt}++) {`,
-          ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
-          ...(s.within
-            ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
+          ...(between.length
+            ? [`${indent}  if (${attempt} > 1n) {`, ...between, `${indent}  }`]
             : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,
