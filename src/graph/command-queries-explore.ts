@@ -3,7 +3,7 @@
 // stored graph and its source snapshot: each symbol's source lines, its
 // direct callers and callees with their certainty, and the call routes among
 // the selected symbols. Nothing is resolved here; links are shown as stored.
-import { possibleCalls } from "./command-possible.js";
+import { possibleCallsOf } from "./command-possible.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { Located } from "./command-locations.js";
 import type { GraphSymbol } from "./types.js";
@@ -51,7 +51,9 @@ export function exploreQuery(
     }
     return texts.get(path) ?? null;
   };
-  const symbols = [...chosen.values()].map((symbol) => {
+  // One scan of the unresolved calls for every explored symbol.
+  const possibleOf = possibleCallsOf(store, [...chosen.values()], limit + 1);
+  const symbols = [...chosen.values()].map((symbol, index) => {
     const text = lines(symbol.file);
     // From the declaration's doc comment, when its module recorded one.
     const docLines = (symbol.data as { docLines?: unknown } | undefined)
@@ -73,7 +75,7 @@ export function exploreQuery(
       "outgoing",
       limit + 1,
     );
-    const possible = possibleCalls(store, symbol, limit + 1);
+    const possible = possibleOf[index]!;
     if (callers.length > limit || callees.length > limit) truncated = true;
     return {
       symbol,

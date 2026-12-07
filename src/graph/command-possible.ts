@@ -76,14 +76,32 @@ export function possibleCalls(
   target: GraphSymbol,
   limit: number,
 ): PossibleCall[] {
-  const found: PossibleCall[] = [];
-  for (const link of graphStore.unresolvedCallHints(store, target)) {
-    const matchKind = possibleMatch(link, target);
-    if (matchKind) found.push({ link, matchKind });
-    if (found.length >= limit) return found;
-  }
-  for (const link of interfaceCalls(store, target, limit - found.length))
-    found.push({ link, matchKind: "interface-method" });
+  return possibleCallsOf(store, [target], limit)[0]!;
+}
+/** possibleCalls for each of `targets`, with one scan of the unresolved
+ * calls: each target's list is the one possibleCalls gives it alone. */
+export function possibleCallsOf(
+  store: SqliteGraphStore,
+  targets: readonly GraphSymbol[],
+  limit: number,
+): PossibleCall[][] {
+  const found: PossibleCall[][] = targets.map(() => []);
+  let open = targets.length;
+  if (limit > 0)
+    for (const row of graphStore.unresolvedCallHints(store, targets)) {
+      for (const i of row.targets) {
+        if (found[i]!.length >= limit) continue;
+        const matchKind = possibleMatch(row.link, targets[i]!);
+        if (!matchKind) continue;
+        found[i]!.push({ link: row.link, matchKind });
+        if (found[i]!.length >= limit) open--;
+      }
+      if (!open) break;
+    }
+  targets.forEach((target, i) => {
+    for (const link of interfaceCalls(store, target, limit - found[i]!.length))
+      found[i]!.push({ link, matchKind: "interface-method" });
+  });
   return found;
 }
 
