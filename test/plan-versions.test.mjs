@@ -9,6 +9,8 @@ import {
   readFile,
   rename,
   rm,
+  stat,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
@@ -574,16 +576,6 @@ test("plan versions: built comes from code links; finish needs every item built,
     try {
       const held = storeDesignContent(store);
       assert.ok(held.design.codeLinks.length && held.design.changes.length);
-      // Each save recorded the stat key of every file it wrote, so the next
-      // command reads none of them again.
-      assert.equal(
-        store.db
-          .prepare(
-            "SELECT COUNT(*) AS n FROM design_text_files WHERE stat = ''",
-          )
-          .get().n,
-        0,
-      );
       assert.equal(
         [...text.keys()].filter((p) => p.startsWith("links/")).length,
         held.design.codeLinks.length,
@@ -594,6 +586,36 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.deepEqual(text, designText(held));
     } finally {
       closeArchitectureStore(store);
+    }
+    // A save keeps the stat key of each design file older than the racy
+    // window, so later checks need not read it again; a file it has just
+    // written keeps none, so an edit made in the same clock tick is read.
+    const designRoot = join(root, ".pymtheg/design");
+    const earlier = new Date("2020-01-01T00:00:00Z");
+    for (const path of text.keys())
+      await utimes(join(designRoot, path), earlier, earlier);
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", note: "Keyed" }],
+    });
+    const keyed = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const rows = keyed.db
+        .prepare("SELECT path, stat FROM design_text_files")
+        .all();
+      assert.ok(
+        rows.some((r) => r.path === "plan/records/R2.json" && r.stat === ""),
+      );
+      // Unkeyed exactly when the save just wrote it.
+      for (const { path, stat: key } of rows)
+        assert.equal(
+          (await stat(join(designRoot, path))).mtimeMs > earlier.getTime(),
+          key === "",
+          path,
+        );
+    } finally {
+      closeArchitectureStore(keyed);
     }
     // A clone has the folder but no database: its first command loads it,
     // with the same versions, links and link history.

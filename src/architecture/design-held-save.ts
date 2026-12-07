@@ -83,10 +83,13 @@ export async function heldSave(
   }
   await setMeta(store, { [writing]: folderDigest(next.digests) });
   await writeDesignText(root, next.digests, next.textOf, folder);
-  // Each written file's stat key, so the next check need not read it again;
-  // kept only when the file still holds what was written.
+  // Each written file's stat key, so a later check need not read it again;
+  // kept only when the file still holds what was written, and (manifestOf)
+  // once its modification is older than the racy window, so an edit made in
+  // the same clock tick as this write is still read.
   for (const [path, entry] of now)
-    if (!entry.stat) entry.stat = await writtenStat(root, path, entry.digest);
+    if (!entry.stat)
+      Object.assign(entry, await writtenStat(root, path, entry.digest));
   await holdFolder(store, manifest, now, seen, {
     [writing]: null,
     [heldPlan]: next.plan,
@@ -126,7 +129,7 @@ async function asHeld(
 }
 
 /**
- * The stat key of a design file this save just wrote, taken before the file
+ * The stat key (and modification time) of a design file this save wrote, taken before the file
  * is read back: "" unless the file holds `digest`. An edit made after the
  * write differs in its text or, made after the read, in its stat, so the
  * next check reads it either way. Without this every check read each file
@@ -134,13 +137,14 @@ async function asHeld(
  */
 async function writtenStat(root: string, path: string, digest: string) {
   const file = join(root, designFolder, path);
+  const none = { stat: "", modifiedNs: 0n };
   try {
     const info = await lstat(file, { bigint: true });
-    if (!info.isFile()) return "";
-    const stat = statKey(info);
-    return fileDigest(await readFile(file, "utf8")) === digest ? stat : "";
+    if (!info.isFile()) return none;
+    const stat = { stat: statKey(info), modifiedNs: info.mtimeNs };
+    return fileDigest(await readFile(file, "utf8")) === digest ? stat : none;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return none;
     throw error;
   }
 }
