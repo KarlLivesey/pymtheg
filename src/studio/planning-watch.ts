@@ -12,6 +12,9 @@ export interface PlanningWatch {
   timer: NodeJS.Timeout;
   /** The last observed file state; null before the first look. */
   seen: string | null;
+  /** The first look, which takes the state later looks compare with: a
+   * client served before it ends could miss a change made meanwhile. */
+  ready: Promise<void>;
   /** The latest look; each new look starts after it has finished. */
   looking: Promise<void>;
   /** Whether a look is waiting for the one before it. */
@@ -46,12 +49,13 @@ export function watchPlanning(
       if (!watch.queued && !watch.writes) void lookPlanning(watch);
     }, intervalMs),
     seen: null,
+    ready: Promise.resolve(),
     looking: Promise.resolve(),
     queued: false,
     writes: 0,
   };
   watch.timer.unref();
-  void lookPlanning(watch);
+  watch.ready = lookPlanning(watch);
   return watch;
 }
 
