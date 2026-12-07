@@ -114,9 +114,15 @@ remove_version() {
 # process marks its version in $root/.in-use/<pid> and removes the mark at
 # exit (version-in-use.ts, bin/pymtheg). A mark whose process has gone is
 # stale and removed. An empty mark is a launch still resolving `current`;
-# it counts as "*", and then nothing is pruned.
+# it counts as "*", and then nothing is pruned. A process started from a
+# version folder also names it on its command line (bin/pymtheg runs node by
+# the folder's path), which covers releases whose processes write no marks.
 in_use() {
   used=""
+  running="$(ps -A -ww -o args= 2>/dev/null)" || running=""
+  for d in "$root/versions"/*; do
+    case "$running" in *"$d/"*) used="$used$nl${d##*/}" ;; esac
+  done
   for m in "$root/.in-use"/*; do
     [ -f "$m" ] || continue
     pid=${m##*/}

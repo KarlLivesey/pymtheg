@@ -121,9 +121,19 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   } finally {
     await graphJobs.close(jobs);
   }
+  // No index has completed: an answer says it is partial, and a selector
+  // that matches nothing is not reported as absent.
+  const before = await executeGraph(
+    { command: "explore", root, args: ["absent"], noSync: true },
+    { registry },
+  );
+  assert.deepEqual(before.partial, { indexedFiles: 0, totalFiles: 4 });
+  assert.equal(before.status, "incomplete");
+  assert.ok(before.warnings.some((w) => w.code === "index-partial"));
   // The store the terminated worker left is repaired by the next index.
   const repaired = await executeGraph({ command: "index", root }, { registry });
   assert.equal(repaired.sync.complete, true);
+  assert.equal(repaired.partial, undefined);
   assert.deepEqual(await differencesFromCold(base, root, registry), []);
   // Closing stops a running upgrade and the worker together: the upgrade's
   // index waits on its hold for the worker's write to end (C-62), as this
