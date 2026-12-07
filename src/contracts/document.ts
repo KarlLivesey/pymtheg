@@ -93,6 +93,12 @@ interface ContractCallable {
   }[];
   result: ContractType;
   maySuspend?: boolean;
+  /**
+   * The recursive call cycle this callable is on (the same value for every
+   * member): a target whose suspending recursion needs indirection (Rust's
+   * boxed future) uses it.
+   */
+  cycle?: string;
   /** Flow and rule bodies; abstract ops have none. */
   body?: ContractBody;
   /** Why a flow or rule body was not lowered. */
@@ -214,28 +220,100 @@ export function contractDocument(
     return type(resolved);
   };
   // A callable suspends when it reaches remote or io, waits in a retry's
-  // backoff, or calls (at any depth) a callable that does.
-  const suspension = new Map<string, boolean>();
+  // backoff, or calls (at any depth) a callable that does. Computed once over
+  // the whole call graph, from the callables that suspend themselves back
+  // along call edges to every caller: in a recursive cycle every member then
+  // has the same answer, never one cached while the cycle was half walked.
   const waits = (body: Stmt[]): boolean =>
     body.some(
       (s) => (s.kind === "retry" && !!s.backoff) || blocks(s).some(waits),
     );
+  const suspendsItself = (d: Callable): boolean =>
+    [...(ir.effects.get(d.id) ?? [])].some((effect) =>
+      /^(remote|io)\./.test(effect),
+    ) || waits(d.body ?? []);
+  // The recursive call cycles: strongly connected components of the call
+  // graph between callables, with more than one member or a call to itself.
+  // Walked with an explicit stack (Tarjan's algorithm), so depth is no limit.
+  let cycles: Map<string, string> | undefined;
+  const cycleOf = (id: string): string | undefined => {
+    if (!cycles) {
+      cycles = new Map();
+      const calls = new Map<string, string[]>();
+      for (const e of ir.edges) {
+        const to = ir.symbols.get(e.to);
+        if (e.kind !== "call" || !to || !callable(to)) continue;
+        calls.set(e.from, [...(calls.get(e.from) ?? []), e.to]);
+      }
+      const index = new Map<string, number>(),
+        low = new Map<string, number>(),
+        stack: string[] = [],
+        onStack = new Set<string>();
+      for (const start of calls.keys()) {
+        if (index.has(start)) continue;
+        const work: { id: string; next: number }[] = [{ id: start, next: 0 }];
+        index.set(start, index.size);
+        low.set(start, index.get(start)!);
+        stack.push(start);
+        onStack.add(start);
+        while (work.length) {
+          const top = work.at(-1)!;
+          const out = calls.get(top.id) ?? [];
+          if (top.next < out.length) {
+            const to = out[top.next++]!;
+            if (!index.has(to)) {
+              index.set(to, index.size);
+              low.set(to, index.get(to)!);
+              stack.push(to);
+              onStack.add(to);
+              work.push({ id: to, next: 0 });
+            } else if (onStack.has(to))
+              low.set(top.id, Math.min(low.get(top.id)!, index.get(to)!));
+            continue;
+          }
+          work.pop();
+          const parent = work.at(-1);
+          if (parent)
+            low.set(parent.id, Math.min(low.get(parent.id)!, low.get(top.id)!));
+          if (low.get(top.id) !== index.get(top.id)) continue;
+          const members: string[] = [];
+          for (let id = stack.pop()!; ; id = stack.pop()!) {
+            onStack.delete(id);
+            members.push(id);
+            if (id === top.id) break;
+          }
+          if (members.length > 1 || out.includes(top.id))
+            for (const id of members) cycles.set(id, top.id);
+        }
+      }
+    }
+    return cycles.get(id);
+  };
+  let suspending: Set<string> | undefined;
   const suspends = (d: Callable): boolean => {
-    const known = suspension.get(d.id);
-    if (known !== undefined) return known;
-    suspension.set(d.id, false);
-    const result =
-      [...(ir.effects.get(d.id) ?? [])].some((effect) =>
-        /^(remote|io)\./.test(effect),
-      ) ||
-      waits(d.body ?? []) ||
-      ir.edges.some((e) => {
-        if (e.from !== d.id || e.kind !== "call") return false;
-        const callee = ir.symbols.get(e.to);
-        return !!callee && callable(callee) && suspends(callee);
-      });
-    suspension.set(d.id, result);
-    return result;
+    if (!suspending) {
+      const callers = new Map<string, string[]>();
+      for (const e of ir.edges)
+        if (e.kind === "call")
+          callers.set(e.to, [...(callers.get(e.to) ?? []), e.from]);
+      const found = new Set<string>();
+      const reached: string[] = [];
+      for (const [id, symbol] of ir.symbols)
+        if (callable(symbol) && suspendsItself(symbol)) {
+          found.add(id);
+          reached.push(id);
+        }
+      // A caller suspends; only a callable declaration passes it on.
+      while (reached.length)
+        for (const caller of callers.get(reached.pop()!) ?? []) {
+          if (found.has(caller)) continue;
+          found.add(caller);
+          const symbol = ir.symbols.get(caller);
+          if (symbol && callable(symbol)) reached.push(caller);
+        }
+      suspending = found;
+    }
+    return suspending.has(d.id) || suspendsItself(d);
   };
   const origin = (d: Decl) => ({
     symbolId: d.id,
@@ -273,6 +351,7 @@ export function contractDocument(
       }),
       result: ref(d.result),
       ...(suspends(d) ? { maySuspend: true } : {}),
+      ...(cycleOf(d.id) ? { cycle: cycleOf(d.id)! } : {}),
       ...(blocked.has(d.id) ? {} : lowered(d)),
       implementationNotes,
       notes: [
