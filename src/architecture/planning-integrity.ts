@@ -79,7 +79,8 @@ export function planningIntegrityRegression(
   // is refused; one already in an imported plan stays visible.
   const self = (index: ArchitectureIndex) =>
     index.edges.filter(
-      (e) => e.from.startsWith("plan:") && e.from === e.to && e.kind !== "part-of",
+      (e) =>
+        e.from.startsWith("plan:") && e.from === e.to && e.kind !== "part-of",
     );
   const selfBefore = new Set(self(before).map(key));
   const selfNew = self(after).find((e) => !selfBefore.has(key(e)));

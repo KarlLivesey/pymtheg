@@ -140,7 +140,10 @@ test("plan versions: built comes from code links; finish needs every item built,
         error.code === "invalid-input" &&
         /R2 cannot have a depends-on connection to itself/.test(error.message),
     );
-    assert.equal((await planItemDetail({ ...options, item: "R3" })).title, "Not needed");
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R3" })).title,
+      "Not needed",
+    );
     await changePlanVersion({
       ...options,
       action: "plan",
