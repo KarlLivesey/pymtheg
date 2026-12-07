@@ -15,6 +15,7 @@ interface Row {
   to: Side | null;
   renamed?: boolean;
   statusChanged?: boolean;
+  changedIn?: "content" | "relationships" | "both";
   fields?: { path: string }[];
   edgesAdded?: string[];
   edgesRemoved?: string[];
@@ -137,6 +138,7 @@ export function CatalogueCompare({
                 {row.edgesRemoved?.length
                   ? ` · removed ${row.edgesRemoved.join(", ")}`
                   : ""}
+                {row.changedIn ? ` · changed in: ${row.changedIn}` : ""}
               </li>
             ))}
           </ul>
