@@ -34,13 +34,10 @@ const A = "90.0.1",
   B = "90.0.2";
 const step = (name) => console.log(`\n== ${name}`);
 
-/** Runs a command to completion, echoing its output. */
+/** Runs a command to completion, echoing its output; `options.env`, when
+ * given, is the whole environment. */
 function run(command, args, options = {}) {
-  const r = spawnSync(command, args, {
-    encoding: "utf8",
-    ...options,
-    env: { ...process.env, ...options.env },
-  });
+  const r = spawnSync(command, args, { encoding: "utf8", ...options });
   if (r.error) throw r.error;
   process.stdout.write(r.stdout ?? "");
   process.stderr.write(r.stderr ?? "");

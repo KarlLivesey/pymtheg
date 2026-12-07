@@ -219,7 +219,10 @@ try {
     Write-Host "Reusing   ${dest}: this release is already installed."
   } else {
     $unpack = Join-Path $tmp 'unpack'
-    Expand-Archive (Join-Path $tmp $asset) -DestinationPath $unpack
+    # .NET directly: Expand-Archive comes from a module PowerShell 7's
+    # module path can replace with an incompatible one.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp $asset), $unpack)
     # Marks the copy complete, with the archive it came from.
     Set-Content -Encoding ASCII -LiteralPath (Join-Path $unpack "pymtheg-$target\.installed") $want
     # The same version, running: replacing its files would break it.
