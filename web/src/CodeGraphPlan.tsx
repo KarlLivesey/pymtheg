@@ -274,9 +274,7 @@ export function PlanDrift({
   onSelect: (id: string) => void;
 }) {
   const revision = plan.revision ?? "";
-  const [read, setRead] = useState<{ key: string; drift: Drift } | null>(
-    null,
-  );
+  const [read, setRead] = useState<{ key: string; drift: Drift } | null>(null);
   // Read again after the offered change is applied.
   const [applied, setApplied] = useState(0);
   const [confirming, setConfirming] = useState(false);
