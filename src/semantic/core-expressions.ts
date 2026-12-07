@@ -702,8 +702,28 @@ export function expression(
           e.right,
           env,
           owner,
-          variantName(e.right) ? a : undefined,
+          // A joined list's right side (`out + []`) takes the left's type.
+          variantName(e.right) || (e.op === "+" && a.kind === "list")
+            ? a
+            : undefined,
         );
+      }
+      // Lists join with `+`: the left's elements, then the right's.
+      if (e.op === "+" && a.kind === "list" && b.kind === "list") {
+        if (containsResource(ctx, a) || containsResource(ctx, b))
+          add(
+            ctx,
+            "O007",
+            "Lists that hold owned resources cannot be joined; settle each resource in a loop",
+            e.span,
+          );
+        if (compatible(a, b)) t = b;
+        else if (compatible(b, a)) t = a;
+        else {
+          add(ctx, "T002", "Joined lists have different element types", e.span);
+          t = errorType;
+        }
+        break;
       }
       // Strings join with `+` and order by code point.
       const text =

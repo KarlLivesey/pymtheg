@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Expr } from "../language/ast.js";
-import type { Facts } from "./facts-core.js";
+import { fieldPathsAsNames, type Facts } from "./facts-core.js";
+import { relationRange, unitDifference } from "./facts-relations.js";
 export type Affine = { constant: bigint; terms: Map<string, bigint> };
 export function affine(
   e: Expr,
@@ -61,26 +62,45 @@ export function integerConstant(e: Expr): bigint | null {
     ? value.constant
     : null;
 }
+/**
+ * What is known of `left - right`: from each value's own range, narrowed by
+ * a recorded relation when the difference is `x - y` plus a constant. Field
+ * paths (`c.max`) are values like names.
+ */
 export function difference(
   left: Expr,
   right: Expr,
   env: Facts,
 ): { min: bigint | null; max: bigint | null } | null {
-  const a = affine(left),
-    b = affine(right);
+  const a = affine(fieldPathsAsNames(left)),
+    b = affine(fieldPathsAsNames(right));
   if (!a || !b) return null;
   const terms = new Map(a.terms);
   for (const [k, v] of b.terms) terms.set(k, (terms.get(k) ?? 0n) - v);
-  let min: bigint | null = a.constant - b.constant,
-    max: bigint | null = min;
+  const offset = a.constant - b.constant;
+  let min: bigint | null = offset,
+    max: bigint | null = min,
+    ranged = true;
   for (const [name, factor] of terms) {
     if (!factor) continue;
     const range = env.get(name);
-    if (range?.kind !== "integer") return null;
+    if (range?.kind !== "integer") {
+      ranged = false;
+      break;
+    }
     const low = factor > 0 ? range.min : range.max,
       high = factor > 0 ? range.max : range.min;
     min = min !== null && low !== null ? min + factor * low : null;
     max = max !== null && high !== null ? max + factor * high : null;
   }
-  return { min, max };
+  const pair = unitDifference(terms);
+  const related = pair ? relationRange(env, ...pair) : null;
+  if (!related) return ranged ? { min, max } : null;
+  const low = related.min === null ? null : related.min + offset,
+    high = related.max === null ? null : related.max + offset;
+  if (!ranged) return { min: low, max: high };
+  return {
+    min: min === null ? low : low === null || low < min ? min : low,
+    max: max === null ? high : high === null || high > max ? max : high,
+  };
 }

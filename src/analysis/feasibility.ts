@@ -9,7 +9,9 @@ import type {
 import { nodeKey } from "../language/ast.js";
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { variants } from "../semantic/core-types.js";
-import { pathKey } from "./facts-core.js";
+import { fieldPathsAsNames, pathKey } from "./facts-core.js";
+import { affine } from "./facts-affine.js";
+import { unitDifference } from "./facts-relations.js";
 import { scalarFields } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
@@ -63,6 +65,25 @@ export function scalarFeasibility(
   );
   // A name or field path the constraints may bound.
   const path = (e: Expr): string | null => pathKey(e) ?? null;
+  // `x - y <= w` for each comparison of two values (`n <= c.max`).
+  const differences: { x: string; y: string; w: bigint }[] = [];
+  /** `left op right` read as `x - y op k`; false when it is not that form. */
+  function relate(left: Expr, op: string, right: Expr): boolean {
+    const a = affine(fieldPathsAsNames(left)),
+      b = affine(fieldPathsAsNames(right));
+    if (!a || !b) return false;
+    const terms = new Map(a.terms);
+    for (const [k, v] of b.terms) terms.set(k, (terms.get(k) ?? 0n) - v);
+    const pair = unitDifference(terms);
+    if (!pair || !ranges.has(pair[0]) || !ranges.has(pair[1])) return false;
+    const [x, y] = pair,
+      k = b.constant - a.constant;
+    if (op === "<=" || op === "==") differences.push({ x, y, w: k });
+    if (op === "<") differences.push({ x, y, w: k - 1n });
+    if (op === ">=" || op === "==") differences.push({ x: y, y: x, w: -k });
+    if (op === ">") differences.push({ x: y, y: x, w: -k - 1n });
+    return ["<", "<=", ">", ">=", "=="].includes(op);
+  }
   function constrain(e: Expr): void {
     if (e.kind === "literal" && typeof e.value === "boolean") {
       if (!e.value) impossible = true;
@@ -102,6 +123,7 @@ export function scalarFeasibility(
           return;
         }
       }
+      if (relate(e.left, e.op, e.right)) return;
       let name: string | null = null,
         n: bigint | null = null,
         op = e.op;
@@ -137,6 +159,14 @@ export function scalarFeasibility(
     supported = false;
   }
   for (const e of constraints) constrain(e);
+  if (differences.length && !impossible) {
+    const solved = solveDifferences(ranges, differences);
+    if (!solved) impossible = true;
+    else {
+      Object.assign(solved, Object.fromEntries(booleans));
+      return { supported, impossible, witness: solved };
+    }
+  }
   const witness = Object.fromEntries(
     [...ranges].map(([name, r]) => [
       name,
@@ -147,6 +177,45 @@ export function scalarFeasibility(
   return { supported, impossible, witness };
 }
 
+/**
+ * Values within `ranges` satisfying every `x - y <= w`, or null when there
+ * are none: the difference constraints and the ranges (as constraints
+ * against a zero) are feasible exactly when their graph has no negative
+ * cycle (Bellman–Ford); the shortest distances, taken from the zero's, are
+ * a solution.
+ */
+function solveDifferences(
+  ranges: ReadonlyMap<string, Interval>,
+  differences: readonly { x: string; y: string; w: bigint }[],
+): Record<string, bigint> | null {
+  const zero = "\0zero";
+  // An edge y → x of weight w for each x - y <= w.
+  const edges = [...differences];
+  for (const [name, r] of ranges) {
+    if (r.lo !== null) edges.push({ x: zero, y: name, w: -r.lo });
+    if (r.hi !== null) edges.push({ x: name, y: zero, w: r.hi });
+  }
+  const distance = new Map<string, bigint>([[zero, 0n]]);
+  for (const name of ranges.keys()) distance.set(name, 0n);
+  for (let round = 0; round <= distance.size; round++) {
+    let changed = false;
+    for (const { x, y, w } of edges) {
+      const through = distance.get(y)! + w;
+      if (through < distance.get(x)!) {
+        distance.set(x, through);
+        changed = true;
+      }
+    }
+    if (!changed)
+      return Object.fromEntries(
+        [...ranges.keys()].map((name) => [
+          name,
+          distance.get(name)! - distance.get(zero)!,
+        ]),
+      );
+  }
+  return null;
+}
 const scalars = (params: Param[]): Variable[] =>
   params.map((p) => ({ path: p.name, type: p.type }));
 /** The scalars a value of type `t` named `path` offers to a constraint:
