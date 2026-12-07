@@ -87,14 +87,18 @@ function runArchitectureWorker<T>(
 /** The architecture worker kept between pieces of work, so its per-document
  * index results (`index-cache.ts`) are reused by the next save. It works on
  * one piece at a time, in the order sent, and holds the process open only
- * while a piece is pending. A cancelled piece is answered at once; the
+ * while a piece is pending, and ends once it has been idle for
+ * `idleMs`, so its kept results serve a run of edits but are not held
+ * while nothing is edited. A cancelled piece is answered at once; the
  * worker (and its kept results) is ended only when nothing else is pending
  * on it, so another caller's work is never lost to a cancellation. */
 interface SharedWorker {
   worker: Worker;
   pending: number;
   next: number;
+  idle: NodeJS.Timeout | null;
 }
+const idleMs = 30_000;
 let shared: SharedWorker | null = null;
 
 function sharedWorker(): SharedWorker {
@@ -103,7 +107,7 @@ function sharedWorker(): SharedWorker {
     resourceLimits: { maxOldGenerationSizeMb: 512 },
   });
   worker.unref();
-  const state: SharedWorker = { worker, pending: 0, next: 0 };
+  const state: SharedWorker = { worker, pending: 0, next: 0, idle: null };
   const forget = () => {
     if (shared === state) shared = null;
   };
@@ -131,7 +135,14 @@ function runInWorker<T>(
       worker.off("message", message);
       worker.off("error", failed);
       worker.off("exit", exited);
-      if (--state.pending === 0) worker.unref();
+      if (--state.pending === 0) {
+        worker.unref();
+        state.idle = setTimeout(() => {
+          if (shared === state) shared = null;
+          void worker.terminate();
+        }, idleMs);
+        state.idle.unref();
+      }
       if (error) reject(error);
       else resolve(value!);
     };
@@ -159,6 +170,8 @@ function runInWorker<T>(
     worker.on("error", failed);
     worker.on("exit", exited);
     signal.addEventListener("abort", abort, { once: true });
+    if (state.idle) clearTimeout(state.idle);
+    state.idle = null;
     if (state.pending++ === 0) worker.ref();
     worker.postMessage({ id, data });
   });
