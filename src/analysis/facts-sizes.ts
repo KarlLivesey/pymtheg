@@ -9,7 +9,12 @@ import { nodeKey, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { typeKey } from "../semantic/core-types.js";
 import { stringBuiltin } from "../semantic/core-strings.js";
-import { pathKey, type Fact, type Facts } from "./facts-core.js";
+import {
+  callReceiver,
+  pathKey,
+  type Fact,
+  type Facts,
+} from "./facts-core.js";
 import { fact } from "./facts-evaluate.js";
 
 type Size = "count" | "length";
@@ -60,16 +65,16 @@ function measure(ir: ProjectIR, e: Expr, env: Facts, field: Size): Fact {
     };
   }
   // A slice that ran is `to - from` long, its bounds defaulting to the ends.
-  const dot = e.kind === "call" ? e.name.indexOf(".") : -1;
+  const text = e.kind === "call" ? callReceiver(e) : undefined;
   const bounds =
     e.kind === "slice"
       ? { base: e.base, from: e.from, to: e.to }
       : e.kind === "call" &&
-          dot > 0 &&
+          text &&
           e.args.length === 2 &&
           ir.info.get(nodeKey(e.span))?.target === stringBuiltin.slice
         ? {
-            base: { kind: "name", name: e.name.slice(0, dot), span: e.span },
+            base: text,
             from: e.args[0]!.expr,
             to: e.args[1]!.expr,
           }
@@ -81,7 +86,7 @@ function measure(ir: ProjectIR, e: Expr, env: Facts, field: Size): Fact {
     op: "-",
     left: bounds.to ?? {
       kind: "field",
-      base: bounds.base as Expr,
+      base: bounds.base,
       name: field,
       span,
     },

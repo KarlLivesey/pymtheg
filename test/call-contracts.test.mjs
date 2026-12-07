@@ -234,7 +234,7 @@ test("guarded calls stay established and definite violations retain their existi
   // list C013, and running it violates the index property. `>>` still closes
   // nested type arguments.
   const listed =
-    'rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 0); rule tail(b: List<List<Nat>>) -> List<List<Nat>> requires b.count >= 1 = b[1..]; rule at(b: List<Nat>, i: Nat) -> Nat = b[i]; rule head(b: List<Nat>) -> Nat requires b.count > 1 = b[1]; rule lead(b: List<Nat>) -> Nat requires b.count > 1 = b[0]; flow near(b: List<Nat>, n: Nat) -> Nat { if n < b.count { return b[n]; } return 0; } flow two() -> Nat { let xs = [1, 2]; return xs[2]; } rule cut(s: String) -> String requires s.length >= 2 = s.slice(1, 2); flow clip() -> String { let s = "ab"; return s.slice(1, 3); } flow pick() -> Nat { let xs = [10, 20]; let ys = xs + [30]; let zs = ys[1..]; return xs[1] + ys[2] + zs[1]; } flow sub() -> String { let s = "abc"; return s.slice(1, 3); }';
+    'rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 0); rule tail(b: List<List<Nat>>) -> List<List<Nat>> requires b.count >= 1 = b[1..]; rule at(b: List<Nat>, i: Nat) -> Nat = b[i]; rule head(b: List<Nat>) -> Nat requires b.count > 1 = b[1]; rule lead(b: List<Nat>) -> Nat requires b.count > 1 = b[0]; flow near(b: List<Nat>, n: Nat) -> Nat { if n < b.count { return b[n]; } return 0; } flow two() -> Nat { let xs = [1, 2]; return xs[2]; } rule cut(s: String) -> String requires s.length >= 2 = s.slice(1, 2); flow clip() -> String { let s = "ab"; return s.slice(1, 3); } flow pick() -> Nat { let xs = [10, 20]; let ys = xs + [30]; let zs = ys[1..]; return xs[1] + ys[2] + zs[1]; } flow sub() -> String { let s = "abc"; return s.slice(1, 3); } type Inner = { label: String }; type Outer = { inner: Inner }; flow deep(o: Outer) -> String requires o.inner.label.length >= 3 { return o.inner.label.slice(1, 3); }';
   const indexed = check(listed);
   assert.deepEqual(
     indexed.report.results
@@ -261,7 +261,9 @@ test("guarded calls stay established and definite violations retain their existi
       [String(listed.indexOf("xs[1] +")), "established", ""],
       [String(listed.indexOf("ys[2]")), "established", ""],
       [String(listed.indexOf("zs[1]")), "established", ""],
-      [String(listed.lastIndexOf("s.slice(1, 3)")), "established", ""],
+      [String(listed.indexOf("s.slice(1, 3); } type")), "established", ""],
+      // A slice through a record field reads that field's length.
+      [String(listed.indexOf("o.inner.label.slice")), "established", ""],
     ],
   );
   // `head` and `lead` differ only by position: not copies of each other.
