@@ -438,7 +438,8 @@ export async function linkCandidates(
               factors: Map<string, number>,
             ) =>
               list.reduce(
-                (total, w) => total + weight(w) * factors.get(w)! * planWeight(w),
+                (total, w) =>
+                  total + weight(w) * factors.get(w)! * planWeight(w),
                 0,
               );
             const score =
