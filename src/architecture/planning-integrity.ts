@@ -75,6 +75,16 @@ export function planningIntegrityRegression(
     return `The record ${looped[0]!.slice(5)} would be part of itself through its parent. Choose a parent that is not the record or one of its parts; the saved plan was preserved.`;
   const key = (edge: ArchitectureIndex["edges"][number]) =>
     JSON.stringify([edge.from, edge.kind, edge.to]);
+  // A record connected to itself (its parent is checked above): a new one
+  // is refused; one already in an imported plan stays visible.
+  const self = (index: ArchitectureIndex) =>
+    index.edges.filter(
+      (e) => e.from.startsWith("plan:") && e.from === e.to && e.kind !== "part-of",
+    );
+  const selfBefore = new Set(self(before).map(key));
+  const selfNew = self(after).find((e) => !selfBefore.has(key(e)));
+  if (selfNew)
+    return `The record ${selfNew.from.slice(5)} would have a ${selfNew.kind} connection to itself. Connect it to another record; the saved plan was preserved.`;
   const existing = new Set(
     before.edges
       .filter((e) => e.from.startsWith("plan:") && e.unresolved)

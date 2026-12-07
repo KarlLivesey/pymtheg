@@ -99,6 +99,12 @@ export function findRevisionFamilies(build: ArchitectureBuild): void {
     build.revisionFamilies.set(root, root);
 }
 
+/** The kind of definition an edge of `kind` resolves to: a type reference
+ * to a type (by name), any edge of a function's call list to a function (by
+ * its catalogue ID), as `indexTypeReferences` and `indexCallEdges` look them up. */
+export const edgeTargetKind = (kind: string): "type" | "function" =>
+  kind === "uses-type" ? "type" : "function";
+
 /** The definition `name` in `document` refers to: the single one in that
  * document; else, unless another revision of the document defines it (a
  * stale reference to a definition the revision dropped), the single

@@ -32,6 +32,7 @@ import {
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
+import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
 import {
@@ -123,6 +124,33 @@ test("plan versions: built comes from code links; finish needs every item built,
         items: [{ item: "R1", parent: "R2" }],
       }),
       /part of itself/,
+    );
+    // A connection to itself is refused, naming the record and the kind, and
+    // nothing in the batch is saved; an exact duplicate stays a no-op.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [
+          { item: "R3", title: "Renamed" },
+          { item: "R2", connections: [{ kind: "depends-on", to: "R2" }] },
+        ],
+      }),
+      (error) =>
+        error.code === "invalid-input" &&
+        /R2 cannot have a depends-on connection to itself/.test(error.message),
+    );
+    assert.equal((await planItemDetail({ ...options, item: "R3" })).title, "Not needed");
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R3", connections: [{ kind: "depends-on", to: "R1" }] }],
+    });
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R3" })).connections.filter(
+        (c) => c.kind === "depends-on" && c.direction === "out",
+      ).length,
+      1,
     );
     // null removes the parent; R1's progress is then its own code again.
     await changePlanVersion({
@@ -1139,6 +1167,38 @@ test("drift compares planned connections by kind, and a record's parent with the
     );
     assert.deepEqual(drift.unplanned, []);
     assert.equal(drift.compared, 5);
+    // A directional connection is unconfirmed only by an unresolved link at
+    // its own end: Beta's open call toward Alpha leaves Alpha calls Beta
+    // missing, not unconfirmed.
+    await writeFile(
+      join(root, "ts", "alpha.ts"),
+      "export function alpha(): number { return 1; }\n",
+    );
+    await writeFile(
+      join(root, "ts", "beta.ts"),
+      "export function beta(): number { return alpha(); }\n",
+    );
+    await executeGraph({ command: "index", root });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        {
+          item: "A",
+          title: "Alpha",
+          kind: "function",
+          connections: [{ kind: "calls", to: "B" }],
+        },
+        { item: "B", title: "Beta", kind: "function" },
+      ],
+    });
+    await createCodeLink({ ...options, record: "A", selector: "alpha" });
+    await createCodeLink({ ...options, record: "B", selector: "beta" });
+    const wrongWay = await planDrift(options);
+    const gap = (list) =>
+      list.filter((d) => d.from === "plan:A" && d.to === "plan:B");
+    assert.equal(gap(wrongWay.missing).length, 1, JSON.stringify(wrongWay));
+    assert.deepEqual(gap(wrongWay.unconfirmed), []);
     assert.deepEqual(
       (await plannedUnplaced(options)).items.map((i) => [
         i.item,
