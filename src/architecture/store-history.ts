@@ -13,11 +13,12 @@ import {
   validateParentGraph,
   type historySchema,
 } from "./history.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { ArchitectureConflict, sourceRegistryPath } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import { checkpointStorageBytes, retainedBytes } from "./store-accounting.js";
 import { blobCost, blobText, eachBlob, putBlob } from "./store-blobs.js";
 import { sharedSnapshot } from "./design-local.js";
+import { headingRegistryPath } from "./headings.js";
 import { readDraft } from "./store-records.js";
 import {
   legacyAcknowledgement,
@@ -25,6 +26,12 @@ import {
 } from "./store-reviews.js";
 import { listRevisions } from "./store-revisions.js";
 import { exportDesignData, mergeDesignData } from "./store-design.js";
+
+/** The label an exported checkpoint that changed only a private source's
+ * part carries in place of its own. */
+export const privateChangeLabel = "A change to a private design source";
+const privateChangeSource = "private";
+const registryPaths = new Set([sourceRegistryPath, headingRegistryPath]);
 
 /** A stored document text by its hash. */
 const storedText = (db: Database, version: number) => (key: string) =>
@@ -47,6 +54,10 @@ export function exportHistory(
   const text = storedText(db, version);
   const local = new Set<string>();
   const sharedTexts = new Map<string, string>();
+  // Snapshots holding a private source's documents, and those whose shared
+  // part is the registries alone.
+  const holdsLocal = new Set<string>(),
+    registriesOnly = new Set<string>();
   const snapshots = db
     .prepare("SELECT id,index_json FROM revisions ORDER BY id")
     .all()
@@ -70,14 +81,36 @@ export function exportHistory(
         documents = shared.documents;
         for (const path of shared.local) local.add(path);
         for (const t of shared.texts) sharedTexts.set(t.hash, t.text);
+        if (shared.local.size) holdsLocal.add(String(row.id));
+        if (documents.every((d) => registryPaths.has(d.path)))
+          registriesOnly.add(String(row.id));
       }
       return { id: row.id, contentHash: documentSetHash(documents), documents };
     });
-  const revisions = listRevisions(db, version).map(
+  const listed = listRevisions(db, version).map(
     ({ snapshotHash, ...row }) => ({
       ...row,
       snapshot: snapshotHash,
     }),
+  );
+  // A checkpoint that changed only a private source's part (an import or
+  // edit of it) carries a fixed label and source: its own may name it.
+  const sharedHash = new Map(snapshots.map((s) => [String(s.id), s.contentHash]));
+  const snapshotOf = new Map(listed.map((r) => [r.id, r.snapshot]));
+  const privateOnly = (r: (typeof listed)[number]) => {
+    const snapshot = String(r.snapshot);
+    if (!holdsLocal.has(snapshot)) return false;
+    const parent =
+      r.parentId == null ? undefined : snapshotOf.get(String(r.parentId));
+    return parent === undefined
+      ? registriesOnly.has(snapshot)
+      : parent !== snapshot &&
+          sharedHash.get(String(parent)) === sharedHash.get(snapshot);
+  };
+  const revisions = listed.map((r) =>
+    privateOnly(r)
+      ? { ...r, label: privateChangeLabel, source: privateChangeSource }
+      : r,
   );
   const all =
     version === 1
@@ -166,12 +199,18 @@ export function commitValidatedHistory(
     let lineageBytes = reviewBytes;
     for (const checkpoint of archive.revisions) {
       const old = knownCheckpoint.get(checkpoint.id);
+      // An archive exported without this store's private documents names a
+      // change to them by a fixed label and source.
+      const renamed =
+        checkpoint.label === privateChangeLabel &&
+        checkpoint.source === privateChangeSource;
       if (
         old &&
         (old.snapshot !== checkpoint.snapshot ||
-          old.label !== checkpoint.label ||
           old.created !== checkpoint.created ||
-          old.source !== checkpoint.source)
+          (!renamed &&
+            (old.label !== checkpoint.label ||
+              old.source !== checkpoint.source)))
       )
         throw new ArchitectureConflict(
           "A matching checkpoint has different metadata or content. Import into an empty workspace to preserve both histories.",

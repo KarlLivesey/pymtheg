@@ -531,7 +531,7 @@ export function readStoreDocument(
  * One revision as a portable bundle. Documents a private source holds are
  * left out, with their import inventories and registry entries (as the
  * committed design folder holds them, design-local.ts), and the index is
- * built from what is left.
+ * built from what is left; the checkpoint's label and source go too.
  */
 export function exportStoreBundle(store: ArchitectureStore, revision: string) {
   const index = readStoreIndex(store, revision);
@@ -556,7 +556,10 @@ export function exportStoreBundle(store: ArchitectureStore, revision: string) {
   return {
     schema: "pymtheg.architecture-bundle/v3",
     contentHash,
-    revision: storeRevisions(store).find((r) => r.id === revision),
+    // A checkpoint's label and source may name a private source.
+    ...(shared === index
+      ? { revision: storeRevisions(store).find((r) => r.id === revision) }
+      : {}),
     index: shared,
     documents,
   };
