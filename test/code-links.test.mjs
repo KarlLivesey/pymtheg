@@ -405,6 +405,38 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
         ).code,
         0,
       );
+    // A function planned in a folder is found there though more than 20
+    // files outside it, sorting first, define the same name.
+    await mkdir(join(root, "decoys"), { recursive: true });
+    await mkdir(join(root, "zz-target"), { recursive: true });
+    for (let n = 10; n < 32; n++)
+      await writeFile(
+        join(root, "decoys", `d${n}.ts`),
+        "export function handle(): number {\n  return 0;\n}\n",
+      );
+    await writeFile(
+      join(root, "zz-target", "entry.ts"),
+      "export function handle(): number {\n  return 1;\n}\n",
+    );
+    assert.equal(
+      (
+        await pym(
+          root,
+          "plan",
+          "add",
+          "M10",
+          "--kind",
+          "function",
+          "--title",
+          "Handle",
+          "--path",
+          "zz-target",
+          "--symbol",
+          "handle",
+        )
+      ).code,
+      0,
+    );
     // A symbol named explicitly that is not there is missing, at the
     // project root as in any folder.
     assert.equal(
@@ -446,6 +478,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M7: "proposed function begin",
       M8: "present: . is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
       M9: "missing: No symbol",
+      M10: "proposed function handle",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,

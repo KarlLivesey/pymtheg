@@ -131,15 +131,22 @@ export function locationCandidates(
 ): GraphSymbol[] {
   const where = item.location;
   const selector = (where?.symbol ?? item.title).trim();
+  // A planned path is a file, or a folder whose files hold the symbol; the
+  // project root (the empty key) holds every file. A name is looked up only
+  // there, so same-named symbols elsewhere never use up the limit.
+  const key = where?.path === undefined ? undefined : planPathKey(where.path);
   let found: GraphSymbol[];
   try {
-    found = selectSymbols(graph, queryView(graph, limit), selector, limit);
+    found = selectSymbols(
+      graph,
+      queryView(graph, limit),
+      selector,
+      limit,
+      key ?? "",
+    );
   } catch {
     found = []; // not a selector (e.g. a malformed path:line)
   }
-  // A planned path is a file, or a folder whose files hold the symbol; the
-  // project root (the empty key) holds every file.
-  const key = where?.path === undefined ? undefined : planPathKey(where.path);
   return found.filter(
     (s) =>
       !scoped(s) && (!key || s.file === key || s.file.startsWith(key + "/")),
