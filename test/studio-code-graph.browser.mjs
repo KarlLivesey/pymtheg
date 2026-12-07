@@ -278,10 +278,10 @@ try {
   assert.deepEqual(offered.items, [
     { item: "TOTAL", connections: [{ kind: "calls", to: "TAX" }] },
   ]);
-  const total = join(root, "service/pricing/total.go");
+  const totalFile = join(root, "service/pricing/total.go");
   await writeFile(
-    total,
-    (await readFile(total, "utf8")).replace("sum + taxFor(sum)", "sum"),
+    totalFile,
+    (await readFile(totalFile, "utf8")).replace("sum + taxFor(sum)", "sum"),
   );
   await executeGraph({ command: "index", root });
   const codeChanged = await api("/api/code-graph/drift-fix", {
