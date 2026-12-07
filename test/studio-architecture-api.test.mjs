@@ -448,8 +448,8 @@ test("plan saves refuse source choices the user did not review and concurrent pl
           // Queued in this order (or already answered: refused).
           await until(
             () =>
-              app.service.architecture.architectureJobs.size ===
-                saves.length || answered,
+              app.service.architecture.architectureJobs.size === saves.length ||
+              answered,
           );
         }
         release();

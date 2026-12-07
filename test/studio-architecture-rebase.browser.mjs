@@ -127,8 +127,21 @@ try {
     viewport: { width: 1500, height: 1050 },
   });
   const tabs = [page, second];
+  // Both tabs are open before either edit starts (a tab opened during
+  // another's edit is offered that edit's recovery draft first).
+  const openBoth = () =>
+    Promise.all(
+      tabs.map(async (tab) => {
+        await tab.goto(app.url);
+        await expect(
+          tab.getByRole("heading", {
+            name: "Architecture workspace",
+            exact: true,
+          }),
+        ).toBeVisible();
+      }),
+    );
   const editIn = async (tab, row, title) => {
-    await tab.goto(app.url);
     await tab.locator(".architecture-row").filter({ hasText: row }).click();
     await tab
       .getByRole("button", { name: "Edit planning record", exact: true })
@@ -167,6 +180,7 @@ try {
         "plan:" + id,
       )
     ).data.title;
+  await openBoth();
   const both = [
     await editIn(page, "My recovered decision", "Tab A decision"),
     await editIn(second, "Second decision", "Tab B decision"),
@@ -175,6 +189,7 @@ try {
   for (const editor of both) await expect(editor).toHaveCount(0);
   assert.equal(await titleOf("R1"), "Tab A decision");
   assert.equal(await titleOf("R2"), "Tab B decision");
+  await openBoth();
   const same = [
     await editIn(page, "Tab A decision", "Tab A again"),
     await editIn(second, "Tab A decision", "Tab B again"),
