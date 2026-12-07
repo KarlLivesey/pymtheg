@@ -66,6 +66,8 @@ statement = 'let' ['mut'] name [ ':' typeRef ] '=' expr ['?'] ';' | name '=' exp
             '{' { 'call' name '(' args ')' ['as' name] ';' } '}'
           | 'parallel' '{' { 'branch' block } '}'
           | 'send' name '(' expr ')' ';' | 'close' name ';'
+          | 'recv' name 'as' name ';'
+          | 'select' '{' { ( 'recv' name 'as' name | 'send' name '(' expr ')' ) '=>' block } '}'
           | 'while' expr [ 'bound' expr ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
@@ -133,7 +135,9 @@ and does not leave the flow. Branches share values through a channel:
 `let q: Channel<T> = channel(4);` is a queue of at most 4 values (values, not
 resources), used only inside branch blocks. `send q(v);` waits while it is
 full, `close q;` ends it, and `for x in q { … }` receives until it is closed
-and drained. Misuse is C015. A deadlock (every branch left waiting), a send after
+and drained. `recv q as x;` takes one value: `x` is `Some(v)`, or `None` once
+`q` is closed and drained. `select { recv a as x => { … } send b(v) => { … } }`
+waits until one arm can go on and runs one such arm. Misuse is C015. A deadlock (every branch left waiting), a send after
 close and a second close are violations. A receiving loop's work is bounded by the values
 the block's branches send on the channel; a block's `time` is the sum of its
 branches, since one may wait for another. Channels are not emitted in

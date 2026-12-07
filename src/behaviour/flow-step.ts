@@ -3,7 +3,7 @@
 import type { Expr } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult, variants } from "../semantic/core.js";
-import { expressionValue, fieldValue } from "./values.js";
+import { expressionValue, fieldValue, type Value } from "./values.js";
 import {
   FlowUnsupported,
   type FlowEdge,
@@ -11,7 +11,7 @@ import {
   type FlowState,
 } from "./flow-program.js";
 import { domain, someImplementation } from "./flow-domain.js";
-import { startThreads, threadSteps } from "./flow-threads.js";
+import { channelReady, startThreads, threadSteps } from "./flow-threads.js";
 import {
   applyProtocolEvent,
   clone,
@@ -110,6 +110,29 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       frame.pc = instruction.yes!;
     } else frame.pc = instruction.next;
     return [edge(next, "for")];
+  }
+  if (instruction.op === "select" && stmt.kind === "select") {
+    // The scheduler runs this only when an arm can go on: each arm that
+    // can is one step, so every choice is explored.
+    return stmt.arms.flatMap((arm, i) => {
+      if (!channelReady(frame, arm.op, arm.channel)) return [];
+      const chosen = clone(next),
+        at = chosen.frames.at(-1)!;
+      const channel = at.channels?.[arm.channel];
+      if (!channel) throw new FlowUnsupported("Unknown channel " + arm.channel);
+      if (arm.op === "recv") at.env[arm.name] = received(channel);
+      else if (channel.closed) {
+        fail(
+          chosen,
+          "channel",
+          `Send on ${arm.channel} after it was closed`,
+          arm.span,
+        );
+        return [edge(chosen, "select send")];
+      } else channel.items.push(expressionValue(plan.ir, arm.value, at.env));
+      at.pc = instruction.choices![i]!;
+      return [edge(chosen, `select ${arm.op} ${arm.channel}`)];
+    });
   }
   if (instruction.op === "recv-test" && stmt.kind === "for") {
     // The scheduler runs this only when a value is queued or the channel
@@ -441,6 +464,14 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     case "assign":
       frame.env[stmt.name] = value(stmt.expr);
       break;
+    case "recv": {
+      // Run only when a value is queued or the channel is closed.
+      const channel = frame.channels?.[stmt.channel];
+      if (!channel)
+        throw new FlowUnsupported("Unknown channel " + stmt.channel);
+      frame.env[stmt.name] = received(channel);
+      break;
+    }
     case "send":
     case "close": {
       const channel = frame.channels?.[stmt.channel];
@@ -723,4 +754,12 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       throw new FlowUnsupported("Unexpected structured instruction");
   }
   return [edge(next)];
+}
+
+/** The next value of a channel that can be received from: `Some(value)`,
+ * or `None` once it is closed and drained. */
+function received(channel: { items: Value[]; closed: boolean }): Value {
+  return channel.items.length
+    ? { tag: "Some", value: channel.items.shift()! }
+    : { tag: "None", value: null };
 }

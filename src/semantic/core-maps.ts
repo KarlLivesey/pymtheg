@@ -44,8 +44,8 @@ export function methodReceiver(
   return local && { type: local.type, method: e.name.slice(dot + 1) };
 }
 
-/** The built-in `Option<T>`, which `get` returns. */
-function optionOf(ctx: CheckContext, value: Type): Type {
+/** The built-in `Option<T>`, which `get` and a channel's `recv` give. */
+export function optionOf(ctx: CheckContext, value: Type): Type {
   const option = ctx.ir.declarations.find(
     (d) => d.span.file === preludeFile && d.name === "Option",
   );

@@ -111,6 +111,21 @@ function settle(frame: Frame, key: string) {
   frame.env = block.outer;
 }
 
+/** Whether a channel operation can go on now: a receive when a value is
+ * queued or the channel is closed, a send when there is room or the
+ * channel is closed (a send after close is a violation, not a wait). */
+export function channelReady(
+  frame: Frame,
+  op: "recv" | "send",
+  name: string,
+): boolean {
+  const channel = frame.channels?.[name];
+  if (!channel) return true;
+  return op === "recv"
+    ? channel.items.length > 0 || channel.closed
+    : channel.items.length < channel.capacity || channel.closed;
+}
+
 /** Whether a branch at `instruction` must wait: a send on a full channel, or
  * a receive on an empty channel not closed. A protocol call inside a branch
  * block is not explored yet. */
@@ -129,6 +144,10 @@ function waiting(
     const channel = frame.channels?.[name];
     return !!channel && !channel.items.length && !channel.closed;
   }
+  if (instruction.op === "statement" && stmt?.kind === "recv")
+    return !channelReady(frame, "recv", stmt.channel);
+  if (instruction.op === "select" && stmt?.kind === "select")
+    return !stmt.arms.some((arm) => channelReady(frame, arm.op, arm.channel));
   if (instruction.op === "statement" && stmt?.kind === "invoke") {
     const target = plan.ir.info.get(nodeKey(stmt.span))?.target,
       d = target ? plan.ir.symbols.get(target) : undefined;
