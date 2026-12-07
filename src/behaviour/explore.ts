@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { Expr, Machine } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
+import { compileScalar } from "../shared/scalar-expression.js";
 import {
+  compiledUpdates,
   domainValid,
-  evaluate,
   initial,
   replay,
   step,
@@ -91,6 +92,37 @@ function integer(value: number, minimum: number, name: string): void {
   if (!Number.isSafeInteger(value) || value < minimum)
     throw Error(`${name} must be a safe integer >= ${minimum}`);
 }
+/** The search's state key: the variables in one fixed (sorted) order, each
+ * a self-delimiting type-tagged token, so two states share a key exactly
+ * when they hold equal values. Every state of a model has the same
+ * variables; a state with others is an engine error. */
+export function stateKeyer(model: GeneratedModel): (state: State) => string {
+  const names = model.machine.states.map((v) => v.name).sort();
+  return (state) => {
+    let key = "";
+    let count = 0;
+    for (const name of names) {
+      const value = state[name];
+      if (value === undefined && !Object.hasOwn(state, name))
+        throw Error(`State lacks variable ${name}`);
+      count++;
+      key +=
+        typeof value === "bigint"
+          ? "i" + value.toString() + ","
+          : typeof value === "boolean"
+            ? value
+              ? "T,"
+              : "F,"
+            : typeof value === "string"
+              ? "s" + JSON.stringify(value) + ","
+              : "n" + String(value) + ",";
+    }
+    for (const name in state)
+      if (Object.hasOwn(state, name) && --count < 0)
+        throw Error(`State has an undeclared variable ${name}`);
+    return key;
+  };
+}
 /** Type-tagged, length-delimited encoding, independent of object insertion order. */
 export function canonicalState(state: State): string {
   return JSON.stringify(
@@ -109,6 +141,9 @@ interface EventPlan {
   guard: Expr;
   machine: Machine;
   order: number;
+  /** The guard and the event's updates, compiled once. */
+  enabled: (state: State) => unknown;
+  apply: (state: State) => State;
 }
 /** Only index an exact equality guard; all other guards retain full evaluation. */
 function eventPlans(model: GeneratedModel): (state: State) => EventPlan[] {
@@ -133,6 +168,8 @@ function eventPlans(model: GeneratedModel): (state: State) => EventPlan[] {
       // step() owns simultaneous update semantics. Its named lookup is O(1)
       // in this one-event view; no other event affects a named step.
       machine: { ...model.machine, events: [event] },
+      enabled: compileScalar(event.guard),
+      apply: compiledUpdates(event),
     };
     const guard = event.guard;
     let name: string | undefined;
@@ -162,7 +199,7 @@ function eventPlans(model: GeneratedModel): (state: State) => EventPlan[] {
         ...(index.get(canonicalState({ value: state[name]! })) ?? []),
       );
     candidates.sort((a, b) => a.order - b.order);
-    return candidates.filter((p) => evaluate(p.guard, state) === true);
+    return candidates.filter((p) => p.enabled(state) === true);
   };
 }
 interface Node {
@@ -185,7 +222,9 @@ function inspector(
   result: ExploreResult,
   ir?: ProjectIR,
 ) {
-  const invariants = new Map(model.machine.invariants.map((p) => [p.name, p]));
+  const invariants = new Map(
+    model.machine.invariants.map((p) => [p.name, compileScalar(p.expr)]),
+  );
   return (state: State, witness: () => TraceState[]): boolean => {
     const validDomain = domainValid(model.machine, state);
     const failed = result.properties.filter((p) => {
@@ -193,7 +232,7 @@ function inspector(
       const invariant = invariants.get(p.property);
       if (!invariant) throw Error(`Missing invariant ${p.property}`);
       try {
-        return evaluate(invariant.expr, state) !== true;
+        return invariant(state) !== true;
       } catch (error) {
         if (validDomain) throw error;
         return false;
@@ -253,7 +292,8 @@ export function explore(
       inspect = inspector(model, result, ir);
     const first = initial(model.machine);
     const nodes: Node[] = [{ values: first, event: -2, parent: -1, depth: 0 }];
-    const seen = new Map([[canonicalState(first), 0]]);
+    const keyOf = stateKeyer(model);
+    const seen = new Map([[keyOf(first), 0]]);
     // Every transition, kept only when an eventually rule needs the graph.
     const edges: ReachableGraph["edges"] | null = model.machine.liveness?.length
       ? [[]]
@@ -268,9 +308,9 @@ export function explore(
       // Deadlocks have one implicit stuttering transition; no new state.
       if (!events.length) result.measurements.transitionsTaken++;
       for (const event of events) {
-        const next = step(event.machine, node.values, event.name);
+        const next = event.apply(node.values);
         result.measurements.transitionsTaken++;
-        const key = canonicalState(next),
+        const key = keyOf(next),
           known = seen.get(key);
         if (known !== undefined) {
           edges?.[head]!.push({ event: event.index, to: known });

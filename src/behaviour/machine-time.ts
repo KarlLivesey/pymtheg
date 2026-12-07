@@ -28,7 +28,7 @@ export function timeMachine(m: Machine): Machine {
   if (!m.clock) {
     if (durations[0])
       throw new ExpansionError(
-        `${durations[0].name} counts time; declare how time passes, for example clock 1min;`,
+        `${durations[0].name} is a Duration, which counts in clock steps: add a clock to ${m.name}, for example clock 1min;`,
         durations[0].span,
       );
     return m;

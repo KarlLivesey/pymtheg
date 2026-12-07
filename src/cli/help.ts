@@ -10,7 +10,7 @@ const commands = [
     "Link requirements to Go, Rust and TypeScript symbols; check reports ok, changed, moved, missing and unverifiable links.",
   ],
   [
-    "plan status [VERSION]|versions|item RECORD [VERSION]|drift|start ID|add RECORD... [--group NAME] [--status STATUS]|add --file FILE|drop|carry|replan RECORD|finish NEXT_ID [--root DIRECTORY] [--json] [--no-sync]",
+    "plan status [VERSION]|versions|item RECORD [VERSION]|drift|start ID [--from-document PATH]|add RECORD... [--group NAME] [--status STATUS]|add --file FILE|add --from-document PATH|drop|carry|replan RECORD|finish NEXT_ID [--root DIRECTORY] [--json] [--no-sync]",
     "Plan work in versions; built comes from requirement links to code, and finish starts the next version.",
   ],
   [

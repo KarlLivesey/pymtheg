@@ -359,15 +359,16 @@ test("plan versions: built comes from code links; finish needs every item built,
     await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
     const drift = await planDrift(options);
     // R2's call into R1 is not in the plan (its parent was removed);
-    // R3 depends on R1 with no code connection.
+    // R3 depends on R1 with no code connection: a dependency need not be a
+    // code connection, so it is unconfirmed, never offered for removal.
     assert.deepEqual(
       drift.unplanned.map((d) => [d.from, d.to, d.kinds]),
       [["plan:R2", "plan:R1", ["calls"]]],
     );
+    assert.deepEqual(drift.missing, [], JSON.stringify(drift));
     assert.deepEqual(
-      drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
-      [["plan:R3", "plan:R1", "depends-on", undefined]],
-      JSON.stringify(drift),
+      drift.unconfirmed.map((d) => [d.from, d.to, d.kind, d.notByCode]),
+      [["plan:R3", "plan:R1", "depends-on", true]],
     );
     // CLI: status text, finish, and a refused finish (exit 1, items named).
     assert.match(
@@ -379,7 +380,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     // The finish names what it left open: the drift above and R1's link.
     assert.match(
       finished.stdout,
-      /^Left open: 1 code connection not in the plan, 1 planned connection not in the code, 1 code link changed since review\./m,
+      /^Left open: 1 code connection not in the plan, 1 planned connection the code cannot confirm, 1 code link changed since review\./m,
     );
     // R1's link still reads "changed" from v2; planned again, it is not
     // built until its code changes again.
@@ -449,7 +450,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       items: [{ item: "R7", connections: [{ kind: "depends-on", to: "R2" }] }],
     });
     assert.deepEqual(
-      (await planDrift(options)).missing.map((d) => [d.from, d.to]),
+      (await planDrift(options)).unconfirmed.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
     );
     // An unresolved link leaves a planned connection unconfirmed only when
@@ -481,11 +482,13 @@ test("plan versions: built comes from code links; finish needs every item built,
         gaps.unconfirmed.map((d) => [d.from, d.to, d.reason]),
       ],
       [
+        [["plan:R8", "plan:R1", "calls"]],
         [
-          ["plan:R3", "plan:R1", "depends-on"],
-          ["plan:R8", "plan:R1", "calls"],
-        ],
-        [
+          [
+            "plan:R3",
+            "plan:R1",
+            "no code connects them, and a dependency need not be a code connection",
+          ],
           [
             "plan:R9",
             "plan:R1",
@@ -1000,6 +1003,60 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.deepEqual(
       [v2.progress.carried + v2.progress.built, v3.version.progress.planned],
       [v2.progress.total, v2.progress.carried],
+    );
+    // A Markdown design's headings with IDs become records in one call,
+    // each linked to its heading; planning it again writes only changes,
+    // and a record whose heading went is reported, not deleted.
+    const design = (text) =>
+      mkdir(join(root, "design"), { recursive: true }).then(() =>
+        writeFile(join(root, "design/requirements.md"), text),
+      );
+    const imported = async (...flags) => {
+      const run = await pym(
+        root,
+        "import-architecture",
+        "design",
+        "--into",
+        ".",
+        "--format",
+        "json",
+        ...flags,
+      );
+      // A heading a record links to may go only when allowed (exit 2).
+      assert.equal(JSON.parse(run.stdout).committed, true, run.stderr);
+    };
+    await design(
+      "# Design\n\n## R10 Back up files\n\nReads the paths.\n\n## D10 Decision: One store\n\nOne file.\n",
+    );
+    await imported();
+    const fromDocument = async () =>
+      (
+        await changePlanVersion({
+          ...options,
+          action: "plan",
+          items: [],
+          fromDocument: "requirements.md",
+        })
+      ).fromDocument;
+    const first = await fromDocument();
+    assert.deepEqual([first.created, first.skipped], [["R10", "D10"], 1]);
+    const d10 = await planItemDetail({ ...options, item: "D10" });
+    assert.deepEqual(
+      [d10.kind, d10.status, d10.title, d10.note],
+      ["decision", "proposed", "One store", "One file."],
+    );
+    assert.ok(
+      d10.connections.some(
+        (c) => c.kind === "supports" && c.target.startsWith("heading:"),
+      ),
+    );
+    assert.deepEqual((await fromDocument()).unchanged, ["R10", "D10"]);
+    await design("# Design\n\n## R10 Back up files\n\nReads every path.\n");
+    await imported("--allow-broken-links");
+    const again = await fromDocument();
+    assert.deepEqual(
+      [again.created, again.updated, again.removed.map((r) => r.item)],
+      [[], ["R10"], ["D10"]],
     );
   } finally {
     await rm(root, { recursive: true, force: true });

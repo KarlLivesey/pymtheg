@@ -12,10 +12,11 @@ import type { Span } from "../shared/identity.js";
 export const EXPANSION_LIMIT = 4096;
 export class ExpansionError extends Error {
   constructor(
-    message: string,
+    /** The refusal without its source offset, for a located finding. */
+    readonly reason: string,
     readonly span: Span,
   ) {
-    super(`${message} at ${span.start}`);
+    super(`${reason} at ${span.start}`);
   }
 }
 type Bindings = Map<string, bigint>;

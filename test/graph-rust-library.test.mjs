@@ -96,6 +96,10 @@ pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String, foo: Foo) -> std::io
   s.chars().count();
   foo.clone().bar();
   Vec::<u8>::new().len();
+  // A std type's function from the one trait that supplies it.
+  let _ = String::from("x");
+  let _ = std::path::PathBuf::from("p");
+  let _: u8 = Default::default();
   assert!(Foo::make().is_some());
   Ok(std::fs::read_to_string("x")?.len())
 }
@@ -128,6 +132,15 @@ mod elsewhere {
   fn lower(t: &str) -> String { t.to_lowercase() }
   pub const NAME: &str = "x";
   fn named() -> usize { self::NAME.len() + NAME.trim().len() }
+  fn made() -> usize {
+    let made = vec![1u8];
+    let text = format!("{}", 1);
+    made.len() + text.len() + format!("x").trim().len()
+  }
+  mod shadowed {
+    macro_rules! vec { () => { 0u8 } }
+    fn own() { let shadow = vec![]; shadow.len(); }
+  }
 }`,
   });
   const std = (unit, symbol) => [
@@ -163,6 +176,17 @@ mod elsewhere {
     lookup("calls", "foo.clone"),
     std("core", "clone::Clone::clone"),
   );
+  // A std type's function from the one trait that supplies it.
+  for (const [call, unit, symbol] of [
+    ["String::from", "core", "convert::From::from"],
+    ["std::path::PathBuf::from", "core", "convert::From::from"],
+    ["Default::default", "std", "default::Default::default"],
+  ])
+    assert.deepEqual(
+      lookup("calls", call).map((t) => t && `${t.unit}:${t.symbol}`),
+      [`${unit}:${symbol}`],
+      call,
+    );
   assert.deepEqual(
     lookup("calls", "Vec::<u8>::new().len"),
     std("alloc", "vec::Vec::len"),
@@ -189,6 +213,18 @@ mod elsewhere {
     lookup("calls", "t.to_lowercase"),
     std("alloc", "str::to_lowercase"),
   );
+  // A std macro's value has the type rustc gives every input of it; a
+  // workspace macro of the same name leaves it unknown.
+  assert.deepEqual(lookup("calls", "made.len"), std("alloc", "vec::Vec::len"));
+  assert.deepEqual(
+    lookup("calls", "text.len"),
+    std("alloc", "string::String::len"),
+  );
+  assert.deepEqual(
+    lookup("calls", 'format!("x").trim'),
+    std("core", "str::trim"),
+  );
+  assert.deepEqual(lookup("calls", "shadow.len"), [null]);
   assert.deepEqual(lookup("calls", "w.clone"), [null]);
   // A checkout trait's by-value method comes before String's `&self` one,
   // but only where the trait is in scope.

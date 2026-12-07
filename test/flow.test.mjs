@@ -166,6 +166,14 @@ test("a mutable accumulator carries its value across iterations", () => {
     false,
   );
   assert.equal(ports("clashes == 0"), true);
+  // Membership and quantifiers evaluate over the actual list.
+  const violated = (check) =>
+    model(
+      `flow main(xs: List<Nat>) -> Unit bound xs <= 2 { assert ${check}; }`,
+      { inputs: { xs: [[], ["1"], ["1", "2"]] } },
+    ).states.some((s) => s.status === "violated");
+  assert.equal(violated("all(x in xs, x > 0) && !(0 in xs)"), false);
+  assert.equal(violated("any(x in xs, x == 2)"), true);
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(
