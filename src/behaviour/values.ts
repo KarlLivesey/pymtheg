@@ -206,7 +206,11 @@ export function expressionValue(
         d = target ? ir.symbols.get(target) : undefined;
       if (target?.startsWith("builtin:")) {
         const dot = e.name.indexOf("."),
-          receiver = dot > 0 ? env[e.name.slice(0, dot)] : undefined,
+          receiver = e.receiver
+            ? expressionValue(ir, e.receiver, env, depth + 1)
+            : dot > 0
+              ? env[e.name.slice(0, dot)]
+              : undefined,
           args = e.args.map((a) => expressionValue(ir, a.expr, env, depth + 1));
         let result: Value | undefined;
         try {

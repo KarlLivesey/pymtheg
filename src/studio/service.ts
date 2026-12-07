@@ -527,6 +527,7 @@ export async function editArchitectureDocument(
   createOnly?: boolean,
   inTransaction?: CheckpointOptions["inTransaction"],
   source?: string,
+  related?: edits.RelatedEdit,
 ) {
   return edits.editArchitectureDocument(
     service.architecture,
@@ -538,6 +539,7 @@ export async function editArchitectureDocument(
     createOnly,
     inTransaction,
     source,
+    related,
   );
 }
 

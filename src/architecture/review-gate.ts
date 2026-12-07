@@ -135,6 +135,72 @@ export const gateText = (gate: ReviewGate) =>
 
 const current = (gate: ReviewGate) => gate.rounds[gate.rounds.length - 1]!;
 
+/** `documents` with every review gate naming a renamed record renamed to
+ * its new ID (`renames`: from → to), for the save that renames it. A gate
+ * document that does not parse is left for its own check to report. */
+export function renameInGates(
+  documents: { path: string; text: string }[],
+  renames: readonly { from: string; to: string }[],
+): { path: string; text: string }[] {
+  if (!renames.length) return documents;
+  return documents.map((d) => {
+    if (!d.path.startsWith(reviewGateFolder) || !d.path.endsWith(".json"))
+      return d;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(d.text);
+    } catch {
+      return d;
+    }
+    const gate = gateSchema.safeParse(parsed);
+    if (!gate.success) return d;
+    const renamed = renames.reduce(
+      (g, r) => renameTarget(g, r.from, r.to),
+      gate.data,
+    );
+    return renamed === gate.data
+      ? d
+      : { path: d.path, text: gateText(renamed) };
+  });
+}
+
+/** A reviewer's identity: trimmed and case-folded, so `Bob` and ` bob`
+ * are one reviewer (and the owner check reads names the same way). */
+export const reviewerKey = (name: string) => name.trim().toLowerCase();
+
+/** The gate with record `from` renamed to `to` wherever it names it (its
+ * targets, per-target thresholds, scores and reconciliations); the same
+ * gate when it does not name `from`. */
+export function renameTarget(
+  gate: ReviewGate,
+  from: string,
+  to: string,
+): ReviewGate {
+  if (!gate.targets.includes(from)) return gate;
+  const at = (t: string) => (t === from ? to : t);
+  const { [from]: threshold, ...thresholds } = gate.targetThresholds ?? {};
+  return {
+    ...gate,
+    targets: gate.targets.map(at),
+    ...(gate.targetThresholds
+      ? {
+          targetThresholds:
+            threshold === undefined
+              ? thresholds
+              : { ...thresholds, [to]: threshold },
+        }
+      : {}),
+    rounds: gate.rounds.map((r) => ({
+      ...r,
+      scores: r.scores.map((s) => ({ ...s, target: at(s.target) })),
+      reconciliations: r.reconciliations.map((c) => ({
+        ...c,
+        target: at(c.target),
+      })),
+    })),
+  };
+}
+
 export interface GateDefinition {
   id: string;
   title?: string | undefined;
@@ -231,10 +297,7 @@ export function addScore(
       "invalid-input",
       `The design under gate ${gate.id} changed since its current round was frozen, so a score would not be of the frozen input. Freeze a new round (review freeze), then score.`,
     );
-  if (
-    owner &&
-    owner.trim().toLowerCase() === score.reviewer.trim().toLowerCase()
-  )
+  if (owner && reviewerKey(owner) === reviewerKey(score.reviewer))
     throw new PlanVersionError(
       "invalid-input",
       `${score.reviewer} owns ${score.target}; a review must be independent of the record's owner.`,
@@ -259,14 +322,18 @@ export function addScore(
         `${n} points for ${id} is above its cap of ${c.max}.`,
       );
   }
+  // One reviewer is one identity: a later score replaces theirs, shown
+  // with the spelling their first score used.
   const round = current(gate);
+  const same = (s: { target: string; reviewer: string }) =>
+    s.target === score.target &&
+    reviewerKey(s.reviewer) === reviewerKey(score.reviewer);
+  const earlier = round.scores.find(same);
   return withRound(gate, {
     ...round,
     scores: [
-      ...round.scores.filter(
-        (s) => !(s.target === score.target && s.reviewer === score.reviewer),
-      ),
-      score,
+      ...round.scores.filter((s) => !same(s)),
+      { ...score, reviewer: earlier?.reviewer ?? score.reviewer },
     ],
   });
 }
@@ -308,11 +375,8 @@ const withRound = (gate: ReviewGate, round: GateRound): ReviewGate => ({
 });
 
 export type TargetState =
-  | "pending"
-  | "accepted"
-  | "rejected"
-  | "disputed"
-  | "reconciled";
+  /** The plan no longer holds the record: it is never accepted. */
+  "missing" | "pending" | "accepted" | "rejected" | "disputed" | "reconciled";
 export interface TargetStatus {
   target: string;
   state: TargetState;
@@ -334,17 +398,27 @@ export function targetStatus(
   gate: ReviewGate,
   target: string,
   owner: string | undefined,
+  present = true,
 ): TargetStatus {
   const round = current(gate);
   const threshold = gate.targetThresholds?.[target] ?? gate.threshold;
   const independent = (reviewer: string) =>
-    !owner || owner.trim().toLowerCase() !== reviewer.trim().toLowerCase();
-  const totals = round.scores
-    .filter((s) => s.target === target && independent(s.reviewer))
-    .map((s) => ({ reviewer: s.reviewer, total: totalOf(s.points) }));
+    !owner || reviewerKey(owner) !== reviewerKey(reviewer);
+  // One total per reviewer identity (the latest score, first spelling).
+  const byReviewer = new Map<string, { reviewer: string; total: number }>();
+  for (const s of round.scores)
+    if (s.target === target && independent(s.reviewer)) {
+      const key = reviewerKey(s.reviewer);
+      byReviewer.set(key, {
+        reviewer: byReviewer.get(key)?.reviewer ?? s.reviewer,
+        total: totalOf(s.points),
+      });
+    }
+  const totals = [...byReviewer.values()];
   const reviewersNeeded = Math.max(0, gate.reviewers - totals.length);
   const settled = round.reconciliations.find((r) => r.target === target);
   const base = { target, threshold, totals, reviewersNeeded };
+  if (!present) return { ...base, state: "missing" };
   if (reviewersNeeded) return { ...base, state: "pending" };
   if (settled)
     return {
@@ -391,9 +465,13 @@ export function gateStatus(
   input: string,
   missingInputs: string[],
   owners: (target: string) => string | undefined,
+  present: (target: string) => boolean = () => true,
 ): GateStatus {
-  const items = gate.targets.map((t) => targetStatus(gate, t, owners(t)));
+  const items = gate.targets.map((t) =>
+    targetStatus(gate, t, owners(t), present(t)),
+  );
   const counts: Record<TargetState, number> = {
+    missing: 0,
     pending: 0,
     accepted: 0,
     rejected: 0,
@@ -417,10 +495,12 @@ export function gateStatus(
     items,
     next: !inputCurrent
       ? "The design under review changed since this round was frozen, so nothing in it is accepted. Freeze a new round (review freeze) and review the change; earlier rounds keep their scores."
-      : counts.disputed
-        ? "Reviewers disagree on the disputed targets: reconcile each (review reconcile) with the agreed total and reason."
-        : counts.pending
-          ? "Pending targets need more independent reviewers: score them (review score)."
-          : `${accepted} of ${items.length} targets accepted.`,
+      : counts.missing
+        ? "Some targets are no longer planning records (missing): define the gate again with the records it reviews."
+        : counts.disputed
+          ? "Reviewers disagree on the disputed targets: reconcile each (review reconcile) with the agreed total and reason."
+          : counts.pending
+            ? "Pending targets need more independent reviewers: score them (review score)."
+            : `${accepted} of ${items.length} targets accepted.`,
   };
 }

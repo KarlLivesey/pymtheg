@@ -22,6 +22,28 @@ const methods = ["get", "insert", "remove"] as const;
 
 type Typer = (e: Expr, env: Env, expected?: Type) => Type;
 
+/** What a method call `x.m(...)` or `x.f.m(...)` is called on. */
+export interface MethodReceiver {
+  type: Type;
+  method: string;
+}
+/** The receiver of a method call: a field path (typed here, once) or a
+ * local; undefined for a call that names no receiver. */
+export function methodReceiver(
+  e: Extract<Expr, { kind: "call" }>,
+  env: Env,
+  type: Typer,
+): MethodReceiver | undefined {
+  if (e.receiver)
+    return {
+      type: type(e.receiver, env),
+      method: e.name.slice(e.name.lastIndexOf(".") + 1),
+    };
+  const dot = e.name.indexOf(".");
+  const local = dot > 0 ? env.get(e.name.slice(0, dot)) : undefined;
+  return local && { type: local.type, method: e.name.slice(dot + 1) };
+}
+
 /** The built-in `Option<T>`, which `get` returns. */
 function optionOf(ctx: CheckContext, value: Type): Type {
   const option = ctx.ir.declarations.find(
@@ -42,6 +64,7 @@ export function mapCall(
   owner: Decl,
   expected: Type | undefined,
   type: Typer,
+  on: MethodReceiver | undefined,
 ): Type | undefined {
   const record = (t: Type, target: string): Type => {
     ctx.ir.info.set(nodeKey(e.span), { type: t, target, local: null });
@@ -64,11 +87,9 @@ export function mapCall(
     );
     return errorType;
   }
-  const dot = e.name.indexOf(".");
-  const receiver = dot > 0 ? env.get(e.name.slice(0, dot)) : undefined;
-  if (receiver?.type.kind !== "map") return undefined;
-  const map = receiver.type,
-    method = e.name.slice(dot + 1) as (typeof methods)[number];
+  if (on?.type.kind !== "map") return undefined;
+  const map = on.type,
+    method = on.method as (typeof methods)[number];
   if (!methods.includes(method)) {
     add(
       ctx,

@@ -219,6 +219,16 @@ test("guarded calls stay established and definite violations retain their existi
     trialSchema.parse(tryFlow(divided.ir, "split", { a: "7", b: "2" })).output,
     "3",
   );
+  // A relation from a guard lapses in a later loop that reassigns its value.
+  const looped = check(
+    "flow f(x: Nat, m: Nat, n: Nat) -> Int { let mut i = n; let mut t = 0; while t < 2 bound 2 { i = i + 1; t = t + 1; } let mut total: Int = 0; if i < m { let mut k = 0; while k < 3 bound 3 { total = total + x / (m - i); i = i + 1; k = k + 1; } } return total; }",
+  );
+  assert.deepEqual(
+    looped.report.results
+      .filter((r) => r.analysisKind === "arithmetic")
+      .map((r) => [r.outcome, r.diagnostics.map((d) => d.code).join()]),
+    [["counterexample", "C010"]],
+  );
   // List positions, checked the same way: a precondition or guard shows the
   // index or slice in range, an unconstrained one is C014, one outside the
   // list C013, and running it violates the index property. `>>` still closes

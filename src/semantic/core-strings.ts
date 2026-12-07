@@ -11,6 +11,7 @@ import type { Decl, Expr } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { add, expect, type CheckContext, type Env } from "./core-context.js";
 import { errorType, primitive, typeKey, type Type } from "./core-types.js";
+import type { MethodReceiver } from "./core-maps.js";
 
 export const stringBuiltin = {
   startsWith: "builtin:String.startsWith",
@@ -32,11 +33,10 @@ export function stringCall(
   env: Env,
   _owner: Decl,
   type: Typer,
+  on: MethodReceiver | undefined,
 ): Type | undefined {
-  const dot = e.name.indexOf(".");
-  const receiver = dot > 0 ? env.get(e.name.slice(0, dot)) : undefined;
-  if (!receiver || typeKey(receiver.type) !== "String") return undefined;
-  const method = e.name.slice(dot + 1);
+  if (!on || typeKey(on.type) !== "String") return undefined;
+  const method = on.method;
   if (!Object.hasOwn(stringBuiltin, method)) {
     add(
       ctx,

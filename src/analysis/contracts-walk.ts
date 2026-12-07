@@ -75,6 +75,16 @@ export function checkExpression(
   if (need) checkDefined(scope, need, e.span, env);
   for (const child of exprChildren(e)) checkExpression(scope, child, env);
 }
+/**
+ * What a loop's body assigns may hold any value on any iteration. Each such
+ * value is a new binding of this loop, so a relation recorded on an earlier
+ * binding of it (before this loop, or in an earlier loop) no longer applies.
+ */
+function forget(env: Facts, loop: Stmt & { body: Stmt[] }): void {
+  const binding = `${nodeKey(loop.span)}/loop`;
+  for (const name of assignedNames(loop.body))
+    env.set(name, { ...unknown, bindingId: binding });
+}
 /** Check the postconditions at one return or fall-through exit. */
 export function checkReturn(
   scope: ContractScope,
@@ -225,7 +235,7 @@ export function walk(
       // Any iteration sees unknown values for what the body assigns; the
       // loop continues only where its test is false.
       env.set(conditionalPath, unknown);
-      for (const name of assignedNames(s.body)) env.set(name, unknown);
+      forget(env, s);
       const valid = truth(ir, s.test, env),
         body = new Map(env);
       refineResolved(ir, body, s.test, true);
@@ -236,7 +246,7 @@ export function walk(
     } else if (s.kind === "for" || s.kind === "retry") {
       env.set(conditionalPath, unknown);
       // A local the body assigns may hold any value on any iteration.
-      for (const name of assignedNames(s.body)) env.set(name, unknown);
+      forget(env, s);
       const child = new Map(env);
       if (s.kind === "for") {
         const type = ir.info.get(nodeKey(s.count.span))?.type;
