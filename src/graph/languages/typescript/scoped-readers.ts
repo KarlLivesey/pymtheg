@@ -43,7 +43,7 @@ export const PROGRAM_READERS: Record<
       "the reverse import and reference graph and declarations made visible only by an assumed workspace entry",
     feeds: "the files checked without the assumed entry",
     declines:
-      "a loading program uses an assumed workspace entry and the edited file changes tokens",
+      "a loading program uses an assumed workspace entry, the edited file changes tokens, and the program without the route loads other files or sees another checker surface or module kind for it; walks in that program count as the file's receiver walks (receiverReads)",
   },
   "object-producers": {
     where:
