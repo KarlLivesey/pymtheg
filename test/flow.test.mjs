@@ -177,6 +177,23 @@ test("tagged outcomes and nested calls share source semantics", () => {
     ],
     [true, true],
   );
+  // A failing local step ends only its branch: the others keep taking
+  // their local steps alone, and both violations are found well within
+  // the default state limit.
+  const four = model(
+    "flow main(xs: List<Nat>) -> Unit bound xs <= 1 { parallel { branch { let first = xs[0]; } branch { for i in 5 { let n = i; } } branch { for i in 5 { let n = i; } } branch { for i in 5 { let n = i; } assert false; } } return unit; }",
+    { inputs: { xs: [[]] } },
+  ).states;
+  assert.deepEqual(
+    [
+      ["index", "assertion"].every((code) =>
+        four.some((s) => s.error?.code === code),
+      ),
+      four.length < 200,
+    ],
+    [true, true],
+    String(four.length),
+  );
   // recv gives Some(value), then None once the channel is closed and
   // drained; select runs one arm that can go on, every choice explored.
   const chosen = model(

@@ -82,9 +82,6 @@ export function threadSteps(
   }
   // A branch whose next step touches only its own state takes it alone:
   // it commutes with every other branch's step (flow-local.ts).
-  const alone = block.pcs.findIndex(
-    (pc) => pc !== join && localStep(plan, code[pc]!),
-  );
   const edges: FlowEdge[] = [];
   /** Steps branch `i`; false when an evaluation error failed its step. */
   const stepBranch = (i: number): boolean => {
@@ -117,10 +114,16 @@ export function threadSteps(
     }
     return true;
   };
-  // A local step that fails ends the run, so it does not commute with the
-  // other branches' steps: they are taken too.
-  if (alone >= 0 && stepBranch(alone)) return edges;
-  for (const i of block.pcs.keys()) if (i !== alone) stepBranch(i);
+  // The first local step that can be taken is taken alone. One that fails
+  // gives its failure and ends only its branch: the next branch's local
+  // step is tried, and only when none goes on do the rest interleave.
+  const failed = new Set<number>();
+  for (const [i, pc] of block.pcs.entries()) {
+    if (pc === join || !localStep(plan, code[pc]!)) continue;
+    if (stepBranch(i)) return edges;
+    failed.add(i);
+  }
+  for (const i of block.pcs.keys()) if (!failed.has(i)) stepBranch(i);
   return edges;
 }
 
