@@ -30,9 +30,19 @@ export interface EvidenceSnapshot {
   })[];
 }
 /** What a record's outgoing relationships resolve to, by kind and target:
- * a callee removed changes it while the record's own text stays the same. */
-const resolutionOf = (edges: readonly ArchitectureIndex["edges"][number][]) =>
-  JSON.stringify(edges.map((e) => `${e.kind} ${e.to}`).sort());
+ * a callee removed changes it while the record's own text stays the same.
+ * Its place (an edge to the document holding it) is not a relationship: a
+ * move is reported as moved, not as changed. */
+const resolutionOf = (
+  edges: readonly ArchitectureIndex["edges"][number][],
+  document: string | undefined,
+) =>
+  JSON.stringify(
+    edges
+      .filter((e) => e.to !== "document:" + document)
+      .map((e) => `${e.kind} ${e.to}`)
+      .sort(),
+  );
 /** Whether a linked target changed since a retained snapshot of it: its own
  * text (by its relationship hash when both record one, which leaves review
  * bookkeeping out, else its content), or what its own relationships
@@ -40,7 +50,10 @@ const resolutionOf = (edges: readonly ArchitectureIndex["edges"][number][]) =>
  * comparison a link review and evidence staleness read. */
 function targetChanged(
   was: EvidenceSnapshot["entities"][number],
-  now: Pick<ArchitectureEntity, "contentHash" | "relationshipHash">,
+  now: Pick<
+    ArchitectureEntity,
+    "contentHash" | "relationshipHash" | "document"
+  >,
   outgoingNow: readonly ArchitectureIndex["edges"][number][],
 ) {
   return (
@@ -48,7 +61,7 @@ function targetChanged(
       ? was.relationshipHash !== now.relationshipHash
       : was.contentHash !== now.contentHash) ||
     (was.resolution !== undefined &&
-      was.resolution !== resolutionOf(outgoingNow))
+      was.resolution !== resolutionOf(outgoingNow, now.document))
   );
 }
 /** Extra retained targets needed to review links into a local import fork. */
@@ -104,7 +117,7 @@ export function projectEvidenceSnapshot(
         name,
         document,
         ...(relationshipHash ? { relationshipHash } : {}),
-        resolution: resolutionOf(outgoing.get(id) ?? []),
+        resolution: resolutionOf(outgoing.get(id) ?? [], document),
       })),
   };
 }
