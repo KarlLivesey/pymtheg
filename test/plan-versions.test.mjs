@@ -1644,6 +1644,127 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     } finally {
       await rm(notes, { recursive: true, force: true });
     }
+    // A record an imported plan document defines is planned by its ID and
+    // read where it is, its document named; editing it here, or creating a
+    // record with its ID, is refused; an ID two documents define is refused.
+    const source = await mkdtemp(join(tmpdir(), "pym-imported-plan-"));
+    try {
+      const record = (id, title) => ({
+        id,
+        title,
+        kind: "requirement",
+        owner: "team",
+        status: "proposed",
+        detail: "",
+        acceptance: "",
+        evidence: "",
+        evidenceRevision: "",
+        links: [],
+      });
+      for (const [folder, items] of [
+        ["design", [record("IX", "Imported"), record("IZ", "Twice")]],
+        ["other", [record("IZ", "Twice")]],
+      ]) {
+        await mkdir(join(source, folder));
+        await writeFile(
+          join(source, folder, "plan.json"),
+          JSON.stringify({ schema: "pymtheg.plan/v1", items }),
+        );
+      }
+      const imported = await pym(
+        root,
+        "import-architecture",
+        source,
+        "--into",
+        root,
+        "--name",
+        "Imported plan",
+      );
+      assert.equal(imported.code, 0, imported.stdout);
+      const planned = await changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [
+          { item: "IX" },
+          {
+            item: "IN",
+            title: "Local",
+            connections: [{ kind: "depends-on", to: "IX" }],
+          },
+        ],
+      });
+      assert.deepEqual(
+        planned.version.items
+          .filter((i) => ["IX", "IN"].includes(i.item))
+          .map((i) => [i.item, i.title, i.document ?? null]),
+        [
+          ["IX", "Imported", "design/plan.json"],
+          ["IN", "Local", null],
+        ],
+      );
+      for (const item of [
+        { item: "IX", note: "Changed here" },
+        { item: "IX", title: "Shadow" },
+      ])
+        await assert.rejects(
+          changePlanVersion({ ...options, action: "plan", items: [item] }),
+          /IX is defined in design\/plan\.json, an imported plan document; nothing was saved/,
+        );
+      await assert.rejects(
+        changePlanVersion({
+          ...options,
+          action: "plan",
+          items: [{ item: "IZ" }],
+        }),
+        /IZ is defined in 2 imported plan documents \(design\/plan\.json, other\/plan\.json\)/,
+      );
+      // A finished version keeps an imported record as it was then, after
+      // the upstream retitles it and the import is refreshed.
+      const finished = planned.version.id;
+      await changePlanVersion({
+        ...options,
+        action: "finish",
+        next: { id: finished + "-next" },
+        rest: "carry",
+      });
+      await writeFile(
+        join(source, "design", "plan.json"),
+        JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [record("IX", "Retitled upstream"), record("IZ", "Twice")],
+        }),
+      );
+      const refreshed = await pym(
+        root,
+        "import-architecture",
+        source,
+        "--into",
+        root,
+        "--name",
+        "Imported plan",
+      );
+      assert.equal(refreshed.code, 0, refreshed.stdout);
+      const kept = (
+        await planVersionStatus({ ...options, version: finished })
+      ).version.items.find((i) => i.item === "IX");
+      assert.deepEqual(
+        [kept.title, kept.kind, kept.document],
+        ["Imported", "requirement", "design/plan.json"],
+      );
+      assert.equal(
+        (await planItemDetail({ ...options, item: "IX", version: finished }))
+          .title,
+        "Imported",
+      );
+      assert.equal(
+        (await planVersionStatus(options)).version.items.find(
+          (i) => i.item === "IX",
+        ).title,
+        "Retitled upstream",
+      );
+    } finally {
+      await rm(source, { recursive: true, force: true });
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

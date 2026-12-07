@@ -51,6 +51,15 @@ import * as projectInventories from "./inventories.js";
 import * as studio from "../studio/service.js";
 import * as linkJobs from "./links-jobs.js";
 import * as graphJobs from "./graph-jobs.js";
+import {
+  closeHistory,
+  historyLimit,
+  loadRun,
+  recentRuns,
+  runHistory,
+  saveRun,
+  type RunHistory,
+} from "./run-history.js";
 export interface AgentRun {
   id: string;
   file: string;
@@ -81,7 +90,10 @@ export interface AgentWorkspace {
   readonly graph: GraphJobs;
   /** Auto-sync and the worker its syncs run in (startGraphSync). */
   sync: GraphSync | undefined;
+  /** The newest runs of this connection, with their typed models. */
   readonly runs: Map<string, AgentRun>;
+  /** Every run, kept in the project (run-history.ts). */
+  readonly history: RunHistory;
   readonly emissions: EmissionStore;
   readonly inventories: ProjectInventories;
   readonly access: StudioService;
@@ -109,6 +121,7 @@ export function createAgentWorkspace(
     graph: graphJobs.createGraphJobs(root),
     sync: undefined,
     runs: new Map<string, AgentRun>(),
+    history: runHistory(root),
     emissions: emissionStore.createEmissionStore(),
     inventories: projectInventories.createProjectInventories(),
     access,
@@ -295,9 +308,10 @@ export async function project(
           initialisation: `This project is not initialised: it has no .pymtheg/project.json. Trusted lets the languages' official tools run on it, as building it would; source only: ${sourceOnlyMeaning} ${trustNextStep}`,
         }
       : {}),
-    runIds: [...workspace.runs.keys()],
+    ...runList(workspace),
     limits: {
       retainedRuns: 10,
+      keptRuns: historyLimit,
       retainedTypedModels: 3,
       maximumResponseBytes: agentLimits.responseBytes,
       retainedEmissions: agentLimits.retainedEmissions,
@@ -476,10 +490,8 @@ async function execute(
         "Planning impact is unavailable because this run did not retain a source catalogue.";
   }
   if (signal.aborted) report.session.state = "Cancelled";
-  workspace.runs.set(run.id, run);
-  retainNewest(workspace);
-  while (workspace.runs.size > 10)
-    workspace.runs.delete(workspace.runs.keys().next().value!);
+  saveRun(workspace.history, run);
+  remember(workspace, run);
   return run;
 }
 
@@ -503,6 +515,16 @@ async function analysisSettings(
       )
     ).config.sources,
   };
+}
+
+/** A run used now becomes this connection's newest: at most 10 runs stay in
+ * memory (older ones are read back from the project's history). */
+function remember(workspace: AgentWorkspace, run: AgentRun) {
+  workspace.runs.delete(run.id);
+  workspace.runs.set(run.id, run);
+  retainNewest(workspace);
+  while (workspace.runs.size > 10)
+    workspace.runs.delete(workspace.runs.keys().next().value!);
 }
 
 /** Only the three most recently used runs keep their typed model in memory. */
@@ -540,9 +562,7 @@ export async function typedModel(
   );
   if (!ir || ir.snapshot.id !== run.report.snapshot.id) return null;
   run.ir = ir;
-  workspace.runs.delete(run.id);
-  workspace.runs.set(run.id, run);
-  retainNewest(workspace);
+  remember(workspace, run);
   return ir;
 }
 
@@ -551,10 +571,14 @@ export async function get(
   id: string,
   signal: AbortSignal,
 ): Promise<AgentRun> {
-  const run = workspace.runs.get(id);
+  let run = workspace.runs.get(id);
+  if (!run) {
+    run = loadRun(workspace.history, id);
+    if (run) remember(workspace, run);
+  }
   if (!run)
     throw Error(
-      "Unknown or expired run ID: runs last only for this connection. Run check_design on the design file again and use the runId it returns.",
+      "Unknown run ID: no run with this ID is kept in this project (an uninitialised project keeps runs only for the connection). Run check_design on the design file again and use the runId it returns.",
     );
   run.report.session.staleFiles = await staleSourcesAsync(
     run.report.snapshot.files.filter(
@@ -700,7 +724,23 @@ export async function close(workspace: AgentWorkspace) {
     await workspace.active?.catch(() => {});
     await studio.close(workspace.access);
   } finally {
+    closeHistory(workspace.history);
     emissionStore.clear(workspace.emissions);
     projectInventories.clear(workspace.inventories);
   }
+}
+
+/** The newest run IDs, oldest first: from the project's kept runs when it
+ * keeps them (earlier ones are read by ID), else this connection's. */
+function runList(workspace: AgentWorkspace) {
+  const kept = recentRuns(workspace.history, 10);
+  return kept
+    ? {
+        runIds: kept.ids,
+        keptRuns: kept.total,
+        ...(workspace.history.error
+          ? { runHistoryError: workspace.history.error }
+          : {}),
+      }
+    : { runIds: [...workspace.runs.keys()] };
 }

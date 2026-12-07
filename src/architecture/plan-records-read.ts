@@ -5,7 +5,9 @@
  * the same answers; the document stays the source of truth.
  *
  * Plan versions plan the records of the native plan document
- * (`architecture/plan.json`), so every query is scoped to it. */
+ * (`architecture/plan.json`) and those an imported plan document defines
+ * alone (`visible`): an imported record is scheduled under its own ID and
+ * read where it is defined, never copied into the native plan. */
 import type { DatabaseSync as Database } from "node:sqlite";
 import { nativePlanPath } from "./import-merge.js";
 import { planRowsFresh } from "./plan-rows.js";
@@ -56,6 +58,12 @@ export interface PlanRecords {
     offset: number,
     limit: number,
   ): { total: number; items: PlanItem[] };
+  /** The plan document holding the record: the native plan, or the
+   * imported plan document that alone defines it. */
+  documentOf(id: string): string | undefined;
+  /** Every plan document defining this ID, in path order (more than one
+   * outside the native plan makes it ambiguous). */
+  definedIn(id: string): string[];
 }
 
 /** At a path (or, unless `exact`, under it), both read by their keys; the
@@ -73,45 +81,77 @@ const atLocation = (
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
+/**
+ * Whether the row of record `id` at `position` in `document` is one the
+ * plan versions read: every native record, and a record another plan
+ * document (an import) defines once while the native plan does not define
+ * it. An ID defined more than once outside the native plan names no record.
+ * SQL over the given columns, with the native path bound as `:native`.
+ */
+const visible = (document: string, id: string, position: string) =>
+  `(${document} = :native OR (` +
+  `NOT EXISTS (SELECT 1 FROM plan_records AS n WHERE n.document = :native AND n.id = ${id}) AND ` +
+  `NOT EXISTS (SELECT 1 FROM plan_records AS o WHERE o.id = ${id} AND (o.document <> ${document} OR o.position <> ${position}))))`;
+const recordVisible = (r: string) =>
+  visible(`${r}.document`, `${r}.id`, `${r}.position`);
+const linkVisible = (l: string) =>
+  visible(`${l}.document`, `substr(${l}.source, 6)`, `${l}.position`);
+/** Plan order: the native plan's records, then other documents' by path. */
+const planOrder = (r: string) =>
+  `(${r}.document <> :native), ${r}.document, ${r}.position`;
+
 function fromRows(db: Database): PlanRecords {
-  const doc = nativePlanPath;
+  const native = { native: nativePlanPath };
   const one = db.prepare(
-    "SELECT body FROM plan_records WHERE document = ? AND id = ? ORDER BY position LIMIT 1",
+    `SELECT r.body FROM plan_records AS r WHERE r.id = ? AND ${recordVisible("r")} ORDER BY ${planOrder("r")} LIMIT 1`,
+  );
+  const holder = db.prepare(
+    `SELECT r.document FROM plan_records AS r WHERE r.id = ? AND ${recordVisible("r")} ORDER BY ${planOrder("r")} LIMIT 1`,
+  );
+  const definers = db.prepare(
+    "SELECT DISTINCT document FROM plan_records WHERE id = ? ORDER BY document",
   );
   const satisfiers = db.prepare(
-    "SELECT source FROM plan_record_links WHERE document = ? AND target = ? AND kind = 'satisfies' ORDER BY position, ordinal",
+    `SELECT l.source FROM plan_record_links AS l WHERE l.target = ? AND l.kind = 'satisfies' AND ${linkVisible("l")} ORDER BY ${planOrder("l")}, l.ordinal`,
   );
   const parts = db.prepare(
-    "SELECT id FROM plan_records WHERE document = ? AND parent = ? ORDER BY position",
+    `SELECT r.id FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible("r")} ORDER BY ${planOrder("r")}`,
   );
   // The three above for a set of records (a JSON array of bare IDs). Each
   // is driven by the IDs through an index, so a set costs its own rows, not
-  // a walk of the document; the caller puts the rows in position order.
+  // a walk of the plan; the caller puts the rows in plan order.
   const nearRecords = db.prepare(
-    "SELECT r.id, r.body, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.document = ? AND r.id = j.value",
+    `SELECT r.id, r.body, r.document, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible("r")}`,
   );
   const nearSatisfiers = db.prepare(
-    "SELECT l.target, l.source, l.position, l.ordinal FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.document = ? AND l.kind = 'satisfies'",
+    `SELECT l.target, l.source, l.document, l.position, l.ordinal FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.kind = 'satisfies' WHERE ${linkVisible("l")}`,
   );
   const nearParts = db.prepare(
-    "SELECT r.parent, r.id, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.document = ? AND r.parent = 'plan:' || j.value",
+    `SELECT r.parent, r.id, r.document, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible("r")}`,
   );
-  /** Rows in position (then ordinal) order. */
+  /** Rows in plan order (native first, then by document and position). */
   const inOrder = <T extends Record<string, unknown>>(rows: T[]) =>
     rows.sort(
       (a, b) =>
+        Number(a.document !== nativePlanPath) -
+          Number(b.document !== nativePlanPath) ||
+        (String(a.document) < String(b.document)
+          ? -1
+          : String(a.document) > String(b.document)
+            ? 1
+            : 0) ||
         Number(a.position) - Number(b.position) ||
         Number(a.ordinal ?? 0) - Number(b.ordinal ?? 0),
     );
   const into = db.prepare(
-    "SELECT position, 0 AS part, ordinal, source AS from_record, kind FROM plan_record_links WHERE document = ? AND target = ? " +
-      "UNION ALL SELECT position, 1, 0, 'plan:' || id, 'part-of' FROM plan_records WHERE document = ? AND parent = ? " +
-      "ORDER BY position, part, ordinal",
+    `SELECT l.document <> :native AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind FROM plan_record_links AS l WHERE l.target = ? AND ${linkVisible("l")} ` +
+      `UNION ALL SELECT r.document <> :native, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of' FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible("r")} ` +
+      "ORDER BY imported, document, position, part, ordinal",
   );
   const planned = db.prepare(
-    "SELECT position, 0 AS part, ordinal, source AS from_record, kind, target AS to_record FROM plan_record_links WHERE document = ? AND target LIKE 'plan:%' " +
-      "UNION ALL SELECT position, 1, 0, 'plan:' || id, 'part-of', parent FROM plan_records WHERE document = ? AND parent IS NOT NULL " +
-      "ORDER BY position, part, ordinal",
+    `SELECT l.document <> :native AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE l.target LIKE 'plan:%' AND ${linkVisible("l")} ` +
+      `UNION ALL SELECT r.document <> :native, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of', r.parent FROM plan_records AS r WHERE r.parent IS NOT NULL AND ${recordVisible("r")} ` +
+      "ORDER BY imported, document, position, part, ordinal",
   );
   const page = (
     where: string,
@@ -122,38 +162,38 @@ function fromRows(db: Database): PlanRecords {
     const total = Number(
       db
         .prepare(
-          `SELECT COUNT(*) AS n FROM plan_records WHERE document = ? AND ${where}`,
+          `SELECT COUNT(*) AS n FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")}`,
         )
-        .get(doc, ...args)?.n ?? 0,
+        .get(native, ...args)?.n ?? 0,
     );
     const items = db
       .prepare(
-        `SELECT body FROM plan_records WHERE document = ? AND ${where} ORDER BY position LIMIT ? OFFSET ?`,
+        `SELECT r.body FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")} ORDER BY ${planOrder("r")} LIMIT ? OFFSET ?`,
       )
-      .all(doc, ...args, limit, offset)
+      .all(native, ...args, limit, offset)
       .map((r) => JSON.parse(String(r.body)) as PlanItem);
     return { total, items };
   };
   const every = db.prepare(
-    "SELECT body FROM plan_records WHERE document = ? ORDER BY position",
+    `SELECT r.body FROM plan_records AS r WHERE ${recordVisible("r")} ORDER BY ${planOrder("r")}`,
   );
   const partCount = db.prepare(
-    "SELECT COUNT(*) AS n FROM plan_records WHERE document = ? AND parent = ?",
+    `SELECT COUNT(*) AS n FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible("r")}`,
   );
   /** The location condition: the path itself, or also anything under it. */
   // Rows hold each location's key (plan-rows.ts).
   const at = (path: string, exact?: boolean): [string, string[]] => {
     const key = planPathKey(path);
-    if (exact) return ["location = ?", [key]];
-    if (!key) return ["location IS NOT NULL", []];
+    if (exact) return ["r.location = ?", [key]];
+    if (!key) return ["r.location IS NOT NULL", []];
     return [
-      "(location = ? OR (location >= ? AND location < ?))",
+      "(r.location = ? OR (r.location >= ? AND r.location < ?))",
       [key, key + "/", key + "/\uffff"],
     ];
   };
   const reader: PlanRecords = {
     all: function* () {
-      for (const r of every.iterate(doc))
+      for (const r of every.iterate(native))
         yield JSON.parse(String(r.body)) as PlanItem;
     },
     atPath: (path, offset, limit, exact) =>
@@ -162,36 +202,42 @@ function fromRows(db: Database): PlanRecords {
       const [where, args] = at(path, exact);
       for (const r of db
         .prepare(
-          `SELECT body FROM plan_records WHERE document = ? AND ${where} ORDER BY position`,
+          `SELECT r.body FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")} ORDER BY ${planOrder("r")}`,
         )
-        .iterate(doc, ...args))
+        .iterate(native, ...args))
         yield JSON.parse(String(r.body)) as PlanItem;
     },
-    partsCount: (id) => Number(partCount.get(doc, "plan:" + bare(id))?.n ?? 0),
+    partsCount: (id) =>
+      Number(partCount.get(native, "plan:" + bare(id))?.n ?? 0),
     parts: (id, offset, limit) =>
-      page("parent = ?", ["plan:" + bare(id)], offset, limit),
+      page("r.parent = ?", ["plan:" + bare(id)], offset, limit),
     record: (id) => {
-      const row = one.get(doc, bare(id));
+      const row = one.get(native, bare(id));
       return row ? (JSON.parse(String(row.body)) as PlanItem) : undefined;
     },
+    documentOf: (id) => {
+      const row = holder.get(native, bare(id));
+      return row ? String(row.document) : undefined;
+    },
+    definedIn: (id) => definers.all(bare(id)).map((r) => String(r.document)),
     satisfiersOf: (id) =>
       satisfiers
-        .all(doc, "plan:" + bare(id))
+        .all(native, "plan:" + bare(id))
         .map((r) => bare(String(r.source))),
     partsOf: (id) =>
-      parts.all(doc, "plan:" + bare(id)).map((r) => String(r.id)),
+      parts.all(native, "plan:" + bare(id)).map((r) => String(r.id)),
     near: (ids) => {
       const wanted = ids.map(bare);
       const json = JSON.stringify(wanted);
       const records = new Map<string, PlanItem>();
-      for (const r of inOrder(nearRecords.all(json, doc)))
+      for (const r of inOrder(nearRecords.all(native, json)))
         if (!records.has(String(r.id)))
           records.set(String(r.id), JSON.parse(String(r.body)) as PlanItem);
       const satisfied = new Map(wanted.map((id) => [id, [] as string[]]));
-      for (const r of inOrder(nearSatisfiers.all(json, doc)))
+      for (const r of inOrder(nearSatisfiers.all(native, json)))
         satisfied.get(bare(String(r.target)))!.push(bare(String(r.source)));
       const made = new Map(wanted.map((id) => [id, [] as string[]]));
-      for (const r of inOrder(nearParts.all(json, doc)))
+      for (const r of inOrder(nearParts.all(native, json)))
         made.get(bare(String(r.parent)))!.push(String(r.id));
       return {
         ...reader,
@@ -204,13 +250,13 @@ function fromRows(db: Database): PlanRecords {
     },
     connectionsInto: (id) => {
       const target = "plan:" + bare(id);
-      return into.all(doc, target, doc, target).map((r) => ({
+      return into.all(native, target, target).map((r) => ({
         from: String(r.from_record),
         kind: String(r.kind),
       }));
     },
     planned: function* () {
-      for (const r of planned.iterate(doc, doc))
+      for (const r of planned.iterate(native))
         yield {
           from: String(r.from_record),
           to: String(r.to_record),
@@ -221,7 +267,11 @@ function fromRows(db: Database): PlanRecords {
   return reader;
 }
 
-function fromItems(items: readonly PlanItem[]): PlanRecords {
+function fromItems(
+  items: readonly PlanItem[],
+  /** Records an imported plan document defined, by ID, with that document. */
+  imported: ReadonlyMap<string, string> = new Map(),
+): PlanRecords {
   const byId = new Map<string, PlanItem>();
   for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item);
   const connections = (item: PlanItem): PlannedConnection[] => [
@@ -277,6 +327,12 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
         limit,
       ),
     record: (id) => byId.get(bare(id)),
+    documentOf: (id) =>
+      byId.has(bare(id))
+        ? (imported.get(bare(id)) ?? nativePlanPath)
+        : undefined,
+    definedIn: (id) =>
+      byId.has(bare(id)) ? [imported.get(bare(id)) ?? nativePlanPath] : [],
     satisfiersOf: (id) => [...(byTarget().get("plan:" + bare(id)) ?? [])],
     partsOf: (id) => [...(byParent().get("plan:" + bare(id)) ?? [])],
     // Every record is already in memory.
@@ -291,9 +347,13 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
   return reader;
 }
 
-/** The records of a plan read in full (an earlier revision's). */
-export function planRecordsOf(items: readonly PlanItem[]): PlanRecords {
-  return fromItems(items);
+/** The records of a plan read in full (an earlier revision's), with the
+ * imported plan document of each record one defined. */
+export function planRecordsOf(
+  items: readonly PlanItem[],
+  imported: ReadonlyMap<string, string> = new Map(),
+): PlanRecords {
+  return fromItems(items, imported);
 }
 
 /** The records from the rows when they are current, else from `items`
