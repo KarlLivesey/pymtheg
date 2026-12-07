@@ -138,6 +138,12 @@ test("agents search every part of long records in a read-only store without chan
                 generic: "<NodeT extends NodeBound>(value: NodeT) => NodeT",
                 mapped: "{ [NodeK in keyof NodeShape]: NodeK }",
                 index: "{ [NodeKey: string]: NodeShape }",
+                // A Go interface's method names and an associated-type
+                // binding are labels; signature, bound and embedded types
+                // are types.
+                methods:
+                  "interface{ NodeRead(NodePayload) error; NodeClose() error\n io.NodeReader }",
+                values: "impl Iterator<NodeAssoc = NodeElement>",
               },
               // An inline enum: its case names are no types, its payload is.
               returns: {
@@ -167,6 +173,11 @@ test("agents search every part of long records in a read-only store without chan
             NodeKey: { type: "String" },
             NodeBound: { type: "String" },
             NodeShape: { type: "String" },
+            NodeRead: { type: "String" },
+            NodeClose: { type: "String" },
+            NodePayload: { type: "String" },
+            NodeAssoc: { type: "String" },
+            NodeElement: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -435,7 +446,12 @@ test("agents search every part of long records in a read-only store without chan
           !usesTypes.includes("type:NodeK") &&
           !usesTypes.includes("type:NodeKey") &&
           usesTypes.includes("type:NodeBound") &&
-          usesTypes.includes("type:NodeShape"),
+          usesTypes.includes("type:NodeShape") &&
+          !usesTypes.includes("type:NodeRead") &&
+          !usesTypes.includes("type:NodeClose") &&
+          usesTypes.includes("type:NodePayload") &&
+          !usesTypes.includes("type:NodeAssoc") &&
+          usesTypes.includes("type:NodeElement"),
         JSON.stringify(usesTypes),
       );
       // The inline enum's case NodeMissing is a case, not the type NodeMissing.
