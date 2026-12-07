@@ -30,7 +30,9 @@ Index once (`code_graph` `index`; on a cold project wait for the job with
 
 `start`, `plan` and `add` answer with each item's progress and link states,
 so do not follow them with `status`, `list` or `check`. Use `drift` when the
-design plans connections between records.
+design plans connections between records: each item says what to do next,
+and `fix` is one `plan` change that makes the plan say what the code does;
+sent, it answers with the drift left (`driftAfter`).
 
 ## The example project
 
