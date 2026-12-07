@@ -78,6 +78,10 @@ function documentText(r: DocumentRecords) {
     ids.length ? [`${label} ${ids.join(", ")}`] : [];
   const parts = [
     ...part("created", r.created),
+    ...part(
+      "renamed",
+      r.renamed.map((x) => `${x.from} to ${x.to}`),
+    ),
     ...part("updated", r.updated),
     ...part("linked", r.linked),
     ...(r.unchanged.length ? [`${r.unchanged.length} unchanged`] : []),
