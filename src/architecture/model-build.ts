@@ -27,6 +27,9 @@ export interface ArchitectureBuild {
     owner: ArchitectureEntity;
     target: string;
     kind: string;
+    /** The kind of definition the link may resolve to; any named one when
+     * absent (a review's `targets`). */
+    needs?: "function" | "type";
   }[];
   /** Catalogue identities defined once in each of several documents. */
   sharedAcrossDocuments: Set<string>;
@@ -112,7 +115,9 @@ export function findRevisionFamilies(build: ArchitectureBuild): void {
 
 /** The kind of definition an edge of `kind` resolves to: a type reference
  * to a type (by name), any edge of a function's call list to a function (by
- * its catalogue ID), as `indexTypeReferences` and `indexCallEdges` look them up. */
+ * its catalogue ID), as `indexTypeReferences` and `indexCallEdges` look them
+ * up; and so a route's callee, a command's `invokes` and an evaluator
+ * (`resolveForeignLinks`). */
 export const edgeTargetKind = (kind: string): "type" | "function" =>
   kind === "uses-type" ? "type" : "function";
 

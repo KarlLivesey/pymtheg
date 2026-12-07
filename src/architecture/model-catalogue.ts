@@ -4,6 +4,7 @@ import { hash } from "../shared/identity.js";
 import { sortedJson } from "../shared/order.js";
 import type { ArchitectureEdge } from "./schema.js";
 import {
+  edgeTargetKind,
   addEntity,
   addTypeName,
   chooseDefinition,
@@ -157,16 +158,31 @@ export function indexForeignEntities(build: ArchitectureBuild): void {
           if (Array.isArray(value[field]))
             for (const target of value[field])
               if (typeof target === "string")
-                foreignLinks.push({ owner: entity, target, kind: relation });
+                foreignLinks.push({
+                  owner: entity,
+                  target,
+                  kind: relation,
+                  // A route's callees are functions; a review's targets
+                  // may be any named record.
+                  ...(relation === "calls"
+                    ? { needs: edgeTargetKind(relation) }
+                    : {}),
+                });
         if (typeof value.evaluator === "string")
           foreignLinks.push({
             owner: entity,
             target: value.evaluator,
             kind: "evaluated-by",
+            needs: edgeTargetKind("evaluated-by"),
           });
       }
       if (kind === "command")
-        foreignLinks.push({ owner: entity, target: key, kind: "invokes" });
+        foreignLinks.push({
+          owner: entity,
+          target: key,
+          kind: "invokes",
+          needs: edgeTargetKind("invokes"),
+        });
     };
     for (const field of [
       "publicRoutes",

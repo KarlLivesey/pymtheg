@@ -597,6 +597,8 @@ const go: LanguageModule = {
   id: ID,
   version: GO_MODULE_VERSION,
   extensions: [".go"],
+  // The go tool builds a `_test.go` file only into a package's tests.
+  testFile: (path) => path.endsWith("_test.go"),
   contextFiles: ["go.mod", "go.work", "go.sum", "**/vendor/modules.txt"],
   incrementalAnalysis: true,
   // C-55: in a session the indexer keeps the decoded inputs.

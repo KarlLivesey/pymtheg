@@ -180,6 +180,31 @@ documents view lists attachments and reads them a page at a time.
 `--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
 with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
 
+**Architecture catalogues** are JSON objects that Pymtheg indexes. These are
+the fields it reads; any other field stays in the document, unread.
+
+- `functions`: a list. Each entry has `id`, `name` and `owner`, and may have
+  `symbol`, `status`, `description`, `args` (argument name to type, in
+  parameter order), `returns`, `calls` (callee IDs) and `edges`
+  (`{callee, kind, bindings, order}`).
+- `types`: an object keyed by type name. Each value is a type expression, or
+  an object with `number`, `owner` and the type fields `type`, `fields`,
+  `variants`, `items`, `element`, `key`, `value` and `target`. A type may
+  also give `rustPath`, another name it is referenced by. Prose fields are
+  never read as types.
+- Stable IDs: a function's `symbol` and a type's `number`. Catalogues that
+  share them are revisions of one catalogue.
+- Other sections:
+  - `publicRoutes` and `adminRoutes`: objects keyed by route name.
+  - `replicatedCommands`: keyed by command name. A command invokes the
+    function of its own name.
+  - `profiles`: keyed by profile name.
+  - `reviewFindings`: a list of entries with `id`.
+  - `releaseState`.
+- Links from these sections: any entry may give `callees` (functions),
+  `targets` (any record) and `evaluator` (a function). A link without a
+  definition of the right kind stays unresolved.
+
 ## Code graph
 
 `pymtheg graph`, the MCP tools `code_graph` and `graph_result`, requirement

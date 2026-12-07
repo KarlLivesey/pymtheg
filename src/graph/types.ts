@@ -452,6 +452,9 @@ export interface LanguageModule {
   filenames?: readonly string[];
   /** Globs: *, ?, **; basename match unless the pattern contains /. */
   patterns?: readonly string[];
+  /** A file the language's own tooling treats as test code (Go's
+   * `_test.go`). Deterministic, from the path alone. */
+  testFile?: (path: string) => boolean;
   /** Optional path-based decline, before specificity selection. Must be deterministic. */
   accepts?: (path: string) => boolean;
   /** Snapshot-only project context. Same glob rules as patterns, independent of source claims. */
