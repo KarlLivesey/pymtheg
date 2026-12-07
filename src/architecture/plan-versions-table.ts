@@ -150,24 +150,29 @@ export function* versionEntries(
     .iterate(version))
     yield toEntry(row);
 }
-/** The versions an item was in, oldest first: one page and the total. */
+/** The versions an item was in, oldest first: one page and the total.
+ * `items` are its ID and the IDs it had before (a finished version keeps
+ * the ID the record had then). */
 export function itemHistory(
   db: Database,
-  item: string,
+  items: readonly string[],
   offset: number,
   limit: number,
 ) {
   if (!hasPlanVersionTables(db)) return { total: 0, rows: [] };
+  const ids = JSON.stringify(items);
   const total = Number(
     db
-      .prepare("SELECT COUNT(*) AS n FROM plan_version_entries WHERE item = ?")
-      .get(item)?.n ?? 0,
+      .prepare(
+        "SELECT COUNT(*) AS n FROM plan_version_entries WHERE item IN (SELECT value FROM json_each(?))",
+      )
+      .get(ids)?.n ?? 0,
   );
   const rows = db
     .prepare(
-      "SELECT e.*, v.id AS vid, v.status AS vstatus FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY v.ordinal LIMIT ? OFFSET ?",
+      "SELECT e.*, v.id AS vid, v.status AS vstatus FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item IN (SELECT value FROM json_each(?)) ORDER BY v.ordinal LIMIT ? OFFSET ?",
     )
-    .all(item, limit, offset)
+    .all(ids, limit, offset)
     .map((r) => ({
       version: String(r.vid),
       status: String(r.vstatus),
@@ -424,12 +429,16 @@ export function startVersionIn(
 ): PlanVersion {
   return writeIn(target, start(input, items, linksOf));
 }
-/** Renames a record in every version's entries, inside the caller's
- * transaction: a record whose ID changes keeps its version history. */
+/** Renames a record in the entries of every version not yet finished,
+ * inside the caller's transaction. A finished version keeps the ID it was
+ * finished with, as its frozen shape has it; the record lists its earlier
+ * IDs (`previousIds`), which connect it to those entries. */
 export function renameItemIn(target: VersionTarget, from: string, to: string) {
   writeIn(target, (w) => {
     for (const row of w.db
-      .prepare("SELECT * FROM plan_version_entries WHERE item = ?")
+      .prepare(
+        "SELECT e.* FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? AND v.status <> 'finished'",
+      )
       .all(from)) {
       w.db
         .prepare(

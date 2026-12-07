@@ -550,6 +550,9 @@ export const planItemSchema = z
       .max(8192)
       .optional(),
     location: planLocationSchema.optional(),
+    /** The IDs this record had before it was renamed, oldest first: the
+     * entries of versions finished under them belong to it. */
+    previousIds: z.array(z.string().min(1).max(120)).max(100).optional(),
     /** Made from a design document's heading (plan-from-document.ts): the
      * heading's identity and a hash of the kind, title and note it last
      * gave the record. Only such a record is updated from its heading. */
