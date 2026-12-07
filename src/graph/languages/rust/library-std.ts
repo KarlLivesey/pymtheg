@@ -8,6 +8,8 @@ import type { ExportNamespace } from "./library.js";
 import {
   rustStdTable,
   stableBy,
+  stdKeyStable,
+  stdMayImplement,
   stdMethods,
   stdPathItems,
   stdTraitItems,
@@ -155,7 +157,10 @@ export function standardValuePathKind(
 ): "export" | "variant" | "owner" | undefined {
   const prefix = parts.slice(0, -1).join("::");
   const name = parts.at(-1)!;
-  const owners = stdPathItems(unit, prefix);
+  // A macro at the same path (the `Default` derive) owns no items.
+  const owners = stdPathItems(unit, prefix).filter(
+    (p) => !["d", "b", "A"].includes(p.kind),
+  );
   if (owners.some((p) => p.kind === "m")) return "export";
   if (stdPathItems(unit, parts.join("::")).some((p) => p.kind === "V"))
     return "variant";
@@ -175,6 +180,43 @@ export function standardValuePathKind(
       ? "owner"
       : undefined;
   }
+}
+
+let traitsByItem: Map<string, string[]> | undefined;
+/**
+ * For a std type path's function the type declares no inherent item of
+ * (`String::from`): the std traits that declare a stable function of the
+ * name and that the type may implement. Rust takes the trait item then.
+ */
+export function standardOwnerTraits(
+  unit: string,
+  parts: readonly string[],
+  floor: number,
+): string[] {
+  const owners = stdPathItems(unit, parts.slice(0, -1).join("::")).filter(
+    (p) => !["d", "b", "A"].includes(p.kind),
+  );
+  const owner = owners.length === 1 ? owners[0]! : undefined;
+  const name = parts.at(-1)!;
+  if (!owner || !["s", "S", "e", "u"].includes(owner.kind)) return [];
+  if (stdMethods(owner.key, name).length) return [];
+  if (!traitsByItem) {
+    traitsByItem = new Map();
+    for (const list of rustStdTable().traitItems.values())
+      for (const item of list) {
+        if (item.receiver === "type" || !stdKeyStable(item.trait)) continue;
+        const keys = traitsByItem.get(item.name) ?? [];
+        if (!keys.includes(item.trait)) keys.push(item.trait);
+        traitsByItem.set(item.name, keys);
+      }
+  }
+  return (traitsByItem.get(name) ?? []).filter(
+    (trait) =>
+      stdMayImplement(owner.key, trait) &&
+      stdTraitItems(trait, name).some(
+        (i) => i.receiver !== "type" && stableBy(i.since, floor),
+      ),
+  );
 }
 
 /** A declaring key's shortest public type path in a standard crate. */

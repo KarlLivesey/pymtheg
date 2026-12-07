@@ -168,11 +168,16 @@ export function useArchitectureOverview({
     }
   }
   /** Reads the newest overview while the shown one stays on screen; null
-   * when a later load replaced this one. */
+   * when a later load replaced this one. It replaces any load under way, so
+   * it settles that load's pending overview too, as the load would have. */
   async function refreshLatest() {
     const request = startLoad();
-    const data = await fetchOverview(request);
-    return request.signal.aborted ? null : showOverview(request, data);
+    try {
+      const data = await fetchOverview(request);
+      return request.signal.aborted ? null : showOverview(request, data);
+    } finally {
+      overviewSettled(request);
+    }
   }
   if (useChanged([refresh])) clearOverviewView();
   const loadLatest = useEffectEvent(() => {

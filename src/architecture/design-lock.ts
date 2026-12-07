@@ -25,6 +25,14 @@ const held = new AsyncLocalStorage<ReadonlySet<string>>();
 /** Per checkout, the end of this process's queue for the lock. */
 const queues = new Map<string, Promise<void>>();
 
+/** Whether this call chain holds `checkout`'s design lock. */
+export function holdsDesignLock(checkout: string): boolean {
+  const holding = held.getStore();
+  return (
+    !!holding && existsSync(checkout) && holding.has(realpathSync(checkout))
+  );
+}
+
 export async function withDesignLock<T>(
   checkout: string,
   use: () => Promise<T>,
