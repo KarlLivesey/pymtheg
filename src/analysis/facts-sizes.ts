@@ -9,12 +9,7 @@ import { nodeKey, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { typeKey } from "../semantic/core-types.js";
 import { stringBuiltin } from "../semantic/core-strings.js";
-import {
-  callReceiver,
-  pathKey,
-  type Fact,
-  type Facts,
-} from "./facts-core.js";
+import { callReceiver, pathKey, type Fact, type Facts } from "./facts-core.js";
 import { fact } from "./facts-evaluate.js";
 
 type Size = "count" | "length";
