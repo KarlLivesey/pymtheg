@@ -14,6 +14,7 @@ import type { Value, Environment } from "./values.js";
 import { expandMachine } from "./machine-expand.js";
 import { composeMachine } from "./machine-compose.js";
 import { lowerMachineData } from "./machine-data.js";
+import type { PendingCall } from "./flow-protocol.js";
 export class FlowUnsupported extends Error {}
 export interface FlowScope {
   inputs?: Record<string, unknown[]>;
@@ -56,17 +57,16 @@ export interface Frame {
   lastTag: string | null;
   loops: Record<string, { index: bigint; values: Value[] | bigint }>;
   cancelling: boolean;
-  pending?: { op: string; binding: string | null; args: Environment };
+  pending?: PendingCall;
   /** Per parallel block (by instruction): the branches not yet started,
    * and the protocol calls submitted by branches and not yet answered. */
   parallel?: Record<
     string,
     {
       remaining: number[];
-      pending: Record<
-        string,
-        { op: string; binding: string | null; args: Environment }
-      >;
+      pending: Record<string, PendingCall>;
+      /** The branch running now, while one is. */
+      running?: number;
     }
   >;
   /** Per parallel for (by instruction): the list read at entry, elements
@@ -85,7 +85,7 @@ export interface Frame {
       /** The element whose call is running (its index), while one is. */
       current?: string;
       /** Protocol calls submitted for elements and not yet answered. */
-      pending?: Record<string, { op: string; args: Environment }>;
+      pending?: Record<string, PendingCall>;
     }
   >;
   /** The next flow call is an iteration started after a failure: it may be
@@ -305,13 +305,13 @@ export function compileFlow(
         throw new FlowUnsupported(
           "A protocol submit event cannot take index binders yet",
         );
+      // A resource result is a fresh one (`_` in an outcome), as an
+      // abstract operation's created result is.
       if (
-        d.params.some((p) => p.mode === "take") ||
-        resourceResult(ir, ir.types.get(nodeKey(d.result.span)))
+        resourceResult(ir, ir.types.get(nodeKey(d.result.span))) &&
+        !d.meta.creates
       )
-        throw new FlowUnsupported(
-          "Linked protocol operations currently cannot take resources or return a resource-valued result",
-        );
+        throw new FlowUnsupported(`${d.name} must declare creates result`);
       if (scope.results?.[d.name])
         throw new FlowUnsupported(
           "Linked protocol outcomes cannot be replaced by a result scope",
