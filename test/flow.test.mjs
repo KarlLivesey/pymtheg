@@ -93,12 +93,15 @@ test("tagged outcomes and nested calls share source semantics", () => {
   // both submits may come before either answer.
   const racing = (guard, block) =>
     model(
-      `machine C { state inflight: Nat in 0..2 = 0; event send when ${guard} { inflight = inflight + 1; } event ack when inflight > 0 { inflight = inflight - 1; } invariant one = inflight <= 1; } op save() -> Unit protocol C { submit send; outcome unit when inflight == 0; }; flow main() -> Unit { ${block} return unit; }`,
+      `machine C { state inflight: Nat in 0..2 = 0; event send when ${guard} { inflight = inflight + 1; } event ack when inflight > 0 { inflight = inflight - 1; } invariant one = inflight <= 1; } op save() -> Unit protocol C { submit send; outcome unit when inflight == 0; }; flow inner() -> Unit { call save(); return unit; } flow main() -> Unit { ${block} return unit; }`,
     );
-  // The same for a parallel block and a fan-out, one pending call each.
+  // The same for a parallel block and a fan-out, one pending call each,
+  // also from inside a flow a branch calls (the branch waits, parked).
   for (const block of [
     "parallel { call save(); call save(); }",
     "parallel for i in 2 { call save(); }",
+    "parallel { call inner(); call inner(); }",
+    "parallel for i in 2 { call inner(); }",
   ]) {
     assert.ok(
       racing("true", block).states.some((s) => s.error?.code === "environment"),
@@ -115,14 +118,6 @@ test("tagged outcomes and nested calls share source semantics", () => {
       block,
     );
   }
-  // A protocol call inside a flow that a branch runs is still refused.
-  assert.throws(
-    () =>
-      model(
-        "machine G { state open: Bool = true; event go when open { open = false; } invariant ok = true; } op ask() -> Unit protocol G { submit go; outcome unit when true; }; flow inner() -> Unit { call ask(); return unit; } op other() -> Unit; flow main() -> Unit { parallel { call inner(); call other(); } return unit; }",
-      ),
-    /only a call written directly in a parallel block/,
-  );
   const early = model(
     "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
   );
@@ -218,6 +213,22 @@ test("returning without cleanup creates a resource counterexample", () => {
       "flow main() -> Unit effects(state.File) { call open() as r; match r { Ok(f) => { return unit; } Failed => { return unit; } } } on cancel { transition f -> Closed; }",
   );
   assert.ok(graph.states.some((s) => s.error?.code === "resource"));
+  // A protocol operation's created handle (`_`) is the caller's to settle;
+  // one it takes is settled by its contract.
+  const lent = (handled) =>
+    model(
+      resourceSource +
+        `machine Disk { state calls: Nat in 0..2 = 0; event go when calls < 2 { calls = calls + 1; } invariant ok = calls <= 2; } op lend() -> Result<File,E> effects(state.File) creates result protocol Disk { submit go; outcome Ok(_) when calls > 0; outcome Failed when calls == 0; }; op store(take f: File) -> Result<Unit,E> effects(state.File) settles f on (Ok, Failed, Cancelled) protocol Disk { submit go; outcome Ok(unit) when true; outcome Failed when false; }; flow main() -> Unit effects(state.File) { call lend() as r; match r { Ok(f) => { ${handled} return unit; } Failed => { return unit; } } } on cancel { transition f -> Closed; }`,
+    ).states;
+  const stored = lent(
+    "call store(take f) as s; match s { Ok(v) => { } Failed => { } }",
+  );
+  assert.ok(stored.some((s) => s.status === "returned"));
+  assert.equal(
+    stored.some((s) => s.status === "violated"),
+    false,
+  );
+  assert.ok(lent("").some((s) => s.error?.code === "resource"));
 });
 test("abstract postconditions restrict outcomes, while rule contracts are actually checked", () => {
   const g = model(

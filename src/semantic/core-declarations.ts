@@ -14,6 +14,7 @@ import {
   blocks,
   exprChildren,
   machineExpressions,
+  wildcard,
 } from "../language/ast.js";
 import {
   add,
@@ -99,6 +100,18 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
           param.name,
           env.get(param.name)!.type,
           param.span,
+        );
+      // With `creates result`, `_` in an outcome's value is the fresh
+      // resource the operation creates (`outcome Ok(_) when …`).
+      const created =
+        d.meta.creates && resourceResult(ctx.ir, resolve(ctx, d.result, d));
+      if (created)
+        bind(
+          ctx,
+          protocolEnv,
+          wildcard,
+          { kind: "nominal", id: created.resource.id },
+          p.span,
         );
       const seen = new Set<string>();
       for (const outcome of p.outcomes) {

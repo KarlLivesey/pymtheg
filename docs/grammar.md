@@ -105,7 +105,7 @@ when all have; results are used after the block, and no branch sees another's.
 Branches may share a resource only by read borrow. `verify` explores every
 order of the branches; a protocol call written in a branch takes its submit
 and its answer as separate steps, interleaved with the other branches and the
-machine (one inside a called flow is refused for now); `time` is the longest branch, other metrics add up.
+machine, also from inside a flow the branch calls; `time` is the longest branch, other metrics add up.
 `parallel for x in xs { call g(x) as r; }` calls g once per element (or index),
 all at once; the list is read once, before any call. g returns Unit or
 `Result<Unit, E>`, and r is Ok or the error of one failing call, after which
@@ -186,11 +186,12 @@ the rule unresolved.
 operation. A protocol links an abstract operation to an ordinary finite machine.
 Its submit event occurs at the call; other machine events interleave, including
 beyond cancellation/return. Enabled outcome guards permit response observation in
-a separate step. Protocol operations may take plain and borrowed parameters;
-outcome guards and values read the machine state and the call's arguments (a
-parameter may not share a state variable's name). `take` parameters and
-resource-valued results are not linked yet. One shared instance per referenced
-machine. Protocol machine state is not visible to normal flow bodies.
+a separate step. Outcome guards and values read the machine state and the
+call's arguments (a parameter may not share a state variable's name). A `take`
+argument goes to the operation at the submit and is settled by its `settles`
+contract for the answer's outcome; with `creates result`, `_` in an outcome's
+value is the fresh resource it creates (`outcome Ok(_) when free > 0;`). One
+shared instance per referenced machine. Protocol machine state is not visible to normal flow bodies.
 
 `fmt` normalises indentation, trailing whitespace and line endings to LF. It
 preserves tokens and comment text and retains at most one blank line between

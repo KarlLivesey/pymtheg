@@ -165,7 +165,15 @@ test("generic types, operations and interfaces keep their shape in every target"
         "flow tagAll(ids: List<String>) -> Result<Unit, Fail> bound ids <= 4 { parallel for i in ids { call tagOne(i) as r; } propagate r; } " +
         "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; } " +
         // Each thread shares the other locals by reference (DB-52).
-        "op pair(a: String, b: String) -> Unit; flow pairAll(ids: List<String>, prefix: String) -> Unit bound ids <= 4 { parallel for i in ids { call pair(prefix, i); } }",
+        "op pair(a: String, b: String) -> Unit; flow pairAll(ids: List<String>, prefix: String) -> Unit bound ids <= 4 { parallel for i in ids { call pair(prefix, i); } } " +
+        // Protocol operations: one takes a resource, one is called from a
+        // flow that each parallel branch runs.
+        "resource Conn { states Open, Closed; initial Open; terminal Closed; Open -> Closed; } machine Desk { state n: Nat in 0..2 = 0; event go when n < 2 { n = n + 1; } invariant ok = n <= 2; } " +
+        "op hand(take c: Conn) -> Result<Unit, Fail> effects(remote.S, state.Conn) settles c on (Ok, Lost, Cancelled) protocol Desk { submit go; outcome Ok(unit) when true; outcome Lost when false; }; " +
+        "flow handOver(take c: Conn) -> Result<Unit, Fail> effects(remote.S, state.Conn) { call hand(take c) as r; propagate r; } " +
+        "op ask(id: String) -> String effects(remote.S) protocol Desk { submit go; outcome id when true; }; " +
+        "flow askOne(id: String) -> String effects(remote.S) { call ask(id) as r; return r; } " +
+        "flow askBoth(id: String) -> String effects(remote.S) { parallel { call askOne(id) as a; call askOne(id) as b; } return a; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -252,7 +260,11 @@ test("generic types, operations and interfaces keep their shape in every target"
       ],
     ]) {
       const result = scaffold(ir, target, "empty");
-      assert.deepEqual(result.omitted, []);
+      // Only the protocol machine, a specification, has no contract.
+      assert.deepEqual(
+        result.omitted.map((o) => o.name),
+        ["Desk"],
+      );
       for (const text of expected)
         assert.ok(result.source.includes(text), text);
       // A loop's bound is read once before the loop, as verification does,
@@ -285,7 +297,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     // A Go interface cannot hold a generic operation, so contracts are incomplete.
     assert.deepEqual(
       scaffold(ir, "go", "empty", "contracts").omitted.map((o) => o.name),
-      ["first", "keep"],
+      ["Desk", "first", "keep"],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
