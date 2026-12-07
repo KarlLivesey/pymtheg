@@ -9,6 +9,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { scaffold } from "../dist/contracts/scaffold.js";
 import { spawnSync } from "node:child_process";
 import { contractDocument } from "../dist/contracts/document.js";
+import { typeScriptHelpers } from "../dist/contracts/typescript-body.js";
 import { emitImplementationCheck } from "../dist/contracts/implementation-check.js";
 import { readContractManifest } from "../dist/contracts/manifest.js";
 
@@ -515,6 +516,32 @@ flow cc() -> Unit { call cb(); return unit; }`,
     // Waits 1s, 2s and 4s: at 7s no attempt starts, since 6s have passed.
     assert.equal(await elapsed(generated.limited, 9000), 7000);
     t.mock.timers.reset();
+    // A woken wait leaves every channel it waited on: a select looping over
+    // a busy and an idle channel leaves nothing behind on the idle one.
+    const channels = await import(
+      "data:text/javascript;base64," +
+        Buffer.from(
+          ts.transpileModule(
+            typeScriptHelpers.pymthegChannel.join("\n") +
+              "\nexport { pymthegChannel, pymthegWait, pymthegPut, pymthegTake };",
+            {
+              compilerOptions: {
+                target: ts.ScriptTarget.ES2022,
+                module: ts.ModuleKind.ESNext,
+              },
+            },
+          ).outputText,
+        ).toString("base64")
+    );
+    const busy = channels.pymthegChannel(1n),
+      idle = channels.pymthegChannel(1n);
+    for (let i = 0; i < 3; i++) {
+      const woken = channels.pymthegWait([busy, idle]);
+      channels.pymthegPut(busy, i);
+      await woken;
+      channels.pymthegTake(busy);
+    }
+    assert.deepEqual([busy.waiters.length, idle.waiters.length], [0, 0]);
     // Go and Rust run the same schedule.
     const go = scaffold(ir, "go").source,
       rust = scaffold(ir, "rust").source;
