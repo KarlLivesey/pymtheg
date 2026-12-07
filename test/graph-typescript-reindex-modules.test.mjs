@@ -48,10 +48,14 @@ const SHAPES = [
     file: "src/f.ts",
     bodyScoped: false,
     files: {
-      "src/f.ts": "export default {\n  a() {},\n};\n" + TOUCH,
+      // Both files walk receivers in one program; a comment is scoped.
+      "src/f.ts":
+        "const o = { b() {} };\no.b();\nexport default {\n  a() {},\n};\n" +
+        TOUCH,
       "src/g.ts": 'import d from "./f";\nd.a();\n',
     },
-    edit: "export default {\n  a: 1,\n};\n" + TOUCH,
+    edit:
+      "const o = { b() {} };\no.b();\nexport default {\n  a: 1,\n};\n" + TOUCH,
   },
   {
     name: "export *",

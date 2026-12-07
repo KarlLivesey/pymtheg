@@ -156,6 +156,9 @@ const fitting: Record<string, readonly string[]> = {
   constant: ["const", "constant", "static", "var", "variable", "enum-member"],
 };
 
+/** Whether a plan kind names code (a module, type, function…). */
+export const namesCode = (planKind: string) => Object.hasOwn(fitting, planKind);
+
 /** Can a symbol of this graph kind carry a record of this plan kind? Always
  * for kinds that do not name code (requirement, decision, …). */
 export function kindFits(planKind: string | undefined, symbolKind: string) {
