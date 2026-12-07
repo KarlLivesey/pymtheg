@@ -6,6 +6,7 @@ import {
 } from "../storage/local.js";
 import { designFolderFiles } from "../storage/layout.js";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   lstat,
   mkdir,
