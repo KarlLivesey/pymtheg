@@ -210,15 +210,26 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     // A path that was found prints the route alone; the possible-caller
     // frontier and observed links only explain a route not found.
     const routeFound = data.found === true;
+    for (const item of (data.overrides ?? []) as {
+      symbol: DisplaySymbol;
+      via: { certainty: string; source: DisplaySymbol | null };
+    }[])
+      lines.push(
+        `  ${item.via.certainty} override: ${symbolLine(item.symbol)}${item.via.source ? ` in ${symbolLine(item.via.source)}` : ""}`,
+      );
+    if (data.kindCounts)
+      lines.push(`Link kinds (totals): ${quote(data.kindCounts)}`);
+    // callers and path find calls; references and implementations any link.
+    const calls = !["references", "implementations"].includes(response.command);
     if (data.hasPossibleCallers !== undefined && !routeFound) {
       lines.push(
-        `Possible callers (unresolved): ${data.hasPossibleCallers ? "present; suggestions only, not definite calls" : "none matched within reported bounds"}`,
+        `Possible ${calls ? "callers" : "links"} (unresolved): ${data.hasPossibleCallers ? `present; suggestions only, not definite ${calls ? "calls" : "links"}` : "none matched within reported bounds"}`,
       );
       if (data.classCounts)
         lines.push(
           query.countBound === undefined
             ? `Call classes (returned): ${quote(data.classCounts)}`
-            : `Call classes (totals${data.countsTruncated ? `; possible callers counted up to ${query.countBound}, so unresolved is at least that` : ""}): ${quote(data.classCounts)}`,
+            : `${calls ? "Call" : "Link"} classes (totals${data.countsTruncated ? `; possible ${calls ? "callers" : "links"} counted up to ${query.countBound}, so unresolved is at least that` : ""}): ${quote(data.classCounts)}`,
         );
       const possible = (data.possibleCallers ?? []) as {
         symbol?: DisplaySymbol;

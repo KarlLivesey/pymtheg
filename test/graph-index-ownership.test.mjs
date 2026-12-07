@@ -6,7 +6,7 @@
 // waits on an event. Every case must end equal to a cold index of the tree,
 // with its completion intact, with no further index.
 import assert from "node:assert/strict";
-import { fork, spawnSync } from "node:child_process";
+import { execFile, fork, spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -18,7 +18,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { after, afterEach, test } from "node:test";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { after, describe, test as nodeTest } from "node:test";
 import {
   discoverLanguages,
   indexProject,
@@ -51,23 +52,38 @@ const LANGUAGES = {
   },
 };
 
-const cli = (root, command = "index", ...args) => {
-  const result = spawnSync(
-    process.execPath,
-    [
-      resolve("dist/cli/main.js"),
-      "graph",
-      command,
-      ...args,
-      "--root",
-      root,
-      "--json",
-    ],
-    { encoding: "utf8" },
-  );
+const cliArgs = (root, command, args) => [
+  resolve("dist/cli/main.js"),
+  "graph",
+  command,
+  ...args,
+  "--root",
+  root,
+  "--json",
+];
+/** Builds a file's template tree, before its tests run. */
+const cliSync = (root, command = "index", ...args) => {
+  const result = spawnSync(process.execPath, cliArgs(root, command, args), {
+    encoding: "utf8",
+  });
   assert.ok(result.status <= 2, result.stderr);
   return JSON.parse(result.stdout);
 };
+/** A CLI graph command's answer (exit 0, 1 or 2), without blocking the
+ * other tests' children. */
+const cli = (root, command = "index", ...args) =>
+  new Promise((done, fail) =>
+    execFile(
+      process.execPath,
+      cliArgs(root, command, args),
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        const code = error ? error.code : 0;
+        if (typeof code === "number" && code <= 2) done(JSON.parse(stdout));
+        else fail(Error(stderr || String(error)));
+      },
+    ),
+  );
 /**
  * Each language's tree is indexed once per file; each test gets its own
  * copy. The store keeps paths relative to the root, so a copy is current
@@ -85,7 +101,7 @@ function indexedTree(language) {
       mkdirSync(dirname(join(tree, path)), { recursive: true });
       writeFileSync(join(tree, path), text);
     }
-    assert.equal(cli(tree).sync.complete, true);
+    assert.equal(cliSync(tree).sync.complete, true);
     indexed.set(language, tree);
   }
   return indexed.get(language);
@@ -107,19 +123,30 @@ function project(language) {
  * inputs; `prepare(warm)` then runs before the gated second run starts.
  */
 // Opus review: a child left stopped by a failing test is killed when the
-// test ends, so the file always exits.
-const live = new Set();
-afterEach(() => {
-  for (const run of live) run.kill("SIGKILL");
-  live.clear();
-});
+// test ends, so the file always exits. Each test keeps its own children, so
+// the tests run at once: every step waits on its own children's events.
+const live = new AsyncLocalStorage();
+const cases = [];
+const test = (name, options, fn) =>
+  cases.push([
+    name,
+    options,
+    (t) => {
+      const children = new Set();
+      t.after(() => {
+        for (const run of children) run.kill("SIGKILL");
+      });
+      return live.run(children, () => fn(t));
+    },
+  ]);
 async function stopped(root, how, gate, prepare, env) {
   const run = fork(child, [root, how, gate], {
     stdio: ["ignore", "ignore", "inherit", "ipc"],
     ...(env ? { env: { ...process.env, ...env } } : {}),
   });
-  live.add(run);
-  run.once("exit", () => live.delete(run));
+  const children = live.getStore();
+  children.add(run);
+  run.once("exit", () => children.delete(run));
   let reply;
   let stop;
   const at = new Promise((done) => (stop = done));
@@ -131,8 +158,10 @@ async function stopped(root, how, gate, prepare, env) {
     if (message.stopped) stop(message);
     if (message.reply) reply = message.reply;
   });
+  // "close", not "exit": the child's last message (its reply) is delivered
+  // before its channel closes, not necessarily before it exits.
   const exited = new Promise((done) =>
-    run.once("exit", (code, signal) => {
+    run.once("close", (code, signal) => {
       stop(undefined);
       done({ code, signal });
     }),
@@ -172,7 +201,7 @@ async function differencesFromCold(base, root) {
 /** Equal to cold and complete as stored, with no further index. */
 async function settled(base, root, what) {
   assert.deepEqual(await differencesFromCold(base, root), [], what);
-  assert.equal(cli(root, "status").sync.complete, true, what);
+  assert.equal((await cli(root, "status")).sync.complete, true, what);
 }
 const overtaken = (reply, what) =>
   assert.ok(
@@ -195,16 +224,16 @@ for (const language of Object.keys(LANGUAGES)) {
         const A = await stopped(root, "command", "after-parse");
         write(L.exported, original);
         // A syncing query, then B, an index: each finds the tree current.
-        assert.equal(cli(root, "status").sync.complete, true);
-        const query = cli(root, "file", L.exported);
+        assert.equal((await cli(root, "status")).sync.complete, true);
+        const query = await cli(root, "file", L.exported);
         assert.equal(query.sync.complete, true);
-        assert.equal(cli(root).sync.complete, true);
+        assert.equal((await cli(root)).sync.complete, true);
         const B = storeRows(graphAt(root));
         overtaken(await A.resume(), "A");
         // B's store is untouched, row for row; A's refused claim leaves it
         // reporting incomplete until one more index (no undo).
         assert.deepEqual(compareRows(B, storeRows(graphAt(root))), [], "B");
-        assert.equal(cli(root).sync.complete, true);
+        assert.equal((await cli(root)).sync.complete, true);
         await settled(base, root, "after A and one more index");
       } finally {
         rmSync(base, { recursive: true, force: true });
@@ -220,7 +249,7 @@ for (const language of Object.keys(LANGUAGES)) {
       try {
         const A = await stopped(root, "index", "after-walk");
         write(...L.added);
-        assert.equal(cli(root).sync.complete, true);
+        assert.equal((await cli(root)).sync.complete, true);
         const B = storeRows(graphAt(root));
         overtaken(await A.resume(), "A");
         // B's store is untouched, its added file's rows included.
@@ -270,7 +299,7 @@ function waitingRun(root) {
     }),
   );
   const done = new Promise((finished) =>
-    run.once("exit", (code) => finished({ code, reply })),
+    run.once("close", (code) => finished({ code, reply })),
   );
   return { waiting, done };
 }
@@ -304,7 +333,7 @@ for (const language of ["go"])
         if (b.reply?.complete === true)
           await settled(base, root, "B answered complete");
         else {
-          assert.equal(cli(root).sync.complete, true);
+          assert.equal((await cli(root)).sync.complete, true);
           await settled(base, root, "after one more index");
         }
       } finally {
@@ -330,7 +359,7 @@ for (const order of ["B, A"])
         write(L.exported, L.edit(original));
         const B = await stopped(root, "command", "before-finish");
         write(...L.added);
-        assert.equal(cli(root).sync.complete, true);
+        assert.equal((await cli(root)).sync.complete, true);
         const runs = { A, B };
         for (const name of order.split(", "))
           overtaken(await runs[name].resume(), name);
@@ -361,17 +390,21 @@ for (const gate of ["after-parse", "after-claim", "before-publish"])
         await A.kill();
         // Killed after its claim committed: the store reports incomplete.
         if (gate === "after-claim" || gate === "before-capture")
-          assert.equal(cli(root, "status").sync.complete, false, gate);
+          assert.equal((await cli(root, "status")).sync.complete, false, gate);
         if (gate === "after-walk" || gate === "after-parse")
           assert.deepEqual(
             compareRows(before, storeRows(graphAt(root))),
             [],
             "nothing written before the claim",
           );
-        assert.equal(cli(root).sync.complete, true);
+        assert.equal((await cli(root)).sync.complete, true);
         await settled(base, root, `after ${gate}`);
       } finally {
         rmSync(base, { recursive: true, force: true });
       }
     },
   );
+
+describe("index ownership", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});

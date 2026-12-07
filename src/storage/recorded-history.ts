@@ -29,6 +29,36 @@ export interface RecordedChange {
 }
 const digest = (value: unknown) =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+/** Digests of indexed entities kept from the latest index recorded, so the
+ * next one digests only what changed. An entity's large text (a document's
+ * search text) costs most of its digest, so the kept digest is found by the
+ * entity's JSON with its large top-level strings marked, and reused only
+ * when those strings, field by field, are equal too: then the JSON, and so
+ * the digest, is the same. */
+const largeText = 1024;
+const marked = "\u0000large text\u0000";
+let keptDigests = new Map<string, { large: string[]; digest: string }>();
+function indexDigest(
+  value: object,
+  used: Map<string, { large: string[]; digest: string }>,
+): string {
+  const large: string[] = [];
+  const shallow: Record<string, unknown> = {};
+  for (const [field, item] of Object.entries(value)) {
+    const big = typeof item === "string" && item.length > largeText;
+    if (big) large.push(field, item);
+    shallow[field] = big ? marked : item;
+  }
+  const key = JSON.stringify(shallow);
+  const kept = used.get(key) ?? keptDigests.get(key);
+  const same =
+    kept?.large.length === large.length &&
+    kept.large.every((item, i) => item === large[i]);
+  const found = same ? kept.digest : digest(value);
+  used.set(key, { large, digest: found });
+  return found;
+}
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Logical commit sequence first, then origin and random change ID; timestamps never order changes. */
 export function compareRecordedChanges(
@@ -191,11 +221,12 @@ export function captureIndex(
     d.path,
     d.hash,
   ]);
+  const used = new Map<string, { large: string[]; digest: string }>();
   for (const entity of index.entities)
     records.push([
       "entity",
       JSON.stringify([entity.document, entity.id]),
-      digest(entity),
+      indexDigest(entity, used),
     ]);
   const duplicates = new Map<string, number>();
   for (const edge of index.edges) {
@@ -209,6 +240,7 @@ export function captureIndex(
     duplicates.set(key, ordinal + 1);
     records.push(["link", JSON.stringify([key, ordinal]), digest(edge)]);
   }
+  keptDigests = used;
   records.push(["checkpoint", checkpoint, index.id]);
   commit(history, records, checkpoint, true, time);
 }

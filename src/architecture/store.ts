@@ -505,6 +505,20 @@ export async function closeStoreReadWorkers(store: ArchitectureStore) {
   store.readAbort.abort();
   await Promise.allSettled([...store.readTasks]);
 }
+/** Reads documents of one revision, each at most once: a save reads the
+ * head's documents for both the current and the next design. */
+export function storeDocumentReader(
+  store: ArchitectureStore,
+  revision: string,
+) {
+  const read = new Map<string, ArchitectureDocument>();
+  return (path: string): ArchitectureDocument => {
+    let document = read.get(path);
+    if (!document)
+      read.set(path, (document = readStoreDocument(store, revision, path)));
+    return document;
+  };
+}
 export function readStoreDocument(
   store: ArchitectureStore,
   revision: string,

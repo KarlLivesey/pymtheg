@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // CLI errors and exit codes a user sees: actionable messages on stderr, no
 // raw filesystem errors, help for every command, write failures reported.
-import { test } from "node:test";
+import { describe, test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { resolve, join } from "node:path";
 import {
   closeSync,
@@ -20,20 +20,32 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { exitStatus } from "../dist/reporting/report.js";
 import { lower, initial } from "../dist/behaviour/model.js";
 
+// Each test runs its own CLI processes on its own files, so they run at once.
+const cases = [];
+const test = (...args) => cases.push(args);
+
 const cli = resolve("dist/cli/main.js");
-const run = (args, options = {}) => {
-  const r = spawnSync(process.execPath, [cli, ...args], {
-    encoding: "utf8",
-    ...options,
+/** The CLI's status and output, without blocking the other tests. */
+const run = (args, options = {}) =>
+  new Promise((done, fail) => {
+    const child = spawn(process.execPath, [cli, ...args], {
+      stdio: ["ignore", "pipe", "pipe"],
+      ...options,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.setEncoding("utf8").on("data", (text) => (stdout += text));
+    child.stderr?.setEncoding("utf8").on("data", (text) => (stderr += text));
+    child.once("error", fail);
+    child.once("close", (status, signal) =>
+      done({ status, signal, stdout, stderr }),
+    );
   });
-  assert.ifError(r.error);
-  return r;
-};
 const missing = "/tmp/does-not-exist-pymtheg-error-test.pym";
 
-test("invocation failures explain the action on stderr without raw errors", () => {
+test("invocation failures explain the action on stderr without raw errors", async () => {
   for (const command of ["check", "scaffold"]) {
-    const result = run([command, missing]);
+    const result = await run([command, missing]);
     assert.equal(result.status, 3, result.stdout + result.stderr);
     assert.equal(result.stdout, "");
     assert.match(
@@ -45,13 +57,13 @@ test("invocation failures explain the action on stderr without raw errors", () =
       /I001|ENOENT|snapshot unavailable|:0 error/,
     );
   }
-  const json = run(["check", missing, "--format", "json"]);
+  const json = await run(["check", missing, "--format", "json"]);
   assert.equal(JSON.parse(json.stdout).session.state, "Failed");
-  const invalid = run(["not-a-command"]);
+  const invalid = await run(["not-a-command"]);
   assert.equal(invalid.status, 3);
   assert.equal(invalid.stdout, "");
   assert.match(invalid.stderr, /Commands:.*studio/);
-  const entry = run(["simulate", "examples/mvp/algorithm.pym"]);
+  const entry = await run(["simulate", "examples/mvp/algorithm.pym"]);
   assert.equal(entry.status, 3);
   assert.equal(entry.stdout, "");
   assert.match(entry.stderr, /Available entries:.*nestedScan/);
@@ -63,7 +75,7 @@ test("invocation failures explain the action on stderr without raw errors", () =
       file,
       'import "../../missing-outside/design.pym";\nflow main() -> Unit { return unit; }',
     );
-    const imported = run(["check", file]);
+    const imported = await run(["check", file]);
     assert.equal(imported.status, 1);
     const output = imported.stdout + imported.stderr;
     assert.match(output, /Source file was not found.*Check the import path/);
@@ -73,8 +85,8 @@ test("invocation failures explain the action on stderr without raw errors", () =
   }
 });
 
-test("graph help lists every action, a graph action alone points to it, and every command accepts help before validating its missing arguments", () => {
-  const graph = run(["graph", "--help"]);
+test("graph help lists every action, a graph action alone points to it, and every command accepts help before validating its missing arguments", async () => {
+  const graph = await run(["graph", "--help"]);
   assert.equal(graph.status, 0, graph.stderr);
   for (const action of [
     "index",
@@ -88,11 +100,13 @@ test("graph help lists every action, a graph action alone points to it, and ever
     "explore",
     "file",
     "uses",
+    "references",
+    "implementations",
   ])
     assert.match(graph.stdout, new RegExp(`^  ${action}\\b`, "m"));
   // plan has its own usage too.
-  assert.match(run(["plan", "--help"]).stdout, /^ {2}versions\b/m);
-  const index = run(["index"]);
+  assert.match((await run(["plan", "--help"])).stdout, /^ {2}versions\b/m);
+  const index = await run(["index"]);
   assert.equal(index.status, 3);
   assert.match(
     index.stderr + index.stdout,
@@ -105,7 +119,7 @@ test("graph help lists every action, a graph action alone points to it, and ever
     "studio",
     "scaffold",
   ]) {
-    const result = run([command, "--help"]);
+    const result = await run([command, "--help"]);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, "");
     for (const expected of [
@@ -124,21 +138,23 @@ test("graph help lists every action, a graph action alone points to it, and ever
 test(
   "a full stdout fails the command with the reason; a full stderr does not",
   { skip: !existsSync("/dev/full") && "needs /dev/full" },
-  () => {
+  async () => {
     const full = openSync("/dev/full", "w");
     try {
       for (const args of [
         ["--help"],
         ["trust", "--list", "--format", "json"],
       ]) {
-        const result = run(args, { stdio: ["ignore", full, "pipe"] });
+        const result = await run(args, { stdio: ["ignore", full, "pipe"] });
         assert.equal(result.signal, null);
         assert.notEqual(result.status, 0, result.stderr);
         assert.match(result.stderr, /ENOSPC|no space/i);
       }
-      const quietErrors = run(["--help"], { stdio: ["ignore", "pipe", full] });
+      const quietErrors = await run(["--help"], {
+        stdio: ["ignore", "pipe", full],
+      });
       assert.equal(quietErrors.status, 0);
-      assert.equal(quietErrors.stdout, run(["--help"]).stdout);
+      assert.equal(quietErrors.stdout, (await run(["--help"])).stdout);
     } finally {
       closeSync(full);
     }
@@ -184,7 +200,7 @@ test("CLI and MCP report the same located design errors and pending obligations;
   let client;
   try {
     writeFileSync(file, counter("0"));
-    const checked = run(["check", file]);
+    const checked = await run(["check", file]);
     assert.equal(checked.status, 1, checked.stdout + checked.stderr);
     assert.match(checked.stdout, /main.pym:2:30.*B012/);
     client = new Client({ name: "initial-domain", version: "1" });
@@ -217,7 +233,7 @@ test("CLI and MCP report the same located design errors and pending obligations;
       file,
       "op use(n: Nat) -> Unit requires n > 0 effects(remote.Net);\nflow caller(n: Nat) -> Unit effects(remote.Net) {\n  call use(n);\n  return unit;\n}\n",
     );
-    const pending = run(["check", file]);
+    const pending = await run(["check", file]);
     assert.equal(pending.status, 2, pending.stdout + pending.stderr);
     assert.match(
       pending.stdout,
@@ -237,9 +253,9 @@ test("CLI and MCP report the same located design errors and pending obligations;
       file,
       counter("1") + 'rule later(n: Nat) -> Bool = unknown "decide later";\n',
     );
-    const open = run(["check", file]);
+    const open = await run(["check", file]);
     assert.equal(open.status, 2, open.stdout + open.stderr);
-    const verified = run(["verify", file, "--entry", "Counter"]);
+    const verified = await run(["verify", file, "--entry", "Counter"]);
     assert.equal(verified.status, 0, verified.stdout + verified.stderr);
     // An imported rule of the same name is not an entry: the one flow
     // verifies. Two flows of that name stay ambiguous.
@@ -249,14 +265,18 @@ test("CLI and MCP report the same located design errors and pending obligations;
       file,
       'import "./library.pym";\nflow main() -> Unit { return unit; }\n',
     );
-    const sole = run(["verify", file, "--entry", "main"]);
+    const sole = await run(["verify", file, "--entry", "main"]);
     assert.equal(sole.status, 0, sole.stdout + sole.stderr);
     writeFileSync(library, "flow main() -> Unit { return unit; }\n");
-    const twice = run(["verify", file, "--entry", "main"]);
+    const twice = await run(["verify", file, "--entry", "main"]);
     assert.equal(twice.status, 2, twice.stdout + twice.stderr);
     assert.match(twice.stdout + twice.stderr, /Entry main is .*ambiguous/);
   } finally {
     await client?.close();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+describe("CLI", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
 });
