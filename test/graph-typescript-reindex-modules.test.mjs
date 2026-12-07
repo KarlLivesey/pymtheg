@@ -100,6 +100,35 @@ const SHAPES = [
     },
     edit: "export function helper(): number {\n  return 1;\n}\n" + TOUCH,
   },
+  {
+    name: "a workspace package with an unbuilt declared entry",
+    file: "packages/lib/src/index.ts",
+    include: ["src", "packages"],
+    // The program assumes the entry is the compiler's emit: a comment is
+    // scoped, a body edit is not.
+    bodyScoped: false,
+    files: {
+      "package.json": JSON.stringify({
+        name: "fixture",
+        private: true,
+        workspaces: ["packages/*"],
+      }),
+      "packages/lib/package.json": JSON.stringify({
+        name: "@fixture/lib",
+        version: "1.0.0",
+        types: "./dist/index.d.ts",
+      }),
+      "packages/lib/tsconfig.build.json": JSON.stringify({
+        compilerOptions: { rootDir: "src", outDir: "dist", declaration: true },
+        files: ["src/index.ts"],
+      }),
+      "packages/lib/src/index.ts":
+        'export function helper(): string {\n  return "h";\n}\n' + TOUCH,
+      "src/g.ts":
+        'import { helper } from "@fixture/lib";\nhelper().toUpperCase();\n',
+    },
+    edit: "export function helper(): number {\n  return 1;\n}\n" + TOUCH,
+  },
 ];
 
 for (const shape of SHAPES) shapeTest(shape);
