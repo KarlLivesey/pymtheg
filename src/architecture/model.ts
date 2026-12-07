@@ -194,8 +194,7 @@ function resolveForeignLinks(build: ArchitectureBuild): void {
         ? build.functions.get(link.target)
         : link.needs === "type"
           ? build.typeNames.get(link.target)
-          : (build.functions.get(link.target) ??
-            namedEntities.get(link.target))
+          : (build.functions.get(link.target) ?? namedEntities.get(link.target))
     )?.filter((entity) => entity !== link.owner);
     const target = chooseDefinition(
       build,

@@ -358,7 +358,9 @@ test("Markdown headings and catalogue sections become linkable records", () => {
     [invokes.kind, invokes.to, invokes.unresolved],
     ["invokes", "unresolved:sync", true],
   );
-  const ingest = index.edges.find((e) => e.from === "route:publicRoutes:ingest");
+  const ingest = index.edges.find(
+    (e) => e.from === "route:publicRoutes:ingest",
+  );
   assert.deepEqual(
     [ingest.kind, ingest.to, ingest.unresolved],
     ["calls", "unresolved:Missing", true],
