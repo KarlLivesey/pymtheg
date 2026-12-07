@@ -81,6 +81,36 @@ export function trackedRegistry(
             },
           }
         : {}),
+      // Checked, announced and reported per file, as `parse` is.
+      ...(module.parseMany
+        ? {
+            parseMany: async function* (
+              sources: Parameters<NonNullable<typeof module.parseMany>>[0],
+            ) {
+              signal.throwIfAborted();
+              const outcomes = module.parseMany!(sources, signal)[
+                Symbol.asyncIterator
+              ]();
+              try {
+                for (const source of sources) {
+                  const next = await inModule(() => outcomes.next());
+                  if (next.done) break;
+                  progress?.({
+                    phase: "parse",
+                    done: ++parsed,
+                    total: parseTotal,
+                    path: source.path,
+                    module: module.id,
+                  });
+                  yield next.value;
+                  signal.throwIfAborted();
+                }
+              } finally {
+                await outcomes.return?.();
+              }
+            },
+          }
+        : {}),
       ...(module.analyze
         ? {
             analyze: async (

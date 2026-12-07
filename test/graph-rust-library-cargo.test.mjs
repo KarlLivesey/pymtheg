@@ -3,6 +3,7 @@
 // only along a proven Cargo edge, including vendored and overridden sources.
 import assert from "node:assert/strict";
 import {
+  appendFile,
   chmod,
   mkdir,
   mkdtemp,
@@ -792,6 +793,43 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         "src",
         "src/lib.rs",
       ]);
+    }
+    // Without Cargo.lock, Cargo's offline resolution is kept between runs
+    // and asked again once the registry cache changes (cargo-lock-cache.ts).
+    await writeFile(
+      join(bin, "lock"),
+      pin(macroLock([["ext", "1.0.0"]], "0.1.0")),
+    );
+    await writeFile(
+      join(bin, "cargo"),
+      `#!/bin/sh\necho "$PWD|$*" >> "$PYM_TEST_CARGO_LOG"\nwhile [ "$1" = --config ]; do shift 2; done\n[ "$1" = generate-lockfile ] || exit 101\ncp '${join(bin, "lock")}' "$(dirname "$4")/Cargo.lock"\n`,
+    );
+    await rm(join(root, "Cargo.lock"));
+    const resolutions = async () =>
+      (await readFile(join(bin, "log"), "utf8"))
+        .split("\n")
+        .filter((line) => line.includes("generate-lockfile")).length;
+    for (const [registry, asked] of [
+      [false, 1],
+      [false, 1],
+      [true, 2],
+    ]) {
+      if (registry)
+        await mkdir(join(home, "registry", "index", "another"), {
+          recursive: true,
+        });
+      // An edit, so the analysis (and Cargo's part in it) runs.
+      await appendFile(join(root, "src/lib.rs"), "// edit\n");
+      await indexProject(
+        root,
+        languageRegistry([rust]),
+        graphStore.graphStorage(store),
+      );
+      assert.equal(await resolutions(), asked);
+      assert.deepEqual(
+        graphStore.libraryUses(store, "ext", "Thing", 10).map((u) => u.kind),
+        ["imports"],
+      );
     }
   } finally {
     names.forEach((name, i) => {

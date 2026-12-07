@@ -139,13 +139,14 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
   const { base, root } = project();
   try {
     // A project's first index publishes what it has parsed before its
-    // analysis: a query meanwhile finds those symbols, marked partial.
+    // analysis, and TypeScript's syntax-only outline: a query meanwhile
+    // finds those symbols, marked partial.
     writeFileSync(join(root, "go.mod"), "module example.com/fixture\n");
     writeFileSync(join(root, "g.go"), "package fixture\n\nfunc Greet() {}\n");
     const analysing = gate();
     const first = executeGraph(
       { command: "index", root },
-      { registry: pausing([analysing], "go") },
+      { registry: pausing([analysing]) },
     );
     await analysing.reached;
     const early = await executeGraph({
@@ -160,8 +161,29 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       early.data.matches.map((symbol) => symbol.name),
       ["Greet"],
     );
+    const outlined = await executeGraph({
+      command: "search",
+      args: ["hello"],
+      root,
+      noSync: true,
+    });
+    assert.deepEqual(
+      outlined.data.matches.map((symbol) => [symbol.name, symbol.status]),
+      [["hello", "partial"]],
+    );
     analysing.open();
     assert.equal((await first).sync.complete, true);
+    // Analysis wrote the file whole: the same symbol, now from analysis.
+    const analysed = await executeGraph({
+      command: "search",
+      args: ["hello"],
+      root,
+      noSync: true,
+    });
+    assert.deepEqual(
+      analysed.data.matches.map((symbol) => [symbol.id, symbol.status]),
+      [[outlined.data.matches[0].id, "clean"]],
+    );
     writeFileSync(join(root, "src/a.ts"), "// moved\n" + a);
     const held = gate();
     const run = executeGraph(

@@ -11,6 +11,7 @@ import type {
 import type { Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
+import { parseInWorkers } from "../../parse-pool.js";
 import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
 import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
@@ -152,6 +153,15 @@ const rust: LanguageModule = {
   // main thread's write never holds them all.
   emitsResolutions: true,
   parse: parseRust,
+  // A file's parse depends on its text alone, so many files are parsed on
+  // worker threads, each loading this parse.
+  parseMany: (sources, signal) =>
+    parseInWorkers(
+      new URL("./parse.js", import.meta.url),
+      "parseRust",
+      sources,
+      signal,
+    ),
   async analyze({
     projectId,
     root,
