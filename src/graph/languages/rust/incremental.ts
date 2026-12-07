@@ -267,7 +267,11 @@ export function decisionDigest(
     ranks.has(value) ? ["@", ranks.get(value)!] : value;
   return contentHash(
     JSON.stringify([
-      resolutions.map(canonical).sort((a, b) => compare(a.linkId, b.linkId)),
+      resolutions
+        .map(canonical)
+        // An open link stores as a link with no decision does.
+        .filter((r) => !("targetId" in r) || r.targetId !== null)
+        .sort((a, b) => compare(a.linkId, b.linkId)),
       derived
         .map((link) => ({
           ...link,
