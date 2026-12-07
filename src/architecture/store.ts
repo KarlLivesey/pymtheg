@@ -338,6 +338,17 @@ export function storeRevisionsById(
 ) {
   return revisionsById(store.db, version(store), ids);
 }
+/** Up to two saved checkpoint IDs that start with `prefix`: one is a match,
+ * two mean the prefix is ambiguous. */
+export function storeCheckpointsStartingWith(
+  store: ArchitectureStore,
+  prefix: string,
+): string[] {
+  return store.db
+    .prepare("SELECT id FROM checkpoints WHERE substr(id,1,?)=? LIMIT 2")
+    .all(prefix.length, prefix)
+    .map((row) => String(row.id));
+}
 export function storeBranchPage(
   store: ArchitectureStore,
   state: BranchState,

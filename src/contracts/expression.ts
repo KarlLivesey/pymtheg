@@ -26,9 +26,12 @@ export function contractExpression(expr: Expr): string {
         )
         .join(", ")})`;
     case "record":
-      return `${expr.name} { ${expr.fields
-        .map((field) => `${field.name}: ${contractExpression(field.value)}`)
-        .join(", ")} }`;
+      return `${expr.name} { ${[
+        ...expr.fields.map(
+          (field) => `${field.name}: ${contractExpression(field.value)}`,
+        ),
+        ...(expr.base ? [".." + contractExpression(expr.base)] : []),
+      ].join(", ")} }`;
     case "list":
       return `[${expr.items.map(contractExpression).join(", ")}]`;
     case "quantifier":
