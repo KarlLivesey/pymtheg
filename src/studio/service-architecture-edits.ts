@@ -12,6 +12,7 @@ import {
   nativePlanPath,
 } from "../architecture/import-merge.js";
 import { headingRegistryPath } from "../architecture/headings.js";
+import { parseGate, reviewGateFolder } from "../architecture/review-gate.js";
 import {
   planningIntegrityRegression,
   removedRecordsInUse,
@@ -120,6 +121,14 @@ export async function editArchitectureDocument(
         400,
         "Source ownership is managed by imports; this registry cannot be edited as a document.",
       );
+    // A review gate (review-gate.ts) is saved only in its own shape: a
+    // hand edit cannot leave one that its status could not read.
+    if (path.startsWith(reviewGateFolder) && path.endsWith(".json"))
+      try {
+        parseGate(path, text);
+      } catch (error) {
+        throw new StudioError(400, (error as Error).message);
+      }
     let storedPlan = false;
     if (now) {
       try {
