@@ -129,6 +129,10 @@ test("agents search every part of long records in a read-only store without chan
                 // annotations are.
                 callback:
                   "(NodeOwner: string, options?: { NodeMode?: NodeSetting }, ...NodeRest: string[]) => void",
+                // Go struct fields: their names are labels; an embedded
+                // field (one name path, perhaps with a tag) is a type.
+                fields:
+                  'struct{ NodeHost, NodePort NodeSetting; NodeConn `json:"c"`\n io.NodeReader }',
               },
               // An inline enum: its case names are no types, its payload is.
               returns: {
@@ -148,6 +152,10 @@ test("agents search every part of long records in a read-only store without chan
             NodeOwner: { type: "String" },
             NodeMode: { type: "String" },
             NodeRest: { type: "String" },
+            NodeHost: { type: "String" },
+            NodePort: { type: "String" },
+            NodeConn: { type: "String" },
+            "io.NodeReader": { type: "String" },
             NodeSetting: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
@@ -408,6 +416,10 @@ test("agents search every part of long records in a read-only store without chan
           !usesTypes.includes("type:NodeOwner") &&
           !usesTypes.includes("type:NodeMode") &&
           !usesTypes.includes("type:NodeRest") &&
+          !usesTypes.includes("type:NodeHost") &&
+          !usesTypes.includes("type:NodePort") &&
+          usesTypes.includes("type:NodeConn") &&
+          usesTypes.includes("type:io.NodeReader") &&
           usesTypes.includes("type:NodeSetting"),
         JSON.stringify(usesTypes),
       );

@@ -135,6 +135,8 @@ const closerOf: Record<string, string> = {
  *   an expression, not a name path: it is listed apart, never a name;
  * - directly inside `(…)` or `{…}`, a name followed by `:` or `?:` is a
  *   parameter or property label, not a type; `...` marks a rest part;
+ * - in a Go `struct{…}`, the names a field starts with are labels (`A, B T`);
+ *   a field of one name path (`io.Reader`, `List[T]`) embeds that type;
  * - brackets (`(`, `[`, `{`, `<`; `=>` and `->` are arrows) must balance.
  * An unbalanced bracket or quote makes the text `unsupported`: it names
  * nothing.
@@ -185,6 +187,32 @@ function isLabel(
   while (before >= 0 && /\s/.test(text[before]!)) before--;
   return text[before] !== "?";
 }
+/**
+ * Whether the name at `start`..`end`, first in a Go struct field, is one of
+ * the field's names rather than an embedded type: a plain name with more of
+ * the field after it than a type argument list (`List[T]`) and a tag.
+ */
+function goFieldName(text: string, start: number, end: number): boolean {
+  if (/[.:]/.test(text.slice(start, end))) return false;
+  let rest = end;
+  // `List[T]`: an embedded generic type.
+  if (text[rest] === "[") {
+    const close = closingBracket(text, rest);
+    if (close < 0) return true;
+    rest = close + 1;
+  }
+  const after = /^[ \t]*(?:`[^`]*`|"(?:[^"\\]|\\.)*")?[ \t]*(?:[;\n}]|$)/;
+  return !after.test(text.slice(rest));
+}
+/** Where the `[` at `start` closes, counting nested brackets, or -1. */
+function closingBracket(text: string, start: number): number {
+  let depth = 0;
+  for (let at = start; at < text.length; at++) {
+    if (text[at] === "[") depth++;
+    else if (text[at] === "]" && --depth === 0) return at;
+  }
+  return -1;
+}
 /** Where the `'…'` or `"…"` literal opened at `start` closes, or -1. */
 function closingQuote(text: string, start: number): number {
   let end = start + 1;
@@ -204,6 +232,10 @@ function readTypeText(
   const names: string[] = [];
   const qualifiedByExpression: string[] = [];
   const open: string[] = [];
+  // For each open bracket: whether it is a Go `struct{…}` body, and whether
+  // the next token starts one of its fields.
+  const structs: boolean[] = [];
+  let fieldStart = false;
   let afterClosing = false;
   let i = start;
   while (i < text.length) {
@@ -211,9 +243,12 @@ function readTypeText(
     if (placeholder && c === "}" && !open.length)
       return { names, qualifiedByExpression, end: i };
     if (/\s/.test(c)) {
+      if (c === "\n" && structs.at(-1)) fieldStart = true;
       i++;
       continue;
     }
+    const atField = fieldStart;
+    fieldStart = false;
     // `...` marks a rest or variadic part (`...args: T[]`, `...T`), never
     // a qualifier.
     if (text.startsWith("...", i)) {
@@ -230,6 +265,19 @@ function readTypeText(
         continue;
       }
       const end = namePathEnd(text, at);
+      // A Go struct field's names (`A, B T`) are labels; an embedded
+      // field (`io.Reader`) is a type.
+      if (atField && !separator && goFieldName(text, at, end)) {
+        i = end;
+        while (/[ \t]/.test(text[i] ?? "")) i++;
+        // `A, B T`: the name after the comma is the field's too.
+        if (text[i] === ",") {
+          fieldStart = true;
+          i++;
+        }
+        afterClosing = false;
+        continue;
+      }
       // `import("x").T`: the qualifier is an expression, not a name path.
       if (separator && afterClosing)
         qualifiedByExpression.push(text.slice(at, end));
@@ -279,16 +327,21 @@ function readTypeText(
     }
     if (closerOf[c]) {
       open.push(closerOf[c]);
+      const body = c === "{" && /(^|[^\w.])struct\s*$/.test(text.slice(0, i));
+      structs.push(body);
+      fieldStart = body;
       i++;
       afterClosing = false;
       continue;
     }
     if (c === ")" || c === "]" || c === "}" || c === ">") {
       if (open.pop() !== c) return { unsupported: "<unbalanced brackets>" };
+      structs.pop();
       i++;
       afterClosing = true;
       continue;
     }
+    if (c === ";" && structs.at(-1)) fieldStart = true;
     i++;
     afterClosing = false;
   }
