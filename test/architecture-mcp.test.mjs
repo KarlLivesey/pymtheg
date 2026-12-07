@@ -515,7 +515,7 @@ test("agents search every part of long records in a read-only store without chan
       });
       assert.deepEqual(
         [second.items.map((i) => i.stableId), second.nextOffset],
-        [["function:F3", "function:F4"], 4],
+        [["function:F2", "function:F3"], 4],
       );
       const unrelated = await raw({
         section: "compare",

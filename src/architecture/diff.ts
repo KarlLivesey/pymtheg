@@ -18,7 +18,9 @@ export function fieldChanges(
   ordered: readonly string[] = [],
 ) {
   const orderedPaths = new Set(
-    ordered.map((field) => "/" + field.replaceAll("~", "~0").replaceAll("/", "~1")),
+    ordered.map(
+      (field) => "/" + field.replaceAll("~", "~0").replaceAll("/", "~1"),
+    ),
   );
   const changes: FieldChange[] = [];
   let truncated = false;
