@@ -4,6 +4,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { importResolutionSchema } from "../architecture/schema.js";
+import { designFilesReport } from "../architecture/design-sync.js";
 import { identity, json } from "../shared/identity.js";
 import {
   architectureBundle,
@@ -130,7 +131,10 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
         options,
         signal,
       );
-      writeImport(outcome.summary);
+      writeImport({
+        ...outcome.summary,
+        ...(await designFilesReport(project)),
+      });
       process.exitCode = outcome.exitCode;
     } finally {
       await studio.close(service);
@@ -154,7 +158,9 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
         importArchitectureFolder(project, store, folder, options, signal),
       true,
     );
-    writeImport(outcome.summary);
+    // The shared design files hold the revision the import committed; if
+    // anything left them on another, both revisions are reported.
+    writeImport({ ...outcome.summary, ...(await designFilesReport(project)) });
     process.exitCode = outcome.exitCode;
     return;
   }
@@ -167,7 +173,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       options,
       signal,
     );
-    writeImport(outcome.summary);
+    writeImport({ ...outcome.summary, ...(await designFilesReport(project)) });
     process.exitCode = outcome.exitCode;
   } finally {
     closeArchitectureStore(store);
