@@ -403,6 +403,15 @@ export async function recordModel(
       }
   };
   unmodelledFields(self, entity.key, flowName);
+  // An edge the index cannot read (not an object naming its callee) makes
+  // no step: it is named where the record lists it, never dropped.
+  rawEdges.forEach((raw, at) => {
+    if (!object(raw) || typeof raw.callee !== "string") {
+      const text = `edges[${at}] ${JSON.stringify(raw)}: not an edge naming its callee; not modelled`;
+      unresolved.push({ where: flowName, what: text });
+      body.push(`  unknown ${quoted(text)};`);
+    }
+  });
   edges.forEach((edge, n) => {
     const target = edge.unresolved ? undefined : entities.get(edge.to);
     const { found, raw } = rawEdgeOf(edge);
