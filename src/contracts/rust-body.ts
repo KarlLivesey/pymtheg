@@ -424,9 +424,7 @@ function expression(f: Frame, e: ContractExpr): string {
       return `(${left} ${e.op} ${right})`;
     }
     case "member":
-      throw new RustUnsupported(
-        "List membership is not emitted in Rust bodies yet",
-      );
+      return `${place(f, e.list)}.contains(&${expression(f, e.item)})`;
     case "quantifier": {
       if (!f.machine) return quantifier(f, e);
       const binder = declare(f, e.binder, {});

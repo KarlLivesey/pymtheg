@@ -174,6 +174,8 @@ export type ContractExpr =
       item: ContractExpr;
       list: ContractExpr;
       structural?: true;
+      /** Integer elements (arbitrary precision outside machines). */
+      numeric?: true;
     }
   | { kind: "unknown"; reason: string };
 export type ContractStatement =
@@ -715,6 +717,7 @@ export function lowerBody(
             item: expr(e.left),
             list: expr(e.right),
             ...(operand?.kind !== "primitive" ? { structural: true } : {}),
+            ...(numeric(operand) ? { numeric: true as const } : {}),
           };
         return {
           kind: "binary",

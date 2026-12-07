@@ -64,6 +64,28 @@ export const goHelpers = {
     "    return found",
     "}",
   ],
+  // List membership: integers compare by value, records and lists as
+  // structural equality does.
+  pymthegHasInteger: [
+    "func pymthegHasInteger(xs []*big.Int, x *big.Int) bool {",
+    "    for _, y := range xs {",
+    "        if y.Cmp(x) == 0 {",
+    "            return true",
+    "        }",
+    "    }",
+    "    return false",
+    "}",
+  ],
+  pymthegHasEqual: [
+    "func pymthegHasEqual[T any](xs []T, x T) bool {",
+    "    for _, y := range xs {",
+    "        if reflect.DeepEqual(y, x) {",
+    "            return true",
+    "        }",
+    "    }",
+    "    return false",
+    "}",
+  ],
   pymthegMapRemove: [
     "func pymthegMapRemove[K comparable, V any](m map[K]V, k K) map[K]V {",
     "    out := make(map[K]V, len(m))",
@@ -367,10 +389,22 @@ function expression(f: Frame, e: ContractExpr): string {
       }
       return `(${left} ${e.op} ${right})`;
     }
-    case "member":
-      throw new GoUnsupported(
-        "List membership is not emitted in Go bodies yet",
-      );
+    case "member": {
+      const list = expression(f, e.list),
+        item = expression(f, e.item);
+      if (e.numeric && !f.machine) {
+        f.scope.imports.add("math/big");
+        f.scope.helpers.add("pymthegHasInteger");
+        return `pymthegHasInteger(${list}, ${item})`;
+      }
+      if (e.structural) {
+        f.scope.imports.add("reflect");
+        f.scope.helpers.add("pymthegHasEqual");
+        return `pymthegHasEqual(${list}, ${item})`;
+      }
+      f.scope.imports.add("slices");
+      return `slices.Contains(${list}, ${item})`;
+    }
     case "quantifier": {
       if (!f.machine) return quantifier(f, e);
       f.scope.helpers.add(e.op === "all" ? "pymthegAll" : "pymthegAny");
@@ -534,7 +568,7 @@ function quantifier(
   // The binder is visible only in the body.
   if (outer) f.locals.set(e.binder, outer);
   else f.locals.delete(e.binder);
-  return `func() bool { ${head.join(" ")} _ = ${binder}; if ${all ? `!(${test})` : test} { return ${decided} } }; return ${all ? "true" : "false"} }()`;
+  return `func() bool { ${head.join("; ")} _ = ${binder}; if ${all ? `!(${test})` : test} { return ${decided} } }; return ${all ? "true" : "false"} }()`;
 }
 /** `[A, B]` naming a generic union's variant type with its arguments. */
 const instance = (f: Frame, args: ContractType[] | undefined) =>
