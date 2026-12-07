@@ -409,11 +409,20 @@ export function registerPlanVersionTools(
             ),
             { code: "invalid-input" },
           );
+        const what: Record<string, string> = {
+          id: "the new version's name, such as “0.2”",
+          next: "the version to start after it, such as {“id”: “0.3”}",
+          item: "the item's record ID, as status lists it",
+          items: "a list of items, such as [{“item”: “checkout”, “title”: “Checkout”}]",
+        };
         const need = (value: unknown, name: string) => {
           if (value === undefined)
-            throw Object.assign(Error(`${a.action} requires ${name}`), {
-              code: "invalid-input",
-            });
+            throw Object.assign(
+              Error(
+                `${a.action} requires ${name}${what[name] ? `: ${what[name]}` : ""}.`,
+              ),
+              { code: "invalid-input" },
+            );
           return value;
         };
         // status items, item history and drift lists page the same way.

@@ -120,9 +120,8 @@ export function registerDesignDocumentTools(
         if (a.path === undefined || a.text === undefined)
           throw Error("put needs path and text");
         const { path, text } = a;
-        const index = await agentWorkspace.orderedPlanningWrite(
-          workspace,
-          async () =>
+        const index = await agentWorkspace
+          .orderedPlanningWrite(workspace, async () =>
             studio.editArchitectureDocument(
               workspace.access,
               a.revision ??
@@ -136,7 +135,18 @@ export function registerDesignDocumentTools(
               undefined,
               source,
             ),
-        );
+          )
+          .catch((error: unknown) => {
+            if (
+              a.revision !== undefined &&
+              error instanceof studio.StudioError &&
+              error.status === 404
+            )
+              throw Error(
+                `Revision “${a.revision}” is not one of this project's architecture revisions. Pass the revision read_architecture showed for this document, or leave revision out to replace whatever is there.`,
+              );
+            throw error;
+          });
         return output({
           revision: index.id,
           path,

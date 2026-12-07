@@ -55,17 +55,20 @@ export function operationError(error: unknown, fallback = "error") {
       action:
         "Wait for other indexing/writing jobs to finish, then explicitly retry. Reconcile interrupted mutations with list, unlinked, history or read_architecture first; a prior write may already have committed. If this repeats, report the failure. No complete answer is claimed.",
     };
+  const retryable =
+    e?.retryable ??
+    (code === "graph-changed" ||
+      code === "busy" ||
+      code === "concurrent-update");
   return {
     code,
     message: message.slice(0, 2048),
-    retryable:
-      e?.retryable ??
-      (code === "graph-changed" ||
-        code === "busy" ||
-        code === "concurrent-update"),
+    retryable,
     action:
       e?.action ??
       staleAdvice[code] ??
-      "Correct the input, finish active jobs, or narrow the query. Reconcile interrupted mutations before retrying. No complete answer is claimed.",
+      (retryable
+        ? "Wait for the running job to finish, then call again. No complete answer is claimed."
+        : "Change what the message names, then call again. No complete answer is claimed."),
   };
 }

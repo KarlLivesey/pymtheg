@@ -87,5 +87,11 @@ export const plannedItemSchema = z
       .describe(
         "the record's code, as requirement_links add selects it (a name, qualified identity, path:line or symbol: ref): linked in the same change, each checked as a single add; if any is refused, nothing is saved",
       ),
+  }, {
+    // An item given as a bare name: say what an item looks like.
+    error: (issue) =>
+      issue.code === "invalid_type"
+        ? "each item is an object such as {“item”: “checkout”, “title”: “Checkout”}"
+        : undefined,
   })
   .strict();

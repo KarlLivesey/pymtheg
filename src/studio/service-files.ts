@@ -66,12 +66,19 @@ export async function resolvePath(
   const requested = resolve(project.root, name);
   const relativePath = relative(project.root, requested);
   if (relativePath === ".." || relativePath.startsWith(".." + sep))
-    throw new StudioError(403, "Path outside project root");
+    throw new StudioError(
+      403,
+      `Path outside project root: “${name}”. Use a path relative to the project root, such as “design/app.pym”.`,
+    );
   let canonical: string;
   try {
     canonical = await realpath(requested);
   } catch {
-    if (!allowNew) throw new StudioError(404, "File not found");
+    if (!allowNew)
+      throw new StudioError(
+        404,
+        `File not found: “${name}”. Paths are relative to the project root.`,
+      );
     let parent = dirname(requested);
     const missing = [requested.split(sep).at(-1)!];
     for (;;) {
@@ -101,7 +108,10 @@ export async function resolvePath(
     child.startsWith(".." + sep) ||
     resolve(canonical) === project.root
   )
-    throw new StudioError(403, "Path outside project root");
+    throw new StudioError(
+      403,
+      `Path outside project root: “${name}”. Use a path relative to the project root, such as “design/app.pym”.`,
+    );
   if (extname(canonical) !== identity.extension)
     throw new StudioError(400, "Only specification source files are allowed");
   return canonical;
