@@ -115,6 +115,9 @@ function copyFragment(f: Fragment): Fragment {
       owner: copy(link.owner),
     })),
     sharedAcrossDocuments: new Set(f.sharedAcrossDocuments),
+    // Filled only by the steps across documents: empty in a fragment.
+    revisionFamilies: new Map(f.revisionFamilies),
+    otherRevisionOnly: new Map(f.otherRevisionOnly),
     visits: f.visits,
   };
 }
@@ -153,6 +156,10 @@ export function addDocument(
   for (const catalogue of f.catalogues) build.catalogues.push(catalogue);
   for (const pending of f.pendingEdges) build.pendingEdges.push(pending);
   for (const link of f.foreignLinks) build.foreignLinks.push(link);
+  for (const [k, family] of f.revisionFamilies)
+    build.revisionFamilies.set(k, family);
+  for (const [k, noted] of f.otherRevisionOnly)
+    build.otherRevisionOnly.set(k, noted);
   for (const id of f.sharedAcrossDocuments) build.sharedAcrossDocuments.add(id);
   return f.visits;
 }
