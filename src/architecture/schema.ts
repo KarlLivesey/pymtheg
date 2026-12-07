@@ -148,7 +148,7 @@ export const edgeSchema = z
   })
   .strict();
 export type ArchitectureEdge = z.infer<typeof edgeSchema>;
-export const architectureIndexVersion = 32 as const;
+export const architectureIndexVersion = 33 as const;
 export const indexSchema = z
   .object({
     schema: z.literal("pymtheg.architecture/v1"),
