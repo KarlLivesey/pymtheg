@@ -1131,10 +1131,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         changedIds.removed.map((r) => r.item).filter((i) => i === "R13"),
         (await detail("R14")).title,
         finishedRow?.title,
-        (await detail("R14")).versions.map((v) => [
-          v.version,
-          v.item ?? "R14",
-        ]),
+        (await detail("R14")).versions.map((v) => [v.version, v.item ?? "R14"]),
       ],
       [
         [{ from: "R12", to: "R14" }],
