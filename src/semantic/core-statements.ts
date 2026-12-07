@@ -554,8 +554,7 @@ function channelUse(
     return undefined;
   }
   if (t.kind !== "channel") {
-    if (t.kind !== "error")
-      add(ctx, "T002", `${name} is not a channel`, span);
+    if (t.kind !== "error") add(ctx, "T002", `${name} is not a channel`, span);
     return undefined;
   }
   if (!ctx.branchDepth)

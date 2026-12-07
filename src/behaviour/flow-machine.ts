@@ -50,7 +50,8 @@ export function propertyKinds(
     kinds.push("precondition");
   const usesChannels = (body: Stmt[]): boolean =>
     body.some(
-      (s) => s.kind === "send" || s.kind === "close" || blocks(s).some(usesChannels),
+      (s) =>
+        s.kind === "send" || s.kind === "close" || blocks(s).some(usesChannels),
     );
   if (declarations.some((d) => usesChannels(d.body ?? [])))
     kinds.push("channel");
@@ -132,17 +133,17 @@ export function graphMachine(
             ? "callContractsHold"
             : code === "channel"
               ? "channelsUsedSafely"
-            : code === "resource"
-              ? "resourcesSettled"
-              : code === "environment"
-                ? "environmentInvariantsHold"
-                : code === "execution"
-                  ? "executionSafe"
-                  : code === "arithmetic"
-                    ? "arithmeticDefined"
-                    : code === "progress"
-                      ? "flowCanComplete"
-                      : "postconditionsHold",
+              : code === "resource"
+                ? "resourcesSettled"
+                : code === "environment"
+                  ? "environmentInvariantsHold"
+                  : code === "execution"
+                    ? "executionSafe"
+                    : code === "arithmetic"
+                      ? "arithmeticDefined"
+                      : code === "progress"
+                        ? "flowCanComplete"
+                        : "postconditionsHold",
       expr: all(
         code === "progress"
           ? (graph.blocked ?? []).map((b) => comparison("!=", b.state + 1))

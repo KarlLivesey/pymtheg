@@ -111,7 +111,9 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     // The scheduler runs this only when a value is queued or the channel
     // is closed: the next value, or the end of the loop once drained.
     const channel =
-      stmt.count.kind === "name" ? frame.channels?.[stmt.count.name] : undefined;
+      stmt.count.kind === "name"
+        ? frame.channels?.[stmt.count.name]
+        : undefined;
     if (!channel) throw new FlowUnsupported("Receive from an unknown channel");
     if (channel.items.length) {
       frame.env[stmt.name] = channel.items.shift()!;
@@ -437,7 +439,8 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     case "send":
     case "close": {
       const channel = frame.channels?.[stmt.channel];
-      if (!channel) throw new FlowUnsupported("Unknown channel " + stmt.channel);
+      if (!channel)
+        throw new FlowUnsupported("Unknown channel " + stmt.channel);
       if (channel.closed)
         fail(
           next,

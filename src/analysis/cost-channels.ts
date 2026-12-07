@@ -64,4 +64,3 @@ export function sendsTo(
 }
 
 const none = (c: Cost) => c.kind === "constant" && c.value === 0n;
-

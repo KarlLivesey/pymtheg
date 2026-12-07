@@ -26,10 +26,7 @@ const running = (frame: Frame) => {
  * Starts the branch blocks of the parallel block at the top frame's
  * instruction: each from its own entry, with its own copy of the locals.
  */
-export function startThreads(
-  plan: FlowProgram,
-  state: FlowState,
-): FlowEdge[] {
+export function startThreads(plan: FlowProgram, state: FlowState): FlowEdge[] {
   const next = clone(state),
     frame = next.frames.at(-1)!,
     instruction = plan.programs.get(frame.flow)!.code[frame.pc]!;
@@ -41,7 +38,9 @@ export function startThreads(
       outer: frame.env,
     },
   };
-  return [{ state: next, operation: "parallel start", span: instruction.stmt!.span }];
+  return [
+    { state: next, operation: "parallel start", span: instruction.stmt!.span },
+  ];
 }
 
 /**
@@ -75,7 +74,9 @@ export function threadSteps(
       done = next.frames.at(-1)!;
     delete done.threads;
     done.pc = instruction.next;
-    return [{ state: next, operation: "parallel join", span: instruction.stmt!.span }];
+    return [
+      { state: next, operation: "parallel join", span: instruction.stmt!.span },
+    ];
   }
   const edges: FlowEdge[] = [];
   for (const [i, pc] of block.pcs.entries()) {

@@ -76,6 +76,23 @@ test("outcome addition breaks consumer and valid propagation remains valid", () 
       ),
     ).includes("C012"),
   );
+  // A channel is used only inside the branch blocks of a parallel block,
+  // which change no outer local; its capacity is a positive number.
+  const channel = (body, capacity = 2) =>
+    codes(
+      check(
+        `op work(n: Nat) -> Unit; flow f() -> Unit { let q: Channel<Nat> = channel(${capacity}); let mut seen = 0; ${body} return unit; }`,
+      ),
+    );
+  const pipeline =
+    "parallel { branch { send q(1); close q; } branch { for n in q { call work(n); } } }";
+  assert.ok(!channel(pipeline).includes("C013"));
+  for (const misuse of [
+    channel("send q(1);"),
+    channel("parallel { branch { seen = 1; } }"),
+    channel(pipeline, 0),
+  ])
+    assert.ok(misuse.includes("C013"), JSON.stringify(misuse));
 });
 test("pure rule cannot hide an operation call", () =>
   assert.ok(
