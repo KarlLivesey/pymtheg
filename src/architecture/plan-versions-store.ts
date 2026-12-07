@@ -41,7 +41,11 @@ import {
   headingRegistryPath,
   type DocumentRecords,
 } from "./plan-from-document.js";
-import { planRecords, type PlanRecordInput } from "./plan-records.js";
+import {
+  planRecords,
+  renamedRecord,
+  type PlanRecordInput,
+} from "./plan-records.js";
 import {
   entriesDigest,
   entryDigest,
@@ -934,7 +938,7 @@ function renameStored(
   const before = old && [reviewHash(old), contentHash(old)];
   renameCodeLinksIn(target.db, target.recorded, from, to, (hash) =>
     old && before!.includes(String(hash))
-      ? reviewHash({ ...old, id: to })
+      ? reviewHash(renamedRecord(old, to))
       : hash,
   );
 }
@@ -1165,6 +1169,8 @@ export interface PlanItemDetail {
   versions: {
     version: string;
     status: string;
+    /** The record's ID there, when it had another (before a rename). */
+    item?: string;
     group: string;
     state: EntryProgressState;
     reason?: string;
@@ -1269,9 +1275,10 @@ export async function planItemDetail(
         [id],
       );
     const links = code.linksOf(id);
+    // The versions it was in under this ID or an earlier one.
     const history = table.itemHistory(
       store.db,
-      id,
+      [id, ...(record.previousIds ?? [])],
       pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
       Math.max(1, pageArgument(input.limit, 100, 1000)),
     );
@@ -1339,10 +1346,12 @@ export async function planItemDetail(
       versions: history.rows.map(({ version, status, entry }) => ({
         version,
         status,
+        // A version finished before a rename has the record's earlier ID.
+        ...(entry.item !== id ? { item: entry.item } : {}),
         group: entry.group,
         state: progressContext(current.records, code.linksOf, (item) =>
           table.versionEntry(store.db, version, item),
-        ).state(id),
+        ).state(entry.item),
         ...(entry.reason ? { reason: entry.reason } : {}),
       })),
       versionsTotal: history.total,
