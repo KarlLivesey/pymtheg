@@ -136,9 +136,9 @@ export async function linkCommand(
     const arity = (n: number) => {
       if (positional.length !== n)
         throw usage(
-          n === 0 || !forms[sub!]
+          n === 0 || !forms[sub]
             ? `link ${sub} takes ${n === 0 ? "no" : n} argument${n === 1 ? "" : "s"}`
-            : `Use: ${identity.cli} link ${sub} ${forms[sub!]}`,
+            : `Use: ${identity.cli} link ${sub} ${forms[sub]}`,
         );
     };
     const number = (name: string) => {

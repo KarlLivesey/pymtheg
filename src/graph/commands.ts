@@ -266,6 +266,7 @@ async function projectFolder(root: string | undefined): Promise<string> {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     throw Error(
       `Project folder not found: ${root ?? "."}. Check --root, or run the command inside the project.`,
+      { cause: error },
     );
   }
 }
