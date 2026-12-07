@@ -18,21 +18,25 @@ export const PARALLEL_PARSE_FILES = 200;
 const BATCH = 32;
 const MAX_WORKERS = 8;
 
-/** Whether `module` is the production module discovery loads (a worker
- * loads that one), whose `parse` reads its input alone. */
+/** Whether `module` (or the module a phase tracker wraps) is the production
+ * module discovery loads, as a worker loads it, whose `parse` reads its
+ * input alone. */
 export async function parsesInWorkers(module: LanguageModule) {
-  if (!module.parsesAlone || !module.parse) return false;
+  const base = module.wraps?.module ?? module;
+  if (!base.parsesAlone || !base.parse) return false;
   const { discoverLanguages } = await import("./registry.js");
   const production = (await discoverLanguages()).modules.find(
-    (item) => item.id === module.id,
+    (item) => item.id === base.id,
   );
-  return production?.parse === module.parse;
+  return production?.parse === base.parse;
 }
 
 export async function parseInWorkers(
   moduleId: string,
   files: readonly SourceInput[],
   signal?: AbortSignal,
+  /** Called for each file as its batch is answered. */
+  parsed?: (index: number) => void,
 ): Promise<ParseOutcome[]> {
   signal?.throwIfAborted();
   const outcomes: ParseOutcome[] = new Array<ParseOutcome>(files.length);
@@ -74,7 +78,16 @@ export async function parseInWorkers(
             worker.postMessage(files.slice(start, next));
           };
           worker.on("message", (batch: ParseOutcome[]) => {
-            batch.forEach((outcome, i) => (outcomes[start + i] = outcome));
+            try {
+              batch.forEach((outcome, i) => {
+                outcomes[start + i] = outcome;
+                parsed?.(start + i);
+              });
+            } catch (error) {
+              return reject(
+                error instanceof Error ? error : Error(String(error)),
+              );
+            }
             send();
           });
           worker.once("error", reject);
@@ -82,9 +95,13 @@ export async function parseInWorkers(
           worker.once("exit", (code) => {
             if (!finished)
               reject(
-                signal?.aborted
+                signal?.aborted && signal.reason instanceof Error
                   ? signal.reason
-                  : Error(`A parse worker stopped (exit ${code})`),
+                  : Error(
+                      signal?.aborted
+                        ? "Parsing was cancelled"
+                        : `A parse worker stopped (exit ${code})`,
+                    ),
               );
           });
           send();

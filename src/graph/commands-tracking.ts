@@ -58,9 +58,24 @@ export function trackedRegistry(
   rustRefresh: () => ToolchainRequest["rustRefresh"],
 ): LanguageRegistry {
   let parsed = 0;
+  const reportParsed = (path: string, module: string) =>
+    progress?.({
+      phase: "parse",
+      done: ++parsed,
+      total: parseTotal,
+      path,
+      module,
+    });
   return languageRegistry(
     registry.modules.map((module) => ({
       ...module,
+      wraps: {
+        module,
+        parsed: (path: string) => {
+          signal.throwIfAborted();
+          reportParsed(path, module.id);
+        },
+      },
       ...(module.parse
         ? {
             parse: async (
@@ -70,13 +85,7 @@ export function trackedRegistry(
               try {
                 return await inModule(() => module.parse!(source));
               } finally {
-                progress?.({
-                  phase: "parse",
-                  done: ++parsed,
-                  total: parseTotal,
-                  path: source.path,
-                  module: module.id,
-                });
+                reportParsed(source.path, module.id);
               }
             },
           }

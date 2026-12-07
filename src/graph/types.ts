@@ -495,6 +495,12 @@ export interface LanguageModule {
    */
   parsesAlone?: true;
   /**
+   * Set by a wrapper that tracks phase calls (commands-tracking.ts), never by
+   * a language module: the module it wraps, and what it reports for a file
+   * parsed without its `parse` (in worker threads).
+   */
+  wraps?: { module: LanguageModule; parsed: (path: string) => void };
+  /**
    * For a module without `parse`: the symbols a file declares, from its
    * syntax alone, each as its analysis writes it (kind, identity and range,
    * so the stored ids agree). A project's first index publishes them,

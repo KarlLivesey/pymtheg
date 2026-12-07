@@ -116,11 +116,13 @@ export async function parseChanged(
       continue;
     count(`parse.${id}.files`, items.length);
     count(`parse.${id}.inWorkers`, items.length);
+    const module = items[0]!.module;
     const outcomes = await stage(`parse.${id}`, () =>
       parseInWorkers(
         id,
         items.map(({ path, source }) => ({ path, text: source.text })),
         input.signal,
+        (index) => module.wraps?.parsed(items[index]!.path),
       ),
     );
     items.forEach((item, i) => pooled.set(item.path, outcomes[i]!));
