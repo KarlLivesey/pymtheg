@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg link …`: requirement ↔ code-symbol links. Formatting only; logic is in
  * src/architecture/code-links.ts. */
+import { identity } from "../shared/identity.js";
 import { planKinds, type PlanKind } from "../architecture/schema.js";
 import {
   checkCodeLinks,
@@ -21,6 +22,10 @@ import {
   type SymbolSummary,
   useGraphRunner,
 } from "../architecture/code-links.js";
+import {
+  privateConflictsAt,
+  projectRoot,
+} from "../architecture/code-links-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 
@@ -125,9 +130,20 @@ export async function linkCommand(
       noSync: flags.has("--no-sync"),
       signal,
     };
+    const forms: Record<string, string> = {
+      requirement: "ID --title TITLE",
+      add: "RECORD SELECTOR",
+      remove: "LINK_ID",
+      refresh: "LINK_ID [--to SELECTOR]",
+      difference: "LINK_ID",
+    };
     const arity = (n: number) => {
       if (positional.length !== n)
-        throw usage(`link ${sub} takes ${n} argument${n === 1 ? "" : "s"}`);
+        throw usage(
+          n === 0 || !forms[sub]
+            ? `link ${sub} takes ${n === 0 ? "no" : n} argument${n === 1 ? "" : "s"}`
+            : `Use: ${identity.cli} link ${sub} ${forms[sub]}`,
+        );
     };
     const number = (name: string) => {
       if (!values.has(name)) return undefined;
@@ -359,6 +375,16 @@ export async function linkCommand(
         ],
       };
     } else throw usage(`Unknown link subcommand ${quote(sub)}.\n${linkUsage}`);
+    // A write names paths the shared design and a private source both hold.
+    if (["requirement", "add", "remove", "refresh"].includes(sub)) {
+      const conflicts = await privateConflictsAt(
+        await projectRoot(common.root),
+      );
+      if (conflicts.length) {
+        out.data = { ...out.data, privateConflicts: conflicts };
+        out.text.push(...conflicts.map((c) => "Conflict: " + c));
+      }
+    }
     process.stdout.write(
       json
         ? JSON.stringify({

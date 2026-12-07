@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg plan …`: plan versions. Formatting only; logic is in
  * src/architecture/plan-versions-store.ts and plan-drift.ts. */
+import { identity } from "../shared/identity.js";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
@@ -128,7 +129,9 @@ async function fileItems(values: Map<string, string>) {
     parsed = JSON.parse(await readFile(path, "utf8"));
   } catch (error) {
     throw usage(
-      `${path} is not a readable JSON file: ${error instanceof Error ? error.message : String(error)}`,
+      (error as NodeJS.ErrnoException).code === "ENOENT"
+        ? `${path} was not found. plan add --file takes a JSON file listing the items to plan.`
+        : `${path} is not a readable JSON file: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
   const items = z.array(plannedItemSchema).min(1).safeParse(parsed);
@@ -229,7 +232,8 @@ export async function planCommand(
     const text = (name: string) =>
       values.has(name) ? { [name.slice(2)]: values.get(name)! } : {};
     const one = (what: string) => {
-      if (positional.length !== 1) throw usage(`plan ${sub} takes ${what}`);
+      if (positional.length !== 1)
+        throw usage(`Use: ${identity.cli} plan ${sub} ${what}`);
       return positional[0]!;
     };
     let data: object;
@@ -392,6 +396,7 @@ export async function planCommand(
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
         ...(notice ? [notice] : []),
+        ...(s.privateConflicts ?? []).map((c) => "Conflict: " + c),
         ...statusText(s),
       ];
     }

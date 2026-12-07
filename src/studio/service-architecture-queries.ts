@@ -3,6 +3,11 @@
 // and documents, search, open work, planning impact, exports and comparison.
 import { codeAttention } from "./code-attention.js";
 import {
+  designBoundary,
+  privateConflictText,
+} from "../architecture/design-local.js";
+import { storeConflicts } from "../architecture/design-next.js";
+import {
   attachmentState,
   readAttachmentPage,
   revisionAttachments,
@@ -49,7 +54,7 @@ import { sourceAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import {
   exportStoreBundle,
-  exportStoreHistory,
+  exportStoreHistoryReport,
   readStoreDocument,
   readStoreDraft,
   readStoreIndexAsync,
@@ -197,6 +202,21 @@ export async function architectureOverview(
           childCount: 0,
         }),
     activeRevision: head?.id ?? null,
+    // Paths the shared design and a private source both hold.
+    privateConflicts: store && head ? storeConflicts(store) : [],
+    // Kept on this machine: a private source's documents (design-local.ts).
+    localDocuments:
+      store && index
+        ? [
+            ...designBoundary(
+              (path) =>
+                index.documents.some((d) => d.path === path)
+                  ? readStoreDocument(store, index.id, path).text
+                  : undefined,
+              index.documents.map((d) => d.path),
+            ).local,
+          ]
+        : [],
     sources: head
       ? sourceRegistry(
           head.documents.map((d) => readStoreDocument(store!, head.id, d.path)),
@@ -208,6 +228,14 @@ export async function architectureOverview(
         }))
       : [],
   };
+}
+/** A write's paths the shared design and a private source both hold
+ * (design-local.ts), as its reply states them. */
+export async function architecturePrivateConflicts(
+  architecture: ArchitectureAccess,
+) {
+  const store = await architectureAccess.open(architecture);
+  return store ? storeConflicts(store).map(privateConflictText) : [];
 }
 /** One page of stored revisions, newest first, and the named ones that exist. */
 export async function architectureRevisionPage(
@@ -575,12 +603,15 @@ export async function architectureDraft(architecture: ArchitectureAccess) {
     (store ? readStoreDraft(store) : undefined) ?? { version: 0, draft: null }
   );
 }
+/** The history archive, without a private source's documents unless
+ * `includePrivate`, and how many private paths it left out. */
 export async function exportArchitectureHistory(
   architecture: ArchitectureAccess,
+  options: { includePrivate?: boolean } = {},
 ) {
   const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture stored");
-  return exportStoreHistory(store);
+  return exportStoreHistoryReport(store, options);
 }
 export async function exportArchitecture(
   architecture: ArchitectureAccess,

@@ -139,10 +139,6 @@ export async function initCommand(run: CliRun): Promise<void> {
             : `${trust.asked === "no-terminal" && initialized.trustRecorded ? "No terminal to ask whether you trust this repository, so recorded source only. " : ""}${(await import("../project/trust.js")).trustSummary(initialized.trust)} Kept for this checkout in your own Pymtheg configuration, never in the repository; pymtheg trust lists answers and --revoke removes one.`,
           "Commit .pymtheg/project.json, .pymtheg/settings.json, .pymtheg/.gitignore and .pymtheg/design/ (plans, versions, code links and their history, written on every design change).",
           "The planning database in .pymtheg/shared/ and caches in .pymtheg/rebuildable/ stay local and ignored.",
-          `Next: open your coding agent in this folder; ${cli} install (once per machine) gives it Pymtheg's tools.`,
-          `      ${cli} doctor`,
-          `      ${cli} studio ${shellRoot}`,
-          `      ${process.cwd() === initialized.root ? mcp : `(cd ${shellRoot} && ${mcp})`}`,
           documentation.status === "none"
             ? "No existing documentation found. Start with a requirement or component in Studio."
             : documentation.status === "unavailable"
@@ -162,14 +158,14 @@ export async function initCommand(run: CliRun): Promise<void> {
                 ...(["added", "changed", "removed"] as const).flatMap(
                   (kind) => [
                     ...documentation.changes[kind]
-                      .slice(0, 20)
+                      .slice(0, 8)
                       .map(
                         (path) =>
                           `  ${documentation.committed ? kind : `would be ${kind}`}: ${path}`,
                       ),
-                    ...(documentation.changes[kind].length > 20
+                    ...(documentation.changes[kind].length > 8
                       ? [
-                          `  ${documentation.changes[kind].length - 20} more ${kind}; use --format json for every path.`,
+                          `  ${documentation.changes[kind].length - 8} more ${kind}; use --format json for every path.`,
                         ]
                       : []),
                   ],
@@ -194,6 +190,11 @@ export async function initCommand(run: CliRun): Promise<void> {
             : documentation.status === "needs_review"
               ? "Nothing imported: review conflicts and newly broken links with init --format json. Resolve conflicts with --resolutions FILE; accept broken links only with --allow-broken-links. The same review is available in Studio Project setup."
               : "",
+          // What to do next comes last, after the documents found.
+          `Next: open your coding agent in this folder; ${cli} install (once per machine) gives it Pymtheg's tools.`,
+          `      ${cli} doctor`,
+          `      ${cli} studio ${shellRoot}`,
+          `      ${process.cwd() === initialized.root ? mcp : `(cd ${shellRoot} && ${mcp})`}`,
         ]
           .filter(Boolean)
           .join("\n") + "\n",

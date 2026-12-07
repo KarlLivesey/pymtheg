@@ -15,6 +15,12 @@ function linkChanged(error: unknown): never {
   throw error;
 }
 
+/** A save's paths the shared design and a private source both hold. */
+async function conflictsOf(service: studio.StudioService) {
+  const conflicts = await studio.architecturePrivateConflicts(service);
+  return conflicts.length ? { privateConflicts: conflicts } : {};
+}
+
 // Architecture POST routes: drafts, imports, history, reviews, plans and documents.
 export async function architectureWriteRoutes({
   req,
@@ -257,7 +263,11 @@ export async function architectureWriteRoutes({
           500,
           "Saved record is not present in the returned revision",
         );
-      return send({ id: saved.id, record: entity.id });
+      return send({
+        id: saved.id,
+        record: entity.id,
+        ...(await conflictsOf(service)),
+      });
     }
     if (url.pathname === "/api/architecture/document") {
       if (
@@ -280,7 +290,11 @@ export async function architectureWriteRoutes({
       );
       // `answer: "saved"`: only the new revision, not the whole index (tens
       // of megabytes for a large design); Studio reloads what it shows.
-      return send(data.answer === "saved" ? { id: saved.id } : saved);
+      return send(
+        data.answer === "saved"
+          ? { id: saved.id, ...(await conflictsOf(service)) }
+          : saved,
+      );
     }
   }
   return false;

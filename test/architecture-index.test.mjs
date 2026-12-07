@@ -333,8 +333,13 @@ test("Markdown headings and catalogue sections become linkable records", () => {
       // A command invokes the function of its key; with none, the edge
       // stays unresolved and never points at the command itself.
       replicatedCommands: { "service.handle": {}, sync: {} },
-      reviewFindings: [{ id: "Audit-1", targets: ["R03"], status: "open" }],
-      profiles: { pure: { signature: "sync" } },
+      reviewFindings: [
+        { id: "Audit-1", targets: ["R03"], status: "open" },
+        // A review's target may be any record: a function and a profile
+        // both named service.handle are ambiguous, never the function.
+        { id: "Audit-2", targets: ["service.handle"] },
+      ],
+      profiles: { pure: { signature: "sync" }, "service.handle": {} },
       releaseState: "unpublished",
     }),
   ]);
@@ -360,6 +365,11 @@ test("Markdown headings and catalogue sections become linkable records", () => {
   assert.deepEqual(
     [invokes.kind, invokes.to, invokes.unresolved],
     ["invokes", "unresolved:sync", true],
+  );
+  const audit = index.edges.find((e) => e.from === "review:Audit-2");
+  assert.deepEqual(
+    [audit.kind, audit.to, audit.unresolved],
+    ["concerns", "unresolved:service.handle", true],
   );
   const ingest = index.edges.find(
     (e) => e.from === "route:publicRoutes:ingest",

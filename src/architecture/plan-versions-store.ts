@@ -22,6 +22,7 @@ import {
 import {
   lockError,
   planningExists,
+  privateConflictsAt,
   projectRoot,
   withStore,
 } from "./code-links-store.js";
@@ -824,11 +825,27 @@ async function recordCode(
   return ready;
 }
 
+/** Applies one change (`applyPlanVersionChange`); the reply also names
+ * any path the shared design and a private source both hold
+ * (design-local.ts), which the change kept shared. */
+export async function changePlanVersion(
+  input: ChangePlanVersionInput,
+): Promise<
+  PlanVersionStatus & { checkpoint: string | null; privateConflicts?: string[] }
+> {
+  const result = await applyPlanVersionChange(input);
+  const conflicts = await privateConflictsAt(
+    await projectRoot(input.root),
+    input.writer,
+  );
+  return conflicts.length ? { ...result, privateConflicts: conflicts } : result;
+}
+
 /** Applies one change and returns the status of the version changed (or
  * started). A change that edits records saves them and the version change
  * as one checkpoint transaction, so a refused or interrupted change saves
  * nothing; any other change is one table transaction. */
-export async function changePlanVersion(
+async function applyPlanVersionChange(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string | null }> {
   // A new version names a design folder: refused before any transaction.

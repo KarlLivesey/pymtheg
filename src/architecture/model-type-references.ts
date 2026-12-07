@@ -107,6 +107,39 @@ export function enumPayloads(text: string): {
   }
   return { payloads, unsupported };
 }
+/**
+ * Type text with the contents of its quoted literals removed: `"…"`, `` `…` ``
+ * and `'…'`, escapes included, so a string-literal type (`"Ready" | "Failed"`)
+ * names no type. A quote followed by a name and no closing quote is a
+ * lifetime (`'a`, `'static`), also no type. Undefined when another quote is
+ * not closed: syntax this does not read.
+ */
+export function withoutLiterals(text: string): string | undefined {
+  let out = "";
+  for (let i = 0; i < text.length; ) {
+    const quote = text[i]!;
+    if (quote !== '"' && quote !== "'" && quote !== "`") {
+      out += quote;
+      i++;
+      continue;
+    }
+    if (quote === "'") {
+      const lifetime = /^'[A-Za-z_][A-Za-z_0-9]*/.exec(text.slice(i));
+      if (lifetime && text[i + lifetime[0].length] !== "'") {
+        out += " ";
+        i += lifetime[0].length;
+        continue;
+      }
+    }
+    let end = i + 1;
+    while (end < text.length && text[end] !== quote)
+      end += text[end] === "\\" ? 2 : 1;
+    if (end >= text.length) return undefined;
+    out += " ";
+    i = end + 1;
+  }
+  return out;
+}
 /** Design built-in type names (`Nat`, `Duration`, …): a catalogue type of
  * one of these names is that catalogue's own; elsewhere the name stays the
  * built-in, never another catalogue's type. */
@@ -127,8 +160,13 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
         string,
         { entity: ArchitectureEntity | undefined; name: string }
       >();
-      const scan = (text: string) => {
+      const scan = (written: string) => {
         visit();
+        const text = withoutLiterals(written);
+        if (text === undefined) {
+          unknown.add("<unterminated quote>");
+          return;
+        }
         // A qualified name (`a::b::C` or `a.b.C`) is one name, looked up
         // whole: never by its last segment.
         for (const token of text.match(

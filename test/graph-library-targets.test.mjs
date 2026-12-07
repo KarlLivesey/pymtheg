@@ -180,7 +180,7 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
     );
     await assert.rejects(
       graph(root, "uses", "zod", "string", "extra"),
-      /argument count/,
+      /graph uses UNIT \[SYMBOL\]/,
     );
   });
 });

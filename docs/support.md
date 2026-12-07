@@ -179,8 +179,14 @@ content stays in the source folder and is never stored or parsed. Studio's
 documents view lists attachments and reads them a page at a time.
 `--private` (MCP `private`) keeps a folder source on this machine: its
 documents, inventory and headings stay in the local planning store, which
-Git ignores, and never reach `.pymtheg/design/`. `read_architecture` marks
-them local, and `doctor` reports them and fails if any sit in the folder.
+Git ignores, and never reach `.pymtheg/design/`. `read_architecture` and
+Studio's document list mark them local, and `doctor` reports them and fails if
+any sit in the folder. Studio's bundle and history exports and `design_history`
+export leave them out too, naming a checkpoint that changed only them by a fixed
+label; `design_history` `includePrivate` keeps them and says so. A path the
+shared design also holds (a teammate's document pulled at the same path) keeps
+the shared text; `doctor`, every plan, link and document write's reply
+(`privateConflicts`) and a banner in Studio's design view name it as a conflict.
 `--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
 with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
 

@@ -227,7 +227,9 @@ try {
       );
     const port = rest.length ? Number(rest[1]) : 0;
     if (!Number.isInteger(port) || port < 0 || port > 65535)
-      throw Error("Invalid port");
+      throw Error(
+        `--port is a whole number from 1 to 65535, or 0 for any free port; ${JSON.stringify(rest[1])} is not one.`,
+      );
     const outputRegistry = await loadOutputRegistry(
       launch.specifications,
       cancel.signal,
