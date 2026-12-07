@@ -19,16 +19,22 @@ export function driftView(drift: PlanDrift, titles: Record<string, string>) {
   const name = (id: string) =>
     titles[id] ? `${bare(id)} (${titles[id]})` : bare(id);
   const change = new Map<string, PlanChangeItem>();
-  const item = (id: string) => {
-    const key = bare(id);
+  const add = (
+    from: string,
+    list: "connections" | "disconnect",
+    kind: string,
+    to: string,
+  ) => {
+    const key = bare(from);
     let entry = change.get(key);
     if (!entry) change.set(key, (entry = { item: key }));
-    return entry;
+    const listed = (entry[list] ??= []);
+    if (!listed.some((c) => c.kind === kind && c.to === bare(to)))
+      listed.push({ kind, to: bare(to) });
   };
   const unplanned = drift.unplanned.map((u) => {
     const kinds = u.kinds.length ? u.kinds : ["depends-on"];
-    for (const kind of kinds)
-      (item(u.from).connections ??= []).push({ kind, to: bare(u.to) });
+    for (const kind of kinds) add(u.from, "connections", kind, u.to);
     const via = u.via
       .map((v) => `${v.from} ${v.kind} ${v.to} in ${v.path}`)
       .join("; ");
@@ -38,9 +44,8 @@ export function driftView(drift: PlanDrift, titles: Record<string, string>) {
     };
   });
   const missing = drift.missing.map((m) => {
-    (item(m.from).disconnect ??= []).push({ kind: m.kind, to: bare(m.to) });
-    if (m.codeRunsOtherWay)
-      (item(m.to).connections ??= []).push({ kind: m.kind, to: bare(m.from) });
+    add(m.from, "disconnect", m.kind, m.to);
+    if (m.codeRunsOtherWay) add(m.to, "connections", m.kind, m.from);
     const planned = `Planned: ${name(m.from)} ${m.kind} ${name(m.to)}.`;
     return {
       ...m,
