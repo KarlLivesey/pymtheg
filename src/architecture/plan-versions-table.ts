@@ -387,20 +387,32 @@ const plan = (items: Planned, linksOf: LinksOf) => (w: Write) => {
   return open;
 };
 
+/** `alsoIn`: the caller's own writes in the same transaction (the code
+ * links of the records planned). */
 export function startVersion(
   store: ArchitectureStore,
   input: VersionInput,
   items: Planned,
   linksOf: LinksOf,
+  alsoIn: (target: VersionTarget) => void = () => {},
 ): PlanVersion {
-  return write(store, start(input, items, linksOf));
+  return write(store, (w) => {
+    const version = start(input, items, linksOf)(w);
+    alsoIn(w);
+    return version;
+  });
 }
 export function planItems(
   store: ArchitectureStore,
   items: Planned,
   linksOf: LinksOf,
+  alsoIn: (target: VersionTarget) => void = () => {},
 ): PlanVersion {
-  return write(store, plan(items, linksOf));
+  return write(store, (w) => {
+    const version = plan(items, linksOf)(w);
+    alsoIn(w);
+    return version;
+  });
 }
 /** `startVersion` and `planItems` inside the caller's transaction (the
  * checkpoint that saves the records they plan). */

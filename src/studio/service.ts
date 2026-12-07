@@ -21,6 +21,7 @@ import type { CheckpointOptions } from "../architecture/store-content.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as queries from "./service-architecture-queries.js";
+import * as catalogues from "./service-catalogue-compare.js";
 import * as records from "./service-architecture-records.js";
 import type { RecordFilters } from "./service-architecture-records.js";
 import * as edits from "./service-architecture-edits.js";
@@ -291,6 +292,37 @@ export async function architectureRecord(
   id: string,
 ) {
   return queries.architectureRecord(service.architecture, revision, id);
+}
+
+/** Two revisions of one catalogue compared by stable ID (paged). */
+export async function compareCatalogues(
+  service: StudioService,
+  revision: string,
+  from: string,
+  to: string,
+  offset: number,
+  limit: number,
+) {
+  return catalogues.compareCatalogues(
+    service.architecture,
+    revision,
+    from,
+    to,
+    offset,
+    limit,
+  );
+}
+/** The other revisions of a catalogue document, to compare it with. */
+export async function catalogueRevisions(
+  service: StudioService,
+  revision: string,
+  document: string,
+) {
+  return catalogues.catalogueRevisions(
+    service.architecture,
+    revision,
+    document,
+  );
 }
 
 export async function architectureDocument(

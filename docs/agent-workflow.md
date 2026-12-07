@@ -64,8 +64,9 @@ and the `planId` to inspect bounded replacement suggestions. Suggestions never
 change the plan automatically.
 
 
-For existing implementation work, read the code with `code_graph`, link a record
-to the code that serves it with `requirement_links add`, and read planned versus
-built with `plan_versions`. `requirement_links check` and `difference` say when
+For existing implementation work, link records to their code in as few calls as
+the code guide's short path takes: items of `plan_versions` `start` or `plan`
+with `code`, or `requirement_links` `candidates` then one batch `add`, then read
+planned versus built from that answer. `requirement_links check` and `difference` say when
 linked code or its record changed since review. Links record reviewed intent,
 never proof of conformance; treat missing coverage as unknown.

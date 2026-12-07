@@ -1,5 +1,73 @@
 # Changes
 
+## 0.2.5
+
+**Design and code together.** Drift explains each item with the records'
+titles and a next step, says when the code runs a planned connection the other
+way, and offers a ready plan change that makes the plan say what the code does
+(never applied on its own). Catalogue revisions can be compared (added, removed
+and changed functions and types by stable ID) over MCP and in Studio. Code
+candidates rank a declaration the record names first, compare singular and
+plural, and weigh shared words less.
+
+**Faster.** Editing one document of a large design takes under a second on a
+300-document design. Large TypeScript projects show real symbols early in a
+first index (vitest: 13 s instead of 86 s). Rust parses changed files on
+several threads (a large project's parse: 5 s instead of 40 s), and keeps
+Cargo's offline resolution of an unlocked workspace between runs. `code_graph
+explore` scans unresolved calls once.
+
+## 0.2.4
+
+**Fewer agent calls.** `plan_versions` items can name their code
+(`code: [selector, …]`): the record is created or updated and linked in one
+change, all or none. The guides MCP serves lead with the shortest path; an
+agent that knows the code connects an 8-record design in about 5 calls.
+
+**Faster.** The first query on a fresh project uses the index auto-sync is
+already building instead of indexing again (a large Rust project: 300 s
+instead of 470 s). A comment-only Rust edit that only moves a file's facts
+re-indexes just that file (clap: 7 s instead of 20 s). Editing one document of
+a large design reuses every other document's index (a 300-document design:
+about 1.7 s instead of 3 s).
+
+**Windows installer.** Running the installer from PowerShell 7, upgrading
+while a session runs, `-Uninstall -Force` with sessions open, and installing
+on another drive than the temp folder all work; macOS and Windows installs
+now run in CI.
+
+## 0.2.3
+
+**Graceful upgrades.** A standalone `pymtheg upgrade` no longer breaks running
+agent sessions: each running process marks the version it uses, and a version
+is removed only when nothing uses it (also for processes started by earlier
+releases). A project's graph daemon from an older release hands over to the
+newer one. Installs, upgrades, prunes and uninstalls take turns on one lock,
+and a release already installed is reused. Uninstall refuses while sessions
+are running and names them; `--force` removes anyway.
+
+**Large designs.** A save checks a per-file manifest and writes only the
+design files that changed: on a 5,000-record design, 25 plan writes of 200
+items take about 20 s instead of 88 s, at a steady time each.
+
+**Connecting a design to code.** Candidates also rank code near a record's
+already-linked parent, parts, siblings and planned connections, with the
+reason shown, in a stable order; Studio lists them on a record with a Link
+button. `requirement_links add` takes a batch of up to 50 links, written
+together or not at all. Imports take include/exclude patterns. Catalogue
+revisions sharing stable IDs no longer resolve a reference in one revision to
+a definition that exists only in another. `plan add --file` is documented for
+records generated from another source.
+
+**First answers and waits.** On a project's first index, symbols are stored
+before analysis finishes, so early answers find real code (marked partial).
+`graph_result` and `link_result` waits end after 45 s with progress instead of
+running into a client's timeout. Plan reads that use no code no longer wait for
+the graph. A checkout Pymtheg cannot write to says so instead of waiting.
+
+**Speed.** Parallel TypeScript analysis starts its workers sooner, and more
+comment-only TypeScript edits re-index just the edited file.
+
 ## 0.2.2
 
 **Memory and speed.** Parallel TypeScript analysis shares one memory budget

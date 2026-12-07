@@ -781,21 +781,59 @@ export function callLinksUnhooked(
         sourceOrder,
       );
 }
+/** Links to symbol `id` (its target, or one of its set of targets) of
+ * `kinds`, every kind when omitted, in source order. */
+export function incomingLinks(
+  store: SqliteGraphStore,
+  id: string,
+  kinds: readonly string[] | undefined,
+  limit: number,
+): GraphLink[] {
+  store.readCheckpoint?.();
+  symbolRows.queryLimit(limit);
+  const filter = kinds
+    ? ` AND kind IN (${kinds.map(() => "?").join(",")})`
+    : "";
+  const values = [id, ...(kinds ?? [])];
+  return selectLinks(
+    store,
+    `l.id IN (SELECT id FROM graph_links WHERE target=?${filter} UNION SELECT link FROM graph_candidates WHERE symbol=?${filter})`,
+    [...values, ...values],
+    limit,
+    sourceOrder,
+  );
+}
+/** Exact counts by kind of the links incomingLinks returns. */
+export function incomingLinkCounts(
+  store: SqliteGraphStore,
+  id: string,
+  kinds?: readonly string[],
+): Record<string, number> {
+  store.readCheckpoint?.();
+  return linkRows.incomingLinkCounts(store.db, id, kinds);
+}
 /** Exact count of a symbol's incoming calls, the same rows as
  * callLinks(id, "incoming"). Counting only; no link bodies are decoded. */
 export function incomingCallCount(store: SqliteGraphStore, id: string): number {
   store.readCheckpoint?.();
   return linkRows.incomingCallCount(store.db, id);
 }
-/** Stream only unresolved call rows with a relevant spelling or explicit target hint.
- * SQL is a broad prefilter; the caller must classify the stored evidence. */
+/** Stream only unresolved rows (calls, or `kinds`; every kind when
+ * undefined) with a relevant spelling or explicit
+ * target hint for any of `targets` (one scan), with the indexes of the
+ * targets each is relevant to. SQL is a broad prefilter; the caller must
+ * classify the stored evidence. */
 export function* unresolvedCallHints(
   store: SqliteGraphStore,
-  target: GraphSymbol,
-): Generator<GraphLink> {
+  targets: readonly GraphSymbol[],
+  kinds: readonly string[] | undefined = ["calls"],
+): Generator<{ link: GraphLink; targets: number[] }> {
   store.readCheckpoint?.();
-  for (const id of linkRows.unresolvedCallHintIds(store.db, target))
-    yield selectLinks(store, "l.id=?", [id])[0]!;
+  for (const row of linkRows.unresolvedCallHintIds(store.db, targets, kinds))
+    yield {
+      link: selectLinks(store, "l.id=?", [row.id])[0]!,
+      targets: row.targets,
+    };
 }
 /**
  * C-48 review: runs `read` with `check` called at each of the store's reads

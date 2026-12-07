@@ -294,6 +294,18 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         ["SaveGo", "name has save"],
       ],
     );
+    // A record whose note names the code exactly points to it.
+    await link("requirement", {
+      id: "R13",
+      title: "Wrapper for totals",
+      text: "Implemented by CallerGo.",
+    });
+    const named = (await link("candidates", { record: "R13" })).items[0]
+      .candidates[0];
+    assert.deepEqual(
+      [named.identity, named.named, named.reason],
+      ["CallerGo", true, "the record names it; name has caller"],
+    );
     // A record that calls a linked one is near that code's callers, even
     // with no word in common.
     const callsR1 = await call("plan_versions", {
@@ -311,6 +323,28 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     assert.deepEqual(
       near.candidates.map((c) => [c.identity, c.near]),
       [["CallerGo", "near R1's linked code (calls it)"]],
+    );
+    // A planned item can name its code: created and linked in one change,
+    // or, when a selector is refused, neither.
+    const withCode = await call("plan_versions", {
+      action: "plan",
+      items: [{ item: "R11", title: "Calls the Go save", code: ["CallerGo"] }],
+    });
+    assert.deepEqual(
+      withCode.version.items
+        .find((i) => i.item === "R11")
+        .code.map((c) => c.identity),
+      ["CallerGo"],
+    );
+    const refusedCode = await raw("plan_versions", {
+      action: "plan",
+      items: [{ item: "R12", title: "Nowhere", code: ["NoSuchSymbol"] }],
+    });
+    assert.equal(refusedCode.structuredContent.error.code, "code-refused");
+    assert.equal(
+      (await raw("plan_versions", { action: "item", item: "R12" }))
+        .structuredContent.error.code,
+      "item-not-found",
     );
     // A batch add writes every pair, or none when one is refused.
     const batch = await link("add", {
@@ -334,6 +368,30 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       ["refused", ["not-written", "selector-not-found"]],
     );
     assert.equal((await link("list", { record: "R9" })).total, 2);
+    // Drift says what to do next and offers one plan change; sent, its
+    // answer gives the drift left. R9 and R11 call into R1's code.
+    const drift = await call("plan_versions", { action: "drift" });
+    const unplanned = drift.unplanned.find(
+      (u) => u.from === "plan:R11" && u.to === "plan:R1",
+    );
+    assert.match(unplanned.next, /plan the connection \(calls; it is in fix\)/);
+    assert.ok(
+      drift.fix.items.some(
+        (i) =>
+          i.item === "R11" &&
+          i.connections.some((c) => c.kind === "calls" && c.to === "R1"),
+      ),
+      JSON.stringify(drift.fix),
+    );
+    const fixed = await call("plan_versions", {
+      action: "plan",
+      items: drift.fix.items,
+    });
+    assert.deepEqual(fixed.driftAfter, {
+      unplanned: 0,
+      missing: 0,
+      unconfirmed: 0,
+    });
     const unlinked = await link("unlinked", { symbols: true });
     assert.ok(unlinked.items.some((i) => i.id === "plan:R3"));
     const syms = await call("link_result", {

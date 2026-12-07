@@ -53,7 +53,9 @@ export type PlanVersionErrorCode =
   /** The open version is not the one the caller showed. */
   | "version-changed"
   /** An entry (or, for a finish, any entry) changed since it was shown. */
-  | "entry-changed";
+  | "entry-changed"
+  /** A planned item's `code` could not be linked; nothing was saved. */
+  | "code-refused";
 export class PlanVersionError extends Error {
   constructor(
     readonly code: PlanVersionErrorCode,

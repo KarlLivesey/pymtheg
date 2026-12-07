@@ -227,6 +227,8 @@ export interface GraphExecutionOptions {
    * daemon, when one runs (none is started).
    */
   holdSync?: (root: string) => Promise<() => Promise<void>>;
+  /** The caller already holds auto-sync (`holdSync`) for this command. */
+  syncHeld?: boolean;
   /**
    * A run another run took the store from runs again (commands-retry.ts),
    * unless false: then the command is one run, and reports the take-over
@@ -247,9 +249,27 @@ const arity: Record<GraphCommand, number> = {
   file: 1,
   uses: 1,
   explore: 1,
+  references: 1,
+  implementations: 1,
 };
 /** explore takes one to this many selectors. */
 export const EXPLORE_SELECTORS = 8;
+
+/** Whether the index was written since `seen` was read from `store`
+ * (null: there was no index then). */
+async function indexMoved(
+  path: string,
+  store: SqliteGraphStore | null,
+  seen: number | null,
+) {
+  if (store) return graphStore.indexRevision(store) !== seen;
+  try {
+    return (await lstat(path)).isFile();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
 
 /** Loaded only when a command writes the index. */
 const holdRunningDaemon = async (root: string) =>
@@ -495,19 +515,31 @@ async function executeGraphOnce(
     let reportedToolchain: ToolchainState | undefined;
     let durationMs: number | null = null;
     if (shouldIndex) {
-      if (verifyFirst && store) {
-        graphStore.close(store);
-        store = null;
-      }
-      store ??= stageSync("command.sqliteOpen", () =>
-        openSqliteGraphStore(storagePath(root, "graph", true)),
-      );
+      const seen = store ? graphStore.indexRevision(store) : null;
       const release =
-        request.command === "sync"
+        request.command === "sync" || options.syncHeld
           ? undefined
           : await (options.holdSync ?? holdRunningDaemon)(root);
       let indexed: Awaited<ReturnType<typeof runCommandIndex>>;
       try {
+        // Auto-sync may have indexed while this command waited for it (a
+        // project's first query arrives while its first sync runs): decide
+        // again under the hold, so that index is used, not repeated.
+        if (release && (await indexMoved(path, store, seen))) {
+          if (store) graphStore.close(store);
+          store = null;
+          return await executeGraphOnce(request, {
+            ...options,
+            syncHeld: true,
+          });
+        }
+        if (verifyFirst && store) {
+          graphStore.close(store);
+          store = null;
+        }
+        store ??= stageSync("command.sqliteOpen", () =>
+          openSqliteGraphStore(storagePath(root, "graph", true)),
+        );
         indexed = await runCommandIndex({
           request,
           options,

@@ -190,6 +190,20 @@ export function indexRecord(db: Database, version: number, id?: string) {
   return { chosen, snapshot, json: row.index_json };
 }
 
+/** A copy of an index's objects and arrays, for a caller that may change
+ * it. Its strings never change, so they are shared rather than copied: a
+ * copy costs a visit per object, not per byte of document text. */
+export function copyIndex(index: ArchitectureIndex): ArchitectureIndex {
+  return copyTree(index) as ArchitectureIndex;
+}
+function copyTree(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(copyTree);
+  if (value === null || typeof value !== "object") return value;
+  const copy: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) copy[key] = copyTree(item);
+  return copy;
+}
+
 /** Checks a loaded index against its recorded identity, caches it and returns a copy. */
 export function presentIndex(
   cache: Map<string, ArchitectureIndex>,
@@ -218,7 +232,7 @@ export function presentIndex(
   const view = { ...index, id: chosen, snapshotHash: snapshot };
   cache.set(chosen, view);
   while (cache.size > 3) cache.delete(cache.keys().next().value!);
-  return structuredClone(view);
+  return copyIndex(view);
 }
 
 export function readDocument(

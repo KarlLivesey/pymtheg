@@ -29,9 +29,10 @@ const normalized = (value: string) =>
 export function possibleMatch(
   link: GraphLink,
   target: GraphSymbol,
+  kinds: readonly string[] | undefined = ["calls"],
 ): PossibleMatch | null {
   if (
-    link.kind !== "calls" ||
+    (kinds !== undefined && !kinds.includes(link.kind)) ||
     link.resolution !== "unresolved" ||
     link.module !== target.module
   )
@@ -43,7 +44,9 @@ export function possibleMatch(
       (hint) =>
         hint === target.id ||
         (object(hint).file === target.file && object(hint).key === target.key),
-    )
+    ) ||
+    // A structural match keeps the interface it may implement in its data.
+    text(data.interfaceId) === target.id
   )
     return "target-hint";
   let expr = object(data.expr);
@@ -76,14 +79,40 @@ export function possibleCalls(
   target: GraphSymbol,
   limit: number,
 ): PossibleCall[] {
-  const found: PossibleCall[] = [];
-  for (const link of graphStore.unresolvedCallHints(store, target)) {
-    const matchKind = possibleMatch(link, target);
-    if (matchKind) found.push({ link, matchKind });
-    if (found.length >= limit) return found;
-  }
-  for (const link of interfaceCalls(store, target, limit - found.length))
-    found.push({ link, matchKind: "interface-method" });
+  return possibleCallsOf(store, [target], limit)[0]!;
+}
+/** possibleCalls for each of `targets`, with one scan of the unresolved
+ * calls: each target's list is the one possibleCalls gives it alone. With
+ * `kinds`, unresolved links of those kinds (every kind when undefined) in
+ * place of calls; calls through an interface member count when calls do. */
+export function possibleCallsOf(
+  store: SqliteGraphStore,
+  targets: readonly GraphSymbol[],
+  limit: number,
+  kinds: readonly string[] | undefined = ["calls"],
+): PossibleCall[][] {
+  const found: PossibleCall[][] = targets.map(() => []);
+  let open = targets.length;
+  if (limit > 0)
+    for (const row of graphStore.unresolvedCallHints(store, targets, kinds)) {
+      for (const i of row.targets) {
+        if (found[i]!.length >= limit) continue;
+        const matchKind = possibleMatch(row.link, targets[i]!, kinds);
+        if (!matchKind) continue;
+        found[i]!.push({ link: row.link, matchKind });
+        if (found[i]!.length >= limit) open--;
+      }
+      if (!open) break;
+    }
+  if (kinds === undefined || kinds.includes("calls"))
+    targets.forEach((target, i) => {
+      for (const link of interfaceCalls(
+        store,
+        target,
+        limit - found[i]!.length,
+      ))
+        found[i]!.push({ link, matchKind: "interface-method" });
+    });
   return found;
 }
 

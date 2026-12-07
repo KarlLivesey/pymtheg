@@ -42,6 +42,8 @@ export type RustAnalysisInput = {
   };
   /** C-36: annotate only these files; every file still supplies facts. */
   scope?: readonly string[];
+  /** With `scope`: also make the scope's resolve-phase decisions (resolve-twice.ts). */
+  handOverScope?: boolean;
 };
 
 /** The input with its text-encoded files (`facts`) decoded into `files`. */

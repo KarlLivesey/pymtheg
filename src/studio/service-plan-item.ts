@@ -43,6 +43,7 @@ import * as architectureAccess from "./service-architecture-access.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
 import {
   readStoreDocument,
+  storeDocumentReader,
   readStoreIndexAsync,
   saveStoreCheckpoint,
 } from "../architecture/store.js";
@@ -73,7 +74,12 @@ export async function savePlanItem(
   async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
       head = await readStoreIndexAsync(store);
-    const base = revision ? await readStoreIndexAsync(store, revision) : null;
+    // Read once when the edit began from the head (the usual case).
+    const base = !revision
+      ? null
+      : revision === head?.id
+        ? head
+        : await readStoreIndexAsync(store, revision);
     const path = target?.document ?? nativePlanPath,
       originalId = target?.originalId ?? item.id;
     const logicalId = "plan:" + item.id;
@@ -371,9 +377,10 @@ export async function savePlanItem(
     else delete item.linkBaselines;
     if (position < 0) current.items.push(item);
     else current.items[position] = item;
+    const read = head ? storeDocumentReader(store, head.id) : null;
     const documents = (head?.documents ?? [])
       .filter((d) => d.path !== path)
-      .map((d) => readStoreDocument(store, head!.id, d.path));
+      .map((d) => read!(d.path));
     documents.push({ path, text: JSON.stringify(current, null, 2) });
     if (captured) {
       const oldDocument = documents.find((d) => d.path === sourceContractsPath);
@@ -399,9 +406,7 @@ export async function savePlanItem(
       ? withNativeDocuments(documents, nativePaths)
       : documents;
     const prepared = await prepareDesign(
-      (head?.documents ?? []).map((d) =>
-        readStoreDocument(store, head!.id, d.path),
-      ),
+      (head?.documents ?? []).map((d) => read!(d.path)),
       next,
       owned,
     );

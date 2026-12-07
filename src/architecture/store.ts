@@ -54,6 +54,7 @@ import {
 } from "./store-accounting.js";
 import {
   indexRecord,
+  copyIndex,
   presentIndex,
   readDocument,
   saveCheckpoint,
@@ -422,7 +423,7 @@ export function readStoreIndex(
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   const cached = store.cache.get(record.chosen);
-  if (cached) return structuredClone(cached);
+  if (cached) return copyIndex(cached);
   const raw = JSON.parse(record.json) as StoredIndexRecord;
   const index =
     raw.indexVersion === architectureIndexVersion
@@ -457,7 +458,7 @@ async function readInWorker(
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   const cached = store.cache.get(record.chosen);
-  if (cached) return structuredClone(cached);
+  if (cached) return copyIndex(cached);
   const raw = JSON.parse(record.json) as StoredIndexRecord;
   const index =
     raw.indexVersion === architectureIndexVersion
@@ -487,6 +488,20 @@ function snapshotDocuments(
 export async function closeStoreReadWorkers(store: ArchitectureStore) {
   store.readAbort.abort();
   await Promise.allSettled([...store.readTasks]);
+}
+/** Reads documents of one revision, each at most once: a save reads the
+ * head's documents for both the current and the next design. */
+export function storeDocumentReader(
+  store: ArchitectureStore,
+  revision: string,
+) {
+  const read = new Map<string, ArchitectureDocument>();
+  return (path: string): ArchitectureDocument => {
+    let document = read.get(path);
+    if (!document)
+      read.set(path, (document = readStoreDocument(store, revision, path)));
+    return document;
+  };
 }
 export function readStoreDocument(
   store: ArchitectureStore,

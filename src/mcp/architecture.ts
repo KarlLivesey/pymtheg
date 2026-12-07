@@ -74,7 +74,7 @@ export function registerArchitectureTools(
     "read_architecture",
     {
       description:
-        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. Never writes the project.",
+        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. Never writes the project.",
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -97,6 +97,7 @@ export function registerArchitectureTools(
               "branch_withdrawals",
               "source_contracts",
               "source_contract",
+              "compare",
             ])
             .default("summary"),
           branchState: z
@@ -115,6 +116,12 @@ export function registerArchitectureTools(
           previous: z.string().optional(),
           id: z.string().optional(),
           path: z.string().optional(),
+          toPath: z
+            .string()
+            .optional()
+            .describe(
+              "compare: the other revision of path's catalogue (both documents of one revision)",
+            ),
           query: z.string().max(256).default(""),
           owner: z.string().optional(),
           kind: z
@@ -371,6 +378,23 @@ export function registerArchitectureTools(
             outgoing: index.edges
               .filter((e) => e.from === a.id)
               .slice(a.offset, a.offset + a.limit),
+          });
+        }
+        case "compare": {
+          if (!a.path || !a.toPath)
+            throw Error(
+              "compare takes path and toPath: two revisions of one catalogue",
+            );
+          return output({
+            ...common,
+            ...(await studio.compareCatalogues(
+              workspace.access,
+              index.id,
+              a.path,
+              a.toPath,
+              a.offset,
+              a.limit,
+            )),
           });
         }
         case "document": {

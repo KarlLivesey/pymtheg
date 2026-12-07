@@ -5,6 +5,14 @@ import { maxStoredDocuments, documentCountsWithinLimits } from "./limits.js";
 import { historySchema } from "./history.js";
 import { Worker } from "node:worker_threads";
 import { architectureWork } from "./worker-work.js";
+import {
+  heldAfter,
+  holdDocuments,
+  noHeldDocuments,
+  postInput,
+  receiveOutput,
+  type HeldDocuments,
+} from "./worker-documents.js";
 import { indexSchema, type ArchitectureDocument } from "./model.js";
 /** Work posted to the architecture worker thread. */
 export type ArchitectureWorkerInput =
@@ -17,8 +25,8 @@ export type ArchitectureWorkerInput =
   | { archive: unknown };
 /** Messages posted back by the architecture worker thread. */
 export type ArchitectureWorkerMessage =
-  | { kind: "indexed"; value: unknown }
-  | { kind: "failed"; message: string };
+  | { id: number; kind: "indexed"; value: unknown }
+  | { id: number; kind: "failed"; message: string; stale?: true };
 export function indexInWorker(
   documents: ArchitectureDocument[],
   signal: AbortSignal,
@@ -81,35 +89,120 @@ function runArchitectureWorker<T>(
       );
     }
   }
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./worker.js", import.meta.url), {
-      workerData: data,
-      resourceLimits: { maxOldGenerationSizeMb: 512 },
-    });
+  return runInWorker(data, signal, schema);
+}
+
+/** The architecture worker kept between pieces of work, so its per-document
+ * index results (`index-cache.ts`) are reused by the next save. It works on
+ * one piece at a time, in the order sent, and holds the process open only
+ * while a piece is pending, and ends once it has been idle for
+ * `idleMs`, so its kept results serve a run of edits but are not held
+ * while nothing is edited. A cancelled piece is answered at once; the
+ * worker (and its kept results) is ended only when nothing else is pending
+ * on it, so another caller's work is never lost to a cancellation. */
+interface SharedWorker {
+  worker: Worker;
+  pending: number;
+  next: number;
+  idle: NodeJS.Timeout | null;
+  /** The documents the worker holds, as far as answers so far tell. */
+  held: HeldDocuments;
+}
+const idleMs = 30_000;
+let shared: SharedWorker | null = null;
+
+function sharedWorker(): SharedWorker {
+  if (shared) return shared;
+  const worker = new Worker(new URL("./worker.js", import.meta.url), {
+    resourceLimits: { maxOldGenerationSizeMb: 512 },
+  });
+  worker.unref();
+  const state: SharedWorker = {
+    worker,
+    pending: 0,
+    next: 0,
+    idle: null,
+    held: noHeldDocuments(),
+  };
+  const forget = () => {
+    if (shared === state) shared = null;
+  };
+  worker.on("error", forget);
+  worker.on("exit", forget);
+  return (shared = state);
+}
+
+function runInWorker<T>(
+  data: ArchitectureWorkerInput,
+  signal: AbortSignal,
+  schema: { parse: (value: unknown) => T },
+  /** Send every text: the worker refused references to documents it no
+   * longer holds. */
+  everyText = false,
+): Promise<T> {
+  if (signal.aborted)
+    return Promise.reject(Error("Architecture import cancelled"));
+  const state = sharedWorker(),
+    { worker } = state,
+    id = state.next++;
+  const held = everyText ? noHeldDocuments() : state.held;
+  let again = false;
+  return new Promise<T>((resolve, reject) => {
     let finished = false;
     const done = (error: Error | null, value?: T) => {
       if (finished) return;
       finished = true;
       signal.removeEventListener("abort", abort);
-      void worker
-        .terminate()
-        .then(() => (error ? reject(error) : resolve(value!)));
+      worker.off("message", message);
+      worker.off("error", failed);
+      worker.off("exit", exited);
+      if (--state.pending === 0) {
+        worker.unref();
+        state.idle = setTimeout(() => {
+          if (shared === state) shared = null;
+          void worker.terminate();
+        }, idleMs);
+        state.idle.unref();
+      }
+      if (error) reject(error);
+      else resolve(value!);
     };
-    const abort = () => done(Error("Architecture import cancelled"));
-    worker.on("message", (message: ArchitectureWorkerMessage) => {
-      if (message.kind === "indexed") {
+    const abort = () => {
+      done(Error("Architecture import cancelled"));
+      if (state.pending === 0) {
+        if (shared === state) shared = null;
+        void worker.terminate();
+      }
+    };
+    const message = (reply: ArchitectureWorkerMessage) => {
+      if (reply.id !== id) return;
+      if (reply.kind === "indexed") {
         try {
-          done(null, schema.parse(message.value));
+          const value = receiveOutput(data, reply.value);
+          state.held = holdDocuments(id, heldAfter(data, value));
+          done(null, schema.parse(value));
         } catch (error) {
           done(Error("Invalid architecture worker output: " + String(error)));
         }
-      } else done(Error(message.message || "Architecture indexing failed"));
-    });
-    worker.on("error", (error: Error) => done(error));
-    worker.on("exit", (code) => {
-      if (!finished) done(Error("Architecture worker exited " + code));
-    });
+      } else if (reply.stale && !everyText) {
+        again = true;
+        done(null);
+      } else done(Error(reply.message || "Architecture indexing failed"));
+    };
+    const failed = (error: Error) => done(error);
+    const exited = (code: number) =>
+      done(Error("Architecture worker exited " + code));
+    worker.on("message", message);
+    worker.on("error", failed);
+    worker.on("exit", exited);
     signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) abort();
-  });
+    if (state.idle) clearTimeout(state.idle);
+    state.idle = null;
+    if (state.pending++ === 0) worker.ref();
+    worker.postMessage({
+      id,
+      piece: held.piece,
+      data: postInput(data, held),
+    });
+  }).then((value) => (again ? runInWorker(data, signal, schema, true) : value));
 }

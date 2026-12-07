@@ -47,6 +47,10 @@ export interface SourceInput {
   path: string;
   text: string;
 }
+/** One file's parse from `parseMany`: its result, or the error `parse` threw. */
+export type ParseOutcome =
+  | { readonly result: ParseResult }
+  | { readonly error: string };
 export interface ContextFile extends SourceInput {
   /** Hash of original bytes, even when decoding failed. */
   hash: string;
@@ -488,6 +492,26 @@ export interface LanguageModule {
   /** This resolver uses symbol and link facts without reading file records. */
   resolutionNeedsFiles?: false;
   parse?: (source: SourceInput) => ParseResult | Promise<ParseResult>;
+  /**
+   * Parses many files, each as `parse` would, yielding one outcome per
+   * source in the order given. The indexer uses it for a large set of
+   * changed files; a module whose parse is a function of the source alone
+   * may spread the files over worker threads.
+   */
+  parseMany?: (
+    sources: readonly SourceInput[],
+    signal?: AbortSignal,
+  ) => AsyncIterable<ParseOutcome>;
+  /**
+   * For a module without `parse`: the symbols a file declares, from its
+   * syntax alone, each as its analysis writes it (kind, identity and range,
+   * so the stored ids agree). A project's first index publishes them,
+   * without links and marked partial, before the long analysis. Undefined
+   * for a file its analysis will store failed (code that does not parse).
+   */
+  outline?: (
+    source: SourceInput,
+  ) => SymbolDraft[] | undefined | Promise<SymbolDraft[] | undefined>;
   /** Explicit whole-program phase. May construct a compiler program from the supplied snapshot. */
   analyze?: (
     context: ProjectAnalysisContext,
