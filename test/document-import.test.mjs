@@ -8,6 +8,7 @@ import {
   open,
   rm,
   stat,
+  symlink,
   truncate,
   utimes,
   writeFile,
@@ -30,6 +31,7 @@ import {
   revisionAttachments,
   selectAttachment,
 } from "../dist/architecture/attachments.js";
+import { recordImportLocation } from "../dist/architecture/import-locations.js";
 import {
   documentationDirectory,
   projectDocumentationPath,
@@ -274,16 +276,53 @@ test("oversized documents are rejected with a too-large discovery reason", async
     ]);
     // An attachment is its source plus its path: a path two sources keep
     // is refused without a source, never read from the first.
-    const twin = { ...recorded, source: "other", sha256: "0".repeat(64) };
+    assert.equal(recorded.sourceId, "folder:docs");
+    const twin = {
+      ...recorded,
+      source: "other",
+      sourceId: "folder:other",
+      sha256: "0".repeat(64),
+    };
     assert.throws(
       () => selectAttachment([recorded, twin], "large.rst"),
-      /large.rst is kept by 2 import sources; choose one with source: "\.", "other"/,
+      /large.rst is kept by 2 import sources; choose one with source: "folder:docs", "folder:other"/,
+    );
+    assert.equal(
+      selectAttachment([recorded, twin], "large.rst", "folder:other"),
+      twin,
     );
     assert.equal(
       selectAttachment([recorded, twin], "large.rst", "other"),
       twin,
     );
     assert.equal(selectAttachment([recorded], "large.rst"), recorded);
+    // A source outside the project is shared by a label: read from where
+    // this machine imported it, and never from the label as a path.
+    const external = {
+      ...recorded,
+      source: "External source (machine-local location omitted)",
+      sourceId: "folder:external",
+    };
+    const unknown = await readAttachmentPage(scratch, external, 0);
+    assert.equal(unknown.state, "outside-project");
+    assert.match(unknown.message, /import that folder again here/);
+    await recordImportLocation(scratch, "folder:external", scratch);
+    assert.equal(
+      (await readAttachmentPage(scratch, external, 0)).state,
+      "present",
+    );
+    // A link out of the source's root is never followed.
+    const elsewhere = await mkdtemp(join(tmpdir(), "pymtheg-elsewhere-"));
+    await writeFile(join(elsewhere, "secret.txt"), "outside");
+    await symlink(join(elsewhere, "secret.txt"), join(scratch, "linked.txt"));
+    const linked = await readAttachmentPage(
+      scratch,
+      { ...recorded, path: "linked.txt", bytes: 7 },
+      0,
+    );
+    assert.deepEqual([linked.state, linked.text], ["outside-project", null]);
+    await rm(join(scratch, "linked.txt"));
+    await rm(elsewhere, { recursive: true, force: true });
     const page = await readAttachmentPage(scratch, recorded, 0);
     assert.equal(page.state, "present");
     assert.equal(page.text.length, 64 * 1024);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One import of a folder of design documents, or of a design exported from
+import { recordImportLocation } from "../architecture/import-locations.js";
 // Studio, into a project's architecture history: `pymtheg
 // import-architecture` and MCP `design_documents` both run it. A preview
 // reads the store (or none) and writes nothing.
@@ -358,6 +359,10 @@ export async function importArchitectureFolder(
     { skipUnchanged: options.name === undefined },
     signal,
   );
+  // A source outside the project is shared by a label only; this machine
+  // keeps where it is, so it can still read the source's attachments.
+  if (sharedRoot === externalSourceLabel)
+    await recordImportLocation(project, source.id, sourceRoot);
   return {
     summary: {
       committed: index.id !== head?.id,
