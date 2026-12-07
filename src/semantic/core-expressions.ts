@@ -31,7 +31,7 @@ import {
   type Type,
 } from "./core-types.js";
 import { holdsInterface, interfaceMember } from "./core-interfaces.js";
-import { mapCall } from "./core-maps.js";
+import { mapCall, methodReceiver } from "./core-maps.js";
 import { setCall } from "./core-sets.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
@@ -508,9 +508,10 @@ export function expression(
       }
       const typer = (x: Expr, scope: Env, want?: Type) =>
         expression(ctx, x, scope, owner, want);
+      const on = methodReceiver(e, env, typer);
       const viaMap =
-        mapCall(ctx, e, env, owner, expected, typer) ??
-        setCall(ctx, e, env, owner, expected, typer);
+        mapCall(ctx, e, env, owner, expected, typer, on) ??
+        setCall(ctx, e, env, owner, expected, typer, on);
       if (viaMap) {
         t = viaMap;
         target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
