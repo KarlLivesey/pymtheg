@@ -7,21 +7,15 @@ import {
   anchorOf,
   containerOf,
   enclosingAnchor,
-  identityOf,
   isEntityName,
   isCommonJsRequire,
   isJsFile,
-  isScopedDeclaration,
   keyOf,
   MODULE_KEY,
-  kindOf,
-  localBinding,
-  nameOf,
-  objectMember,
-  overloadHead,
   rangeOf,
   unwrap,
 } from "./symbols.js";
+import { declaredAt, skipsChildren } from "./symbols-declared.js";
 import {
   CheckerLimit,
   type Extraction,
@@ -51,48 +45,28 @@ export function nodeVisitor(state: ExtractionState) {
   } = state;
 
   function handle(node: ts.Node, owner: string): string | null {
-    const anchor = anchorOf(node);
-    if (!anchor) {
-      // An overload's later signatures share the first one's symbol.
-      const member = overloadHead(node) === node && objectMember(node);
-      if (member) {
-        symbols.push(member);
-        ex.memberImplements(member.key, node);
-      } else {
-        // A leaf: links inside it keep the enclosing owner.
-        const local = localBinding(node);
-        if (local) {
-          symbols.push(local);
-          links.push({
-            sourceKey: keyOf(enclosingAnchor(node)),
-            kind: "contains",
-            targetName: local.identity,
-            range: local.range,
-            data: { targets: [{ file: path, key: local.key }] },
-          });
-        }
-      }
-    }
-    if (anchor === node) {
-      const key = keyOf(node);
+    // The node's symbol (symbols-declared.ts), with its links.
+    const declared = declaredAt(node);
+    if (declared?.role === "member") {
+      symbols.push(declared.symbol);
+      ex.memberImplements(declared.symbol.key, node);
+    } else if (declared?.role === "local") {
+      // A leaf: links inside it keep the enclosing owner.
+      const local = declared.symbol;
+      symbols.push(local);
+      links.push({
+        sourceKey: keyOf(enclosingAnchor(node)),
+        kind: "contains",
+        targetName: local.identity,
+        range: local.range,
+        data: { targets: [{ file: path, key: local.key }] },
+      });
+    } else if (declared?.role === "anchor") {
+      const { key, identity } = declared.symbol;
       if (keys.has(key)) throw Error(`Duplicate symbol key ${key} in ${path}`);
       keys.add(key);
-      const symbolData: { [key: string]: Json } = {};
-      if (ts.isSourceFile(node)) {
-        symbolData.declarationFile = node.isDeclarationFile;
-        symbolData.javascript = isJsFile(node);
-      }
-      if (isScopedDeclaration(node)) symbolData.scoped = true;
-      const identity = identityOf(node);
       ex.memberImplements(key, node);
-      symbols.push({
-        key,
-        name: nameOf(node),
-        kind: kindOf(node),
-        identity,
-        range: rangeOf(node),
-        ...(Object.keys(symbolData).length ? { data: symbolData } : {}),
-      });
+      symbols.push(declared.symbol);
       const container = containerOf(node);
       if (container) {
         const containerKey = keyOf(container);
@@ -105,6 +79,7 @@ export function nodeVisitor(state: ExtractionState) {
         });
       }
     }
+    const anchor = anchorOf(node);
     if (anchor) owner = keyOf(anchor);
 
     if (
@@ -472,7 +447,8 @@ export function nodeVisitor(state: ExtractionState) {
     } finally {
       ex.limited = false;
     }
-    if (next !== null) ts.forEachChild(node, (child) => visit(child, next));
+    if (next !== null && !skipsChildren(node))
+      ts.forEachChild(node, (child) => visit(child, next));
   }
   return { visit };
 }

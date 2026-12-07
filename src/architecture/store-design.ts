@@ -18,7 +18,10 @@ import {
   hasPlanVersionTables,
 } from "./plan-versions-table.js";
 import { codeLinkRows } from "./store-records.js";
-import { exportRecordedHistory } from "../storage/recorded-history.js";
+import {
+  exportRecordedHistory,
+  recordedRecords,
+} from "../storage/recorded-history.js";
 
 type Version = DesignData["planVersions"][number];
 type Entry = DesignData["planVersionEntries"][number];
@@ -46,11 +49,14 @@ const toEntry = (r: Row): Entry => ({
   links: nullableText(r.links),
 });
 
-export function exportDesignData(db: Database): DesignData {
+/** The design data without its recorded changes: plan versions and their
+ * entries, code links, and their record identities, read without the rest
+ * of the store's history. */
+export function exportDesignRows(db: Database): Omit<DesignData, "changes"> {
   const tables = hasPlanVersionTables(db);
-  const recorded = exportRecordedHistory(db);
-  const records = recorded.records.filter((r) => designKinds.has(r.kind));
-  const ids = new Set(records.map((r) => r.id));
+  const history = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name='recorded_changes'")
+    .get();
   return {
     planVersions: tables
       ? db
@@ -67,9 +73,28 @@ export function exportDesignData(db: Database): DesignData {
           .map(toEntry)
       : [],
     codeLinks: codeLinkRows(db),
-    records: records.map((r) => ({ ...r })) as SharedRecord[],
-    changes: recorded.changes.filter((c) =>
-      c.changes.every((d) => ids.has(d.record)),
+    records: history
+      ? recordedRecords(db, [...designKinds]).map(
+          (r) => ({ ...r }) as SharedRecord,
+        )
+      : [],
+  };
+}
+
+/** Whether a recorded change is the design data's: every record it changes
+ * is a design record (`ids`). */
+export const designChange = (
+  change: DesignData["changes"][number],
+  ids: ReadonlySet<string>,
+) => change.changes.every((d) => ids.has(d.record));
+
+export function exportDesignData(db: Database): DesignData {
+  const rows = exportDesignRows(db);
+  const ids = new Set(rows.records.map((r) => r.id));
+  return {
+    ...rows,
+    changes: exportRecordedHistory(db).changes.filter((c) =>
+      designChange(c, ids),
     ),
   };
 }

@@ -502,6 +502,16 @@ export interface LanguageModule {
     sources: readonly SourceInput[],
     signal?: AbortSignal,
   ) => AsyncIterable<ParseOutcome>;
+  /**
+   * For a module without `parse`: the symbols a file declares, from its
+   * syntax alone, each as its analysis writes it (kind, identity and range,
+   * so the stored ids agree). A project's first index publishes them,
+   * without links and marked partial, before the long analysis. Undefined
+   * for a file its analysis will store failed (code that does not parse).
+   */
+  outline?: (
+    source: SourceInput,
+  ) => SymbolDraft[] | undefined | Promise<SymbolDraft[] | undefined>;
   /** Explicit whole-program phase. May construct a compiler program from the supplied snapshot. */
   analyze?: (
     context: ProjectAnalysisContext,

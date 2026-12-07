@@ -211,25 +211,41 @@ export function neighbourhood(
     links: [...links.values()].sort((a, b) => compare(a.id, b.id)),
   };
 }
-/** The ids of unresolved call rows with a relevant spelling or explicit
- * target hint, in id order. SQL is a broad prefilter; the caller must
- * classify the stored evidence. */
+/** The unresolved call rows with a relevant spelling or explicit target
+ * hint for any of `targets`, in id order, each with the indexes of the
+ * targets it is relevant to. One scan serves every target, each judged by
+ * its own condition: its module, and its name in the target name, its id
+ * in the body, or a {file, key} hint naming it. A hint is looked for only
+ * in a body holding the key's JSON text (bodies are JSON.stringify output).
+ * SQL is a broad prefilter; the caller must classify the stored evidence. */
 export function* unresolvedCallHintIds(
   db: DatabaseSync,
-  target: GraphSymbol,
-): Generator<string> {
-  const rows = db.prepare(`SELECT id FROM graph_links
-      WHERE module=? AND kind='calls' AND resolution='unresolved' AND
-      (instr(json_extract(body,'$.targetName'),?)>0 OR instr(body,?)>0 OR EXISTS(
-        SELECT 1 FROM json_each(graph_links.body,'$.data.targets') hint
+  targets: readonly GraphSymbol[],
+): Generator<{ id: string; targets: number[] }> {
+  if (!targets.length) return;
+  const relevant = (
+    i: number,
+  ) => `(module=? AND (instr(name,?)>0 OR instr(body,?)>0 OR (instr(body,?)>0 AND EXISTS(
+        SELECT 1 FROM json_each(body,'$.data.targets') hint
         WHERE CASE WHEN hint.type='object' THEN json_extract(hint.value,'$.file') END=?
-          AND CASE WHEN hint.type='object' THEN json_extract(hint.value,'$.key') END=?)) ORDER BY id`);
+          AND CASE WHEN hint.type='object' THEN json_extract(hint.value,'$.key') END=?)))) AS t${i}`;
+  const rows = db.prepare(`SELECT * FROM (
+      SELECT id, ${targets.map((_, i) => relevant(i)).join(", ")} FROM (
+        SELECT id, module, body, json_extract(body,'$.targetName') AS name
+        FROM graph_links WHERE kind='calls' AND resolution='unresolved'))
+      WHERE ${targets.map((_, i) => `t${i}`).join(" OR ")} ORDER BY id`);
   for (const row of rows.iterate(
-    target.module,
-    target.name,
-    target.id,
-    target.file,
-    target.key,
+    ...targets.flatMap((t) => [
+      t.module,
+      t.name,
+      t.id,
+      JSON.stringify(t.key),
+      t.file,
+      t.key,
+    ]),
   ))
-    yield row.id as string;
+    yield {
+      id: row.id as string,
+      targets: targets.flatMap((_, i) => (row[`t${i}`] ? [i] : [])),
+    };
 }
