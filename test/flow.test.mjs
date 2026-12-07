@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { analyseFile } from "../dist/analysis/index.js";
 import { compileFlow, flowGraph } from "../dist/behaviour/flow.js";
-function model(source, scope = {}) {
+function model(source, scope = {}, byteBudget) {
   const dir = mkdtempSync(join(tmpdir(), "pym-flow-"));
   try {
     const file = join(dir, "m.pym");
@@ -17,7 +17,7 @@ function model(source, scope = {}) {
       ir.diagnostics.filter((d) => d.severity === "error"),
       [],
     );
-    return flowGraph(compileFlow(ir, "main", scope));
+    return flowGraph(compileFlow(ir, "main", scope), byteBudget);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -118,6 +118,24 @@ test("tagged outcomes and nested calls share source semantics", () => {
       block,
     );
   }
+  // A helper's own parallel block waiting for answers parks its branch as
+  // well: the outer block's other branch still runs, and here its submit is
+  // what lets the inner calls be answered, so every order returns.
+  const nested = (helper) =>
+    model(
+      `machine D { state asked: Nat in 0..2 = 0; state poked: Bool = false; event go when asked < 2 { asked = asked + 1; } event poke when !poked { poked = true; } invariant ok = asked <= 2; } op ask(id: Nat) -> Unit protocol D { submit go; outcome unit when poked; }; op ping() -> Unit protocol D { submit poke; outcome unit when true; }; flow helper() -> Unit { ${helper} return unit; } flow main() -> Unit { parallel { call helper(); call ping(); } return unit; }`,
+    );
+  for (const helper of [
+    "parallel { call ask(1); call ask(2); }",
+    "parallel for i in 2 { call ask(i); }",
+  ]) {
+    const graph = nested(helper);
+    assert.ok(
+      graph.states.some((s) => s.status === "returned"),
+      helper,
+    );
+    assert.deepEqual(graph.blocked ?? [], [], helper);
+  }
   // Branch blocks run as threads sharing a channel: a pipeline returns with
   // its producer waiting on the full channel; a receiver on a channel no
   // branch closes waits for ever; a second close is a violation.
@@ -181,6 +199,17 @@ test("a mutable accumulator carries its value across iterations", () => {
   );
   assert.ok(graph.states.some((s) => s.status === "violated"));
   assert.ok(graph.states.some((s) => s.status === "returned"));
+  // The states a graph holds are budgeted by their size: past it, the
+  // result is a reported budget, never a truncated check.
+  assert.throws(
+    () =>
+      model(
+        "flow main(N: Nat) -> Unit bound N <= 3 { let mut total = 0; for i in N { total = total + 1; } assert total < 3; }",
+        {},
+        4000,
+      ),
+    /Flow graph exceeds its memory budget: \d+ states hold about .*; no truncated check was performed/,
+  );
   const capped = model(
     "flow main(N: Nat) -> Unit bound N <= 3 { let mut n = 0; while n < N bound 2 { n = n + 1; } }",
   );
@@ -213,7 +242,7 @@ test("a mutable accumulator carries its value across iterations", () => {
     ).states.some((s) => s.status === "violated");
   assert.equal(
     ports(
-      'seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size && seen.get(1) == Some("a") && None != seen.get(1) && seen.get(3) == None',
+      'seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size && ports.insert(7).has(7) && seen.insert(9, "z").get(9) == Some("z") && seen.get(1) == Some("a") && None != seen.get(1) && seen.get(3) == None',
     ),
     false,
   );

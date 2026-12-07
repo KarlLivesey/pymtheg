@@ -6,6 +6,8 @@ import {
   removeCodeLink,
 } from "../architecture/code-links.js";
 import { StudioError } from "./service.js";
+import { z } from "zod";
+import { draftKeySchema } from "../architecture/draft.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
 /** A link changed since the page showed it is a conflict (409). */
@@ -106,11 +108,22 @@ export async function architectureWriteRoutes({
     if (url.pathname === "/api/architecture/draft") {
       if (!object(data) || !Number.isSafeInteger(data.version))
         throw new StudioError(400, "Draft revision is required");
+      // `tab`: the tab whose draft this is; `adopt`: the other tab whose
+      // draft it takes over.
+      const tab = draftKeySchema.optional().safeParse(data.tab),
+        adopt = z
+          .object({ tab: draftKeySchema, version: z.number().int().min(0) })
+          .optional()
+          .safeParse(data.adopt);
+      if (!tab.success || !adopt.success || (adopt.data && !tab.data))
+        throw new StudioError(400, "Invalid draft tab");
       return send(
         await studio.saveArchitectureDraft(
           service,
           Number(data.version),
           data.draft,
+          tab.data,
+          adopt.data,
         ),
       );
     }

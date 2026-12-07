@@ -336,20 +336,54 @@ machine M(clients: Nat = 2) {
   assert.equal(overlap.verdict, "violated");
   assert.equal(replay(shared, overlap.trace).valid, true);
   assert.equal(overlap.trace.at(-1).values["slot[1].phase"], "Held");
-  // An index chosen by state is not expanded into case splits.
-  const dir = mkdtempSync(join(tmpdir(), "pym-explore-"));
-  try {
-    const file = join(dir, "main.pym");
-    writeFileSync(
-      file,
-      "machine M(n: Nat = 2) { state h: Nat in 0..1 = 0; state b[n]: Bool = false; event e when !b[h] { h = 1; } invariant ok = true; }",
-    );
-    const plan = lower(analyseFile(file).ir, "M");
-    assert.equal(plan.kind, "unsupported");
-    assert.match(plan.reasons[0], /index of b must be fixed by event/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  // An index chosen by state is one event instance per element, and is
+  // checked in range wherever it is read: a stale cursor is a
+  // counterexample whose last state holds the index; a read the guard
+  // protects is not.
+  const cursor = (guard, top) =>
+    explore(
+      fixture(`machine M {
+  state ready[3]: Bool = false;
+  state selected: Nat in 0..${top} = 0;
+  event advance when selected < ${top} { selected = selected + 1; }
+  event complete when ${guard}!ready[selected] { ready[selected] = true; }
+  invariant valid = selected <= 3;
+}`).model,
+    ).properties;
+  assert.ok(
+    cursor("", 2).every((p) => p.verdict === "passed"),
+    "in range",
+  );
+  const stale = cursor("", 3).find(
+    (p) => p.property === "ready[selected] in range (complete)",
+  );
+  assert.equal(stale.verdict, "violated");
+  assert.equal(stale.trace.at(-1).values.selected, 3n);
+  assert.ok(
+    cursor("selected < 3 && ", 3).every((p) => p.verdict === "passed"),
+    "guarded",
+  );
+  // An enum-valued if in an update is one atomic update per branch.
+  const release = (extra) =>
+    explore(
+      fixture(`type Release = Live | Held | Detached;
+machine M {
+  state outcome: Release = Live;
+  state kept: Bool = true;
+  ${extra}
+  event select when outcome == Live { outcome = if kept { Held } else { Detached }; }
+  invariant kept_never_detaches = !kept || outcome != Detached;
+  invariant never_detached = outcome != Detached;
+}`).model,
+    ).properties.map((p) => [p.property, p.verdict]);
+  assert.deepEqual(release(""), [
+    ["kept_never_detaches", "passed"],
+    ["never_detached", "passed"],
+  ]);
+  assert.deepEqual(release("event drop when kept { kept = false; }"), [
+    ["kept_never_detaches", "passed"],
+    ["never_detached", "violated"],
+  ]);
 });
 test("budget never passes unviolated properties and retains validated violations", () => {
   const { model } = fixture(branching);

@@ -4,6 +4,7 @@ import {
   type Stmt,
   blocks,
   nodeKey,
+  receiverOf,
   type Expr,
   exprChildren,
 } from "../language/ast.js";
@@ -72,6 +73,9 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
           return [
             "call",
             ir.info.get(nodeKey(e.span))?.target,
+            canonical(
+              receiverOf(e) ?? { kind: "literal", value: null, span: e.span },
+            ),
             e.args.map((a) => canonical(a.expr)),
           ];
         case "unary":

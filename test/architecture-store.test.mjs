@@ -17,6 +17,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndex,
+  adoptStoreDraft,
   saveStoreCheckpoint,
   saveStoreDraft,
   searchStore,
@@ -135,6 +136,37 @@ test("a recovery draft survives restart and refuses a competing session", () =>
       "An unfinished decision",
     );
     assert.equal((await saveStoreDraft(first, 1, null)).draft, null);
+    // Each Studio tab keeps its own draft: tab B saves beside tab A, and
+    // is only offered A's draft, which it can take over in one move.
+    assert.equal(
+      (await saveStoreDraft(first, 0, draft, undefined, "tabA")).version,
+      1,
+    );
+    const b = readStoreDraft(second, "tabB");
+    assert.deepEqual(
+      [b.version, b.draft, b.elsewhere?.tab, b.elsewhere?.version],
+      [0, null, "tabA", 1],
+    );
+    const other = { ...draft, label: "Tab B's own" };
+    assert.equal(
+      (await saveStoreDraft(second, 0, other, undefined, "tabB")).version,
+      1,
+    );
+    // An own draft is never replaced by another's.
+    await assert.rejects(
+      () => adoptStoreDraft(second, "tabB", 1, "tabA", 1),
+      /another session/,
+    );
+    await saveStoreDraft(second, 1, null, undefined, "tabB");
+    const taken = await adoptStoreDraft(second, "tabB", 2, "tabA", 1);
+    assert.equal(taken.draft.label, "Draft");
+    assert.deepEqual(
+      [
+        readStoreDraft(first, "tabA").draft,
+        readStoreDraft(first, "tabB").version,
+      ],
+      [null, 3],
+    );
   }));
 
 test("search is case-insensitive for Unicode and hides internal registry files", () =>

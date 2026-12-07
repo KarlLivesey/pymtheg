@@ -19,7 +19,7 @@ import { checkpointStorageBytes, retainedBytes } from "./store-accounting.js";
 import { blobCost, blobText, eachBlob, putBlob } from "./store-blobs.js";
 import { sharedSnapshot } from "./design-local.js";
 import { headingRegistryPath } from "./headings.js";
-import { readDraft } from "./store-records.js";
+import { exportedDraft, readDraft } from "./store-records.js";
 import {
   legacyAcknowledgement,
   syncAcknowledgements,
@@ -132,7 +132,7 @@ export function exportHistory(
   const active = db
     .prepare("SELECT value FROM meta WHERE key='active'")
     .get()?.value;
-  const draft = readDraft(db).draft as {
+  const draft = exportedDraft(db) as {
     document?: { path: string };
     target?: { document: string };
   } | null;

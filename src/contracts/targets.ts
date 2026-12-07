@@ -13,6 +13,8 @@ import {
   RustUnsupported,
   SLEEP,
   rustSleepHelper,
+  rustChannelHelper,
+  rustChannelNames,
   snake,
   type RustScope,
 } from "./rust-body.js";
@@ -449,7 +451,12 @@ export function emitRust(
             boxed: !!boxed(recordId, d.fields[i]!.type),
           };
     },
-    reserved: new Set([...rustReserved, ...names.values(), SLEEP]),
+    reserved: new Set([
+      ...rustReserved,
+      ...names.values(),
+      SLEEP,
+      ...rustChannelNames,
+    ]),
     usage: { bigint: false },
   };
   const lines = [
@@ -652,6 +659,7 @@ export function emitRust(
       );
     }
   if (scope.usage.sleep) lines.push(...rustSleepHelper, "");
+  if (scope.usage.channel) lines.push(...rustChannelHelper, "");
   const bigints = integers || scope.usage.bigint;
   if (bigints && !integers)
     lines.splice(

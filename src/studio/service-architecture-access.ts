@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio's architecture store handles: the writer, a read-only reader that is
 // reopened when another process changes the snapshot, and the one import or
-// save that may run at a time, which closing Studio aborts and awaits.
+// saves, queued to run one at a time, which closing Studio aborts and awaits.
 import { existsSync } from "node:fs";
 import {
   type ArchitectureStore,
@@ -31,10 +31,11 @@ export interface ArchitectureAccessHost {
 export interface ArchitectureAccess {
   architectureStore: Promise<ArchitectureStore> | null;
   architectureReader: Promise<ArchitectureStore> | null;
-  architectureJob: {
+  /** The writes running or queued; one runs at a time (the design lock). */
+  architectureJobs: Set<{
     abort: AbortController;
     done: Promise<unknown>;
-  } | null;
+  }>;
   readonly root: string;
   readonly host: ArchitectureAccessHost;
   /** Indexes by checkpoint ID, shared by the reader and the writer. */
@@ -47,24 +48,25 @@ export function createArchitectureAccess(
   return {
     architectureStore: null,
     architectureReader: null,
-    architectureJob: null,
+    architectureJobs: new Set(),
     root,
     host,
     indexCache: new Map(),
   };
 }
-/** Runs one architecture import or save; a second concurrent one is refused. */
+/**
+ * Runs one architecture import or save. A write that arrives while another
+ * runs (a second tab, a quick second save) waits for it on the design lock
+ * and then runs on the version it left: a save of another record lands on
+ * top of it, and a save of the same record is refused as a conflict by the
+ * save itself.
+ */
 export async function write<T>(
   access: ArchitectureAccess,
   signal: AbortSignal,
   operation: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
   if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
-  if (access.architectureJob)
-    throw new StudioError(
-      409,
-      "An architecture import or save is already running",
-    );
   const abort = new AbortController(),
     cancel = () => abort.abort();
   signal.addEventListener("abort", cancel, { once: true });
@@ -89,12 +91,13 @@ export async function write<T>(
       throw new StudioError(409, "Architecture write cancelled");
     throw error;
   });
-  access.architectureJob = { abort, done };
+  const job = { abort, done };
+  access.architectureJobs.add(job);
   try {
     return await done;
   } finally {
     signal.removeEventListener("abort", cancel);
-    if (access.architectureJob?.done === done) access.architectureJob = null;
+    access.architectureJobs.delete(job);
   }
 }
 
@@ -146,12 +149,12 @@ function forgetOnFailure<T>(opening: Promise<T>, forget: () => void) {
   return opening;
 }
 
-/** Aborts and awaits the running write, then closes the reader and writer. */
+/** Aborts and awaits the running and queued writes, then closes the reader
+ * and writer. */
 export async function close(access: ArchitectureAccess): Promise<void> {
-  if (access.architectureJob) {
-    access.architectureJob.abort.abort();
-    await access.architectureJob.done.catch(() => {});
-  }
+  const jobs = [...access.architectureJobs];
+  for (const job of jobs) job.abort.abort();
+  await Promise.all(jobs.map((job) => job.done.catch(() => {})));
   for (const opening of [access.architectureReader, access.architectureStore]) {
     // A store that failed to open has nothing to close.
     const store = await opening?.catch(() => null);

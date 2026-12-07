@@ -597,10 +597,16 @@ export async function searchArchitecturePage(
     throw new StudioError(404, "Architecture revision not found");
   return searchStorePage(store, revision, query, offset, limit);
 }
-export async function architectureDraft(architecture: ArchitectureAccess) {
+export async function architectureDraft(
+  architecture: ArchitectureAccess,
+  key?: string,
+) {
   const store = await architectureAccess.open(architecture);
   return (
-    (store ? readStoreDraft(store) : undefined) ?? { version: 0, draft: null }
+    (store ? readStoreDraft(store, key) : undefined) ?? {
+      version: 0,
+      draft: null,
+    }
   );
 }
 /** The history archive, without a private source's documents unless

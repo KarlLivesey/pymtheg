@@ -18,6 +18,7 @@ import type {
   ContractExpr,
   ContractMachine,
   ContractStatement,
+  ChannelReceive,
 } from "./body.js";
 import type { ContractType } from "./document.js";
 
@@ -573,6 +574,45 @@ function quantifier(
 /** `[A, B]` naming a generic union's variant type with its arguments. */
 const instance = (f: Frame, args: ContractType[] | undefined) =>
   args?.length ? `[${args.map((a) => f.scope.type(a)).join(", ")}]` : "";
+/** A received value `received` (with `ok` false once the channel is closed
+ * and drained) as the Option local the design binds. */
+function receivedOption(
+  f: Frame,
+  r: ChannelReceive,
+  received: string,
+  ok: string,
+  indent: string,
+): string[] {
+  const option: ContractType = {
+    kind: "named",
+    symbolId: r.option.unionId,
+    ...(r.option.unionArgs ? { args: r.option.unionArgs } : {}),
+  };
+  const value = `\u0000${received}`;
+  f.locals.set(value, {
+    go: received,
+    rep: isInteger(r.element) ? "big" : "value",
+    type: r.element,
+  });
+  const variant = (name: string, payload: boolean) =>
+    variantValue(f, {
+      kind: "variant",
+      name,
+      payload: payload ? { kind: "local", name: value } : null,
+      unionId: r.option.unionId,
+      ...(r.option.unionArgs ? { unionArgs: r.option.unionArgs } : {}),
+    });
+  const go = declare(f, r.name, { rep: "value", type: option });
+  return [
+    `${indent}var ${go} ${f.scope.type(option)}`,
+    `${indent}if ${ok} {`,
+    `${indent}    ${go} = ${variant("Some", true)}`,
+    `${indent}} else {`,
+    `${indent}    ${go} = ${variant("None", false)}`,
+    `${indent}}`,
+    `${indent}_ = ${go}`,
+  ];
+}
 function variantValue(
   f: Frame,
   e: Extract<ContractExpr, { kind: "variant" }>,
@@ -731,6 +771,69 @@ function statements(
         }
         break;
       }
+      case "channel": {
+        const go = declare(f, s.name, { rep: "value" });
+        out.push(
+          `${indent}${go} := make(chan ${f.scope.type(s.element)}, ${s.capacity.kind === "integer" ? s.capacity.value : native(expression(f, s.capacity), "int")})`,
+          `${indent}_ = ${go}`,
+        );
+        break;
+      }
+      case "branches": {
+        // Each branch is a goroutine; the block ends when all have.
+        f.scope.imports.add("sync");
+        const group = unique(f, "group");
+        out.push(
+          `${indent}var ${group} sync.WaitGroup`,
+          `${indent}${group}.Add(${s.branches.length})`,
+        );
+        for (const branch of s.branches)
+          out.push(
+            `${indent}go func() {`,
+            `${indent}    defer ${group}.Done()`,
+            ...nested(branch),
+            `${indent}}()`,
+          );
+        out.push(`${indent}${group}.Wait()`);
+        break;
+      }
+      case "send":
+        out.push(
+          `${indent}${lookup(f, s.channel).go} <- ${expression(f, s.value)}`,
+        );
+        break;
+      case "close":
+        out.push(`${indent}close(${lookup(f, s.channel).go})`);
+        break;
+      case "recv": {
+        const received = unique(f, s.name + "Received"),
+          ok = unique(f, "ok");
+        out.push(
+          `${indent}${received}, ${ok} := <-${lookup(f, s.channel).go}`,
+          ...receivedOption(f, s, received, ok, indent),
+        );
+        break;
+      }
+      case "select": {
+        out.push(`${indent}select {`);
+        for (const arm of s.arms) {
+          const channel = lookup(f, arm.channel).go;
+          if (arm.op === "recv") {
+            const received = unique(f, arm.name + "Received"),
+              ok = unique(f, "ok");
+            out.push(
+              `${indent}case ${received}, ${ok} := <-${channel}:`,
+              ...receivedOption(f, arm, received, ok, indent + "    "),
+            );
+          } else
+            out.push(
+              `${indent}case ${channel} <- ${expression(f, arm.value)}:`,
+            );
+          out.push(...nested(arm.body));
+        }
+        out.push(`${indent}}`);
+        break;
+      }
       case "parallel": {
         if (f.tracksTag)
           throw new GoUnsupported(
@@ -808,7 +911,14 @@ function statements(
         break;
       case "for": {
         const source = expression(f, s.source);
-        if (s.over === "list") {
+        if (s.over === "channel") {
+          // Receives until the channel is closed and drained.
+          const go = declare(f, s.name, {
+            rep: isInteger(s.element) ? "big" : "value",
+            ...(s.element ? { type: s.element } : {}),
+          });
+          out.push(`${indent}for ${go} := range ${source} {`);
+        } else if (s.over === "list") {
           const go = declare(f, s.name, {
             rep: isInteger(s.element) ? "big" : "value",
             ...(s.element ? { type: s.element } : {}),
