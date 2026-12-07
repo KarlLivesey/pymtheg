@@ -37,7 +37,8 @@ Then:
   it. Run it again after editing the document: only records made from a
   changed heading are rewritten (kind, title, note); a record that existed
   before keeps its own, and records whose heading is gone are listed under
-  `removed`.
+  `removed`. To change an ID, keep the heading's anchor (`## R2 Title
+  {#keep}`): the record made from it is renamed (`renamed`), never doubled.
 
 `start` and `plan` answer with each item's progress and link states, so do
 not follow them with `status`, `list` or `check`. `add` answers with each
