@@ -1077,7 +1077,11 @@ export async function planQuestionAnswers(
   input: CodeLinkOptions,
 ): Promise<Map<string, string[]>> {
   return withPlan(input, false, (_store, plan, code) => {
-    const progress = progressContext(plan.records, code.linksOf, () => undefined);
+    const progress = progressContext(
+      plan.records,
+      code.linksOf,
+      () => undefined,
+    );
     const answers = new Map<string, string[]>();
     for (const record of plan.records.all())
       if (record.kind === "question")
