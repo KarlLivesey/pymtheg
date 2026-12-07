@@ -211,6 +211,24 @@ test("resource creation, failure, and cancellation are preserved in execution", 
     graph.states.some((s) => s.error?.code === "resource"),
     false,
   );
+  // A created List<File>: each element is settled in a loop, also when
+  // cancellation comes before the list exists or part way through it.
+  const many =
+    "op openAll(n: Nat) -> List<File> effects(state.File) creates result bound result <= 2; flow main(n: Nat) -> Unit effects(state.File) bound n <= 1 { call openAll(n) as files; ";
+  const cleanup = " on cancel { for f in files { transition f -> Closed; } }";
+  const closed = model(
+    resourceSource +
+      many +
+      "for f in files { transition f -> Closed; } return unit; }" +
+      cleanup,
+  );
+  assert.ok(closed.states.some((s) => s.status === "cancelled"));
+  assert.equal(
+    closed.states.some((s) => s.error?.code === "resource"),
+    false,
+  );
+  const leaked = model(resourceSource + many + "return unit; }" + cleanup);
+  assert.ok(leaked.states.some((s) => s.error?.code === "resource"));
 });
 test("returning without cleanup creates a resource counterexample", () => {
   const graph = model(

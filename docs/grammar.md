@@ -183,7 +183,8 @@ q; a trigger that is never reached, an unfinished search or `simulate` leaves
 the rule unresolved.
 
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
-operation. A protocol links an abstract operation to an ordinary finite machine.
+operation; a created `List<R>` (with `bound result <= N`) is settled element by
+element, like an owned `List<R>` parameter. A protocol links an abstract operation to an ordinary finite machine.
 Its submit event occurs at the call; other machine events interleave, including
 beyond cancellation/return. Enabled outcome guards permit response observation in
 a separate step. Protocol operations may take plain and borrowed parameters;

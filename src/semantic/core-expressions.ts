@@ -810,11 +810,15 @@ export function expression(
       "A conditional expression cannot choose an owned resource; use an if or match statement",
       e.span,
     );
-  // A name may denote an owned collection parameter; any other expression
-  // building or holding resources (list literals, records) stays unsupported.
+  // A name may denote an owned collection (a parameter, or an operation's
+  // created result); any other expression building or holding resources
+  // (list literals, records) stays unsupported.
   else if (
     containsResource(ctx, t) &&
-    !resourceResult(ctx.ir, t) &&
+    !(
+      resourceResult(ctx.ir, t) &&
+      (e.kind === "name" || !resourceResult(ctx.ir, t)!.collection)
+    ) &&
     !(e.kind === "name" && resourceCollection(ctx.ir, t))
   )
     add(
