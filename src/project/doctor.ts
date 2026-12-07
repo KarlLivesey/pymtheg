@@ -201,10 +201,10 @@ async function planningStore(root: string): Promise<Check | undefined> {
  * it (no merge conflicts, a consistent plan, whole records). Absent while
  * the folder holds no design.
  */
-async function designFolder(root: string): Promise<Check | undefined> {
+function designFolder(root: string): Check | undefined {
   const name = "Project design";
   try {
-    const files = await checkDesignText(root);
+    const files = checkDesignText(root);
     return files
       ? {
           name,
@@ -369,7 +369,7 @@ export async function doctor(
   checks.push(storage());
   const project = await planningStore(findProjectRoot(process.cwd()));
   if (project) checks.push(project);
-  const design = await designFolder(findProjectRoot(process.cwd()));
+  const design = designFolder(findProjectRoot(process.cwd()));
   if (design) checks.push(design);
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
