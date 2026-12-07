@@ -81,3 +81,18 @@ export function* relations(
       yield { x: x!, y: y!, min: fact.min, max: fact.max };
   }
 }
+
+/** `for i in n` over a Nat value `n`: `i < n`, and so `i` is also below
+ * each value that `n` is recorded to be at most (a guard `xs.count >= n`
+ * gives `i < xs.count`). */
+export function relateBelow(env: Facts, i: string, n: string): void {
+  const above: [string, bigint][] = [];
+  for (const r of relations(env)) {
+    // n - y <= max, so i - y <= max - 1.
+    if (r.x === n && r.max !== null && r.y !== i) above.push([r.y, r.max]);
+    // x - n >= min, so n - x <= -min.
+    if (r.y === n && r.min !== null && r.x !== i) above.push([r.x, -r.min]);
+  }
+  relate(env, i, n, null, -1n);
+  for (const [y, max] of above) relate(env, i, y, null, max - 1n);
+}

@@ -21,6 +21,8 @@ import {
   expressionAssumptions,
   type Facts,
 } from "./facts.js";
+import { fieldPathsAsNames } from "./facts-core.js";
+import { relateBelow } from "./facts-relations.js";
 import { result } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
@@ -281,6 +283,10 @@ export function walk(
           ...(child.get(s.name) ?? unknown),
           bindingId: nodeKey(s.span),
         });
+        // `for i in n` (a name or a field path): i < n.
+        const counted = fieldPathsAsNames(s.count);
+        if (type?.kind === "primitive" && counted.kind === "name")
+          relateBelow(child, s.name, counted.name);
       }
       walk(scope, s.body, child, cancel);
     } else if (s.kind === "return" || s.kind === "propagate") {
