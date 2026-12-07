@@ -323,6 +323,9 @@ test("Markdown headings and catalogue sections become linkable records", () => {
       functions: [{ id: "service.handle", name: "handle", owner: "service" }],
       types: {},
       publicRoutes: { Get: { callees: ["service.handle"] } },
+      // A command invokes the function of its key; with none, the edge
+      // stays unresolved and never points at the command itself.
+      replicatedCommands: { "service.handle": {}, sync: {} },
       reviewFindings: [{ id: "Audit-1", targets: ["R03"], status: "open" }],
       profiles: { pure: { signature: "sync" } },
       releaseState: "unpublished",
@@ -345,6 +348,14 @@ test("Markdown headings and catalogue sections become linkable records", () => {
   const edges = refs(index);
   assert.ok(edges.includes(`${heading.id}>document:requirements.md`));
   assert.ok(edges.includes("route:publicRoutes:Get>function:service.handle"));
+  assert.ok(
+    edges.includes("command:service.handle>function:service.handle"),
+  );
+  const invokes = index.edges.find((e) => e.from === "command:sync");
+  assert.deepEqual(
+    [invokes.kind, invokes.to, invokes.unresolved],
+    ["invokes", "unresolved:sync", true],
+  );
   assert.ok(edges.includes(`review:Audit-1>${heading.id}`));
 });
 
