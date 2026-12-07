@@ -71,7 +71,7 @@ function sizeStamp(path: string): string {
 }
 
 /** The program and settings a Cargo call runs with (cargo-run.ts runCargo). */
-function cargoIdentity(cargo: HostCargo, home: string) {
+export function cargoIdentity(cargo: HostCargo, home: string) {
   const env = Object.fromEntries(
     Object.entries(cargo.env)
       .filter(([name]) => /^(CARGO|RUSTUP)_|^RUSTC/.test(name))
@@ -152,22 +152,30 @@ function registryState(home: string, names: readonly string[]) {
       ),
     ]),
     cache: list(cache).map((registry) => {
-      const files = list(join(cache, registry));
+      // Each file under every name it can belong to: `<name>-<digit>…`.
+      const byName = new Map<string, string[]>();
+      for (const file of list(join(cache, registry)))
+        for (let at = file.indexOf("-"); at > 0; at = file.indexOf("-", at + 1))
+          if (/\d/.test(file[at + 1] ?? "")) {
+            const name = file.slice(0, at);
+            byName.set(name, [...(byName.get(name) ?? []), file]);
+          }
       return [
         registry,
         sorted.map((name) =>
-          files
-            .filter(
-              (file) =>
-                file.startsWith(`${name}-`) &&
-                /^\d/.test(file.slice(name.length + 1)),
-            )
-            .map((file) => [file, sizeStamp(join(cache, registry, file))]),
+          (byName.get(name) ?? []).map((file) => [
+            file,
+            sizeStamp(join(cache, registry, file)),
+          ]),
         ),
       ];
     }),
   };
 }
+
+/** `registryState`, hashed: what a kept answer records and compares. */
+const registryStamp = (home: string, names: readonly string[]) =>
+  contentHash(JSON.stringify(registryState(home, names)));
 
 type Kept = { names: string[]; state: string; written: Written };
 
@@ -191,8 +199,7 @@ export async function keptOfflineLock(
     JSON.stringify([FORMAT, root, files, cargoIdentity(cargo, home)]),
   );
   const path = join(place, key);
-  const state = (names: readonly string[]) =>
-    contentHash(JSON.stringify(registryState(home, names)));
+  const state = (names: readonly string[]) => registryStamp(home, names);
   try {
     const kept = JSON.parse(readFileSync(path, "utf8")) as Kept;
     if (kept.state === state(kept.names)) return kept.written;
@@ -218,4 +225,84 @@ export async function keptOfflineLock(
     // The cache is optional: Cargo's answer stands either way.
   }
   return written;
+}
+
+/** What `withDerivedLocks` gave, and the registry cache state it read. */
+type KeptDerived = { names: string[]; state: string; contexts: Context[] };
+
+/**
+ * The Cargo contexts a run derived (locks Cargo wrote or brought up to date,
+ * after fetching what the cache lacked) for exactly these Cargo files
+ * (manifests, committed locks, configuration) and this Cargo: the
+ * resolution a sync reuses, since an edit to a source file cannot change
+ * the dependency graph. It is reused only while the registry cache holds
+ * the same for every package the manifests and derived locks name, as
+ * `keptOfflineLock` checks. Only a run that reported no problem, and during
+ * which the cache did not change, is kept.
+ */
+export function keptDerived(
+  contexts: readonly Context[],
+  home: string,
+  cargo: HostCargo,
+): {
+  read: () => Context[] | undefined;
+  keep: <T extends { contexts: Context[]; notices: readonly unknown[] }>(
+    derive: () => Promise<T>,
+  ) => Promise<T>;
+} {
+  const place = folder();
+  const files = contexts
+    .map((c) => [c.path, c.status, c.text])
+    .sort(([a], [b]) => ((a as string) < (b as string) ? -1 : 1));
+  const path =
+    place &&
+    join(
+      place,
+      `derived-${contentHash(JSON.stringify([FORMAT, files, cargoIdentity(cargo, home)]))}`,
+    );
+  return {
+    read: () => {
+      if (!path) return undefined;
+      try {
+        const kept = JSON.parse(readFileSync(path, "utf8")) as KeptDerived;
+        return kept.state === registryStamp(home, kept.names)
+          ? kept.contexts
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    keep: async (derive) => {
+      if (!place || !path) return derive();
+      const names = dependencyNames(contexts);
+      const before = registryStamp(home, names);
+      const result = await derive();
+      if (result.notices.length || registryStamp(home, names) !== before)
+        return result;
+      const all = [
+        ...names,
+        ...result.contexts.flatMap((c) =>
+          posix.basename(c.path) === "Cargo.lock" && c.status === "clean"
+            ? lockNames(c.text)
+            : [],
+        ),
+      ];
+      try {
+        mkdirSync(place, { recursive: true, mode: 0o700 });
+        const temporary = `${path}.${process.pid}.${threadId}.tmp`;
+        writeFileSync(
+          temporary,
+          JSON.stringify({
+            names: all,
+            state: registryStamp(home, all),
+            contexts: result.contexts,
+          } satisfies KeptDerived),
+        );
+        renameSync(temporary, path);
+      } catch {
+        // The cache is optional: the derived contexts stand either way.
+      }
+      return result;
+    },
+  };
 }

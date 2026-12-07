@@ -42,6 +42,7 @@ import { openSession, type Scope, type Session } from "./analysis-session.js";
 import {
   assumedDependents,
   declaringFiles,
+  withPlainReads,
   withWorkspaceAssumptions,
 } from "./analysis-workspace.js";
 
@@ -256,12 +257,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
         !scope.sameSyntax() &&
         !taintFinished(normal.checker)) ||
       exhaustedSessions.has(normal) ||
-      assumedTexts.size ||
-      // An assumed workspace entry: the program without it, below, gives
-      // this file's result as in a full analysis only when no file's
-      // tokens changed, so the files that can see the entry and what the
-      // route declares are the same (analysis-scoped.ts).
-      (workspaceAssumed && !scope.sameSyntax())
+      assumedTexts.size
     ) {
       scope.broken = true;
       return;
@@ -362,7 +358,10 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     }
     analysed = analysed.map(([path, result], index) => [
       path,
-      withWorkspaceAssumptions(result, plain[index]![1]),
+      withPlainReads(
+        withWorkspaceAssumptions(result, plain[index]![1]),
+        plain[index]![1],
+      ),
     ]);
   }
   for (const [path, result] of analysed) {

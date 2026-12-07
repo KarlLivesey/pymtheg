@@ -1,5 +1,31 @@
 # Changes
 
+## 0.2.7
+
+**Large design imports.** Generated files over 16 MiB, or matching an
+`--attach` pattern (MCP `attach`), are kept as attachments: path, size and
+content hash only, read a page at a time through `read_architecture` and
+Studio, and only while they still match. They no longer count toward the
+design's 64 MiB limit. Sources outside the project are read on the machine
+that imported them; elsewhere they say so.
+
+**From an imported record to a checked model.** `read_architecture` section
+`model` turns an imported catalogue function into a design model that
+`check_design` checks: the functions it calls become operations, its bindings
+are checked, and anything it cannot read becomes an explicit `unknown`.
+
+**Fixes.** Studio's "Apply to plan" refuses a suggestion the code no longer
+supports. `plan_versions next` reports separate cycles separately.
+`code_graph implementations` follows the whole implements/extends chain.
+Catalogue compare marks a record changed when what it calls resolves
+differently.
+
+**Faster.** Large TypeScript projects restart without reading unchanged
+files, answer queries in under a second, and re-index more body edits on
+their own. A Rust edit reuses its dependency resolution while manifests,
+locks and the registry cache are unchanged, and a trusted refresh keeps its
+build between runs.
+
 ## 0.2.6
 
 **Code questions.** `code_graph` has `references` (every link to a symbol, any

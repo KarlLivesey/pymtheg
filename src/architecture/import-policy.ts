@@ -26,6 +26,9 @@ export interface DocumentSelection {
   /** Keep a file over the document limit as an attachment (path, size and
    * SHA-256, streamed) instead of refusing the import. */
   attachLarge?: boolean;
+  /** Keep files matching these patterns as attachments whatever their size
+   * or type (generated exports); excluded files stay out. */
+  attach?: readonly string[];
 }
 /** A large file a folder import keeps by reference: its content stays in the
  * source folder, never in the design store, and is never parsed. */
@@ -106,6 +109,14 @@ function matches(path: string, pattern: string): boolean {
     else expression += character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
   return new RegExp("^(?:" + expression + ")(?:/.*)?$").test(path);
+}
+/** Whether a file is kept as an attachment by an attach pattern (every
+ * pattern is checked, so an invalid one is reported). */
+export function attachedByPattern(path: string, options: DocumentSelection) {
+  return (
+    options.attach?.map((pattern) => matches(path, pattern)).some(Boolean) ??
+    false
+  );
 }
 export function documentSkipReason(
   path: string,

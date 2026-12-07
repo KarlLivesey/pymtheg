@@ -2,6 +2,12 @@
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
 import { codeAttention } from "./code-attention.js";
+import {
+  attachmentState,
+  readAttachmentPage,
+  revisionAttachments,
+  selectAttachment,
+} from "../architecture/attachments.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { BranchState } from "../architecture/store-revisions.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
@@ -443,6 +449,52 @@ export async function architectureDocument(
   if (!index.documents.some((d) => d.path === path))
     throw new StudioError(404, "Architecture document not found");
   return readStoreDocument(store, revision, path);
+}
+/** The large files the revision's folder imports keep by path, size and
+ * SHA-256, each with whether its file still holds that content. */
+export async function architectureAttachments(
+  architecture: ArchitectureAccess,
+  revision: string,
+) {
+  const store = await architectureAccess.open(architecture);
+  if (!store) throw new StudioError(404, "No architecture has been imported");
+  const index = await readStoreIndexAsync(store, revision);
+  if (!index) throw new StudioError(404, "Architecture revision not found");
+  const attachments = revisionAttachments(
+    index.documents
+      .filter((d) => d.path.startsWith(".pymtheg-imports/"))
+      .map((d) => readStoreDocument(store, revision, d.path)),
+  );
+  const listed = [];
+  for (const attachment of attachments) {
+    const { state, message } = await attachmentState(
+      architecture.root,
+      attachment,
+    );
+    listed.push({ ...attachment, state, ...(message ? { message } : {}) });
+  }
+  return listed;
+}
+/** One page of an attachment's text, read while it holds its recorded content. */
+export async function architectureAttachmentPage(
+  architecture: ArchitectureAccess,
+  revision: string,
+  path: string,
+  source: string | undefined,
+  byteOffset: number,
+) {
+  const listed = await architectureAttachments(architecture, revision);
+  let attachment;
+  try {
+    // Its identity is its source plus its path (selectAttachment).
+    attachment = selectAttachment(listed, path, source);
+  } catch (error) {
+    throw new StudioError(
+      listed.some((a) => a.path === path) ? 400 : 404,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  return readAttachmentPage(architecture.root, attachment, byteOffset);
 }
 export async function searchArchitecturePage(
   architecture: ArchitectureAccess,

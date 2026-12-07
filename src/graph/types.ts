@@ -382,6 +382,13 @@ export interface ProjectAnalysisContext {
   firstIndex?: boolean;
   /** False when the user chose not to download missing dependencies. */
   fetchDependencies?: boolean;
+  /**
+   * False for a sync (auto-sync, a query's sync): a module may use the
+   * dependency resolution it made before for unchanged manifests and locks
+   * instead of asking its package manager online again. True or absent for
+   * an explicit index.
+   */
+  refreshDependencies?: boolean;
   /** Reports each file whose analysis is done, for index progress. */
   progress?: (path: string) => void;
 }
