@@ -259,7 +259,7 @@ export async function planCommand(
           ? [
               d.answeredBy.length
                 ? `  answered by: ${d.answeredBy.join(", ")}`
-                : "  open: no accepted decision satisfies it yet",
+                : "  open: nothing that satisfies it is accepted or built yet",
             ]
           : []),
         `  owner: ${d.owner} · status: ${d.status}`,

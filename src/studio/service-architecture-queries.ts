@@ -42,7 +42,7 @@ import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { StudioError } from "./errors.js";
 import { settledByStatus } from "../architecture/plan-progress.js";
-import { planItemDetail } from "../architecture/plan-versions-store.js";
+import { planQuestionAnswers } from "../architecture/plan-versions-store.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
@@ -395,7 +395,21 @@ export async function architectureWork(
     const previous = await readStoreIndexAsync(store, id);
     if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
   }
-  const issues = openArchitectureWork(index, history, provenance, records);
+  // Question answers read today's code: only for the current revision.
+  const answers =
+    index.id === storeActiveRevisionId(store)
+      ? await planQuestionAnswers({
+          root: architecture.root,
+          storedGraph: true,
+        }).catch(() => undefined)
+      : undefined;
+  const issues = openArchitectureWork(
+    index,
+    history,
+    provenance,
+    records,
+    answers,
+  );
   const native = authoredDocuments(index, provenance, records);
   const sourcePlans = [];
   for (const { entity, record } of sourceLinkedPlans(store, index, records))
@@ -448,13 +462,11 @@ export async function architectureRecord(
     entity.kind !== "question"
       ? undefined
       : index.id === storeActiveRevisionId(store)
-        ? await planItemDetail({
+        ? await planQuestionAnswers({
             root: architecture.root,
-            item: id.replace(/^plan:/, ""),
             storedGraph: true,
-            limit: 1,
           }).then(
-            (detail) => detail.answeredBy ?? [],
+            (answers) => answers.get(id) ?? byStatus(),
             () => byStatus(),
           )
         : byStatus();

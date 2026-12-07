@@ -21,6 +21,7 @@ import {
 import {
   changePlanVersion,
   planItemDetail,
+  planQuestionAnswers,
   planItemsWithCodeAt,
   plannedAtPath,
   plannedParts,
@@ -974,6 +975,18 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     });
     const q2 = await planItemDetail({ ...options, item: "Q2" });
     assert.deepEqual([q2.status, q2.answeredBy], ["open", []]);
+    // Its code linked, the function is built and answers the question: the
+    // status, answeredBy and the answers open work and Studio read agree.
+    await createCodeLink({ ...options, record: "F2", selector: "start" });
+    const answered = await planItemDetail({ ...options, item: "Q2" });
+    assert.deepEqual(
+      [
+        answered.status,
+        answered.answeredBy,
+        (await planQuestionAnswers(options)).get("plan:Q2"),
+      ],
+      ["answered", ["plan:F2"], ["plan:F2"]],
+    );
     // finish with rest carries every item left into the next version in
     // the same change: one call, not one per item.
     const v3 = await changePlanVersion({
@@ -985,8 +998,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     });
     const v2 = (await planVersionStatus({ ...options, version: "v2" })).version;
     assert.deepEqual(
-      [v2.progress.carried, v3.version.progress.planned],
-      [v2.progress.total, v2.progress.total],
+      [v2.progress.carried + v2.progress.built, v3.version.progress.planned],
+      [v2.progress.total, v2.progress.carried],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
