@@ -20,6 +20,7 @@ import { withDesignLock } from "./design-lock.js";
 import { storePrivateConflicts } from "./design-next.js";
 import {
   loadDesignText,
+  loadDesignTextForRead,
   markDesignWrite,
   saveDesignText,
 } from "./design-sync.js";
@@ -91,7 +92,9 @@ async function storeAccess<T>(
   // loaded into this checkout's store before the command reads it.
   if (write || !designLoaded)
     try {
-      await loadDesignText(root, writer);
+      await (write
+        ? loadDesignText(root, writer)
+        : loadDesignTextForRead(root, writer));
     } catch (error) {
       throw lockError(error);
     }

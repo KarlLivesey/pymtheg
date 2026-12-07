@@ -39,24 +39,27 @@ export function RecordCodeLinks({
     links?: Links;
     error?: string;
   } | null>(null);
+  // A read a newer one replaces is cancelled, so a burst of changes never
+  // leaves reads queued behind each other.
   useEffect(() => {
-    let live = true;
-    api("architecture/code-links?record=" + encodeURIComponent(record))
-      .then(
-        (value) =>
-          live && setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
+    const request = new AbortController();
+    api(
+      "architecture/code-links?record=" + encodeURIComponent(record),
+      undefined,
+      request.signal,
+    )
+      .then((value) =>
+        setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
-          live &&
+          !request.signal.aborted &&
           setLoaded({
             key,
             error: e instanceof Error ? e.message : String(e),
           }),
       );
-    return () => {
-      live = false;
-    };
+    return () => request.abort();
   }, [record, key]);
   // Code that may be this record's: read after its links, for this read.
   const [candidates, setCandidates] = useState<{
@@ -65,26 +68,24 @@ export function RecordCodeLinks({
     error?: string;
   } | null>(null);
   useEffect(() => {
-    let live = true;
+    const request = new AbortController();
     api(
       "architecture/code-links/candidates?record=" + encodeURIComponent(record),
+      undefined,
+      request.signal,
     )
-      .then(
-        (value) =>
-          live &&
-          setCandidates({ key, found: recordCandidatesSchema.parse(value) }),
+      .then((value) =>
+        setCandidates({ key, found: recordCandidatesSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
-          live &&
+          !request.signal.aborted &&
           setCandidates({
             key,
             error: e instanceof Error ? e.message : String(e),
           }),
       );
-    return () => {
-      live = false;
-    };
+    return () => request.abort();
   }, [record, key]);
   const [notice, setNotice] = useState("");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
