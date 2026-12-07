@@ -114,11 +114,33 @@ export async function recordModel(
     throw new StudioError(404, "Architecture revision not found");
   const entity = index.entities.find((e) => e.id === id);
   if (!entity) throw new StudioError(404, "Architecture record not found");
-  if (entity.kind !== "function")
+  // Only an imported catalogue's function: the index records one at
+  // `["functions", i]` of its document (model-catalogue.ts). Source contracts
+  // and planning records are indexed elsewhere and are not modelled here.
+  const [field, at] = entity.pointer;
+  if (
+    entity.kind !== "function" ||
+    entity.pointer.length !== 2 ||
+    field !== "functions" ||
+    typeof at !== "number"
+  ) {
+    let schema: unknown;
+    try {
+      const parsed = JSON.parse(
+        readStoreDocument(store, revision, entity.document).text,
+      ) as unknown;
+      schema = object(parsed) ? parsed.schema : undefined;
+    } catch {
+      schema = undefined;
+    }
     throw new StudioError(
       400,
-      `${id} is a ${entity.kind}; a model is made from a catalogue function record.`,
+      `${id} is not a function record of an imported catalogue; the model section makes a model from one of those (an entry of a catalogue document's functions).` +
+        (schema === "pymtheg.source-contracts/v1"
+          ? ` It is a source contract from ${entity.document}: its design source is already a model; check it with check_design.`
+          : ` It is a ${entity.kind} record in ${entity.document}.`),
     );
+  }
   const documents = new Map<string, ArchitectureDocument>();
   const data = (e: ArchitectureEntity): Record<string, unknown> => {
     let document = documents.get(e.document);
