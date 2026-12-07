@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { ArchitectureEntity } from "./schema.js";
-import { record, type ArchitectureBuild } from "./model-build.js";
+import {
+  chooseDefinition,
+  record,
+  type ArchitectureBuild,
+} from "./model-build.js";
 
 // Foreign type syntax is indexed conservatively, not interpreted as Pymtheg types.
 const primitiveNames = new Set([
@@ -71,10 +75,7 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
             /[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*/g,
           ) ?? []) {
             const names = typeNames.get(token),
-              target =
-                names?.length === 1 && !names[0]!.conflictOf
-                  ? names[0]
-                  : undefined;
+              target = chooseDefinition(names, catalogue.path);
             if (target) targets.set(target.id, { entity: target, name: token });
             else if (
               names ||
