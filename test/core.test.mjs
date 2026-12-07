@@ -574,6 +574,12 @@ test("type aliases, generic types, tuples and string operations", () => {
       0,
       [],
     ],
+    // Rules that differ only in what a method is called on are not copies.
+    [
+      'rule h1(id: String) -> Bool requires id.length >= 2 = id.slice(0, 1).contains("/"); rule h2(id: String) -> Bool requires id.length >= 2 = id.slice(1, 2).contains("/"); rule k1(a: Set<Nat>, b: Set<Nat>) -> Bool = a.has(1); rule k2(a: Set<Nat>, b: Set<Nat>) -> Bool = b.has(1);',
+      0,
+      [],
+    ],
     [
       "rule worse(s: String) -> Bool requires s.length >= 1 = s.slice(0, 1).trim();",
       1,

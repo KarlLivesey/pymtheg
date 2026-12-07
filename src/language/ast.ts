@@ -493,3 +493,14 @@ export function typeNames(d: Decl): Set<string> {
   }
   return names;
 }
+/** What a method call is called on: its receiver expression, or the local
+ * a dotted name starts with (`m` of `m.get(k)`); undefined for a plain call. */
+export function receiverOf(
+  e: Extract<Expr, { kind: "call" }>,
+): Expr | undefined {
+  if (e.receiver) return e.receiver;
+  const dot = e.name.indexOf(".");
+  return dot > 0
+    ? { kind: "name", name: e.name.slice(0, dot), span: e.span }
+    : undefined;
+}
