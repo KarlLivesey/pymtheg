@@ -869,7 +869,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ...options,
       action: "plan",
       items: [
-        { item: "PA1", title: "PA1", connections: [{ kind: "calls", to: "PA2" }] },
+        {
+          item: "PA1",
+          title: "PA1",
+          connections: [{ kind: "calls", to: "PA2" }],
+        },
         {
           item: "PA2",
           title: "PA2",
@@ -878,9 +882,21 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             { kind: "depends-on", to: "PM" },
           ],
         },
-        { item: "PM", title: "PM", connections: [{ kind: "depends-on", to: "PB1" }] },
-        { item: "PB1", title: "PB1", connections: [{ kind: "calls", to: "PB2" }] },
-        { item: "PB2", title: "PB2", connections: [{ kind: "calls", to: "PB1" }] },
+        {
+          item: "PM",
+          title: "PM",
+          connections: [{ kind: "depends-on", to: "PB1" }],
+        },
+        {
+          item: "PB1",
+          title: "PB1",
+          connections: [{ kind: "calls", to: "PB2" }],
+        },
+        {
+          item: "PB2",
+          title: "PB2",
+          connections: [{ kind: "calls", to: "PB1" }],
+        },
       ],
     });
     const bridged = await planBuildOrder(options);

@@ -180,7 +180,10 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
             const w = frame.next[frame.at++]!;
             if (!index.has(w)) enter(w);
             else if (onStack.has(w))
-              low.set(frame.item, Math.min(low.get(frame.item)!, index.get(w)!));
+              low.set(
+                frame.item,
+                Math.min(low.get(frame.item)!, index.get(w)!),
+              );
             continue;
           }
           frames.pop();
