@@ -79,6 +79,35 @@ export function searchSymbols(
     .all(text, text, text, text, text, text, limit)
     .map((row) => JSON.parse(row.body as string) as GraphSymbol);
 }
+/** Each declaration's words, one row at a time: its name, kind, file and
+ * documentation comment. Generated and block-local symbols are left out. */
+export function* symbolWordRows(db: DatabaseSync): Generator<{
+  id: string;
+  name: string;
+  identity: string;
+  kind: string;
+  file: string;
+  doc: string;
+}> {
+  for (const row of db
+    .prepare(
+      `SELECT id,name,kind,file,json_extract(body,'$.identity') AS identity,
+        json_extract(body,'$.data.doc') AS doc
+      FROM graph_symbols
+      WHERE NOT COALESCE(json_extract(body,'$.data.anonymous'),0)
+        AND NOT COALESCE(json_extract(body,'$.data.scoped'),0)
+      ORDER BY id`,
+    )
+    .iterate())
+    yield {
+      id: row.id as string,
+      name: row.name as string,
+      identity: row.identity as string,
+      kind: row.kind as string,
+      file: row.file as string,
+      doc: typeof row.doc === "string" ? row.doc : "",
+    };
+}
 export function symbolsAt(
   db: DatabaseSync,
   file: string,

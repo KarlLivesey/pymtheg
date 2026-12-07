@@ -284,6 +284,7 @@ accepts; `wait`, `section`, `limit` and `noSync` apply to all):
 | `check`            | `allowMoved`                                       |
 | `requirements_for` | `symbol` or `file` (exactly one), `impact`, `depth` |
 | `unlinked`         | `symbols`, `symbolLimit`                           |
+| `candidates`       | `record`                                           |
 | `history`          | none                                               |
 | `difference`       | `link` (required)                                  |
 

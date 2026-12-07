@@ -21,6 +21,7 @@ import {
   wholeFileSurface,
 } from "./scoped.js";
 import { reproducesJavaScriptFailure } from "./syntax-retry.js";
+import { receiverStatistics } from "./receiver-arms-walk.js";
 import {
   type AnalyzeContext,
   groupName,
@@ -267,21 +268,14 @@ export function scopedCandidate(attempt: ScopedAttempt):
       for (const project of receiverWalkProjects(file.result))
         if (loaders.has(project)) sharedReceiverPrograms.add(project);
     }
-  if (sharedReceiverPrograms.size) {
-    if (
-      receiverSurface(path, previous.text) !==
-      receiverSurface(path, current.text)
-    )
-      return declined("receiver walk input");
-    // Receiver walks share memo entries that can affect the step
-    // budget. Extracting this file alone would change that order.
-    if (
-      receiverWalkProjects(previous.result).some((project) =>
-        sharedReceiverPrograms.has(project),
-      )
-    )
-      return declined("shared receiver walks");
-  }
+  // The edited file's tokens are then unchanged: a full analysis walks
+  // exactly as before, and only the edited file's own walks, run alone
+  // with fewer memo entries, can come out otherwise (`scopedAnalysis`).
+  if (
+    sharedReceiverPrograms.size &&
+    receiverSurface(path, previous.text) !== receiverSurface(path, current.text)
+  )
+    return declined("receiver walk input");
   return { path, previous, retried, sharedReceiverPrograms, sameSyntax };
 }
 /**
@@ -400,6 +394,7 @@ export function scopedAnalysis(
   const failuresBefore = new Set(model.parseFailures.keys());
   const lookupsBefore = producerStatistics.lookups;
   const queriesBefore = sharedBudgetQueries();
+  const budgetCutsBefore = receiverStatistics.budgetCuts;
   const analysed = run(model, scope);
   if (sharedBudgetQueries() !== queriesBefore)
     return declined("a shared dependence budget");
@@ -417,12 +412,19 @@ export function scopedAnalysis(
     !complete(item.result)
   )
     return declined("edited file's own analysis");
+  // Receiver walks in one program share memo entries, and a cached entry
+  // costs no steps, so only a walk's step budget depends on what other
+  // files walked first (receiver-arms-walk.ts). Alone, this file's walks
+  // cache no more than in a full analysis, so they take at least as many
+  // steps: when none reached the budget, neither did they there, and
+  // their answers are the same.
   if (
+    receiverStatistics.budgetCuts !== budgetCutsBefore &&
     receiverWalkProjects(item.result).some((project) =>
       sharedReceiverPrograms?.has(project),
     )
   )
-    return declined("shared receiver walks");
+    return declined("shared receiver walks reached the step budget");
   if (taintLimited(item.result))
     return declined("edited file reached a taint limit");
   // A body edit can bind a failed file anew (`await import("./fixture")`),
