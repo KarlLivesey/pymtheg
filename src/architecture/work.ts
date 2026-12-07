@@ -97,6 +97,10 @@ export function openArchitectureWork(
   documents: readonly ArchitectureDocument[] = [],
   /** The revision's planning records (default: the index's own). */
   records: PlanningRecords = planningRecordsFor(null, index),
+  /** Each question's answers by the plan's progress (`planQuestionAnswers`),
+   * for the current revision. Without them (an older revision, where code
+   * is not read) a satisfier counts by a settling status only. */
+  answers?: ReadonlyMap<string, readonly string[]>,
 ) {
   const authored = authoredDocuments(index, documents, records);
   const forkTargets = forkReviewTargets(index, documents);
@@ -132,7 +136,8 @@ export function openArchitectureWork(
       )
       .map((e) => e.to),
   );
-  const answered = (id: string) => answeredBy.has(id);
+  const answered = (id: string) =>
+    answers ? !!answers.get(id)?.length : answeredBy.has(id);
   for (const entity of entitiesInIndexOrder(index, records)) {
     const plan = entity.planning;
     if (!plan) continue;
@@ -174,7 +179,7 @@ export function openArchitectureWork(
     )
       add(
         "open-question",
-        "This question is still open: no accepted decision satisfies it.",
+        "This question is still open: nothing that satisfies it is accepted or built yet.",
       );
     const links = outgoing.get(entity.id) ?? [];
     // A baseline records when a never-reviewed link was added; only an explicit review is a review.

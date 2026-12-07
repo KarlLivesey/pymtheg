@@ -211,7 +211,13 @@ export function registerArchitectureTools(
       );
       const boundary =
         "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
-      if (!index) return output({ boundary, available: false, revisions: [] });
+      if (!index)
+        return output({
+          boundary,
+          available: false,
+          revisions: [],
+          next: "No architecture is stored for this project yet. Add design documents with design_documents (action “put” or “import”), or start a version with plan_versions.",
+        });
       // Branches and revisions are read a page at a time from the store.
       const branchesIn = (state: BranchState) =>
         studio.architectureBranches(workspace.access, state, a.offset, a.limit);

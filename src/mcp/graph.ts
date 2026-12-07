@@ -257,14 +257,27 @@ export function registerGraphTools(
         if (a.download && a.action !== "index")
           throw Error("download applies to index only.");
         const needs = a.action !== "index" && a.action !== "status";
-        if (
-          (needs && a.query === undefined) ||
-          (!needs && a.query !== undefined) ||
-          (a.action === "path") !== (a.to !== undefined) ||
-          (a.action !== "uses" && a.symbol !== undefined)
-        )
+        const what =
+          a.action === "file"
+            ? "the file's path, relative to the project root"
+            : a.action === "search"
+              ? "the text to look for"
+              : "the symbol's name or ID";
+        if (needs && a.query === undefined)
           throw Error(
-            "index/status take no query; other actions require query; only path requires to; only uses takes symbol.",
+            `${a.action} needs query: ${what}.${a.symbol === undefined ? "" : " symbol is only for uses."}`,
+          );
+        if (!needs && a.query !== undefined)
+          throw Error(`${a.action} takes no query; leave it out.`);
+        if ((a.action === "path") !== (a.to !== undefined))
+          throw Error(
+            a.action === "path"
+              ? "path needs to: the symbol's name or ID the path ends at."
+              : `to is only for path; leave it out of ${a.action}.`,
+          );
+        if (a.action !== "uses" && a.symbol !== undefined)
+          throw Error(
+            `symbol is only for uses; ${a.action} takes the name as query.`,
           );
         ctx.mcpReq.signal.throwIfAborted();
         if (a.trust) await agentWorkspace.answerTrust(workspace, a.trust);
@@ -356,7 +369,7 @@ export function registerGraphTools(
       },
       inputSchema: z
         .object({
-          jobId: z.string().uuid(),
+          jobId: z.string().min(1).max(100),
           action: z.enum(["read", "cancel"]).default("read"),
           section: z.enum(graphSections).default("answer"),
           ref: z.string().max(8192).optional(),
