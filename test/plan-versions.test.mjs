@@ -956,6 +956,24 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["PB1"],
       ],
     );
+    // A question's answers are the satisfiers that are built, by the rule
+    // its status reads: an accepted function with no code is not one.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "Q2", title: "Which clock?", kind: "question" },
+        {
+          item: "F2",
+          title: "clock()",
+          kind: "function",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: "Q2" }],
+        },
+      ],
+    });
+    const q2 = await planItemDetail({ ...options, item: "Q2" });
+    assert.deepEqual([q2.status, q2.answeredBy], ["open", []]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
