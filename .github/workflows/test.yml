@@ -23,7 +23,7 @@ env:
   RUST_VERSION: "1.98.1"
   GOTOOLCHAIN: local
   # The number of test shards: the length of the matrix below.
-  SHARDS: "12"
+  SHARDS: "16"
 
 jobs:
   quality:
@@ -54,13 +54,13 @@ jobs:
       - run: npm run lint
 
   test:
-    name: Tests ${{ matrix.shard }}/12
+    name: Tests ${{ matrix.shard }}/16
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
