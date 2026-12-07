@@ -470,11 +470,14 @@ export async function cancel(jobs: GraphJobs, id: string) {
 
 export async function close(jobs: GraphJobs) {
   jobs.closed = true;
-  await closeRustUpgrade(jobs.upgrade);
   if (jobs.timer) clearTimeout(jobs.timer);
   const job = jobs.current;
   if (job && !job.exited) job.state = "cancelled";
-  await retire(jobs);
+  // Together, not one after the other: the upgrade's index holds auto-sync
+  // (C-62), so it may wait for this worker's write to end before it exits.
+  // An ended worker leaves the store as a killed run does (the next run
+  // repairs it); the upgrade stops on SIGTERM in its own way.
+  await Promise.all([closeRustUpgrade(jobs.upgrade), retire(jobs)]);
   if (job) await job.done;
   jobs.jobs.clear();
 }
