@@ -28,7 +28,7 @@ export function registerDesignDocumentTools(
     "design_documents",
     {
       description:
-        "Add, replace or import the design documents read_architecture reads; each change is a new revision. put stores text at path: give revision (the one you read the document at) and a document changed since then is refused with both kept; createOnly refuses a path that exists. import reads a folder of design documents, or a design exported from Studio (a .json bundle), as `pymtheg import-architecture` does: preview:true shows the changes and writes nothing; a folder imported before is refreshed as the same source, and one overlapping another source needs sourceId (refresh it) or newSource; merge conflicts and newly broken planning links stop the import with a preview (settle them with resolutions or allowBrokenLinks). Stored and imported claims remain unverified.",
+        "Add, replace or import the design documents read_architecture reads; each change is a new revision. put stores text at path: give revision (the one you read the document at) and a document changed since then is refused with both kept; createOnly refuses a path that exists. import reads source: a folder of design documents, or a design exported from Studio (a .json bundle), relative to the project root, as `pymtheg import-architecture` does: preview:true shows the changes and writes nothing; a folder imported before is refreshed as the same source, and one overlapping another source needs sourceId (refresh it) or newSource; merge conflicts and newly broken planning links stop the import with a preview (settle them with resolutions or allowBrokenLinks). Stored and imported claims remain unverified.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -168,7 +168,10 @@ export function registerDesignDocumentTools(
           ...(await conflicts()),
         });
       }
-      if (from === undefined) throw Error("import needs source");
+      if (from === undefined)
+        throw Error(
+          "import needs source: the folder of design documents, or the exported .json bundle, to import, relative to the project root.",
+        );
       const options: ImportOptions = {
         name: a.name,
         sourceId: a.sourceId,
