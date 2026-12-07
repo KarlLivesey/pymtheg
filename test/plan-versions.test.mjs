@@ -852,6 +852,24 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         ["odd", 5000],
       ],
     );
+    // A plan past the 16 MiB a document holds is refused plainly, and
+    // nothing is saved.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: Array.from({ length: 175 }, (_, i) => ({
+          item: "Big" + i,
+          title: "Big",
+          note: "x".repeat(99999),
+        })),
+      }),
+      /would make architecture\/plan\.json 16\.\d MiB; a design document holds at most 16 MiB, and the plan keeps all its records in one document\. Nothing was saved\./,
+    );
+    assert.equal(
+      (await planVersionStatus({ ...options, limit: 1 })).version.itemsTotal,
+      10001,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
