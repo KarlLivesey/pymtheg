@@ -1,71 +1,44 @@
 // SPDX-License-Identifier: MIT
-// Which steps of a parallel block's branch touch only that branch's own
-// state. Branches share channels, protocol machines and nothing else: they
-// read the locals from before the block but never change them, and share a
-// resource only by read borrow. A step that uses no channel, no protocol
-// machine and no nested parallel block (directly, or in a flow it calls)
-// therefore changes only its own branch's locals and resources, never waits,
-// and commutes with every other branch's step. Exploring such a step first,
+// Which steps of a parallel block's branch touch nothing but that branch's
+// own locals. Branches run in one frame: its call outcome (`lastTag`, which
+// a retry reads), its retry state, its channels, the flow's resources and
+// its cancellation points are shared by every branch. A step that only
+// evaluates expressions over locals and writes the branch's own locals or
+// its own loop's counter never waits and commutes with every other branch's
+// step, and no cancellation is offered at it. Exploring such a step first,
 // alone, reaches every outcome that interleaving it would (partial-order
-// reduction); the shared steps keep their full interleaving.
+// reduction); every other step keeps its full interleaving.
 import { nodeKey } from "../language/ast.js";
-import { callable } from "../semantic/core.js";
+import type { Span } from "../shared/identity.js";
 import type { FlowProgram, Instruction } from "./flow-program.js";
 
-/** Per program: the flows (by id) whose code, and the code of every flow it
- * calls, uses no channel, protocol machine or parallel block. */
-const localFlows = new WeakMap<FlowProgram, Map<string, boolean>>();
-
-/** Whether a branch's step at `instruction` touches only its own state. */
+/** Whether a branch's step at `instruction` touches only its own locals. */
 export function localStep(
   plan: FlowProgram,
   instruction: Instruction,
 ): boolean {
-  return !shares(plan, instruction, new Set());
-}
-
-function shares(
-  plan: FlowProgram,
-  instruction: Instruction,
-  calling: Set<string>,
-): boolean {
-  if (
-    instruction.op === "recv-test" ||
-    instruction.op === "select" ||
-    instruction.op === "parallel"
-  )
-    return true;
   const stmt = instruction.stmt;
-  if (instruction.op !== "statement" || !stmt) return false;
-  if (stmt.kind === "send" || stmt.kind === "recv" || stmt.kind === "close")
-    return true;
-  if (stmt.kind !== "invoke") return false;
-  const target = plan.ir.info.get(nodeKey(stmt.span))?.target,
-    d = target ? plan.ir.symbols.get(target) : undefined;
-  // An unresolved call, a call through an interface (any implementation)
-  // or one linked to a protocol machine counts as shared.
-  if (!d || !callable(d) || d.member || d.meta.protocol) return true;
-  return plan.programs.has(d.id) && !localFlow(plan, d.id, calling);
+  switch (instruction.op) {
+    // A loop's own counter, over a list or a count (a loop over a channel
+    // receives: shared).
+    case "for-enter":
+    case "for-test":
+    case "for-next":
+      return !(stmt?.kind === "for" && channelTyped(plan, stmt.count.span));
+    case "while-enter":
+    case "while-test":
+      return true;
+    case "statement":
+      if (!stmt) return false;
+      if (stmt.kind === "if" || stmt.kind === "match" || stmt.kind === "assign")
+        return true;
+      // A channel's allocation writes the frame's channel table.
+      if (stmt.kind === "let") return !channelTyped(plan, stmt.expr.span);
+      return false;
+    default:
+      return false;
+  }
 }
 
-function localFlow(
-  plan: FlowProgram,
-  id: string,
-  calling: Set<string>,
-): boolean {
-  let known = localFlows.get(plan);
-  if (!known) localFlows.set(plan, (known = new Map<string, boolean>()));
-  const cached = known.get(id);
-  if (cached !== undefined) return cached;
-  // A flow already being decided is decided by the rest of its cycle; an
-  // answer that assumed so is kept only for the flow the question began at.
-  if (calling.has(id)) return true;
-  const outermost = calling.size === 0;
-  calling.add(id);
-  const local = !plan.programs
-    .get(id)!
-    .code.some((instruction) => shares(plan, instruction, calling));
-  calling.delete(id);
-  if (outermost) known.set(id, local);
-  return local;
-}
+const channelTyped = (plan: FlowProgram, span: Span): boolean =>
+  plan.ir.info.get(nodeKey(span))?.type.kind === "channel";

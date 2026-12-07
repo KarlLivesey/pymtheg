@@ -188,6 +188,22 @@ test("tagged outcomes and nested calls share source semantics", () => {
     ordered("1").some((s) => s.status === "violated"),
     false,
   );
+  // Shared frame state keeps the interleaving. A call between a retry's
+  // attempt and its test changes the outcome the test reads; a branch owning
+  // a resource may be cancelled while another branch's helper runs; two
+  // allocations of one channel name replace each other.
+  const retried = model(
+    "type E = Busy; flow acquire() -> Result<Unit, E> { return Busy; } op heartbeat() -> Unit; flow main() -> Unit { parallel { branch { let mut attempts = 0; retry 2 on Busy { attempts = attempts + 1; call acquire() as r; match r { Ok(v) => { } Busy => { } } } assert attempts == 2; } branch { call heartbeat(); } } return unit; }",
+  ).states;
+  assert.ok(retried.some((s) => s.error?.code === "assertion"));
+  const owning = model(
+    "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; Closed -> Closed; } flow helper() -> Unit { assert true; return unit; } flow main() -> Unit effects(state.File) { parallel { branch { own f: File; transition f -> Closed; } branch { call helper(); } } return unit; }",
+  ).states;
+  assert.ok(owning.some((s) => s.error?.code === "resource"));
+  const reopened = model(
+    "flow main() -> Unit { parallel { branch { let q: Channel<Nat> = channel(1); send q(1); recv q as x; } branch { let q: Channel<Nat> = channel(1); } } return unit; }",
+  );
+  assert.ok(reopened.blocked?.length);
   // A protocol machine's enum and record state are read as written: the
   // only answer after the submit is the one its finish event enables.
   const desk = (check) =>
