@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { designFilesReport } from "../architecture/design-sync.js";
 import {
   startGraphSync as startSync,
   stopGraphSync,
@@ -287,6 +288,8 @@ export async function project(
             : { trust };
         })()
       : {}),
+    // The store and the shared design files on different revisions.
+    ...(page.workspace ? await designFilesReport(workspace.root) : {}),
     ...(page.workspace === null
       ? {
           initialisation: `This project is not initialised: it has no .pymtheg/project.json. Trusted lets the languages' official tools run on it, as building it would; source only: ${sourceOnlyMeaning} ${trustNextStep}`,
