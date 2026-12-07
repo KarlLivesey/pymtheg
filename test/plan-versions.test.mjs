@@ -1140,7 +1140,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       inputs: ["requirements.md"],
     });
     const score = (target, reviewer, n) =>
-      review({ op: "score", id: "design", target, reviewer, points: { C1: n } });
+      review({
+        op: "score",
+        id: "design",
+        target,
+        reviewer,
+        points: { C1: n },
+      });
     await score("Q1", "bob", 5);
     await score("Q1", "carol", 4);
     await score("D1", "bob", 5);
@@ -1149,7 +1155,12 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     await imported("--allow-broken-links");
     const [after] = (await reviewStatus({ ...options, gate: "design" })).gates;
     assert.deepEqual(
-      [gated.accepted, gated.counts.disputed, after.inputCurrent, after.accepted],
+      [
+        gated.accepted,
+        gated.counts.disputed,
+        after.inputCurrent,
+        after.accepted,
+      ],
       [1, 1, false, 0],
     );
   } finally {
