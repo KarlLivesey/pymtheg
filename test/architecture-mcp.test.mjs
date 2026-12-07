@@ -383,7 +383,10 @@ test("agents search every part of long records in a read-only store without chan
         JSON.stringify(usesTypes),
       );
       // "NodeReady" in quotes is a string value, not the type NodeReady.
-      assert.ok(!usesTypes.includes("type:NodeReady"), JSON.stringify(usesTypes));
+      assert.ok(
+        !usesTypes.includes("type:NodeReady"),
+        JSON.stringify(usesTypes),
+      );
       // The inline enum's case NodeMissing is a case, not the type NodeMissing.
       assert.ok(
         !usesTypes.includes("type:NodeMissing"),
