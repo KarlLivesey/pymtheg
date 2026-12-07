@@ -403,7 +403,10 @@ test("agents search every part of long records in a read-only store without chan
       // A built-in's name is another catalogue's type only in that
       // catalogue: here it stays the built-in, in the index and the model.
       const flag = await read({ section: "model", id: "function:T10" });
-      assert.ok(flag.source.includes("flow svc_flag(enabled: Bool) -> Unit {"), flag.source);
+      assert.ok(
+        flag.source.includes("flow svc_flag(enabled: Bool) -> Unit {"),
+        flag.source,
+      );
       assert.deepEqual(flag.unresolved, []);
       const flagRecord = await read({ section: "record", id: "function:T10" });
       assert.deepEqual(
