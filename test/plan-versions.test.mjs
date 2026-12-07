@@ -56,7 +56,10 @@ import {
   parseDesignText,
   readDesignText,
 } from "../dist/architecture/design-text.js";
-import { storeDesignContent } from "../dist/architecture/design-sync.js";
+import {
+  saveDesignText,
+  storeDesignContent,
+} from "../dist/architecture/design-sync.js";
 
 import {
   pym,
@@ -703,6 +706,20 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.equal(await titleOf(), "Pulled title");
     } finally {
       await rm(clone, { recursive: true, force: true });
+    }
+    // A save checks on disk only the files it writes: one changed outside
+    // since the folder was held is kept, and the save is refused.
+    const direct = await openArchitectureStore(root, { writer });
+    try {
+      const { id } = await writeStoreCodeLink(direct, "outside-check", {
+        record: "R1",
+      });
+      const file = join(root, `.pymtheg/design/links/${id}.json`);
+      await writeFile(file, "outside\n");
+      assert.equal(await saveDesignText(direct), "changed-outside");
+      assert.equal(await readFile(file, "utf8"), "outside\n");
+    } finally {
+      closeArchitectureStore(direct);
     }
   } finally {
     await rm(root, { recursive: true, force: true });

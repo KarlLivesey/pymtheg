@@ -10,6 +10,7 @@ import {
   designText,
   documentText,
   fileName,
+  planTextChanges,
   type DesignContent,
   type DesignText,
 } from "./design-text.js";
@@ -30,6 +31,7 @@ import {
   readStoreDocument,
   storeActiveRevisionId,
   storeDocumentHashes,
+  storeTextOfHash,
   storeDocumentPaths,
   storeHasDocument,
   type ArchitectureStore,
@@ -144,7 +146,30 @@ export function changedNext(
       continue;
     }
     const file = "documents/" + path;
-    if (path === nativePlanPath && hash === heldPlan)
+    // A changed native plan the folder holds split: only the records that
+    // changed are made again (`planTextChanges`), from the plan the folder
+    // was last held with.
+    const before =
+      path === nativePlanPath &&
+      heldPlan !== undefined &&
+      hash !== heldPlan &&
+      folder.has("plan/order")
+        ? storeTextOfHash(store, heldPlan)
+        : null;
+    const changes =
+      before !== null ? planTextChanges(before, read(path).text) : null;
+    if (changes) {
+      for (const [held, digest] of folder)
+        if (
+          held.startsWith("plan/") &&
+          !changes.made.has(held) &&
+          !changes.gone.has(held)
+        ) {
+          digests.set(held, digest);
+          kept.set(held, () => plan().get(held)!);
+        }
+      for (const [name, text] of changes.made) made.set(name, text);
+    } else if (path === nativePlanPath && hash === heldPlan)
       for (const [held, digest] of folder) {
         if (held.startsWith("plan/") || held === file) {
           digests.set(held, digest);

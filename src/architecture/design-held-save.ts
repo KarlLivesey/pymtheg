@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MIT
+/** The design-folder write of a save from the folder state the store holds
+ * (its manifest), with no walk of the folder (design-sync.ts). */
+import { lstat, readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { statKey } from "../shared/file-stat.js";
+import { designFolder } from "../storage/layout.js";
+import {
+  fileDigest,
+  folderDigest,
+  type FolderState,
+  type Manifest,
+} from "./design-folder.js";
+import {
+  heldPlan,
+  holdFolder,
+  meta,
+  setMeta,
+  tracked,
+  writing,
+  written,
+} from "./design-marks.js";
+import { changedNext } from "./design-next.js";
+import { writeDesignText } from "./design-text.js";
+import type { ArchitectureStore } from "./store.js";
+
+/**
+ * A save from the manifest of the folder this store last held, with no
+ * walk of the folder: the store's changes since then are made into files,
+ * and only the files the save writes or removes are checked on disk. Null,
+ * leaving the save to the full path, when the manifest is not the folder's
+ * held state (a write stopped part way, changes not tracked) or when a file
+ * it would write or remove differs from the manifest (changed outside).
+ * Other files are not looked at: one changed outside meanwhile is found by
+ * the next folder check, as one changed just after this save would be.
+ */
+export async function heldSave(
+  store: ArchitectureStore,
+  manifest: Manifest,
+  seen: readonly string[],
+) {
+  const root = store.projectRoot,
+    heldDigest = meta(store, written);
+  if (
+    !manifest.size ||
+    heldDigest === undefined ||
+    meta(store, writing) !== undefined ||
+    meta(store, tracked) !== "1"
+  )
+    return null;
+  const folder = new Map([...manifest].map(([path, e]) => [path, e.digest]));
+  if (folderDigest(folder) !== heldDigest) return null;
+  // A folder removed as a whole is written again by the full path.
+  try {
+    if (!(await lstat(join(root, designFolder))).isDirectory()) return null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  const next = changedNext(store, folder, meta(store, heldPlan), seen);
+  const touched = [
+    ...new Set([...next.digests.keys(), ...folder.keys()]),
+  ].filter((path) => next.digests.get(path) !== folder.get(path));
+  const absentDirectories = new Map<string, boolean>();
+  for (const path of touched)
+    if (!(await asHeld(root, path, manifest.get(path), absentDirectories)))
+      return null;
+  // Files left as they were keep their manifest entry; written ones are
+  // read at the next check.
+  const now: FolderState = new Map();
+  for (const [path, digest] of next.digests) {
+    const entry = manifest.get(path);
+    now.set(
+      path,
+      entry?.digest === digest
+        ? { digest, stat: entry.stat, modifiedNs: 0n }
+        : { digest, stat: "", modifiedNs: 0n },
+    );
+  }
+  if (!touched.length) {
+    await holdFolder(store, manifest, now, seen, { [heldPlan]: next.plan });
+    return "unchanged" as const;
+  }
+  await setMeta(store, { [writing]: folderDigest(next.digests) });
+  await writeDesignText(root, next.digests, next.textOf, folder);
+  await holdFolder(store, manifest, now, seen, {
+    [writing]: null,
+    [heldPlan]: next.plan,
+  });
+  return "written" as const;
+}
+/** Whether the design file at `path` is as the manifest holds it: its
+ * entry's stat, or when that is not kept, its digest; absent when it has
+ * no entry. A new file in a directory that does not exist is absent
+ * (`absentDirectories` remembers each directory checked). */
+async function asHeld(
+  root: string,
+  path: string,
+  entry: { digest: string; stat: string } | undefined,
+  absentDirectories: Map<string, boolean>,
+) {
+  const file = join(root, designFolder, path);
+  if (!entry) {
+    const directory = dirname(file);
+    let absent = absentDirectories.get(directory);
+    if (absent === undefined) {
+      absent = !(await exists(directory));
+      absentDirectories.set(directory, absent);
+    }
+    if (absent) return true;
+  }
+  let info;
+  try {
+    info = await lstat(file, { bigint: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return !entry;
+    throw error;
+  }
+  if (!entry || !info.isFile()) return false;
+  if (entry.stat && statKey(info) === entry.stat) return true;
+  return fileDigest(await readFile(file, "utf8")) === entry.digest;
+}
+
+async function exists(path: string) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
