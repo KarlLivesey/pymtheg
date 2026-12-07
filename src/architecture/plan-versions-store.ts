@@ -36,6 +36,7 @@ import {
 } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import {
+  entriesDigest,
   entryDigest,
   planVersionsSchema,
   PlanVersionError,
@@ -52,13 +53,21 @@ import {
   statusFromCode,
   type CodeItemStatus,
 } from "./plan-status.js";
-import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
+import {
+  readsCode,
+  recordsWithCodeAt,
+  withPlanCode,
+  type PlanCode,
+} from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
 import * as graphStore from "../graph/store.js";
+import { prepareRecordCode } from "./code-links.js";
+import { planEntity } from "./plan-entity.js";
+import { writeCodeLinksIn } from "./store-records.js";
 
 export {
   PlanVersionError,
@@ -146,6 +155,18 @@ export async function withPlan<T>(
   }
 }
 
+/** Whether the plan's answers read the code graph (see readsCode): false
+ * with no planning store, or no code links and no planned locations. */
+export async function planReadsCode(input: CodeLinkOptions): Promise<boolean> {
+  const root = await projectRoot(input.root);
+  return withStore(
+    root,
+    false,
+    input.writer,
+    (store) => !!store && readsCode(store.db),
+  );
+}
+
 /** Why there is no plan. With no planning database (and so no committed
  * `.pymtheg/design/`, which would have been loaded), says where one comes from. */
 function noPlan(hasDatabase: boolean) {
@@ -218,6 +239,8 @@ export interface PlanVersionStatus {
     note: string;
     status: "open" | "finished";
     startedFrom: string;
+    /** Every entry as read (`entriesDigest`); a finish sends it back. */
+    entriesDigest: string;
     progress: ProgressCounts;
     /** Progress per group, in first-planned order (up to 100 groups). */
     groups: { group: string; progress: ProgressCounts }[];
@@ -485,6 +508,7 @@ function statusFrom(
         : { items: [], total: 0 };
     version = {
       ...chosen,
+      entriesDigest: entriesDigest(table.versionEntries(db, chosen.id)),
       progress,
       groups: [...groups]
         .slice(0, listedGroups)
@@ -557,7 +581,7 @@ export type PlanVersionChange =
       action: "plan";
       /** Records to plan; new ones (with a title) are created, and a note
        * or connections given here are written to the record. */
-      items: PlannedItem[];
+      items: (PlannedItem & ShownEntry)[];
     }
   | {
       action: "drop" | "carry" | "replan";
@@ -567,7 +591,13 @@ export type PlanVersionChange =
        * change is refused, changing nothing, when the entry changed since. */
       expectedEntry?: string;
     }
-  | { action: "finish"; next: { id: string; title?: string; note?: string } };
+  | {
+      action: "finish";
+      next: { id: string; title?: string; note?: string };
+      /** The version's entries as the caller showed them
+       * (`entriesDigest`): refused, changing nothing, when any changed. */
+      expectedEntries?: string;
+    };
 export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
@@ -580,6 +610,16 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
+/** A planned item's entry as the caller showed it (`PlanVersionItem.entry`),
+ * or null when it was not in the version. */
+type ShownEntry = { expectedEntry?: string | null | undefined };
+const entryInput = (
+  i: { item: string; group?: string | undefined } & ShownEntry,
+) => ({
+  item: i.item,
+  group: i.group,
+  ...(i.expectedEntry !== undefined ? { expectedEntry: i.expectedEntry } : {}),
+});
 
 /** What a write of the plan's records uses from its caller. */
 export type RecordWriteInput = CodeLinkOptions & {
@@ -731,9 +771,45 @@ function requireExpectedOpen(db: Database, expected: string | undefined) {
   const open = table.openVersion(db)?.id;
   if (open !== expected)
     throw new PlanVersionError(
-      "conflict",
+      "version-changed",
       `Version ${expected} is no longer the open version${open ? ` (${open} is)` : ""}; nothing was changed. Read the versions again and retry.`,
     );
+}
+
+/** Most code selectors one plan change links. */
+const codeLimit = 200;
+
+/** The code links planned items ask for (`code`), checked as single adds
+ * are, each against its record as this change leaves it. Refused, saving
+ * nothing, when any selector cannot be linked. */
+async function recordCode(
+  input: CodeLinkOptions,
+  root: string,
+  next: readonly PlanItem[],
+  items: readonly { item: string; code?: string[] | undefined }[],
+) {
+  const pairs = items.flatMap((i) => {
+    const position = next.findIndex((r) => r.id === i.item);
+    if (!i.code || position < 0) return [];
+    const record = planEntity(next[position]!, nativePlanPath, position);
+    return i.code.map((selector) => ({ record, selector }));
+  });
+  if (pairs.length > codeLimit)
+    throw new PlanVersionError(
+      "invalid-input",
+      `One change links at most ${codeLimit} code selectors; split it.`,
+    );
+  const { ready, refused } = await prepareRecordCode(root, pairs, input);
+  if (refused.length)
+    throw new PlanVersionError(
+      "code-refused",
+      `Code could not be linked, so nothing was saved: ${refused
+        .slice(0, 10)
+        .map((r) => `${bare(r.record)} ${r.selector}: ${r.message}`)
+        .join(" ")}`,
+      [...new Set(refused.map((r) => bare(r.record)))],
+    );
+  return ready;
 }
 
 /** Applies one change and returns the status of the version changed (or
@@ -757,6 +833,15 @@ export async function changePlanVersion(
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
       : [];
+  // The code links of planned items (`code`), checked before the save and
+  // written in its transaction.
+  let coded: { key: string; value: Record<string, unknown> }[] = [];
+  const writeCode = (target: table.VersionTarget) =>
+    writeCodeLinksIn(
+      target.db,
+      target.recorded,
+      coded.map((c) => ({ ...c, onlyIfAbsent: true })),
+    );
   // Another writer's save between reading the plan and saving it is
   // rebased: the change is made again on the newer plan, unless a field it
   // writes changed meanwhile (a real conflict, refused).
@@ -775,13 +860,14 @@ export async function changePlanVersion(
     first ??= touched;
     // Refuses an unknown record with no title before anything is written.
     const next = planRecords(snapshot.plan.items, items, snapshot.revision);
+    coded = await recordCode(input, root, next, items);
     if (JSON.stringify(next) !== JSON.stringify(snapshot.plan.items)) {
       const links = await linksNow(
         input,
         items.map((i) => i.item),
       );
       const linksOf = (item: string) => links.get(item) ?? [];
-      const entries = items.map((i) => ({ item: i.item, group: i.group }));
+      const entries = items.map(entryInput);
       const action = input;
       let changed: PlanVersion | undefined;
       let checkpoint: string;
@@ -805,6 +891,7 @@ export async function changePlanVersion(
                     linksOf,
                   )
                 : table.planItemsIn(target, entries, linksOf);
+            writeCode(target);
           },
         );
       } catch (error) {
@@ -833,7 +920,7 @@ export async function changePlanVersion(
       );
     if (input.action !== "start")
       requireExpectedOpen(store.db, input.expectedVersion);
-    const entries = items.map((i) => ({ item: i.item, group: i.group }));
+    const entries = items.map(entryInput);
     let changed: PlanVersion;
     switch (input.action) {
       case "start":
@@ -842,10 +929,11 @@ export async function changePlanVersion(
           { ...input, startedFrom: snapshot.revision },
           entries,
           code.linksOf,
+          writeCode,
         );
         break;
       case "plan":
-        changed = table.planItems(store, entries, code.linksOf);
+        changed = table.planItems(store, entries, code.linksOf, writeCode);
         break;
       case "drop":
       case "carry":
@@ -886,6 +974,7 @@ export async function changePlanVersion(
             startedFrom: snapshot.revision,
           },
           (link) => link.state === "unverifiable" || failed.has(link.path),
+          input.expectedEntries,
         );
         break;
       }

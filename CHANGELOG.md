@@ -1,5 +1,65 @@
 # Changes
 
+## 0.2.3
+
+**Graceful upgrades.** A standalone `pymtheg upgrade` no longer breaks running
+agent sessions: each running process marks the version it uses, and a version
+is removed only when nothing uses it (also for processes started by earlier
+releases). A project's graph daemon from an older release hands over to the
+newer one. Installs, upgrades, prunes and uninstalls take turns on one lock,
+and a release already installed is reused. Uninstall refuses while sessions
+are running and names them; `--force` removes anyway.
+
+**Large designs.** A save checks a per-file manifest and writes only the
+design files that changed: on a 5,000-record design, 25 plan writes of 200
+items take about 20 s instead of 88 s, at a steady time each.
+
+**Connecting a design to code.** Candidates also rank code near a record's
+already-linked parent, parts, siblings and planned connections, with the
+reason shown, in a stable order; Studio lists them on a record with a Link
+button. `requirement_links add` takes a batch of up to 50 links, written
+together or not at all. Imports take include/exclude patterns. Catalogue
+revisions sharing stable IDs no longer resolve a reference in one revision to
+a definition that exists only in another. `plan add --file` is documented for
+records generated from another source.
+
+**First answers and waits.** On a project's first index, symbols are stored
+before analysis finishes, so early answers find real code (marked partial).
+`graph_result` and `link_result` waits end after 45 s with progress instead of
+running into a client's timeout. Plan reads that use no code no longer wait for
+the graph. A checkout Pymtheg cannot write to says so instead of waiting.
+
+**Speed.** Parallel TypeScript analysis starts its workers sooner, and more
+comment-only TypeScript edits re-index just the edited file.
+
+## 0.2.2
+
+**Memory and speed.** Parallel TypeScript analysis shares one memory budget
+(half the free memory), so a large monorepo no longer runs out of memory:
+Vite peaks at about 3 GiB instead of 10. A comment- or whitespace-only edit
+re-indexes the changed file instead of the whole project in more cases. MCP
+plan calls answer from a graph known to be current without re-checking every
+file.
+
+**Connecting a design to code.** `requirement_links candidates` suggests
+likely code for a record from its title and note, with the reason for each
+match (suggestions only; nothing is linked until you add it). Catalogue
+revisions imported under different paths that keep the same stable IDs
+resolve within their own revision. An import writes the shared design files
+before it answers.
+
+**Concurrent edits.** A planning write that only lost a race to another writer
+touching different records or fields is applied on the newer plan instead of
+being refused; same-field conflicts and stale-guarded actions are still
+refused. Studio and MCP plan actions accept the entry state as shown, and a
+stale action says to list again and retry. `requirement_links` is marked as
+able to remove data.
+
+**Fixes.** Auto-sync no longer misses an edit made while its watcher restarts;
+the graph daemon exits promptly on SIGTERM; a Studio draft over the size limit
+is refused up front; init cleans up a leftover temporary file. Over-long
+record IDs are refused before saving.
+
 ## 0.2.1
 
 Fixes found by testing 0.2.0 on real projects.

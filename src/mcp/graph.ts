@@ -70,7 +70,7 @@ const state = (job: GraphJob) =>
         jobId: job.id,
         state: "running",
         progress: job.progress,
-        next: "Call graph_result with this jobId; wait=true waits with progress notifications. Polling is also supported.",
+        next: "Still running: call graph_result again with this jobId. wait=true waits up to 45 seconds per call, with progress notifications.",
       };
 const failure = (error: unknown, jobId?: string) =>
   output(
@@ -346,7 +346,7 @@ export function registerGraphTools(
     "graph_result",
     {
       description:
-        "Read/poll/cancel a code_graph job. Default answer includes counts, failure names and certainty previews. Follow nextOffset for immutable pages; sections symbols/links/possible_callers/frontiers/targets/failed_files/stale_files/warnings/modules/legend/detail. Filter targets by ref=link ref; detail retrieves exact stored JSON in character pages (limit <=16384). Reason codes expand in legend. Core truncation requires a narrower/new query, not more pages. wait=true waits without blocking other tools and emits progress if the client supplied a progressToken.",
+        "Read/poll/cancel a code_graph job. Default answer includes counts, failure names and certainty previews. Follow nextOffset for immutable pages; sections symbols/links/possible_callers/frontiers/targets/failed_files/stale_files/warnings/modules/legend/detail. Filter targets by ref=link ref; detail retrieves exact stored JSON in character pages (limit <=16384). Reason codes expand in legend. Core truncation requires a narrower/new query, not more pages. wait=true waits up to 45 seconds without blocking other tools and emits progress if the client supplied a progressToken; a job still running then answers state running: call graph_result again.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -377,7 +377,7 @@ export function registerGraphTools(
             ctx.mcpReq.signal,
             () => graphJobs.cancel(workspace.graph, job.id),
             progressFor(ctx),
-            null,
+            (options.deadline ?? graphDeadline)(agentLimits.resultWaitMs),
           );
           job = graphJobs.get(workspace.graph, a.jobId);
         }

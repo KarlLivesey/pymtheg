@@ -9,6 +9,10 @@ export const agentLimits = {
   linkResponseBytes: 65536,
   graphJobs: 3,
   graphInlineWaitMs: 5000,
+  /** The longest graph_result or link_result waits (wait=true) before it
+   * answers with the running job's progress: under the common 60 s client
+   * request timeout. A response shape only; the job runs on. */
+  resultWaitMs: 45_000,
   /** The longest a read waits for auto-sync to sync changes it has noticed;
    * a read after that reports the files still stale. A backstop only. */
   autoSyncWaitMs: 60_000,

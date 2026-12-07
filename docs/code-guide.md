@@ -95,10 +95,11 @@ content automatically, so `index` is only needed to pay the cost up front;
 ```js
 // verified-mcp
 async function graph(args) {
-  const first = await call("code_graph", args);
-  return first.state === "running"
-    ? call("graph_result", { jobId: first.jobId, wait: true })
-    : first;
+  // graph_result waits up to 45 seconds per call: follow a job to its end.
+  let reply = await call("code_graph", args);
+  while (reply.state === "running")
+    reply = await call("graph_result", { jobId: reply.jobId, wait: true });
+  return reply;
 }
 const indexed = await graph({ action: "index" });
 expect(indexed.state === "complete" && indexed.summary.sync.complete === true);
@@ -277,7 +278,7 @@ accepts; `wait`, `section`, `limit` and `noSync` apply to all):
 | Action             | Arguments                                         |
 | ------------------ | ------------------------------------------------- |
 | `requirement`      | `id`, `title` (both required), `text`, `owner`, `trust` |
-| `add`              | `record`, `selector` (both required), `note`, `trust` |
+| `add`              | `record`, `selector` (both required), `note`, `trust`; or `links` (up to 50 `{record, selector, note?}`, all written or none) |
 | `remove`           | `link` (required)                                  |
 | `refresh`          | `link` (required), `to`                            |
 | `list`             | `record`, `symbol`, `file`                         |

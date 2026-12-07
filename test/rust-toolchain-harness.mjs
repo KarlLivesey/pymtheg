@@ -112,7 +112,7 @@ export function fakeToolchain(dir, behaviour) {
     ...behaviour,
   };
   writeFileSync(join(dir, "behaviour.json"), JSON.stringify(full));
-  const head = `#!${process.execPath}\nconst fs = require("fs"), path = require("path");\nconst b = JSON.parse(fs.readFileSync(path.join(__dirname, "behaviour.json"), "utf8"));\nconst a = process.argv.slice(2);\nfs.appendFileSync(b.processCalls, path.basename(process.argv[1]) + " " + a[0] + "\\n");\n`;
+  const head = `#!${process.execPath}\nconst fs = require("fs"), path = require("path");\nconst b = JSON.parse(fs.readFileSync(path.join(__dirname, "behaviour.json"), "utf8"));\nconst a = process.argv.slice(2);\nfs.appendFileSync(b.processCalls, path.basename(process.argv[1]) + " " + a[0] + "\\n");\n// A handshake file appears whole (written aside, then renamed): a watcher that sees it reads the pid.\nconst mark = (file) => { fs.writeFileSync(file + ".partial", String(process.pid)); fs.renameSync(file + ".partial", file); };\n`;
   const scripts = {
     rustc: `if (a[0] === "--print") { console.log(b.sysroot); process.exit(0); }
 if (a[0] === "-vV") {
@@ -140,7 +140,7 @@ if (a[0] === "scip") {
   fs.writeFileSync(b.seen, JSON.stringify({ cwd: process.cwd(), env: process.env, config: JSON.parse(fs.readFileSync(a[a.indexOf("--config-path") + 1], "utf8")),
     files: fs.readdirSync(process.cwd(), { recursive: true }).map(String).sort(), lib: fs.existsSync("src/lib.rs") ? fs.readFileSync("src/lib.rs", "utf8") : null,
     manifest: fs.existsSync("Cargo.toml") ? fs.readFileSync("Cargo.toml", "utf8") : null }));
-  if (b.hang) { fs.writeFileSync(b.started, String(process.pid)); if (b.alive) fs.openSync(b.alive, "w"); fs.writeFileSync(b.ready, String(process.pid)); setInterval(() => {}, 1000); return; }
+  if (b.hang) { mark(b.started); if (b.alive) fs.openSync(b.alive, "w"); mark(b.ready); setInterval(() => {}, 1000); return; }
   if (b.scipExit) { console.error("error: the fake scip failed"); process.exit(b.scipExit); }
   for (const o of b.buildOutputs ?? []) {
     const d = path.join(process.env.CARGO_TARGET_DIR, b.triple ?? "", "debug", "build", o.dir);
@@ -341,20 +341,15 @@ export function writeProject(root, files) {
 }
 
 /**
- * A Cargo cache of this test's own for the rest of the test. The route
- * refuses a run during which its Cargo cache changed, so a real-tool test
- * must not share one that other processes write.
+ * An environment with a Cargo cache of this test's own. The route refuses a
+ * run during which its Cargo cache changed, so a real-tool test must not
+ * share one that other tests write; it is passed to the index, never set
+ * for the whole process.
  */
 export async function ownCargoHome(t) {
   const home = await mkdtemp(join(tmpdir(), "pym-test-cargo-home-"));
-  const previous = process.env.CARGO_HOME;
-  process.env.CARGO_HOME = home;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.CARGO_HOME;
-    else process.env.CARGO_HOME = previous;
-    await rm(home, { recursive: true, force: true });
-  });
-  return home;
+  t.after(() => rm(home, { recursive: true, force: true }));
+  return { ...process.env, CARGO_HOME: home };
 }
 
 export async function scratch(use) {
