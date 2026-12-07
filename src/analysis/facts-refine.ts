@@ -11,11 +11,7 @@ import {
   type Facts,
 } from "./facts-core.js";
 import { affine, integerConstant } from "./facts-affine.js";
-import {
-  relate,
-  relateLinear,
-  unitDifference,
-} from "./facts-relations.js";
+import { relate, relateLinear, unitDifference } from "./facts-relations.js";
 import { fact, truth } from "./facts-evaluate.js";
 /** Resolve pure-rule projections from the same IR before range refinement.
  * Source execution and witness provenance continue to use original expressions. */

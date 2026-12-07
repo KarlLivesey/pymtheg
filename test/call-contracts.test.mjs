@@ -274,6 +274,21 @@ test("guarded calls stay established and definite violations retain their existi
   const outside = trialSchema.parse(tryFlow(indexed.ir, "two", {}));
   assert.equal(outside.completion, "violated");
   assert.equal(outside.violation.code, "index");
+  // A frame `b[h..h + n]` is in range by a guard, a length checked against
+  // what is left, or a precondition over the sum; not without one.
+  const framing =
+    "flow cut(b: List<Nat>, h: Nat, n: Nat) -> List<Nat> { if b.count < h + n { return []; } return b[h..h + n]; } flow left(f: List<Nat>, h: Nat, n: Nat) -> List<Nat> { if n > f.count - h { return []; } return f[h..h + n]; } rule whole(g: List<Nat>, h: Nat, n: Nat) -> List<Nat> requires h + n <= g.count = g[h..h + n]; rule loose(k: List<Nat>, h: Nat, n: Nat) -> List<Nat> requires h <= k.count = k[h..h + n];";
+  assert.deepEqual(
+    check(framing)
+      .report.results.filter((r) => r.analysisKind === "index")
+      .map((r) => [r.outcome, r.diagnostics.map((d) => d.code).join()]),
+    [
+      ["established", ""],
+      ["established", ""],
+      ["established", ""],
+      ["inconclusive", "C014"],
+    ],
+  );
 });
 test("correlated source arguments are replayed while unsupported execution remains unresolved", () => {
   const correlated = reportOf(

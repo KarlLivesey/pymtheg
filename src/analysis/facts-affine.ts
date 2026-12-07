@@ -98,9 +98,7 @@ export function difference(
     max = max !== null && high !== null ? max + factor * high : null;
   }
   const pair = unitDifference(terms);
-  const related = pair
-    ? relationRange(env, ...pair)
-    : linearRange(env, terms);
+  const related = pair ? relationRange(env, ...pair) : linearRange(env, terms);
   if (!related) return ranged ? { min, max } : null;
   const low = related.min === null ? null : related.min + offset,
     high = related.max === null ? null : related.max + offset;
