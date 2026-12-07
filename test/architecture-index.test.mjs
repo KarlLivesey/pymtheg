@@ -348,9 +348,7 @@ test("Markdown headings and catalogue sections become linkable records", () => {
   const edges = refs(index);
   assert.ok(edges.includes(`${heading.id}>document:requirements.md`));
   assert.ok(edges.includes("route:publicRoutes:Get>function:service.handle"));
-  assert.ok(
-    edges.includes("command:service.handle>function:service.handle"),
-  );
+  assert.ok(edges.includes("command:service.handle>function:service.handle"));
   const invokes = index.edges.find((e) => e.from === "command:sync");
   assert.deepEqual(
     [invokes.kind, invokes.to, invokes.unresolved],
