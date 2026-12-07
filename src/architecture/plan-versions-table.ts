@@ -514,6 +514,10 @@ export function finishVersion(
   unverified: (link: ItemLink) => boolean = () => false,
   /** `entriesDigest` of the version as the caller showed it. */
   expectedEntries?: string,
+  /** What becomes of each item neither built, dropped nor carried: marked
+   * carried (into `next`) or dropped, with the reason, in the same change.
+   * Without it the finish is refused while any is left. */
+  rest?: { state: "carried" | "dropped"; reason?: string },
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
@@ -529,6 +533,7 @@ export function finishVersion(
     const progress = progressOf(open.id);
     const unfinished: string[] = [];
     const unsure: string[] = [];
+    const left: PlanVersionEntry[] = [];
     let count = 0;
     for (const entry of versionEntries(db, open.id)) {
       const state = progress.state(entry.item);
@@ -539,6 +544,10 @@ export function finishVersion(
       )
         unsure.push(entry.item);
       if (state !== "planned" && state !== "unverified") continue;
+      if (rest) {
+        left.push(entry);
+        continue;
+      }
       count++;
       if (unfinished.length < shownItems) unfinished.push(entry.item);
     }
@@ -551,9 +560,17 @@ export function finishVersion(
     if (count)
       throw new PlanVersionError(
         "unfinished-items",
-        `Version ${open.id} still has ${count} item(s) neither built, dropped nor carried: ${unfinished.join(", ")}${count > unfinished.length ? ", …" : ""}. Build them (and link the code), or mark them dropped or carried.`,
+        `Version ${open.id} still has ${count} item(s) neither built, dropped nor carried: ${unfinished.join(", ")}${count > unfinished.length ? ", …" : ""}. Build them (and link the code), or mark them dropped or carried; finish with rest "carry" or "drop" marks them all in the same change.`,
         unfinished,
       );
+    // Marked after the entries are read: one statement at a time.
+    for (const entry of left)
+      putEntry(w, open.id, {
+        item: entry.item,
+        group: entry.group,
+        ...(rest?.reason ? { reason: rest.reason } : {}),
+        state: rest!.state,
+      });
     db.prepare("UPDATE plan_versions SET status = 'finished' WHERE id = ?").run(
       open.id,
     );

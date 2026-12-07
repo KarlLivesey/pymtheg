@@ -1,5 +1,33 @@
 # Changes
 
+## 0.2.9
+
+**Correct design results.** Catalogue imports, compare and models were
+checked against many real shapes; these now give the right answer:
+- a description that names a type no longer makes a type link;
+- a command never invokes itself; catalogues become revisions of each other
+  only through declared stable IDs, not a shared command name;
+- compare ignores key order in metadata but still reports a reordered
+  argument list;
+- a type named like a built-in (`Nat`, `Duration`) resolves to a catalogue
+  type only in its own catalogue;
+- models report optional or other unmodelled type keys, function fields
+  such as `errors`, and unreadable call entries as unknowns, never dropping
+  them;
+- a self-connection is refused; drift checks direction; a question is
+  answered only by built work; Studio shows a past revision's own status.
+
+**Planning.** `plan_versions finish` can carry or drop every unfinished item
+in one call (`rest`). Link candidates rank test code and data members below
+implementing code.
+
+**Faster.** First `callers` on a fresh TypeScript index lists possible
+callers within seconds (partial until complete). Go with the toolchain route
+re-indexes an unchanged tree in seconds and a one-function edit only where
+it reaches. Studio's planning view on a large design opens in about half
+the time. A background index process retires if its project folder is
+replaced.
+
 ## 0.2.8
 
 **Security fix.** A model made from an imported catalogue (`read_architecture`

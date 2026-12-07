@@ -283,6 +283,17 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     assert.match(stale.structuredContent.error.action, /list it again/);
     await link("remove", { link: ids[2], expectedTarget: shown.target });
     // Candidates come from a record's words, with the words that matched.
+    // Test code (by its language's rule) and a data member match more
+    // words, but do not implement a requirement: they rank after.
+    await writeFile(
+      join(root, "save_value_test.go"),
+      "package p\nfunc TestSaveValue() {}\n",
+    );
+    await writeFile(
+      join(root, "limits.go"),
+      "package p\nvar SaveValueLimit = 3\n",
+    );
+    await graph("index");
     await link("requirement", { id: "R9", title: "Save a value" });
     const candidates = (await link("candidates", { record: "R9" })).items[0];
     // Equal scores, in a stable order: by path (a.go was moved to moved.go).
@@ -292,6 +303,8 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         ["save_rs", "name has save"],
         ["SaveTS", "name has save"],
         ["SaveGo", "name has save"],
+        ["SaveValueLimit", "name has save, value"],
+        ["TestSaveValue", "name has save, value"],
       ],
     );
     // A record whose note names the code exactly points to it.

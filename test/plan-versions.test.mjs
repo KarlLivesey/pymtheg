@@ -974,6 +974,20 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     });
     const q2 = await planItemDetail({ ...options, item: "Q2" });
     assert.deepEqual([q2.status, q2.answeredBy], ["open", []]);
+    // finish with rest carries every item left into the next version in
+    // the same change: one call, not one per item.
+    const v3 = await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v3" },
+      rest: "carry",
+      reason: "later",
+    });
+    const v2 = (await planVersionStatus({ ...options, version: "v2" })).version;
+    assert.deepEqual(
+      [v2.progress.carried, v3.version.progress.planned],
+      [v2.progress.total, v2.progress.total],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
