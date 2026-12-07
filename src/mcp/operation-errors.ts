@@ -68,7 +68,7 @@ export function operationError(error: unknown, fallback = "error") {
       e?.action ??
       staleAdvice[code] ??
       (retryable
-        ? "Wait for the running job to finish, then call again. No complete answer is claimed."
+        ? "Wait for the running job to finish, then retry. No complete answer is claimed."
         : "Change what the message names, then call again. No complete answer is claimed."),
   };
 }
