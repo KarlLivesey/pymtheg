@@ -157,12 +157,16 @@ function mentions(e: Expr, name: string): boolean {
  * counter's value) when every assignment to it there adds onto itself
  * (`name = name + E`, or `E + name`): each adds E's size, a branch its larger
  * side and a loop its count times its body's. Null when the body assigns
- * `name` any other way: its size is then not known after the loop. */
+ * `name` any other way, or when E or a nested loop's count reads a name in
+ * `changed` (every name the loop assigns, `name` included): its size before
+ * the loop is not its size on every run, so the size after is not known. */
 function joinGrowth(
   body: Stmt[],
   name: string,
   bindings: Map<string, Cost>,
+  changed: ReadonlySet<string>,
 ): Cost | null {
+  const fixed = (e: Expr) => ![...changed].some((n) => mentions(e, n));
   let total: Cost = zero;
   for (const s of body) {
     let step: Cost | null = zero;
@@ -177,15 +181,18 @@ function joinGrowth(
                 ? e.left
                 : null
             : null;
-      if (!other || mentions(other, name)) return null;
+      if (!other || !fixed(other)) return null;
       step = resolvedSize(other, bindings);
     } else if (s.kind === "if" || s.kind === "match") {
-      const sides = blocks(s).map((b) => joinGrowth(b, name, bindings));
+      const sides = blocks(s).map((b) =>
+        joinGrowth(b, name, bindings, changed),
+      );
       if (sides.some((x) => x === null)) return null;
       step = maximum(...(sides as Cost[]));
     } else if (s.kind === "for" || s.kind === "retry" || s.kind === "while") {
-      const inner = joinGrowth(s.body, name, bindings);
-      if (inner === null) return null;
+      const inner = joinGrowth(s.body, name, bindings, changed),
+        bound = s.kind === "while" ? s.bound : s.count;
+      if (inner === null || (bound && !fixed(bound))) return null;
       const count: Cost =
         s.kind === "while"
           ? s.bound
@@ -205,10 +212,11 @@ function grownSizes(
   count: Cost,
   bindings: Map<string, Cost>,
 ): Map<string, Cost> {
-  const grown = new Map<string, Cost>();
-  for (const name of assignedNames(body)) {
+  const grown = new Map<string, Cost>(),
+    changed = assignedNames(body);
+  for (const name of changed) {
     const before = bindings.get(name);
-    const growth = before && joinGrowth(body, name, bindings);
+    const growth = before && joinGrowth(body, name, bindings, changed);
     if (before && growth) grown.set(name, add(before, multiply(count, growth)));
   }
   return grown;

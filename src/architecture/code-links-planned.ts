@@ -11,6 +11,7 @@
 import type { PlanningRecords } from "./plan-entities.js";
 import {
   canonicalPlanPath,
+  planPathKey,
   type ArchitectureEntity,
   type PlanLocation,
 } from "./schema.js";
@@ -136,14 +137,12 @@ export function locationCandidates(
   } catch {
     found = []; // not a selector (e.g. a malformed path:line)
   }
-  // A planned path is a file, or a folder whose files hold the symbol.
-  const folder = (where?.path ?? "").replace(/\/+$/, "") + "/";
+  // A planned path is a file, or a folder whose files hold the symbol; the
+  // project root (the empty key) holds every file.
+  const key = where?.path === undefined ? undefined : planPathKey(where.path);
   return found.filter(
     (s) =>
-      !scoped(s) &&
-      (where?.path === undefined ||
-        s.file === where.path ||
-        s.file.startsWith(folder)),
+      !scoped(s) && (!key || s.file === key || s.file.startsWith(key + "/")),
   );
 }
 
@@ -185,7 +184,9 @@ export function proposeLink(
   const at = [where.symbol ?? item.title, where.path && `in ${where.path}`]
     .filter(Boolean)
     .join(" ");
-  const file = where.path === undefined ? null : view.fileStatus(where.path);
+  // Matched by its key: the project root is a folder, never a file.
+  const key = where.path === undefined ? undefined : planPathKey(where.path);
+  const file = key ? view.fileStatus(key) : null;
   if (file?.status === "failed")
     return {
       status: "unverifiable",
@@ -247,7 +248,7 @@ export function proposeLink(
   if (
     where.path !== undefined &&
     file === null &&
-    graphStore.hasFilesUnder(graph, where.path)
+    graphStore.hasFilesUnder(graph, key!)
   )
     return {
       status: "present",

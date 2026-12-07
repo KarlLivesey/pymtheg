@@ -95,13 +95,24 @@ export const callable = (d: Decl): d is Callable =>
 export function resourceResult(
   ir: ProjectIR,
   t: Type | undefined,
-): { resource: Resource; wrapped: boolean } | null {
+): {
+  resource: Resource;
+  wrapped: boolean;
+  /** An owned `List<R>`: each element is an R to settle. */
+  collection: boolean;
+  /** The owned value's type: R, or `List<R>`. */
+  value: Type;
+} | null {
   if (!t) return null;
-  const inner = t.kind === "result" ? t.ok : t;
+  const wrapped = t.kind === "result",
+    inner = wrapped ? t.ok : t;
+  const element = resourceCollection(ir, inner);
+  if (element)
+    return { resource: element, wrapped, collection: true, value: inner };
   if (inner.kind !== "nominal") return null;
   const d = ir.symbols.get(inner.id);
   return d?.kind === "resource"
-    ? { resource: d, wrapped: t.kind === "result" }
+    ? { resource: d, wrapped, collection: false, value: inner }
     : null;
 }
 /** True when `actual` is a type with an `impl` of the interface `expected`. */
