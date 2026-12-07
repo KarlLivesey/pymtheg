@@ -136,29 +136,32 @@ test("module-version changes retry stored JS/TS content failures; context change
   );
 });
 
-test("real TypeScript operational failures are retried and never publish completion", async () => {
+test("real TypeScript operational failures are retried by an explicit index and named meanwhile", async () => {
   await project(
     { "fault.ts": "export function good() { return 1; }" },
     async (root) => {
       injectedExtractionFaults.add("fault.ts");
       const run = () =>
         executeGraph({ root, command: "search", args: ["good"] });
+      const failed = (result) => result.failedFiles.map((f) => f.path);
       try {
-        for (let i = 0; i < 2; i++) {
-          const result = await run();
-          assert.equal(result.sync.mode, "updated");
-          assert.equal(result.sync.complete, false);
-          assert.equal(result.sync.report.indexed, 1);
-          assert.deepEqual(
-            result.failedFiles.map((f) => f.path),
-            ["fault.ts"],
-          );
-          assert.match(result.failedFiles[0].reason, /Internal error/);
-        }
+        const first = await run();
+        assert.equal(first.sync.mode, "updated");
+        assert.equal(first.sync.report.indexed, 1);
+        assert.deepEqual(failed(first), ["fault.ts"]);
+        assert.match(first.failedFiles[0].reason, /Internal error/);
+        // A sync answers from the index, naming the file; it does not retry.
+        const again = await run();
+        assert.equal(again.sync.mode, "unchanged");
+        assert.deepEqual(failed(again), ["fault.ts"]);
+        assert.equal(again.status, "incomplete");
+        const retried = await executeGraph({ root, command: "index" });
+        assert.equal(retried.sync.report.indexed, 1);
+        assert.deepEqual(failed(retried), ["fault.ts"]);
       } finally {
         injectedExtractionFaults.delete("fault.ts");
       }
-      const recovered = await run();
+      const recovered = await executeGraph({ root, command: "index" });
       assert.equal(recovered.sync.complete, true);
       assert.deepEqual(recovered.failedFiles, []);
       assert.equal((await run()).sync.mode, "unchanged");
@@ -166,7 +169,7 @@ test("real TypeScript operational failures are retried and never publish complet
   );
 });
 
-test("unclassified/context-dependent analysis failures, thrown analysis and bad output remain retryable", async () => {
+test("unclassified/context-dependent analysis failures are retried by an explicit index; thrown analysis and bad output by every sync", async () => {
   for (const kind of ["unclassified", "transient", "throw", "invalid"])
     await project({ "a.x": "x" }, async (root) => {
       let calls = 0;
@@ -197,14 +200,24 @@ test("unclassified/context-dependent analysis failures, thrown analysis and bad 
           },
         },
       ]);
+      // A module error leaves no completion, so every sync runs again.
+      const everySync = kind === "throw" || kind === "invalid";
       for (let i = 1; i <= 2; i++) {
         const result = await executeGraph(
           { root, command: "search", args: ["x"] },
           { registry },
         );
-        assert.equal(calls, i);
-        assert.equal(result.sync.mode, "updated");
-        assert.equal(result.sync.complete, false);
+        assert.equal(calls, everySync ? i : 1, kind);
+        assert.equal(
+          result.sync.mode,
+          everySync || i === 1 ? "updated" : "unchanged",
+          kind,
+        );
+        assert.equal(result.sync.complete, !everySync, kind);
+      }
+      if (!everySync) {
+        await executeGraph({ root, command: "index" }, { registry });
+        assert.equal(calls, 2, kind);
       }
     });
 });
@@ -215,16 +228,19 @@ test("configuration failures and Program-only JS syntax diagnostics are not cert
     { "a.js": "const good: number = 1;" },
   ])
     await project(files, async (root) => {
-      for (let i = 0; i < 2; i++) {
+      for (const mode of ["updated", "unchanged"]) {
         const result = await executeGraph({
           root,
           command: "search",
           args: ["good"],
         });
-        assert.equal(result.sync.mode, "updated");
-        assert.equal(result.sync.complete, false);
+        assert.equal(result.sync.mode, mode);
         assert.equal(result.failedFiles.length, 1);
       }
+      // Not certified: an explicit index tries the file again.
+      const retried = await executeGraph({ root, command: "index" });
+      assert.ok(retried.sync.report.indexed > 0);
+      assert.equal(retried.failedFiles.length, 1);
     });
 });
 
