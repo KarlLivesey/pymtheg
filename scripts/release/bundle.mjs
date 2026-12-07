@@ -12,7 +12,9 @@
 // SHASUMS256.txt is fetched from nodejs.org on every run; --cache keeps only
 // Node archives, and each is checked against those sums before it is used.
 //
-// Needs tar, and for the Windows target unzip and zip, on PATH. The app is
+// Needs tar, and for the Windows target unzip and zip, on PATH. On Windows
+// itself it uses the system's tar.exe (bsdtar), which also reads and writes
+// zip archives, and npm.cmd. The app is
 // pure JavaScript (plus wasm grammars), so its dependencies are installed
 // once, from the lockfile, and copied into every bundle.
 import { spawnSync } from "node:child_process";
@@ -67,8 +69,21 @@ const cache = resolve(values.cache ?? join(work, "downloads"));
 mkdirSync(out, { recursive: true });
 mkdirSync(cache, { recursive: true });
 
+const windows = process.platform === "win32";
+/** The system's bsdtar on Windows: GNU tar from Git reads C:\\ as a host. */
+const tar = windows
+  ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
+  : "tar";
 function run(command, args, cwd) {
-  const r = spawnSync(command, args, { cwd, stdio: "inherit" });
+  // npm is npm.cmd on Windows, which runs only through a shell.
+  const r =
+    windows && command === "npm"
+      ? spawnSync("npm.cmd " + args.map((a) => `"${a}"`).join(" "), {
+          cwd,
+          stdio: "inherit",
+          shell: true,
+        })
+      : spawnSync(command, args, { cwd, stdio: "inherit" });
   if (r.error) throw r.error;
   if (r.status !== 0)
     throw Error(`${command} ${args.join(" ")} exited ${r.status}`);
@@ -97,7 +112,7 @@ try {
   // 1. The app: the packed package with its production dependencies.
   const appSource = join(work, "app");
   mkdirSync(appSource);
-  run("tar", ["-xzf", pack, "-C", appSource]);
+  run(tar, ["-xzf", pack, "-C", appSource]);
   const app = join(appSource, "package");
   const version = JSON.parse(
     readFileSync(join(app, "package.json"), "utf8"),
@@ -134,8 +149,9 @@ try {
     mkdirSync(join(dir, "node"), { recursive: true });
     const unpacked = join(work, "node", target);
     mkdirSync(unpacked, { recursive: true });
-    if (ext === "zip") run("unzip", ["-q", archive, "-d", unpacked]);
-    else run("tar", ["-xf", archive, "-C", unpacked]);
+    if (ext === "zip" && !windows)
+      run("unzip", ["-q", archive, "-d", unpacked]);
+    else run(tar, ["-xf", archive, "-C", unpacked]);
     const nodeDir = join(unpacked, name);
     // Only the runtime and its licence; npm, headers and docs stay out.
     if (ext === "zip")
@@ -177,9 +193,14 @@ try {
     const file = `pymtheg-${target}.${ext === "zip" ? "zip" : "tar.gz"}`;
     rmSync(join(out, file), { force: true });
     if (ext === "zip")
-      run("zip", ["-qr", join(out, file), `pymtheg-${target}`], stage);
-    else
-      run("tar", ["-czf", join(out, file), "-C", stage, `pymtheg-${target}`]);
+      run(
+        windows ? tar : "zip",
+        windows
+          ? ["-a", "-cf", join(out, file), `pymtheg-${target}`]
+          : ["-qr", join(out, file), `pymtheg-${target}`],
+        stage,
+      );
+    else run(tar, ["-czf", join(out, file), "-C", stage, `pymtheg-${target}`]);
     archives.push(file);
     console.log(`${file}: Pymtheg ${version}, Node.js ${nodeVersion}`);
   }
