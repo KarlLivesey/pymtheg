@@ -12,12 +12,13 @@ import {
   mkdtemp,
   readFile,
   realpath,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { test } from "node:test";
+import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
@@ -32,6 +33,11 @@ import {
 } from "../dist/project/local-trust.js";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
+
+// Each test has its own project copy; their writes to the shared trust
+// answers go one at a time (trustWrite), so the tests run at once.
+const cases = [];
+const test = (...args) => cases.push(args);
 
 const FIXTURES = fileURLToPath(
   new URL("./fixtures/graph-go-toolchain/", import.meta.url),
@@ -58,7 +64,9 @@ async function project(fixture, setting) {
 async function settings(root, go) {
   await mkdir(join(root, ".pymtheg"), { recursive: true });
   if (go !== null && !existsSync(join(root, ".pymtheg", "project.json")))
-    await initializeWorkspace(root, undefined, { trust: "trusted" });
+    await trustWrite(() =>
+      initializeWorkspace(root, undefined, { trust: "trusted" }),
+    );
   await writeFile(
     join(root, ".pymtheg", "settings.json"),
     JSON.stringify({
@@ -70,13 +78,28 @@ async function settings(root, go) {
   if (go === null) return;
   // A tool path is the user's own setting, in the same file. These are
   // Go-route tests: the Rust route (C-43) stays off.
-  const file = trustFile();
-  const answers = JSON.parse(await readFile(file, "utf8"));
-  const entry = answers.checkouts[await realpath(root)];
-  entry.toolchain =
-    typeof go === "string" ? { go, rust: false } : { rust: false };
-  await writeFile(file, JSON.stringify(answers));
+  await trustWrite(async () => {
+    const file = trustFile();
+    const answers = JSON.parse(await readFile(file, "utf8"));
+    const entry = answers.checkouts[await realpath(root)];
+    entry.toolchain =
+      typeof go === "string" ? { go, rust: false } : { rust: false };
+    // Whole or not at all, as the product writes it: a query reading the
+    // file meanwhile never sees it half written.
+    await writeFile(`${file}.edit`, JSON.stringify(answers));
+    await rename(`${file}.edit`, file);
+  });
 }
+/**
+ * The tests run at once and share this process's trust answers: every write
+ * to them, the product's and the tests' own edits, goes one at a time.
+ */
+let trustWrites = Promise.resolve();
+const trustWrite = (write) => {
+  const done = trustWrites.then(write);
+  trustWrites = done.catch(() => {});
+  return done;
+};
 const run = (root, command, args = [], extra = {}) =>
   executeGraph(
     { command, args, root, ...extra },
@@ -305,7 +328,9 @@ test("a change of trust re-syncs the next query, without source edits", async ()
   const root = await mkdtemp(join(tmpdir(), "pym-trust-fingerprint-"));
   try {
     await writeFile(join(root, "a.k"), "k=alpha");
-    await initializeWorkspace(root, undefined, { trust: "source-only" });
+    await trustWrite(() =>
+      initializeWorkspace(root, undefined, { trust: "source-only" }),
+    );
     const registry = languageRegistry([tableModule]);
     const search = (noSync = false) =>
       executeGraph(
@@ -314,8 +339,11 @@ test("a change of trust re-syncs the next query, without source edits", async ()
       );
     assert.equal((await search()).sync.complete, true);
     for (const trust of ["trusted", "source-only", "unanswered"]) {
-      if (trust === "unanswered") await revokeTrust(root);
-      else await writeLocalTrust(root, trust);
+      await trustWrite(() =>
+        trust === "unanswered"
+          ? revokeTrust(root)
+          : writeLocalTrust(root, trust),
+      );
       const historical = await search(true);
       assert.equal(historical.trust, trust);
       assert.equal(historical.sync.complete, false);
@@ -328,4 +356,8 @@ test("a change of trust re-syncs the next query, without source edits", async ()
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+describe("graph command toolchain", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
 });
