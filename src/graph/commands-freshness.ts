@@ -127,7 +127,10 @@ export async function verifiedCompletion(
   if (
     toolchains.rust !== undefined &&
     !(
-      (rust?.state === "used" && rust.key && rust.rustProbe && rust.cacheIdentity) ||
+      (rust?.state === "used" &&
+        rust.key &&
+        rust.rustProbe &&
+        rust.cacheIdentity) ||
       (rust?.state === "unavailable" && rust.key?.startsWith("unavailable:"))
     )
   )
