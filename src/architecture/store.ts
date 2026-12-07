@@ -116,6 +116,7 @@ function createStore(
   snapshotDirectory?: string,
   snapshotSource?: SnapshotSource,
   storageVersion = 7,
+  cache: Map<string, ArchitectureIndex> = new Map(),
 ): ArchitectureStore {
   return {
     db,
@@ -127,12 +128,19 @@ function createStore(
     closed: false,
     readAbort: new AbortController(),
     readTasks: new Set(),
-    cache: new Map(),
+    cache,
   };
 }
 export async function openArchitectureStore(
   root: string,
-  options: { readOnly?: boolean; writer?: HistoryWriter } = {},
+  options: {
+    readOnly?: boolean;
+    writer?: HistoryWriter;
+    /** Indexes presented by checkpoint ID, shared with the project's other
+     * stores of one session: a checkpoint's index never changes, so the
+     * writer reuses what the reader already built. */
+    indexCache?: Map<string, ArchitectureIndex>;
+  } = {},
 ) {
   const project = (await checkProjectFiles(root))?.id;
   const { file, databaseFile, snapshotDirectory, snapshotSource } =
@@ -150,6 +158,7 @@ export async function openArchitectureStore(
         snapshotDirectory,
         snapshotSource,
         Number(version),
+        options.indexCache,
       );
     }
     prepareJournal(db);
@@ -157,7 +166,14 @@ export async function openArchitectureStore(
     if (project && checkStoreProject(db, project))
       await withWriteLock(db, () => recordStoreProject(db, project));
     await chmod(file, 0o600);
-    const store = createStore(db);
+    const store = createStore(
+      db,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      options.indexCache,
+    );
     store.projectRoot = root;
     store.recorded = createRecordedHistory(
       db,
