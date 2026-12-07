@@ -101,6 +101,19 @@ function Remove-Version($v) {
   elseif (Test-Path -LiteralPath $d -PathType Container) { [System.IO.Directory]::Delete($d, $true) }
 }
 
+# Removes a version folder only when no running process uses it: Windows
+# refuses to rename a folder holding a running node.exe, so it is renamed
+# aside first and deleted only then. Returns whether it was removed.
+function Remove-UnusedVersion($v) {
+  $d = Join-Path $Versions $v
+  if (Test-Link $d) { (Get-Item -LiteralPath $d -Force).Delete(); return $true }
+  if (-not (Test-Path -LiteralPath $d -PathType Container)) { return $true }
+  $aside = Join-Path $Versions (".prune-" + [guid]::NewGuid())
+  try { [System.IO.Directory]::Move($d, $aside) } catch { return $false }
+  [System.IO.Directory]::Delete($aside, $true)
+  return $true
+}
+
 if ($Uninstall) {
   $recorded = $null
   if (Test-Path -LiteralPath $InstallDir) { $recorded = Get-Owned }
@@ -170,8 +183,9 @@ try {
   New-Item -ItemType Directory -Force $Versions | Out-Null
   $unpack = Join-Path $tmp 'unpack'
   Expand-Archive (Join-Path $tmp $asset) -DestinationPath $unpack
-  Remove-Version $version
-  Move-Item (Join-Path $unpack "pymtheg-$target") $dest
+  # The same version, running: replacing its files would break it.
+  if (Remove-UnusedVersion $version) { Move-Item (Join-Path $unpack "pymtheg-$target") $dest }
+  else { Write-Host "Kept      ${dest}: it is the same version and in use." }
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }
@@ -183,12 +197,13 @@ Set-Content -Encoding ASCII $Shim "@`"$Current\bin\pymtheg.cmd`" %*"
 Write-Host "Installed $dest"
 Write-Host "Linked    $Shim"
 
-# Older versions this installer made; one still in use is left for the next run,
-# and anything else in versions stays.
+# Older versions this installer made that no running process uses; one still
+# in use is removed by a later install. Anything else in versions stays.
 $kept = @($version)
 foreach ($v in $recorded) {
   if ($v -ceq $version -or -not (Test-Path -LiteralPath (Join-Path $Versions $v))) { continue }
-  try { Remove-Version $v; Write-Host "Removed   $v" } catch { $kept += $v }
+  if (Remove-UnusedVersion $v) { Write-Host "Removed   $v" }
+  else { $kept += $v; Write-Host "Kept      ${v}: still in use; a later install removes it." }
 }
 Write-Receipt $kept
 

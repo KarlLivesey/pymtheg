@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import test, { after } from "node:test";
+import { after, describe, test as nodeTest } from "node:test";
+
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -56,11 +57,17 @@ import {
 } from "../dist/architecture/plan-rows.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
 import {
+  designText,
   parseDesignText,
   readDesignText,
 } from "../dist/architecture/design-text.js";
 import { storeDesignContent } from "../dist/architecture/design-sync.js";
 import { executeGraph } from "../dist/graph/commands.js";
+
+// The tests share no state (each copies its own project), so they run at
+// once: the file takes as long as its slowest test, not their sum.
+const cases = [];
+const test = (...args) => cases.push(args);
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -1531,6 +1538,9 @@ test("plan versions: built comes from code links; finish needs every item built,
         held.design.codeLinks.length,
       );
       assert.deepEqual(parseDesignText(text), held);
+      // Byte for byte what a full rewrite of the store's design gives,
+      // though each write wrote only the files it changed.
+      assert.deepEqual(text, designText(held));
     } finally {
       closeArchitectureStore(store);
     }
@@ -2029,4 +2039,8 @@ test("drift compares planned connections by kind, and a record's parent with the
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+describe("code links", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
 });

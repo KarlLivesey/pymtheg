@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import "./isolated-config.mjs";
-import test from "node:test";
+import { describe, test as nodeTest } from "node:test";
+
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +9,11 @@ import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { initializeWorkspace } from "../dist/project/workspace.js";
+
+// The tests share no state (each copies its own project), so they run at
+// once: the file takes as long as its slowest test, not their sum.
+const cases = [];
+const test = (...args) => cases.push(args);
 const sources = {
   "go.mod": "module example.test/links\n\ngo 1.22\n",
   "a.go":
@@ -92,6 +98,9 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    // With no code links or planned locations, status reads no code, so it
+    // neither syncs the graph nor waits for one.
+    assert.equal((await call("plan_versions", {})).graphUpdate, undefined);
     // A drop, carry or replan names the entry a status row showed; a
     // changed entry is refused with advice to read it again.
     const row = version.version.items.find((i) => i.item === "R0");
@@ -302,6 +311,28 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       near.candidates.map((c) => [c.identity, c.near]),
       [["CallerGo", "near R1's linked code (calls it)"]],
     );
+    // A batch add writes every pair, or none when one is refused.
+    const batch = await link("add", {
+      links: [
+        { record: "R9", selector: "SaveGo" },
+        { record: "R9", selector: "CallerGo" },
+      ],
+    });
+    assert.deepEqual(
+      [batch.summary.status, batch.items.map((i) => i.status)],
+      ["created", ["created", "created"]],
+    );
+    const refusedBatch = await link("add", {
+      links: [
+        { record: "R9", selector: "SaveTS" },
+        { record: "R9", selector: "NoSuchSymbol" },
+      ],
+    });
+    assert.deepEqual(
+      [refusedBatch.summary.status, refusedBatch.items.map((i) => i.status)],
+      ["refused", ["not-written", "selector-not-found"]],
+    );
+    assert.equal((await link("list", { record: "R9" })).total, 2);
     const unlinked = await link("unlinked", { symbols: true });
     assert.ok(unlinked.items.some((i) => i.id === "plan:R3"));
     const syms = await call("link_result", {
@@ -586,3 +617,7 @@ test("two stdio servers indexing the same project return completion or actionabl
       await second.close();
     }
   }));
+
+describe("MCP links", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});

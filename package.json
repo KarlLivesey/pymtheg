@@ -1,6 +1,6 @@
 {
   "name": "pymtheg",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A local tool for planning and checking software designs and for answering questions about existing code.",
   "keywords": [
     "architecture",
@@ -30,7 +30,8 @@
     "pymtheg": "dist/cli/main.js"
   },
   "scripts": {
-    "build": "node scripts/schema.mjs && tsc && node scripts/module-hashes.mjs && tsc -p web/tsconfig.json && vite build --configLoader runner --config web/vite.config.ts",
+    "build": "npm run build:outputs && tsc -p web/tsconfig.json",
+    "build:outputs": "node scripts/schema.mjs && tsc && node scripts/module-hashes.mjs && vite build --configLoader runner --config web/vite.config.ts",
     "test": "npm run build:core && node scripts/test/run.mjs",
     "test:full": "npm run build:core && node scripts/test/run.mjs --full",
     "check": "node dist/cli/main.js check",

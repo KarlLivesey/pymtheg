@@ -78,7 +78,9 @@ export function upgradeCommand(args: readonly string[]): number {
     process.stdout.write(
       `This ${identity.cli} was not installed by install.sh. With npm, upgrade with:\n` +
         `  npm install --global ${identity.cli}@latest\n` +
-        `then refresh the agents it is added to with: ${identity.cli} install --refresh --yes\n`,
+        `then refresh the agents it is added to with: ${identity.cli} install --refresh --yes\n` +
+        `npm replaces the running version's files in place: restart agent sessions and Studio afterwards.\n` +
+        `(A standalone install from install.sh keeps running sessions on their version until they end.)\n`,
     );
     return 1;
   }
