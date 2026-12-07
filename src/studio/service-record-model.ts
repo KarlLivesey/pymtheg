@@ -6,8 +6,10 @@
  * Each callee is an abstract `op` with the catalogue's argument and result
  * types; the chosen record is a `flow` that calls them in edge order. Only
  * structure is read, never prose:
- *  - a type named by the catalogue is declared as a record whose fields the
- *    catalogue does not give; a built-in type name is used as it is;
+ *  - a type a signature names is the one the index resolved for it in that
+ *    record's own catalogue, declared as a record whose fields are not
+ *    modelled (one declaration per type; two types of one name are declared
+ *    apart); a built-in type name is used as it is;
  *  - an argument is bound when the edge's `bindings` names, for it, one of
  *    the flow's parameters or an earlier callee (whose result it then is);
  *  - anything else (free text, a field path, a missing binding, a callee
@@ -25,10 +27,14 @@ import {
   readStoreIndexAsync,
 } from "../architecture/store.js";
 import { StudioError } from "./errors.js";
+import { builtinTypeNames, primitiveTypeNames } from "../semantic/core.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 
-const builtin = new Set(["Nat", "Int", "String", "Bool", "Unit"]);
+/** The language's own type names (`semantic/core.ts`): scalars are used as
+ * they are; no other built-in name is ever declared. */
+const primitive = new Set<string>(primitiveTypeNames);
+const builtin = new Set(builtinTypeNames);
 /** Words the design language reserves; a name that is one gets a `_`. */
 const reserved = new Set([
   "import",
@@ -84,6 +90,17 @@ const identifier = (text: string) => {
   return reserved.has(name) ? name + "_" : name;
 };
 const quoted = (text: string) => JSON.stringify(text);
+/** A name not yet taken in `scope`, taken now: the first of `bases` (as an
+ * identifier) that is free, else the last with `_2`, `_3`, … Allocation
+ * follows the catalogue's order, so the names are deterministic. */
+const allocate = (scope: Set<string>, ...bases: string[]) => {
+  const names = bases.map(identifier);
+  let name = names.find((n) => !scope.has(n));
+  for (let n = 2; name === undefined; n++)
+    if (!scope.has(`${names.at(-1)}_${n}`)) name = `${names.at(-1)}_${n}`;
+  scope.add(name);
+  return name;
+};
 
 export interface RecordModel {
   revision: string;
@@ -108,11 +125,33 @@ export async function recordModel(
     throw new StudioError(404, "Architecture revision not found");
   const entity = index.entities.find((e) => e.id === id);
   if (!entity) throw new StudioError(404, "Architecture record not found");
-  if (entity.kind !== "function")
+  // Only an imported catalogue's function: the index records one at
+  // `["functions", i]` of its document (model-catalogue.ts). Source contracts
+  // and planning records are indexed elsewhere and are not modelled here.
+  const [field, at] = entity.pointer;
+  if (
+    entity.kind !== "function" ||
+    entity.pointer.length !== 2 ||
+    field !== "functions" ||
+    typeof at !== "number"
+  ) {
+    let schema: unknown;
+    try {
+      const parsed = JSON.parse(
+        readStoreDocument(store, revision, entity.document).text,
+      ) as unknown;
+      schema = object(parsed) ? parsed.schema : undefined;
+    } catch {
+      schema = undefined;
+    }
     throw new StudioError(
       400,
-      `${id} is a ${entity.kind}; a model is made from a catalogue function record.`,
+      `${id} is not a function record of an imported catalogue; the model section makes a model from one of those (an entry of a catalogue document's functions).` +
+        (schema === "pymtheg.source-contracts/v1"
+          ? ` It is a source contract from ${entity.document}: its design source is already a model; check it with check_design.`
+          : ` It is a ${entity.kind} record in ${entity.document}.`),
     );
+  }
   const documents = new Map<string, ArchitectureDocument>();
   const data = (e: ArchitectureEntity): Record<string, unknown> => {
     let document = documents.get(e.document);
@@ -123,21 +162,42 @@ export async function recordModel(
     const value = architectureDetail(document, e.pointer);
     return object(value) ? value : {};
   };
-  const catalogueTypes = (() => {
-    const document = readStoreDocument(store, revision, entity.document);
-    try {
-      const parsed = JSON.parse(document.text) as unknown;
-      return object(parsed) && object(parsed.types)
-        ? new Set(Object.keys(parsed.types))
-        : new Set<string>();
-    } catch {
-      return new Set<string>();
-    }
-  })();
+  const entities = new Map(index.entities.map((e) => [e.id, e]));
+  /** The type each signature names, as the index resolved it in the
+   * document of the record that owns the signature: its `uses-type` edges,
+   * by owner, field (`args` or `returns`) and name. */
+  const typeUses = new Map<string, string>();
+  for (const e of index.edges)
+    if (e.kind === "uses-type")
+      typeUses.set(JSON.stringify([e.from, e.pointer[2], e.targetName]), e.to);
   const unresolved: RecordModel["unresolved"] = [];
+  /** Declarations by name, and the name each type (by entity ID, or a
+   * placeholder's key) is declared under: two catalogues' types that share a
+   * name are declared apart. */
   const declared = new Map<string, string>();
+  const declaredAs = new Map<string, string>();
+  /** One scope for every top-level name: types, ops and the flow (and the
+   * built-in type names, which none may take). */
+  const topLevel = new Set<string>(builtinTypeNames);
+  const declare = (
+    key: string,
+    base: string,
+    text: (name: string) => string,
+  ) => {
+    let name = declaredAs.get(key);
+    if (name) return name;
+    name = allocate(topLevel, base, `${base}_${key}`);
+    declaredAs.set(key, name);
+    declared.set(name, text(name));
+    return name;
+  };
   /** A type as the design language names it, declared once when needed. */
-  const typeOf = (raw: unknown, where: string): string => {
+  const typeOf = (
+    raw: unknown,
+    where: string,
+    owner: ArchitectureEntity,
+    field: "args" | "returns",
+  ): string => {
     const named =
       typeof raw === "string"
         ? raw
@@ -145,41 +205,59 @@ export async function recordModel(
           ? raw.type
           : undefined;
     if (raw === undefined) return "Unit";
-    if (named !== undefined && builtin.has(named)) return named;
-    if (named !== undefined && /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)) {
-      const name = identifier(named);
-      if (!declared.has(name)) {
-        declared.set(
-          name,
-          catalogueTypes.has(named)
-            ? `// ${named}: a catalogue type; its fields are not in the catalogue.\ntype ${name} = {};`
-            : `// ${named}: not defined in the catalogue.\ntype ${name} = {};`,
+    if (named !== undefined && primitive.has(named)) return named;
+    if (
+      named !== undefined &&
+      !builtin.has(named) &&
+      /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)
+    ) {
+      const to = typeUses.get(JSON.stringify([owner.id, field, named]));
+      const type = to === undefined ? undefined : entities.get(to);
+      if (type)
+        return declare(
+          type.id,
+          named,
+          (name) =>
+            `// ${named}: ${type.id} in ${type.document}; its fields are not modelled.\ntype ${name} = {};`,
         );
-        if (!catalogueTypes.has(named))
-          unresolved.push({
-            where,
-            what: `type ${named} is not defined in the catalogue`,
-          });
-      }
-      return name;
+      const definedIn = index.entities
+        .filter((e) => e.kind === "type" && e.key === named)
+        .map((e) => e.document)
+        .sort();
+      const what = definedIn.length
+        ? `type ${named} does not resolve to one definition from ${owner.document}: defined in ${definedIn.join(", ")}`
+        : `type ${named} is not defined in any catalogue in this revision`;
+      unresolved.push({ where, what });
+      return declare(
+        `unresolved:${named}`,
+        named,
+        (name) => `// ${what}.\ntype ${name} = {};`,
+      );
     }
-    const name = identifier(`Unresolved_${where}`);
-    declared.set(
-      name,
-      `// The catalogue's type for ${where} is not a type name.\ntype ${name} = {};`,
-    );
     unresolved.push({
       where,
       what: `type is not a type name: ${JSON.stringify(raw)}`,
     });
-    return name;
+    return declare(
+      `not-a-name:${where}`,
+      `Unresolved_${where}`,
+      (name) =>
+        `// The catalogue's type for ${where} is not a type name.\ntype ${name} = {};`,
+    );
   };
-  const params = (fn: Record<string, unknown>, where: string) =>
+  /** A signature's parameters, named in `scope` in argument order (two
+   * argument names may make one identifier); `name` is the catalogue's. */
+  const params = (
+    fn: Record<string, unknown>,
+    where: string,
+    owner: ArchitectureEntity,
+    scope = new Set<string>(),
+  ) =>
     object(fn.args)
       ? Object.entries(fn.args).map(([name, type]) => ({
           name,
-          as: identifier(name),
-          type: typeOf(type, `${where}.${name}`),
+          as: allocate(scope, name),
+          type: typeOf(type, `${where}.${name}`, owner, "args"),
         }))
       : [];
 
@@ -188,8 +266,7 @@ export async function recordModel(
   const nameFor = (e: ArchitectureEntity) => {
     let name = named.get(e.id);
     if (!name) {
-      const base = identifier(e.key);
-      name = [...named.values()].includes(base) ? identifier(e.id) : base;
+      name = allocate(topLevel, e.key, e.id);
       named.set(e.id, name);
       records.push({ id: e.id, name: e.key, as: name });
     }
@@ -197,9 +274,15 @@ export async function recordModel(
   };
   const self = data(entity);
   const flowName = nameFor(entity);
-  const flowParams = params(self, flowName);
-  const flowResult = typeOf(self.returns, `${flowName}.returns`);
-  const entities = new Map(index.entities.map((e) => [e.id, e]));
+  /** The flow's values: its parameters, then its step results. */
+  const values = new Set<string>();
+  const flowParams = params(self, flowName, entity, values);
+  const flowResult = typeOf(
+    self.returns,
+    `${flowName}.returns`,
+    entity,
+    "returns",
+  );
   // The steps: the record's own call list (`edges` or `calls`), not the
   // type references its arguments and result make.
   const edges = index.edges
@@ -209,16 +292,33 @@ export async function recordModel(
         (e.pointer[2] === "edges" || e.pointer[2] === "calls"),
     )
     .sort((a, b) => a.order - b.order);
-  const rawEdges = Array.isArray(self.edges) ? self.edges : [];
+  const rawEdges: unknown[] = Array.isArray(self.edges)
+    ? (self.edges as unknown[])
+    : [];
+  /** A step's own raw edge, by the index its pointer names (never by its
+   * callee: a record may call one operation twice). A `calls` entry is a
+   * bare name and has no bindings. */
+  const rawEdgeOf = (edge: (typeof edges)[number]) => {
+    if (edge.pointer[2] === "calls") return { found: true, raw: undefined };
+    const at = edge.pointer[3];
+    const raw = typeof at === "number" ? rawEdges[at] : undefined;
+    return object(raw) && raw.callee === edge.targetName
+      ? { found: true, raw }
+      : { found: false, raw: undefined };
+  };
   const ops: string[] = [];
+  /** Each callee's parameters by entity ID: its op is declared once, however
+   * often the record calls it. */
+  const opParams = new Map<string, ReturnType<typeof params>>();
   const body: string[] = [];
-  /** Earlier callees by catalogue id and name: their result variables. */
-  const results = new Map<string, string>();
+  /** Earlier callees by catalogue id and name: their result variables, or
+   * null when the record calls that callee more than once (ambiguous). */
+  const results = new Map<string, string | null>();
+  const remember = (name: string, variable: string) =>
+    results.set(name, results.has(name) ? null : variable);
   edges.forEach((edge, n) => {
     const target = edge.unresolved ? undefined : entities.get(edge.to);
-    const raw = rawEdges.find(
-      (r) => object(r) && r.callee === edge.targetName,
-    ) as Record<string, unknown> | undefined;
+    const { found, raw } = rawEdgeOf(edge);
     for (const field of Object.keys(raw ?? {}))
       if (!modelledEdgeFields.has(field)) {
         const text = `${edge.targetName} ${field}: ${JSON.stringify(raw![field])} is not modelled`;
@@ -239,31 +339,37 @@ export async function recordModel(
     }
     const callee = nameFor(target);
     const calleeData = data(target);
-    const calleeParams = params(calleeData, callee);
-    if (!ops.some((o) => o.startsWith(`op ${callee}(`)))
+    let calleeParams = opParams.get(target.id);
+    if (!calleeParams) {
+      calleeParams = params(calleeData, callee, target);
+      opParams.set(target.id, calleeParams);
       ops.push(
-        `// ${target.id} (${target.key}) in ${target.document}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`)};`,
+        `// ${target.id} (${target.key}) in ${target.document}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
       );
+    }
     const bindings = object(raw?.bindings) ? raw.bindings : {};
     const args = calleeParams.map((p) => {
       const bound = bindings[p.name];
-      if (typeof bound === "string") {
+      if (found && typeof bound === "string") {
         const param = flowParams.find((f) => f.name === bound);
         if (param) return param.as;
         const result = results.get(bound);
         if (result) return result;
       }
-      const text =
-        bound === undefined
+      const text = !found
+        ? `${p.name}: this step's edge in the record cannot be read; its bindings are withheld`
+        : bound === undefined
           ? `${p.name}: no binding`
-          : `${p.name}: ${typeof bound === "string" ? bound : JSON.stringify(bound)}`;
+          : typeof bound === "string" && results.get(bound) === null
+            ? `${p.name}: ${bound} is called more than once before this step`
+            : `${p.name}: ${typeof bound === "string" ? bound : JSON.stringify(bound)}`;
       unresolved.push({ where: `${flowName} → ${callee}`, what: text });
       return `unknown ${quoted(text)}`;
     });
-    const variable = `step${n + 1}`;
+    const variable = allocate(values, `step${n + 1}`);
     body.push(`  call ${callee}(${args.join(", ")}) as ${variable};`);
-    results.set(edge.targetName, variable);
-    results.set(target.key, variable);
+    remember(edge.targetName, variable);
+    if (target.key !== edge.targetName) remember(target.key, variable);
   });
   if (flowResult === "Unit") body.push("  return unit;");
   else {

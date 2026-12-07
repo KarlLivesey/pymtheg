@@ -190,9 +190,10 @@ export const importSourceSchema = z
     label: z.string().min(1).max(4096),
     kind: z.enum(["folder", "upload", "bundle"]),
     selection: z.enum(["project-documents", "all-text"]).optional(),
-    /** A folder source's include and exclude patterns, kept for refresh. */
+    /** A folder source's include, exclude and attach patterns, kept for refresh. */
     include: z.array(z.string().min(1).max(4096)).max(1000).optional(),
     exclude: z.array(z.string().min(1).max(4096)).max(1000).optional(),
+    attach: z.array(z.string().min(1).max(4096)).max(1000).optional(),
   })
   .strict();
 export const importResolutionSchema = z

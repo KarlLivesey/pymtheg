@@ -88,6 +88,13 @@ export function registerDesignDocumentTools(
             .describe(
               "import of a folder: leave out files matching these relative patterns; kept with the source like include",
             ),
+          attach: z
+            .array(z.string().min(1).max(4096))
+            .max(1000)
+            .optional()
+            .describe(
+              "import of a folder: keep files matching these relative patterns as attachments whatever their size (up to 1 GiB): path, size and SHA-256 only, never stored or parsed (generated exports); kept with the source like include",
+            ),
           trust: z
             .enum(["trusted", "source-only"])
             .optional()
@@ -148,10 +155,13 @@ export function registerDesignDocumentTools(
         allowBrokenLinks: a.allowBrokenLinks,
         include: a.include,
         exclude: a.exclude,
+        attach: a.attach,
       };
       const bundle = await architectureBundle(from, signal);
-      if (bundle && (a.include || a.exclude))
-        throw Error("include and exclude apply to folder imports, not bundles");
+      if (bundle && (a.include || a.exclude || a.attach))
+        throw Error(
+          "include, exclude and attach apply to folder imports, not bundles",
+        );
       // Previewed against the current design (and committed from that
       // preview) in one place in this connection's write order.
       if (bundle)
