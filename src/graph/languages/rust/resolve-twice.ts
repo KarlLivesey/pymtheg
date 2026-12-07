@@ -30,16 +30,24 @@ type Callbacks = {
 
 /**
  * The analysis pass's resolutions, with its callbacks called as that pass
- * calls them, and the resolve pass's resolutions and derived links.
+ * calls them, and the resolve pass's resolutions, derived links and the
+ * lookup cuts its decisions met. For a scope (C-36), `outside` holds each
+ * other file's link with its data as the resolve pass reads it (stored):
+ * its tail reads them so.
  */
-export function resolveRustTwice(...args: Parameters<typeof resolveRust>): {
+export function resolveRustTwice(
+  args: Parameters<typeof resolveRust>,
+  outside?: ReadonlyMap<GraphLink, Json | undefined>,
+): {
   analysis: LinkResolution[];
   resolved: LinkResolution[];
   derived: AddedLink[];
+  resolveDecisionCuts: number;
 } {
   // The links whose conditions the analysis decides: the resolve pass reads
   // them back with those conditions, so its tail reads them so too.
   const gates = new Map<GraphLink, string[]>();
+  args = [...args] as Parameters<typeof resolveRust>;
   const [, , , markConditions] = args;
   args[3] = (link, conditions) => {
     gates.set(link, conditions);
@@ -75,10 +83,16 @@ export function resolveRustTwice(...args: Parameters<typeof resolveRust>): {
       conditions,
     };
   }
+  for (const [link, data] of outside ?? []) {
+    if (!plain.has(link)) plain.set(link, link.data);
+    (link as { data?: Json | undefined }).data = data;
+  }
   let resolved: LinkResolution[];
+  let resolveDecisionCuts: number;
   try {
     finishDecisions(st);
     const decided = retryAndReport(st);
+    resolveDecisionCuts = st.decide?.decisionCuts ?? 0;
     libraryTraitImplMethods(st, decided, passes.derived);
     resolved = [...decided];
   } finally {
@@ -92,7 +106,12 @@ export function resolveRustTwice(...args: Parameters<typeof resolveRust>): {
   st.librarySites.length = 0;
   for (const site of own) st.librarySites.push(site);
   finishDecisions(st);
-  return { analysis: [...retryAndReport(st)], resolved, derived };
+  return {
+    analysis: [...retryAndReport(st)],
+    resolved,
+    derived,
+    resolveDecisionCuts,
+  };
 }
 
 type LookupMemoLike = {
