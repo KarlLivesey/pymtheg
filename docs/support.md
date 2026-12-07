@@ -185,7 +185,10 @@ any sit in the folder. Studio's bundle and history exports and `design_history`
 export leave them out too, naming a checkpoint that changed only them by a fixed
 label; `design_history` `includePrivate` keeps them and says so (CLI:
 `pymtheg history export|import FILE [--include-private]`, the same archive and
-merge). A path the
+merge). A checkout that keeps `.pymtheg/design/` out of Git hands its design on
+with that archive: commit FILE, and `history import FILE` in a fresh checkout
+gives the same current checkpoint, record IDs, document hashes and design
+files, without the private sources. A path the
 shared design also holds (a teammate's document pulled at the same path) keeps
 the shared text; `doctor`, every plan, link and document write's reply
 (`privateConflicts`) and a banner in Studio's design view name it as a conflict.
