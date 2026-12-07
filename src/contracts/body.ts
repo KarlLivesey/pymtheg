@@ -131,6 +131,8 @@ export type ContractExpr =
       text?: true;
       /** `+` joining two Strings. */
       concat?: true;
+      /** `+` joining two lists: the left's elements, then the right's. */
+      listConcat?: true;
       /** Duration operands: signed whole milliseconds, so `a - b` may be
        * negative. */
       duration?: true;
@@ -678,6 +680,9 @@ export function lowerBody(
             ? { text: true as const }
             : {}),
           ...(isText(operand) && e.op === "+" ? { concat: true as const } : {}),
+          ...(operand?.kind === "list" && e.op === "+"
+            ? { listConcat: true as const }
+            : {}),
           ...(operand?.kind === "primitive" && operand.name === "Duration"
             ? { duration: true as const }
             : {}),

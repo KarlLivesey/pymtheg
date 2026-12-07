@@ -21,6 +21,20 @@ export type Value =
   /** Built-in Set: distinct elements in key order (see set-values.ts). */
   | { set: Value[] }
   | { resource: string };
+/** The value at a field path (`["max"]` of `c`) in a record value, or
+ * undefined when a step is not a record field. */
+export function fieldValue(
+  value: Value | undefined,
+  fields: readonly string[],
+): Value | undefined {
+  let at = value;
+  for (const field of fields)
+    at =
+      at && typeof at === "object" && "fields" in at
+        ? at.fields[field]
+        : undefined;
+  return at;
+}
 export class EvaluationViolation extends Error {
   constructor(
     readonly code: "precondition" | "postcondition" | "arithmetic",
@@ -127,6 +141,9 @@ export function expressionValue(
         if (!Array.isArray(b)) throw Error("in needs a list");
         return b.some((item) => valueKey(item) === valueKey(a));
       }
+      // Two lists join: the left's elements, then the right's.
+      if (e.op === "+" && Array.isArray(a) && Array.isArray(b))
+        return [...a, ...b];
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
         return (valueKey(a) === valueKey(b)) === (e.op === "==");
       if (!scalar(a) || !scalar(b)) throw Error("Invalid binary values");

@@ -19,6 +19,10 @@ two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 On a String local, `s.startsWith(t)`, `s.endsWith(t)` and `s.contains(t)`
 are Bools, and `s.slice(from, to)` is the code points from `from` up to
 `to`, each clamped to the length (empty when `from >= to`).
+`xs + ys` joins two lists of one element type (`out = out + [x];` collects
+results). A loop that only adds onto a local (`out = out + [x]`,
+`n = n + 1`) leaves it a size bound for later loops: its size before plus
+each run's addition times the iterations.
 `x in xs` tests list membership. `all(x in xs, p)` and `any(x in xs, p)`
 quantify over a list's elements, or over the indices below a Nat.
 `T { a: 1, ..t }` is a copy of record `t` with `a` replaced, as in Rust.
@@ -85,7 +89,8 @@ machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' exp
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
-parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
+parameters use `bound parameter <= integer`, and a record parameter's Nat field
+`bound c.max <= integer`. A callee's `ensures result.count <= E`
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
 An abstract op's `bound result <= N` sizes its List or Nat result; on a
 `Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops

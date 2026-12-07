@@ -3,7 +3,7 @@
 import type { Expr } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult, variants } from "../semantic/core.js";
-import { expressionValue } from "./values.js";
+import { expressionValue, fieldValue } from "./values.js";
 import {
   FlowUnsupported,
   type FlowEdge,
@@ -507,7 +507,9 @@ export function ordinarySuccessors(
           someImplementation(container.name)) as (typeof env)[string];
       for (const [name, bound] of Object.entries(d.meta.bounds))
         if (name !== "result") {
-          const v = env[name],
+          // A parameter, or a field path on one (`c.max`).
+          const [root, ...fields] = name.split(".");
+          const v = fieldValue(env[root!], fields),
             size =
               typeof v === "bigint"
                 ? v
