@@ -53,6 +53,7 @@ import {
 import { hashParts } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { ArchitectureConflict } from "./import-merge.js";
+import { designFolder } from "../storage/layout.js";
 import { holdsDesignLock, withDesignLock } from "./design-lock.js";
 import { heldSave } from "./design-held-save.js";
 import {
@@ -65,6 +66,7 @@ import {
   tracked,
   writing,
   written,
+  writtenRevision,
 } from "./design-marks.js";
 import { heldBefore, replaceDesignData } from "./store-design.js";
 import {
@@ -181,6 +183,62 @@ async function save(store: ArchitectureStore, force: boolean) {
     [heldPlan]: next.plan,
   });
   return "written" as const;
+}
+
+/** The store's head revision and the revision whose design the shared
+ * design files hold, which a design write keeps equal. They differ while a
+ * write that committed to the store has not written the files yet (it
+ * stopped part way), or when the files were changed outside Pymtheg (a
+ * pull, checkout or edit the next design write loads). */
+export interface DesignFilesState {
+  inSync: boolean;
+  storeRevision: string | null;
+  /** Null when the files are not a revision of this store's: changed
+   * outside it, or not written yet. */
+  filesRevision: string | null;
+  message?: string;
+}
+export function designFilesState(
+  store: ArchitectureStore,
+  /** The project's root (a read-only store does not know it). */
+  root: string,
+): DesignFilesState {
+  const storeRevision = storeActiveRevisionId(store) ?? null;
+  const folder = scanDesignFolder(root, readManifest(store.db), false);
+  const outside = !!folder && stateDigest(folder) !== meta(store, written);
+  // A store from before the revision was recorded holds the folder it last
+  // wrote unless a write is under way.
+  const filesRevision =
+    !folder || outside
+      ? null
+      : (meta(store, writtenRevision) ??
+        (meta(store, dirty) === undefined ? storeRevision : null));
+  if (filesRevision === storeRevision)
+    return { inSync: true, storeRevision, filesRevision };
+  return {
+    inSync: false,
+    storeRevision,
+    filesRevision,
+    message: outside
+      ? `The shared design files under ${designFolder} were changed outside Pymtheg since store revision ${storeRevision} was written; the next design write loads them.`
+      : `The design store is at revision ${storeRevision}, but the shared design files under ${designFolder} hold ${filesRevision ?? "no revision of it"}; the next design write publishes the store's revision to them.`,
+  };
+}
+
+/** `{ designFiles }` for a reply, when the project at `root` has a store
+ * whose revision its shared design files do not hold; read as they are,
+ * without loading the folder. */
+export async function designFilesReport(
+  root: string,
+): Promise<{ designFiles?: DesignFilesState }> {
+  if (!(await storeExists(root))) return {};
+  const store = await openArchitectureStore(root, { readOnly: true });
+  try {
+    const state = designFilesState(store, root);
+    return state.inSync ? {} : { designFiles: state };
+  } finally {
+    closeArchitectureStore(store);
+  }
 }
 
 async function storeExists(root: string) {
@@ -442,6 +500,7 @@ async function reconcile(
     store,
     {
       [written]: digest,
+      [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [loading]: null,
       [heldPlan]: null,
