@@ -579,7 +579,14 @@ export async function saveArchitectureDraft(
   draft: unknown,
 ) {
   if (service.closed) throw new StudioError(503, "Studio is closing");
-  const store = await architectureAccess.open(service.architecture, true);
+  // A draft is not design text (only code links and plan versions are
+  // recorded design data), so saving one starts no design write: a mark
+  // left set would send every later read through the full folder load.
+  const store = await architectureAccess.open(
+    service.architecture,
+    true,
+    false,
+  );
   if (service.closed) throw new StudioError(503, "Studio is closing");
   return saveStoreDraft(store!, version, draft);
 }
