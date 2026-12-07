@@ -49,7 +49,8 @@ const TARGET_HINT_LIMIT = 16;
  * edited file's decisions equal a cold index's, and adding or removing its
  * lookups cannot change another file's. When all of an edited file's facts,
  * before and after analysis, are the same up to offset ranks, its old lookups
- * are its new ones, and the new check stands for both.
+ * are its new ones, and the new check stands for both; a cut is then
+ * accepted when the scope's decisions equal the stored ones (`cutsStand`).
  */
 function scopedAnalysis(request: ScopedRequest):
   | { reason: string }
@@ -121,7 +122,24 @@ function scopedAnalysis(request: ScopedRequest):
     scope,
     handOverScope: true,
   });
-  if (cut(analysis) || !analysis.resolution) return { reason: "lookup-cut" };
+  if (!analysis.resolution || (cut(analysis) && !isomorphic))
+    return { reason: "lookup-cut" };
+  // An answer met through a cut can depend on which lookups ran first.
+  // When every fact of the edited files is the same up to offset ranks,
+  // before and after analysis, a full analysis meets the same lookups in
+  // the same order as the stored one did: its decisions are the stored
+  // ones, so other files keep theirs, and the scope's own stand when they
+  // equal the stored decisions (their digest, decisionDigest).
+  const cutsStand = () =>
+    isomorphic &&
+    names.size === 0 &&
+    edited.every((path) => {
+      const stored = (before.get(path)!.result.data as { decisions?: Json })
+        ?.decisions;
+      const now = analysis.files.find((file) => file.path === path)?.result
+        .data as { decisions?: Json } | undefined;
+      return typeof stored === "string" && now?.decisions === stored;
+    });
   if (
     !isomorphic &&
     cut(
@@ -147,6 +165,7 @@ function scopedAnalysis(request: ScopedRequest):
     }
     isomorphic &&= rustFingerprint(now, "all") === rustFingerprint(old, "all");
   }
+  if (cut(analysis) && !cutsStand()) return { reason: "lookup-cut" };
   return {
     files: analysis.files,
     scope,
