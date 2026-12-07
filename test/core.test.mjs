@@ -673,6 +673,24 @@ test("nested resource containers cannot silently lose ownership obligations", ()
   assert.ok(codes(r).includes("O001"));
   assert.equal(ownership("closeAll").outcome, "established");
   assert.equal(ownership("leak").outcome, "counterexample");
+  // A List<File> an operation creates is owned the same way, element by
+  // element, also inside a Result.
+  const created = check(
+    resource +
+      "type E = Failed; op openAll(n: Nat) -> Result<List<File>, E> effects(state.File) creates result bound result <= 3; " +
+      "flow closeEach(n: Nat) -> Unit effects(state.File) { call openAll(n) as r; match r { Ok(files) => { for f in files { transition f -> Closed; } } Failed => { } } return unit; } on cancel { for f in files { transition f -> Closed; } } " +
+      "flow dropEach(n: Nat) -> Unit effects(state.File) { call openAll(n) as r; match r { Ok(files) => { } Failed => { } } return unit; } on cancel { for f in files { transition f -> Closed; } }",
+  );
+  const owned = (name) =>
+    created.report.results.find(
+      (x) =>
+        x.analysisKind === "ownership-lifecycle" &&
+        x.propertyId.includes("#" + name + "/"),
+    ).outcome;
+  assert.deepEqual(
+    [owned("closeEach"), owned("dropEach"), codes(created).includes("O007")],
+    ["established", "counterexample", false],
+  );
 });
 test("identifier spelling cannot access object prototypes in symbolic bounds", () => {
   const r = check(
