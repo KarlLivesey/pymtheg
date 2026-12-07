@@ -270,7 +270,10 @@ test("oversized documents are rejected with a too-large discovery reason", async
       () => selectAttachment([recorded, twin], "large.rst"),
       /large.rst is kept by 2 import sources; choose one with source: "\.", "other"/,
     );
-    assert.equal(selectAttachment([recorded, twin], "large.rst", "other"), twin);
+    assert.equal(
+      selectAttachment([recorded, twin], "large.rst", "other"),
+      twin,
+    );
     assert.equal(selectAttachment([recorded], "large.rst"), recorded);
     const page = await readAttachmentPage(scratch, recorded, 0);
     assert.equal(page.state, "present");
