@@ -471,35 +471,17 @@ export function scopedAnalysis(
     }
   }
   const virtual = toVirtual(path);
-  for (const group of hooks.trustSurface ? [] : (loaders as ProjectGroup[])) {
-    const roots = group.roots;
-    // An owning project's extraction program: its files are reused.
-    const session = scope.sessions.get(group);
-    const host = session?.host ?? model.host(group);
-    const now = ts.createProgram({
-      rootNames: roots,
-      options: group.options,
-      host,
-      ...(session ? { oldProgram: session.program } : {}),
-      ...(group.references?.length
-        ? { projectReferences: group.references }
-        : {}),
-    });
-    const source = now.getSourceFile(virtual);
-    const requested = model.requested(host);
-    if (
-      !source ||
-      [...requested].some((asked) => !quiet(asked)) ||
-      (requested.size > 0 && !sameSyntax())
-    )
-      return declined("a loading program");
-    if (
-      !sameSyntax() &&
-      [...(model.unbuiltEntries(host)?.values() ?? [])].some(
-        (entry) => entry.assumed,
-      )
-    )
-      return declined("a loading program uses an assumed workspace entry");
+  /**
+   * Why `now`, a program over the current text, could read the edited file
+   * otherwise than the same program over its previous text: other files,
+   * another checker surface or module kind. Undefined when it cannot.
+   */
+  const surfaceChange = (
+    now: ts.Program,
+    host: ts.CompilerHost,
+    roots: readonly string[],
+    group: ProjectGroup,
+  ): string | undefined => {
     // The same program with the file's previous text.
     const earlier: ts.CompilerHost = {
       ...host,
@@ -529,18 +511,79 @@ export function scopedAnalysis(
         (file, index) => file.fileName !== nowFiles[index]?.fileName,
       )
     )
-      return declined("a loading program changed files");
+      return "a loading program changed files";
     let old: string | undefined;
     let next: string | undefined;
     try {
       old = checkerSurface(before, before.getTypeChecker(), virtual);
       next = checkerSurface(now, now.getTypeChecker(), virtual);
     } catch {
-      return declined("checker threw");
+      return "checker threw";
     }
-    if (old === undefined || old !== next) return declined("checker surface");
-    if (moduleKindOf(before.getSourceFile(virtual)) !== moduleKindOf(source))
-      return declined("module kind");
+    if (old === undefined || old !== next) return "checker surface";
+    if (
+      moduleKindOf(before.getSourceFile(virtual)) !==
+      moduleKindOf(now.getSourceFile(virtual))
+    )
+      return "module kind";
+    return undefined;
+  };
+  for (const group of hooks.trustSurface ? [] : (loaders as ProjectGroup[])) {
+    const roots = group.roots;
+    // An owning project's extraction program: its files are reused.
+    const session = scope.sessions.get(group);
+    const host = session?.host ?? model.host(group);
+    const now = ts.createProgram({
+      rootNames: roots,
+      options: group.options,
+      host,
+      ...(session ? { oldProgram: session.program } : {}),
+      ...(group.references?.length
+        ? { projectReferences: group.references }
+        : {}),
+    });
+    const source = now.getSourceFile(virtual);
+    const requested = model.requested(host);
+    if (
+      !source ||
+      [...requested].some((asked) => !quiet(asked)) ||
+      (requested.size > 0 && !sameSyntax())
+    )
+      return declined("a loading program");
+    const changed = surfaceChange(now, host, roots, group);
+    if (changed) return declined(changed);
+    if (
+      !sameSyntax() &&
+      [...(model.unbuiltEntries(host)?.values() ?? [])].some(
+        (entry) => entry.assumed,
+      )
+    ) {
+      // The program without the assumed route (analysis-group.ts, the
+      // differential) re-extracts the files that can see the entry, and
+      // they read the edited file there too: what it declares must look
+      // the same there before and after. Which files see the entry comes
+      // from their imports, references and global declarations, all in
+      // the syntactic surface (analysis-workspace.ts assumedDependents).
+      const failures = new Map(model.parseFailures);
+      const plainHost = model.host(group, {
+        texts: new Map(),
+        sharedSources: undefined,
+        failures,
+        plainWorkspaceEntries: true,
+      });
+      const plainRoots = roots.filter((root) => !failures.has(root.slice(1)));
+      const plain = ts.createProgram({
+        rootNames: plainRoots,
+        options: group.options,
+        host: plainHost,
+        ...(group.references?.length
+          ? { projectReferences: group.references }
+          : {}),
+      });
+      const plainChanged = surfaceChange(plain, plainHost, plainRoots, group);
+      if (plainChanged)
+        return declined(`${plainChanged} without an assumed workspace entry`);
+    }
   }
   for (const failure of model.parseFailures.keys())
     if (!failuresBefore.has(failure) && !quiet(failure))
