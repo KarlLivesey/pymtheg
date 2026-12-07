@@ -9,6 +9,9 @@ its own `Option` uses that one.
 empty map where a map type is known (`let m: Map<String, Nat> = Map();`);
 `m.get(k)` is `Option<V>`, `m.insert(k, v)` and `m.remove(k)` give new maps,
 and `m.size` is a Nat that `bound m <= N` limits.
+`Set<T>` is built in, with String, Int, Nat or Bool elements. `Set()` is the
+empty set where a set type is known; `s.has(x)` is a Bool, `s.insert(x)` and
+`s.remove(x)` give new sets, and `s.size` is a Nat.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
