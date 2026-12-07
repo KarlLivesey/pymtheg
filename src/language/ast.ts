@@ -33,6 +33,9 @@ export type Expr = Located &
     | { kind: "name"; name: string }
     | { kind: "field"; base: Expr; name: string }
     | { kind: "index"; base: Expr; index: Expr }
+    /** `xs[from..to]`, either bound optional: the elements from `from`
+     * (default 0) up to but not including `to` (default the count). */
+    | { kind: "slice"; base: Expr; from: Expr | null; to: Expr | null }
     | {
         kind: "quantifier";
         op: "all" | "any";
@@ -315,6 +318,8 @@ export function exprChildren(e: Expr): Expr[] {
       return [e.base];
     case "index":
       return [e.base, e.index];
+    case "slice":
+      return [e.base, ...(e.from ? [e.from] : []), ...(e.to ? [e.to] : [])];
     case "quantifier":
       return [e.body];
     case "call":

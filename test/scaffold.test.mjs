@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      'type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule horizon(a: Duration) -> Bool = a < 109500d; rule beyond(a: Duration) -> Bool = a < 18446744073709551616ms; rule listed(p: Nat, ps: List<Nat>) -> Bool = p in ps && all(q in ps, q > 0); rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size; type Pair = { a: Nat, b: Nat }; rule bump(p: Pair) -> Pair = Pair { a: 1, ..p }; rule inside(p: String, d: String) -> Bool = p.startsWith(d + "/") && p.endsWith(".ts") && p.contains(d); rule rest(id: String) -> String = id.slice(3, id.length); rule joined(a: List<Nat>, b: List<Nat>) -> List<Nat> = a + [1] + b;',
+      'type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule horizon(a: Duration) -> Bool = a < 109500d; rule beyond(a: Duration) -> Bool = a < 18446744073709551616ms; rule listed(p: Nat, ps: List<Nat>) -> Bool = p in ps && all(q in ps, q > 0); rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size; type Pair = { a: Nat, b: Nat }; rule bump(p: Pair) -> Pair = Pair { a: 1, ..p }; rule inside(p: String, d: String) -> Bool = p.startsWith(d + "/") && p.endsWith(".ts") && p.contains(d); rule rest(id: String) -> String = id.slice(3, id.length); rule joined(a: List<Nat>, b: List<Nat>) -> List<Nat> = a + [1] + b; rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 1); rule tail(b: List<Nat>) -> List<Nat> = b[1..];',
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -32,8 +32,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
     // Main's six, plus label, horizon, beyond, listed, known, bump, inside,
-    // rest, joined and the code-point helper.
-    assert.equal(functions.length, 16);
+    // rest, joined, word, tail, and the code-point, index and slice helpers.
+    assert.equal(functions.length, 20);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -50,6 +50,12 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const go = scaffold(ir, "go", "empty").source;
     assert.ok(go.includes("new(big.Int).Quo(n, big.NewInt(2))"), go);
     assert.ok(go.includes("new(big.Int).Rem(n, big.NewInt(3))"), go);
+    // A list position outside the list fails in every target (Rust's own
+    // indexing panics); shifts take a checked native count.
+    assert.match(body("word"), /\(pymthegAt\(b, 0n\) << 8n\)/);
+    assert.match(body("tail"), /pymthegSlice\(b, 1n\)/);
+    assert.ok(go.includes("new(big.Int).Lsh(b[pymthegInt(big.NewInt(0))]"), go);
+    assert.ok(go.includes("pymthegListSlice(b, big.NewInt(1), nil)"), go);
     // Durations: milliseconds in TypeScript, the standard type elsewhere.
     assert.match(body("longer"), /return \(a > 5000\);/);
     assert.match(result.source, /d: number/);
@@ -61,6 +67,12 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.match(body("label"), /pymthegCompareText\(s, t\) < 0/);
     assert.ok(go.includes("utf8.RuneCountInString("), go);
     assert.ok(rust.includes(".chars().count()"), rust);
+    assert.ok(
+      rust.includes(
+        "b[usize::try_from(num_bigint::BigInt::from(num_bigint::BigInt::from(1u64))).unwrap()..].to_vec()",
+      ),
+      rust,
+    );
     assert.ok(rust.includes('format!("{}{}", s.clone(), t.clone())'), rust);
     assert.ok(rust.includes("d: std::time::Duration"), rust);
     assert.ok(rust.includes("std::time::Duration::from_millis(5000)"), rust);

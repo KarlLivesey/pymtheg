@@ -2,7 +2,7 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, \* / %, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, << >>, + -, \* / %, unary ! -, postfix.
 `Option<T>` is built in as the union `Some(T) | None`; a file that declares
 its own `Option` uses that one.
 `==` and `!=` compare a value with a variant of its type: `s == Planned`,
@@ -17,6 +17,11 @@ empty set where a set type is known; `s.has(x)` is a Bool, `s.insert(x)` and
 `s.remove(x)` give new sets, and `s.size` is a Nat.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
+`<<` and `>>` shift a Nat left or right by a Nat. `xs[i]` is a list's element
+at a Nat position from 0, and `xs[a..b]` the elements from `a` up to `b`
+(either bound may be left out); a position not shown to be within the list,
+by a guard or a precondition such as `requires xs.count >= 2`, is a checked
+finding (C013, C014), and running it fails.
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 On a String, `s.startsWith(t)`, `s.endsWith(t)` and `s.contains(t)`
@@ -65,6 +70,7 @@ statement = 'let' ['mut'] name [ ':' typeRef ] '=' expr ['?'] ';' | name '=' exp
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
 args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
+     | expr '[' expr ']' | expr '[' [expr] '..' [expr] ']'
      | name '(' args ')' | name '{' fieldsValues [ ',' '..' expr ] '}'
      | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string

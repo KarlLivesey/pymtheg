@@ -37,7 +37,7 @@ export function fieldValue(
 }
 export class EvaluationViolation extends Error {
   constructor(
-    readonly code: "precondition" | "postcondition" | "arithmetic",
+    readonly code: "precondition" | "postcondition" | "arithmetic" | "index",
     message: string,
     readonly span: import("../shared/identity.js").Span,
   ) {
@@ -85,9 +85,38 @@ export function expressionValue(
         ) === true;
       return e.op === "all" ? items.every(holds) : items.some(holds);
     }
-    case "index":
-      // Machine expansion resolves these; checking rejects them elsewhere.
-      throw Error("Indexed machine state is not a flow value");
+    // A list element or slice; machine expansion resolves indexed state
+    // before evaluation. A position outside the list is a violation.
+    case "index": {
+      const base = expressionValue(ir, e.base, env, depth + 1),
+        at = expressionValue(ir, e.index, env, depth + 1);
+      if (!Array.isArray(base) || typeof at !== "bigint")
+        throw Error("Indexing needs a list and a Nat");
+      if (at < 0n || at >= BigInt(base.length))
+        throw new EvaluationViolation(
+          "index",
+          `Index ${at} is outside a list of ${base.length}`,
+          e.span,
+        );
+      return base[Number(at)]!;
+    }
+    case "slice": {
+      const base = expressionValue(ir, e.base, env, depth + 1),
+        bound = (x: Expr | null, otherwise: bigint) =>
+          x ? expressionValue(ir, x, env, depth + 1) : otherwise;
+      if (!Array.isArray(base)) throw Error("Slicing needs a list");
+      const from = bound(e.from, 0n),
+        to = bound(e.to, BigInt(base.length));
+      if (typeof from !== "bigint" || typeof to !== "bigint")
+        throw Error("Slice bounds must be Nat");
+      if (from < 0n || from > to || to > BigInt(base.length))
+        throw new EvaluationViolation(
+          "index",
+          `Slice ${from}..${to} is outside a list of ${base.length}`,
+          e.span,
+        );
+      return base.slice(Number(from), Number(to));
+    }
     case "field": {
       const base = expressionValue(ir, e.base, env, depth + 1);
       if (Array.isArray(base) && e.name === "count") return BigInt(base.length);
