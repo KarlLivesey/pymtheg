@@ -17,6 +17,10 @@ import {
 } from "../dist/architecture/import-policy.js";
 import { createHash } from "node:crypto";
 import {
+  readAttachmentPage,
+  revisionAttachments,
+} from "../dist/architecture/attachments.js";
+import {
   documentationDirectory,
   projectDocumentationPath,
 } from "../dist/shared/document-selection.js";
@@ -253,6 +257,20 @@ test("oversized documents are rejected with a too-large discovery reason", async
       kept.attachments,
     );
     assert.deepEqual(JSON.parse(inventory.text).attachments, kept.attachments);
+    // read_architecture reads it from the source a page at a time, only
+    // while the file still holds the recorded content.
+    const [recorded] = revisionAttachments([
+      { ...inventory, text: inventory.text.replace('"docs"', '"."') },
+    ]);
+    const page = await readAttachmentPage(scratch, recorded, 0);
+    assert.equal(page.state, "present");
+    assert.equal(page.text.length, 64 * 1024);
+    assert.equal(page.nextByteOffset, 64 * 1024);
+    await truncate(file, 16 * 1024 * 1024 + 2);
+    assert.equal(
+      (await readAttachmentPage(scratch, recorded, 0)).state,
+      "changed",
+    );
     // Past the attachment limit the import is refused, before any read.
     await truncate(file, 1024 * 1024 * 1024 + 1);
     await assert.rejects(
