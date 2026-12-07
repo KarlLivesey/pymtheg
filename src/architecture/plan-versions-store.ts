@@ -693,8 +693,10 @@ export async function planToChange(input: RecordWriteInput) {
  * (none before the project has a plan). */
 async function linksNow(input: ChangePlanVersionInput, items: string[]) {
   try {
+    // Read as `planToChange` loaded it: the save loads the folder again
+    // under the design lock and refuses a plan changed since.
     return await withPlan(
-      { ...input, orEmpty: true },
+      { ...input, orEmpty: true, designLoaded: true },
       false,
       (_s, _p, code) =>
         new Map(items.map((item) => [item, code.linksOf(item)])),
@@ -802,8 +804,14 @@ async function recordsLabel(
   const version =
     input.action === "start"
       ? input.id
-      : await withStore(root, false, input.writer, (store) =>
-          store ? table.openVersion(store.db)?.id : undefined,
+      : await withStore(
+          root,
+          false,
+          input.writer,
+          (store) => (store ? table.openVersion(store.db)?.id : undefined),
+          false,
+          // As `planToChange` loaded it (see linksNow).
+          true,
         );
   const name = !version
     ? "(none open)"
@@ -1049,8 +1057,13 @@ async function applyPlanVersionChange(
         if (staleConflict(error) && attempt < staleAttempts) continue;
         throw error;
       }
+      // The save has just loaded and written the folder under the lock.
       return {
-        ...(await planVersionStatus({ ...input, version: changed!.id })),
+        ...(await planVersionStatus({
+          ...input,
+          version: changed!.id,
+          designLoaded: true,
+        })),
         checkpoint,
       };
     }
