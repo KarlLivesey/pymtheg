@@ -106,7 +106,8 @@ export function parseGate(path: string, text: string): ReviewGate {
     );
   const gate = parsed.data;
   const problem = definitionProblem(gate);
-  if (problem) throw new PlanVersionError("invalid-input", `${path}: ${problem}`);
+  if (problem)
+    throw new PlanVersionError("invalid-input", `${path}: ${problem}`);
   return gate;
 }
 
@@ -230,7 +231,10 @@ export function addScore(
       "invalid-input",
       `The design under gate ${gate.id} changed since its current round was frozen, so a score would not be of the frozen input. Freeze a new round (review freeze), then score.`,
     );
-  if (owner && owner.trim().toLowerCase() === score.reviewer.trim().toLowerCase())
+  if (
+    owner &&
+    owner.trim().toLowerCase() === score.reviewer.trim().toLowerCase()
+  )
     throw new PlanVersionError(
       "invalid-input",
       `${score.reviewer} owns ${score.target}; a review must be independent of the record's owner.`,

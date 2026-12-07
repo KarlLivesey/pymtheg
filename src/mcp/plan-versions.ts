@@ -21,11 +21,7 @@ import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder } from "../architecture/plan-next.js";
 import { driftTitles } from "../studio/drift-titles.js";
 import { driftView } from "./plan-drift-view.js";
-import {
-  reviewAnswer,
-  reviewInputSchema,
-  type ReviewInput,
-} from "./plan-reviews.js";
+import { reviewAnswer, reviewInputSchema } from "./plan-reviews.js";
 import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
@@ -532,7 +528,7 @@ export function registerPlanVersionTools(
         } else if (a.action === "review")
           body = await reviewAnswer(
             options,
-            (a.review ?? { op: "status" }) as ReviewInput,
+            a.review ?? { op: "status" },
             page,
           );
         else if (a.action === "item") {

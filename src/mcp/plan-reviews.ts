@@ -72,8 +72,7 @@ const paged = (status: GateStatus, offset: number, limit: number) => ({
   items: status.items.slice(offset, offset + limit),
   itemsTotal: status.items.length,
   offset,
-  nextOffset:
-    offset + limit < status.items.length ? offset + limit : null,
+  nextOffset: offset + limit < status.items.length ? offset + limit : null,
 });
 
 export async function reviewAnswer(
@@ -97,7 +96,7 @@ export async function reviewAnswer(
   const status = await changeReview({
     ...options,
     source: "Saved over MCP (plan_versions)",
-    change: { ...rest, id } as Parameters<typeof changeReview>[0]["change"],
+    change: { ...rest, id },
   });
   return { gate: paged(status, page.offset, page.limit), next: status.next };
 }
