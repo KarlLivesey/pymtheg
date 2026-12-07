@@ -45,6 +45,9 @@ export interface CheckContext {
   // stays Nat. Names bind once per scope and machine updates read the state
   // before the event, so a bound holds throughout its region.
   floors: Map<string, bigint>;
+  /** How many `branch` blocks enclose the statement being checked: channel
+   * statements belong inside one. */
+  branchDepth: number;
 }
 /** Lower bounds a true condition gives its names: `n > 0`, `n >= 2`, `1 <= n`, joined by `&&`. */
 /**
@@ -250,6 +253,15 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
             ? { kind: "map", key, value: resolve(ctx, t.args[1]!, owner) }
             : { kind: "set", element: key };
     }
+  } else if (
+    !ctx.visible.get(t.span.file)?.has(t.name) &&
+    t.name === "Channel"
+  ) {
+    // Built-in Channel<T>: a bounded queue the branches of one parallel
+    // block share (`let ch: Channel<T> = channel(4);`).
+    if (t.args.length !== 1)
+      add(ctx, "T001", "Channel takes an element type: Channel<T>", t.span);
+    else r = { kind: "channel", element: resolve(ctx, t.args[0]!, owner) };
   } else {
     const d = lookup(ctx, t.name, t.span, owner);
     const params = (d && "typeParams" in d ? d.typeParams : undefined) ?? [];

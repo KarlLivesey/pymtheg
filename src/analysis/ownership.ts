@@ -523,14 +523,17 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               { branches: number; exclusive: boolean }
             >();
             for (const b of s.body) {
-              if (b.kind !== "invoke") continue;
+              // A branch block's calls count as its own, wherever they are.
+              const calls = b.kind === "branch" ? callsIn(b.body) : [b];
               const mine = new Map<string, boolean>();
-              for (const a of b.args)
-                if (a.expr.kind === "name" && state.has(a.expr.name))
-                  mine.set(
-                    a.expr.name,
-                    (mine.get(a.expr.name) ?? false) || a.mode !== "borrow",
-                  );
+              for (const call of calls)
+                if (call.kind === "invoke")
+                  for (const a of call.args)
+                    if (a.expr.kind === "name" && state.has(a.expr.name))
+                      mine.set(
+                        a.expr.name,
+                        (mine.get(a.expr.name) ?? false) || a.mode !== "borrow",
+                      );
               for (const [name, exclusive] of mine) {
                 const u = shared.get(name) ?? { branches: 0, exclusive: false };
                 u.branches++;
@@ -549,6 +552,10 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             current = walk(s.body, state, inCancel);
             break;
           }
+          case "branch":
+            // A branch block acts on the state in turn, as a call branch.
+            current = walk(s.body, state, inCancel);
+            break;
           case "match": {
             let merged: State | null = null;
             for (const arm of s.arms) {
@@ -821,4 +828,12 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
   for (const d of ir.declarations) if (d.kind === "flow") analyse(d);
   ir.measurements.ownershipStatements = steps;
   return results;
+}
+
+/** Every call in `body`, nested blocks included. */
+function callsIn(body: readonly Stmt[]): Stmt[] {
+  return body.flatMap((s) => [
+    ...(s.kind === "invoke" ? [s] : []),
+    ...blocks(s).flatMap(callsIn),
+  ]);
 }

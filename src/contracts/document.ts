@@ -201,6 +201,9 @@ export function contractDocument(
         return { kind: "map", key: type(t.key), value: type(t.value) };
       case "set":
         return { kind: "set", element: type(t.element) };
+      case "channel":
+        // The checker keeps channels inside flow bodies, never in a contract.
+        throw Error("A channel type is local to a flow body");
       case "result":
         return { kind: "result", ok: type(t.ok), error: type(t.error) };
     }

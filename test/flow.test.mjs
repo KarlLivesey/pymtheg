@@ -118,6 +118,30 @@ test("tagged outcomes and nested calls share source semantics", () => {
       block,
     );
   }
+  // Branch blocks run as threads sharing a channel: a pipeline returns with
+  // its producer waiting on the full channel; a receiver on a channel no
+  // branch closes waits for ever; a second close is a violation.
+  const pipeline = (producer) =>
+    model(
+      `op work(n: Nat) -> Unit; flow main() -> Unit { let q: Channel<Nat> = channel(1); parallel { branch { ${producer} } branch { for n in q { call work(n); } } } return unit; }`,
+    );
+  const piped = pipeline("for i in 3 { send q(i); } close q;");
+  assert.ok(piped.states.some((s) => s.status === "returned"));
+  assert.equal(
+    piped.states.some((s) => s.status === "violated"),
+    false,
+  );
+  assert.deepEqual(piped.blocked ?? [], []);
+  assert.ok(
+    pipeline("for i in 2 { send q(i); }").blocked?.some((b) =>
+      /q, which is empty and never closed/.test(b.message),
+    ),
+  );
+  assert.ok(
+    pipeline("send q(1); close q; close q;").states.some(
+      (s) => s.error?.code === "channel",
+    ),
+  );
   const early = model(
     "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
   );

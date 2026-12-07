@@ -11,6 +11,7 @@ import {
   type FlowState,
 } from "./flow-program.js";
 import { domain, someImplementation } from "./flow-domain.js";
+import { startThreads, threadSteps } from "./flow-threads.js";
 import {
   applyProtocolEvent,
   clone,
@@ -36,6 +37,11 @@ export function ordinarySuccessors(
   plan: FlowProgram,
   state: FlowState,
 ): FlowEdge[] {
+  if (state.status !== "running") return [];
+  return threadSteps(plan, state, ordinaryStep) ?? ordinaryStep(plan, state);
+}
+/** One step of the top frame's own next instruction. */
+function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
   if (state.status !== "running") return [];
   const f = state.frames.at(-1)!,
     program = plan.programs.get(f.flow)!,
@@ -104,6 +110,20 @@ export function ordinarySuccessors(
       frame.pc = instruction.yes!;
     } else frame.pc = instruction.next;
     return [edge(next, "for")];
+  }
+  if (instruction.op === "recv-test" && stmt.kind === "for") {
+    // The scheduler runs this only when a value is queued or the channel
+    // is closed: the next value, or the end of the loop once drained.
+    const channel =
+      stmt.count.kind === "name"
+        ? frame.channels?.[stmt.count.name]
+        : undefined;
+    if (!channel) throw new FlowUnsupported("Receive from an unknown channel");
+    if (channel.items.length) {
+      frame.env[stmt.name] = channel.items.shift()!;
+      frame.pc = instruction.yes!;
+    } else frame.pc = instruction.next;
+    return [edge(next, "receive")];
   }
   if (instruction.op === "for-next") {
     frame.loops[String(instruction.loop)]!.index++;
@@ -270,6 +290,12 @@ export function ordinarySuccessors(
     }
     return choices;
   }
+  if (
+    instruction.op === "parallel" &&
+    stmt.kind === "parallel" &&
+    stmt.body.some((b) => b.kind === "branch")
+  )
+    return startThreads(plan, state);
   if (instruction.op === "parallel" && stmt.kind === "parallel") {
     // Branches share no mutable state other than protocol machines
     // (ownership allows only read borrows in common), so a branch without a
@@ -394,9 +420,45 @@ export function ordinarySuccessors(
   frame.pc = instruction.next;
   switch (stmt.kind) {
     case "let":
+      if (plan.ir.info.get(nodeKey(stmt.expr.span))?.type.kind === "channel") {
+        // `channel(n)`: a new, empty queue of capacity n.
+        const capacity =
+          stmt.expr.kind === "call" &&
+          stmt.expr.args[0]?.expr.kind === "literal" &&
+          typeof stmt.expr.args[0].expr.value === "bigint"
+            ? Number(stmt.expr.args[0].expr.value)
+            : 0;
+        if (capacity < 1) throw new FlowUnsupported("Invalid channel capacity");
+        (frame.channels ??= {})[stmt.name] = {
+          items: [],
+          capacity,
+          closed: false,
+        };
+        return [edge(next, "channel")];
+      }
+      frame.env[stmt.name] = value(stmt.expr);
+      break;
     case "assign":
       frame.env[stmt.name] = value(stmt.expr);
       break;
+    case "send":
+    case "close": {
+      const channel = frame.channels?.[stmt.channel];
+      if (!channel)
+        throw new FlowUnsupported("Unknown channel " + stmt.channel);
+      if (channel.closed)
+        fail(
+          next,
+          "channel",
+          stmt.kind === "send"
+            ? `Send on ${stmt.channel} after it was closed`
+            : `${stmt.channel} is closed twice`,
+          stmt.span,
+        );
+      else if (stmt.kind === "send") channel.items.push(value(stmt.value));
+      else channel.closed = true;
+      return [edge(next, stmt.kind)];
+    }
     case "try": {
       const outcome = value(stmt.expr);
       if (
