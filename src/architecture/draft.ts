@@ -2,7 +2,15 @@
 import { architectureLimits } from "./limits.js";
 import { z } from "zod";
 import { planItemSchema } from "./schema.js";
-export const architectureDraftSchema = z.discriminatedUnion("kind", [
+/** The stored draft is its JSON text, so the limit bounds that whole text. */
+export const draftTooLarge = "Architecture draft exceeds 16 MiB";
+export function draftWithinLimit(text: string) {
+  return (
+    text.length <= architectureLimits.draftBytes &&
+    new TextEncoder().encode(text).length <= architectureLimits.draftBytes
+  );
+}
+const draftKinds = z.discriminatedUnion("kind", [
   z
     .object({
       kind: z.literal("plan"),
@@ -35,6 +43,10 @@ export const architectureDraftSchema = z.discriminatedUnion("kind", [
     })
     .strict(),
 ]);
+export const architectureDraftSchema = draftKinds.refine(
+  (draft) => draftWithinLimit(JSON.stringify(draft)),
+  { message: draftTooLarge, abort: true },
+);
 export type ArchitectureDraft = z.infer<typeof architectureDraftSchema>;
 export const architectureDraftViewSchema = z
   .object({

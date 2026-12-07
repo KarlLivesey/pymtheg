@@ -410,7 +410,8 @@ version with the carried items. `status`, `item`, `drift` and `finish` first
 sync changed files into the graph, waiting up to five seconds; `graphUpdate`
 says whether that finished (`running` names the graph job to wait on; under
 auto-sync nothing is waited for: `current` or `pending`), and
-`graph.staleFiles` lists files still out of date. Status rows are compact;
+`graph.staleFiles` lists files still out of date; `graph.asIndexed` means the
+graph was known current, so files were not checked again. Status rows are compact;
 `linkIds: true` adds each code link's ID (for `requirement_links` refresh or
 remove).
 

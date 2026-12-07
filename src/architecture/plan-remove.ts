@@ -14,7 +14,8 @@ import {
   saveRecords,
   type RecordWriteInput,
 } from "./plan-versions-store.js";
-import { PlanVersionError } from "./plan-versions.js";
+import { staleAttempts } from "./import-merge.js";
+import { PlanVersionError, staleConflict } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { readStoreIndex } from "./store.js";
 import { activeCodeLinkCount } from "./store-records.js";
@@ -27,7 +28,20 @@ export type RemovePlanRecordInput = CodeLinkOptions &
     expectedHash?: string;
   };
 
+/** A removal read from a plan another write then moved (another writer, or
+ * Studio taking in a changed design folder first) is read and checked again
+ * on the newer plan; anything it refuses there is refused. */
 export async function removePlanRecord(
+  input: RemovePlanRecordInput,
+): Promise<{ removed: string; checkpoint: string }> {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return await removeOnce(input);
+    } catch (error) {
+      if (!staleConflict(error) || attempt >= staleAttempts) throw error;
+    }
+}
+async function removeOnce(
   input: RemovePlanRecordInput,
 ): Promise<{ removed: string; checkpoint: string }> {
   const item = input.item.replace(/^plan:/, ""),

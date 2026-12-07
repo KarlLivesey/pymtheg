@@ -183,6 +183,19 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     assert.equal(ambiguous.total, 2);
     assert.ok(ambiguous.items.every((m) => m.path && m.line));
     assert.equal((await link("list")).total, 3);
+    // Without auto-sync a change checks files; a status reads the graph as
+    // indexed only when its sync finished.
+    const planned = await call("plan_versions", {
+      action: "plan",
+      items: [{ item: "R1" }],
+    });
+    assert.equal(planned.graph.asIndexed, undefined, JSON.stringify(planned));
+    const status = await call("plan_versions", {});
+    assert.equal(
+      status.graph.asIndexed === true,
+      status.graphUpdate.state === "updated",
+      JSON.stringify(status),
+    );
     const one = await link("list", { record: "R1", limit: 1 });
     assert.equal(one.total, 1);
     assert.equal((await link("list", { symbol: "SaveGo" })).total, 1);
