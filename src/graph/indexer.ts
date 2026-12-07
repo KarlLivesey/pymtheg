@@ -388,9 +388,14 @@ async function indexStaged(
               await store.replaceFile({
                 ...file,
                 result: {
-                  ...file.result,
-                  ...(file.result.status === "failed"
-                    ? { status: "partial" as const, failureKind: undefined }
+                  // An outline: partial, with the analysis it awaits named.
+                  status:
+                    file.result.status === "failed"
+                      ? "partial"
+                      : file.result.status,
+                  diagnostics: file.result.diagnostics,
+                  ...(file.result.data !== undefined
+                    ? { data: file.result.data }
                     : {}),
                   symbols,
                   links: [],

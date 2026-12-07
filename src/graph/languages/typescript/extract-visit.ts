@@ -12,7 +12,6 @@ import {
   isJsFile,
   keyOf,
   MODULE_KEY,
-  localBinding,
   rangeOf,
   unwrap,
 } from "./symbols.js";
