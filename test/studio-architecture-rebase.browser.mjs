@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { withDesignLock } from "../dist/architecture/design-lock.js";
+import { until } from "./until.mjs";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-gui-rebase-"));
 let app, browser;
@@ -112,8 +114,78 @@ try {
     path: browserEvidence("product-audit/recovered-record-current.png"),
     fullPage: true,
   });
+  // Two tabs save while another write holds the design lock: both wait
+  // their turn. Another record lands on top; the same record is a conflict.
+  await studio.savePlanItem(
+    app.service,
+    await studio.architectureHead(app.service),
+    { ...newPlanItem("R2"), title: "Second decision", owner: "architecture" },
+    "Add R2",
+    signal,
+  );
+  const second = await browser.newPage({
+    viewport: { width: 1500, height: 1050 },
+  });
+  const tabs = [page, second];
+  const editIn = async (tab, row, title) => {
+    await tab.goto(app.url);
+    await tab.locator(".architecture-row").filter({ hasText: row }).click();
+    await tab
+      .getByRole("button", { name: "Edit planning record", exact: true })
+      .click();
+    const editor = tab.getByRole("region", { name: "Planning record" });
+    await editor.getByLabel("Short title").fill(title);
+    return editor;
+  };
+  const saveBoth = async (forms) => {
+    let release, locked;
+    const isLocked = new Promise((resolve) => (locked = resolve)),
+      holding = withDesignLock(
+        root,
+        () => (locked(), new Promise((resolve) => (release = resolve))),
+      );
+    await isLocked;
+    for (const [n, editor] of forms.entries()) {
+      await editor
+        .getByRole("button", { name: "Save planning record", exact: true })
+        .click();
+      // Queued in this order, or answered at once (refused).
+      await until(
+        async () =>
+          app.service.architecture.architectureJobs.size === n + 1 ||
+          (await editor.getByRole("alert").count()) > 0,
+      );
+    }
+    release();
+    await holding;
+  };
+  const titleOf = async (id) =>
+    (
+      await studio.architectureRecord(
+        app.service,
+        await studio.architectureHead(app.service),
+        "plan:" + id,
+      )
+    ).data.title;
+  const both = [
+    await editIn(page, "My recovered decision", "Tab A decision"),
+    await editIn(second, "Second decision", "Tab B decision"),
+  ];
+  await saveBoth(both);
+  for (const editor of both) await expect(editor).toHaveCount(0);
+  assert.equal(await titleOf("R1"), "Tab A decision");
+  assert.equal(await titleOf("R2"), "Tab B decision");
+  const same = [
+    await editIn(page, "Tab A decision", "Tab A again"),
+    await editIn(second, "Tab A decision", "Tab B again"),
+  ];
+  await saveBoth(same);
+  await expect(same[0]).toHaveCount(0);
+  await expect(same[1].getByRole("alert")).toContainText("record changed");
+  assert.equal(await titleOf("R1"), "Tab A again");
+  await Promise.all(tabs.map((tab) => tab.close()));
   console.log(
-    "Architecture conflict GUI: competing edit is shown, Cancel retains the draft, explicit comparison rebases it, save preserves historical versions.",
+    "Architecture conflict GUI: competing edit is shown, Cancel retains the draft, explicit comparison rebases it, save preserves historical versions; two tabs' saves queue, the same record's second is a conflict.",
   );
 } finally {
   await browser?.close();

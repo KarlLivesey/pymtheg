@@ -23,6 +23,7 @@ import {
 } from "../dist/architecture/store.js";
 import { planningRecordsReader } from "../dist/architecture/plan-entities.js";
 import { createRequirement } from "../dist/architecture/code-links.js";
+import { withDesignLock } from "../dist/architecture/design-lock.js";
 
 async function withStudio(run, prepare = async () => {}) {
   const root = await mkdtemp(join(tmpdir(), "pym-arch-api-"));
@@ -416,6 +417,71 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       const after = await noteOf();
       assert.equal(after.detail, "New note from tab A");
       assert.ok(after.links.some((l) => l.target === "plan:R2"));
+      // Two tabs save from one read while another write holds the design
+      // lock: both wait their turn rather than being refused. A different
+      // record lands on top of the first; the same record is a conflict.
+      const atOnce = async (pairs) => {
+        const base = await studio.architectureHead(app.service);
+        let release, locked;
+        const isLocked = new Promise((resolve) => (locked = resolve)),
+          holding = withDesignLock(
+            root,
+            () => (locked(), new Promise((resolve) => (release = resolve))),
+          );
+        await isLocked;
+        const saves = [];
+        let answered = false;
+        for (const [id, title] of pairs) {
+          const record = await studio.architectureRecord(
+            app.service,
+            base,
+            "plan:" + id,
+          );
+          const save = call("architecture/plan", {
+            revision: base,
+            label: title,
+            target: { document: record.entity.document, originalId: id },
+            item: { ...record.data, title },
+          });
+          void save.finally(() => (answered = true));
+          saves.push(save);
+          // Queued in this order (or already answered: refused).
+          await until(
+            () =>
+              app.service.architecture.architectureJobs.size ===
+                saves.length || answered,
+          );
+        }
+        release();
+        await holding;
+        return (await Promise.all(saves)).map((r) => r.status);
+      };
+      assert.deepEqual(
+        await atOnce([
+          ["R1", "Tab A title"],
+          ["R2", "Tab B title"],
+        ]),
+        [200, 200],
+      );
+      assert.equal((await noteOf()).title, "Tab A title");
+      assert.equal(
+        (
+          await studio.architectureRecord(
+            app.service,
+            await studio.architectureHead(app.service),
+            "plan:R2",
+          )
+        ).data.title,
+        "Tab B title",
+      );
+      assert.deepEqual(
+        await atOnce([
+          ["R1", "Tab A again"],
+          ["R1", "Tab B again"],
+        ]),
+        [200, 409],
+      );
+      assert.equal((await noteOf()).title, "Tab A again");
       // The connect form refuses a connection to the record itself, as a
       // plan batch does, and saves nothing.
       const self = await call("code-graph/plan-edit", {
