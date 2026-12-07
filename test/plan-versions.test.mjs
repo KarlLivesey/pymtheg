@@ -1102,6 +1102,27 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ],
       [[], ["R10"], ["D10"], "risk", "Where does the count start?"],
     );
+    // A heading that keeps its anchor and changes its ID renames the record
+    // it made; one that drops its ID leaves its record, reported as removed.
+    await design(
+      "# Design\n\n## R12 Keep data {#keep-data}\n\nSurvive a restart.\n\n## R13 Old rule {#old-rule}\n\nGone soon.\n",
+    );
+    await imported("--allow-broken-links");
+    await fromDocument();
+    await design(
+      "# Design\n\n## R14 Keep data {#keep-data}\n\nSurvive a restart.\n\n## Old rule {#old-rule}\n\nGone soon.\n",
+    );
+    await imported("--allow-broken-links");
+    const changedIds = await fromDocument();
+    assert.deepEqual(
+      [
+        changedIds.renamed,
+        changedIds.created,
+        changedIds.removed.map((r) => r.item).filter((i) => i === "R13"),
+        (await detail("R14")).title,
+      ],
+      [[{ from: "R12", to: "R14" }], [], ["R13"], "Keep data"],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
