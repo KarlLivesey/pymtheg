@@ -17,6 +17,7 @@ import {
 } from "../architecture/source-contracts.js";
 import {
   ArchitectureConflict,
+  rebaseWhenStale,
   withNativeDocuments,
   sourceRegistry,
   sourceRegistryPath,
@@ -27,7 +28,7 @@ import {
   planningIntegrityRegression,
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
   documentPathProblem,
   documentSchema,
@@ -64,7 +65,12 @@ export async function savePlanItem(
   // One spelling per document, refused before the transaction starts.
   const pathProblem = target && documentPathProblem(target.document);
   if (pathProblem) throw new StudioError(400, pathProblem);
-  return architectureAccess.write(architecture, signal, async (owned) => {
+  // A save that lost the race to another writer is prepared again on the
+  // newer version; only a real conflict in this record is refused.
+  return architectureAccess.write(architecture, signal, (owned) =>
+    rebaseWhenStale(() => saveOnce(owned)),
+  );
+  async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
       head = await readStoreIndexAsync(store);
     const base = revision ? await readStoreIndexAsync(store, revision) : null;
@@ -392,7 +398,7 @@ export async function savePlanItem(
     const next = nativePaths.length
       ? withNativeDocuments(documents, nativePaths)
       : documents;
-    const prepared = await prepareAndIndexInWorker(
+    const prepared = await prepareDesign(
       (head?.documents ?? []).map((d) =>
         readStoreDocument(store, head!.id, d.path),
       ),
@@ -436,5 +442,5 @@ export async function savePlanItem(
       {},
       owned,
     );
-  });
+  }
 }

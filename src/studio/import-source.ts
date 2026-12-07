@@ -12,7 +12,7 @@ import {
 } from "../architecture/import-merge.js";
 import { importRemovesRecordsInUse } from "./service-architecture-imports.js";
 import { withImportInventory } from "../architecture/import-policy.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
   bundleSchema,
   nonCanonicalDocumentPath,
@@ -279,11 +279,7 @@ export async function importArchitectureFolder(
     "refresh",
     { collectConflicts: true, resolutions: options.resolutions ?? [] },
   );
-  const prepared = await prepareAndIndexInWorker(
-    current,
-    merged.documents,
-    signal,
-  );
+  const prepared = await prepareDesign(current, merged.documents, signal);
   const brokenLinks = newlyBrokenAuthoredLinks(
     head,
     prepared.index,
