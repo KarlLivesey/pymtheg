@@ -2,7 +2,16 @@
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile, truncate } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  open,
+  rm,
+  stat,
+  truncate,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readArchitectureFolder } from "../dist/architecture/store.js";
@@ -19,6 +28,7 @@ import { createHash } from "node:crypto";
 import {
   readAttachmentPage,
   revisionAttachments,
+  selectAttachment,
 } from "../dist/architecture/attachments.js";
 import {
   documentationDirectory,
@@ -262,10 +272,31 @@ test("oversized documents are rejected with a too-large discovery reason", async
     const [recorded] = revisionAttachments([
       { ...inventory, text: inventory.text.replace('"docs"', '"."') },
     ]);
+    // An attachment is its source plus its path: a path two sources keep
+    // is refused without a source, never read from the first.
+    const twin = { ...recorded, source: "other", sha256: "0".repeat(64) };
+    assert.throws(
+      () => selectAttachment([recorded, twin], "large.rst"),
+      /large.rst is kept by 2 import sources; choose one with source: "\.", "other"/,
+    );
+    assert.equal(
+      selectAttachment([recorded, twin], "large.rst", "other"),
+      twin,
+    );
+    assert.equal(selectAttachment([recorded], "large.rst"), recorded);
     const page = await readAttachmentPage(scratch, recorded, 0);
     assert.equal(page.state, "present");
     assert.equal(page.text.length, 64 * 1024);
     assert.equal(page.nextByteOffset, 64 * 1024);
+    // Rewritten in place with its size and modification time kept: the
+    // content no longer matches, so nothing is read.
+    const { atime, mtime } = await stat(file);
+    const handle = await open(file, "r+");
+    await handle.write(Buffer.from("Z"), 0, 1, 0);
+    await handle.close();
+    await utimes(file, atime, mtime);
+    const rewritten = await readAttachmentPage(scratch, recorded, 0);
+    assert.deepEqual([rewritten.state, rewritten.text], ["changed", null]);
     await truncate(file, 16 * 1024 * 1024 + 2);
     assert.equal(
       (await readAttachmentPage(scratch, recorded, 0)).state,
