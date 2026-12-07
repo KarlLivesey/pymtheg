@@ -4,8 +4,7 @@
 
 **Correct design results.** Catalogue imports, compare and models were
 checked against many real shapes; these now give the right answer:
-- a description that names a type no longer makes a type link; enum case
-  names are not types; a type whose Rust path equals its name resolves;
+- a description that names a type no longer makes a type link;
 - a command never invokes itself; catalogues become revisions of each other
   only through declared stable IDs, not a shared command name;
 - compare ignores key order in metadata but still reports a reordered
