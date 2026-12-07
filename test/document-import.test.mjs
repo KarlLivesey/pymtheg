@@ -563,7 +563,10 @@ test("human import preview lists source changes without committing the architect
     ).current;
     const laterDocuments = join(later, ".pymtheg/design/documents");
     assert.ok(existsSync(join(laterDocuments, "decisions.md")));
-    await writeFile(join(source, "decisions.md"), "# Design\nRetain backups privately.");
+    await writeFile(
+      join(source, "decisions.md"),
+      "# Design\nRetain backups privately.",
+    );
     into("--private", "--format", "json");
     assert.equal(existsSync(join(laterDocuments, "decisions.md")), false);
     cli("plan", "restore", sharedAt, "--root", later, "--json");
