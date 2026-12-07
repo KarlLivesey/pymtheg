@@ -200,8 +200,8 @@ cleanup() {
 trap cleanup EXIT
 
 # Prune only: run by the launcher when versions other than `current` are
-# left. It never writes the install record (an installer may be running);
-# the next install drops the versions that are gone.
+# left. It holds the lock, so it also writes the install record without the
+# versions it removed.
 if [ "${1:-}" = "--prune" ]; then
   [ $# -eq 1 ] || fail "--prune takes no other arguments."
   resolve_root
@@ -210,6 +210,7 @@ if [ "${1:-}" = "--prune" ]; then
   try_lock || exit 0
   real="$(cd "$root/current" 2>/dev/null && pwd -P)" || exit 0
   prune "${real##*/}"
+  write_receipt $kept
   exit 0
 fi
 
