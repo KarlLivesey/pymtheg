@@ -40,14 +40,28 @@ test("chosen inputs return actual decisions and reject invalid arguments", () =>
   }));
 test("example execution preserves large integers and refuses to choose external outcomes", async () => {
   await withSource(
-    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow echo(m: Map<Nat, String>) -> Map<Nat, String> bound m <= 2 { return m; } flow same(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } flow member(s: Set<Nat>, n: Nat) -> Bool { return s.has(n); } flow keep(s: Set<Nat>) -> Set<Nat> { return s; }',
+    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow echo(m: Map<Nat, String>) -> Map<Nat, String> bound m <= 2 { return m; } flow same(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } flow member(s: Set<Nat>, n: Nat) -> Bool { return s.has(n); } flow keep(s: Set<Nat>) -> Set<Nat> { return s; } flow cut(s: String, a: Nat, b: Nat) -> String { return s.slice(a, b); } flow under(p: String, d: String) -> Bool { return p.startsWith(d + "/"); }',
     (ir) => {
       assert.equal(
         tryFlow(ir, "main", { value: "9007199254740993" }).output,
         "9007199254740993",
       );
-      // Strings count and order by code point, not UTF-16 unit.
+      // Strings count, order and slice by code point, not UTF-16 unit.
       assert.equal(tryFlow(ir, "size", { s: "\u{1F600}" }).output, "2");
+      const cut = (a, b) =>
+        tryFlow(ir, "cut", { s: "a\u{1F600}bc", a, b }).output;
+      assert.equal(cut("1", "3"), "\u{1F600}b");
+      // Both ends clamp to the length.
+      assert.equal(cut("2", "99"), "bc");
+      assert.equal(cut("3", "1"), "");
+      assert.equal(
+        tryFlow(ir, "under", { p: "src/a.ts", d: "src" }).output,
+        true,
+      );
+      assert.equal(
+        tryFlow(ir, "under", { p: "srcx/a.ts", d: "src" }).output,
+        false,
+      );
       assert.equal(
         tryFlow(ir, "before", { a: "\uFFFF", b: "\u{1F600}" }).output,
         true,

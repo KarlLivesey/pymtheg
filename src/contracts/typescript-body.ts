@@ -174,6 +174,17 @@ function expression(f: Frame, e: ContractExpr): string {
         remove: `new Set([...${set}].filter((item) => item !== ${x}))`,
       }[e.op];
     }
+    case "text": {
+      const s = e.receiver ? expression(f, e.receiver) : "",
+        [a, b] = e.args.map((x) => expression(f, x));
+      // slice: code points; Array.slice clamps both ends to the length.
+      return {
+        startsWith: `${s}.startsWith(${a})`,
+        endsWith: `${s}.endsWith(${a})`,
+        contains: `${s}.includes(${a})`,
+        slice: `[...${s}].slice(Number(${a}), Number(${b})).join("")`,
+      }[e.op];
+    }
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {

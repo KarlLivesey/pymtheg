@@ -100,6 +100,23 @@ export const goHelpers = {
     "    return false",
     "}",
   ],
+  // A String's code points from `from` up to `to`, each clamped to the length.
+  pymthegSlice: [
+    "func pymthegSlice(s string, from *big.Int, to *big.Int) string {",
+    "    points := []rune(s)",
+    "    end := func(n *big.Int) int {",
+    "        if n.IsInt64() && n.Int64() < int64(len(points)) {",
+    "            return int(n.Int64())",
+    "        }",
+    "        return len(points)",
+    "    }",
+    "    start, stop := end(from), end(to)",
+    "    if start >= stop {",
+    '        return ""',
+    "    }",
+    "    return string(points[start:stop])",
+    "}",
+  ],
   pymthegFill: [
     "func pymthegFill[T any](n int, value T) []T {",
     "    values := make([]T, n)",
@@ -227,6 +244,22 @@ function expression(f: Frame, e: ContractExpr): string {
       throw new GoUnsupported(
         "Set operations are not emitted in Go bodies yet",
       );
+    case "text": {
+      const s = e.receiver ? expression(f, e.receiver) : "",
+        [a, b] = e.args.map((x) => expression(f, x));
+      if (e.op === "slice") {
+        f.scope.imports.add("math/big");
+        f.scope.helpers.add("pymthegSlice");
+        return `pymthegSlice(${s}, ${a}, ${b})`;
+      }
+      f.scope.imports.add("strings");
+      const fn = {
+        startsWith: "HasPrefix",
+        endsWith: "HasSuffix",
+        contains: "Contains",
+      }[e.op];
+      return `strings.${fn}(${s}, ${a})`;
+    }
     case "count":
       f.scope.imports.add("math/big");
       return `big.NewInt(int64(len(${expression(f, e.base)})))`;

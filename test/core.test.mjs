@@ -481,6 +481,17 @@ test("type aliases, generic types, tuples and string operations", () => {
       [],
     ],
     ["rule mixed(s: String, n: Nat) -> Nat = s + n;", 1, ["T002", "T002"]],
+    // Prefix, suffix and substring tests, and a code-point slice.
+    [
+      'type Path = String; rule under(p: Path, d: String) -> Bool = p.startsWith(d + "/") && !p.endsWith("~") && p.contains(d); rule rest(id: String, n: Nat) -> String = id.slice(n, id.length);',
+      0,
+      [],
+    ],
+    [
+      "rule bad(s: String) -> Bool = s.startsWith(1) || s.trim();",
+      1,
+      ["T002", "T003"],
+    ],
     // Option is built in; a file's own Option takes its place.
     [
       "flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } }",
