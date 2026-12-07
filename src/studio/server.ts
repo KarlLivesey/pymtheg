@@ -33,7 +33,11 @@ import {
 } from "./server-code-index.js";
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
-import { stopPlanningWatch, watchPlanning } from "./planning-watch.js";
+import {
+  lookPlanning,
+  stopPlanningWatch,
+  watchPlanning,
+} from "./planning-watch.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 export async function startStudio(options: {
   path: string;
@@ -86,15 +90,15 @@ export async function startStudio(options: {
   const streams = new Set<ServerResponse>();
   // A planning store change by any process tells open screens the head
   // revision, so they refresh records, versions and code links.
-  const planning = watchPlanning(root, () => {
-    void studio
+  const planning = watchPlanning(root, () =>
+    studio
       .architectureHead(service)
       .catch(() => null)
       .then((revision) => {
         const line = JSON.stringify({ kind: "planning", revision }) + "\n";
         for (const stream of streams) if (!stream.destroyed) stream.write(line);
-      });
-  });
+      }),
+  );
   // A new code index revision (auto-sync, or any index) tells open screens
   // to read code-link states and graph views again.
   const code = watchCode(root, (revision) => {
@@ -103,6 +107,11 @@ export async function startStudio(options: {
   });
   let origin = "";
   const server = createServer((req, res) => {
+    // A request that may write answers only after any planning change it
+    // made has been announced, so a screen that reads after the answer has
+    // already been told of that change, not on a later look.
+    const announced = () =>
+      req.method === "GET" ? Promise.resolve() : lookPlanning(planning);
     void (async () => {
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
@@ -119,7 +128,7 @@ export async function startStudio(options: {
       const send = (value: unknown, status = 200): true => {
         res.statusCode = status;
         res.setHeader("Content-Type", "application/json; charset=utf-8");
-        res.end(json(value));
+        void announced().then(() => res.end(json(value)));
         return true;
       };
       if (url.pathname.startsWith("/api/")) {
@@ -182,7 +191,7 @@ export async function startStudio(options: {
         )[extname(path)] ?? "application/octet-stream",
       );
       res.end(content);
-    })().catch((error) => sendError(res, error));
+    })().catch((error) => announced().then(() => sendError(res, error)));
   });
   await new Promise<void>((yes, no) => {
     server.once("error", no);

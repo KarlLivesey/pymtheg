@@ -27,6 +27,9 @@ export interface ArchitectureBuild {
     owner: ArchitectureEntity;
     target: string;
     kind: string;
+    /** The kind of definition the link may resolve to; any named one when
+     * absent (a review's `targets`). */
+    needs?: "function" | "type";
   }[];
   /** Catalogue identities defined once in each of several documents. */
   sharedAcrossDocuments: Set<string>;
@@ -73,8 +76,19 @@ export function onePerDocument(
   );
 }
 
-/** Groups catalogues that share a stable identity (each defined once per
- * document) into revision families. */
+/** Whether a definition can make two documents revisions of one catalogue:
+ * a function or type whose stable identity the catalogue declares (a
+ * function's `symbol`, a type's `number`). A name-derived identity, or a
+ * route, command, review, profile or release named in two catalogues, joins
+ * no documents. */
+export const joinsRevisions = (
+  entity: Pick<ArchitectureEntity, "kind" | "identity">,
+): boolean =>
+  (entity.kind === "function" || entity.kind === "type") &&
+  entity.identity === "declared";
+
+/** Groups catalogues that share a declared stable identity (each defined
+ * once per document) into revision families. */
 export function findRevisionFamilies(build: ArchitectureBuild): void {
   const parent = new Map<string, string>();
   const find = (d: string): string => {
@@ -85,9 +99,9 @@ export function findRevisionFamilies(build: ArchitectureBuild): void {
     return root;
   };
   for (const id of build.sharedAcrossDocuments) {
-    const [first, ...rest] = (build.buckets.get(id) ?? []).map(
-      (e) => e.document,
-    );
+    const bucket = build.buckets.get(id) ?? [];
+    if (!bucket.every(joinsRevisions)) continue;
+    const [first, ...rest] = bucket.map((e) => e.document);
     for (const other of rest) {
       const [a, b] = [find(first!), find(other)];
       if (a !== b) parent.set(b, a);
@@ -98,6 +112,14 @@ export function findRevisionFamilies(build: ArchitectureBuild): void {
   for (const root of new Set(build.revisionFamilies.values()))
     build.revisionFamilies.set(root, root);
 }
+
+/** The kind of definition an edge of `kind` resolves to: a type reference
+ * to a type (by name), any edge of a function's call list to a function (by
+ * its catalogue ID), as `indexTypeReferences` and `indexCallEdges` look them
+ * up; and so a route's callee, a command's `invokes` and an evaluator
+ * (`resolveForeignLinks`). */
+export const edgeTargetKind = (kind: string): "type" | "function" =>
+  kind === "uses-type" ? "type" : "function";
 
 /** The definition `name` in `document` refers to: the single one in that
  * document; else, unless another revision of the document defines it (a
@@ -110,6 +132,8 @@ export function chooseDefinition(
   name: string,
 ): ArchitectureEntity | undefined {
   if (!definitions) return undefined;
+  // Ambiguity is between distinct definitions, however a list was gathered.
+  definitions = [...new Set(definitions)];
   const local = definitions.filter((d) => d.document === document);
   if (local.length) return local.length === 1 ? local[0] : undefined;
   const family = build.revisionFamilies.get(document);
@@ -150,7 +174,9 @@ export function addTypeName(
   entity: ArchitectureEntity,
 ): void {
   const group = build.typeNames.get(name) ?? [];
-  group.push(entity);
+  // A type found under one name twice (its `rustPath` is its name) is still
+  // one definition.
+  if (!group.includes(entity)) group.push(entity);
   build.typeNames.set(name, group);
 }
 

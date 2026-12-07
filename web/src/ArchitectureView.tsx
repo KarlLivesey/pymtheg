@@ -45,13 +45,13 @@ import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
  */
 export function ArchitectureView({
   refresh = 0,
-  planningChange = { count: 0, revision: null },
+  planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
   openRecord,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
-  planningChange?: { count: number; revision: string | null };
+  planningChange?: { count: number; revision: string | null; at: number };
   onOpenSource?: ((file: string) => void) | undefined;
   /** A record another screen asked to open (`plan:R1`), counted per ask. */
   openRecord?: { id: string; count: number } | undefined;
@@ -90,6 +90,8 @@ export function ArchitectureView({
     loadOlderRevisions,
     activeRevision,
     sources,
+    localDocuments,
+    privateConflicts,
     detail,
     setDetail,
     openedDocument,
@@ -351,6 +353,21 @@ export function ArchitectureView({
           </button>
         </p>
       )}
+      {privateConflicts.length > 0 && (
+        <p
+          role="status"
+          aria-label="Private source conflicts"
+          className="message notice-message"
+        >
+          The shared design and a private source both hold{" "}
+          {privateConflicts
+            .map((c) => `${c.path} (private source “${c.source}”)`)
+            .join(", ")}
+          . The shared text is kept; the private text stays in this
+          machine&apos;s history. To resolve this, rename the document in the
+          private source and import that source again.
+        </p>
+      )}
       {(planning || editing) && (
         <p>Closing the editor keeps your unfinished draft for recovery.</p>
       )}
@@ -564,6 +581,7 @@ export function ArchitectureView({
           {view === "versions" ? (
             <PlanVersionsPanel
               changes={planningChange.count}
+              changedAt={planningChange.at}
               onChanged={() => {
                 void load().catch((e) => setError(String(e)));
               }}
@@ -609,6 +627,7 @@ export function ArchitectureView({
               setVisibleCount={setVisibleCount}
               search={search}
               planningDocuments={planningDocuments}
+              localDocuments={localDocuments}
               planningChanges={planningChange.count}
               workspaceFileLimit={workspaceFileLimit}
               setWorkspaceFileLimit={setWorkspaceFileLimit}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { settledStatuses } from "./plan-progress.js";
+import { settledByStatus } from "./plan-progress.js";
 import { codeKinds } from "./plan-status.js";
 import {
   sourceRegistry,
@@ -25,8 +25,14 @@ export interface EvidenceSnapshot {
     name?: string;
     document?: string;
     relationshipHash?: string;
+    /** What the target's own relationships resolved to then. */
+    resolution?: string;
   })[];
 }
+/** What a record's outgoing relationships resolve to, by kind and target:
+ * a callee removed changes it while the record's own text stays the same. */
+const resolutionOf = (edges: readonly ArchitectureIndex["edges"][number][]) =>
+  JSON.stringify(edges.map((e) => `${e.kind} ${e.to}`).sort());
 /** Extra retained targets needed to review links into a local import fork. */
 export function forkReviewTargets(
   index: ArchitectureIndex,
@@ -63,6 +69,13 @@ export function projectEvidenceSnapshot(
   index: ArchitectureIndex,
   targets: ReadonlySet<string>,
 ): EvidenceSnapshot {
+  const outgoing = new Map<string, ArchitectureIndex["edges"][number][]>();
+  for (const edge of index.edges)
+    if (targets.has(edge.from)) {
+      const list = outgoing.get(edge.from) ?? [];
+      list.push(edge);
+      outgoing.set(edge.from, list);
+    }
   return {
     id: index.id,
     entities: index.entities
@@ -73,6 +86,7 @@ export function projectEvidenceSnapshot(
         name,
         document,
         ...(relationshipHash ? { relationshipHash } : {}),
+        resolution: resolutionOf(outgoing.get(id) ?? []),
       })),
   };
 }
@@ -83,6 +97,10 @@ export function openArchitectureWork(
   documents: readonly ArchitectureDocument[] = [],
   /** The revision's planning records (default: the index's own). */
   records: PlanningRecords = planningRecordsFor(null, index),
+  /** Each question's answers by the plan's progress (`planQuestionAnswers`),
+   * for the current revision. Without them (an older revision, where code
+   * is not read) a satisfier counts by a settling status only. */
+  answers?: ReadonlyMap<string, readonly string[]>,
 ) {
   const authored = authoredDocuments(index, documents, records);
   const forkTargets = forkReviewTargets(index, documents);
@@ -112,11 +130,14 @@ export function openArchitectureWork(
       .filter(
         (e) =>
           e.kind === "satisfies" &&
-          settledStatuses.has(current.get(e.from)?.status ?? ""),
+          // Here a record counts by its status only when its status settles
+          // it (an accepted decision); built code is not read here.
+          settledByStatus(current.get(e.from) ?? { kind: "", status: "" }),
       )
       .map((e) => e.to),
   );
-  const answered = (id: string) => answeredBy.has(id);
+  const answered = (id: string) =>
+    answers ? !!answers.get(id)?.length : answeredBy.has(id);
   for (const entity of entitiesInIndexOrder(index, records)) {
     const plan = entity.planning;
     if (!plan) continue;
@@ -158,7 +179,7 @@ export function openArchitectureWork(
     )
       add(
         "open-question",
-        "This question is still open: no accepted decision satisfies it.",
+        "This question is still open: nothing that satisfies it is accepted or built yet.",
       );
     const links = outgoing.get(entity.id) ?? [];
     // A baseline records when a never-reviewed link was added; only an explicit review is a review.
@@ -300,8 +321,19 @@ export function openArchitectureWork(
       continue;
     }
     const before = previousEntities.get(previous.id)!;
+    // Changed: the target's own text, or what its relationships resolve to
+    // (a callee removed changes what was reviewed, the text unchanged).
+    const changed = (target: string) => {
+      const was = before.get(target),
+        now = current.get(target);
+      return !was || !now
+        ? was !== now
+        : was.contentHash !== now.contentHash ||
+            (was.resolution !== undefined &&
+              was.resolution !== resolutionOf(outgoing.get(target) ?? []));
+    };
     for (const target of new Set(links.map((link) => link.to)))
-      if (before.get(target)?.contentHash !== current.get(target)?.contentHash)
+      if (changed(target))
         add(
           "stale-evidence",
           `Linked target “${current.get(target)?.name ?? target}” changed or disappeared since the evidence revision. Review its evidence again.`,

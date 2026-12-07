@@ -49,8 +49,14 @@ export interface Scaffold extends Omit<Emission, "symbols"> {
   omitted: ContractDocument["omitted"];
 }
 export const builtinTargets = outputTargetIds;
+/** Design text (an unknown's reason, say) for a generated comment: nothing
+ * in it may end the comment. TypeScript ends a line at U+2028 and U+2029 as
+ * well as CR and LF, so each becomes a space. */
 export const cleanComment = (s: string) =>
-  s.replaceAll("*/", "* /").replaceAll("\r", "").replaceAll("\n", " ");
+  s
+    .replaceAll("*/", "* /")
+    .replaceAll("\r", "")
+    .replace(/[\n\u0085\u2028\u2029]/g, " ");
 const tsReserved = new Set(
   "string boolean bigint number symbol object any unknown never undefined Error Promise BigInt Number Array Object eval arguments await yield pymthegEqual pymthegOpen break case catch continue debugger do else finally for if in instanceof switch throw try typeof while with private protected public package implements default class function delete new return var let const export import extends interface type enum static super this void null true false Result ReadonlyArray Parameters PymthegContracts PymthegSameInputs PymthegExactInputs PymthegImplementation".split(
     " ",

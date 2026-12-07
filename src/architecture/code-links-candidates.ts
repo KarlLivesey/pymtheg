@@ -42,6 +42,7 @@ import {
 import * as graphStore from "../graph/store.js";
 import { nearLinkedCode } from "./code-links-near.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
+import { claimLanguage, discoverLanguages } from "../graph/registry.js";
 
 /** Candidates kept per record. */
 export const candidatesPerRecord = 5;
@@ -62,6 +63,23 @@ function namedIn(text: string): Set<string> {
   return names;
 }
 const nearFileBonus = 3;
+/** Evidence about code that does not implement what a record describes
+ * counts for less: test code (by its language's own rule) for a record
+ * that is not a test, and a data member (a field, variable or constant)
+ * for a record that names no code (a requirement, decision, …). */
+const testCodeFactor = 0.4;
+const dataMemberFactor = 0.5;
+const dataMembers = new Set([
+  "field",
+  "property",
+  "variant",
+  "enum-member",
+  "const",
+  "constant",
+  "static",
+  "var",
+  "variable",
+]);
 /** Words shorter than this are not compared. */
 const shortest = 3;
 
@@ -360,6 +378,21 @@ export async function linkCandidates(
           r.current?.graphId ?? r.link.hint.graphId,
         ),
       );
+    // Which files are test code, by each language's own rule.
+    const languages = await discoverLanguages();
+    const tests = new Map<string, boolean>();
+    const testCode = (file: string) => {
+      let test = tests.get(file);
+      if (test === undefined) {
+        try {
+          test = !!claimLanguage(languages, file)?.testFile?.(file);
+        } catch {
+          test = false;
+        }
+        tests.set(file, test);
+      }
+      return test;
+    };
     const graph = openGraph(root);
     if (!graph) return result([], summary, () => undefined);
     try {
@@ -470,24 +503,32 @@ export async function linkCandidates(
                   total + weight(w) * factors.get(w)! * planWeight(w),
                 0,
               );
+            const weight =
+              (record.kind !== "test" && testCode(row.file)
+                ? testCodeFactor
+                : 1) *
+              (!namesCode(record.kind) && dataMembers.has(row.kind)
+                ? dataMemberFactor
+                : 1);
             const score =
-              sum(nameWords, nameWeight, hit.name) +
-              sum(ownerWords, nameWeight, hit.owner) / 2 +
-              sum(docWords, docWeight, hit.doc) +
-              // Folders and file name: weak evidence of where it lives.
-              sum(pathWords, nameWeight, hit.path) / 4 +
-              // Of two names with the same words, the one they fill.
-              hit.filled +
-              (namesCode(record.kind) && kindFits(record.kind, row.kind)
-                ? 0.5
-                : 0) +
-              (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0) +
-              (named || planned === "named as planned" ? namedBonus : 0) +
-              (planned === "in the planned file"
-                ? nearFileBonus
-                : planned === "under the planned folder"
-                  ? nearFileBonus / 2
-                  : 0);
+              weight *
+              (sum(nameWords, nameWeight, hit.name) +
+                sum(ownerWords, nameWeight, hit.owner) / 2 +
+                sum(docWords, docWeight, hit.doc) +
+                // Folders and file name: weak evidence of where it lives.
+                sum(pathWords, nameWeight, hit.path) / 4 +
+                // Of two names with the same words, the one they fill.
+                hit.filled +
+                (namesCode(record.kind) && kindFits(record.kind, row.kind)
+                  ? 0.5
+                  : 0) +
+                (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0) +
+                (named || planned === "named as planned" ? namedBonus : 0) +
+                (planned === "in the planned file"
+                  ? nearFileBonus
+                  : planned === "under the planned folder"
+                    ? nearFileBonus / 2
+                    : 0));
             const kept = ranked[index]!;
             const candidate: Ranked = {
               id: row.id,

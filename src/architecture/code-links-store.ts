@@ -17,6 +17,7 @@ import {
 } from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
 import { withDesignLock } from "./design-lock.js";
+import { storePrivateConflicts } from "./design-next.js";
 import {
   loadDesignText,
   markDesignWrite,
@@ -65,6 +66,8 @@ export async function withStore<T>(
   use: (store: ArchitectureStore | null) => Promise<T> | T,
   /** Create the planning store for a write that needs none to exist yet. */
   create = false,
+  /** A read whose caller loaded the design folder already (CodeLinkOptions). */
+  designLoaded = false,
 ): Promise<T> {
   // A write holds the design lock from its load to its folder write, so no
   // other process sees the folder part way through (design-lock.ts). A
@@ -73,7 +76,7 @@ export async function withStore<T>(
     return withDesignLock(root, () =>
       storeAccess(root, write, writer, use, create),
     );
-  return storeAccess(root, write, writer, use, create);
+  return storeAccess(root, write, writer, use, create, designLoaded);
 }
 
 async function storeAccess<T>(
@@ -82,14 +85,16 @@ async function storeAccess<T>(
   writer: HistoryWriter | undefined,
   use: (store: ArchitectureStore | null) => Promise<T> | T,
   create: boolean,
+  designLoaded = false,
 ): Promise<T> {
   // The committed design text first: a clone, pull or branch switch is
   // loaded into this checkout's store before the command reads it.
-  try {
-    await loadDesignText(root, writer);
-  } catch (error) {
-    throw lockError(error);
-  }
+  if (write || !designLoaded)
+    try {
+      await loadDesignText(root, writer);
+    } catch (error) {
+      throw lockError(error);
+    }
   // A write that needs existing records or links (add, remove, refresh)
   // cannot succeed without a planning store: it reports that and writes
   // nothing, so a failed first write never initialises the project.
@@ -114,6 +119,22 @@ async function storeAccess<T>(
   } finally {
     closeArchitectureStore(store);
   }
+}
+
+/**
+ * Paths the shared design and a private source both hold
+ * (design-local.ts), as a write's reply states them; read after the write,
+ * so without loading the folder again.
+ */
+export function privateConflictsAt(root: string, writer?: HistoryWriter) {
+  return withStore(
+    root,
+    false,
+    writer,
+    (store) => (store ? storePrivateConflicts(store) : []),
+    false,
+    true,
+  );
 }
 
 /** The planning records, looked up and streamed from the rows when they
@@ -170,7 +191,7 @@ export function findLink(
       found.length ? "link-ambiguous" : "link-not-found",
       found.length
         ? `Link ID prefix “${value}” matches ${found.length} links; give more characters.`
-        : `No active code link “${value}”. List links with “link list”.`,
+        : `No active code link “${value}”. List the active links with requirement_links action “list” (pymtheg link list).`,
     );
   return found[0]!;
 }

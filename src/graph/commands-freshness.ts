@@ -81,7 +81,8 @@ export interface RouteInputs {
  * The completion and the analysis completion are read again in one
  * snapshot, which supplies the answer. The analysis completion names
  * each incremental module that owns a stored file, as an index run
- * records it (C-27).
+ * records it (C-27). With a toolchain route on, each route's key is
+ * computed as `routesCurrent` computes it and must equal the recorded one.
  */
 export async function verifiedCompletion(
   reader: SqliteGraphStore,
@@ -89,7 +90,6 @@ export async function verifiedCompletion(
   currentFingerprint: () => string,
 ): Promise<CommandCheckpoint | null> {
   const { root, registry, inventory, settings, signal } = route;
-  const rustSetting = settings.toolchains.rust;
   const verifyCompletion = () => {
     const snapshot = stageSync("command.checkpointRead", () =>
       graphStore.verifiedCommandState(reader),
@@ -116,43 +116,66 @@ export async function verifiedCompletion(
       : null;
   };
   const state = verifyCompletion();
-  const rust = state?.toolchain?.rust;
-  if (rustSetting === undefined) return state;
+  const { toolchains } = settings;
+  if (!state || (toolchains.go === undefined && toolchains.rust === undefined))
+    return state;
+  // Each enabled route's key as it is now, against the recorded one. A Rust
+  // index that is stale, partial, or failed after its key was known runs
+  // again; so does one used without its probe and cache identity.
+  const { go, rust } = state.toolchain ?? {};
+  if (toolchains.go !== undefined && !go?.key) return null;
   if (
-    rust?.state === "used" &&
-    rust.key &&
-    rust.rustProbe &&
-    rust.cacheIdentity
-  ) {
-    const current = await route.toolchainCall(() =>
+    toolchains.rust !== undefined &&
+    !(
+      (rust?.state === "used" &&
+        rust.key &&
+        rust.rustProbe &&
+        rust.cacheIdentity) ||
+      (rust?.state === "unavailable" && rust.key?.startsWith("unavailable:"))
+    )
+  )
+    return null;
+  if (
+    toolchains.go !== undefined &&
+    (await route.toolchainCall(() =>
+      goToolchainKey(
+        root,
+        toolchains.go!,
+        inventory,
+        route.toolchainDirectory,
+        signal,
+        route.toolsDirectory,
+      ),
+    )) !== go!.key
+  )
+    return null;
+  if (
+    toolchains.rust !== undefined &&
+    (await route.toolchainCall(() =>
       rustToolchainKey(
         root,
-        rustSetting,
+        toolchains.rust!,
         inventory,
         registry.modules.find((module) => module.id === "rust")?.contextFiles ??
           [],
         route.toolchainDirectory,
         signal,
-        rust.rustProbe,
+        rust!.state === "used" ? rust!.rustProbe : undefined,
         settings.rustManifest,
         settings.rustInputs,
-        rust.cacheIdentity,
+        rust!.state === "used" ? rust!.cacheIdentity : undefined,
       ),
-    );
-    // Another command may have replaced the completion while the Rust
-    // inputs and cache were being checked.
-    if (current === rust.key) {
-      const after = verifyCompletion();
-      const afterRust = after?.toolchain?.rust;
-      if (
-        afterRust?.state === "used" &&
-        afterRust.key === current &&
-        afterRust.cacheIdentity === rust.cacheIdentity
-      )
-        return after;
-    }
-  }
-  return null;
+    )) !== rust!.key
+  )
+    return null;
+  // Another command may have replaced the completion while the keys were
+  // being computed.
+  const after = verifyCompletion();
+  return after &&
+    JSON.stringify(after.toolchain ?? null) ===
+      JSON.stringify(state.toolchain ?? null)
+    ? after
+    : null;
 }
 
 /**

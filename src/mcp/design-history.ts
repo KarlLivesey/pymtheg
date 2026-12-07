@@ -25,7 +25,7 @@ export function registerDesignHistoryTools(
     "design_history",
     {
       description:
-        "The full design history archive (every checkpoint, plan versions, code links and their recorded history), as Studio exports and imports it. To share a design, commit .pymtheg/design/ with the code instead; use this to move whole history between projects. export writes the archive to file (project-relative, must not exist). import reads file and merges it: what the project lacks is added; a version, link or checkpoint changed on both sides is refused and nothing changes.",
+        "The full design history archive (every checkpoint, plan versions, code links and their recorded history), as Studio exports and imports it. To share a design, commit .pymtheg/design/ with the code instead; use this to move whole history between projects. export writes the archive to file (project-relative, must not exist); documents from import sources marked private are left out unless includePrivate. import reads file and merges it: what the project lacks is added; a version, link or checkpoint changed on both sides is refused and nothing changes.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -39,6 +39,12 @@ export function registerDesignHistoryTools(
             .min(1)
             .max(4096)
             .describe("project-relative path of the archive file"),
+          includePrivate: z
+            .boolean()
+            .optional()
+            .describe(
+              "export: also write the documents of import sources marked private (kept on this machine by default). Only when your user asks for them.",
+            ),
           trust: z
             .enum(["trusted", "source-only"])
             .optional()
@@ -59,9 +65,10 @@ export function registerDesignHistoryTools(
         if (a.action === "export") {
           // Checked before the archive is built: no write leaves the project.
           const file = await insideProjectForWrite(workspace.root, relative);
-          const archive = await studio.exportArchitectureHistory(
-            workspace.access,
-          );
+          const { archive, omittedPrivate } =
+            await studio.exportArchitectureHistoryReport(workspace.access, {
+              includePrivate: a.includePrivate === true,
+            });
           const text = JSON.stringify(archive, null, 2);
           await writeFile(file, text, { flag: "wx" }).catch((error) => {
             if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -77,6 +84,16 @@ export function registerDesignHistoryTools(
             planVersions: archive.design.planVersions.length,
             codeLinks: archive.design.codeLinks.length,
             recordedChanges: archive.design.changes.length,
+            ...(a.includePrivate
+              ? {
+                  privateSources:
+                    "included: this archive holds the documents of import sources marked private; share it only where they may go.",
+                }
+              : omittedPrivate
+                ? {
+                    privateSources: `left out: ${omittedPrivate} document${omittedPrivate === 1 ? "" : "s"} from import sources marked private stay on this machine.`,
+                  }
+                : {}),
           });
         }
         if (a.trust) await agentWorkspace.answerTrust(workspace, a.trust);

@@ -13,7 +13,6 @@ import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
-import { settledStatuses } from "../../src/architecture/plan-progress";
 import {
   object,
   status,
@@ -166,8 +165,7 @@ export function ArchitectureViewDetail({
                 )}
               {detail.entity.kind === "question" && (
                 <QuestionAnswer
-                  id={detail.entity.id}
-                  edges={index.edges}
+                  answers={detail.answeredBy ?? []}
                   byId={byId}
                   inspect={inspect}
                 />
@@ -455,35 +453,27 @@ export function ArchitectureViewDetail({
   );
 }
 
-/** A question's answer: the settled records (an accepted decision) that
- * satisfy it, as plan progress reads it; open until there is one. */
+/** A question's answer as the record read gives it (the satisfiers that
+ * make it answered, by the rule its status reads); open until there is one. */
 function QuestionAnswer({
-  id,
-  edges,
+  answers,
   byId,
   inspect,
 }: {
-  id: string;
-  edges: ArchitectureIndex["edges"];
+  answers: string[];
   byId: Map<string, ArchitectureIndex["entities"][number]>;
   inspect: (id: string) => void | Promise<void>;
 }) {
-  const answers = edges.filter(
-    (e) =>
-      e.to === id &&
-      e.kind === "satisfies" &&
-      settledStatuses.has(byId.get(e.from)?.status ?? ""),
-  );
   if (!answers.length)
-    return <p>Open: no accepted decision satisfies this question yet.</p>;
+    return <p>Open: nothing that satisfies this question is settled yet.</p>;
   return (
     <p>
       Answered by:{" "}
-      {answers.map((e, i) => (
-        <span key={e.from}>
+      {answers.map((id, i) => (
+        <span key={id}>
           {i > 0 && ", "}
-          <button className="text-link" onClick={() => void inspect(e.from)}>
-            {byId.get(e.from)?.name ?? e.from}
+          <button className="text-link" onClick={() => void inspect(id)}>
+            {byId.get(id)?.name ?? id}
           </button>
         </span>
       ))}

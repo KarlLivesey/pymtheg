@@ -22,6 +22,7 @@ import {
 import {
   lockError,
   planningExists,
+  privateConflictsAt,
   projectRoot,
   withStore,
 } from "./code-links-store.js";
@@ -47,9 +48,10 @@ import {
   type PlanVersionEntry,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
-import { progressContext, settledStatuses } from "./plan-progress.js";
+import { progressContext } from "./plan-progress.js";
 import {
   codeItemStatuses,
+  questionAnswers,
   statusFromCode,
   type CodeItemStatus,
 } from "./plan-status.js";
@@ -126,7 +128,14 @@ export async function withPlan<T>(
 ): Promise<T> {
   const root = await projectRoot(input.root);
   const orEmpty = input.orEmpty ?? false;
-  return withStore(root, write, input.writer, withHeadPlan, orEmpty);
+  return withStore(
+    root,
+    write,
+    input.writer,
+    withHeadPlan,
+    orEmpty,
+    input.designLoaded,
+  );
   async function withHeadPlan(store: ArchitectureStore | null) {
     if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
       throw new PlanVersionError("no-plan", noPlan(!!store));
@@ -594,6 +603,10 @@ export type PlanVersionChange =
   | {
       action: "finish";
       next: { id: string; title?: string; note?: string };
+      /** Carry into `next`, or drop, every item neither built, dropped nor
+       * carried (with `reason`), in the same change. */
+      rest?: "carry" | "drop";
+      reason?: string;
       /** The version's entries as the caller showed them
        * (`entriesDigest`): refused, changing nothing, when any changed. */
       expectedEntries?: string;
@@ -812,11 +825,27 @@ async function recordCode(
   return ready;
 }
 
+/** Applies one change (`applyPlanVersionChange`); the reply also names
+ * any path the shared design and a private source both hold
+ * (design-local.ts), which the change kept shared. */
+export async function changePlanVersion(
+  input: ChangePlanVersionInput,
+): Promise<
+  PlanVersionStatus & { checkpoint: string | null; privateConflicts?: string[] }
+> {
+  const result = await applyPlanVersionChange(input);
+  const conflicts = await privateConflictsAt(
+    await projectRoot(input.root),
+    input.writer,
+  );
+  return conflicts.length ? { ...result, privateConflicts: conflicts } : result;
+}
+
 /** Applies one change and returns the status of the version changed (or
  * started). A change that edits records saves them and the version change
  * as one checkpoint transaction, so a refused or interrupted change saves
  * nothing; any other change is one table transaction. */
-export async function changePlanVersion(
+async function applyPlanVersionChange(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string | null }> {
   // A new version names a design folder: refused before any transaction.
@@ -975,6 +1004,12 @@ export async function changePlanVersion(
           },
           (link) => link.state === "unverifiable" || failed.has(link.path),
           input.expectedEntries,
+          input.rest
+            ? {
+                state: input.rest === "carry" ? "carried" : "dropped",
+                ...(input.reason ? { reason: input.reason } : {}),
+              }
+            : undefined,
         );
         break;
       }
@@ -1052,6 +1087,29 @@ export async function planCodeStatuses(
   }));
 }
 
+/** Every question's answers in the current plan (`questionAnswers`), by
+ * `plan:<ID>`: what open work and Studio read, so they agree with the
+ * question's status. */
+export async function planQuestionAnswers(
+  input: CodeLinkOptions,
+): Promise<Map<string, string[]>> {
+  return withPlan(input, false, (_store, plan, code) => {
+    const progress = progressContext(
+      plan.records,
+      code.linksOf,
+      () => undefined,
+    );
+    const answers = new Map<string, string[]>();
+    for (const record of plan.records.all())
+      if (record.kind === "question")
+        answers.set(
+          "plan:" + record.id,
+          questionAnswers(plan.records, progress, record.id),
+        );
+    return answers;
+  });
+}
+
 /** One planned item: its note, planned and code connections, and version history. */
 export async function planItemDetail(
   input: PlanItemDetailInput,
@@ -1099,17 +1157,12 @@ export async function planItemDetail(
       ...(record.location ? { location: record.location } : {}),
       ...(record.kind === "question"
         ? {
-            answeredBy: snapshot.records
-              .connectionsInto(id)
-              .filter(
-                (c) =>
-                  c.kind === "satisfies" &&
-                  settledStatuses.has(
-                    snapshot.records.record(c.from.replace(/^plan:/, ""))
-                      ?.status ?? "",
-                  ),
-              )
-              .map((c) => c.from),
+            // The rule the question's status reads (codeItemStatuses).
+            answeredBy: questionAnswers(
+              snapshot.records,
+              progressContext(snapshot.records, code.linksOf, () => undefined),
+              id,
+            ),
           }
         : {}),
       connections: [

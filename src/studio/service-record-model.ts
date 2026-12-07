@@ -9,12 +9,14 @@
  *  - a type a signature names is the one the index resolved for it in that
  *    record's own catalogue, declared as a record whose fields are not
  *    modelled (one declaration per type; two types of one name are declared
- *    apart); a built-in type name is used as it is;
+ *    apart), even when it has a built-in's name; a built-in type name
+ *    is used as it is only when no catalogue defines a type of that name;
  *  - an argument is bound when the edge's `bindings` names, for it, one of
  *    the flow's parameters or an earlier callee (whose result it then is);
  *  - anything else (free text, a field path, a missing binding, a callee
- *    with no definition in the revision, an edge field the model does not
- *    express) is written as `unknown "…"`, which the checker reports as an
+ *    with no definition in the revision, an edge or function field the
+ *    model does not express, a type modifier such as `optional`) is written
+ *    as `unknown "…"` (a type as a placeholder), which the checker reports as an
  *    unknown decision, and is listed in `unresolved`. Nothing is guessed.
  * The source names the record it came from; it is returned, never saved. */
 import { architectureDetail } from "../architecture/model.js";
@@ -82,6 +84,25 @@ const reserved = new Set([
 ]);
 /** Edge fields the model expresses; any other is listed as not modelled. */
 const modelledEdgeFields = new Set(["callee", "kind", "order", "bindings"]);
+/** Function fields the model expresses, or that carry no semantics: its
+ * identity, a status claim and prose. Any other retained field (declared
+ * errors, idempotency, …) is listed as not modelled. */
+const modelledFunctionFields = new Set([
+  "id",
+  "name",
+  "owner",
+  "symbol",
+  "status",
+  "description",
+  "args",
+  "returns",
+  "edges",
+  "calls",
+]);
+/** Fields of a type object (`{ "type": "Request" }`) the model expresses:
+ * the type and prose. Another (`optional`, `nullable`, …) changes the
+ * values, so the type is withheld. */
+const modelledTypeFields = new Set(["type", "description"]);
 
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -90,6 +111,22 @@ const identifier = (text: string) => {
   return reserved.has(name) ? name + "_" : name;
 };
 const quoted = (text: string) => JSON.stringify(text);
+/** A one-line comment holding catalogue text (IDs, names, paths). A `//`
+ * comment ends at a line break (language/lexer.ts), so every control
+ * character, line or paragraph separator and backslash is escaped: no
+ * catalogue text can end the comment and become source. */
+const comment = (text: string) =>
+  "// " +
+  Array.from(text, (c) => {
+    const code = c.charCodeAt(0);
+    return c === "\\" ||
+      code < 0x20 ||
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0x2028 ||
+      code === 0x2029
+      ? "\\u" + code.toString(16).padStart(4, "0")
+      : c;
+  }).join("");
 /** A name not yet taken in `scope`, taken now: the first of `bases` (as an
  * identifier) that is free, else the last with `_2`, `_3`, … Allocation
  * follows the catalogue's order, so the names are deterministic. */
@@ -205,33 +242,64 @@ export async function recordModel(
           ? raw.type
           : undefined;
     if (raw === undefined) return "Unit";
-    if (named !== undefined && primitive.has(named)) return named;
-    if (
-      named !== undefined &&
-      !builtin.has(named) &&
-      /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)
-    ) {
-      const to = typeUses.get(JSON.stringify([owner.id, field, named]));
-      const type = to === undefined ? undefined : entities.get(to);
-      if (type)
-        return declare(
-          type.id,
-          named,
-          (name) =>
-            `// ${named}: ${type.id} in ${type.document}; its fields are not modelled.\ntype ${name} = {};`,
-        );
-      const definedIn = index.entities
-        .filter((e) => e.kind === "type" && e.key === named)
-        .map((e) => e.document)
-        .sort();
-      const what = definedIn.length
-        ? `type ${named} does not resolve to one definition from ${owner.document}: defined in ${definedIn.join(", ")}`
-        : `type ${named} is not defined in any catalogue in this revision`;
+    const shape = object(raw)
+      ? Object.keys(raw).filter((key) => !modelledTypeFields.has(key))
+      : [];
+    if (shape.length) {
+      const what = `type ${JSON.stringify(raw)}: ${shape.join(", ")} not modelled`;
       unresolved.push({ where, what });
       return declare(
-        `unresolved:${named}`,
-        named,
-        (name) => `// ${what}.\ntype ${name} = {};`,
+        `not-modelled:${where}`,
+        `Unresolved_${where}`,
+        (name) => `${comment(`${what}.`)}\ntype ${name} = {};`,
+      );
+    }
+    const name =
+      named !== undefined && /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)
+        ? named
+        : undefined;
+    // A catalogue's own type comes first, even under a built-in's name (a
+    // nominal `Duration`) or as written in the catalogue's language (a Rust
+    // path `crate::Receipt`): the type the index resolved that spelling to
+    // is declared, under its own name, never read as a built-in.
+    const to =
+      named === undefined
+        ? undefined
+        : typeUses.get(JSON.stringify([owner.id, field, named]));
+    const type = to === undefined ? undefined : entities.get(to);
+    if (named !== undefined && type)
+      return declare(
+        type.id,
+        type.key,
+        (as) =>
+          `${comment(`${named}: ${type.id} in ${type.document}; its fields are not modelled.`)}\ntype ${as} = {};`,
+      );
+    const definedIn =
+      name === undefined
+        ? []
+        : index.entities
+            .filter(
+              (e) =>
+                e.kind === "type" &&
+                e.key === name &&
+                // A built-in's name is a catalogue type only in its own
+                // document (model-type-references.ts).
+                (!builtin.has(name) || e.document === owner.document),
+            )
+            .map((e) => e.document)
+            .sort();
+    // The built-in, when no catalogue defines a type of that name.
+    if (name !== undefined && primitive.has(name) && !definedIn.length)
+      return name;
+    if (name !== undefined && (!builtin.has(name) || definedIn.length)) {
+      const what = definedIn.length
+        ? `type ${name} does not resolve to one definition from ${owner.document}: defined in ${definedIn.join(", ")}`
+        : `type ${name} is not defined in any catalogue in this revision`;
+      unresolved.push({ where, what });
+      return declare(
+        `unresolved:${name}`,
+        name,
+        (as) => `${comment(`${what}.`)}\ntype ${as} = {};`,
       );
     }
     unresolved.push({
@@ -242,7 +310,7 @@ export async function recordModel(
       `not-a-name:${where}`,
       `Unresolved_${where}`,
       (name) =>
-        `// The catalogue's type for ${where} is not a type name.\ntype ${name} = {};`,
+        `${comment(`The catalogue's type for ${where} is not a type name.`)}\ntype ${name} = {};`,
     );
   };
   /** A signature's parameters, named in `scope` in argument order (two
@@ -316,6 +384,36 @@ export async function recordModel(
   const results = new Map<string, string | null>();
   const remember = (name: string, variable: string) =>
     results.set(name, results.has(name) ? null : variable);
+  // The index reads a record's `edges`, or its `calls` when it has none.
+  if (Array.isArray(self.edges) && Array.isArray(self.calls)) {
+    const text = `calls ${JSON.stringify(self.calls)}: listed alongside edges; only edges are read`;
+    unresolved.push({ where: flowName, what: text });
+    body.push(`  unknown ${quoted(text)};`);
+  }
+  /** A function's retained fields the model does not express, each an
+   * unknown in the flow. */
+  const unmodelledFields = (
+    fn: Record<string, unknown>,
+    who: string,
+    where: string,
+  ) => {
+    for (const field of Object.keys(fn))
+      if (!modelledFunctionFields.has(field)) {
+        const text = `${who} ${field}: ${JSON.stringify(fn[field])} is not modelled`;
+        unresolved.push({ where, what: text });
+        body.push(`  unknown ${quoted(text)};`);
+      }
+  };
+  unmodelledFields(self, entity.key, flowName);
+  // An edge the index cannot read (not an object naming its callee) makes
+  // no step: it is named where the record lists it, never dropped.
+  rawEdges.forEach((raw, at) => {
+    if (!object(raw) || typeof raw.callee !== "string") {
+      const text = `edges[${at}] ${JSON.stringify(raw)}: not an edge naming its callee; not modelled`;
+      unresolved.push({ where: flowName, what: text });
+      body.push(`  unknown ${quoted(text)};`);
+    }
+  });
   edges.forEach((edge, n) => {
     const target = edge.unresolved ? undefined : entities.get(edge.to);
     const { found, raw } = rawEdgeOf(edge);
@@ -339,33 +437,49 @@ export async function recordModel(
     }
     const callee = nameFor(target);
     const calleeData = data(target);
+    unmodelledFields(calleeData, target.key, `${flowName} step ${n + 1}`);
     let calleeParams = opParams.get(target.id);
     if (!calleeParams) {
       calleeParams = params(calleeData, callee, target);
       opParams.set(target.id, calleeParams);
       ops.push(
-        `// ${target.id} (${target.key}) in ${target.document}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
+        `${comment(`${target.id} (${target.key}) in ${target.document}`)}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
       );
     }
     const bindings = object(raw?.bindings) ? raw.bindings : {};
+    /** A binding names one flow parameter or one earlier call's result
+     * (both looked up together); anything else is withheld. */
+    const bind = (p: { name: string }, bound: unknown) => {
+      if (!found)
+        return `${p.name}: this step's edge in the record cannot be read; its bindings are withheld`;
+      if (bound === undefined) return `${p.name}: no binding`;
+      if (typeof bound !== "string")
+        return `${p.name}: ${JSON.stringify(bound)}`;
+      const param = flowParams.find((f) => f.name === bound);
+      const result = results.get(bound);
+      if (param && result !== undefined)
+        return `${p.name}: ${bound} is ambiguous: both a parameter and an earlier call's result`;
+      if (result === null)
+        return `${p.name}: ${bound} is called more than once before this step`;
+      return param
+        ? { as: param.as }
+        : result
+          ? { as: result }
+          : `${p.name}: ${bound}`;
+    };
     const args = calleeParams.map((p) => {
-      const bound = bindings[p.name];
-      if (found && typeof bound === "string") {
-        const param = flowParams.find((f) => f.name === bound);
-        if (param) return param.as;
-        const result = results.get(bound);
-        if (result) return result;
-      }
-      const text = !found
-        ? `${p.name}: this step's edge in the record cannot be read; its bindings are withheld`
-        : bound === undefined
-          ? `${p.name}: no binding`
-          : typeof bound === "string" && results.get(bound) === null
-            ? `${p.name}: ${bound} is called more than once before this step`
-            : `${p.name}: ${typeof bound === "string" ? bound : JSON.stringify(bound)}`;
-      unresolved.push({ where: `${flowName} → ${callee}`, what: text });
-      return `unknown ${quoted(text)}`;
+      const bound = bind(p, bindings[p.name]);
+      if (typeof bound !== "string") return bound.as;
+      unresolved.push({ where: `${flowName} → ${callee}`, what: bound });
+      return `unknown ${quoted(bound)}`;
     });
+    // A binding for no parameter of the callee is a fact the model drops.
+    for (const key of Object.keys(bindings))
+      if (!calleeParams.some((p) => p.name === key)) {
+        const text = `${key}: bound, but ${target.key} has no parameter of that name`;
+        unresolved.push({ where: `${flowName} step ${n + 1}`, what: text });
+        body.push(`  unknown ${quoted(text)};`);
+      }
     const variable = allocate(values, `step${n + 1}`);
     body.push(`  call ${callee}(${args.join(", ")}) as ${variable};`);
     remember(edge.targetName, variable);
@@ -378,14 +492,16 @@ export async function recordModel(
     body.push(`  return unknown ${quoted(text)};`);
   }
   const source = [
-    `// A model of architecture record ${entity.id} (${entity.key}) in ${entity.document}, revision ${index.id}.`,
+    comment(
+      `A model of architecture record ${entity.id} (${entity.key}) in ${entity.document}, revision ${index.id}.`,
+    ),
     "// Generated from the catalogue's structure; every unknown is a fact the catalogue does not give.",
     "",
     ...declared.values(),
     "",
     ...ops,
     "",
-    `// ${entity.id} (${entity.key})`,
+    comment(`${entity.id} (${entity.key})`),
     `flow ${flowName}(${flowParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${flowResult} {`,
     ...body,
     "}",

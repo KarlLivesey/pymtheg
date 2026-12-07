@@ -20,6 +20,7 @@ import {
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
+import { loadDesignText } from "../architecture/design-sync.js";
 
 /** The level being shown, with the ids of its nodes (as the graph names them). */
 export type PlanLevelRequest =
@@ -87,6 +88,10 @@ export async function planLevel(
   version: string | undefined,
   level: PlanLevelRequest,
 ): Promise<PlanLevel> {
+  // The committed design folder is checked once for the whole answer: the
+  // reads below take the store as loaded here (a large design's folder
+  // check costs a walk of every file, and an answer makes a dozen reads).
+  await loadDesignText(root);
   // The version's totals, with the first items still to build.
   let first: PlanVersionStatus;
   try {
@@ -94,6 +99,7 @@ export async function planLevel(
       planVersionStatus({
         root,
         storedGraph: true,
+        designLoaded: true,
         toBuildOnly: true,
         limit: TO_BUILD_LISTED,
         ...(chosen ? { version: chosen } : {}),
@@ -113,6 +119,7 @@ export async function planLevel(
   const asked = {
     root,
     storedGraph: true,
+    designLoaded: true,
     version: first.version.id,
   } as const;
   const result = empty();

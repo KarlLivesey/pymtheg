@@ -137,6 +137,11 @@ export interface CodeLinkOptions {
    * sync and no stale-file list), for link states shown "as of the last
    * index". Implies `noSync`. */
   storedGraph?: boolean;
+  /** A read whose caller has already loaded the committed design folder
+   * into the store (`loadDesignText`) for this one answer: it reads the
+   * store as loaded then, without checking the folder again. Ignored by
+   * writes, which load under the design lock. */
+  designLoaded?: boolean;
   signal?: AbortSignal;
   /** Tests inject a writer/clock; production uses `.pymtheg/local/writer.json`. */
   writer?: HistoryWriter;

@@ -26,6 +26,11 @@ export interface SymbolDraft {
   range: SourceRange;
   data?: Json;
 }
+/** A file's symbols and links from its syntax alone (`outline`). */
+export interface Outline {
+  symbols: SymbolDraft[];
+  links: LinkDraft[];
+}
 export interface LinkDraft {
   sourceKey: string | null;
   kind: string;
@@ -447,6 +452,9 @@ export interface LanguageModule {
   filenames?: readonly string[];
   /** Globs: *, ?, **; basename match unless the pattern contains /. */
   patterns?: readonly string[];
+  /** A file the language's own tooling treats as test code (Go's
+   * `_test.go`). Deterministic, from the path alone. */
+  testFile?: (path: string) => boolean;
   /** Optional path-based decline, before specificity selection. Must be deterministic. */
   accepts?: (path: string) => boolean;
   /** Snapshot-only project context. Same glob rules as patterns, independent of source claims. */
@@ -518,13 +526,15 @@ export interface LanguageModule {
   /**
    * For a module without `parse`: the symbols a file declares, from its
    * syntax alone, each as its analysis writes it (kind, identity and range,
-   * so the stored ids agree). A project's first index publishes them,
-   * without links and marked partial, before the long analysis. Undefined
-   * for a file its analysis will store failed (code that does not parse).
+   * so the stored ids agree), and its links from syntax alone (call sites,
+   * with no target). A project's first index publishes them, the links
+   * unresolved and the file marked partial, before the long analysis.
+   * Undefined for a file its analysis will store failed (code that does
+   * not parse).
    */
   outline?: (
     source: SourceInput,
-  ) => SymbolDraft[] | undefined | Promise<SymbolDraft[] | undefined>;
+  ) => Outline | undefined | Promise<Outline | undefined>;
   /** Explicit whole-program phase. May construct a compiler program from the supplied snapshot. */
   analyze?: (
     context: ProjectAnalysisContext,

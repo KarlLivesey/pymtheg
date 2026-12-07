@@ -1,5 +1,78 @@
 # Changes
 
+## 0.2.9
+
+**Correct design results.** Catalogue imports, compare and models were
+checked against many real shapes; these now give the right answer:
+- a description that names a type no longer makes a type link;
+- a command never invokes itself; catalogues become revisions of each other
+  only through declared stable IDs, not a shared command name;
+- compare ignores key order in metadata but still reports a reordered
+  argument list;
+- a type named like a built-in (`Nat`, `Duration`) resolves to a catalogue
+  type only in its own catalogue;
+- models report optional or other unmodelled type keys, function fields
+  such as `errors`, and unreadable call entries as unknowns, never dropping
+  them;
+- a self-connection is refused; drift checks direction; a question is
+  answered only by built work; Studio shows a past revision's own status.
+
+**Planning.** `plan_versions finish` can carry or drop every unfinished item
+in one call (`rest`). Link candidates rank test code and data members below
+implementing code.
+
+**Faster.** First `callers` on a fresh TypeScript index lists possible
+callers within seconds (partial until complete). Go with the toolchain route
+re-indexes an unchanged tree in seconds and a one-function edit only where
+it reaches. Studio's planning view on a large design opens in about half
+the time. A background index process retires if its project folder is
+replaced.
+
+## 0.2.8
+
+**Security fix.** A model made from an imported catalogue (`read_architecture`
+section `model`) could carry design declarations hidden in catalogue text: a
+line break in a record ID ended a comment. Every comment is now escaped. A
+design `unknown` reason with a Unicode line separator could likewise end a
+comment in a TypeScript scaffold (`emit_scaffold`); it no longer can.
+
+**Correct models from catalogues.** A catalogue's own type named like a
+built-in (`Nat`, `Duration`) stays its own type; a binding that names both a
+parameter and an earlier result, a binding for a parameter the callee does
+not have, and an ignored `calls` list are reported as unknown, never guessed.
+
+**Faster.** First `callers` on a fresh index lists possible callers within
+seconds for Rust and Go, marked partial until the index completes. TypeScript
+monorepos whose packages import each other re-index more body edits on their
+own. Indexing no longer rewrites unchanged symbol rows. A Rust sync that
+reuses its dependency resolution also notices a changed registry cache.
+
+## 0.2.7
+
+**Large design imports.** Generated files over 16 MiB, or matching an
+`--attach` pattern (MCP `attach`), are kept as attachments: path, size and
+content hash only, read a page at a time through `read_architecture` and
+Studio, and only while they still match. They no longer count toward the
+design's 64 MiB limit. Sources outside the project are read on the machine
+that imported them; elsewhere they say so.
+
+**From an imported record to a checked model.** `read_architecture` section
+`model` turns an imported catalogue function into a design model that
+`check_design` checks: the functions it calls become operations, its bindings
+are checked, and anything it cannot read becomes an explicit `unknown`.
+
+**Fixes.** Studio's "Apply to plan" refuses a suggestion the code no longer
+supports. `plan_versions next` reports separate cycles separately.
+`code_graph implementations` follows the whole implements/extends chain.
+Catalogue compare marks a record changed when what it calls resolves
+differently.
+
+**Faster.** Large TypeScript projects restart without reading unchanged
+files, answer queries in under a second, and re-index more body edits on
+their own. A Rust edit reuses its dependency resolution while manifests,
+locks and the registry cache are unchanged, and a trusted refresh keeps its
+build between runs.
+
 ## 0.2.6
 
 **Code questions.** `code_graph` has `references` (every link to a symbol, any

@@ -16,7 +16,10 @@ import {
 } from "../dist/architecture/planning.js";
 import { architectureHeadings } from "../dist/architecture/headings.js";
 import { fieldChanges, changedText } from "../dist/architecture/diff.js";
-import { openArchitectureWork } from "../dist/architecture/work.js";
+import {
+  openArchitectureWork,
+  projectEvidenceSnapshot,
+} from "../dist/architecture/work.js";
 import { decodeUtf8 } from "../dist/shared/text.js";
 
 const json = (path, value) => ({ path, text: JSON.stringify(value) });
@@ -321,10 +324,22 @@ test("Markdown headings and catalogue sections become linkable records", () => {
     requirements,
     json("catalogue.json", {
       functions: [{ id: "service.handle", name: "handle", owner: "service" }],
-      types: {},
-      publicRoutes: { Get: { callees: ["service.handle"] } },
-      reviewFindings: [{ id: "Audit-1", targets: ["R03"], status: "open" }],
-      profiles: { pure: { signature: "sync" } },
+      types: { Missing: { number: 7 } },
+      // A route's callee is a function: a type of the same name is none.
+      publicRoutes: {
+        Get: { callees: ["service.handle"] },
+        ingest: { callees: ["Missing"] },
+      },
+      // A command invokes the function of its key; with none, the edge
+      // stays unresolved and never points at the command itself.
+      replicatedCommands: { "service.handle": {}, sync: {} },
+      reviewFindings: [
+        { id: "Audit-1", targets: ["R03"], status: "open" },
+        // A review's target may be any record: a function and a profile
+        // both named service.handle are ambiguous, never the function.
+        { id: "Audit-2", targets: ["service.handle"] },
+      ],
+      profiles: { pure: { signature: "sync" }, "service.handle": {} },
       releaseState: "unpublished",
     }),
   ]);
@@ -345,6 +360,24 @@ test("Markdown headings and catalogue sections become linkable records", () => {
   const edges = refs(index);
   assert.ok(edges.includes(`${heading.id}>document:requirements.md`));
   assert.ok(edges.includes("route:publicRoutes:Get>function:service.handle"));
+  assert.ok(edges.includes("command:service.handle>function:service.handle"));
+  const invokes = index.edges.find((e) => e.from === "command:sync");
+  assert.deepEqual(
+    [invokes.kind, invokes.to, invokes.unresolved],
+    ["invokes", "unresolved:sync", true],
+  );
+  const audit = index.edges.find((e) => e.from === "review:Audit-2");
+  assert.deepEqual(
+    [audit.kind, audit.to, audit.unresolved],
+    ["concerns", "unresolved:service.handle", true],
+  );
+  const ingest = index.edges.find(
+    (e) => e.from === "route:publicRoutes:ingest",
+  );
+  assert.deepEqual(
+    [ingest.kind, ingest.to, ingest.unresolved],
+    ["calls", "unresolved:Missing", true],
+  );
   assert.ok(edges.includes(`review:Audit-1>${heading.id}`));
 });
 
@@ -456,4 +489,34 @@ test("open work reports missing criteria, unscoped evidence and one reminder per
     "plan:Review stale-evidence",
     "plan:unscoped unscoped-evidence",
   ]);
+  // What the target's calls resolve to is part of what was reviewed: a
+  // callee removed stales the evidence, the caller's own text unchanged.
+  const caller = (withCallee) =>
+    json("api.json", {
+      types: {},
+      functions: [
+        {
+          id: "f",
+          name: "f",
+          owner: "a",
+          args: {},
+          returns: "Unit",
+          calls: ["g"],
+        },
+        ...(withCallee
+          ? [{ id: "g", name: "g", owner: "a", args: {}, returns: "Unit" }]
+          : []),
+      ],
+    });
+  const calling = indexArchitecture([caller(true)]);
+  const snapshots = new Map([
+    [calling.id, projectEvidenceSnapshot(calling, new Set(["function:f"]))],
+  ]);
+  const evidence = plans([{ ...reviewed, evidenceRevision: calling.id }]);
+  const staleAfter = (catalogue) =>
+    openArchitectureWork(indexArchitecture([catalogue, evidence]), snapshots)
+      .filter((i) => i.kind === "stale-evidence")
+      .map((i) => i.id);
+  assert.deepEqual(staleAfter(caller(true)), []);
+  assert.deepEqual(staleAfter(caller(false)), ["plan:Review"]);
 });

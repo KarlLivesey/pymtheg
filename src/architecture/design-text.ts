@@ -22,7 +22,7 @@ import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { hash } from "../shared/identity.js";
-import { compareText } from "../shared/order.js";
+import { compareText, sortedJson } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
@@ -170,14 +170,6 @@ function canonicalPlanItem(item: { id: string }) {
     ? parsed.data
     : item;
 }
-const sortedJson = (value: unknown): string =>
-  JSON.stringify(value, (_, v: unknown) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(
-          Object.entries(v).sort(([a], [b]) => compareText(a, b)),
-        )
-      : v,
-  );
 
 function splitPlan(text: string) {
   let plan: { items?: unknown };
@@ -449,6 +441,11 @@ export const designTextHash = (files: DesignText) =>
 /** The design folder's files, or null when there is none. Symbolic links are refused. */
 export const readDesignText = readFolderText;
 
+/** Files written at once: enough to overlap the file system's round trips
+ * (a plan of thousands of records is thousands of files), few enough to
+ * leave the thread pool to other work. */
+const writesAtOnce = 16;
+
 /** Writes the files of `next` (path → digest) whose digest differs from
  * `current` (the folder's, path → digest), each atomically with its text
  * from `textOf`, and removes the ones that went. Returns the paths written. */
@@ -471,16 +468,33 @@ export async function writeDesignText(
       );
     targets.set(file, path);
   }
-  const written: string[] = [];
-  for (const [path, digest] of next) {
-    if (current?.get(path) === digest) continue;
-    const file = join(top, path);
-    await mkdir(dirname(file), { recursive: true });
-    const staged = join(dirname(file), `.${randomUUID()}.tmp`);
-    await writeFile(staged, textOf(path), { flag: "wx" });
-    await rename(staged, file);
-    written.push(path);
-  }
+  const written = [...next]
+    .filter(([path, digest]) => current?.get(path) !== digest)
+    .map(([path]) => path);
+  // Each directory made once, then each file staged and renamed into
+  // place, a few at a time. A failure stops further writes and is thrown
+  // once the writes already started have ended.
+  for (const directory of new Set(written.map((p) => dirname(join(top, p)))))
+    await mkdir(directory, { recursive: true });
+  let at = 0;
+  let failed = null as { error: unknown } | null;
+  const writer = async () => {
+    while (!failed && at < written.length) {
+      const path = written[at++]!,
+        file = join(top, path),
+        staged = join(dirname(file), `.${randomUUID()}.tmp`);
+      try {
+        await writeFile(staged, textOf(path), { flag: "wx" });
+        await rename(staged, file);
+      } catch (error) {
+        failed ??= { error };
+      }
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(writesAtOnce, written.length) }, writer),
+  );
+  if (failed) throw failed.error;
   // A removed key spelling a file just written ("a//b.md" after "a/b.md")
   // must not delete it.
   for (const path of current?.keys() ?? [])

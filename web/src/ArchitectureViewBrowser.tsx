@@ -13,23 +13,37 @@ import { useRecordsPage } from "./useRecordsPage";
 import { status, type Detail } from "./ArchitectureViewData";
 
 /** A record's status as shown: a code item's comes from its code links
- * (built, planned, unverified, superseded), read once per revision. */
+ * (built, planned, unverified, superseded) at the head revision, read once
+ * per revision; an earlier revision shows the status it stored. Statuses
+ * read for another revision are never shown on this one. */
 export function useCodeStatus(revision: string) {
-  const [statuses, setStatuses] = useState<Record<string, string>>({});
+  const [read, setRead] = useState<{
+    revision: string;
+    statuses: Record<string, string>;
+  } | null>(null);
   useEffect(() => {
     let live = true;
-    api("architecture/code-status")
+    api(
+      "architecture/code-status" +
+        (revision ? "?revision=" + encodeURIComponent(revision) : ""),
+    )
       .then(
-        (value) => live && setStatuses((value ?? {}) as Record<string, string>),
+        (value) =>
+          live &&
+          setRead({
+            revision,
+            statuses: (value ?? {}) as Record<string, string>,
+          }),
       )
-      .catch(() => live && setStatuses({}));
+      .catch(() => live && setRead(null));
     return () => {
       live = false;
     };
   }, [revision]);
+  const statuses = read?.revision === revision ? read.statuses : undefined;
   return useMemo(
     () => (e: { id: string; status: string }) =>
-      (e.id.startsWith("plan:") ? statuses[e.id.slice(5)] : undefined) ??
+      (e.id.startsWith("plan:") ? statuses?.[e.id.slice(5)] : undefined) ??
       e.status,
     [statuses],
   );
@@ -147,6 +161,7 @@ export function ArchitectureViewBrowser({
     searchDocuments,
   },
   planningDocuments,
+  localDocuments,
   planningChanges,
   workspaceFileLimit,
   setWorkspaceFileLimit,
@@ -171,6 +186,8 @@ export function ArchitectureViewBrowser({
   setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
   search: ReturnType<typeof useDocumentSearch>;
   planningDocuments: Set<string>;
+  /** Documents of private sources: kept on this machine, never committed. */
+  localDocuments: ReadonlySet<string>;
   /** Bumped when the planning store changes. */
   planningChanges: number;
   workspaceFileLimit: number;
@@ -337,7 +354,17 @@ export function ArchitectureViewBrowser({
                 key={d.path}
                 onClick={() => void openDocument(d.path)}
               >
-                <strong>{d.path}</strong>
+                <strong>
+                  {d.path}
+                  {localDocuments.has(d.path) && (
+                    <span
+                      className="badge local-marker"
+                      title="From a private source: kept on this machine, never committed or exported"
+                    >
+                      local
+                    </span>
+                  )}
+                </strong>
                 {d.snippet && <span>{d.snippet}</span>}
                 <small>
                   {d.bytes.toLocaleString()} bytes · retained in full

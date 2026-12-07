@@ -177,8 +177,43 @@ matching `--attach` (MCP `attach`) patterns, as an attachment (up to 1 GiB):
 its path, size and SHA-256 are recorded in the import inventory, while its
 content stays in the source folder and is never stored or parsed. Studio's
 documents view lists attachments and reads them a page at a time.
+`--private` (MCP `private`) keeps a folder source on this machine: its
+documents, inventory and headings stay in the local planning store, which
+Git ignores, and never reach `.pymtheg/design/`. `read_architecture` and
+Studio's document list mark them local, and `doctor` reports them and fails if
+any sit in the folder. Studio's bundle and history exports and `design_history`
+export leave them out too, naming a checkpoint that changed only them by a fixed
+label; `design_history` `includePrivate` keeps them and says so. A path the
+shared design also holds (a teammate's document pulled at the same path) keeps
+the shared text; `doctor`, every plan, link and document write's reply
+(`privateConflicts`) and a banner in Studio's design view name it as a conflict.
 `--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
 with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
+
+**Architecture catalogues** are JSON objects that Pymtheg indexes. These are
+the fields it reads; any other field stays in the document, unread.
+
+- `functions`: a list. Each entry has `id`, `name` and `owner`, and may have
+  `symbol`, `status`, `description`, `args` (argument name to type, in
+  parameter order), `returns`, `calls` (callee IDs) and `edges`
+  (`{callee, kind, bindings, order}`).
+- `types`: an object keyed by type name. Each value is a type expression, or
+  an object with `number`, `owner` and the type fields `type`, `fields`,
+  `variants`, `items`, `element`, `key`, `value` and `target`. A type may
+  also give `rustPath`, another name it is referenced by. Prose fields are
+  never read as types.
+- Stable IDs: a function's `symbol` and a type's `number`. Catalogues that
+  share them are revisions of one catalogue.
+- Other sections:
+  - `publicRoutes` and `adminRoutes`: objects keyed by route name.
+  - `replicatedCommands`: keyed by command name. A command invokes the
+    function of its own name.
+  - `profiles`: keyed by profile name.
+  - `reviewFindings`: a list of entries with `id`.
+  - `releaseState`.
+- Links from these sections: any entry may give `callees` (functions),
+  `targets` (any record) and `evaluator` (a function). A link without a
+  definition of the right kind stays unresolved.
 
 ## Code graph
 

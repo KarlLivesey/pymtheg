@@ -205,10 +205,10 @@ export async function analyzeModule(
   if (emits) clearResults(staging);
   /** C-52: the failure a placeholder answer is written as, once one is seen. */
   let placeholderFailure: ParseResult | undefined;
-  const inputs = module.dependencyInputs
-    ? createDependencyInputs(root, module.id)
-    : undefined;
   const previousInputs = run.dependencies.get(module.id) ?? [];
+  const inputs = module.dependencyInputs
+    ? createDependencyInputs(root, module.id, previousInputs)
+    : undefined;
   // Inputs whose bytes are unchanged keep counting as unchanged however
   // their metadata moved; their records take the stamps they have now.
   const checkedInputs = checkDependencyInputs(root, previousInputs, {
@@ -269,7 +269,10 @@ export async function analyzeModule(
           changedFiles: [...run.changed]
             .filter((path) => inputSet.has(path) || oldPaths.has(path))
             .sort(compare),
-          ...(reuse && !toolchain
+          // With a toolchain route on, the module decides whether its
+          // stored analysis holds (Go compares the route's facts per file;
+          // Rust's route analyses every file).
+          ...(reuse
             ? {
                 previousFiles: new Map(
                   heldPaths.map((path) => [path, previousFiles.get(path)!]),
@@ -334,7 +337,6 @@ export async function analyzeModule(
       resolution = output.resolution;
       if (
         !reuse ||
-        toolchain ||
         scope.size !== output.resolutionFiles.length ||
         [...scope].some((path) => !inputSet.has(path)) ||
         heldPaths.some((path) => !scope!.has(path)) ||
