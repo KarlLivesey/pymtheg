@@ -161,7 +161,7 @@ async function save(store: ArchitectureStore, force: boolean) {
   const content = storeDesignContent(store);
   const manifest = readManifest(store.db);
   // Files unchanged since the manifest are not read.
-  let folder = await scanDesignFolder(root, manifest, false);
+  let folder = scanDesignFolder(root, manifest, false);
   if (!folder && empty(content)) {
     await setMeta(store, { [dirty]: null });
     return "unchanged" as const;
@@ -175,7 +175,7 @@ async function save(store: ArchitectureStore, force: boolean) {
     // Not the folder this store last wrote or loaded: read in full and
     // checked. A record file the folder holds but does not list is never
     // written over.
-    folder = await scanDesignFolder(root, noManifest(), true);
+    folder = scanDesignFolder(root, noManifest(), true);
     if (folder) {
       const current = texts(folder);
       refuseInconsistentPlan(current);
@@ -307,8 +307,8 @@ function refuseUnloadable(text: DesignText) {
 /** Checks the design folder as a command's load does, writing nothing.
  * Returns its file count, 0 when there is no design in it; throws what
  * loading would refuse. */
-export async function checkDesignText(root: string): Promise<number> {
-  const state = await scanDesignFolder(root, noManifest(), true);
+export function checkDesignText(root: string): number {
+  const state = scanDesignFolder(root, noManifest(), true);
   if (!state || blankState(state)) return 0;
   const text = texts(state);
   refuseUnloadable(text);
@@ -326,15 +326,11 @@ export async function loadDesignText(
   // the store's manifest: the store says it holds this folder and no write
   // or load is under way. Otherwise look again under the lock.
   const view = await storeView(root);
-  const quick = await scanDesignFolder(
-    root,
-    view?.manifest ?? noManifest(),
-    false,
-  );
+  const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
   if (nothingToLoad(quick, view)) return "none";
   if (holds(view, stateDigest(quick!))) return "current";
   return withDesignLock(root, async () => {
-    const state = await scanDesignFolder(root, noManifest(), true);
+    const state = scanDesignFolder(root, noManifest(), true);
     // No folder, or the folder as init leaves it: nothing to load (a store
     // with design data fills the folder at its next write).
     if (nothingToLoad(state, await storeView(root))) return "none";

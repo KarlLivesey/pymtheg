@@ -10,7 +10,7 @@
  * file's modification is kept without one ("racy", as Git calls it): the
  * file is read and digested at every check until a later save records it
  * again. */
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash, hashParts } from "../shared/identity.js";
@@ -63,33 +63,35 @@ export const stateDigest = (state: FolderState) =>
  * file is refused rather than held in memory. With `withText` every file is
  * read and its text kept; otherwise a file the manifest knows unchanged is
  * not read. */
-export async function scanDesignFolder(
+export function scanDesignFolder(
   root: string,
   manifest: Manifest,
   withText: boolean,
-): Promise<FolderState | null> {
+): FolderState | null {
   const top = join(root, designFolder);
   try {
-    await lstat(top);
+    lstatSync(top);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
   const files: FolderState = new Map();
   let total = 0;
-  const walk = async (directory: string) => {
-    const info = await lstat(directory);
+  // Synchronous calls: a walk of thousands of files costs a few
+  // milliseconds instead of a thread-pool round trip per file.
+  const walk = (directory: string) => {
+    const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink())
       throw Error(`${relative(root, directory)} must be a real directory`);
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name),
         name = relative(top, path).split(sep).join("/");
-      if (entry.isDirectory()) await walk(path);
+      if (entry.isDirectory()) walk(path);
       // Only the writer's own staging files are skipped, never a document.
       else if (designStagingName.test(entry.name) || !designPath(name))
         continue;
       else {
-        const file = await lstat(path, { bigint: true });
+        const file = lstatSync(path, { bigint: true });
         if (!file.isFile())
           throw Error(`${relative(root, path)} must be a regular file`);
         if (file.size > BigInt(architectureLimits.documentBytes))
@@ -110,7 +112,7 @@ export async function scanDesignFolder(
             modifiedNs: file.mtimeNs,
           });
         else {
-          const text = await readFile(path, "utf8");
+          const text = readFileSync(path, "utf8");
           files.set(name, {
             digest: fileDigest(text),
             stat,
@@ -121,7 +123,7 @@ export async function scanDesignFolder(
       }
     }
   };
-  await walk(top);
+  walk(top);
   return files;
 }
 
@@ -194,9 +196,7 @@ export function writeManifest(
 }
 
 /** The folder's texts (every file read), or null when there is none. */
-export async function readFolderText(
-  root: string,
-): Promise<Map<string, string> | null> {
-  const state = await scanDesignFolder(root, noManifest(), true);
+export function readFolderText(root: string): Map<string, string> | null {
+  const state = scanDesignFolder(root, noManifest(), true);
   return state && new Map([...state].map(([path, f]) => [path, f.text!]));
 }
