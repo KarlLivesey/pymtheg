@@ -10,8 +10,9 @@ again while auto-sync already has it current, so a batch of links is quick.
 Link proposals for a record planned at a folder look in that folder's files.
 A planned location has one spelling of its path. `plan_versions` says why an
 item that had code linked before it was planned is still to build.
-Running `fromDocument` again after a heading's ID changed or was removed
-keeps the record it adopted, with its code links and history.
+When a heading's ID changes, `fromDocument` renames the record it made,
+with its code links and version entries, instead of making a second one; a
+removed ID is reported and the record kept.
 
 **Check and verify agree.** `check` refuses what `verify` would refuse to
 run, each as a located error: a number or range beyond the exact integer
