@@ -349,6 +349,18 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       const after = await noteOf();
       assert.equal(after.detail, "New note from tab A");
       assert.ok(after.links.some((l) => l.target === "plan:R2"));
+      // The connect form refuses a connection to the record itself, as a
+      // plan batch does, and saves nothing.
+      const self = await call("code-graph/plan-edit", {
+        item: "R1",
+        connect: { kind: "depends-on", to: "R1" },
+      });
+      assert.ok(self.status >= 400 && self.status < 500, JSON.stringify(self));
+      assert.match(
+        self.body.error,
+        /R1 would have a depends-on connection to itself/,
+      );
+      assert.ok(!(await noteOf()).links.some((l) => l.target === "plan:R1"));
     },
     (root) =>
       writeFile(
@@ -401,6 +413,26 @@ test("a planning record shows its requirement links to code and their state afte
       shown.links.map((l) => [l.name, l.path, l.state, l.recordChanged]),
       [["total", "total.ts", "ok", false]],
     );
+    // A code item linked to the code shows built at the head; an earlier
+    // revision shows the status it stored, as MCP's reads do.
+    await ok("architecture/plan", {
+      revision: (await ok("architecture")).index.id,
+      label: "Plan total",
+      item: { ...newPlanItem("F1"), kind: "function", title: "total" },
+    });
+    await ok("architecture/code-links/add", {
+      record: "F1",
+      selector: hit.node.id,
+    });
+    const linkedAt = (await ok("architecture")).index.id;
+    const shownF1 = async (revision) =>
+      (
+        await ok(
+          "architecture/records-page?kind=function" +
+            (revision ? "&revision=" + revision : ""),
+        )
+      ).items.find((r) => r.id === "plan:F1").status;
+    assert.equal(await shownF1(linkedAt), "built");
     const linkOfR1 = async () =>
       (await ok("architecture/code-links?record=plan:R1")).links[0];
     // Accepting the record changes where it is in its life, not what it
@@ -415,6 +447,18 @@ test("a planning record shows its requirement links to code and their state afte
       target: { document: toAccept.entity.document, originalId: "R1" },
       item: { ...toAccept.data, status: "accepted" },
     });
+    const acceptedAt = (await ok("architecture")).index.id;
+    assert.deepEqual(
+      [await shownF1(linkedAt), await shownF1(acceptedAt), await shownF1()],
+      ["proposed", "built", "built"],
+    );
+    assert.deepEqual(
+      [
+        await ok("architecture/code-status?revision=" + linkedAt),
+        (await ok("architecture/code-status?revision=" + acceptedAt)).F1,
+      ],
+      [{}, "built"],
+    );
     assert.equal((await linkOfR1()).recordChanged, false);
     // A link recorded before then holds the record's full hash, status
     // included: it is not marked either.

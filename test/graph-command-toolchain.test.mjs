@@ -32,6 +32,7 @@ import {
 } from "../dist/project/local-trust.js";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 
 const FIXTURES = fileURLToPath(
   new URL("./fixtures/graph-go-toolchain/", import.meta.url),
@@ -190,6 +191,44 @@ test(
       assert.equal(state.disagreements, 0);
       const status = await run(root, "status");
       assert.deepEqual(status.toolchain, index.toolchain);
+      // Nothing changed: an explicit index as the CLI runs it (every module)
+      // checks the route's key and keeps the stored graph, as Rust's does.
+      const cli = () => executeGraph({ command: "index", root });
+      const indexed = await cli();
+      const reindex = await cli();
+      assert.equal(reindex.sync.durationMs, 0);
+      assert.equal(reindex.sync.revision, indexed.sync.revision);
+      assert.deepEqual(reindex.toolchain.go, {
+        ...indexed.toolchain.go,
+        cached: true,
+      });
+      // An edit that moves the declarations other files' facts point at:
+      // only the files whose names or toolchain facts changed are decided
+      // again, and the links are a cold index's.
+      const edited = join(root, "store", "store.go");
+      await writeFile(
+        edited,
+        (await readFile(edited, "utf8")).replace(
+          "package store\n",
+          "package store\n\n// Moved down.\n",
+        ),
+      );
+      resetGraphWork();
+      await cli();
+      assert.equal(graphWork.counts["analyze.go.scoped"], 1);
+      const coldDir = await mkdtemp(join(tmpdir(), "pymtheg-command-cold-"));
+      try {
+        const coldRoot = join(coldDir, "project");
+        await cp(root, coldRoot, {
+          recursive: true,
+          filter: (source) => !source.includes(".pymtheg"),
+        });
+        await settings(coldRoot, true);
+        await executeGraph({ command: "index", root: coldRoot });
+        assert.deepEqual(stored(root), stored(coldRoot));
+      } finally {
+        await rm(coldDir, { recursive: true, force: true });
+      }
       // store.First(files).Write (a generic function's result) is unresolved
       // source-only; the toolchain makes it definite.
       const callers = await run(root, "callers", ["(*File).Write"]);

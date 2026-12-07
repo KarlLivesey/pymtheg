@@ -452,10 +452,13 @@ export async function planDrift(
         // of it in the code.
         if (kind === "part-of" && throughSibling.get(from, from, to, from))
           continue;
+        // An unresolved link could make the connection only from its own
+        // end: a directional kind runs from `from` to `to`, a general one
+        // either way.
         const reason =
           ((fromCode.uncertain ?? toCode.uncertain) as string | null) ??
           blocking(from, to, planned) ??
-          blocking(to, from, planned);
+          (planned === "general" ? blocking(to, from, planned) : undefined);
         // The code makes the planned kind of connection, but the other way.
         const otherWay =
           planned !== "general" &&

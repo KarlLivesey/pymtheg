@@ -107,6 +107,29 @@ export function declaringFiles(program: ts.Program): Set<string> {
   );
 }
 
+/**
+ * The result with the receiver walks of its extraction without the assumed
+ * route added (C-41; receiver-arms-walk.ts): those walks read files too, so
+ * a scoped re-index of one of them is declined as for the routed program's
+ * walks (analysis-scoped.ts walkMayRead).
+ */
+export function withPlainReads(
+  result: ParseResult,
+  plain: ParseResult,
+): ParseResult {
+  type Reads = { receiverWalk?: true; receiverReads?: string[] };
+  const own = (result.data ?? {}) as { [key: string]: Json } & Reads;
+  const other = (plain.data ?? {}) as Reads;
+  if (plain === result || !other.receiverWalk) return result;
+  const reads = [
+    ...new Set([...(own.receiverReads ?? []), ...(other.receiverReads ?? [])]),
+  ].sort();
+  return {
+    ...result,
+    data: { ...own, receiverWalk: true, receiverReads: reads },
+  };
+}
+
 /** A projected source can change even unrelated compiler answers, through
  * ambient declarations or receiver types. Keep existing answers and mark
  * new answers, including ones whose target lies beyond the entry package. */

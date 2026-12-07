@@ -29,6 +29,11 @@ export const settledStatuses: ReadonlySet<string> = new Set([
 // Records that code never builds: what they describe is outside the project
 // or is a choice, so their status settles them.
 const statusSettled = new Set(["decision", "risk", "actor", "external-system"]);
+/** A record its own status settles: one of those kinds, accepted,
+ * implemented or reviewed. Any other record is settled only by what
+ * builds it (`progressContext`). */
+export const settledByStatus = (record: { kind: string; status: string }) =>
+  statusSettled.has(record.kind) && settledStatuses.has(record.status);
 
 /** The code-link rule alone: built needs a present link whose code differs
  * from the baseline (or no baseline); a link the graph cannot confirm makes

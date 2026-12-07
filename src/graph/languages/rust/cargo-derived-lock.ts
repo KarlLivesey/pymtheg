@@ -10,10 +10,12 @@
 // Cargo is missing (or found inside the checkout) or cannot resolve, no
 // versions are chosen: the dependencies are not read and links into them
 // stay unresolved. A missing Cargo or a fetch that fails is reported and the
-// index goes on with what is locked and cached. Everything is asked afresh on each index run,
-// except an offline resolution Cargo gave before for the same Cargo files,
-// Cargo and registry cache state (cargo-lock-cache.ts); the checkout is
-// never written.
+// index goes on with what is locked and cached. An explicit index asks
+// everything afresh, except an offline resolution Cargo gave before for the
+// same Cargo files, Cargo and registry cache state (cargo-lock-cache.ts); a
+// sync uses what a run without problems derived for the same Cargo files
+// and Cargo, since a source edit cannot change the dependency graph. The
+// checkout is never written.
 import { posix } from "node:path";
 import type { ContextFile } from "../../types.js";
 import { configOverrides } from "./cargo-lock.js";
@@ -31,7 +33,7 @@ import {
   offlineLock,
   removeManifestCopy,
 } from "./cargo-run.js";
-import { keptOfflineLock } from "./cargo-lock-cache.js";
+import { keptDerived, keptOfflineLock } from "./cargo-lock-cache.js";
 import { missingDependencySources } from "./dependency-source.js";
 import { readToml, table, type TomlTable } from "./toml.js";
 
@@ -94,10 +96,34 @@ export async function withDerivedLocks(
     cargo?: HostCargo | undefined;
     /** Fetch missing packages (analysis), or only read the cache. */
     fetch?: boolean;
+    /**
+     * A sync: what a run derived before for the same Cargo files, Cargo and
+     * registry cache state is used again without asking Cargo (an explicit
+     * index asks again).
+     */
+    reuse?: boolean;
     signal?: AbortSignal | undefined;
   } = {},
 ): Promise<{ contexts: Context[]; notices: CargoNotice[] }> {
-  const { cargo, fetch = false, signal } = options;
+  const { cargo, fetch = false, reuse = false, signal } = options;
+  const derive = () => deriveLocks(contexts, home, { cargo, fetch, signal });
+  if (!cargo || !fetch) return derive();
+  const kept = keptDerived(contexts, home, cargo);
+  const reused = reuse ? kept.read() : undefined;
+  if (reused) return { contexts: reused, notices: [] };
+  return kept.keep(derive);
+}
+
+async function deriveLocks(
+  contexts: readonly Context[],
+  home: string,
+  options: {
+    cargo?: HostCargo | undefined;
+    fetch: boolean;
+    signal?: AbortSignal | undefined;
+  },
+): Promise<{ contexts: Context[]; notices: CargoNotice[] }> {
+  const { cargo, fetch, signal } = options;
   const notices: CargoNotice[] = [];
   const overrides = configOverrides(contexts);
   if (overrides.open || overrides.names.size || !registryDependencies(contexts))

@@ -37,6 +37,7 @@ export {
   bindingSpecifier,
   commonJsTarget,
   isCommonJsRequire,
+  isEntityChain,
   isEntityName,
   isJsFile,
   isLocalCallable,

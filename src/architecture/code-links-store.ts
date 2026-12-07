@@ -65,6 +65,8 @@ export async function withStore<T>(
   use: (store: ArchitectureStore | null) => Promise<T> | T,
   /** Create the planning store for a write that needs none to exist yet. */
   create = false,
+  /** A read whose caller loaded the design folder already (CodeLinkOptions). */
+  designLoaded = false,
 ): Promise<T> {
   // A write holds the design lock from its load to its folder write, so no
   // other process sees the folder part way through (design-lock.ts). A
@@ -73,7 +75,7 @@ export async function withStore<T>(
     return withDesignLock(root, () =>
       storeAccess(root, write, writer, use, create),
     );
-  return storeAccess(root, write, writer, use, create);
+  return storeAccess(root, write, writer, use, create, designLoaded);
 }
 
 async function storeAccess<T>(
@@ -82,14 +84,16 @@ async function storeAccess<T>(
   writer: HistoryWriter | undefined,
   use: (store: ArchitectureStore | null) => Promise<T> | T,
   create: boolean,
+  designLoaded = false,
 ): Promise<T> {
   // The committed design text first: a clone, pull or branch switch is
   // loaded into this checkout's store before the command reads it.
-  try {
-    await loadDesignText(root, writer);
-  } catch (error) {
-    throw lockError(error);
-  }
+  if (write || !designLoaded)
+    try {
+      await loadDesignText(root, writer);
+    } catch (error) {
+      throw lockError(error);
+    }
   // A write that needs existing records or links (add, remove, refresh)
   // cannot succeed without a planning store: it reports that and writes
   // nothing, so a failed first write never initialises the project.

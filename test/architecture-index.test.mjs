@@ -321,8 +321,15 @@ test("Markdown headings and catalogue sections become linkable records", () => {
     requirements,
     json("catalogue.json", {
       functions: [{ id: "service.handle", name: "handle", owner: "service" }],
-      types: {},
-      publicRoutes: { Get: { callees: ["service.handle"] } },
+      types: { Missing: { number: 7 } },
+      // A route's callee is a function: a type of the same name is none.
+      publicRoutes: {
+        Get: { callees: ["service.handle"] },
+        ingest: { callees: ["Missing"] },
+      },
+      // A command invokes the function of its key; with none, the edge
+      // stays unresolved and never points at the command itself.
+      replicatedCommands: { "service.handle": {}, sync: {} },
       reviewFindings: [{ id: "Audit-1", targets: ["R03"], status: "open" }],
       profiles: { pure: { signature: "sync" } },
       releaseState: "unpublished",
@@ -345,6 +352,19 @@ test("Markdown headings and catalogue sections become linkable records", () => {
   const edges = refs(index);
   assert.ok(edges.includes(`${heading.id}>document:requirements.md`));
   assert.ok(edges.includes("route:publicRoutes:Get>function:service.handle"));
+  assert.ok(edges.includes("command:service.handle>function:service.handle"));
+  const invokes = index.edges.find((e) => e.from === "command:sync");
+  assert.deepEqual(
+    [invokes.kind, invokes.to, invokes.unresolved],
+    ["invokes", "unresolved:sync", true],
+  );
+  const ingest = index.edges.find(
+    (e) => e.from === "route:publicRoutes:ingest",
+  );
+  assert.deepEqual(
+    [ingest.kind, ingest.to, ingest.unresolved],
+    ["calls", "unresolved:Missing", true],
+  );
   assert.ok(edges.includes(`review:Audit-1>${heading.id}`));
 });
 

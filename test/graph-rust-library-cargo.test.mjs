@@ -2,6 +2,7 @@
 // Cargo dependency targets: library links name the dependency crate and its locked version
 // only along a proven Cargo edge, including vendored and overridden sources.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   appendFile,
   chmod,
@@ -794,6 +795,38 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         "src/lib.rs",
       ]);
     }
+    // A committed lock pinning a release the cache never holds stays
+    // derived: Cargo brings it up to date on every run. A sync after a source
+    // edit reuses that resolution without asking Cargo while the Cargo files
+    // and the registry cache are unchanged, and asks again once the cache
+    // gains a release. An explicit index asks Cargo again online.
+    await writeFile(
+      join(root, "Cargo.lock"),
+      macroLock([["ext", "1.0.1"]], "0.1.0").replace(
+        'version="1.0.1"\n',
+        `version="1.0.1"\nchecksum="${"0".repeat(64)}"\n`,
+      ),
+    );
+    const cargoCalls = async () =>
+      (await readFile(join(bin, "log"), "utf8")).trim().split("\n").length;
+    for (const [refreshDependencies, asked, gained] of [
+      [false, 2],
+      [false, 0],
+      [false, 2, "ext-1.0.2.crate"],
+      [undefined, 2],
+    ]) {
+      if (gained)
+        await writeFile(join(home, "registry/cache/index", gained), "newer");
+      await appendFile(join(root, "src/lib.rs"), "// edit\n");
+      const before = await cargoCalls();
+      await indexProject(
+        root,
+        languageRegistry([rust]),
+        graphStore.graphStorage(store),
+        refreshDependencies === false ? { refreshDependencies } : {},
+      );
+      assert.equal(await cargoCalls(), before + asked);
+    }
     // Without Cargo.lock, Cargo's offline resolution is kept between runs
     // and asked again once the registry cache changes (cargo-lock-cache.ts).
     await writeFile(
@@ -809,26 +842,53 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       (await readFile(join(bin, "log"), "utf8"))
         .split("\n")
         .filter((line) => line.includes("generate-lockfile")).length;
-    for (const [registry, asked] of [
-      [false, 1],
-      [false, 1],
-      [true, 2],
+    // A sync too, once the cache gains a release Cargo now resolves (one
+    // without `Thing`): its analysis does not stand on the stored one.
+    for (const [registry, asked, uses, sync] of [
+      [false, 1, ["imports"]],
+      [false, 1, ["imports"]],
+      [true, 2, ["imports"]],
+      [false, 2, ["imports"], true],
+      ["ext-1.1.0", 3, [], true],
     ]) {
-      if (registry)
+      if (registry === true)
         await mkdir(join(home, "registry", "index", "another"), {
           recursive: true,
         });
+      if (registry === "ext-1.1.0") {
+        const archive = "ext-1.1.0 archive";
+        await writeFile(
+          join(home, "registry/cache/index/ext-1.1.0.crate"),
+          archive,
+        );
+        const source = join(home, "registry/src/index/ext-1.1.0");
+        await mkdir(join(source, "src"), { recursive: true });
+        await writeFile(join(source, ".cargo-ok"), "");
+        await writeFile(
+          join(source, "Cargo.toml"),
+          '[package]\nname="ext"\nversion="1.1.0"\nedition="2021"\n',
+        );
+        await writeFile(join(source, "src/lib.rs"), "pub struct Other;\n");
+        await writeFile(
+          join(bin, "lock"),
+          macroLock([["ext", "1.1.0"]], "0.1.0").replace(
+            'version="1.1.0"\n',
+            `version="1.1.0"\nchecksum="${createHash("sha256").update(archive).digest("hex")}"\n`,
+          ),
+        );
+      }
       // An edit, so the analysis (and Cargo's part in it) runs.
       await appendFile(join(root, "src/lib.rs"), "// edit\n");
       await indexProject(
         root,
         languageRegistry([rust]),
         graphStore.graphStorage(store),
+        sync ? { refreshDependencies: false } : {},
       );
       assert.equal(await resolutions(), asked);
       assert.deepEqual(
         graphStore.libraryUses(store, "ext", "Thing", 10).map((u) => u.kind),
-        ["imports"],
+        uses,
       );
     }
   } finally {

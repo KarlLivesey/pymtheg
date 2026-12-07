@@ -91,6 +91,8 @@ export interface IndexOptions {
   rustAllFeatures?: boolean;
   /** Whether modules may download missing dependencies into a shared cache (default true). */
   fetchDependencies?: boolean;
+  /** False for a sync: see ProjectAnalysisContext.refreshDependencies. */
+  refreshDependencies?: boolean;
   /** C-109: this machine's declared Rust compiler inputs. */
   rustInputs?: import("../shared/config.js").RustInputs;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */
@@ -367,24 +369,26 @@ async function indexStaged(
       // complete rows.
       if (holdsAny(staging)) await store.claimIndexRun?.();
       // A project's first index publishes the files it has parsed before
-      // the long analysis, without their links, so that an answer meanwhile
-      // (marked partial: no index has completed) has their symbols and
-      // source; a module that parses only in its analysis gives its outline.
+      // the long analysis, so that an answer meanwhile (marked partial: no
+      // index has completed) has their symbols, source and parsed links,
+      // unresolved (a caller then is a possible one, never a definite one);
+      // a module that parses only in its analysis gives its outline (its
+      // symbols and call sites).
       // Analysis writes each file again, whole (C-53 holds the rest).
       if (!indexedBefore && oldFiles.length === 0)
         for (const module of registry.modules.filter((m) =>
           deferring.has(m.id),
         ))
           for (const file of heldRecords(staging, { only: module.id })) {
-            const symbols =
+            const facts =
               file.result.status !== "failed"
-                ? file.result.symbols
+                ? file.result
                 : module.outline && placeholder(file.result)
                   ? await stage(`outline.${module.id}`, () =>
                       module.outline!({ path: file.path, text: file.text }),
                     ).catch(() => undefined)
                   : undefined;
-            if (symbols)
+            if (facts)
               await store.replaceFile({
                 ...file,
                 result: {
@@ -397,8 +401,8 @@ async function indexStaged(
                   ...(file.result.data !== undefined
                     ? { data: file.result.data }
                     : {}),
-                  symbols,
-                  links: [],
+                  symbols: facts.symbols,
+                  links: facts.links,
                 },
               });
           }

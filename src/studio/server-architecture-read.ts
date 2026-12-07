@@ -216,19 +216,10 @@ export async function architectureReadRoutes({
         throw new StudioError(400, `${name} must be 0..${max}`);
       return n;
     };
-    let statuses: Record<string, string> = {};
-    try {
-      statuses = (
-        await planCodeStatuses({
-          root: service.root,
-          noSync: true,
-          signal: cancel.signal,
-        })
-      ).statuses;
-    } catch (error) {
-      if (!(error instanceof PlanVersionError && error.code === "no-plan"))
-        throw error;
-    }
+    const statuses = await headCodeStatuses(service, param("revision"), {
+      noSync: true,
+      signal: cancel.signal,
+    });
     return send(
       await studio.architectureRecordsPage(
         service,
@@ -253,21 +244,13 @@ export async function architectureReadRoutes({
     // Code items' shown status, from the last code index (never indexes,
     // never walks the project).
     const cancel = abortOnClose(res);
-    try {
-      return send(
-        (
-          await planCodeStatuses({
-            root: service.root,
-            storedGraph: true,
-            signal: cancel.signal,
-          })
-        ).statuses,
-      );
-    } catch (error) {
-      if (error instanceof PlanVersionError && error.code === "no-plan")
-        return send({});
-      throw error;
-    }
+    return send(
+      await headCodeStatuses(
+        service,
+        url.searchParams.get("revision") ?? undefined,
+        { storedGraph: true, signal: cancel.signal },
+      ),
+    );
   }
   if (
     req.method === "GET" &&
@@ -443,4 +426,22 @@ export async function architectureReadRoutes({
       ),
     );
   return false;
+}
+
+/** Code items' shown status (from their code links) for `revision` when it
+ * is the head the statuses were read at, or no revision was named; an
+ * earlier revision shows the status it stored, as MCP's reads do. */
+async function headCodeStatuses(
+  service: studio.StudioService,
+  revision: string | undefined,
+  options: { noSync?: true; storedGraph?: true; signal: AbortSignal },
+): Promise<Record<string, string>> {
+  try {
+    const read = await planCodeStatuses({ root: service.root, ...options });
+    return !revision || revision === read.revision ? read.statuses : {};
+  } catch (error) {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return {};
+    throw error;
+  }
 }
