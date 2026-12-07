@@ -249,6 +249,56 @@ function mapOperation(
     }
   }
 }
+/** A Set operation; insert and remove make new sets, as the design's do. */
+function setOperation(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "set" }>,
+): string {
+  if (!e.element) throw new RustUnsupported("Untyped set");
+  const [x] = e.args,
+    key = x ? value(f, x, e.element) : "";
+  switch (e.op) {
+    case "empty":
+      return "std::collections::BTreeSet::new()";
+    case "size":
+      return big(f, `${place(f, e.receiver!)}.len()`);
+    case "has":
+      return `${place(f, e.receiver!)}.contains(&${key})`;
+    case "insert":
+      return `{ let mut next = ${expression(f, e.receiver!)}; next.insert(${key}); next }`;
+    case "remove":
+      return `{ let mut next = ${expression(f, e.receiver!)}; next.remove(&${key}); next }`;
+  }
+}
+/**
+ * `all`/`any` in a flow or rule: over a list's elements, or over the indices
+ * below a Nat. Stops at the first element deciding it; `all` of nothing is
+ * true and `any` of nothing false, as checking has it.
+ */
+function quantifier(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "quantifier" }>,
+): string {
+  const outer = f.locals.get(e.binder),
+    source = expression(f, e.size);
+  let code: string;
+  if (e.over === "list") {
+    const binder = declare(f, e.binder, e.element ? { type: e.element } : {});
+    code = `${source}.into_iter().${e.op}(|${binder}| ${expression(f, e.body)})`;
+  } else {
+    const limit = unique(f, "limit"),
+      holds = unique(f, "holds"),
+      binder = declare(f, e.binder, {
+        type: { kind: "primitive", name: "Int" },
+      }),
+      undecided = e.op === "all" ? holds : `!${holds}`;
+    code = `{ let ${limit} = ${big(f, source)}; let mut ${binder} = ${BIG}::from(0u8); let mut ${holds} = ${e.op === "all"}; while ${undecided} && ${binder} < ${limit} { ${holds} = ${expression(f, e.body)}; ${binder} += 1u8; } ${holds} }`;
+  }
+  // The binder is visible only in the body.
+  if (outer) f.locals.set(e.binder, outer);
+  else f.locals.delete(e.binder);
+  return code;
+}
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
     case "literal":
@@ -287,9 +337,7 @@ function expression(f: Frame, e: ContractExpr): string {
     case "map":
       return mapOperation(f, e);
     case "set":
-      throw new RustUnsupported(
-        "Set operations are not emitted in Rust bodies yet",
-      );
+      return setOperation(f, e);
     case "text": {
       if (!e.receiver)
         throw new RustUnsupported("A String operation needs a String");
@@ -376,11 +424,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return `(${left} ${e.op} ${right})`;
     }
     case "member":
-      throw new RustUnsupported(
-        "List membership is not emitted in Rust bodies yet",
-      );
+      return `${place(f, e.list)}.contains(&${expression(f, e.item)})`;
     case "quantifier": {
-      if (!f.machine) throw new RustUnsupported("Quantifier outside a machine");
+      if (!f.machine) return quantifier(f, e);
       const binder = declare(f, e.binder, {});
       return `(0..${expression(f, e.size)}i64).${e.op}(|${binder}: i64| ${expression(f, e.body)})`;
     }
