@@ -539,7 +539,7 @@ test("type aliases, generic types, tuples and string operations", () => {
     ["rule mixed(s: String, n: Nat) -> Nat = s + n;", 1, ["T002", "T002"]],
     // Prefix, suffix and substring tests, and a code-point slice.
     [
-      'type Path = String; rule under(p: Path, d: String) -> Bool = p.startsWith(d + "/") && !p.endsWith("~") && p.contains(d); rule rest(id: String, n: Nat) -> String = id.slice(n, id.length);',
+      'type Path = String; rule under(p: Path, d: String) -> Bool = p.startsWith(d + "/") && !p.endsWith("~") && p.contains(d); rule rest(id: String, n: Nat) -> String requires n <= id.length = id.slice(n, id.length);',
       0,
       [],
     ],

@@ -25,6 +25,7 @@ import { result } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
 import { checkDefined, requirement } from "./contracts-defined.js";
+import { sizeFact } from "./facts-sizes.js";
 
 /** Check calls inside an expression, following short-circuit evaluation. */
 export function checkExpression(
@@ -71,9 +72,26 @@ export function checkExpression(
     return;
   }
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
-  const need = requirement(e);
+  const need = requirement(scope.ir, e);
   if (need) checkDefined(scope, need, e.span, env);
   for (const child of exprChildren(e)) checkExpression(scope, child, env);
+}
+/**
+ * What a loop's body assigns may hold any value on any iteration. Each such
+ * value is a new binding of this loop, so a relation recorded on an earlier
+ * binding of it (before this loop, or in an earlier loop) no longer applies.
+ */
+function forget(env: Facts, loop: Stmt & { body: Stmt[] }): void {
+  const binding = `${nodeKey(loop.span)}/loop`;
+  for (const name of assignedNames(loop.body)) {
+    forgetPaths(env, name);
+    env.set(name, { ...unknown, bindingId: binding });
+  }
+}
+/** Drop the facts of a value's paths (`xs.count`) when it is rebound. */
+function forgetPaths(env: Facts, name: string): void {
+  for (const key of [...env.keys()])
+    if (key.startsWith(`${name}.`)) env.delete(key);
 }
 /** Check the postconditions at one return or fall-through exit. */
 export function checkReturn(
@@ -183,16 +201,15 @@ export function walk(
       if (!cancel) checkReturn(scope, env, s.expr);
       env.set(s.name, { ...unknown, bindingId: nodeKey(s.span) });
     }
-    if (s.kind === "assign")
+    if (s.kind === "assign" || s.kind === "let") {
+      const size = sizeFact(ir, s.expr, env);
+      forgetPaths(env, s.name);
       env.set(s.name, {
         ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
         bindingId: nodeKey(s.span),
       });
-    if (s.kind === "let")
-      env.set(s.name, {
-        ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
-        bindingId: nodeKey(s.span),
-      });
+      if (size) env.set(`${s.name}.${size.field}`, size.fact);
+    }
     if (s.kind === "invoke" && s.binding)
       env.set(s.binding, { ...returned, bindingId: nodeKey(s.span) });
     if (s.kind === "if") {
@@ -225,7 +242,7 @@ export function walk(
       // Any iteration sees unknown values for what the body assigns; the
       // loop continues only where its test is false.
       env.set(conditionalPath, unknown);
-      for (const name of assignedNames(s.body)) env.set(name, unknown);
+      forget(env, s);
       const valid = truth(ir, s.test, env),
         body = new Map(env);
       refineResolved(ir, body, s.test, true);
@@ -236,7 +253,7 @@ export function walk(
     } else if (s.kind === "for" || s.kind === "retry") {
       env.set(conditionalPath, unknown);
       // A local the body assigns may hold any value on any iteration.
-      for (const name of assignedNames(s.body)) env.set(name, unknown);
+      forget(env, s);
       const child = new Map(env);
       if (s.kind === "for") {
         const type = ir.info.get(nodeKey(s.count.span))?.type;

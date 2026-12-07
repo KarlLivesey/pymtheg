@@ -219,12 +219,22 @@ test("guarded calls stay established and definite violations retain their existi
     trialSchema.parse(tryFlow(divided.ir, "split", { a: "7", b: "2" })).output,
     "3",
   );
+  // A relation from a guard lapses in a later loop that reassigns its value.
+  const looped = check(
+    "flow f(x: Nat, m: Nat, n: Nat) -> Int { let mut i = n; let mut t = 0; while t < 2 bound 2 { i = i + 1; t = t + 1; } let mut total: Int = 0; if i < m { let mut k = 0; while k < 3 bound 3 { total = total + x / (m - i); i = i + 1; k = k + 1; } } return total; }",
+  );
+  assert.deepEqual(
+    looped.report.results
+      .filter((r) => r.analysisKind === "arithmetic")
+      .map((r) => [r.outcome, r.diagnostics.map((d) => d.code).join()]),
+    [["counterexample", "C010"]],
+  );
   // List positions, checked the same way: a precondition or guard shows the
   // index or slice in range, an unconstrained one is C014, one outside the
   // list C013, and running it violates the index property. `>>` still closes
   // nested type arguments.
   const listed =
-    "rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 0); rule tail(b: List<List<Nat>>) -> List<List<Nat>> requires b.count >= 1 = b[1..]; rule at(b: List<Nat>, i: Nat) -> Nat = b[i]; rule head(b: List<Nat>) -> Nat requires b.count > 1 = b[1]; rule lead(b: List<Nat>) -> Nat requires b.count > 1 = b[0]; flow near(b: List<Nat>, n: Nat) -> Nat { if n < b.count { return b[n]; } return 0; } flow two() -> Nat { let xs = [1, 2]; return xs[2]; }";
+    'rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 0); rule tail(b: List<List<Nat>>) -> List<List<Nat>> requires b.count >= 1 = b[1..]; rule at(b: List<Nat>, i: Nat) -> Nat = b[i]; rule head(b: List<Nat>) -> Nat requires b.count > 1 = b[1]; rule lead(b: List<Nat>) -> Nat requires b.count > 1 = b[0]; flow near(b: List<Nat>, n: Nat) -> Nat { if n < b.count { return b[n]; } return 0; } flow two() -> Nat { let xs = [1, 2]; return xs[2]; } rule cut(s: String) -> String requires s.length >= 2 = s.slice(1, 2); flow clip() -> String { let s = "ab"; return s.slice(1, 3); } flow pick() -> Nat { let xs = [10, 20]; let ys = xs + [30]; let zs = ys[1..]; return xs[1] + ys[2] + zs[1]; } flow sub() -> String { let s = "abc"; return s.slice(1, 3); }';
   const indexed = check(listed);
   assert.deepEqual(
     indexed.report.results
@@ -243,6 +253,15 @@ test("guarded calls stay established and definite violations retain their existi
       [String(listed.lastIndexOf("b[0]")), "established", ""],
       [String(listed.indexOf("b[n]")), "established", ""],
       [String(listed.indexOf("xs[2]")), "counterexample", "C013"],
+      // A String slice is checked the same way.
+      [String(listed.indexOf("s.slice(1, 2)")), "established", ""],
+      [String(listed.indexOf("s.slice(1, 3)")), "counterexample", "C013"],
+      // A literal's size, and a join's or slice's of known sizes, is a fact.
+      [String(listed.indexOf("ys[1..]")), "established", ""],
+      [String(listed.indexOf("xs[1] +")), "established", ""],
+      [String(listed.indexOf("ys[2]")), "established", ""],
+      [String(listed.indexOf("zs[1]")), "established", ""],
+      [String(listed.lastIndexOf("s.slice(1, 3)")), "established", ""],
     ],
   );
   // `head` and `lead` differ only by position: not copies of each other.

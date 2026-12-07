@@ -295,14 +295,14 @@ function expression(f: Frame, e: ContractExpr): string {
         throw new RustUnsupported("A String operation needs a String");
       const s = place(f, e.receiver),
         [a, b] = e.args.map((x) => expression(f, x));
-      // slice: chars() are code points; a Nat past usize is past the end.
-      const at = (n: string | undefined) =>
-        `usize::try_from(${big(f, n ?? "0u64")}).unwrap_or(usize::MAX)`;
+      // slice: chars() are code points; range indexing panics outside the
+      // String, as a list slice does.
+      if (e.op === "slice")
+        return `${s}.chars().collect::<Vec<char>>()[${usize(f, a!)}..${usize(f, b!)}].iter().collect::<String>()`;
       return {
         startsWith: `${s}.starts_with((${a}).as_str())`,
         endsWith: `${s}.ends_with((${a}).as_str())`,
         contains: `${s}.contains((${a}).as_str())`,
-        slice: `${s}.chars().take(${at(b)}).skip(${at(a)}).collect::<String>()`,
       }[e.op];
     }
     case "count":

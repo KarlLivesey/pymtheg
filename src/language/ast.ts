@@ -42,7 +42,14 @@ export type Expr = Located &
         binder: MachineIndex;
         body: Expr;
       }
-    | { kind: "call"; name: string; args: Arg[] }
+    | {
+        kind: "call";
+        name: string;
+        args: Arg[];
+        /** `a.f.m(x)`: the receiver `a.f` when it reads a field; a call on
+         * a local alone (`a.m(x)`) names it in `name`. */
+        receiver?: Expr;
+      }
     | {
         kind: "record";
         name: string;
@@ -323,7 +330,10 @@ export function exprChildren(e: Expr): Expr[] {
     case "quantifier":
       return [e.body];
     case "call":
-      return e.args.map((a) => a.expr);
+      return [
+        ...(e.receiver ? [e.receiver] : []),
+        ...e.args.map((a) => a.expr),
+      ];
     case "record":
       return [...e.fields.map((f) => f.value), ...(e.base ? [e.base] : [])];
     case "list":

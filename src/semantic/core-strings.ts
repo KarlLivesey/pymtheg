@@ -2,8 +2,8 @@
 /**
  * The built-in String operations. On a String local `s`, `s.startsWith(t)`,
  * `s.endsWith(t)` and `s.contains(t)` are Bools, and `s.slice(from, to)` is
- * the String of the code points from `from` up to `to`, each clamped to the
- * length (empty when `from >= to`), counted as `s.length` counts them.
+ * the String of the code points from `from` up to `to`, counted as
+ * `s.length` counts them; bounds outside the String fail (C013, C014).
  * Each call records a `builtin:String…` target that behaviour, contract
  * lowering and scaffolds read, as Map's calls do (core-maps.ts).
  */
@@ -11,6 +11,7 @@ import type { Decl, Expr } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { add, expect, type CheckContext, type Env } from "./core-context.js";
 import { errorType, primitive, typeKey, type Type } from "./core-types.js";
+import type { MethodReceiver } from "./core-maps.js";
 
 export const stringBuiltin = {
   startsWith: "builtin:String.startsWith",
@@ -32,11 +33,10 @@ export function stringCall(
   env: Env,
   _owner: Decl,
   type: Typer,
+  on: MethodReceiver | undefined,
 ): Type | undefined {
-  const dot = e.name.indexOf(".");
-  const receiver = dot > 0 ? env.get(e.name.slice(0, dot)) : undefined;
-  if (!receiver || typeKey(receiver.type) !== "String") return undefined;
-  const method = e.name.slice(dot + 1);
+  if (!on || typeKey(on.type) !== "String") return undefined;
+  const method = on.method;
   if (!Object.hasOwn(stringBuiltin, method)) {
     add(
       ctx,

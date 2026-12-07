@@ -55,7 +55,7 @@ export type ContractExpr =
       args: ContractExpr[];
     }
   /** A built-in String operation: startsWith, endsWith, contains (Bools)
-   * or slice(from, to), on code points with both ends clamped. */
+   * or slice(from, to), on code points, failing outside the String. */
   | {
       kind: "text";
       op: keyof typeof stringBuiltin;
@@ -604,17 +604,23 @@ export function lowerBody(
         const builtin = builtinCall(target);
         if (builtin) {
           const dot = e.name.indexOf("."),
-            receiver = dot > 0 ? e.name.slice(0, dot) : null,
+            local = dot > 0 ? e.name.slice(0, dot) : null,
             result = info(e)?.type;
           return {
             ...builtin,
-            ...(receiver
-              ? { receiver: { kind: "local", name: receiver } }
-              : {}),
+            ...(e.receiver
+              ? { receiver: expr(e.receiver) }
+              : local
+                ? { receiver: { kind: "local", name: local } }
+                : {}),
             args: e.args.map((a) => expr(a.expr)),
             ...(builtin.kind === "map"
               ? mapFacts(
-                  receiver ? locals.get(receiver) : result,
+                  e.receiver
+                    ? typeOf(e.receiver)
+                    : local
+                      ? locals.get(local)
+                      : result,
                   builtin.op === "get" ? result : undefined,
                 )
               : {}),

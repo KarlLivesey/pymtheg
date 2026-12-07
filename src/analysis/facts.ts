@@ -32,6 +32,8 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
       const type = ir.types.get(nodeKey(p.type.span));
       if (type?.kind === "list")
         facts.set(`${p.name}.count`, count(p.type, owner.meta.bounds[p.name]));
+      if (type?.kind === "primitive" && type.name === "String")
+        facts.set(`${p.name}.length`, count(p.type, undefined));
       fieldFacts(ir, facts, p.name, type, owner.meta.bounds);
     }
   }
@@ -41,8 +43,8 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
   }
   return facts;
 }
-/** A list's count: a Nat at most its `bound`, refined by preconditions such
- * as `xs.count >= 2`. */
+/** A list's count or a String's length: a Nat at most its `bound`, refined
+ * by preconditions such as `xs.count >= 2`. */
 const count = (at: TypeRef, bound: bigint | undefined) =>
   typeFact({ name: "Nat", args: [], span: at.span }, bound);
 /** Facts for the scalar fields of a record value, so its field preconditions can be refined. */

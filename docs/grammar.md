@@ -10,7 +10,8 @@ its own `Option` uses that one.
 `Map<K, V>` is built in, with a String, Int, Nat or Bool key. `Map()` is the
 empty map where a map type is known (`let m: Map<String, Nat> = Map();`);
 `m.get(k)` is `Option<V>`, `m.insert(k, v)` and `m.remove(k)` give new maps,
-and `m.size` is a Nat that `bound m <= N` limits.
+and `m.size` is a Nat that `bound m <= N` limits. A method is called through
+a record field too: `e.base.get(k)`.
 `Set<T>` is built in, with String, Int, Nat or Bool elements. `Set()` is the
 empty set where a set type is known; `s.has(x)` is a Bool, `s.insert(x)` and
 `s.remove(x)` give new sets, and `s.size` is a Nat.
@@ -23,9 +24,9 @@ by a guard or a precondition such as `requires xs.count >= 2`, is a checked
 finding (C013, C014), and running it fails.
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
-On a String local, `s.startsWith(t)`, `s.endsWith(t)` and `s.contains(t)`
+On a String, `s.startsWith(t)`, `s.endsWith(t)` and `s.contains(t)`
 are Bools, and `s.slice(from, to)` is the code points from `from` up to
-`to`, each clamped to the length (empty when `from >= to`).
+`to`; bounds outside the String are checked as a list slice's are.
 `xs + ys` joins two lists of one element type (`out = out + [x];` collects
 results). A loop that only adds onto a local (`out = out + [x]`,
 `n = n + 1`) leaves it a size bound for later loops: its size before plus

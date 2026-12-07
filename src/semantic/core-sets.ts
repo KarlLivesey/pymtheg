@@ -10,6 +10,7 @@ import type { Decl, Expr } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { add, expect, type CheckContext, type Env } from "./core-context.js";
 import { errorType, primitive, type Type } from "./core-types.js";
+import type { MethodReceiver } from "./core-maps.js";
 
 export const setBuiltin = {
   empty: "builtin:Set",
@@ -32,6 +33,7 @@ export function setCall(
   _owner: Decl,
   expected: Type | undefined,
   type: Typer,
+  on: MethodReceiver | undefined,
 ): Type | undefined {
   const record = (t: Type, target: string): Type => {
     ctx.ir.info.set(nodeKey(e.span), { type: t, target, local: null });
@@ -54,11 +56,9 @@ export function setCall(
     );
     return errorType;
   }
-  const dot = e.name.indexOf(".");
-  const receiver = dot > 0 ? env.get(e.name.slice(0, dot)) : undefined;
-  if (receiver?.type.kind !== "set") return undefined;
-  const set = receiver.type,
-    method = e.name.slice(dot + 1) as (typeof methods)[number];
+  if (on?.type.kind !== "set") return undefined;
+  const set = on.type,
+    method = on.method as (typeof methods)[number];
   if (!methods.includes(method)) {
     add(
       ctx,
