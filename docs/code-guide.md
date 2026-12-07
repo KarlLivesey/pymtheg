@@ -277,7 +277,7 @@ accepts; `wait`, `section`, `limit` and `noSync` apply to all):
 | Action             | Arguments                                         |
 | ------------------ | ------------------------------------------------- |
 | `requirement`      | `id`, `title` (both required), `text`, `owner`, `trust` |
-| `add`              | `record`, `selector` (both required), `note`, `trust` |
+| `add`              | `record`, `selector` (both required), `note`, `trust`; or `links` (up to 50 `{record, selector, note?}`, all written or none) |
 | `remove`           | `link` (required)                                  |
 | `refresh`          | `link` (required), `to`                            |
 | `list`             | `record`, `symbol`, `file`                         |

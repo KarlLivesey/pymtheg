@@ -53,7 +53,12 @@ import {
   statusFromCode,
   type CodeItemStatus,
 } from "./plan-status.js";
-import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
+import {
+  readsCode,
+  recordsWithCodeAt,
+  withPlanCode,
+  type PlanCode,
+} from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
@@ -145,6 +150,18 @@ export async function withPlan<T>(
       if (write) releaseWriteLock(store.db);
     }
   }
+}
+
+/** Whether the plan's answers read the code graph (see readsCode): false
+ * with no planning store, or no code links and no planned locations. */
+export async function planReadsCode(input: CodeLinkOptions): Promise<boolean> {
+  const root = await projectRoot(input.root);
+  return withStore(
+    root,
+    false,
+    input.writer,
+    (store) => !!store && readsCode(store.db),
+  );
 }
 
 /** Why there is no plan. With no planning database (and so no committed
