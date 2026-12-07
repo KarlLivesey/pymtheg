@@ -73,8 +73,11 @@ test("initialization and all project stores use only .pymtheg", () =>
     assert.deepEqual(await readdir(root), [".pymtheg"]);
     for (const [item, path] of Object.entries(layout)) {
       assert.match(path, /^\.pymtheg\//, item);
-      // The sync lease exists only while a process keeps the graph current.
-      if (item !== "graphSync") await readFile(storagePath(root, item));
+      // The sync lease exists only while a process keeps the graph current,
+      // the files it read only once it has, and the import locations once a
+      // folder outside the project is imported.
+      if (!["graphSync", "knownFiles", "importLocations"].includes(item))
+        await readFile(storagePath(root, item));
     }
   }));
 

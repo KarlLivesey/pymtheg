@@ -2,7 +2,17 @@
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile, truncate } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  open,
+  rm,
+  stat,
+  symlink,
+  truncate,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readArchitectureFolder } from "../dist/architecture/store.js";
@@ -19,7 +29,9 @@ import { createHash } from "node:crypto";
 import {
   readAttachmentPage,
   revisionAttachments,
+  selectAttachment,
 } from "../dist/architecture/attachments.js";
+import { recordImportLocation } from "../dist/architecture/import-locations.js";
 import {
   documentationDirectory,
   projectDocumentationPath,
@@ -262,15 +274,99 @@ test("oversized documents are rejected with a too-large discovery reason", async
     const [recorded] = revisionAttachments([
       { ...inventory, text: inventory.text.replace('"docs"', '"."') },
     ]);
+    // An attachment is its source plus its path: a path two sources keep
+    // is refused without a source, never read from the first.
+    assert.equal(recorded.sourceId, "folder:docs");
+    const twin = {
+      ...recorded,
+      source: "other",
+      sourceId: "folder:other",
+      sha256: "0".repeat(64),
+    };
+    assert.throws(
+      () => selectAttachment([recorded, twin], "large.rst"),
+      /large.rst is kept by 2 import sources; choose one with source: "folder:docs", "folder:other"/,
+    );
+    assert.equal(
+      selectAttachment([recorded, twin], "large.rst", "folder:other"),
+      twin,
+    );
+    assert.equal(
+      selectAttachment([recorded, twin], "large.rst", "other"),
+      twin,
+    );
+    assert.equal(selectAttachment([recorded], "large.rst"), recorded);
+    // A source outside the project is shared by a label: read from where
+    // this machine imported it, and never from the label as a path.
+    const external = {
+      ...recorded,
+      source: "External source (machine-local location omitted)",
+      sourceId: "folder:external",
+    };
+    const unknown = await readAttachmentPage(scratch, external, 0);
+    assert.equal(unknown.state, "outside-project");
+    assert.match(unknown.message, /import that folder again here/);
+    await recordImportLocation(scratch, "folder:external", scratch);
+    assert.equal(
+      (await readAttachmentPage(scratch, external, 0)).state,
+      "present",
+    );
+    // A link out of the source's root is never followed.
+    const elsewhere = await mkdtemp(join(tmpdir(), "pymtheg-elsewhere-"));
+    await writeFile(join(elsewhere, "secret.txt"), "outside");
+    await symlink(join(elsewhere, "secret.txt"), join(scratch, "linked.txt"));
+    const linked = await readAttachmentPage(
+      scratch,
+      { ...recorded, path: "linked.txt", bytes: 7 },
+      0,
+    );
+    assert.deepEqual([linked.state, linked.text], ["outside-project", null]);
+    await rm(join(scratch, "linked.txt"));
+    await rm(elsewhere, { recursive: true, force: true });
     const page = await readAttachmentPage(scratch, recorded, 0);
     assert.equal(page.state, "present");
     assert.equal(page.text.length, 64 * 1024);
     assert.equal(page.nextByteOffset, 64 * 1024);
+    // Rewritten in place with its size and modification time kept: the
+    // content no longer matches, so nothing is read.
+    const { atime, mtime } = await stat(file);
+    const handle = await open(file, "r+");
+    await handle.write(Buffer.from("Z"), 0, 1, 0);
+    await handle.close();
+    await utimes(file, atime, mtime);
+    const rewritten = await readAttachmentPage(scratch, recorded, 0);
+    assert.deepEqual([rewritten.state, rewritten.text], ["changed", null]);
     await truncate(file, 16 * 1024 * 1024 + 2);
     assert.equal(
       (await readAttachmentPage(scratch, recorded, 0)).state,
       "changed",
     );
+    // An attach pattern keeps a matching file as an attachment whatever its
+    // size; an excluded one stays out.
+    const small = join(scratch, "export.json");
+    await writeFile(small, '{"generated":true}');
+    const named = await readArchitectureFolder(scratch, {
+      attachLarge: true,
+      attach: ["*.json"],
+    });
+    assert.deepEqual(
+      named.attachments.map((a) => [a.path, a.bytes]),
+      [
+        ["export.json", 18],
+        ["large.rst", 16 * 1024 * 1024 + 2],
+      ],
+    );
+    assert.deepEqual(named.documents, []);
+    const left = await readArchitectureFolder(scratch, {
+      attachLarge: true,
+      attach: ["*.json"],
+      exclude: ["export.json"],
+    });
+    assert.deepEqual(
+      left.attachments.map((a) => a.path),
+      ["large.rst"],
+    );
+    await rm(small);
     // Past the attachment limit the import is refused, before any read.
     await truncate(file, 1024 * 1024 * 1024 + 1);
     await assert.rejects(

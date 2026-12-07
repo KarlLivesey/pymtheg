@@ -91,6 +91,8 @@ export interface IndexOptions {
   rustAllFeatures?: boolean;
   /** Whether modules may download missing dependencies into a shared cache (default true). */
   fetchDependencies?: boolean;
+  /** False for a sync: see ProjectAnalysisContext.refreshDependencies. */
+  refreshDependencies?: boolean;
   /** C-109: this machine's declared Rust compiler inputs. */
   rustInputs?: import("../shared/config.js").RustInputs;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */

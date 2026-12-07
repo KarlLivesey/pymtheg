@@ -89,6 +89,21 @@ test("the index report names the TypeScript analysis path", async () => {
     } finally {
       graphStore.close(store);
     }
+    // A body edit no other walk read is scoped beside k.ts's walk; one in
+    // the file k.ts's walk read is not.
+    await write(
+      "src/f.ts",
+      f.replace("  return 'f';", "  void 1;\n  return 'f';") +
+        "export const g = 1;\n",
+    );
+    assert.deepEqual(await index(), [{ module: "typescript", path: "scoped" }]);
+    await write(
+      "src/h.ts",
+      "export const pick = { run() { void 0; return 1; } };\n",
+    );
+    assert.deepEqual(await index(), [
+      { module: "typescript", path: "full", declined: ["receiver walk input"] },
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

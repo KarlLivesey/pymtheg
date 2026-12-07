@@ -15,6 +15,7 @@ import {
   readFile,
   realpath,
   rm,
+  stat,
   symlink,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -51,12 +52,21 @@ async function linkTree(from: string, to: string): Promise<void> {
  * there). The downloaded archives and git databases are symbolic links to
  * the user's own folders, not read-only copies: offline, cargo only reads
  * them, but nothing stops a build script that writes there. Crates are
- * extracted into the overlay.
+ * extracted into the overlay. An overlay a warm folder kept is made again
+ * from the user's folders, except the crates already extracted there.
  */
 export async function crateCacheOverlay(
   user: string,
   overlay: string,
 ): Promise<void> {
+  for (const path of [
+    "config.toml",
+    "config",
+    "registry/index",
+    "registry/cache",
+    "git/db",
+  ])
+    await rm(join(overlay, path), { recursive: true, force: true });
   await mkdir(join(overlay, "registry"), { recursive: true });
   await mkdir(join(overlay, "git"), { recursive: true });
   for (const name of ["config.toml", "config"])
@@ -136,6 +146,9 @@ export async function removeRun(path: string): Promise<boolean> {
   }
 }
 
+/** A warm run folder unused this long is removed by the next sweep. */
+const WARM_UNUSED_MS = 30 * 24 * 60 * 60 * 1000;
+
 /**
  * Removes run folders left by a run that is no longer live: one killed, or
  * one whose cleanup failed. A live run holds a lock the operating system
@@ -151,6 +164,24 @@ export async function sweepStaleRuns(workDir: string): Promise<number> {
     return 0;
   }
   for (const name of names) {
+    // A warm folder (toolchain.ts) stays until it has been unused a month.
+    if (/^warm-[0-9a-f]{32}$/.test(name)) {
+      const lock = lockRun(join(workDir, `${name}.lock`));
+      if (!lock) continue; // in use
+      try {
+        const used = (await stat(join(workDir, name))).mtimeMs;
+        if (
+          Date.now() - used > WARM_UNUSED_MS &&
+          (await removeRun(join(workDir, name)))
+        )
+          removed++;
+      } catch {
+        // Gone already.
+      } finally {
+        lock.close();
+      }
+      continue;
+    }
     if (!/^run-[0-9a-f-]{36}$/.test(name)) continue;
     const lockPath = join(workDir, `${name}.lock`);
     const lock = existsSync(lockPath) ? lockRun(lockPath) : { close() {} };

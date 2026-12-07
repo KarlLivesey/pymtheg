@@ -3026,6 +3026,12 @@ select {
   overflow-wrap: anywhere;
 }
 
+.attachment-page pre {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 .workspace-file-row {
   display: block;
   width: 100%;
