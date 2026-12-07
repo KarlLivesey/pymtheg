@@ -166,8 +166,16 @@ test("agents search every part of long records in a read-only store without chan
               "T3",
               { args: { delay: "Duration" }, returns: "Duration" },
             ],
+            ["svc.settle", "T4", { returns: "Receipt", calls: ["pay.charge"] }],
           ],
-          {},
+          { Receipt: { number: 60, owner: "svc" } },
+        ],
+        // A callee's types come from its own catalogue, which defines a
+        // different Receipt.
+        [
+          "catalogue/pay.json",
+          [["pay.charge", "P1", { returns: "Receipt" }]],
+          { Receipt: { number: 50, owner: "pay" } },
         ],
       ].map(([path, functions, types]) => ({
         path,
@@ -299,6 +307,20 @@ test("agents search every part of long records in a read-only store without chan
       assert.deepEqual(
         lease.unresolved.map((u) => u.where),
         ["svc_lease.returns"],
+      );
+      // Each signature's types resolve in its own record's catalogue; two
+      // catalogues' types of one name are declared apart.
+      const settle = await read({ section: "model", id: "function:T4" });
+      for (const line of [
+        "type Receipt = {};",
+        "type Receipt_type_50 = {};",
+        "op pay_charge() -> Receipt_type_50;",
+        "flow svc_settle() -> Receipt {",
+      ])
+        assert.ok(settle.source.includes(line), settle.source);
+      assert.deepEqual(
+        settle.unresolved.map((u) => u.where),
+        ["svc_settle.returns"],
       );
       const second = await read({
         section: "compare",
