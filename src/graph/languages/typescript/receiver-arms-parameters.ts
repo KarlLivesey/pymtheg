@@ -14,6 +14,8 @@ import {
   type DeclarationArms,
   ELEMENT_CALLBACKS,
   NO_ARMS,
+  noteRead,
+  signatureDeclaration,
   type Walk,
   WRITTEN,
 } from "./receiver-arms-walk.js";
@@ -88,6 +90,7 @@ export function parameterSteps(w: Walk) {
       const parameter = signature.parameters[position];
       if (!parameter || signature.getTypeParameters()?.length) return false;
       const written = parameter.valueDeclaration;
+      noteRead(written);
       if (
         !written ||
         !ts.isParameter(written) ||
@@ -102,6 +105,7 @@ export function parameterSteps(w: Walk) {
         return false;
       const own = callbacks[0]!.parameters[index];
       const binding = own?.valueDeclaration;
+      noteRead(binding);
       return (
         !!own &&
         !!binding &&
@@ -132,6 +136,8 @@ export function parameterSteps(w: Walk) {
     const index = fn.parameters.indexOf(declaration);
     const own = checker.getSymbolAtLocation(fn.name);
     if (!own) return undefined;
+    // Its call sites in its own file (scanned by name below).
+    noteRead(fn);
     const file = fn.getSourceFile();
     const values: ts.Expression[] = [];
     let omitted = false;
@@ -331,7 +337,9 @@ export function parameterSteps(w: Walk) {
         return undefined;
       const callee = w.arms(parent.expression);
       if (!callee || callee.length > 1) return undefined;
-      const declaration = checker.getResolvedSignature(parent)?.declaration;
+      const declaration = signatureDeclaration(
+        checker.getResolvedSignature(parent),
+      );
       if (!declaration || ts.isJSDocSignature(declaration)) return undefined;
       const signature = checker.getSignatureFromDeclaration(declaration);
       if (!signature?.parameters.length) return undefined;

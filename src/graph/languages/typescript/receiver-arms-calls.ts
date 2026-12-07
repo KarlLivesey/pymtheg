@@ -12,7 +12,11 @@ import {
   type Arm,
   type Arms,
   type Callable,
+  declarationsOf,
   hasBody,
+  noteRead,
+  readsUnder,
+  signatureDeclaration,
   skipValue,
   type Walk,
 } from "./receiver-arms-walk.js";
@@ -36,6 +40,8 @@ export function callSteps(w: Walk) {
   const unreducedCache = new WeakMap<ts.Node, boolean>();
   const returnLists = new WeakMap<ts.Node, readonly ts.Expression[]>();
   const unreducedHeights = new WeakMap<ts.Node, number>();
+  /** The files each unreduced answer read (receiver-arms-walk.ts readsUnder). */
+  const unreducedReads = new WeakMap<object, Set<ts.SourceFile>>();
 
   /** A call's callee is one value and its type arguments are not reduced. */
   function callAccepted(call: ts.CallExpression | ts.NewExpression): boolean {
@@ -54,7 +60,7 @@ export function callSteps(w: Walk) {
       if (elements.length > 1 && reducible(elements)) return false;
     }
     if (call.typeArguments?.length) return true;
-    const declaration = checker.getResolvedSignature(call)?.declaration;
+    const declaration = signatureDeclaration(checker.getResolvedSignature(call));
     if (!declaration || ts.isJSDocSignature(declaration)) return true;
     const generic =
       !!declaration.typeParameters?.length ||
@@ -111,6 +117,12 @@ export function callSteps(w: Walk) {
 
   /** Whether the value of `expression` (and what a generic infers from it) is one arm. */
   function unreduced(expression: ts.Expression): boolean {
+    return readsUnder(unreducedReads, expression, () => {
+      noteRead(expression);
+      return unreducedRun(expression);
+    });
+  }
+  function unreducedRun(expression: ts.Expression): boolean {
     const known = unreducedCache.get(expression);
     if (known !== undefined)
       return fits(unreducedHeights.get(expression) ?? 1) && known;
@@ -204,6 +216,8 @@ export function callSteps(w: Walk) {
   ): readonly ts.Expression[] | undefined {
     if (!fn.body) return undefined;
     if ("asteriskToken" in fn && fn.asteriskToken) return undefined;
+    // The traversal reads `fn`'s own file only (cached by `fn` below).
+    noteRead(fn);
     const known = returnLists.get(fn);
     if (known) return known;
     const outs: ts.Expression[] = [];
@@ -236,7 +250,7 @@ export function callSteps(w: Walk) {
     let symbol = checker.getSymbolAtLocation(node.expression);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
-    const declarations = symbol?.declarations ?? [];
+    const declarations = declarationsOf(symbol);
     const fn = declarations.length === 1 ? declarations[0]! : undefined;
     if (
       !fn ||
@@ -305,16 +319,18 @@ export function callSteps(w: Walk) {
           let signature = signatures[0];
           if (signatures.length > 1) {
             if (arm.generic || type.isUnionOrIntersection()) return undefined;
-            const selected = checker.getResolvedSignature(node)?.declaration;
+            const selected = signatureDeclaration(
+              checker.getResolvedSignature(node),
+            );
             if (!selected || !ts.isFunctionDeclaration(selected))
               return undefined;
             const matches = signatures.filter(
-              (one) => one.declaration === selected,
+              (one) => signatureDeclaration(one) === selected,
             );
             if (matches.length !== 1) return undefined;
             signature = matches[0];
           }
-          const declaration = signature?.declaration;
+          const declaration = signatureDeclaration(signature);
           return signature &&
             declaration &&
             !ts.isJSDocSignature(declaration) &&
@@ -329,7 +345,7 @@ export function callSteps(w: Walk) {
         }),
       );
     }
-    const declaration = checker.getResolvedSignature(node)?.declaration;
+    const declaration = signatureDeclaration(checker.getResolvedSignature(node));
     // No declaration (`require` in JavaScript, an untyped callee) or a JSDoc
     // signature: the type is not inferred from returns.
     if (!declaration || ts.isJSDocSignature(declaration)) return leaf(node);

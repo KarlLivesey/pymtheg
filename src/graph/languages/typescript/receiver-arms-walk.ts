@@ -112,6 +112,142 @@ export function skipValue(expression: ts.Expression): ts.Expression {
 
 export const NO_ARMS: readonly Arm[] = [];
 
+/**
+ * The files whose syntax receiver walks read (C-41; scoped.ts receiver walk
+ * input). A walk reads another file's nodes only by asking the checker for
+ * a symbol's declarations or a signature's declaration, by scanning a file
+ * for a name (identifier-index.ts), or by taking entries from a program-wide
+ * scan (member writes); it then moves only within that node's file. Every
+ * such node is recorded where it is obtained, and every step records the
+ * nodes it is given and returns. Each collection is a set on this stack; a
+ * cached answer carries the reads of the computation that cached it (see
+ * readsUnder), so a walk that uses it reads them too.
+ */
+const readStack: Set<ts.SourceFile>[] = [];
+
+/** Records the file of `node` as read by the walks being collected. */
+export function noteRead(node: ts.Node | undefined): void {
+  const top = readStack.at(-1);
+  if (top && node) top.add(node.getSourceFile());
+}
+
+/**
+ * Records the nodes `value` holds: a node, a list, set or map of them, or
+ * arms (their producer nodes and the arms they stand for).
+ */
+function noteValue(value: unknown, seen = new WeakSet<object>()): void {
+  if (!readStack.length || !value || typeof value !== "object") return;
+  if (seen.has(value)) return;
+  seen.add(value);
+  if (Array.isArray(value) || value instanceof Set) {
+    for (const item of value) noteValue(item, seen);
+    return;
+  }
+  if (value instanceof Map) {
+    for (const item of value.values()) noteValue(item, seen);
+    return;
+  }
+  const node = value as Partial<ts.Node> & Partial<Arm>;
+  if (typeof node.kind === "number" && typeof node.getSourceFile === "function")
+    noteRead(node as ts.Node);
+  else if ("type" in node) {
+    noteRead(node.array);
+    noteRead(node.literal);
+    noteValue(node.items, seen);
+  }
+}
+
+/**
+ * Collects the files the walks in `run` read, for one extracted file: the
+ * outermost collection.
+ */
+export function collectReads<T>(run: () => T): {
+  value: T;
+  reads: Set<ts.SourceFile>;
+} {
+  const reads = new Set<ts.SourceFile>();
+  readStack.push(reads);
+  try {
+    return { value: run(), reads };
+  } finally {
+    readStack.pop();
+    const outer = readStack.at(-1);
+    if (outer) for (const file of reads) outer.add(file);
+  }
+}
+
+/**
+ * Runs `read`, then adds to the caller's reads every file any run under
+ * `key` read: a cache keyed by `key` answers later calls without reading,
+ * and those answers still depend on what the first run read.
+ */
+export function readsUnder<T>(
+  memo: WeakMap<object, Set<ts.SourceFile>>,
+  key: object,
+  read: () => T,
+): T {
+  if (!readStack.length) return read();
+  const reads = memo.get(key) ?? new Set<ts.SourceFile>();
+  memo.set(key, reads);
+  readStack.push(reads);
+  try {
+    return read();
+  } finally {
+    readStack.pop();
+    const outer = readStack.at(-1)!;
+    for (const file of reads) outer.add(file);
+  }
+}
+
+/**
+ * The steps with their reads recorded: each step's node arguments and
+ * results, and, through readsUnder keyed by its first argument (the key of
+ * the step's own cache), whatever its runs read.
+ */
+export function recordedSteps<T extends Record<string, unknown>>(steps: T): T {
+  const recorded: Record<string, unknown> = {};
+  for (const [name, step] of Object.entries(steps)) {
+    if (typeof step !== "function") {
+      recorded[name] = step;
+      continue;
+    }
+    const memo = new WeakMap<object, Set<ts.SourceFile>>();
+    const run = step as (...args: unknown[]) => unknown;
+    recorded[name] = (...args: unknown[]) => {
+      if (!readStack.length) return run(...args);
+      const key = args[0];
+      const call = () => {
+        for (const arg of args) noteValue(arg);
+        const result = run(...args);
+        noteValue(result);
+        return result;
+      };
+      return key !== null && typeof key === "object"
+        ? readsUnder(memo, key, call)
+        : collectReads(call).value;
+    };
+  }
+  return recorded as T;
+}
+
+/** A symbol's declarations, recorded as read. */
+export function declarationsOf(
+  symbol: ts.Symbol | undefined,
+): ts.Declaration[] {
+  const declarations = symbol?.declarations ?? [];
+  for (const declaration of declarations) noteRead(declaration);
+  return declarations;
+}
+
+/** A signature's declaration, recorded as read. */
+export function signatureDeclaration(
+  signature: ts.Signature | undefined,
+): ts.SignatureDeclaration | ts.JSDocSignature | undefined {
+  const declaration = signature?.declaration;
+  noteRead(declaration);
+  return declaration;
+}
+
 /** Observation counters (C-41 review 2): member calls walked, expressions computed. */
 export const receiverStatistics = {
   calls: 0,
@@ -339,8 +475,22 @@ export function createWalk(
     return arms;
   }
 
-  /** Guarded, cached recursion over a node. */
+  /** Per cache, the files each entry's computation read (readsUnder). */
+  const readsOf = new WeakMap<object, WeakMap<object, Set<ts.SourceFile>>>();
+  /** Guarded, cached recursion over a node; a cached answer brings its reads. */
   function guarded<T>(
+    cache: WeakMap<ts.Node, T | null>,
+    node: ts.Node,
+    compute: () => T,
+  ): T | undefined {
+    let memo = readsOf.get(cache);
+    if (!memo) readsOf.set(cache, (memo = new WeakMap()));
+    return readsUnder(memo, node, () => {
+      noteRead(node);
+      return guardedRun(cache, node, compute);
+    });
+  }
+  function guardedRun<T>(
     cache: WeakMap<ts.Node, T | null>,
     node: ts.Node,
     compute: () => T,

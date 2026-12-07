@@ -7,13 +7,20 @@
  * called through `w`.
  */
 import ts from "typescript";
-import { hasBody, type Walk } from "./receiver-arms-walk.js";
+import {
+  hasBody,
+  noteRead,
+  readsUnder,
+  type Walk,
+} from "./receiver-arms-walk.js";
 
 export function instanceSteps(w: Walk) {
   const { checker } = w;
 
   /** Known references of a class's instances (see instanceReferences). */
   const instanceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
+  /** The files each cached answer read (receiver-arms-walk.ts readsUnder). */
+  const instanceReads = new WeakMap<object, Set<ts.SourceFile>>();
 
   /**
    * Every expression that evaluates to an instance of the class `cls` (or
@@ -28,6 +35,15 @@ export function instanceSteps(w: Walk) {
   function instanceReferences(
     cls: ts.ClassLikeDeclaration,
     depth = 0,
+  ): Set<ts.Node> | undefined {
+    return readsUnder(instanceReads, cls, () => {
+      noteRead(cls);
+      return instancesRun(cls, depth);
+    });
+  }
+  function instancesRun(
+    cls: ts.ClassLikeDeclaration,
+    depth: number,
   ): Set<ts.Node> | undefined {
     const known = instanceCache.get(cls);
     if (known !== undefined) return known ?? undefined;
@@ -88,6 +104,8 @@ export function instanceSteps(w: Walk) {
     // Inherited members can expose the same receiver as its own members.
     const classes = new Set<ts.ClassLikeDeclaration>([cls]);
     for (const owner of classes) {
+      // Its members' bodies are scanned for `this` below.
+      noteRead(owner);
       if (
         owner.getSourceFile().isDeclarationFile ||
         ts.getCombinedModifierFlags(owner) & ts.ModifierFlags.Ambient
@@ -197,6 +215,7 @@ export function instanceSteps(w: Walk) {
       if (symbol && symbol.flags & ts.SymbolFlags.Alias)
         symbol = checker.getAliasedSymbol(symbol);
       const declaration = symbol?.valueDeclaration;
+      noteRead(declaration);
       if (!declaration) return undefined;
       if (
         ts.isFunctionDeclaration(declaration) ||

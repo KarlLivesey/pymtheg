@@ -35,7 +35,9 @@ import {
   type Arm,
   type Arms,
   createWalk,
+  declarationsOf,
   receiverStatistics,
+  recordedSteps,
   type Walk,
   type WalkSteps,
 } from "./receiver-arms-walk.js";
@@ -82,7 +84,7 @@ export function receiverArms(
     ...memberSteps(w),
     ...arraySteps(w),
   };
-  Object.assign(w, steps);
+  Object.assign(w, recordedSteps(steps));
   const { active, checking, membersActive, arraysActive, nullish } = w;
 
   /** The receiver's arms; undefined when the walk cannot follow it or stops at a limit. */
@@ -149,7 +151,7 @@ export function receiverArms(
           checker.getApparentType(part),
           name,
         );
-        if (!member?.declarations?.length) return undefined;
+        if (!declarationsOf(member).length) return undefined;
         if (!members.includes(member)) members.push(member);
       }
     }
@@ -269,10 +271,8 @@ export function receiverArms(
       }
       if (!members.includes(member)) members.push(member);
     }
-    const expected = new Set(
-      members.flatMap((member) => member.declarations ?? []),
-    );
-    const actual = symbol.declarations ?? [];
+    const expected = new Set(members.flatMap(declarationsOf));
+    const actual = declarationsOf(symbol);
     if (
       actual.length === expected.size &&
       actual.every((declaration) => expected.has(declaration))

@@ -8,12 +8,19 @@
  */
 import ts from "typescript";
 import { staticName } from "./object-producers.js";
-import type { Walk } from "./receiver-arms-walk.js";
+import {
+  declarationsOf,
+  noteRead,
+  readsUnder,
+  type Walk,
+} from "./receiver-arms-walk.js";
 
 export function memberWriteSteps(w: Walk) {
   const { program, checker, isWrite } = w;
 
   const fixedReceiverCache = new WeakMap<ts.Node, boolean>();
+  /** The files each cached answer read (receiver-arms-walk.ts readsUnder). */
+  const fixedReceiverReads = new WeakMap<object, Set<ts.SourceFile>>();
   /** Every property write in the program, by property name (lazily). */
   let propertyWrites:
     | Map<string, { target: ts.Node; value: ts.Expression | undefined }[]>
@@ -176,22 +183,26 @@ export function memberWriteSteps(w: Walk) {
     // class's property symbol differs from the declaration's own (C-41
     // review 3), or to one that may hold it.
     for (const { target } of propertyWrites.get("\0") ?? []) {
+      // A write the program-wide scan found (scoped-readers.ts receiver-arms):
+      // read here, with whatever its file says of its target's type.
+      noteRead(target);
       const member = checker.getPropertyOfType(
         checker.getApparentType(checker.getTypeAtLocation(target)),
         name,
       );
-      if (member === own || member?.declarations?.includes(declaration))
+      if (member === own || declarationsOf(member).includes(declaration))
         return undefined;
       if (ts.isExpression(target) && mayHold(target)) return undefined;
     }
     const values: ts.Expression[] = [];
     for (const { target, value } of propertyWrites.get(name) ?? []) {
+      noteRead(target);
       let written = checker.getSymbolAtLocation(target);
       if (written && written.flags & ts.SymbolFlags.Alias)
         written = checker.getAliasedSymbol(written);
       // The same member: its symbol, or (widened, instantiated) one that
       // names this declaration.
-      if (written !== own && !written?.declarations?.includes(declaration)) {
+      if (written !== own && !declarationsOf(written).includes(declaration)) {
         const access = target.parent;
         if (
           (ts.isPropertyAccessExpression(access) ||
@@ -261,6 +272,20 @@ export function memberWriteSteps(w: Walk) {
       )
     )
       return true;
+    return readsUnder(fixedReceiverReads, member, () => {
+      noteRead(member);
+      noteRead(owner);
+      return fixedReceiver(member, owner);
+    });
+  }
+  function fixedReceiver(
+    member:
+      | ts.MethodDeclaration
+      | ts.FunctionExpression
+      | ts.GetAccessorDeclaration
+      | ts.SetAccessorDeclaration,
+    owner: ts.Node,
+  ): boolean {
     const cached = fixedReceiverCache.get(member);
     if (cached !== undefined) return cached;
     const refs = ts.isClassLike(owner)
@@ -342,7 +367,7 @@ export function memberWriteSteps(w: Walk) {
     let symbol = checker.getSymbolAtLocation(expression);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
-    const declarations = symbol?.declarations?.filter(ts.isClassLike);
+    const declarations = declarationsOf(symbol).filter(ts.isClassLike);
     return declarations?.length ? declarations : undefined;
   }
 

@@ -10,8 +10,10 @@ import ts from "typescript";
 import {
   type Arm,
   type Arms,
+  declarationsOf,
   NO_ARMS,
   receiverStatistics,
+  signatureDeclaration,
   skipValue,
   type Walk,
 } from "./receiver-arms-walk.js";
@@ -144,7 +146,7 @@ export function expressionSteps(w: Walk) {
     // A tagged template is a call; `yield` takes the generator's next value,
     // a type its signature writes.
     if (ts.isTaggedTemplateExpression(node)) {
-      const declaration = checker.getResolvedSignature(node)?.declaration;
+      const declaration = signatureDeclaration(checker.getResolvedSignature(node));
       return !declaration ||
         ts.isJSDocSignature(declaration) ||
         declaration.type
@@ -226,14 +228,14 @@ export function expressionSteps(w: Walk) {
     let symbol = checker.getSymbolAtLocation(node.expression);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
-    return symbol?.declarations?.some(ts.isClassLike)
+    return declarationsOf(symbol).some(ts.isClassLike)
       ? checker.getDeclaredTypeOfSymbol(symbol)
       : undefined;
   }
 
   /** Whether `member` is an instantiation, not its declaration's own symbol. */
   function instantiatedMember(member: ts.Symbol): boolean {
-    const declaration = member.declarations?.[0];
+    const declaration = declarationsOf(member)[0];
     if (!declaration) return false;
     // A shorthand property's name resolves to its value, not the member: a
     // transient member is the checker's (instantiated) copy (C-41 review 3,
@@ -246,8 +248,8 @@ export function expressionSteps(w: Walk) {
   }
 
   function sameDeclarations(one: ts.Symbol, other: ts.Symbol): boolean {
-    const a = one.declarations ?? [];
-    const b = new Set(other.declarations ?? []);
+    const a = declarationsOf(one);
+    const b = new Set(declarationsOf(other));
     return a.length === b.size && a.every((declaration) => b.has(declaration));
   }
 
@@ -255,7 +257,7 @@ export function expressionSteps(w: Walk) {
     let symbol = checker.getSymbolAtLocation(node.expression);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
-    const declarations = symbol?.declarations ?? [];
+    const declarations = declarationsOf(symbol);
     const known = declarations.filter(
       (declaration) =>
         ts.isClassLike(declaration) || ts.isInterfaceDeclaration(declaration),
@@ -263,7 +265,7 @@ export function expressionSteps(w: Walk) {
     // An unknown constructor (a value of a constructor type): its resolved
     // signature decides.
     if (!known.length) {
-      const declaration = checker.getResolvedSignature(node)?.declaration;
+      const declaration = signatureDeclaration(checker.getResolvedSignature(node));
       return (
         !!declaration &&
         !ts.isJSDocSignature(declaration) &&

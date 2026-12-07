@@ -11,7 +11,9 @@ import { staticName } from "./object-producers.js";
 import {
   type Arms,
   type DeclarationArms,
+  declarationsOf,
   NO_ARMS,
+  noteRead,
   type Walk,
   WRITTEN,
 } from "./receiver-arms-walk.js";
@@ -32,7 +34,7 @@ export function declarationSteps(w: Walk) {
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
     // A global without a declaration (`arguments`, an unchecked name).
-    if (!symbol?.declarations?.length) return leaf(node);
+    if (!declarationsOf(symbol).length) return leaf(node);
     const result = symbolArms(symbol);
     return result === WRITTEN ? leaf(node) : result;
   }
@@ -41,7 +43,7 @@ export function declarationSteps(w: Walk) {
     // A value and a type of one name (`const t = …; type t = …`): the value.
     // In JavaScript, `describe` in `describe.only = …` also declares
     // `describe` (it gains members): not a value of it.
-    const declarations = (symbol.declarations ?? []).filter(
+    const declarations = declarationsOf(symbol).filter(
       (declaration) =>
         !(
           ts.isIdentifier(declaration) &&
@@ -239,6 +241,8 @@ export function declarationSteps(w: Walk) {
       | ts.ParameterDeclaration,
   ): (ts.Expression | undefined)[] | undefined {
     if (!ts.isIdentifier(declaration.name)) return undefined;
+    // The scan reads the declaring file only (cached by file below).
+    noteRead(declaration);
     const file = declaration.getSourceFile();
     // A script's top-level `var` can be assigned from any file.
     if (

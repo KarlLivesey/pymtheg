@@ -9,7 +9,7 @@
 import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
 import { staticName } from "./object-producers.js";
-import type { Walk } from "./receiver-arms-walk.js";
+import { noteRead, readsUnder, type Walk } from "./receiver-arms-walk.js";
 
 export function referenceSteps(w: Walk) {
   const { checker, isWrite, program } = w;
@@ -33,6 +33,9 @@ export function referenceSteps(w: Walk) {
       }
     | undefined;
   const referenceCache = new WeakMap<ts.Node, (Set<ts.Node> | null)[]>();
+  /** The files each cached answer read (receiver-arms-walk.ts readsUnder). */
+  const referenceReads = new WeakMap<object, Set<ts.SourceFile>>();
+  const namespaceReads = new WeakMap<object, Set<ts.SourceFile>>();
   const namespaceCache = new WeakMap<
     ts.NamespaceImport,
     Map<string, ts.Expression[]> | null
@@ -49,6 +52,12 @@ export function referenceSteps(w: Walk) {
    * cannot reach an object that never escapes).
    */
   function references(node: ts.Node, depth = 0): Set<ts.Node> | undefined {
+    return readsUnder(referenceReads, node, () => {
+      noteRead(node);
+      return referencesRun(node, depth);
+    });
+  }
+  function referencesRun(node: ts.Node, depth: number): Set<ts.Node> | undefined {
     if (depth > 4) return undefined;
     // A result reached with less remaining depth cannot answer a shallower
     // lookup. Cache by entry depth so warm and cold walks use the same bound.
@@ -228,6 +237,13 @@ export function referenceSteps(w: Walk) {
 
   /** A known namespace may supply named member references, or escape whole. */
   function namespaceReferences(binding: ts.NamespaceImport) {
+    return readsUnder(namespaceReads, binding, () => {
+      // Its file is scanned for the namespace's uses below.
+      noteRead(binding);
+      return namespaceRun(binding);
+    });
+  }
+  function namespaceRun(binding: ts.NamespaceImport) {
     const cached = namespaceCache.get(binding);
     if (cached !== undefined) return cached ?? undefined;
     const symbol = checker.getSymbolAtLocation(binding.name);
@@ -316,6 +332,8 @@ export function referenceSteps(w: Walk) {
     if (modifiers.some((item) => item.kind === ts.SyntaxKind.ExportKeyword))
       exportNames.add(name.text);
     const scan = (source: ts.SourceFile, texts: ReadonlySet<string>) => {
+      // Read even where no use is found: a use added there is a change.
+      noteRead(source);
       // The uses of these names, in file order (identifier-index.ts).
       for (const child of identifiersNamed(source, texts)) {
         if (escaped) break;
