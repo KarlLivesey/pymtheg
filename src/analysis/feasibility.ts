@@ -231,12 +231,16 @@ export function feasibility(
 ): AnalysisResult[] {
   const results: AnalysisResult[] = [];
   if (d.meta.requires.length) {
-    // Record parameters contribute their scalar fields (`cfg.headerLen`).
+    // Record parameters contribute their scalar fields (`cfg.headerLen`),
+    // list ones their count (`xs.count`).
     const variables = [
       ...scalars(d.params),
-      ...d.params.flatMap((p) =>
-        scalarFields(ir, p.name, ir.types.get(nodeKey(p.type.span))),
-      ),
+      ...d.params.flatMap((p) => {
+        const t = ir.types.get(nodeKey(p.type.span));
+        return t?.kind === "list"
+          ? valueVariables(ir, p.name, t, p.type)
+          : scalarFields(ir, p.name, t);
+      }),
     ];
     const { supported, impossible, witness } = scalarFeasibility(
       variables,

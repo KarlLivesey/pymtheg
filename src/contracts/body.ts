@@ -53,7 +53,17 @@ export type ContractExpr =
       receiver?: ContractExpr;
       args: ContractExpr[];
     }
+  /** A list element, or in a machine an indexed state's element. Outside
+   * a machine every target fails at run time on a position outside the
+   * list, as the design's checks and runs do. */
   | { kind: "index"; base: ContractExpr; index: ContractExpr }
+  /** `xs[from..to]`, failing at run time outside the list, as `index`. */
+  | {
+      kind: "slice";
+      base: ContractExpr;
+      from: ContractExpr | null;
+      to: ContractExpr | null;
+    }
   | { kind: "call"; symbolId: string; args: ContractExpr[] }
   /** A value of implementing type `type` used as interface `interface`. */
   | {
@@ -285,6 +295,12 @@ function integers(e: ContractExpr): string[] {
       ];
     case "index":
       return [...integers(e.base), ...integers(e.index)];
+    case "slice":
+      return [
+        ...integers(e.base),
+        ...(e.from ? integers(e.from) : []),
+        ...(e.to ? integers(e.to) : []),
+      ];
     case "call":
       return e.args.flatMap(integers);
     case "variant":
@@ -559,6 +575,13 @@ export function lowerBody(
             : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
       case "index":
         return { kind: "index", base: expr(e.base), index: expr(e.index) };
+      case "slice":
+        return {
+          kind: "slice",
+          base: expr(e.base),
+          from: e.from && expr(e.from),
+          to: e.to && expr(e.to),
+        };
       case "call": {
         const target = info(e)?.target,
           callee = target ? ir.symbols.get(target) : undefined;

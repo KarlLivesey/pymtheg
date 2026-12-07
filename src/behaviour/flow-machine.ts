@@ -132,9 +132,11 @@ export function graphMachine(
                   ? "executionSafe"
                   : code === "arithmetic"
                     ? "arithmeticDefined"
-                    : code === "progress"
-                      ? "flowCanComplete"
-                      : "postconditionsHold",
+                    : code === "index"
+                      ? "indexesInRange"
+                      : code === "progress"
+                        ? "flowCanComplete"
+                        : "postconditionsHold",
       expr: all(
         code === "progress"
           ? (graph.blocked ?? []).map((b) => comparison("!=", b.state + 1))

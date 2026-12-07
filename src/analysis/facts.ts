@@ -28,7 +28,11 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
       ...typeFact(p.type, owner.meta.bounds[p.name]),
       bindingId: nodeKey(p.span),
     });
-    if (ir) fieldFacts(ir, facts, p.name, ir.types.get(nodeKey(p.type.span)));
+    if (ir) {
+      const type = ir.types.get(nodeKey(p.type.span));
+      if (type?.kind === "list") facts.set(`${p.name}.count`, count(p.type));
+      fieldFacts(ir, facts, p.name, type);
+    }
   }
   for (const pre of owner.meta.requires) {
     if (ir) refineResolved(ir, facts, pre, true);
@@ -36,6 +40,9 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
   }
   return facts;
 }
+/** A list's count: a Nat, refined by preconditions such as `xs.count >= 2`. */
+const count = (at: TypeRef) =>
+  typeFact({ name: "Nat", args: [], span: at.span });
 /** Facts for the scalar fields of a record value, so its field preconditions can be refined. */
 function fieldFacts(
   ir: ProjectIR,
