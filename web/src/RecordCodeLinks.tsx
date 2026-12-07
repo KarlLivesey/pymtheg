@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { useCallback, useEffect, useState } from "react";
 import {
+  recordCandidatesSchema,
   recordCodeLinksSchema,
+  type RecordCandidates,
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
 import { api, ApiError } from "./api";
@@ -56,6 +58,34 @@ export function RecordCodeLinks({
       live = false;
     };
   }, [record, key]);
+  // Code that may be this record's: read after its links, for this read.
+  const [candidates, setCandidates] = useState<{
+    key: string;
+    found?: RecordCandidates;
+    error?: string;
+  } | null>(null);
+  useEffect(() => {
+    let live = true;
+    api(
+      "architecture/code-links/candidates?record=" + encodeURIComponent(record),
+    )
+      .then(
+        (value) =>
+          live &&
+          setCandidates({ key, found: recordCandidatesSchema.parse(value) }),
+      )
+      .catch(
+        (e: unknown) =>
+          live &&
+          setCandidates({
+            key,
+            error: e instanceof Error ? e.message : String(e),
+          }),
+      );
+    return () => {
+      live = false;
+    };
+  }, [record, key]);
   const [notice, setNotice] = useState("");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const codeIndex = useCodeIndex(changes + version);
@@ -77,8 +107,8 @@ export function RecordCodeLinks({
         setVersion((v) => v + 1);
       })
       .catch(failed);
-  // Accept the link the record's planned location proposes (never automatic).
-  const linkProposed = (ref: string) =>
+  // Link a proposed or candidate symbol the user chose (never automatic).
+  const linkSymbol = (ref: string) =>
     api("architecture/code-links/add", { record, selector: ref })
       .then((value) => {
         setNotice((value as { message: string }).message);
@@ -134,7 +164,7 @@ export function RecordCodeLinks({
               .{" "}
               <button
                 type="button"
-                onClick={() => void linkProposed(links.proposal!.ref!)}
+                onClick={() => void linkSymbol(links.proposal!.ref!)}
               >
                 Link {links.proposal.kind} {links.proposal.name}
               </button>
@@ -225,6 +255,40 @@ export function RecordCodeLinks({
           )}
         </>
       )}
+      {candidates?.key === key &&
+        (candidates.error ? (
+          <p className="muted">
+            Candidate code could not be read: {candidates.error}
+          </p>
+        ) : candidates.found?.candidates.length ? (
+          <section aria-label="Candidate code">
+            <h4>Code that may be this record&apos;s</h4>
+            <p className="muted">
+              Suggested from the record&apos;s words and the code linked to
+              its parent, parts and planned connections. Nothing is linked
+              until you choose.
+            </p>
+            <ul>
+              {candidates.found.candidates.map((c) => (
+                <li key={c.ref}>
+                  <code>{c.identity}</code> ({c.kind}) in{" "}
+                  <code>
+                    {c.path}
+                    {c.line ? ":" + c.line : ""}
+                  </code>{" "}
+                  — {c.reason}{" "}
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => void linkSymbol(c.ref)}
+                  >
+                    Link {c.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null)}
       {notice && <p role="status">{notice}</p>}
       {codeIndex && !codeIndex.indexExists && (
         <p role="status">
