@@ -303,6 +303,13 @@ const gitIn = (cwd, ...args) =>
       "user.email=fixture@example.invalid",
       "-c",
       "core.hooksPath=/dev/null",
+      // No automatic maintenance after a commit: Git runs it detached, so it
+      // could still be writing the fixture (objects/maintenance.lock) after
+      // the command returns.
+      "-c",
+      "maintenance.auto=false",
+      "-c",
+      "gc.auto=0",
       ...args,
     ],
     {
