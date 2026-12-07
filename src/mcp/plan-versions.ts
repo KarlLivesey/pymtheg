@@ -161,6 +161,8 @@ function statusView(
   checkpoint?: string | null,
 ) {
   const v = status.version;
+  const proposed =
+    v?.items.filter((i) => i.proposal?.status === "proposed") ?? [];
   // Compact rows: link IDs only on request (refresh and remove need them).
   const items =
     v?.items.map((i) => ({
@@ -225,6 +227,19 @@ function statusView(
         }
       : null,
     graph: graphNote(status.graph),
+    // The links planned locations propose, as one change ready to send:
+    // never applied; its answer shows the items built.
+    ...(v?.status === "open" && proposed.length
+      ? {
+          acceptProposals: {
+            action: "plan",
+            items: proposed.map((i) => ({
+              item: i.item,
+              code: [i.proposal!.symbol.graphId],
+            })),
+          },
+        }
+      : {}),
     next: !v
       ? "No version yet: start one with its items (new records need a title; add a note and connections)."
       : stale.length
@@ -237,7 +252,9 @@ function statusView(
             ? "Code planned in the current plan is gone (missingCode): rebuild it, relink each link with requirement_links refresh and a new symbol, or remove the link; drop or supersede records that are no longer wanted."
             : !v.progress.total
               ? "Nothing is planned in this version yet: plan items into it (new records need a title; add a note and connections)."
-              : v.toBuildTotal
+              : v.toBuildTotal && proposed.length
+                ? `Code has appeared where ${proposed.length} item(s) were planned (proposedLink): review each, then send acceptProposals as one plan change to link them; its answer shows them built. Build and link the rest of toBuild in one call (plan with code, or requirement_links add with links; candidates suggests code).`
+                : v.toBuildTotal
                 ? "Build the items in toBuild and link their code in one call (plan with code, or requirement_links add with links; candidates suggests code); mark items you will not build dropped or carried. Finish when toBuild is empty."
                 : "Every item is built, dropped or carried: finish this version to start the next.",
   };

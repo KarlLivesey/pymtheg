@@ -41,7 +41,7 @@ import {
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
 import { nearLinkedCode } from "./code-links-near.js";
-import { planRowsFresh } from "./plan-rows.js";
+import { planRecord, planRowsFresh } from "./plan-rows.js";
 
 /** Candidates kept per record. */
 export const candidatesPerRecord = 5;
@@ -102,6 +102,9 @@ export interface LinkCandidate extends SymbolSummary {
   pathWords: string[];
   /** The record's title or note names the declaration exactly. */
   named: boolean;
+  /** How the declaration meets the record's planned location, if it does:
+   * named as planned, in the planned file, or under the planned folder. */
+  planned: string | null;
   /** Why the record's planned structure points here, if it does. */
   near: string | null;
 }
@@ -130,6 +133,7 @@ interface Ranked {
   docWords: string[];
   pathWords: string[];
   named: boolean;
+  planned: string | null;
   near: string | null;
 }
 
@@ -252,10 +256,20 @@ export async function linkCandidates(
       new Set(wordsOf(`${r.name}\n${r.summary}`));
     const wordsOfRecord = chosen.map(recordWords);
     const namesOfRecord = chosen.map((r) => namedIn(`${r.name}\n${r.summary}`));
+    // Where each record is planned to live (`location`): a symbol named as
+    // planned counts as the record naming it; its planned file or folder
+    // is evidence of place.
+    const rows = store && planRowsFresh(store.db) ? store.db : null;
+    const plannedAt = chosen.map((r) =>
+      rows ? planRecord(rows, r.id.replace(/^plan:/, ""))?.location : undefined,
+    );
+    const plannedName = plannedAt.map((at) =>
+      at?.symbol ? at.symbol.split(/[.:#]/).at(-1)! : undefined,
+    );
     const namedBy = new Map<string, number[]>();
     namesOfRecord.forEach((names, index) => {
-      for (const name of names)
-        namedBy.set(name, [...(namedBy.get(name) ?? []), index]);
+      for (const name of [...names, plannedName[index]])
+        if (name) namedBy.set(name, [...(namedBy.get(name) ?? []), index]);
     });
     // A word most of the plan's records use (a phrase every note repeats)
     // tells none of them apart: it weighs less, down to a tenth.
@@ -295,6 +309,7 @@ export async function linkCandidates(
                   ...symbol,
                   reason: [
                     c.named ? "the record names it" : "",
+                    c.planned ?? "",
                     c.nameWords.length
                       ? `name has ${c.nameWords.join(", ")}`
                       : "",
@@ -317,6 +332,7 @@ export async function linkCandidates(
                   docWords: c.docWords,
                   pathWords: c.pathWords,
                   named: c.named,
+                  planned: c.planned,
                   near: c.near,
                 },
               ]
@@ -419,12 +435,23 @@ export async function linkCandidates(
               (w) => words.has(w) && !hit.doc.has(w),
             );
             const named = namesOfRecord[index]!.has(row.name);
+            const at = plannedAt[index];
+            const planned =
+              at?.symbol &&
+              (row.name === plannedName[index] || row.identity === at.symbol)
+                ? "named as planned"
+                : at?.path && row.file === at.path
+                  ? "in the planned file"
+                  : at?.path && row.file.startsWith(at.path.replace(/\/+$/, "") + "/")
+                    ? "under the planned folder"
+                    : null;
             const nearSymbol = near[index]!.symbols.get(row.id);
             // Without a name word, two other words must match to count,
             // unless the record's planned structure points here.
             if (
               !nearSymbol &&
               !named &&
+              planned !== "named as planned" &&
               !nameWords.length &&
               ownerWords.length + docWords.length < 2
             )
@@ -454,7 +481,12 @@ export async function linkCandidates(
                 ? 0.5
                 : 0) +
               (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0) +
-              (named ? namedBonus : 0);
+              (named || planned === "named as planned" ? namedBonus : 0) +
+              (planned === "in the planned file"
+                ? nearFileBonus
+                : planned === "under the planned folder"
+                  ? nearFileBonus / 2
+                  : 0);
             const kept = ranked[index]!;
             const candidate: Ranked = {
               id: row.id,
@@ -469,6 +501,7 @@ export async function linkCandidates(
               docWords,
               pathWords,
               named,
+              planned,
               near: nearSymbol ?? nearFile ?? null,
             };
             if (
