@@ -240,6 +240,39 @@ export function createGraphView(response: GraphResponse): GraphView {
         callAt: row.at,
       });
     }
+  // A references or implementations answer names the symbol at the other
+  // end of each link, and each overriding member with the link it rests on.
+  if (
+    response.command === "references" ||
+    response.command === "implementations"
+  ) {
+    for (const l of list(data.links)) {
+      const row = link(l);
+      if (!row) continue;
+      answer.push({
+        type: response.command === "references" ? "reference" : "implementer",
+        ref: row.source,
+        kind: row.kind,
+        certainty: row.certainty,
+        link: row.ref,
+        at: row.at,
+      });
+    }
+    for (const o of list(data.overrides).map(record)) {
+      const via = link(o.via);
+      if (via && !regular.has(String(via.ref))) {
+        regular.add(String(via.ref));
+        view.tables.links!.push(via);
+      }
+      answer.push({
+        type: "override",
+        ref: symbol(o.symbol),
+        certainty: via?.certainty,
+        implementer: via?.source,
+        link: via?.ref,
+      });
+    }
+  }
   for (const c of list(data.callers).map(record))
     answer.push({
       type: "impact",
@@ -315,6 +348,7 @@ export function createGraphView(response: GraphResponse): GraphView {
     "classCounts",
     "countsTruncated",
     "countBound",
+    "kindCounts",
     "depth",
     "maxNodes",
     "maxEdges",

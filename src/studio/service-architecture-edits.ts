@@ -23,6 +23,7 @@ import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import {
   readStoreDocument,
+  storeDocumentReader,
   readStoreIndexAsync,
   reviewStoreBranch,
   saveStoreCheckpoint,
@@ -99,9 +100,10 @@ export async function editArchitectureDocument(
         : new ArchitectureConflict(
             "This draft's document is absent from the current architecture. Your text is preserved. Restore it as a new document, or review the deletion before applying it.",
           );
+    const read = head ? storeDocumentReader(store, head.id) : null;
     const documents = headDocuments
       .filter((d) => d.path !== path)
-      .map((d) => readStoreDocument(store, head!.id, d.path));
+      .map((d) => read!(d.path));
     if (
       path === sourceRegistryPath ||
       path === headingRegistryPath ||
@@ -116,12 +118,9 @@ export async function editArchitectureDocument(
       try {
         storedPlan =
           (
-            JSON.parse(
-              readStoreDocument(store, head!.id, path).text.replace(
-                /^\uFEFF/,
-                "",
-              ),
-            ) as { schema?: unknown }
+            JSON.parse(read!(path).text.replace(/^\uFEFF/, "")) as {
+              schema?: unknown;
+            }
           ).schema === "pymtheg.plan/v1";
       } catch {
         /* An ordinary text document may not be JSON. */
@@ -147,7 +146,7 @@ export async function editArchitectureDocument(
         ? documents
         : withNativeDocuments(documents, [path]);
     const prepared = await prepareDesign(
-      headDocuments.map((d) => readStoreDocument(store, head!.id, d.path)),
+      headDocuments.map((d) => read!(d.path)),
       nextDocuments,
       owned,
     );
