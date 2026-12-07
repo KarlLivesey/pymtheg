@@ -371,7 +371,7 @@ function channelValue(
   )
     add(
       ctx,
-      "C013",
+      "C015",
       "A channel's capacity is a positive whole number, for example channel(4)",
       e.span,
     );
@@ -379,7 +379,7 @@ function channelValue(
   if (expected?.kind === "channel") return expected;
   add(
     ctx,
-    "C013",
+    "C015",
     "State the channel's element type: let ch: Channel<T> = channel(4);",
     e.span,
   );
@@ -426,7 +426,7 @@ export function expression(
         if (t.kind === "channel")
           add(
             ctx,
-            "C013",
+            "C015",
             `Channel ${e.name} is used only by send ${e.name}(v);, close ${e.name}; and for x in ${e.name} { ... } inside a branch block`,
             e.span,
           );
@@ -496,7 +496,8 @@ export function expression(
       break;
     }
     case "index": {
-      // Indexed machine state only: `busy[w]` with a Nat index.
+      // A list element by a Nat position (in a machine, indexed state such
+      // as `busy[w]`). Out-of-range positions are checked with the contracts.
       const b = expression(ctx, e.base, env, owner);
       expect(
         ctx,
@@ -505,8 +506,9 @@ export function expression(
         e.index.span,
       );
       if (
-        owner.kind !== "machine" ||
-        (e.base.kind !== "name" && e.base.kind !== "field")
+        owner.kind === "machine" &&
+        e.base.kind !== "name" &&
+        e.base.kind !== "field"
       )
         add(
           ctx,
@@ -516,7 +518,32 @@ export function expression(
         );
       else if (b.kind === "list") t = b.element;
       else if (b.kind !== "error")
-        add(ctx, "T005", "Only indexed state is indexed", e.span);
+        add(
+          ctx,
+          "T005",
+          owner.kind === "machine"
+            ? "Only indexed state is indexed"
+            : `Indexing needs a List, not ${typeKey(b)}`,
+          e.span,
+        );
+      break;
+    }
+    case "slice": {
+      // `xs[a..b]`: a List of the same element type.
+      const b = expression(ctx, e.base, env, owner);
+      for (const bound of [e.from, e.to])
+        if (bound)
+          expect(
+            ctx,
+            expression(ctx, bound, env, owner),
+            primitive("Nat"),
+            bound.span,
+          );
+      if (owner.kind === "machine")
+        add(ctx, "T005", "Machines cannot slice their state", e.span);
+      else if (b.kind === "list") t = b;
+      else if (b.kind !== "error")
+        add(ctx, "T005", `Slicing needs a List, not ${typeKey(b)}`, e.span);
       break;
     }
     case "quantifier": {
@@ -782,6 +809,13 @@ export function expression(
       }
       if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
         t = durationOperation(ctx, e, a, b);
+        break;
+      }
+      // Shifts multiply or floor-divide a Nat by a power of two.
+      if (e.op === "<<" || e.op === ">>") {
+        expect(ctx, a, primitive("Nat"), e.left.span);
+        expect(ctx, b, primitive("Nat"), e.right.span);
+        t = primitive("Nat");
         break;
       }
       if (e.op === "in") {

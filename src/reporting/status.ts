@@ -104,6 +104,7 @@ export function propertyLabel(result: AnalysisResult): string {
       postconditionsHold: "Result conditions",
       executionSafe: "Supported execution only",
       arithmeticDefined: "No division by zero",
+      indexesInRange: "List positions in range",
       flowCanComplete: "Flow can complete",
     };
     return `${owner} · ${names[property] ?? property}`;
@@ -116,6 +117,7 @@ export function propertyLabel(result: AnalysisResult): string {
     contracts: "Result conditions",
     "call-contract": "Call requirements",
     arithmetic: "Division by zero",
+    index: "List positions",
     "scope-validation": "Scenario scope entries",
     cost: "Work count",
     behaviour: "Behaviour",

@@ -160,7 +160,7 @@ export function statements(
         if (blocksUsed && s.body.some((b) => b.kind !== "branch"))
           add(
             ctx,
-            "C013",
+            "C015",
             "When one branch is a branch { ... } block, write every branch as one: branch { call fetch(a); }",
             s.span,
           );
@@ -300,7 +300,7 @@ export function statements(
       case "branch":
         add(
           ctx,
-          "C013",
+          "C015",
           "A branch { ... } block belongs directly inside a parallel block",
           s.span,
         );
@@ -467,7 +467,7 @@ function branchBlock(
     if (before.has(name))
       add(
         ctx,
-        "C013",
+        "C015",
         `A branch cannot change ${name}, which the other branches may read at the same time; give the branch its own local, or send the value on a channel`,
         b.span,
       );
@@ -497,7 +497,7 @@ function branchBlock(
   if (inner)
     add(
       ctx,
-      "C013",
+      "C015",
       "A branch block runs no parallel block of its own yet: put its calls in branches of the enclosing block",
       inner.span,
     );
@@ -505,7 +505,7 @@ function branchBlock(
   if (exit)
     add(
       ctx,
-      "C013",
+      "C015",
       "A branch ends at the end of its block while the others run: leave the flow after the parallel block, passing what a branch found on a channel",
       exit.span,
     );
@@ -525,9 +525,9 @@ function channelLocal(
   owner: Decl,
 ) {
   if (owner.kind !== "flow")
-    add(ctx, "C013", "Channels belong to flows", s.span);
+    add(ctx, "C015", "Channels belong to flows", s.span);
   if (s.mutable)
-    add(ctx, "C013", `A channel is never replaced: let ${s.name}: …`, s.span);
+    add(ctx, "C015", `A channel is never replaced: let ${s.name}: …`, s.span);
   const element = t.element;
   if (
     element.kind === "nominal" &&
@@ -535,7 +535,7 @@ function channelLocal(
   )
     add(
       ctx,
-      "C013",
+      "C015",
       "A channel carries values, not resources: hand a resource over with take",
       s.span,
     );
@@ -560,7 +560,7 @@ function channelUse(
   if (!ctx.branchDepth)
     add(
       ctx,
-      "C013",
+      "C015",
       `Channel ${name} is used inside a branch { ... } of a parallel block, where another branch sends or receives`,
       span,
     );

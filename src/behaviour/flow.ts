@@ -19,6 +19,7 @@ import {
   initialFlowStates,
 } from "./flow-state.js";
 import { ordinarySuccessors } from "./flow-step.js";
+import { cancelFrame, interruptFrame } from "./flow-protocol.js";
 import type { Span } from "../shared/identity.js";
 import { nodeKey } from "../language/ast.js";
 import { callable } from "../semantic/core.js";
@@ -101,16 +102,8 @@ export function flowSuccessors(
   const interrupt = (stopping: boolean): FlowEdge => {
     const cancelled = clone(state),
       current = cancelled.frames.at(-1)!;
-    current.cancelling = true;
-    if (stopping) current.stopping = true;
-    delete current.pending;
-    delete current.parallel;
-    delete current.fanout;
-    // Branch blocks stop with the flow; its handler sees its own locals.
-    const threads = current.threads && Object.values(current.threads)[0];
-    if (threads) current.env = threads.outer;
-    delete current.threads;
-    current.pc = program.cancel ?? 0;
+    interruptFrame(plan, cancelled, current);
+    cancelFrame(plan, current, stopping);
     return {
       state: cancelled,
       operation: stopping ? "parallel stop" : "cancel",

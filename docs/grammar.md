@@ -2,7 +2,7 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, \* / %, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, << >>, + -, \* / %, unary ! -, postfix.
 `Option<T>` is built in as the union `Some(T) | None`; a file that declares
 its own `Option` uses that one.
 `==` and `!=` compare a value with a variant of its type: `s == Planned`,
@@ -16,6 +16,11 @@ empty set where a set type is known; `s.has(x)` is a Bool, `s.insert(x)` and
 `s.remove(x)` give new sets, and `s.size` is a Nat.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
+`<<` and `>>` shift a Nat left or right by a Nat. `xs[i]` is a list's element
+at a Nat position from 0, and `xs[a..b]` the elements from `a` up to `b`
+(either bound may be left out); a position not shown to be within the list,
+by a guard or a precondition such as `requires xs.count >= 2`, is a checked
+finding (C013, C014), and running it fails.
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 On a String local, `s.startsWith(t)`, `s.endsWith(t)` and `s.contains(t)`
@@ -66,6 +71,7 @@ statement = 'let' ['mut'] name [ ':' typeRef ] '=' expr ['?'] ';' | name '=' exp
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
 args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
+     | expr '[' expr ']' | expr '[' [expr] '..' [expr] ']'
      | name '(' args ')' | name '{' fieldsValues [ ',' '..' expr ] '}'
      | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string
@@ -112,7 +118,7 @@ when all have; results are used after the block, and no branch sees another's.
 Branches may share a resource only by read borrow. `verify` explores every
 order of the branches; a protocol call written in a branch takes its submit
 and its answer as separate steps, interleaved with the other branches and the
-machine (one inside a called flow is refused for now); `time` is the longest branch, other metrics add up.
+machine, also from inside a flow the branch calls; `time` is the longest branch, other metrics add up.
 `parallel for x in xs { call g(x) as r; }` calls g once per element (or index),
 all at once; the list is read once, before any call. g returns Unit or
 `Result<Unit, E>`, and r is Ok or the error of one failing call, after which
@@ -126,8 +132,8 @@ and does not leave the flow. Branches share values through a channel:
 `let q: Channel<T> = channel(4);` is a queue of at most 4 values (values, not
 resources), used only inside branch blocks. `send q(v);` waits while it is
 full, `close q;` ends it, and `for x in q { … }` receives until it is closed
-and drained. A deadlock (every branch left waiting), a send after close and a
-second close are violations. A receiving loop's work is bounded by the values
+and drained. Misuse is C015. A deadlock (every branch left waiting), a send after
+close and a second close are violations. A receiving loop's work is bounded by the values
 the block's branches send on the channel; a block's `time` is the sum of its
 branches, since one may wait for another. Channels are not emitted in
 scaffolds yet.
@@ -206,11 +212,12 @@ operation; a created `List<R>` (with `bound result <= N`) is settled element by
 element, like an owned `List<R>` parameter. A protocol links an abstract operation to an ordinary finite machine.
 Its submit event occurs at the call; other machine events interleave, including
 beyond cancellation/return. Enabled outcome guards permit response observation in
-a separate step. Protocol operations may take plain and borrowed parameters;
-outcome guards and values read the machine state and the call's arguments (a
-parameter may not share a state variable's name). `take` parameters and
-resource-valued results are not linked yet. One shared instance per referenced
-machine. Protocol machine state is not visible to normal flow bodies.
+a separate step. Outcome guards and values read the machine state and the
+call's arguments (a parameter may not share a state variable's name). A `take`
+argument goes to the operation at the submit and is settled by its `settles`
+contract for the answer's outcome; with `creates result`, `_` in an outcome's
+value is the fresh resource it creates (`outcome Ok(_) when free > 0;`). One
+shared instance per referenced machine. Protocol machine state is not visible to normal flow bodies.
 
 `fmt` normalises indentation, trailing whitespace and line endings to LF. It
 preserves tokens and comment text and retains at most one blank line between

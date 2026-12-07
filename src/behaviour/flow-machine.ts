@@ -62,6 +62,18 @@ export function propertyKinds(
   if (plan.protocols.size) kinds.push("environment");
   return kinds;
 }
+/** The invariant each kind of violation is reported under. */
+const invariantNames: Record<string, string> = {
+  assertion: "assertionsHold",
+  precondition: "callContractsHold",
+  channel: "channelsUsedSafely",
+  resource: "resourcesSettled",
+  environment: "environmentInvariantsHold",
+  execution: "executionSafe",
+  arithmetic: "arithmeticDefined",
+  index: "indexesInRange",
+  progress: "flowCanComplete",
+};
 export function graphMachine(
   plan: FlowProgram,
   graph: FlowGraph,
@@ -126,24 +138,7 @@ export function graphMachine(
       span: e.span,
     })),
     invariants: [...new Set(kinds)].map((code) => ({
-      name:
-        code === "assertion"
-          ? "assertionsHold"
-          : code === "precondition"
-            ? "callContractsHold"
-            : code === "channel"
-              ? "channelsUsedSafely"
-              : code === "resource"
-                ? "resourcesSettled"
-                : code === "environment"
-                  ? "environmentInvariantsHold"
-                  : code === "execution"
-                    ? "executionSafe"
-                    : code === "arithmetic"
-                      ? "arithmeticDefined"
-                      : code === "progress"
-                        ? "flowCanComplete"
-                        : "postconditionsHold",
+      name: invariantNames[code] ?? "postconditionsHold",
       expr: all(
         code === "progress"
           ? (graph.blocked ?? []).map((b) => comparison("!=", b.state + 1))

@@ -335,10 +335,16 @@ export const guidance: Record<
       "Review the assertion and earlier guards or caller rules. Use Try inputs to inspect executions; removing an unreachable path does not establish the rest of the design.",
   },
   C012: {
-    title: "A parallel block holds only calls",
-    why: "Each statement of a parallel block is one branch, and branches run at once, so each is a single call whose result is used after the block.",
+    title: "A parallel block holds calls or branch blocks",
+    why: "Each statement of a parallel block is one branch, and branches run at once: a single call whose result is used after the block, or a branch { ... } block.",
     nextStep:
-      "Move other statements before or after the block, or into a flow that the branch calls.",
+      "Move other statements before or after the block, into a flow that the branch calls, or into a branch { ... } block.",
+  },
+  C015: {
+    title: "A channel is used outside its branch blocks",
+    why: "A channel is a flow's own bounded queue that the branch blocks of one parallel block share. Branches run at once, so a branch changes no local the others read and does not leave the flow.",
+    nextStep:
+      "Declare it as let q: Channel<T> = channel(4); and use send q(v);, close q; and for x in q { ... } inside branch { ... } blocks; pass values between branches on the channel.",
   },
   C009: {
     title: "A violation depends on reaching this path",

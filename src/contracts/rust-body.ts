@@ -168,6 +168,10 @@ function integer(f: Frame, value: string): string {
     ? `${BIG}::from(${value}u64)`
     : `${rustString(value)}.parse::<${BIG}>().unwrap()`;
 }
+/** A Nat as a usize, panicking when it does not fit. */
+function usize(f: Frame, code: string): string {
+  return `usize::try_from(${big(f, code)}).unwrap()`;
+}
 /** A place expression (no clone) for locals and field chains. */
 function place(f: Frame, e: ContractExpr): string {
   if (e.kind === "local") return lookup(f, e.name).rust;
@@ -309,7 +313,10 @@ function expression(f: Frame, e: ContractExpr): string {
     case "index":
       return f.machine
         ? `${expression(f, e.base)}[(${expression(f, e.index)}) as usize]`
-        : `${place(f, e.base)}[usize::try_from(${big(f, expression(f, e.index))}).unwrap()].clone()`;
+        : `${place(f, e.base)}[${usize(f, expression(f, e.index))}].clone()`;
+    case "slice":
+      // Rust's range indexing panics outside the list, as the design fails.
+      return `${place(f, e.base)}[${e.from ? usize(f, expression(f, e.from)) : ""}..${e.to ? usize(f, expression(f, e.to)) : ""}].to_vec()`;
     case "call": {
       const callee = f.scope.callee(e.symbolId);
       if (!callee) throw new RustUnsupported("Unknown callee");
@@ -354,6 +361,9 @@ function expression(f: Frame, e: ContractExpr): string {
         );
       const left = expression(f, e.left),
         right = expression(f, e.right);
+      // num-bigint shifts by a native count; a Nat beyond usize panics.
+      if (e.numeric && !f.machine && (e.op === "<<" || e.op === ">>"))
+        return `(${big(f, left)} ${e.op} ${usize(f, right)})`;
       if (e.numeric && !f.machine)
         return `(${big(f, left)} ${e.op} ${big(f, right)})`;
       if (e.concat) return `format!("{}{}", ${left}, ${right})`;
