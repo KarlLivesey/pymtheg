@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
-import { useEffect, useState } from "react";
-import { api, ApiError } from "./api";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { api } from "./api";
 import { CodeIndexNotice, useCodeIndex } from "./ReindexCode";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
@@ -124,34 +124,76 @@ export function PlanVersionsPanel({
   const [nextItems, setNextItems] = useState<number | null>(null);
   const [addGroup, setAddGroup] = useState("");
 
-  // Bumped after a change, so the effect reads the new checkpoint.
+  // Completed reads of the versions: what is keyed on them (the record
+  // picker, the code-index notice) reads again with each.
   const [reads, setReads] = useState(0);
-  useEffect(() => {
-    let live = true;
+  // One read of status, drift and next at a time. A reason to read again
+  // (a change anywhere, a choice of version) during a read reads once more
+  // after it; one during this panel's own write waits for the read that
+  // write makes, which starts after it. So every reason is followed by a
+  // read that began after it, and a burst of them costs one.
+  const reading = useRef(false);
+  const writing = useRef(false);
+  const again = useRef(false);
+  const live = useRef(true);
+  const shownFor = useRef(selected);
+  const refresh = () => {
+    if (reading.current || writing.current) {
+      again.current = true;
+      return;
+    }
+    reading.current = true;
+    again.current = false;
+    const version = shownFor.current;
     Promise.all([
       api(
         "plan-versions" +
-          (selected ? "?version=" + encodeURIComponent(selected) : ""),
+          (version ? "?version=" + encodeURIComponent(version) : ""),
       ),
       api("plan-versions/drift"),
       api("plan-versions/next"),
     ])
       .then(([s, d, n]) => {
-        if (!live) return;
+        if (!live.current) return;
+        // Another version was chosen meanwhile: read that one.
+        if (version !== shownFor.current) {
+          again.current = true;
+          return;
+        }
         setStatus(s as Status);
         setMoreItems([]);
         setNextItems((s as Status).version?.nextOffset ?? null);
         setDrift(d as Drift);
         setToBuild(n as NextToBuild);
+        setReads((r) => r + 1);
       })
       .catch(
         (e: unknown) =>
-          live && setError(e instanceof Error ? e.message : String(e)),
-      );
+          live.current && setError(e instanceof Error ? e.message : String(e)),
+      )
+      .finally(() => {
+        reading.current = false;
+        if (again.current && live.current) refresh();
+      });
+  };
+  const refreshNow = useEffectEvent(refresh);
+  useEffect(() => {
+    live.current = true;
     return () => {
-      live = false;
+      live.current = false;
     };
-  }, [selected, reads, changes]);
+  }, []);
+  useEffect(() => {
+    shownFor.current = selected;
+    refreshNow();
+  }, [selected]);
+  // A planning store change anywhere (counted by the caller): read again.
+  const seenChanges = useRef(changes);
+  useEffect(() => {
+    if (changes === seenChanges.current) return;
+    seenChanges.current = changes;
+    refreshNow();
+  }, [changes]);
 
   // Once saved, `done` clears only the fields of the form that asked, so
   // what was typed elsewhere meanwhile (the version may refresh before the
@@ -166,18 +208,20 @@ export function PlanVersionsPanel({
       data.action !== "start" && shown?.status === "open"
         ? { expectedVersion: shown.id }
         : {};
+    writing.current = true;
     try {
       await api("plan-versions", { ...data, ...expected });
       done();
-      setReads((n) => n + 1);
       onChanged();
     } catch (e) {
+      // A conflict means the page is stale: the read below reads it again.
       setError(e instanceof Error ? e.message : String(e));
-      // A conflict means the page is stale: read the versions again.
-      if (e instanceof ApiError && e.status === 409) setReads((n) => n + 1);
     } finally {
+      writing.current = false;
       setBusy(false);
     }
+    // The saved change, and any change seen while it was saved.
+    refresh();
   };
 
   const v = status?.version ?? null;
@@ -201,7 +245,7 @@ export function PlanVersionsPanel({
       );
   };
   const stale = status?.graph?.staleFiles ?? [];
-  const codeIndex = useCodeIndex(changes + reads);
+  const codeIndex = useCodeIndex(reads);
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
       <h2 id="plan-versions-heading">Plan versions</h2>
@@ -210,7 +254,7 @@ export function PlanVersionsPanel({
       <CodeIndexNotice
         index={codeIndex}
         staleFiles={stale.length}
-        onIndexed={() => setReads((n) => n + 1)}
+        onIndexed={refresh}
       />
       {status?.versions.length ? (
         <nav aria-label="Versions" className="tabs">
