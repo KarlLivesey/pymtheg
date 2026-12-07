@@ -111,14 +111,17 @@ export function identifiedHeadings(
 }
 /** How many of `before`'s non-blank section lines `after` still has. */
 function sharedLines(before: ArchitectureHeading, after: ArchitectureHeading) {
-  const kept = new Set(after.text.split("\n").map((l) => l.trim()));
-  return new Set(
-    before.text
-      .split("\n")
-      .map((l) => l.trim())
-      .filter((l) => l && kept.has(l)),
-  ).size;
+  const kept = new Set(bodyLines(after));
+  return new Set(bodyLines(before).filter((l) => kept.has(l))).size;
 }
+/** A section's non-blank lines below its heading: never the heading line,
+ * its title or an RST adornment, which every same-title section shares. */
+const bodyLines = (h: ArchitectureHeading) =>
+  h.text
+    .split("\n")
+    .slice(1)
+    .map((l) => l.trim())
+    .filter((l) => l && l !== h.title && !/^(\S)\1+$/.test(l));
 /** Preserve an old identity only where matching is unambiguous; never use ordinal position. */
 export function prepareHeadingIdentities(
   current: readonly ArchitectureDocument[],
@@ -226,14 +229,15 @@ export function prepareHeadingIdentities(
       const paths =
         candidates.get(headingKey(h)) ??
         (h.hasBody ? namedCandidates.get(h.title) : undefined);
-      // Still at its path under the anchor its title gives (the slug), and
-      // closer to the section it was than any same-title heading elsewhere:
-      // edited in place, not moved.
-      const inPlace = after.find((a) => a.slug === h.slug);
+      // Still at its path under the anchor its title gives (the slug), with
+      // some of the section it was, and no same-title heading elsewhere
+      // keeps strictly more of it: edited in place, not moved.
+      const inPlace = after.find((a) => a.slug === h.slug),
+        keeps = inPlace ? sharedLines(h, inPlace) : 0;
       if (
         paths?.size &&
-        inPlace &&
-        sharedLines(h, inPlace) >
+        keeps > 0 &&
+        keeps >=
           Math.max(
             ...[...paths].flatMap((p) =>
               (nextHeadings.get(p) ?? [])

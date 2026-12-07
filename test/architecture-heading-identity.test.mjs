@@ -169,6 +169,24 @@ test("moved documents keep links on the original content; edited moves are sugge
     !indexArchitecture(appended).warnings.some((w) => /possible move/i.test(w)),
   );
   assert.deepEqual(idsOf(appended), idsOf(kept));
+  // A tie stays where it is: the new document repeats the one line each
+  // section kept, and a heading never leaves a path that still holds it.
+  const smoke = prepareHeadingIdentities(
+    [],
+    [
+      acceptance("a.md", "[ ] Run smoke tests."),
+      acceptance("b.md", "[ ] Run smoke tests."),
+    ],
+  );
+  const tied = prepareHeadingIdentities(smoke, [
+    acceptance("a.md", "[ ] Run smoke tests.", "[ ] Sign in."),
+    acceptance("b.md", "[ ] Run smoke tests.", "[ ] Export."),
+    acceptance("c.md", "[ ] Run smoke tests.", "[ ] Search."),
+  ]);
+  assert.ok(
+    !indexArchitecture(tied).warnings.some((w) => /possible move/i.test(w)),
+  );
+  assert.deepEqual(idsOf(tied), idsOf(smoke));
 
   // The suggestion outlives later unrelated saves and clears once the plan
   // link is repaired.
