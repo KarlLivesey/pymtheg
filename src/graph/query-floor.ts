@@ -19,6 +19,7 @@ import {
 import type { SourceFilter } from "./source-filter.js";
 import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
+import { count } from "./work.js";
 
 let checkpointKept:
   | { key: string; checkpoint: CommandCheckpoint | null }
@@ -33,8 +34,8 @@ export function keptCheckpoint(
   const sequence = store ? graphStore.completionSequence(store) : null;
   if (!store || sequence === null) return readCheckpoint(store);
   const key = `${store.path ?? ""}\u0000${store.projectId}\u0000${sequence}`;
-  if (checkpointKept?.key !== key)
-    checkpointKept = { key, checkpoint: readCheckpoint(store) };
+  if (checkpointKept?.key === key) count("query.kept.checkpoint");
+  else checkpointKept = { key, checkpoint: readCheckpoint(store) };
   return checkpointKept.checkpoint;
 }
 
@@ -54,7 +55,8 @@ export async function keptFilter(
 ): Promise<SourceFilter> {
   if (snapshotKey === undefined) return load();
   const key = `${root}\u0000${snapshotKey}`;
-  if (filterKept?.key !== key) filterKept = { key, filter: await load() };
+  if (filterKept?.key === key) count("query.kept.filter");
+  else filterKept = { key, filter: await load() };
   return filterKept.filter;
 }
 
@@ -64,6 +66,7 @@ export function keptFingerprint(
   compute: () => string,
 ): string {
   if (key === undefined) return compute();
-  if (fingerprintKept?.key !== key) fingerprintKept = { key, value: compute() };
+  if (fingerprintKept?.key === key) count("query.kept.fingerprint");
+  else fingerprintKept = { key, value: compute() };
   return fingerprintKept.value;
 }
