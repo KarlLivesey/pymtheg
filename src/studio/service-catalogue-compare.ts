@@ -13,7 +13,10 @@
  * target by its stable ID, or by name and "(unresolved)"). */
 import { fieldChanges, type FieldChange } from "../architecture/diff.js";
 import { architectureDetail } from "../architecture/model.js";
-import { edgeTargetKind } from "../architecture/model-build.js";
+import {
+  edgeTargetKind,
+  joinsRevisions,
+} from "../architecture/model-build.js";
 import { orderedFunctionFields } from "../architecture/model-catalogue.js";
 import type {
   ArchitectureDocument,
@@ -55,11 +58,12 @@ export interface CatalogueChange {
 
 const stable = (e: ArchitectureEntity) => e.conflictOf ?? e.id;
 
-/** The documents each catalogue shares a stable ID with, transitively. */
+/** The documents each catalogue shares a declared stable ID with,
+ * transitively: the index's revision-family rule (`joinsRevisions`). */
 function revisionFamily(index: ArchitectureIndex, document: string) {
   const byId = new Map<string, Set<string>>();
   for (const e of index.entities)
-    if (e.conflictOf)
+    if (e.conflictOf && joinsRevisions(e))
       byId.set(
         e.conflictOf,
         (byId.get(e.conflictOf) ?? new Set()).add(e.document),

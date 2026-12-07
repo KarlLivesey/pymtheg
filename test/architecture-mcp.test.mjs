@@ -241,6 +241,8 @@ test("agents search every part of long records in a read-only store without chan
             ["x.y-z", "S2"],
           ],
           { Receipt: { number: 60, owner: "svc" } },
+          // A command pay.json lists too: the two catalogues stay apart.
+          { replicatedCommands: { sync: {} } },
         ],
         // A callee's types come from its own catalogue, which defines a
         // different Receipt.
@@ -255,8 +257,9 @@ test("agents search every part of long records in a read-only store without chan
             Receipt: { number: 50, owner: "pay" },
             Bool: { number: 52, owner: "pay" },
           },
+          { replicatedCommands: { sync: {} } },
         ],
-      ].map(([path, functions, types]) => ({
+      ].map(([path, functions, types, more]) => ({
         path,
         text: JSON.stringify({
           functions: functions.map(([id, symbol, extra]) => ({
@@ -269,6 +272,7 @@ test("agents search every part of long records in a read-only store without chan
             ...extra,
           })),
           types,
+          ...more,
         }),
       })),
     ]);
@@ -309,6 +313,15 @@ test("agents search every part of long records in a read-only store without chan
         (await read({ section: "records", query: "evidenceRevision" })).items
           .length,
         0,
+      );
+      // A command named in two independent catalogues makes them no
+      // revisions of each other: svc.settle's call to pay.charge resolves.
+      const settle = await read({ section: "record", id: "function:T4" });
+      assert.ok(
+        settle.outgoing.some(
+          (edge) => edge.kind === "call" && edge.to === "function:P1",
+        ),
+        JSON.stringify(settle.outgoing),
       );
       // A type descriptor is read through its type fields only: the seed
       // argument's description mentions NodeSecret, which it does not use.

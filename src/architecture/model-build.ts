@@ -73,8 +73,19 @@ export function onePerDocument(
   );
 }
 
-/** Groups catalogues that share a stable identity (each defined once per
- * document) into revision families. */
+/** Whether a definition can make two documents revisions of one catalogue:
+ * a function or type whose stable identity the catalogue declares (a
+ * function's `symbol`, a type's `number`). A name-derived identity, or a
+ * route, command, review, profile or release named in two catalogues, joins
+ * no documents. */
+export const joinsRevisions = (
+  entity: Pick<ArchitectureEntity, "kind" | "identity">,
+): boolean =>
+  (entity.kind === "function" || entity.kind === "type") &&
+  entity.identity === "declared";
+
+/** Groups catalogues that share a declared stable identity (each defined
+ * once per document) into revision families. */
 export function findRevisionFamilies(build: ArchitectureBuild): void {
   const parent = new Map<string, string>();
   const find = (d: string): string => {
@@ -85,9 +96,9 @@ export function findRevisionFamilies(build: ArchitectureBuild): void {
     return root;
   };
   for (const id of build.sharedAcrossDocuments) {
-    const [first, ...rest] = (build.buckets.get(id) ?? []).map(
-      (e) => e.document,
-    );
+    const bucket = build.buckets.get(id) ?? [];
+    if (!bucket.every(joinsRevisions)) continue;
+    const [first, ...rest] = bucket.map((e) => e.document);
     for (const other of rest) {
       const [a, b] = [find(first!), find(other)];
       if (a !== b) parent.set(b, a);
