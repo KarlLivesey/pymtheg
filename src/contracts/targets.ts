@@ -374,6 +374,7 @@ export function emitRust(
         return {
           name: methodName(found.iface, found.method),
           async: !!found.method.maySuspend,
+          ...(found.method.cycle ? { cycle: found.method.cycle } : {}),
           params: found.method.parameters.map((p) => {
             const native = nativeNat(p, rustNat);
             return {
@@ -389,6 +390,7 @@ export function emitRust(
         ? {
             name: names.get(id)!,
             async: !!d.maySuspend,
+            ...(d.cycle ? { cycle: d.cycle } : {}),
             params: d.parameters.map((p) => {
               const native = nativeNat(p, rustNat);
               return {
@@ -578,6 +580,7 @@ export function emitRust(
               })),
               !!d.maySuspend,
               d.result,
+              d.cycle,
             );
           } catch (error) {
             if (!(error instanceof RustUnsupported)) throw error;
