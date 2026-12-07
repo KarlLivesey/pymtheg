@@ -205,10 +205,10 @@ export async function analyzeModule(
   if (emits) clearResults(staging);
   /** C-52: the failure a placeholder answer is written as, once one is seen. */
   let placeholderFailure: ParseResult | undefined;
-  const inputs = module.dependencyInputs
-    ? createDependencyInputs(root, module.id)
-    : undefined;
   const previousInputs = run.dependencies.get(module.id) ?? [];
+  const inputs = module.dependencyInputs
+    ? createDependencyInputs(root, module.id, previousInputs)
+    : undefined;
   // Inputs whose bytes are unchanged keep counting as unchanged however
   // their metadata moved; their records take the stamps they have now.
   const checkedInputs = checkDependencyInputs(root, previousInputs, {

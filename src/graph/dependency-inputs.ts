@@ -190,6 +190,12 @@ const STALE = "\0stale";
  * still current for queries.
  */
 const RETRY = "\0retry";
+/**
+ * Recorded for what only the recording module can check (a digest of what
+ * it derived): kept as recorded, and handed back to the module's next run
+ * in `previous`, which compares it with its own (`derivedInput`).
+ */
+const DERIVED = "\0derived\0";
 // Retain text, not compiler nodes. An unchanged file can be shared by several
 // programs or by the next index in the same process.
 const textCache = new Map<
@@ -277,6 +283,7 @@ export function checkDependencyInputs<
       if (retry) changed.push(path);
       return entry;
     }
+    if (dependency.stamp.startsWith(DERIVED)) return entry;
     if (dependency.stamp.startsWith(TRACE)) {
       if (!traceHolds(paths.root, dependency.stamp)) changed.push(path);
       return entry;
@@ -326,11 +333,14 @@ export interface DependencyInputs {
     { text: string; hash: string; stamp: string; paths: Set<string> }
   >;
   refreshed: boolean;
+  /** The stamps the module's previous run recorded, by path. */
+  readonly previous: ReadonlyMap<string, string>;
 }
 
 export function createDependencyInputs(
   root: string,
   module: string,
+  previous: readonly { path: string; dependency?: DependencyStamp }[] = [],
 ): DependencyInputs {
   return {
     paths: openPaths(root),
@@ -339,6 +349,11 @@ export function createDependencyInputs(
     entries: new Map(),
     used: new Map(),
     refreshed: false,
+    previous: new Map(
+      previous.flatMap((entry) =>
+        entry.dependency ? [[entry.path, entry.dependency.stamp]] : [],
+      ),
+    ),
   };
 }
 
@@ -383,6 +398,29 @@ export function retryNextRun(inputs: DependencyInputs, path: string): void {
     diagnostics: [],
     dependency: { module: inputs.module, stamp: RETRY },
   });
+}
+
+/**
+ * Records `digest` of what this run derived under `path` (not a captured
+ * file), and says whether it differs from the previous run's record: the
+ * module's stored analysis then rests on what it derived before.
+ */
+export function derivedInput(
+  inputs: DependencyInputs,
+  path: string,
+  digest: string,
+): boolean {
+  inputs.refreshed = true;
+  const stamp = DERIVED + digest;
+  inputs.entries.set(path, {
+    path,
+    text: "",
+    hash: "",
+    status: "clean",
+    diagnostics: [],
+    dependency: { module: inputs.module, stamp },
+  });
+  return inputs.previous.get(path) !== stamp;
 }
 
 /** Whether a recorded input waits for the next index run to retry it. */
