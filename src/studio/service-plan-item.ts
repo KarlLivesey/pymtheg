@@ -73,7 +73,12 @@ export async function savePlanItem(
   async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
       head = await readStoreIndexAsync(store);
-    const base = revision ? await readStoreIndexAsync(store, revision) : null;
+    // Read once when the edit began from the head (the usual case).
+    const base = !revision
+      ? null
+      : revision === head?.id
+        ? head
+        : await readStoreIndexAsync(store, revision);
     const path = target?.document ?? nativePlanPath,
       originalId = target?.originalId ?? item.id;
     const logicalId = "plan:" + item.id;

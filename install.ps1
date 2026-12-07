@@ -7,7 +7,7 @@
 #
 # Upgrade:   pymtheg upgrade (or run the same command again).
 # Uninstall: & ([scriptblock]::Create((irm https://raw.githubusercontent.com/KarlLivesey/pymtheg/main/install.ps1))) -Uninstall
-#            (refused while Pymtheg sessions run from it; add -Force to remove it anyway)
+#            (refused while Pymtheg sessions run from it; -Force stops them and removes it)
 #
 # Environment: PYMTHEG_VERSION, PYMTHEG_INSTALL_DIR (default %LOCALAPPDATA%\pymtheg),
 # PYMTHEG_BIN_DIR (default %LOCALAPPDATA%\pymtheg\bin, added to your user PATH),
@@ -91,7 +91,9 @@ function Test-OurShim {
   if (-not (Test-Path -LiteralPath $Shim)) { return $true }
   if (-not (Test-Path -LiteralPath $Shim -PathType Leaf) -or (Test-Link $Shim)) { return $false }
   $lines = @(Get-Content -LiteralPath $Shim)
-  if ($lines.Count -ne 1 -or -not ($lines[0] -match '^@"(.+)\\current\\bin\\pymtheg\.cmd" %\*$')) { return $false }
+  # It names a version folder (or, written by 0.2.x, the current junction).
+  if ($lines.Count -ne 1 -or -not ($lines[0] -match '^@"(.+?)\\(current|versions\\[^\\]+)\\bin\\pymtheg\.cmd" %\*$')) { return $false }
+  if ($Matches[2] -ne 'current' -and -not (Test-Version ($Matches[2] -replace '^versions\\', ''))) { return $false }
   try { return [System.IO.Path]::GetFullPath($Matches[1]).TrimEnd('\') -eq $InstallDir } catch { return $false }
 }
 
@@ -120,10 +122,20 @@ function Lock-Install {
   }
 }
 
+# The running processes whose program lies in version folder $v (Pymtheg's
+# node.exe), or in any version folder when $v is empty.
+function Get-VersionHolders($v) {
+  $prefix = if ($v) { (Join-Path $Versions $v) + '\' } else { $Versions + '\' }
+  @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) })
+}
+
 function Remove-UnusedVersion($v) {
   $d = Join-Path $Versions $v
   if (Test-Link $d) { (Get-Item -LiteralPath $d -Force).Delete(); return $true }
   if (-not (Test-Path -LiteralPath $d -PathType Container)) { return $true }
+  # Windows renames a folder whose node.exe runs, then cannot delete it: a
+  # running process is looked for first.
+  if ((Get-VersionHolders $v).Count) { return $false }
   $aside = Join-Path $Versions (".prune-" + [guid]::NewGuid())
   try { [System.IO.Directory]::Move($d, $aside) } catch { return $false }
   [System.IO.Directory]::Delete($aside, $true)
@@ -137,13 +149,17 @@ if ($Uninstall) {
     $recorded = Get-Owned
     # Running sessions would fail at their next file load: refuse, changing
     # nothing, unless -Force.
-    $prefix = $Versions + [System.IO.Path]::DirectorySeparatorChar
-    $holders = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) } |
-      ForEach-Object { "process $($_.Id) ($(($_.Path.Substring($prefix.Length) -split '[\\/]')[0]))" })
+    $holders = @(Get-VersionHolders '' | ForEach-Object { "process $($_.Id) ($(($_.Path.Substring($Versions.Length + 1) -split '[\\/]')[0]))" })
     if ($holders.Count -and -not $Force) {
-      throw ("Running Pymtheg processes use ${InstallDir}:`n  " + ($holders -join "`n  ") + "`nClose these sessions (agents, Studio), then run uninstall again; nothing was removed. -Uninstall -Force removes it anyway.")
+      throw ("Running Pymtheg processes use ${InstallDir}:`n  " + ($holders -join "`n  ") + "`nClose these sessions (agents, Studio), then run uninstall again; nothing was removed. -Uninstall -Force stops them and removes it.")
     }
-    if ($holders.Count) { Write-Host ("Removing anyway; these processes will fail:`n  " + ($holders -join "`n  ")) }
+    if ($holders.Count) {
+      # Windows cannot delete a running program's files: -Force stops them.
+      Write-Host ("Stopping these processes, then removing:`n  " + ($holders -join "`n  "))
+      $running = Get-VersionHolders ''
+      $running | Stop-Process -Force -ErrorAction SilentlyContinue
+      $running | Wait-Process -ErrorAction SilentlyContinue
+    }
   }
   if (-not (Test-OurShim)) { Write-Host "Left ${Shim}: it is not this installer's shim for $InstallDir." }
   elseif (Test-Path -LiteralPath $Shim) { Remove-Item -Force -LiteralPath $Shim }
@@ -193,13 +209,16 @@ $asset = "pymtheg-$target.zip"
 Write-Host "Installing Pymtheg $version ($target)..."
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("pymtheg-" + [guid]::NewGuid())
 New-Item -ItemType Directory $tmp | Out-Null
+$unpack = $null
 try {
   Invoke-WebRequest "$Base/$version/$asset" -OutFile (Join-Path $tmp $asset)
   Invoke-WebRequest "$Base/$version/SHA256SUMS" -OutFile (Join-Path $tmp 'SHA256SUMS')
   $line = Get-Content (Join-Path $tmp 'SHA256SUMS') | Where-Object { ($_ -split '\s+')[1] -eq $asset } | Select-Object -First 1
   if (-not $line) { throw "SHA256SUMS of $version has no entry for $asset." }
   $want = ($line -split '\s+')[0].ToLower()
-  $got = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash.ToLower()
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $stream = [System.IO.File]::OpenRead((Join-Path $tmp $asset))
+  try { $got = -join ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) } finally { $stream.Dispose() }
   if ($got -ne $want) { throw "$asset does not match SHA256SUMS ($got, expected $want); nothing installed." }
 
   # Claim the folder and record the new version before it exists.
@@ -216,8 +235,13 @@ try {
     # This release, already installed in full: used as it is, never replaced.
     Write-Host "Reusing   ${dest}: this release is already installed."
   } else {
-    $unpack = Join-Path $tmp 'unpack'
-    Expand-Archive (Join-Path $tmp $asset) -DestinationPath $unpack
+    # Unpacked beside the versions (the same drive), so the move into place
+    # is a rename: the temp folder may be on another drive.
+    $unpack = Join-Path $Versions (".unpack-" + [guid]::NewGuid())
+    # .NET directly: Expand-Archive comes from a module PowerShell 7's
+    # module path can replace with an incompatible one.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $tmp $asset), $unpack)
     # Marks the copy complete, with the archive it came from.
     Set-Content -Encoding ASCII -LiteralPath (Join-Path $unpack "pymtheg-$target\.installed") $want
     # The same version, running: replacing its files would break it.
@@ -226,17 +250,24 @@ try {
   }
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+  if ($unpack) { Remove-Item -Recurse -Force -LiteralPath $unpack -ErrorAction SilentlyContinue }
 }
 
 if (Test-Link $Current) { (Get-Item -LiteralPath $Current -Force).Delete() }
 New-Item -ItemType Junction -Path $Current -Target $dest | Out-Null
 New-Item -ItemType Directory -Force $BinDir | Out-Null
-Set-Content -Encoding ASCII $Shim "@`"$Current\bin\pymtheg.cmd`" %*"
+# The shim names the version folder itself, so a running process is tied to
+# its version (not to the current junction, which an upgrade moves).
+Set-Content -Encoding ASCII $Shim "@`"$dest\bin\pymtheg.cmd`" %*"
 Write-Host "Installed $dest"
 Write-Host "Linked    $Shim"
 
 # Older versions this installer made that no running process uses; one still
 # in use is removed by a later install. Anything else in versions stays.
+# Folders an interrupted prune or install left aside.
+Get-ChildItem -LiteralPath $Versions -Directory -Force | Where-Object { $_.Name -like '.prune-*' -or $_.Name -like '.unpack-*' } | ForEach-Object {
+  try { [System.IO.Directory]::Delete($_.FullName, $true) } catch { }
+}
 $kept = @($version)
 foreach ($v in $recorded) {
   if ($v -ceq $version -or -not (Test-Path -LiteralPath (Join-Path $Versions $v))) { continue }

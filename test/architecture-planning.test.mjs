@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { indexArchitecture } from "../dist/architecture/model.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -538,6 +539,20 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       ).items[1].id,
       "REQ-3",
     );
+    // Saves reused each unchanged document's kept index result: the head
+    // index equals a fresh full index of the same documents.
+    const { index } = await studioService.architectureOverview(app);
+    const fresh = indexArchitecture(
+      await Promise.all(
+        index.documents.map(async ({ path }) => ({
+          path,
+          text: (await studioService.architectureDocument(app, index.id, path))
+            .text,
+        })),
+      ),
+    );
+    for (const part of ["entities", "edges", "warnings", "documents"])
+      assert.deepEqual(index[part], fresh[part], part);
   }));
 
 test("an invalid draft keeps the saved recovery copy; a closed session refuses changes", () =>
