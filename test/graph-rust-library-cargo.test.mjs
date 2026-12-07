@@ -794,6 +794,27 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         "src/lib.rs",
       ]);
     }
+    // While the lock Cargo brought up to date stays derived (its packages
+    // missing from the cache each time), a sync after a source edit reuses
+    // that resolution of the unchanged Cargo files without asking Cargo; an
+    // explicit index asks Cargo again online.
+    const cargoCalls = async () =>
+      (await readFile(join(bin, "log"), "utf8")).trim().split("\n").length;
+    for (const [refreshDependencies, asked] of [
+      [false, 0],
+      [undefined, 2],
+    ]) {
+      await rm(join(home, "registry"), { recursive: true, force: true });
+      await appendFile(join(root, "src/lib.rs"), "// edit\n");
+      const before = await cargoCalls();
+      await indexProject(
+        root,
+        languageRegistry([rust]),
+        graphStore.graphStorage(store),
+        refreshDependencies === false ? { refreshDependencies } : {},
+      );
+      assert.equal(await cargoCalls(), before + asked);
+    }
     // Without Cargo.lock, Cargo's offline resolution is kept between runs
     // and asked again once the registry cache changes (cargo-lock-cache.ts).
     await writeFile(
