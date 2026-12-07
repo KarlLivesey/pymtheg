@@ -491,8 +491,6 @@ async function executeGraphOnce(
     if (
       verifyFirst &&
       store &&
-      (!toolchainOn ||
-        (toolchains.rust !== undefined && toolchains.go === undefined)) &&
       complete &&
       !retryable &&
       !restamped &&
