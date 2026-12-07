@@ -229,8 +229,7 @@ export function expr(c: Cursor, min = 0): Expr {
         ...(receiver ? { receiver } : {}),
         span: span(c, t.span),
       };
-    }
-    else if (
+    } else if (
       is(c, "{") &&
       ((c.tokens[c.p + 1]?.kind === "id" && c.tokens[c.p + 2]?.text === ":") ||
         c.tokens[c.p + 1]?.text === "..")

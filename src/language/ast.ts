@@ -318,7 +318,10 @@ export function exprChildren(e: Expr): Expr[] {
     case "quantifier":
       return [e.body];
     case "call":
-      return [...(e.receiver ? [e.receiver] : []), ...e.args.map((a) => a.expr)];
+      return [
+        ...(e.receiver ? [e.receiver] : []),
+        ...e.args.map((a) => a.expr),
+      ];
     case "record":
       return [...e.fields.map((f) => f.value), ...(e.base ? [e.base] : [])];
     case "list":
