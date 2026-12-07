@@ -87,6 +87,7 @@ import {
   readDraft,
   saveDraft,
   sharedDraftKey,
+  type DraftWriter,
   writeCodeLink,
   writeCodeLinks,
 } from "./store-records.js";
@@ -700,6 +701,7 @@ export async function saveStoreDraft(
   raw: unknown,
   signal?: AbortSignal,
   key: string = sharedDraftKey,
+  writer?: DraftWriter,
 ) {
   writable(store);
   return withWriteLock(
@@ -712,6 +714,7 @@ export async function saveStoreDraft(
         expectedVersion,
         raw,
         key,
+        writer,
       ),
     signal,
   );
@@ -723,6 +726,7 @@ export async function adoptStoreDraft(
   expectedVersion: number,
   from: string,
   fromVersion: number,
+  writer?: DraftWriter,
 ) {
   writable(store);
   return withWriteLock(store.db, () =>
@@ -733,6 +737,7 @@ export async function adoptStoreDraft(
       expectedVersion,
       from,
       fromVersion,
+      writer,
     ),
   );
 }

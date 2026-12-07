@@ -440,6 +440,40 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
         .map((e) => e.name),
       ["Restore"],
     );
+    // Drafts per tab: one a running Studio keeps for its tab is offered to
+    // another Studio's tab, never moved, and its own tab saves on; once that
+    // Studio stops, the next tab to open takes it over as its own.
+    await studioService.saveArchitectureDraft(
+      app,
+      (await studioService.architectureDraft(app)).version,
+      null,
+    );
+    const tabDraft = (title) => ({
+      kind: "plan",
+      baseRevision: restored.id,
+      item: item("R1", title),
+      target: target("R1", 0),
+    });
+    const kept = await studioService.saveArchitectureDraft(
+      app,
+      0,
+      tabDraft("Tab A"),
+      "tabA",
+    );
+    const offered = await studioService.architectureDraft(other, "tabB");
+    assert.deepEqual(
+      [offered.draft, offered.elsewhere?.tab, offered.elsewhere?.writer],
+      [null, "tabA", undefined],
+    );
+    await studioService.saveArchitectureDraft(
+      app,
+      kept.version,
+      tabDraft("Tab A again"),
+      "tabA",
+    );
+    await studioService.close(app);
+    const adopted = await studioService.architectureDraft(other, "tabC");
+    assert.equal(adopted.draft.item.title, "Tab A again");
   }));
 
 test("duplicate plan IDs keep every definition visible until one is resolved", () =>

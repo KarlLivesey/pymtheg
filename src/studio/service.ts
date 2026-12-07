@@ -4,6 +4,7 @@
 // design editing; this class adds source contracts and architecture and
 // implementation records, each kept in a service-*.ts collaborator, and owns
 // closing them in order.
+import { randomUUID } from "node:crypto";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import type { SourceSelection } from "../shared/source-contracts.js";
 import {
@@ -55,9 +56,8 @@ export interface StudioService extends StudioWorkspace {
    */
   firstWriteTrust: ProjectTrust | undefined;
   closing: Promise<void> | null;
-  /** The tabs whose recovery drafts this Studio has served: a draft of any
-   * other tab was left before it started. */
-  readonly draftTabs: Set<string>;
+  /** This Studio as the writer of its tabs' recovery drafts. */
+  readonly draftWriter: { pid: number; instance: string };
   readonly sources: SourceCatalogues;
   readonly architecture: ArchitectureAccess;
   readonly imports: ArchitectureImports;
@@ -86,7 +86,7 @@ export function createStudioService(
     initializeOnFirstWrite: false,
     firstWriteTrust: undefined,
     closing: null,
-    draftTabs: new Set<string>(),
+    draftWriter: { pid: process.pid, instance: randomUUID() },
     sources: sourceCatalogues.createSourceCatalogues(root, {
       isClosed,
       project: () => studioWorkspace.project(service),
@@ -96,6 +96,7 @@ export function createStudioService(
     architecture,
     imports: architectureImports.createArchitectureImports(root, architecture),
   });
+  openStudios.add(service.draftWriter.instance);
   return service;
 }
 async function trackTrial<T>(
@@ -578,18 +579,42 @@ export async function nameArchitectureVersion(
   );
 }
 
+/** The Studio instances open in this process. */
+const openStudios = new Set<string>();
+
+/** Whether the Studio that wrote a draft still runs: an instance in this
+ * process while it is open, or another process while it exists. A reused
+ * process ID only keeps a draft where it is, never moves it. */
+function writerRuns(writer: { pid: number; instance: string }) {
+  if (writer.pid === process.pid) return openStudios.has(writer.instance);
+  try {
+    process.kill(writer.pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 /**
  * A tab's recovery draft (`key`), or the shared one of a caller that names
- * no tab. A tab with none is told of a draft another tab of this Studio
- * keeps, which never blocks it; a draft no tab of this Studio has opened
- * (left before a restart, or brought by a history import) becomes the
- * first opening tab's own, to restore or discard.
+ * no tab. A tab with none is told of a draft another tab keeps while the
+ * Studio that wrote it runs (this one or another); it never blocks the tab,
+ * and moves only when the tab takes it over. A draft whose Studio has
+ * stopped (left before a restart, or brought by a history import) becomes
+ * the first opening tab's own, to restore or discard.
  */
 export async function architectureDraft(service: StudioService, key?: string) {
-  const view = await queries.architectureDraft(service.architecture, key);
-  const left = "elsewhere" in view ? view.elsewhere : undefined;
-  if (key) service.draftTabs.add(key);
-  if (!key || !left || service.draftTabs.has(left.tab)) return view;
+  const found = await queries.architectureDraft(service.architecture, key);
+  const left = "elsewhere" in found ? found.elsewhere : undefined;
+  // The writer stays on this side of the API.
+  const view = left
+    ? {
+        ...found,
+        elsewhere: { tab: left.tab, version: left.version, draft: left.draft },
+      }
+    : found;
+  const writer = left && "writer" in left ? left.writer : undefined;
+  if (!key || !left || (writer && writerRuns(writer))) return view;
   try {
     return await saveArchitectureDraft(service, view.version, null, key, {
       tab: left.tab,
@@ -628,8 +653,16 @@ export async function saveArchitectureDraft(
         version,
         adopt.tab,
         adopt.version,
+        service.draftWriter,
       )
-    : saveStoreDraft(store!, version, draft, undefined, key);
+    : saveStoreDraft(
+        store!,
+        version,
+        draft,
+        undefined,
+        key,
+        service.draftWriter,
+      );
 }
 
 export async function savePlanItem(
@@ -671,6 +704,7 @@ export function close(service: StudioService): Promise<void> {
 
 async function closeResources(service: StudioService): Promise<void> {
   service.closed = true;
+  openStudios.delete(service.draftWriter.instance);
   for (const job of service.implementationQueries) job.abort.abort();
   await Promise.allSettled(
     [...service.implementationQueries].map((job) => job.done),
