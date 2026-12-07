@@ -110,6 +110,27 @@ test("conflicting catalogues, exact numbers, a BOM and invalid plans stay visibl
       byId.get(edge.from).document,
       JSON.stringify(edge),
     );
+  // A revision's stale call to a function only an earlier revision defines
+  // stays unresolved, with a warning naming that revision.
+  const stale = catalogue();
+  const staleValue = JSON.parse(stale.text);
+  staleValue.functions[1].edges.push({ callee: "data.oldSave" });
+  const revised = indexArchitecture([
+    { path: stale.path, text: JSON.stringify(staleValue) },
+    { ...catalogue("oldSave"), path: "archive/catalogue.json" },
+  ]);
+  assert.equal(
+    revised.edges.find(
+      (e) => e.targetName === "data.oldSave" && e.document === stale.path,
+    ).unresolved,
+    true,
+  );
+  assert.ok(
+    revised.warnings.some((w) =>
+      w.includes("found only in another revision (archive/catalogue.json)"),
+    ),
+    revised.warnings.join("\n"),
+  );
 
   const numeric = {
     path: "numeric.json",

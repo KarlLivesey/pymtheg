@@ -138,10 +138,30 @@ test("graph index launched twice at once from the command path: one run is taken
 test("a status and a no-sync query by other connections do not stop a run", async () => {
   const { base, root } = project();
   try {
-    assert.equal(
-      (await executeGraph({ command: "index", root })).sync.complete,
-      true,
+    // A project's first index publishes what it has parsed before its
+    // analysis: a query meanwhile finds those symbols, marked partial.
+    writeFileSync(join(root, "go.mod"), "module example.com/fixture\n");
+    writeFileSync(join(root, "g.go"), "package fixture\n\nfunc Greet() {}\n");
+    const analysing = gate();
+    const first = executeGraph(
+      { command: "index", root },
+      { registry: pausing([analysing], "go") },
     );
+    await analysing.reached;
+    const early = await executeGraph({
+      command: "search",
+      args: ["Greet"],
+      root,
+      noSync: true,
+    });
+    assert.equal(early.status, "incomplete");
+    assert.ok(early.partial);
+    assert.deepEqual(
+      early.data.matches.map((symbol) => symbol.name),
+      ["Greet"],
+    );
+    analysing.open();
+    assert.equal((await first).sync.complete, true);
     writeFileSync(join(root, "src/a.ts"), "// moved\n" + a);
     const held = gate();
     const run = executeGraph(

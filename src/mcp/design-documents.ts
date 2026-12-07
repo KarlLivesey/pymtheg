@@ -74,6 +74,20 @@ export function registerDesignDocumentTools(
           newSource: z.boolean().default(false),
           resolutions: importResolutionSchema.array().max(1000).optional(),
           allowBrokenLinks: z.boolean().default(false),
+          include: z
+            .array(z.string().min(1).max(4096))
+            .max(1000)
+            .optional()
+            .describe(
+              "import of a folder: only files matching these relative patterns (*, ** and ?); kept with the source, so a refresh without patterns keeps them",
+            ),
+          exclude: z
+            .array(z.string().min(1).max(4096))
+            .max(1000)
+            .optional()
+            .describe(
+              "import of a folder: leave out files matching these relative patterns; kept with the source like include",
+            ),
           trust: z
             .enum(["trusted", "source-only"])
             .optional()
@@ -132,8 +146,12 @@ export function registerDesignDocumentTools(
         resolutions: a.resolutions,
         preview: a.preview,
         allowBrokenLinks: a.allowBrokenLinks,
+        include: a.include,
+        exclude: a.exclude,
       };
       const bundle = await architectureBundle(from, signal);
+      if (bundle && (a.include || a.exclude))
+        throw Error("include and exclude apply to folder imports, not bundles");
       // Previewed against the current design (and committed from that
       // preview) in one place in this connection's write order.
       if (bundle)

@@ -172,7 +172,8 @@ design it holds. Unknown fields stay in the original documents. Imports do not t
 prose into a checked model and do not establish correctness. Refreshes offer
 per-document conflict review (keep current, use incoming, keep both); there is
 no automatic semantic merge. Dotfile documents are skipped in folder imports.
-Include/exclude patterns for the reader are not yet exposed.
+`--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
+with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
 
 ## Code graph
 

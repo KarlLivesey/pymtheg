@@ -356,6 +356,7 @@ export function makeLinkView(
         nameWords: c.nameWords,
         ownerWords: c.ownerWords,
         docWords: c.docWords,
+        ...(c.near ? { near: c.near } : {}),
       })),
       next: r.candidates.length
         ? "Review the candidates (read_source or code_graph); if one is the record's code, call add with this record and its ref. Candidates are never applied."
