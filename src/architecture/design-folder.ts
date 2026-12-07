@@ -12,7 +12,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { settledKey, statKey } from "../shared/file-stat.js";
-import { hash, hashParts } from "../shared/identity.js";
+import { hash, hashPartsOf } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import {
   designFolder,
@@ -50,7 +50,7 @@ export const fileDigest = (text: string) => hash(text);
 
 /** One digest of the whole folder, from each file's path and digest. */
 export const folderDigest = (digests: Iterable<readonly [string, string]>) =>
-  hashParts(...[...digests].sort(([a], [b]) => compareText(a, b)).flat());
+  hashPartsOf([...digests].sort(([a], [b]) => compareText(a, b)).flat());
 
 /** The folder's digest from its state. */
 export const stateDigest = (state: FolderState) =>

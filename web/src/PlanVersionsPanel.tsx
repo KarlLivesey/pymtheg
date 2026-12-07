@@ -18,6 +18,8 @@ interface Counts {
   total: number;
   planned: number;
   built: number;
+  /** Settled by the design alone, with no code (an accepted decision). */
+  accepted: number;
   unverified: number;
   dropped: number;
   carried: number;
@@ -92,17 +94,22 @@ interface Drift {
 /** A question is answered (built) by the decision that satisfies it. */
 const questionLabel: Record<string, string> = {
   built: "Answered",
+  accepted: "Answered",
   planned: "Open",
 };
 const stateLabel: Record<string, string> = {
   planned: "To build",
   built: "Built",
+  accepted: "Accepted",
   unverified: "Cannot be checked",
   dropped: "Dropped",
   carried: "Carried to next",
 };
+/** Built by code or accepted by the design: nothing left to drop or carry. */
+const done = (state: string) => state === "built" || state === "accepted";
 const progressText = (c: Counts) =>
   `${c.built} of ${c.total} built` +
+  (c.accepted ? `, ${c.accepted} accepted` : "") +
   (c.dropped ? `, ${c.dropped} dropped` : "") +
   (c.carried ? `, ${c.carried} carried` : "") +
   (c.planned + c.unverified ? `, ${c.planned + c.unverified} to build` : "");
@@ -396,7 +403,7 @@ export function PlanVersionsPanel({
                         >
                           Plan again
                         </button>
-                      ) : i.state !== "built" && marking?.item === i.item ? (
+                      ) : !done(i.state) && marking?.item === i.item ? (
                         <form
                           aria-label={`${marking.action === "drop" ? "Drop" : "Carry"} ${i.item}`}
                           onSubmit={(e) => {
@@ -439,7 +446,7 @@ export function PlanVersionsPanel({
                             Cancel
                           </button>
                         </form>
-                      ) : i.state !== "built" ? (
+                      ) : !done(i.state) ? (
                         <>
                           <button
                             disabled={busy}

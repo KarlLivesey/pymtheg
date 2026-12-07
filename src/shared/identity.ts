@@ -4,7 +4,11 @@ export { identity } from "./identity-values.js";
 export const hash = (s: string): string =>
   createHash("sha256").update(s).digest("hex");
 /** SHA-256 of the parts, each followed by a NUL byte, as hex. */
-export const hashParts = (...parts: (string | Uint8Array)[]): string => {
+export const hashParts = (...parts: (string | Uint8Array)[]): string =>
+  hashPartsOf(parts);
+/** `hashParts` of a list of any length: spreading a long list into a call
+ * overflows the stack (a design folder of 60,000 files did). */
+export const hashPartsOf = (parts: Iterable<string | Uint8Array>): string => {
   const digest = createHash("sha256");
   for (const part of parts) digest.update(part).update("\u0000");
   return digest.digest("hex");

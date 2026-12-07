@@ -41,15 +41,18 @@ export interface CheckContext {
   // instead of recursing forever.
   aliasesInProgress: Set<string>;
   // Lower bounds the enclosing conditions (requires, an if test, an event
-  // guard) give names in the code being checked, so `n - 1` under `n > 0`
-  // stays Nat. Names bind once per scope and machine updates read the state
+  // guard) give names in the code being checked, and differences of them
+  // (`differenceKey`), so `n - 1` under `n > 0` and `n - k` under `n >= k`
+  // stay Nat. Names bind once per scope and machine updates read the state
   // before the event, so a bound holds throughout its region.
   floors: Map<string, bigint>;
+  /** Locals assigned in the current floor region: their floors lapse in
+   * the enclosing regions too (`lapseFloors`). */
+  lapsed: Set<string>;
   /** How many `branch` blocks enclose the statement being checked: channel
    * statements belong inside one. */
   branchDepth: number;
 }
-/** Lower bounds a true condition gives its names: `n > 0`, `n >= 2`, `1 <= n`, joined by `&&`. */
 /**
  * The floor key of a value a guard can bound: a name, a field path on one
  * (`o.amount`, `Jobs.queued`), or an element whose index is a name or a
@@ -77,6 +80,8 @@ export function floorKey(e: Expr): string | undefined {
   }
   return undefined;
 }
+/** Lower bounds a true condition gives its names and their differences:
+ * `n > 0`, `1 <= n`, `n >= k`, `n == k`, joined by `&&`. */
 function conditionFloors(e: Expr, floors: Map<string, bigint>): void {
   if (e.kind !== "binary") return;
   if (e.op === "&&") {
@@ -86,32 +91,63 @@ function conditionFloors(e: Expr, floors: Map<string, bigint>): void {
   }
   const constant = (x: Expr) =>
     x.kind === "literal" && typeof x.value === "bigint" ? x.value : null;
-  const bound = (value: Expr, k: bigint | null, strict: boolean) => {
-    const key = floorKey(value);
-    if (key === undefined || k === null) return;
-    const floor = strict ? k + 1n : k;
-    if (floor > (floors.get(key) ?? floor - 1n)) floors.set(key, floor);
+  const raise = (key: string | undefined, floor: bigint) => {
+    if (key !== undefined && floor > (floors.get(key) ?? floor - 1n))
+      floors.set(key, floor);
   };
-  if (e.op === ">" || e.op === ">=")
-    bound(e.left, constant(e.right), e.op === ">");
-  if (e.op === "<" || e.op === "<=")
-    bound(e.right, constant(e.left), e.op === "<");
+  // `big >= small` (`>` when strict): a floor on `big` when `small` is a
+  // constant, otherwise on the difference `big - small`.
+  const atLeast = (big: Expr, small: Expr, strict: boolean) => {
+    const k = constant(small),
+      extra = strict ? 1n : 0n;
+    if (k !== null) raise(floorKey(big), k + extra);
+    else raise(differenceKey(big, small), extra);
+  };
+  if (e.op === ">" || e.op === ">=") atLeast(e.left, e.right, e.op === ">");
+  if (e.op === "<" || e.op === "<=") atLeast(e.right, e.left, e.op === "<");
+  if (e.op === "==") {
+    atLeast(e.left, e.right, false);
+    atLeast(e.right, e.left, false);
+  }
 }
-/** Checks `work` with the floors the conditions add, then restores the outer ones. */
+/** The floors key of the difference `a - b` of two values a guard can
+ * bound: `a >= b` gives it the floor 0. Floor keys hold no spaces, so it
+ * never names a single value. */
+export function differenceKey(a: Expr, b: Expr): string | undefined {
+  const left = floorKey(a),
+    right = floorKey(b);
+  return left === undefined || right === undefined
+    ? undefined
+    : `${left} - ${right}`;
+}
+/** Checks `work` with the floors the conditions add, then restores the
+ * outer ones, less those of the locals `work` assigned. */
 export function withFloors<T>(
   ctx: CheckContext,
   conditions: Expr[],
   work: () => T,
 ): T {
-  const outer = ctx.floors;
+  const outer = ctx.floors,
+    outerLapsed = ctx.lapsed;
   const floors = new Map(outer);
   for (const condition of conditions) conditionFloors(condition, floors);
   ctx.floors = floors;
+  ctx.lapsed = new Set();
   try {
     return work();
   } finally {
+    const lapsed = ctx.lapsed;
     ctx.floors = outer;
+    ctx.lapsed = outerLapsed;
+    for (const name of lapsed) lapseFloors(ctx, name);
   }
+}
+/** A local is assigned: a floor that names it (`n`, `n.count`, `xs[n]`,
+ * `n - k`) no longer holds, here or in any region around it. */
+export function lapseFloors(ctx: CheckContext, name: string): void {
+  ctx.lapsed.add(name);
+  for (const key of [...ctx.floors.keys()])
+    if (key.split(/[^A-Za-z0-9_]+/).includes(name)) ctx.floors.delete(key);
 }
 export function add(
   ctx: CheckContext,

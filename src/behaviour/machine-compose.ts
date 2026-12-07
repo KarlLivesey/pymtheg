@@ -113,6 +113,8 @@ function rename(
         return { ...e, expr: expr(e.expr) };
       case "binary":
         return { ...e, left: expr(e.left), right: expr(e.right) };
+      case "if":
+        return { ...e, test: expr(e.test), yes: expr(e.yes), no: expr(e.no) };
       default:
         return e;
     }
