@@ -1,5 +1,41 @@
 # Changes
 
+## 0.3.0
+
+The usability release: design and code connect with fewer calls, check and
+verify agree, and errors stay on this machine.
+
+**Design to code.** `requirement_links add` no longer syncs the code graph
+again while auto-sync already has it current, so a batch of links is quick.
+Link proposals for a record planned at a folder look in that folder's files.
+A planned location has one spelling of its path. `plan_versions` says why an
+item that had code linked before it was planned is still to build.
+
+**Check and verify agree.** `check` refuses what `verify` would refuse to
+run, each as a located error: a number or range beyond the exact integer
+range, an unsupported expression or call, a duplicate state or event in a
+composition, and a composition whose machines' clock steps differ.
+
+**Private design sources.** Studio's full plan and document saves name a
+collision with a private source in their reply, as the other writes do.
+
+**MCP errors.** A file an MCP tool cannot read or write is named relative to
+the project with a plain cause (permission denied, not found); no reply
+carries the machine's absolute path.
+
+**Catalogue type text.** In Go struct type text a field's name is a label, not
+a type: `struct{ User string }` no longer links a catalogue type `User`.
+Embedded fields still do. The catalogue index is rebuilt once to apply it.
+
+**Faster.** Link jobs read the watched file list instead of walking the
+project for each request. In Studio, saving a record after typing no longer
+waits behind a full check of the design folder, which the recovery draft
+used to set off.
+
+**Install.** `install.sh --uninstall` and `install.ps1 -Uninstall` remove
+Pymtheg's agent entries before the program, so no agent is left starting a
+missing command.
+
 ## 0.2.11
 
 **Studio.** After a planning record is saved, it opens again as before;
