@@ -54,6 +54,7 @@ import {
 } from "./store-accounting.js";
 import {
   indexRecord,
+  copyIndex,
   presentIndex,
   readDocument,
   saveCheckpoint,
@@ -422,7 +423,7 @@ export function readStoreIndex(
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   const cached = store.cache.get(record.chosen);
-  if (cached) return structuredClone(cached);
+  if (cached) return copyIndex(cached);
   const raw = JSON.parse(record.json) as StoredIndexRecord;
   const index =
     raw.indexVersion === architectureIndexVersion
@@ -457,7 +458,7 @@ async function readInWorker(
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   const cached = store.cache.get(record.chosen);
-  if (cached) return structuredClone(cached);
+  if (cached) return copyIndex(cached);
   const raw = JSON.parse(record.json) as StoredIndexRecord;
   const index =
     raw.indexVersion === architectureIndexVersion
