@@ -260,6 +260,10 @@ machine M {
         /M composes machines with different clock steps \(1s, 1min\)/,
         "machine Other { clock 1min; timer t upto 2min; }",
       ],
+      [
+        "state b: Nat in 0..9007199254740992 = 0;",
+        /Behavioural domain b exceeds the supported exact range/,
+      ],
     ]) {
       const file = join(timeDir, "main.pym");
       writeFileSync(
