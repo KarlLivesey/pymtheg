@@ -98,8 +98,15 @@ export async function write<T>(
   }
 }
 
-/** The writer when `create` is set; otherwise a reader, or null before any architecture exists. */
-export async function open(access: ArchitectureAccess, create = false) {
+/** The writer when `create` is set; otherwise a reader, or null before any
+ * architecture exists. The writer is marked as starting a design write
+ * unless `designWrite` is false: a write that never changes the design text
+ * (a draft) and so never writes the folder, which is what clears the mark. */
+export async function open(
+  access: ArchitectureAccess,
+  create = false,
+  designWrite = true,
+) {
   if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
   if (create) {
     const firstWrite = access.host.firstWrite();
@@ -109,7 +116,7 @@ export async function open(access: ArchitectureAccess, create = false) {
       openArchitectureStore(access.root, { indexCache: access.indexCache }),
       () => (access.architectureStore = null),
     ));
-    await markDesignWrite(store);
+    if (designWrite) await markDesignWrite(store);
     return store;
   }
   if (access.architectureStore) return access.architectureStore;
