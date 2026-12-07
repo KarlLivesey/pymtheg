@@ -202,6 +202,9 @@ test("agents search every part of long records in a read-only store without chan
               },
             ],
             ["svc.load", "T8", { returns: "Nat" }],
+            // A built-in's name: catalogue/pay.json's nominal Bool is not
+            // this catalogue's.
+            ["svc.flag", "T10", { args: { enabled: "Bool" } }],
             // Catalogue text that would end a comment and become source.
             ["svc.inject", "T9", { calls: ["svc.evil"] }],
             [
@@ -403,6 +406,19 @@ test("agents search every part of long records in a read-only store without chan
           "value: svc.load is ambiguous: both a parameter and an earlier call's result",
           "extra: bound, but svc.consume has no parameter of that name",
         ],
+      );
+      // A built-in's name is another catalogue's type only in that
+      // catalogue: here it stays the built-in, in the index and the model.
+      const flag = await read({ section: "model", id: "function:T10" });
+      assert.ok(
+        flag.source.includes("flow svc_flag(enabled: Bool) -> Unit {"),
+        flag.source,
+      );
+      assert.deepEqual(flag.unresolved, []);
+      const flagRecord = await read({ section: "record", id: "function:T10" });
+      assert.deepEqual(
+        flagRecord.outgoing.filter((e) => e.kind === "uses-type"),
+        [],
       );
       // Catalogue text stays inside its comment.
       const inject = await read({ section: "model", id: "function:T9" });
