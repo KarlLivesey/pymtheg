@@ -580,18 +580,27 @@ export function lowerBody(
           callee = target ? ir.symbols.get(target) : undefined;
         const builtin = builtinCall(target);
         if (builtin) {
-          const dot = e.name.indexOf("."),
-            receiver = dot > 0 ? e.name.slice(0, dot) : null,
+          // A local, or a field path on one (`e.base` in `e.base.get(k)`).
+          const receiver = e.receiver,
             result = info(e)?.type;
           return {
             ...builtin,
             ...(receiver
-              ? { receiver: { kind: "local", name: receiver } }
+              ? {
+                  receiver:
+                    receiver.kind === "name"
+                      ? { kind: "local" as const, name: receiver.name }
+                      : expr(receiver),
+                }
               : {}),
             args: e.args.map((a) => expr(a.expr)),
             ...(builtin.kind === "map"
               ? mapFacts(
-                  receiver ? locals.get(receiver) : result,
+                  receiver?.kind === "name"
+                    ? locals.get(receiver.name)
+                    : receiver
+                      ? info(receiver)?.type
+                      : result,
                   builtin.op === "get" ? result : undefined,
                 )
               : {}),

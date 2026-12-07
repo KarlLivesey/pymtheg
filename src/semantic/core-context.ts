@@ -110,6 +110,37 @@ export function withFloors<T>(
     ctx.floors = outer;
   }
 }
+/** What a dotted call is a method of: its receiver's type (typed once per
+ * call) and the method's name. The receiver is a local, or a field path on
+ * one (`e.base` in `e.base.get(k)`); undefined otherwise. */
+const receivers = new WeakMap<
+  CheckContext,
+  WeakMap<Expr, { type: Type; method: string } | null>
+>();
+export function methodReceiver(
+  ctx: CheckContext,
+  e: Extract<Expr, { kind: "call" }>,
+  env: Env,
+  type: (x: Expr, scope: Env) => Type,
+): { type: Type; method: string } | undefined {
+  let checked = receivers.get(ctx);
+  if (!checked) receivers.set(ctx, (checked = new WeakMap()));
+  const known = checked.get(e);
+  if (known !== undefined) return known ?? undefined;
+  let root = e.receiver;
+  while (root?.kind === "field") root = root.base;
+  const local = root?.kind === "name" ? env.get(root.name) : undefined;
+  const found =
+    e.receiver && local
+      ? {
+          type:
+            e.receiver.kind === "name" ? local.type : type(e.receiver, env),
+          method: e.name.slice(e.name.lastIndexOf(".") + 1),
+        }
+      : null;
+  checked.set(e, found);
+  return found ?? undefined;
+}
 export function add(
   ctx: CheckContext,
   code: string,

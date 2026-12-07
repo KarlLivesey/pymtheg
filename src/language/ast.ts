@@ -39,7 +39,14 @@ export type Expr = Located &
         binder: MachineIndex;
         body: Expr;
       }
-    | { kind: "call"; name: string; args: Arg[] }
+    | {
+        kind: "call";
+        name: string;
+        args: Arg[];
+        /** A dotted call's receiver as written (`e.base` in `e.base.get(k)`):
+         * a method of the value it names when its first name is a local. */
+        receiver?: Expr;
+      }
     | {
         kind: "record";
         name: string;

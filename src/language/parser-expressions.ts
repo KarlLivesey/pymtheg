@@ -203,9 +203,23 @@ export function expr(c: Cursor, min = 0): Expr {
     };
   } else if (t.kind === "id") {
     let name = t.text;
-    while (eat(c, ".")) name += "." + id(c);
+    // A dotted call's receiver, as written: `e.base` in `e.base.get(k)`.
+    let path: Expr = { kind: "name", name: t.text, span: t.span },
+      receiver: Expr | undefined;
+    while (eat(c, ".")) {
+      receiver = path;
+      const part = id(c);
+      name += "." + part;
+      path = { kind: "field", base: path, name: part, span: span(c, t.span) };
+    }
     if (is(c, "("))
-      e = { kind: "call", name, args: args(c), span: span(c, t.span) };
+      e = {
+        kind: "call",
+        name,
+        args: args(c),
+        ...(receiver ? { receiver } : {}),
+        span: span(c, t.span),
+      };
     else if (
       is(c, "{") &&
       ((c.tokens[c.p + 1]?.kind === "id" && c.tokens[c.p + 2]?.text === ":") ||

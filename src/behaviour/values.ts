@@ -176,8 +176,10 @@ export function expressionValue(
       const target = ir.info.get(nodeKey(e.span))?.target,
         d = target ? ir.symbols.get(target) : undefined;
       if (target?.startsWith("builtin:")) {
-        const dot = e.name.indexOf("."),
-          receiver = dot > 0 ? env[e.name.slice(0, dot)] : undefined,
+        // The value the method is called on: a local, or a field path on one.
+        const receiver = e.receiver
+            ? expressionValue(ir, e.receiver, env, depth + 1)
+            : undefined,
           args = e.args.map((a) => expressionValue(ir, a.expr, env, depth + 1));
         const result =
           mapCall(target, receiver, args) ??

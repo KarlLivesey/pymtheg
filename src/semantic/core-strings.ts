@@ -9,7 +9,13 @@
  */
 import type { Decl, Expr } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
-import { add, expect, type CheckContext, type Env } from "./core-context.js";
+import {
+  add,
+  expect,
+  methodReceiver,
+  type CheckContext,
+  type Env,
+} from "./core-context.js";
 import { errorType, primitive, typeKey, type Type } from "./core-types.js";
 
 export const stringBuiltin = {
@@ -33,10 +39,9 @@ export function stringCall(
   _owner: Decl,
   type: Typer,
 ): Type | undefined {
-  const dot = e.name.indexOf(".");
-  const receiver = dot > 0 ? env.get(e.name.slice(0, dot)) : undefined;
+  const receiver = methodReceiver(ctx, e, env, type);
   if (!receiver || typeKey(receiver.type) !== "String") return undefined;
-  const method = e.name.slice(dot + 1);
+  const method = receiver.method;
   if (!Object.hasOwn(stringBuiltin, method)) {
     add(
       ctx,
