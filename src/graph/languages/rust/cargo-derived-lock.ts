@@ -97,20 +97,21 @@ export async function withDerivedLocks(
     /** Fetch missing packages (analysis), or only read the cache. */
     fetch?: boolean;
     /**
-     * A sync: what a run derived before for the same Cargo files and Cargo
-     * is used again without asking Cargo (an explicit index asks again).
+     * A sync: what a run derived before for the same Cargo files, Cargo and
+     * registry cache state is used again without asking Cargo (an explicit
+     * index asks again).
      */
     reuse?: boolean;
     signal?: AbortSignal | undefined;
   } = {},
 ): Promise<{ contexts: Context[]; notices: CargoNotice[] }> {
   const { cargo, fetch = false, reuse = false, signal } = options;
-  const kept = cargo && fetch ? keptDerived(contexts, home, cargo) : undefined;
-  const reused = reuse ? kept?.read() : undefined;
+  const derive = () => deriveLocks(contexts, home, { cargo, fetch, signal });
+  if (!cargo || !fetch) return derive();
+  const kept = keptDerived(contexts, home, cargo);
+  const reused = reuse ? kept.read() : undefined;
   if (reused) return { contexts: reused, notices: [] };
-  const result = await deriveLocks(contexts, home, { cargo, fetch, signal });
-  if (!result.notices.length) kept?.write(result.contexts);
-  return result;
+  return kept.keep(derive);
 }
 
 async function deriveLocks(
