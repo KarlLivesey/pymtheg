@@ -51,7 +51,7 @@ resolve_root() {
 # The one version in a folder made before install records (0.2.0): it holds only
 # versions/ and a current link that resolves to one of its version folders.
 legacy_version() {
-  [ -z "$(ls -A "$root" | grep -v -x -e versions -e current)" ] || return 1
+  [ -z "$(ls -A "$root" | grep -v -x -e versions -e current -e .in-use)" ] || return 1
   [ -d "$root/versions" ] && [ ! -L "$root/versions" ] && [ -L "$root/current" ] || return 1
   real="$(cd "$root/current" 2>/dev/null && pwd -P)" || return 1
   valid_version "${real##*/}" && [ "$real" = "$root/versions/${real##*/}" ] || return 1
@@ -110,6 +110,55 @@ remove_version() {
   if [ -L "$d" ]; then rm -f "$d"; elif [ -d "$d" ]; then rm -rf "$d"; fi
 }
 
+# Sets $used to the versions running processes use, one per line: each
+# process marks its version in $root/.in-use/<pid> and removes the mark at
+# exit (version-in-use.ts, bin/pymtheg). A mark whose process has gone is
+# stale and removed. An empty mark is a launch still resolving `current`;
+# it counts as "*", and then nothing is pruned.
+in_use() {
+  used=""
+  for m in "$root/.in-use"/*; do
+    [ -f "$m" ] || continue
+    pid=${m##*/}
+    case $pid in '' | *[!0-9]* | "$$") continue ;; esac
+    if ps -p "$pid" >/dev/null 2>&1; then
+      v="$(sed -n 1p "$m")"
+      used="$used$nl${v:-*}"
+    else
+      rm -f "$m"
+    fi
+  done
+}
+
+# Deletes the recorded versions other than $1 that no running process uses;
+# sets $kept to $1 and the versions left, and $pruned to the count deleted.
+prune() {
+  in_use
+  pruned=0
+  kept="$1"
+  for v in $recorded; do
+    [ "$v" != "$1" ] || continue
+    [ -e "$root/versions/$v" ] || [ -L "$root/versions/$v" ] || continue
+    if listed "*" "$used" || listed "$v" "$used" || ! remove_version "$v"; then
+      kept="$kept$nl$v"
+    else
+      pruned=$((pruned + 1))
+    fi
+  done
+}
+
+# Prune only: run by the launcher when versions other than `current` are
+# left. It never writes the install record (an installer may be running);
+# the next install drops the versions that are gone.
+if [ "${1:-}" = "--prune" ]; then
+  [ $# -eq 1 ] || fail "--prune takes no other arguments."
+  resolve_root
+  claim
+  real="$(cd "$root/current" 2>/dev/null && pwd -P)" || exit 0
+  prune "${real##*/}"
+  exit 0
+fi
+
 if [ "${1:-}" = "--uninstall" ]; then
   [ $# -eq 1 ] || fail "--uninstall takes no other arguments."
   if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
@@ -124,6 +173,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   if [ -n "$root" ]; then
     [ ! -L "$root/current" ] || rm -f "$root/current"
     for v in $recorded; do remove_version "$v"; done
+    rm -rf "$root/.in-use"
     rm -f "$root/$RECEIPT.new"
     rmdir "$root/versions" 2>/dev/null || true
     # The record goes last, so a folder left behind can still be uninstalled later.
@@ -208,30 +258,38 @@ if [ -e "$dest" ] || [ -L "$dest" ]; then
 fi
 listed "$version" "$recorded" || recorded="$recorded$nl$version"
 write_receipt $recorded
-mkdir -p "$root/versions"
+# This installer uses the version it installs, so a prune started by a
+# launch meanwhile keeps it.
+mkdir -p "$root/versions" "$root/.in-use"
+printf '%s\n' "$version" > "$root/.in-use/$$"
 unpack="$root/versions/.unpack-$$"
-trap 'rm -rf "$tmp" "$unpack"' EXIT
-mkdir "$unpack" || fail "cannot create $unpack."
-tar -xzf "$tmp/$asset" -C "$unpack" --strip-components=1 || fail "could not unpack $asset."
-remove_version "$version"
-mv "$unpack" "$dest"
+trap 'rm -rf "$tmp" "$unpack" "$root/.in-use/$$"' EXIT
+in_use
+if [ -d "$dest" ] && [ ! -L "$dest" ] && { listed "*" "$used" || listed "$version" "$used"; }; then
+  # The same version, running: replacing its files would break it.
+  say "Kept      $dest: it is the same version and in use."
+else
+  mkdir "$unpack" || fail "cannot create $unpack."
+  tar -xzf "$tmp/$asset" -C "$unpack" --strip-components=1 || fail "could not unpack $asset."
+  remove_version "$version"
+  mv "$unpack" "$dest"
+fi
 mkdir -p "$BIN_DIR"
 ln -sfn "$dest" "$root/current"
 ln -sf "$root/current/bin/pymtheg" "$BIN_DIR/pymtheg"
 say "Installed $dest"
 say "Linked    $BIN_DIR/pymtheg"
 
-# 5. Remove the older versions this installer made; anything else in versions/
-# stays. A running process keeps its files until it exits.
-pruned=0
-kept="$version"
-for v in $recorded; do
-  [ "$v" != "$version" ] || continue
-  [ -e "$root/versions/$v" ] || [ -L "$root/versions/$v" ] || continue
-  if remove_version "$v"; then pruned=$((pruned + 1)); else kept="$kept$nl$v"; fi
-done
+# 5. Remove the older versions this installer made that no running process
+# uses; anything else in versions/ stays. One still in use is removed by a
+# later launch or install once its processes have ended.
+prune "$version"
 write_receipt $kept
 [ "$pruned" -eq 0 ] || say "Removed   $pruned older version(s)"
+in_use
+for v in $kept; do
+  [ "$v" = "$version" ] || ! listed "$v" "$used" || say "Kept      $v: still in use; it is removed once nothing uses it."
+done
 
 # 6. PATH: is BIN_DIR on it, and does another pymtheg (an npm global copy) come first?
 # `pymtheg upgrade` runs this script with a system PATH and passes the user's

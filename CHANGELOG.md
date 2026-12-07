@@ -1,5 +1,33 @@
 # Changes
 
+## 0.2.2
+
+**Memory and speed.** Parallel TypeScript analysis shares one memory budget
+(half the free memory), so a large monorepo no longer runs out of memory:
+Vite peaks at about 3 GiB instead of 10. A comment- or whitespace-only edit
+re-indexes the changed file instead of the whole project in more cases. MCP
+plan calls answer from a graph known to be current without re-checking every
+file.
+
+**Connecting a design to code.** `requirement_links candidates` suggests
+likely code for a record from its title and note, with the reason for each
+match (suggestions only; nothing is linked until you add it). Catalogue
+revisions imported under different paths that keep the same stable IDs
+resolve within their own revision. An import writes the shared design files
+before it answers.
+
+**Concurrent edits.** A planning write that only lost a race to another writer
+touching different records or fields is applied on the newer plan instead of
+being refused; same-field conflicts and stale-guarded actions are still
+refused. Studio and MCP plan actions accept the entry state as shown, and a
+stale action says to list again and retry. `requirement_links` is marked as
+able to remove data.
+
+**Fixes.** Auto-sync no longer misses an edit made while its watcher restarts;
+the graph daemon exits promptly on SIGTERM; a Studio draft over the size limit
+is refused up front; init cleans up a leftover temporary file. Over-long
+record IDs are refused before saving.
+
 ## 0.2.1
 
 Fixes found by testing 0.2.0 on real projects.
