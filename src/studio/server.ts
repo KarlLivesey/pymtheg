@@ -195,6 +195,9 @@ export async function startStudio(options: {
       res.end(content);
     })().catch((error) => announced().then(() => sendError(res, error)));
   });
+  // Clients are served only once both watchers hold the state they compare
+  // with, so a change made after any read a client can make is announced.
+  await Promise.all([planning.ready, code.ready]);
   await new Promise<void>((yes, no) => {
     server.once("error", no);
     server.listen(options.port ?? 0, "127.0.0.1", () => {

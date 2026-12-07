@@ -5,6 +5,7 @@
  * works), the picker's own otherwise. */
 import { useEffect, useId, useState } from "react";
 import { api } from "./api";
+import { shownRecordId } from "./display";
 
 export interface PickedRecord {
   id: string;
@@ -118,8 +119,7 @@ export function RecordPicker({
                     setOpen(false);
                   }}
                 >
-                  {r.id.replace(/^plan:/, "")} {r.name} (
-                  {r.kind.replaceAll("-", " ")})
+                  {shownRecordId(r.id)} {r.name} ({r.kind.replaceAll("-", " ")})
                 </button>
               </li>
             ))}

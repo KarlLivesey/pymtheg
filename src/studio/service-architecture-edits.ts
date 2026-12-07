@@ -17,6 +17,11 @@ import {
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
 import { prepareDesign } from "./prepare-design.js";
+import {
+  designBoundary,
+  sharedDesign,
+  withLocalDesign,
+} from "../architecture/design-local.js";
 import { documentPathProblem, planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -28,6 +33,8 @@ import {
   reviewStoreBranch,
   saveStoreCheckpoint,
   storeActiveRevisionId,
+  storeCheckpointsStartingWith,
+  storeRevisionsById,
   withdrawStoreBranchReview,
 } from "../architecture/store.js";
 import type { CheckpointOptions } from "../architecture/store-content.js";
@@ -175,6 +182,81 @@ export async function editArchitectureDocument(
           inTransaction?.(db, recorded, saved);
           const inUse =
             head && removedRecordsInUse(store, head, prepared.index);
+          if (inUse) throw new ArchitectureConflict(inUse);
+        },
+      },
+      owned,
+    );
+  });
+}
+/**
+ * Restores an earlier checkpoint: saves a new checkpoint whose shared design
+ * is the earlier one's, so history is kept and a restore can itself be
+ * restored away. Private sources stay as they are now, as when the design
+ * folder is loaded (`withLocalDesign`): a source made private since keeps
+ * its documents out of the folder. `checkpoint` is an ID or a unique prefix of at least 8
+ * characters. The same checks as any save apply; a record the restore would
+ * delete while a code link or the open version still uses it is refused.
+ * Plan versions and code links are not part of a checkpoint and stay as
+ * they are.
+ */
+export async function restoreArchitectureRevision(
+  architecture: ArchitectureAccess,
+  checkpoint: string,
+  signal: AbortSignal,
+  source = "Restored in Studio",
+) {
+  return architectureAccess.write(architecture, signal, async (owned) => {
+    const store = await architectureAccess.open(architecture, true);
+    const matches =
+      store && checkpoint.length >= 8
+        ? storeCheckpointsStartingWith(store, checkpoint)
+        : [];
+    if (!store || matches.length !== 1)
+      throw new StudioError(
+        matches.length > 1 ? 400 : 404,
+        matches.length > 1
+          ? `Checkpoint “${checkpoint}” matches several; give more characters.`
+          : `No checkpoint “${checkpoint}”. Give a checkpoint ID (at least 8 characters) from the revision list.`,
+      );
+    const id = matches[0]!;
+    const target = (await readStoreIndexAsync(store, id))!,
+      head = (await readStoreIndexAsync(store))!;
+    const current = head.documents.map((d) =>
+      readStoreDocument(store, head.id, d.path),
+    );
+    // The earlier shared design, without what only a private source holds
+    // now: a source made private since stays private.
+    const texts = new Map(current.map((d) => [d.path, d.text]));
+    const local = designBoundary((p) => texts.get(p), texts.keys()).local;
+    const restored = withLocalDesign(
+      sharedDesign(
+        target.documents.map((d) => readStoreDocument(store, id, d.path)),
+      ).filter((d) => !local.has(d.path)),
+      current,
+    );
+    const same = (documents: { path: string; text: string }[]) =>
+      documents
+        .map((d) => d.path + "\0" + hash(d.text))
+        .sort()
+        .join("\n");
+    if (same(restored) === same(current)) return head;
+    const prepared = await prepareDesign(current, restored, owned);
+    const regression = planningIntegrityRegression(head, prepared.index);
+    if (regression) throw new ArchitectureConflict(regression);
+    if (owned.aborted)
+      throw new StudioError(409, "Architecture restore cancelled");
+    const label = storeRevisionsById(store, [id])[0]?.label ?? "";
+    return saveStoreCheckpoint(
+      store,
+      `Restored ${id.slice(0, 12)} (${label.slice(0, 120)})`,
+      source,
+      prepared.documents,
+      prepared.index,
+      head.id,
+      {
+        inTransaction: () => {
+          const inUse = removedRecordsInUse(store, head, prepared.index);
           if (inUse) throw new ArchitectureConflict(inUse);
         },
       },

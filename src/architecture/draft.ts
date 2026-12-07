@@ -23,6 +23,8 @@ const draftKinds = z.discriminatedUnion("kind", [
         .optional(),
       baseRevision: z.string(),
       item: planItemSchema.extend({
+        // A new record's ID may be empty: it is assigned when it is saved.
+        id: z.string().max(120),
         title: z.string().max(240),
         owner: z.string().max(120),
       }),

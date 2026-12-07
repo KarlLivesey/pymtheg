@@ -509,8 +509,17 @@ with its stable ID as `item`; running the same file again changes nothing:
 this way take part in versions and progress. `--from-document PATH` on `plan
 start` or `plan add` (MCP `fromDocument`) plans an imported Markdown or RST
 document's headings with an ID of their own (`## R1 Title`) as those records,
-each linked to its heading; again after an edit it writes only what changed and
+each linked to its heading; again after an edit it rewrites only records made
+from a changed heading (a record that existed before keeps its own fields) and
 lists records whose heading is gone, keeping them.
+
+Restore (CLI `plan checkpoints` and `plan restore CHECKPOINT`, MCP
+`plan_versions` `checkpoints`/`restore`, Studio's "Restore this version")
+makes an earlier checkpoint's records and documents current again as a new
+checkpoint, so history is kept and a restore can be restored away. It is
+refused while a record it would delete has a code link or is planned in the
+open version. Private sources stay as they are now. Plan versions and code
+links are not part of a checkpoint and are left as they are.
 
 ## Architecture and Studio
 

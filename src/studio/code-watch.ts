@@ -17,6 +17,9 @@ export interface CodeWatch {
   timer: NodeJS.Timeout;
   /** The files' last observed state; null before the first look. */
   seen: string | null;
+  /** The first look, which takes the state later looks compare with: a
+   * client served before it ends could miss an index made meanwhile. */
+  ready: Promise<void>;
   /** The revision and run state last read, as one key. */
   read: string | null;
   checking: boolean;
@@ -64,11 +67,12 @@ export function watchCode(
   const watch: CodeWatch = {
     timer: setInterval(() => void look(), intervalMs),
     seen: null,
+    ready: Promise.resolve(),
     read: null,
     checking: false,
   };
   watch.timer.unref();
-  void look();
+  watch.ready = look();
   return watch;
   async function look() {
     if (watch.checking) return;

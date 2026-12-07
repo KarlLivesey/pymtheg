@@ -4,6 +4,7 @@
  * anything does. Earlier revisions keep the record. */
 import { useState } from "react";
 import { api } from "./api";
+import { shownRecordId } from "./display";
 
 export function RemovePlanRecord({
   id,
@@ -36,8 +37,8 @@ export function RemovePlanRecord({
   return (
     <>
       {confirming ? (
-        <span role="group" aria-label={`Delete ${id}?`}>
-          Delete {id}? Earlier revisions keep it.{" "}
+        <span role="group" aria-label={`Delete ${shownRecordId(id)}?`}>
+          Delete {shownRecordId(id)}? Earlier revisions keep it.{" "}
           <button
             type="button"
             className="button secondary"
