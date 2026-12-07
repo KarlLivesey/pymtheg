@@ -46,11 +46,15 @@ export async function networkOff() {
  *  (Nothing for Go: the product runs go in a closed environment without HOME,
  *  so go writes nothing to ~/.config/go or ~/.cache; the harness's own
  *  `go version` also runs without HOME.)
- *  - /acc, the harness's own files.
+ *  - /acc, the harness's own files;
+ *  - ~/.cache/pymtheg/rust-derived-locks: Cargo's kept resolution of a Rust
+ *    workspace without Cargo.lock (cargo-lock-cache.ts), written only once
+ *    Cargo was asked.
  */
 export async function writesOutside() {
   const npmOwn = ["_cacache/", "_logs/", "_npx/", "_update-notifier-last-checked"].map((p) => `${HOME}/.npm/${p}`);
-  const allowed = [`${PROJECT}/`, `${HOME}/legacy/`, `${GO_PROJECT}/`, `${HOME}/restic/`, `${APP}/`, ...npmOwn, "/tmp/node-compile-cache/", "/acc/"];
+  const rustLocks = `${HOME}/.cache/pymtheg/rust-derived-locks/`;
+  const allowed = [`${PROJECT}/`, `${HOME}/legacy/`, `${GO_PROJECT}/`, `${HOME}/restic/`, `${APP}/`, ...npmOwn, "/tmp/node-compile-cache/", "/acc/", rustLocks];
   if (scenario === "c-node-go-rust") allowed.push(GO_TOOLCHAIN_CACHE + "/", TOOLCHAIN_TOOLS + "/");
   const trustFiles = new Set([TRUST_FILE, join(HOME, ".config", "pymtheg", "trust.lock.sqlite")]);
   const allowedLocation = (path) =>

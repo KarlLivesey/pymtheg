@@ -140,6 +140,12 @@ test("a mutable accumulator carries its value across iterations", () => {
   );
   assert.ok(capped.states.some((s) => s.error?.code === "assertion"));
   assert.ok(capped.states.some((s) => s.status === "returned"));
+  // A list joined in a loop holds every element added.
+  const joined = model(
+    "flow main(N: Nat) -> Unit bound N <= 3 { let mut out: List<Nat> = []; for i in N { out = out + [i]; } assert out.count < 3; }",
+  );
+  assert.ok(joined.states.some((s) => s.status === "violated"));
+  assert.ok(joined.states.some((s) => s.status === "returned"));
   // Map and Set accumulators: lookups, updates and sizes see the actual entries.
   const ports = (check) =>
     model(
@@ -246,6 +252,15 @@ test("finite inputs cannot silently exceed declared cardinality or invent fields
         inputs: { r: [{ ok: true, extra: false }] },
       }),
     /Unknown field/,
+  );
+  // A field may be bounded like a parameter: its values are enumerated, and
+  // a supplied record may not exceed it.
+  const related =
+    "type C = { max: Nat }; flow main(n: Nat, c: C) -> Unit requires n <= c.max bound n <= 2 bound c.max <= 3 { assert n <= c.max; }";
+  assert.ok(model(related));
+  assert.throws(
+    () => model(related, { inputs: { c: [{ max: 4 }] } }),
+    /c\.max exceeds its declared bound 3/,
   );
 });
 test("a flow without business properties cannot masquerade as five safety passes", async () => {

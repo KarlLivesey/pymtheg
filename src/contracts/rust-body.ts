@@ -352,6 +352,7 @@ function expression(f: Frame, e: ContractExpr): string {
       if (e.numeric && !f.machine)
         return `(${big(f, left)} ${e.op} ${big(f, right)})`;
       if (e.concat) return `format!("{}{}", ${left}, ${right})`;
+      if (e.listConcat) return `[&${left}[..], &${right}[..]].concat()`;
       return `(${left} ${e.op} ${right})`;
     }
     case "member":

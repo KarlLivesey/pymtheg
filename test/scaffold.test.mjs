@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule horizon(a: Duration) -> Bool = a < 109500d; rule beyond(a: Duration) -> Bool = a < 18446744073709551616ms; rule listed(p: Nat, ps: List<Nat>) -> Bool = p in ps && all(q in ps, q > 0); rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size; type Pair = { a: Nat, b: Nat }; rule bump(p: Pair) -> Pair = Pair { a: 1, ..p }; rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 1); rule tail(b: List<Nat>) -> List<Nat> = b[1..];",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule horizon(a: Duration) -> Bool = a < 109500d; rule beyond(a: Duration) -> Bool = a < 18446744073709551616ms; rule listed(p: Nat, ps: List<Nat>) -> Bool = p in ps && all(q in ps, q > 0); rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size; type Pair = { a: Nat, b: Nat }; rule bump(p: Pair) -> Pair = Pair { a: 1, ..p }; rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 1); rule tail(b: List<Nat>) -> List<Nat> = b[1..]; rule joined(a: List<Nat>, b: List<Nat>) -> List<Nat> = a + [1] + b;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,9 +31,9 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    // Main's six, plus label, horizon, beyond, listed, known, bump, word,
-    // tail, and the code-point, index and slice helpers.
-    assert.equal(functions.length, 17);
+    // Main's six, plus label, horizon, beyond, listed, known, bump, joined,
+    // word, tail, and the code-point, index and slice helpers.
+    assert.equal(functions.length, 18);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -129,6 +129,13 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       go.includes("Set operations are not emitted in Go bodies yet"),
       go,
     );
+    // Lists join: the left's elements, then the right's.
+    assert.ok(
+      body("joined").includes("[...[...a, ...[1n]], ...b]"),
+      body("joined"),
+    );
+    assert.ok(go.includes("slices.Concat(slices.Concat(a, "), go);
+    assert.ok(rust.includes("].concat()"), rust);
     // A record update copies the base, then sets the named fields.
     assert.ok(body("bump").includes('{ ...p, "a": 1n }'), body("bump"));
     assert.ok(rust.includes("..p.clone() }"), rust);

@@ -30,8 +30,9 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
     });
     if (ir) {
       const type = ir.types.get(nodeKey(p.type.span));
-      if (type?.kind === "list") facts.set(`${p.name}.count`, count(p.type));
-      fieldFacts(ir, facts, p.name, type);
+      if (type?.kind === "list")
+        facts.set(`${p.name}.count`, count(p.type, owner.meta.bounds[p.name]));
+      fieldFacts(ir, facts, p.name, type, owner.meta.bounds);
     }
   }
   for (const pre of owner.meta.requires) {
@@ -40,18 +41,20 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
   }
   return facts;
 }
-/** A list's count: a Nat, refined by preconditions such as `xs.count >= 2`. */
-const count = (at: TypeRef) =>
-  typeFact({ name: "Nat", args: [], span: at.span });
+/** A list's count: a Nat at most its `bound`, refined by preconditions such
+ * as `xs.count >= 2`. */
+const count = (at: TypeRef, bound: bigint | undefined) =>
+  typeFact({ name: "Nat", args: [], span: at.span }, bound);
 /** Facts for the scalar fields of a record value, so its field preconditions can be refined. */
 function fieldFacts(
   ir: ProjectIR,
   facts: Facts,
   path: string,
   type: Type | undefined,
+  bounds: Record<string, bigint>,
 ): void {
   for (const field of scalarFields(ir, path, type))
-    facts.set(field.path, typeFact(field.type));
+    facts.set(field.path, typeFact(field.type, bounds[field.path]));
 }
 /**
  * The primitive fields of a record value, nested records included, each with

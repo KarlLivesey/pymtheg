@@ -313,6 +313,10 @@ function expression(f: Frame, e: ContractExpr): string {
         f.scope.imports.add("reflect");
         return `${e.op === "!=" ? "!" : ""}reflect.DeepEqual(${left}, ${right})`;
       }
+      if (e.listConcat) {
+        f.scope.imports.add("slices");
+        return `slices.Concat(${left}, ${right})`;
+      }
       if (e.numeric && !f.machine) {
         // big.Int's Quo and Rem truncate toward zero, as `/` and `%` do.
         const method = {

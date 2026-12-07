@@ -236,6 +236,7 @@ function expression(f: Frame, e: ContractExpr): string {
         f.scope.helpers.add("pymthegEqual");
         return `${e.op === "!=" ? "!" : ""}pymthegEqual(${left}, ${right})`;
       }
+      if (e.listConcat) return `[...${left}, ...${right}]`;
       if (e.text) {
         f.scope.helpers.add("pymthegCompareText");
         return `(pymthegCompareText(${left}, ${right}) ${e.op} 0)`;

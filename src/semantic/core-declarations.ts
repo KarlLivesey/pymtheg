@@ -29,10 +29,12 @@ import { expression, machineState } from "./core-expressions.js";
 import { statements } from "./core-statements.js";
 import {
   machineValue,
+  memberType,
   primitive,
   resourceResult,
   typeKey,
   variants,
+  type Type,
 } from "./core-types.js";
 export function checkCallable(ctx: CheckContext, d: Callable): void {
   if (
@@ -144,13 +146,36 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
         ? null
         : `bound result needs a List or Nat result, or a Result whose Ok payload is one; ${d.name} returns ${typeKey(t)}`;
   };
+  // The type a bound's path names (`n`, or a field path `c.max`), or
+  // undefined when it names no parameter or field.
+  const boundType = (path: string): Type | undefined => {
+    const [root, ...fields] = path.split(".");
+    let t = env.get(root!)?.type;
+    for (const name of fields) {
+      const holder = t?.kind === "nominal" ? ctx.ir.symbols.get(t.id) : null;
+      const field =
+        holder?.kind === "type"
+          ? holder.fields?.find((f) => f.name === name)
+          : undefined;
+      if (!t || !field) return undefined;
+      t = memberType(ctx.ir, t, field.type);
+    }
+    return t;
+  };
   Object.keys(d.meta.bounds).forEach((n, i) => {
     const span =
       d.meta.clauses?.filter((c) => c.kind === "bound")[i]?.span ?? d.span;
     if (n === "result" && !env.has(n)) {
       const problem = resultBound();
       if (problem) add(ctx, "N002", problem, span);
-    } else if (!env.has(n))
+    } else if (n.includes(".") && !boundType(n))
+      add(
+        ctx,
+        "N002",
+        `Bound ${n} names no field of a parameter of ${d.name}. Bound a parameter, or a field path on a record parameter.`,
+        span,
+      );
+    else if (!n.includes(".") && !env.has(n))
       add(
         ctx,
         "N002",
