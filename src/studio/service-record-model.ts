@@ -307,6 +307,9 @@ export async function recordModel(
       : { found: false, raw: undefined };
   };
   const ops: string[] = [];
+  /** Each callee's parameters by entity ID: its op is declared once, however
+   * often the record calls it. */
+  const opParams = new Map<string, ReturnType<typeof params>>();
   const body: string[] = [];
   /** Earlier callees by catalogue id and name: their result variables, or
    * null when the record calls that callee more than once (ambiguous). */
@@ -336,11 +339,14 @@ export async function recordModel(
     }
     const callee = nameFor(target);
     const calleeData = data(target);
-    const calleeParams = params(calleeData, callee, target);
-    if (!ops.some((o) => o.startsWith(`op ${callee}(`)))
+    let calleeParams = opParams.get(target.id);
+    if (!calleeParams) {
+      calleeParams = params(calleeData, callee, target);
+      opParams.set(target.id, calleeParams);
       ops.push(
         `// ${target.id} (${target.key}) in ${target.document}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
       );
+    }
     const bindings = object(raw?.bindings) ? raw.bindings : {};
     const args = calleeParams.map((p) => {
       const bound = bindings[p.name];

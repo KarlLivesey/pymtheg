@@ -177,6 +177,12 @@ test("agents search every part of long records in a read-only store without chan
                 ],
               },
             ],
+            // Three callees whose names, and one's ID fallback, make one
+            // identifier.
+            ["svc.collide", "T6", { calls: ["function.S2", "x.y_z", "x.y-z"] }],
+            ["function.S2", "S3"],
+            ["x.y_z", "S1"],
+            ["x.y-z", "S2"],
           ],
           { Receipt: { number: 60, owner: "svc" } },
         ],
@@ -307,6 +313,7 @@ test("agents search every part of long records in a read-only store without chan
         twice.source,
       );
       assert.deepEqual(twice.unresolved, []);
+      assert.equal(twice.source.split("op svc_consume(").length, 2);
       // A built-in type is used as it is, never declared or unresolved.
       const lease = await read({ section: "model", id: "function:T3" });
       assert.ok(
@@ -341,6 +348,16 @@ test("agents search every part of long records in a read-only store without chan
       ])
         assert.ok(merge.source.includes(line), merge.source);
       assert.deepEqual(merge.unresolved, []);
+      // Every top-level name is one entity's: none redeclared or shared.
+      const collide = await read({ section: "model", id: "function:T6" });
+      assert.ok(
+        collide.source.includes(
+          "call function_S2() as step1;\n  call x_y_z() as step2;\n  call function_S2_2() as step3;",
+        ),
+        collide.source,
+      );
+      for (const op of ["function_S2", "x_y_z", "function_S2_2"])
+        assert.equal(collide.source.split(`op ${op}(`).length, 2, op);
       const second = await read({
         section: "compare",
         path: "catalogue/v1.json",
