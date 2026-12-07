@@ -10,6 +10,7 @@ import { feasibility } from "../analysis/feasibility.js";
 import type { Machine } from "../language/ast.js";
 import { checkedMachine } from "../behaviour/machine-data.js";
 import { ExpansionError } from "../behaviour/machine-expand.js";
+import { clockStepRefusal } from "../behaviour/machine-compose.js";
 import { mayReportEstablished } from "../shared/judgements.js";
 import {
   identity,
@@ -136,8 +137,8 @@ export function localReport(ir: ProjectIR): Report {
   for (const d of ir.declarations)
     if (callable(d) || d.kind === "machine") {
       const ds = [...(bySymbol.get(d.id) ?? [])];
-      // A machine the checker would refuse to lower (a timer compared past
-      // its bound, a duration that is not whole clock steps, an index chosen
+      // A machine the checker would refuse to lower (parts with different
+      // clock steps, a timer compared past its bound, a duration that is not whole clock steps, an index chosen
       // by state, an oversized expansion) is a static fact, reported here.
       if (d.kind === "machine" && !blocked.has(d.id)) {
         const refusal = machineRefusal(ir, d);
@@ -293,6 +294,9 @@ export const emptyReport = (requested: string): Report => ({
   artifacts: [],
 });
 function machineRefusal(ir: ProjectIR, d: Machine): Finding | null {
+  const clockSteps = clockStepRefusal(ir, d);
+  if (clockSteps)
+    return finding("B017", clockSteps, d.span, "error", [d.span], [d.name]);
   try {
     checkedMachine(ir, d);
     return null;

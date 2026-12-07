@@ -241,7 +241,7 @@ machine M {
   // Time that is not exact is refused, never rounded or guessed.
   const timeDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {
-    for (const [body, reason] of [
+    for (const [body, reason, other] of [
       [
         "clock 1min; timer t upto 30s;",
         /30s is not a whole number of clock steps/,
@@ -255,9 +255,17 @@ machine M {
         /exact only up to/,
       ],
       ["timer t upto 5s;", /add a clock to M/],
+      [
+        "clock 1s; timer t upto 2s; invariant o = Other.t <= 2min;",
+        /M composes machines with different clock steps \(1s, 1min\)/,
+        "machine Other { clock 1min; timer t upto 2min; }",
+      ],
     ]) {
       const file = join(timeDir, "main.pym");
-      writeFileSync(file, `machine M { ${body} invariant i = true; }`);
+      writeFileSync(
+        file,
+        `${other ?? ""}machine M { ${body} invariant i = true; }`,
+      );
       const { ir, report } = analyseFile(file);
       const plan = lower(ir, "M");
       // Refused by lowering, and reported by check as a located error.
