@@ -285,12 +285,13 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     // Candidates come from a record's words, with the words that matched.
     await link("requirement", { id: "R9", title: "Save a value" });
     const candidates = (await link("candidates", { record: "R9" })).items[0];
+    // Equal scores, in a stable order: by path (a.go was moved to moved.go).
     assert.deepEqual(
-      candidates.candidates.map((c) => [c.identity, c.reason]).sort(),
+      candidates.candidates.map((c) => [c.identity, c.reason]),
       [
-        ["SaveGo", "name has save"],
-        ["SaveTS", "name has save"],
         ["save_rs", "name has save"],
+        ["SaveTS", "name has save"],
+        ["SaveGo", "name has save"],
       ],
     );
     // A record that calls a linked one is near that code's callers, even
