@@ -556,7 +556,11 @@ async function analyze(
         const decided = (
           link.data as
             | {
-                toolchain?: { upgrade: string; from: string; sourceOnly?: Json };
+                toolchain?: {
+                  upgrade: string;
+                  from: string;
+                  sourceOnly?: Json;
+                };
               }
             | undefined
         )?.toolchain;
