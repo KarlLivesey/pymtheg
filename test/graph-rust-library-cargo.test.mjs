@@ -891,6 +891,20 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         uses,
       );
     }
+    // A crate with no registry dependency asks Cargo nothing and keeps
+    // nothing in the user's cache.
+    const keptFolder = join(process.env.PYMTHEG_CACHE_HOME, "rust-derived-locks");
+    const keptNow = async () =>
+      (await readdir(keptFolder).catch(() => [])).length;
+    const unasked = [await keptNow(), await cargoCalls()];
+    await writeFile(join(root, "Cargo.toml"), manifest("2021", ""));
+    await writeFile(join(root, "src/lib.rs"), "pub struct Own;\n");
+    await indexProject(
+      root,
+      languageRegistry([rust]),
+      graphStore.graphStorage(store),
+    );
+    assert.deepEqual([await keptNow(), await cargoCalls()], unasked);
   } finally {
     names.forEach((name, i) => {
       if (saved[i] === undefined) delete process.env[name];
