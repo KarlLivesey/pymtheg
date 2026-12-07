@@ -1006,6 +1006,26 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       (await planItemDetail({ ...options, item: "C1" })).status,
       "built",
     );
+    // Built by code wins over accepted: C1 stays built through F1's code
+    // when an accepted decision also satisfies it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        {
+          item: "D2",
+          title: "Count in one component",
+          kind: "decision",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: "C1" }],
+        },
+      ],
+    });
+    const withD2 = (await planVersionStatus(options)).version.items;
+    assert.deepEqual(
+      ["C1", "D2"].map((id) => withD2.find((i) => i.item === id).state),
+      ["built", "accepted"],
+    );
     const next = await changePlanVersion({
       ...options,
       action: "finish",
@@ -1016,7 +1036,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     const v1 = (await planVersionStatus({ ...options, version: "v1" })).version;
     assert.deepEqual(
       [v1.progress.built, v1.progress.accepted, v1.progress.dropped],
-      [3, 4, 1],
+      [3, 5, 1],
     );
     // Records waiting for each other are a cycle, reported, never hidden;
     // one waiting behind the cycle is not part of it.

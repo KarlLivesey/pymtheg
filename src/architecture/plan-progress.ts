@@ -7,10 +7,10 @@
  *   Code does not settle it, so it is `accepted`, never `built`.
  * - Any other item is built by its code links (`codeProgress`: a link whose
  *   code is new or changed since the item entered the version), or
- * - through the records that `satisfies` it: built when one of them is
- *   built, else accepted when one is accepted, or
- * - through its parts (records whose `parent` is it): done when every part
- *   that was not dropped is: built when they are all built, else accepted.
+ * - through the records that `satisfies` it or its parts (records whose
+ *   `parent` is it): built when a satisfier is built or every part that was
+ *   not dropped is built; else accepted when a satisfier is accepted or every
+ *   such part is built or accepted. Built through either wins.
  * `built` therefore always rests on code somewhere.
  * An item that entered the version with code already counts only the
  * satisfiers and parts planned in the same version, so planning it again
@@ -112,14 +112,18 @@ export function progressContext(
     // An item with no code yet counts whatever already satisfies or makes it.
     const counted = (ids: readonly string[]) =>
       entry?.baseline ? ids.filter((id) => entryOf(id) !== undefined) : ids;
+    // Built by code through either route wins over accepted through either.
     const by = counted(records.satisfiersOf(item)).map(remembered);
-    if (by.includes("built")) return "built";
-    if (by.includes("accepted")) return "accepted";
     const live = counted(records.partsOf(item))
       .map(remembered)
       .filter((p) => p !== "dropped");
-    if (live.length && live.every((p) => p === "built")) return "built";
-    if (live.length && live.every((p) => p === "built" || p === "accepted"))
+    const parts = (done: (p: EntryProgressState) => boolean) =>
+      live.length > 0 && live.every(done);
+    if (by.includes("built") || parts((p) => p === "built")) return "built";
+    if (
+      by.includes("accepted") ||
+      parts((p) => p === "built" || p === "accepted")
+    )
       return "accepted";
     return "planned";
   };
