@@ -137,7 +137,7 @@ test("agents search every part of long records in a read-only store without chan
             // Calls a function no revision defines; only v1 has a type Foo.
             ["svc.cross", "F8", { calls: ["Foo"] }],
             // The same record as in v2, its keys in another order.
-            ["svc.order", "F9", { retries: 3, timeout: "1s" }],
+            ["svc.order", "F9", { retries: 3, mode: "fast" }],
           ],
           {
             Shared: { number: 1, owner: "svc" },
@@ -154,7 +154,7 @@ test("agents search every part of long records in a read-only store without chan
             // The same text as in v1; what it calls is gone here.
             ["svc.caller", "F7", { calls: ["svc.gone"] }],
             ["svc.cross", "F8", { calls: ["Foo"] }],
-            ["svc.order", "F9", { timeout: "1s", retries: 3 }],
+            ["svc.order", "F9", { mode: "fast", retries: 3 }],
           ],
           { Shared: { number: 1, owner: "svc" } },
         ],
