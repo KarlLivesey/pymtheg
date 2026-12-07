@@ -1533,7 +1533,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         withFileTypes: true,
       }))
         if (entry.isFile()) {
-          const text = await readFile(join(entry.parentPath, entry.name), "utf8");
+          const text = await readFile(
+            join(entry.parentPath, entry.name),
+            "utf8",
+          );
           assert.ok(!text.includes("secret-intent-notes"), entry.name);
           assert.ok(!text.includes("handoff-notes"), entry.name);
         }
