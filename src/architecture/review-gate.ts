@@ -158,7 +158,9 @@ export function renameInGates(
       (g, r) => renameTarget(g, r.from, r.to),
       gate.data,
     );
-    return renamed === gate.data ? d : { path: d.path, text: gateText(renamed) };
+    return renamed === gate.data
+      ? d
+      : { path: d.path, text: gateText(renamed) };
   });
 }
 
@@ -374,12 +376,7 @@ const withRound = (gate: ReviewGate, round: GateRound): ReviewGate => ({
 
 export type TargetState =
   /** The plan no longer holds the record: it is never accepted. */
-  | "missing"
-  | "pending"
-  | "accepted"
-  | "rejected"
-  | "disputed"
-  | "reconciled";
+  "missing" | "pending" | "accepted" | "rejected" | "disputed" | "reconciled";
 export interface TargetStatus {
   target: string;
   state: TargetState;
@@ -501,9 +498,9 @@ export function gateStatus(
       : counts.missing
         ? "Some targets are no longer planning records (missing): define the gate again with the records it reviews."
         : counts.disputed
-        ? "Reviewers disagree on the disputed targets: reconcile each (review reconcile) with the agreed total and reason."
-        : counts.pending
-          ? "Pending targets need more independent reviewers: score them (review score)."
-          : `${accepted} of ${items.length} targets accepted.`,
+          ? "Reviewers disagree on the disputed targets: reconcile each (review reconcile) with the agreed total and reason."
+          : counts.pending
+            ? "Pending targets need more independent reviewers: score them (review score)."
+            : `${accepted} of ${items.length} targets accepted.`,
   };
 }
