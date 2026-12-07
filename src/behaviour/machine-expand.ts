@@ -18,6 +18,7 @@ import {
   inRange,
   keyOf,
   obligations,
+  protect,
   protectedMachine,
   text,
 } from "./machine-obligations.js";
@@ -75,6 +76,7 @@ export function expandMachine(source: Machine): Machine {
   // evaluated with a zero divisor (machine-obligations.ts).
   const checks = obligations(source, sizedStates);
   const m = protectedMachine(source);
+  const stateNames = new Set(source.states.map((s) => s.name));
   const fixed: Bindings = new Map(
     (m.params ?? []).map((p) => [p.name, p.value]),
   );
@@ -234,15 +236,17 @@ export function expandMachine(source: Machine): Machine {
       } catch (error) {
         if (!(error instanceof Undecided)) throw error;
         spend(error.options.length, span);
+        // A condition divides only where its divisors are nonzero, as the
+        // guard and predicate it joins do (`protect`).
         for (const option of error.options)
           visit(new Map(choices).set(error.key, option), [
             ...conditions,
-            error.condition(option),
+            protect(error.condition(option), stateNames),
           ]);
         if (total && error.outside)
           visit(new Map(choices).set(error.key, OUTSIDE), [
             ...conditions,
-            error.outside,
+            protect(error.outside, stateNames),
           ]);
         return;
       }

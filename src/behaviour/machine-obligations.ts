@@ -114,18 +114,18 @@ export function obligations(
     names = new Set(m.invariants.map((i) => i.name));
   const add = (need: Need, owner: string, params: Params, role = "") => {
     const span = need.holds.span;
-    const expr = protect(
-      need.reached
-        ? {
-            kind: "binary",
-            op: "||",
-            left: not(need.reached),
-            right: need.holds,
-            span,
-          }
-        : need.holds,
-      stateNames,
-    );
+    // Not reached where the condition that reaches it divides by zero;
+    // true where it divides by zero itself (that divisor's check reports it).
+    const holds = unlessDivisorZero(need.holds, stateNames);
+    const expr: Expr = need.reached
+      ? {
+          kind: "binary",
+          op: "||",
+          left: not(protect(need.reached, stateNames)),
+          right: holds,
+          span,
+        }
+      : holds;
     const key = keyOf({ expr, params });
     if (seen.has(key)) return;
     seen.add(key);
@@ -172,6 +172,20 @@ export function obligations(
 export function protect(e: Expr, stateNames: ReadonlySet<string>): Expr {
   const first = divisorsNonzero(e, null, stateNames);
   return first.length ? all([...first, e]) : e;
+}
+/** `e` where each division it reaches has a nonzero divisor, and true
+ * elsewhere. */
+function unlessDivisorZero(e: Expr, stateNames: ReadonlySet<string>): Expr {
+  const first = divisorsNonzero(e, null, stateNames);
+  return first.length
+    ? {
+        kind: "binary",
+        op: "||",
+        left: not(all(first)),
+        right: e,
+        span: e.span,
+      }
+    : e;
 }
 /** For each division `e` reaches: its divisor is nonzero where reached. */
 function divisorsNonzero(
