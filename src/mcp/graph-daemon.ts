@@ -159,7 +159,8 @@ export async function runGraphDaemon(root: string): Promise<void> {
       shutdown();
       return {
         id: request.id,
-        error: "The project folder was deleted and made again: this graph daemon has retired",
+        error:
+          "The project folder was deleted and made again: this graph daemon has retired",
       };
     }
     try {
