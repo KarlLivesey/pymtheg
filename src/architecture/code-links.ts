@@ -336,10 +336,7 @@ export async function prepareRecordCode(
           selector: pair.selector,
           message: prepared.result.message,
         });
-      else if (
-        !prepared.existing &&
-        !ready.some((r) => r.key === prepared.key)
-      )
+      else if (!prepared.existing && !ready.some((r) => r.key === prepared.key))
         ready.push({ key: prepared.key, value: prepared.value });
     }
   });
