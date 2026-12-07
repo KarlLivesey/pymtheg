@@ -69,18 +69,26 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: false
-      - name: Rust with rust-src and rust-analyzer
+      # Rust installs in the background while npm installs and builds.
+      - name: Start installing Rust with rust-src and rust-analyzer
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component rust-src,rust-analyzer
-          rustup default "$RUST_VERSION"
-          echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
+          (rustup toolchain install "$RUST_VERSION" --profile minimal --component rust-src,rust-analyzer \
+            && rustup default "$RUST_VERSION"; echo $? > "$RUNNER_TEMP/rust.status") \
+            > "$RUNNER_TEMP/rust.log" 2>&1 &
       - name: Git identity for test repositories
         run: |
           git config --global user.name "Pymtheg tests"
           git config --global user.email "tests@example.invalid"
           git config --global init.defaultBranch main
       - run: npm ci
-      - run: npm run build
+      # The web type check runs in the build job; the tests need the outputs.
+      - run: npm run build:outputs
+      - name: Finish installing Rust
+        run: |
+          while [ ! -s "$RUNNER_TEMP/rust.status" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/rust.log"
+          [ "$(cat "$RUNNER_TEMP/rust.status")" = 0 ]
+          echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
       - name: Tests (shard ${{ matrix.shard }} of 8)
         env:
           PYM_TEST_CONCURRENCY: "4"
