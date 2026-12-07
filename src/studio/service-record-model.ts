@@ -90,6 +90,17 @@ const identifier = (text: string) => {
   return reserved.has(name) ? name + "_" : name;
 };
 const quoted = (text: string) => JSON.stringify(text);
+/** A name not yet taken in `scope`, taken now: the first of `bases` (as an
+ * identifier) that is free, else the last with `_2`, `_3`, … Allocation
+ * follows the catalogue's order, so the names are deterministic. */
+const allocate = (scope: Set<string>, ...bases: string[]) => {
+  const names = bases.map(identifier);
+  let name = names.find((n) => !scope.has(n));
+  for (let n = 2; name === undefined; n++)
+    if (!scope.has(`${names.at(-1)}_${n}`)) name = `${names.at(-1)}_${n}`;
+  scope.add(name);
+  return name;
+};
 
 export interface RecordModel {
   revision: string;
@@ -165,6 +176,9 @@ export async function recordModel(
    * name are declared apart. */
   const declared = new Map<string, string>();
   const declaredAs = new Map<string, string>();
+  /** One scope for every top-level name: types, ops and the flow (and the
+   * built-in type names, which none may take). */
+  const topLevel = new Set<string>(builtinTypeNames);
   const declare = (
     key: string,
     base: string,
@@ -172,9 +186,7 @@ export async function recordModel(
   ) => {
     let name = declaredAs.get(key);
     if (name) return name;
-    name = identifier(base);
-    for (let n = 2; declared.has(name); n++)
-      name = identifier(`${base}_${key}${n > 2 ? `_${n}` : ""}`);
+    name = allocate(topLevel, base, `${base}_${key}`);
     declaredAs.set(key, name);
     declared.set(name, text(name));
     return name;
@@ -233,15 +245,18 @@ export async function recordModel(
         `// The catalogue's type for ${where} is not a type name.\ntype ${name} = {};`,
     );
   };
+  /** A signature's parameters, named in `scope` in argument order (two
+   * argument names may make one identifier); `name` is the catalogue's. */
   const params = (
     fn: Record<string, unknown>,
     where: string,
     owner: ArchitectureEntity,
+    scope = new Set<string>(),
   ) =>
     object(fn.args)
       ? Object.entries(fn.args).map(([name, type]) => ({
           name,
-          as: identifier(name),
+          as: allocate(scope, name),
           type: typeOf(type, `${where}.${name}`, owner, "args"),
         }))
       : [];
@@ -251,8 +266,7 @@ export async function recordModel(
   const nameFor = (e: ArchitectureEntity) => {
     let name = named.get(e.id);
     if (!name) {
-      const base = identifier(e.key);
-      name = [...named.values()].includes(base) ? identifier(e.id) : base;
+      name = allocate(topLevel, e.key, e.id);
       named.set(e.id, name);
       records.push({ id: e.id, name: e.key, as: name });
     }
@@ -260,7 +274,9 @@ export async function recordModel(
   };
   const self = data(entity);
   const flowName = nameFor(entity);
-  const flowParams = params(self, flowName, entity);
+  /** The flow's values: its parameters, then its step results. */
+  const values = new Set<string>();
+  const flowParams = params(self, flowName, entity, values);
   const flowResult = typeOf(
     self.returns,
     `${flowName}.returns`,
@@ -291,6 +307,9 @@ export async function recordModel(
       : { found: false, raw: undefined };
   };
   const ops: string[] = [];
+  /** Each callee's parameters by entity ID: its op is declared once, however
+   * often the record calls it. */
+  const opParams = new Map<string, ReturnType<typeof params>>();
   const body: string[] = [];
   /** Earlier callees by catalogue id and name: their result variables, or
    * null when the record calls that callee more than once (ambiguous). */
@@ -320,11 +339,14 @@ export async function recordModel(
     }
     const callee = nameFor(target);
     const calleeData = data(target);
-    const calleeParams = params(calleeData, callee, target);
-    if (!ops.some((o) => o.startsWith(`op ${callee}(`)))
+    let calleeParams = opParams.get(target.id);
+    if (!calleeParams) {
+      calleeParams = params(calleeData, callee, target);
+      opParams.set(target.id, calleeParams);
       ops.push(
         `// ${target.id} (${target.key}) in ${target.document}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
       );
+    }
     const bindings = object(raw?.bindings) ? raw.bindings : {};
     const args = calleeParams.map((p) => {
       const bound = bindings[p.name];
@@ -344,7 +366,7 @@ export async function recordModel(
       unresolved.push({ where: `${flowName} → ${callee}`, what: text });
       return `unknown ${quoted(text)}`;
     });
-    const variable = `step${n + 1}`;
+    const variable = allocate(values, `step${n + 1}`);
     body.push(`  call ${callee}(${args.join(", ")}) as ${variable};`);
     remember(edge.targetName, variable);
     if (target.key !== edge.targetName) remember(target.key, variable);

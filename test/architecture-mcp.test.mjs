@@ -167,6 +167,22 @@ test("agents search every part of long records in a read-only store without chan
               { args: { delay: "Duration" }, returns: "Duration" },
             ],
             ["svc.settle", "T4", { returns: "Receipt", calls: ["pay.charge"] }],
+            [
+              "svc.merge",
+              "T5",
+              {
+                args: { "user-id": "Nat", user_id: "Nat", step1: "Nat" },
+                edges: [
+                  { callee: "svc.consume", bindings: { value: "user_id" } },
+                ],
+              },
+            ],
+            // Three callees whose names, and one's ID fallback, make one
+            // identifier.
+            ["svc.collide", "T6", { calls: ["function.S2", "x.y_z", "x.y-z"] }],
+            ["function.S2", "S3"],
+            ["x.y_z", "S1"],
+            ["x.y-z", "S2"],
           ],
           { Receipt: { number: 60, owner: "svc" } },
         ],
@@ -297,6 +313,7 @@ test("agents search every part of long records in a read-only store without chan
         twice.source,
       );
       assert.deepEqual(twice.unresolved, []);
+      assert.equal(twice.source.split("op svc_consume(").length, 2);
       // A built-in type is used as it is, never declared or unresolved.
       const lease = await read({ section: "model", id: "function:T3" });
       assert.ok(
@@ -322,6 +339,25 @@ test("agents search every part of long records in a read-only store without chan
         settle.unresolved.map((u) => u.where),
         ["svc_settle.returns"],
       );
+      // Argument names that make one identifier are named apart, and a
+      // binding names the parameter it means; step results do not reuse one.
+      const merge = await read({ section: "model", id: "function:T5" });
+      for (const line of [
+        "flow svc_merge(user_id: Nat, user_id_2: Nat, step1: Nat) -> Unit {",
+        "call svc_consume(user_id_2) as step1_2;",
+      ])
+        assert.ok(merge.source.includes(line), merge.source);
+      assert.deepEqual(merge.unresolved, []);
+      // Every top-level name is one entity's: none redeclared or shared.
+      const collide = await read({ section: "model", id: "function:T6" });
+      assert.ok(
+        collide.source.includes(
+          "call function_S2() as step1;\n  call x_y_z() as step2;\n  call function_S2_2() as step3;",
+        ),
+        collide.source,
+      );
+      for (const op of ["function_S2", "x_y_z", "function_S2_2"])
+        assert.equal(collide.source.split(`op ${op}(`).length, 2, op);
       const second = await read({
         section: "compare",
         path: "catalogue/v1.json",
