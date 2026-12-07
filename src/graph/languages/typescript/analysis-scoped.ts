@@ -512,6 +512,9 @@ export function scopedAnalysis(
       )
     )
       return "a loading program changed files";
+    // Not in the program at all (the program without a route that alone
+    // brought it in): nothing there reads it.
+    if (!now.getSourceFile(virtual)) return undefined;
     let old: string | undefined;
     let next: string | undefined;
     try {
