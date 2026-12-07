@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { fileErrorText, isFileError, rootsOf } from "../shared/file-errors.js";
 import { sourceIncluded } from "./source-selection.js";
 import {
   sourceDirectoryExcluded,
@@ -149,7 +150,17 @@ export function loadProject(
       const before = statSync(file);
       if (before.size > sourceFileByteLimit)
         throw Error("File size limit (2 MiB) exceeded");
-      text = decodeUtf8(readSourceBytesSync(file), file);
+      try {
+        text = decodeUtf8(readSourceBytesSync(file), file);
+      } catch (error) {
+        // A file it cannot read: named as the project names it, not by the
+        // system's message with the machine path.
+        if (!isFileError(error)) throw error;
+        throw Error(
+          fileErrorText(error, rootsOf(options.root ?? dirname(resolve(entry)))),
+          { cause: error },
+        );
+      }
       const after = statSync(file);
       if (
         before.size === after.size &&
