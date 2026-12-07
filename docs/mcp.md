@@ -406,8 +406,8 @@ connections the plan lacks and planned ones the code lacks. `start`, `plan`, `dr
 claimed. Items given to `start` or `plan` are planned in one checkpoint: a new
 record needs a `title`, `note` replaces the record's note, and `connections`
 add planned links to other records. `finish` is refused while `toBuild` is not empty; it starts the next
-version with the carried items. `status`, `item`, `drift` and `finish` first
-sync changed files into the graph, waiting up to five seconds; `graphUpdate`
+version with the carried items. `finish`, and `status`, `item` and `drift` on a plan with code links or
+planned locations, first sync changed files into the graph, waiting up to five seconds; `graphUpdate`
 says whether that finished (`running` names the graph job to wait on; under
 auto-sync nothing is waited for: `current` or `pending`), and
 `graph.staleFiles` lists files still out of date; `graph.asIndexed` means the
