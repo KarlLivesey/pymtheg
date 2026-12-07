@@ -4,15 +4,22 @@
  * the folder was last held, reading only documents whose file differs. */
 import { designFolderFiles } from "../storage/layout.js";
 import { fileDigest, type FolderState } from "./design-folder.js";
+import type { DatabaseSync as Database } from "node:sqlite";
 import {
   designDataText,
   designText,
   documentText,
+  fileName,
   type DesignContent,
   type DesignText,
 } from "./design-text.js";
+import type { DesignData } from "./history.js";
 import { nativePlanPath } from "./import-merge.js";
-import { exportDesignData } from "./store-design.js";
+import {
+  designChange,
+  exportDesignData,
+  exportDesignRows,
+} from "./store-design.js";
 import {
   readStoreDocument,
   storeActiveRevisionId,
@@ -76,6 +83,9 @@ export function changedNext(
   store: ArchitectureStore,
   folder: ReadonlyMap<string, string>,
   heldPlan: string | undefined,
+  /** The tracked changes, read before anything else (`trackedChanges`),
+   * or null when changes were not tracked since the folder was held. */
+  changed: readonly string[] | null,
 ): NextText {
   const head = storeActiveRevisionId(store);
   const hashes = head
@@ -103,13 +113,104 @@ export function changedNext(
     } else
       for (const [name, text] of documentText(read(path))) made.set(name, text);
   }
-  const design = exportDesignData(store.db);
-  for (const [name, text] of designDataText(design)) made.set(name, text);
+  // Versions, entries and links are made from their rows. History is
+  // made only for the recorded changes added or removed since the folder
+  // was held; the rest is kept as the folder holds it. When they are not
+  // tracked, every design change is read.
+  const rows = exportDesignRows(store.db);
+  const changes = changed === null ? exportDesignData(store.db).changes : [];
+  for (const [name, text] of designDataText({ ...rows, changes }))
+    made.set(name, text);
+  if (changed !== null) {
+    const ids = new Set(rows.records.map((r) => r.id));
+    const body = store.db.prepare(
+      "SELECT body FROM recorded_changes WHERE id=?",
+    );
+    const change = (id: string) => {
+      const row = body.get(id);
+      return row ? (JSON.parse(String(row.body)) as Change) : undefined;
+    };
+    for (const [held, digest] of folder)
+      if (held.startsWith("history/")) {
+        digests.set(held, digest);
+        kept.set(held, () => historyText(change(historyId(held))!).text);
+      }
+    for (const id of changed) {
+      const now = change(id),
+        file = `history/${fileName(id)}.json`;
+      digests.delete(file);
+      kept.delete(file);
+      if (now && designChange(now, ids)) {
+        const { path, text } = historyText(now);
+        made.set(path, text);
+      }
+    }
+  }
   for (const [name, digest] of digestsOf(made)) digests.set(name, digest);
   return {
     digests,
     textOf: (path) => made.get(path) ?? kept.get(path)!(),
-    empty: !hashes.size && Object.values(design).every((rows) => !rows.length),
+    empty:
+      !hashes.size &&
+      Object.values(rows).every((list) => !list.length) &&
+      (changed === null ? !changes.length : !hasDesignHistory(folder)),
     plan: hashes.get(nativePlanPath) ?? null,
   };
+}
+
+type Change = DesignData["changes"][number];
+/** A recorded change's history file. */
+function historyText(change: Change) {
+  const [entry] = designDataText({
+    planVersions: [],
+    planVersionEntries: [],
+    codeLinks: [],
+    records: [],
+    changes: [change],
+  });
+  return { path: entry![0], text: entry![1] };
+}
+/** The recorded change ID a history file is named for. */
+const historyId = (path: string) =>
+  decodeURIComponent(path.slice("history/".length, -".json".length));
+const hasDesignHistory = (folder: ReadonlyMap<string, string>) =>
+  [...folder.keys()].some((path) => path.startsWith("history/"));
+
+/** Records which recorded changes are added or removed, so a save makes
+ * only their history files. Made in its own transaction before a save
+ * reads anything, so a change another writer adds meanwhile is recorded. */
+export function trackDesignChanges(db: Database) {
+  db.exec(`CREATE TABLE IF NOT EXISTS design_text_changes (id TEXT PRIMARY KEY);
+    CREATE TRIGGER IF NOT EXISTS design_text_change_added AFTER INSERT ON recorded_changes
+      BEGIN INSERT OR IGNORE INTO design_text_changes VALUES (NEW.id); END;
+    CREATE TRIGGER IF NOT EXISTS design_text_change_removed AFTER DELETE ON recorded_changes
+      BEGIN INSERT OR IGNORE INTO design_text_changes VALUES (OLD.id); END;`);
+}
+export const tracksDesignChanges = (db: Database) =>
+  !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_changes'")
+    .get();
+
+/** The recorded changes added or removed since the folder was held, as
+ * far as they are recorded: read before the rows they cover. */
+export const trackedChanges = (db: Database): string[] =>
+  tracksDesignChanges(db)
+    ? db
+        .prepare("SELECT id FROM design_text_changes")
+        .all()
+        .map((row) => String(row.id))
+    : [];
+
+/** Forgets the tracked changes a save has made the folder hold (`seen`, or
+ * every one when the folder was loaded in the same transaction). */
+export function forgetDesignChanges(
+  db: Database,
+  seen: readonly string[] | "all",
+) {
+  if (!tracksDesignChanges(db)) return;
+  if (seen === "all") db.exec("DELETE FROM design_text_changes");
+  else {
+    const forget = db.prepare("DELETE FROM design_text_changes WHERE id=?");
+    for (const id of seen) forget.run(id);
+  }
 }
