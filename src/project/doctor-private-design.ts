@@ -2,11 +2,16 @@
 /**
  * Doctor's check of private design sources (architecture/design-local.ts):
  * their documents stay in this machine's planning store, so none of them
- * may sit in the committed design folder, where Git would pick them up.
+ * may sit in the committed design folder, where Git would pick them up,
+ * and a path the shared design also holds is a conflict to resolve.
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { designBoundary } from "../architecture/design-local.js";
+import {
+  designBoundary,
+  privateConflictText,
+  privateConflicts,
+} from "../architecture/design-local.js";
 import { storeHeadDocuments } from "../architecture/design-next.js";
 import {
   closeArchitectureStore,
@@ -27,8 +32,20 @@ export async function privateDesignCheck(root: string) {
   }
   const byPath = new Map(documents.map((d) => [d.path, d.text]));
   const { local } = designBoundary((p) => byPath.get(p), byPath.keys());
-  if (!local.size) return undefined;
+  const conflicts = privateConflicts(documents);
+  if (!local.size && !conflicts.length) return undefined;
   const name = "Private design sources";
+  // A path the shared design and a private source both hold keeps the
+  // shared text; the user chooses which one keeps the path.
+  if (conflicts.length)
+    return {
+      name,
+      status: "failed" as const,
+      detail: `${conflicts.length} conflict${conflicts.length === 1 ? "" : "s"} between the shared design and private sources: ${conflicts
+        .slice(0, 5)
+        .map(privateConflictText)
+        .join(" ")}${conflicts.length > 5 ? " …" : ""}`,
+    };
   // A document of a private source in the folder would be committed.
   const committed = [...local].filter((path) =>
     existsSync(join(root, designFolder, "documents", path)),

@@ -144,6 +144,12 @@ export async function architectureHead(service: StudioService) {
   return queries.architectureHead(service.architecture);
 }
 
+/** Paths the shared design and a private source both hold, as a write's
+ * reply states them. */
+export async function architecturePrivateConflicts(service: StudioService) {
+  return queries.architecturePrivateConflicts(service.architecture);
+}
+
 export async function architectureOverview(
   service: StudioService,
   revision?: string,

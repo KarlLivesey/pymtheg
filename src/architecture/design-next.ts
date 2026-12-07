@@ -14,8 +14,13 @@ import {
   type DesignText,
 } from "./design-text.js";
 import type { DesignData } from "./history.js";
-import { nativePlanPath } from "./import-merge.js";
-import { designBoundary, sharedDesign } from "./design-local.js";
+import { nativePlanPath, sourceRegistryPath } from "./import-merge.js";
+import {
+  designBoundary,
+  privateConflictText,
+  privateConflicts,
+  sharedDesign,
+} from "./design-local.js";
 import {
   designChange,
   exportDesignData,
@@ -26,6 +31,7 @@ import {
   storeActiveRevisionId,
   storeDocumentHashes,
   storeDocumentPaths,
+  storeHasDocument,
   type ArchitectureStore,
 } from "./store.js";
 
@@ -37,6 +43,20 @@ export function storeHeadDocuments(store: ArchitectureStore) {
         readStoreDocument(store, head, path),
       )
     : [];
+}
+
+/** The paths the store's head holds in both the shared design and a
+ * private source (design-local.ts), with the private source's label. */
+export function storeConflicts(store: ArchitectureStore) {
+  const head = storeActiveRevisionId(store);
+  return head && storeHasDocument(store, sourceRegistryPath, head)
+    ? privateConflicts([readStoreDocument(store, head, sourceRegistryPath)])
+    : [];
+}
+/** The private-source conflicts of the store's head, as a reply states
+ * them. */
+export function storePrivateConflicts(store: ArchitectureStore): string[] {
+  return storeConflicts(store).map(privateConflictText);
 }
 
 /** The store's head documents and design data as the committed folder

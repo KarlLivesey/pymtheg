@@ -5,6 +5,7 @@ import { agentLimits } from "./limits.js";
 import { parentPort, workerData } from "node:worker_threads";
 import * as library from "../architecture/code-links.js";
 import { makeLinkView } from "./links-view.js";
+import { privateConflictsAt } from "../architecture/code-links-store.js";
 import { useChildGroups } from "../backends/child-groups.js";
 import { waitForWriteLocks } from "../storage/write-lock.js";
 /** A link library result and input, as the link view reads them. */
@@ -45,6 +46,7 @@ const functions = {
   history: library.codeLinkHistory,
   difference: library.codeLinkDifference,
 } as const;
+const writes = new Set(["requirement", "add", "remove", "refresh"]);
 async function run({ action, input }: LinkWorkerJob) {
   try {
     parentPort!.postMessage({ kind: "progress", phase: "starting", action });
@@ -54,6 +56,11 @@ async function run({ action, input }: LinkWorkerJob) {
       ) => Promise<LinkResult>
     )(input);
     const view = makeLinkView(action, result, input);
+    // A write names paths the shared design and a private source both hold.
+    if (writes.has(action)) {
+      const conflicts = await privateConflictsAt(String(input.root));
+      if (conflicts.length) view.summary.privateConflicts = conflicts;
+    }
     // A mutation may already have committed: size errors must never claim rollback.
     if (Buffer.byteLength(JSON.stringify(view)) > agentLimits.linkResultBytes)
       throw Error(

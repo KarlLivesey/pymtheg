@@ -138,7 +138,7 @@ export const edgeSchema = z
   })
   .strict();
 export type ArchitectureEdge = z.infer<typeof edgeSchema>;
-export const architectureIndexVersion = 28 as const;
+export const architectureIndexVersion = 29 as const;
 export const indexSchema = z
   .object({
     schema: z.literal("pymtheg.architecture/v1"),
@@ -316,6 +316,10 @@ export const overviewSchema = z
     activeRevision: z.string().nullable().optional(),
     /** Documents kept on this machine: those of private import sources. */
     localDocuments: z.array(z.string()).optional(),
+    /** Paths the shared design and a private source both hold. */
+    privateConflicts: z
+      .array(z.object({ path: z.string(), source: z.string() }).strict())
+      .optional(),
     sources: z.array(importSourceSchema).optional(),
   })
   .strict();

@@ -17,6 +17,7 @@ import {
 } from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
 import { withDesignLock } from "./design-lock.js";
+import { storePrivateConflicts } from "./design-next.js";
 import {
   loadDesignText,
   markDesignWrite,
@@ -118,6 +119,22 @@ async function storeAccess<T>(
   } finally {
     closeArchitectureStore(store);
   }
+}
+
+/**
+ * Paths the shared design and a private source both hold
+ * (design-local.ts), as a write's reply states them; read after the write,
+ * so without loading the folder again.
+ */
+export function privateConflictsAt(root: string, writer?: HistoryWriter) {
+  return withStore(
+    root,
+    false,
+    writer,
+    (store) => (store ? storePrivateConflicts(store) : []),
+    false,
+    true,
+  );
 }
 
 /** The planning records, looked up and streamed from the rows when they
