@@ -22,6 +22,7 @@ import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import {
   changesWalkRules,
+  keepKnownFiles,
   liveInventory,
   liveSource,
   noticeChange,
@@ -70,6 +71,8 @@ export interface AutoSyncOptions {
   loadFilter: () => Promise<SourceFilter>;
   /** The lease file (in the project's rebuildable storage). */
   leasePath: string;
+  /** Where the files read are kept for a warm start (known-files.ts), if anywhere. */
+  knownPath?: string;
   /**
    * Indexes the tree as the snapshot holds it, checked against the shared
    * notice counter (`inventory.counter`): the host runs it in its worker.
@@ -128,7 +131,12 @@ export function startAutoSync(
   root: string,
   options: AutoSyncOptions,
 ): AutoSync {
-  const inventory = liveInventory(root, options.registry, options.loadFilter);
+  const inventory = liveInventory(
+    root,
+    options.registry,
+    options.loadFilter,
+    options.knownPath,
+  );
   const sync: AutoSync = {
     root,
     options,
@@ -160,6 +168,8 @@ export function stopAutoSync(sync: AutoSync): void {
   if (sync.watch) closeWatch(sync.watch);
   sync.watch = undefined;
   unregisterSource(sync.root, sync.source);
+  // What was read since the last walk, for the next start.
+  if (sync.inventory.knownLoaded) keepKnownFiles(sync.inventory);
   releaseLease(sync.lease);
   sync.mode = "off";
 }
