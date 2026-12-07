@@ -53,12 +53,19 @@ export interface PlanDrift {
     via: { from: string; to: string; path: string; kind: string }[];
   })[];
   /** `codeKinds`: present when the records are connected in code, but not
-   * by a link of the planned kind (the kinds the code does show). */
-  missing: (DriftPair & { kind: string; codeKinds?: string[] })[];
+   * by a link of the planned kind (the kinds the code does show).
+   * `codeRunsOtherWay`: the code makes the planned kind of connection, but
+   * from `to` to `from`. */
+  missing: (DriftPair & {
+    kind: string;
+    codeKinds?: string[];
+    codeRunsOtherWay?: true;
+  })[];
   unconfirmed: (DriftPair & {
     kind: string;
     reason: string;
     codeKinds?: string[];
+    codeRunsOtherWay?: true;
   })[];
   /** Each list above is one page (`offset`, `limit`); these are their sizes. */
   unplannedTotal: number;
@@ -449,7 +456,16 @@ export async function planDrift(
           ((fromCode.uncertain ?? toCode.uncertain) as string | null) ??
           blocking(from, to, planned) ??
           blocking(to, from, planned);
-        const shown = row ? { codeKinds } : {};
+        // The code makes the planned kind of connection, but the other way.
+        const otherWay =
+          planned !== "general" &&
+          rows.some((r) =>
+            (JSON.parse(String(r.kinds)) as string[]).includes(kind),
+          );
+        const shown = {
+          ...(row ? { codeKinds } : {}),
+          ...(otherWay ? { codeRunsOtherWay: true } : {}),
+        };
         addGap.run(
           reason ? "unconfirmed" : "missing",
           JSON.stringify({
