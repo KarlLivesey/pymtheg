@@ -87,15 +87,15 @@ export function exportHistory(
       }
       return { id: row.id, contentHash: documentSetHash(documents), documents };
     });
-  const listed = listRevisions(db, version).map(
-    ({ snapshotHash, ...row }) => ({
-      ...row,
-      snapshot: snapshotHash,
-    }),
-  );
+  const listed = listRevisions(db, version).map(({ snapshotHash, ...row }) => ({
+    ...row,
+    snapshot: snapshotHash,
+  }));
   // A checkpoint that changed only a private source's part (an import or
   // edit of it) carries a fixed label and source: its own may name it.
-  const sharedHash = new Map(snapshots.map((s) => [String(s.id), s.contentHash]));
+  const sharedHash = new Map(
+    snapshots.map((s) => [String(s.id), s.contentHash]),
+  );
   const snapshotOf = new Map(listed.map((r) => [r.id, r.snapshot]));
   const privateOnly = (r: (typeof listed)[number]) => {
     const snapshot = String(r.snapshot);
@@ -117,7 +117,9 @@ export function exportHistory(
       ? db.prepare("SELECT hash,text FROM documents GROUP BY hash").all()
       : [...eachBlob(db, version)];
   // Only the texts the shared snapshots hold: a private text is in no blob.
-  const used = new Set(snapshots.flatMap((s) => s.documents.map((d) => d.hash)));
+  const used = new Set(
+    snapshots.flatMap((s) => s.documents.map((d) => d.hash)),
+  );
   const stored = new Set(all.map((b) => String(b.hash)));
   const blobs = local.size
     ? [
@@ -135,8 +137,7 @@ export function exportHistory(
     target?: { document: string };
   } | null;
   const draftLocal =
-    !!draft &&
-    local.has(draft.document?.path ?? draft.target?.document ?? "");
+    !!draft && local.has(draft.document?.path ?? draft.target?.document ?? "");
   return {
     archive: validateHistory({
       schema: "pymtheg.architecture-history/v4",
