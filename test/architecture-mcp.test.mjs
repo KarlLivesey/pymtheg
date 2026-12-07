@@ -224,6 +224,19 @@ test("agents search every part of long records in a read-only store without chan
       );
       assert.deepEqual(run.edgesAdded, ["uses-type type:1"]);
       assert.ok(run.fields.some((f) => f.path === "/returns"));
+      // A function record as a model to check: its callees as ops, the
+      // record as a flow calling them; what the catalogue does not give is
+      // unknown and listed.
+      const model = await read({ section: "model", id: run.to.id });
+      assert.ok(model.source.includes("op svc_renamed() -> Unit;"), model.source);
+      assert.ok(
+        model.source.includes("call svc_renamed() as step1;"),
+        model.source,
+      );
+      assert.deepEqual(
+        model.unresolved.map((u) => u.where),
+        ["app_run.returns"],
+      );
       const second = await read({
         section: "compare",
         path: "catalogue/v1.json",

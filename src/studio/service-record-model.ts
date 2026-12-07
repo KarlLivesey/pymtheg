@@ -158,8 +158,14 @@ export async function recordModel(
   const flowParams = params(self, flowName);
   const flowResult = typeOf(self.returns, `${flowName}.returns`);
   const entities = new Map(index.entities.map((e) => [e.id, e]));
+  // The steps: the record's own call list (`edges` or `calls`), not the
+  // type references its arguments and result make.
   const edges = index.edges
-    .filter((e) => e.from === entity.id)
+    .filter(
+      (e) =>
+        e.from === entity.id &&
+        (e.pointer[2] === "edges" || e.pointer[2] === "calls"),
+    )
     .sort((a, b) => a.order - b.order);
   const rawEdges = Array.isArray(self.edges) ? self.edges : [];
   const ops: string[] = [];
