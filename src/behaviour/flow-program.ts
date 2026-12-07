@@ -341,15 +341,21 @@ function linkedProtocols(
   entry: Callable,
   scope: FlowScope,
 ): Pick<FlowProgram, "protocols" | "operationProtocols"> {
+  // What each declaration calls or assumes, read once for the walk.
+  const next = new Map<string, string[]>();
+  for (const edge of ir.edges)
+    if (edge.kind === "call" || edge.kind === "assumption") {
+      const targets = next.get(edge.from);
+      if (targets) targets.push(edge.to);
+      else next.set(edge.from, [edge.to]);
+    }
   const reachable = new Set<string>(),
     queue = [entry.id];
   for (let i = 0; i < queue.length; i++) {
     const id = queue[i]!;
     if (reachable.has(id)) continue;
     reachable.add(id);
-    for (const edge of ir.edges)
-      if (edge.from === id && ["call", "assumption"].includes(edge.kind))
-        queue.push(edge.to);
+    queue.push(...(next.get(id) ?? []));
   }
   for (const d of ir.declarations)
     if (

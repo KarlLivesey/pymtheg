@@ -77,6 +77,9 @@ program.
 - A numeric state leaving its declared range in a replayed trace is `B011`; an
   initial value outside it is `B012`. An unused flow-scope entry is a `B014`
   warning with an incomplete scope result.
+- `check` notes as `B018` a flow that `verify` cannot check yet, such as one
+  reaching an operation with external effects and no atomic assumption or
+  protocol, or a statement flow execution does not run.
 - Flow lowering builds at most 5,000 source states by default (`maxStates`
   1..100,000), 100,000 edges and 10,000 input combinations. Running out gives
   incomplete evidence, never a smaller passing graph. Flows make no liveness claim;
