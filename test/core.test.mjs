@@ -520,6 +520,12 @@ test("type aliases, generic types, tuples and string operations", () => {
       0,
       [],
     ],
+    // String, Map and Set methods through a record field path.
+    [
+      'type Inner = { label: String }; type Cfg = { name: String, ports: Map<String, Nat>, tags: Set<String>, inner: Inner }; rule ok(c: Cfg, k: String) -> Bool = c.name.startsWith("api/") && c.inner.label.contains(k) && c.tags.has(k) && c.ports.insert(k, 1).size > 0 && match c.ports.get(k) { Some(n) => n > 0, None => false };',
+      0,
+      [],
+    ],
     [
       "rule bad(s: String) -> Bool = s.startsWith(1) || s.trim();",
       1,

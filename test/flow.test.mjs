@@ -172,6 +172,13 @@ test("a mutable accumulator carries its value across iterations", () => {
     false,
   );
   assert.equal(ports("clashes == 0"), true);
+  // Methods through a record field see the field's actual value.
+  assert.equal(
+    model(
+      'type Reg = { seen: Map<Nat, String>, tags: Set<Nat>, name: String }; flow main() -> Unit { let m: Map<Nat, String> = Map(); let s: Set<Nat> = Set(); let r = Reg { seen: m.insert(1, "a"), tags: s.insert(2), name: "api/x" }; assert r.seen.size == 1 && r.seen.remove(1).size == 0 && r.tags.has(2) && !r.tags.has(1) && r.name.startsWith("api/"); }',
+    ).states.some((s) => s.status === "violated"),
+    false,
+  );
   // Membership and quantifiers evaluate over the actual list.
   const violated = (check) =>
     model(
