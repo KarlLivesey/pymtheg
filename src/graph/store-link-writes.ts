@@ -96,7 +96,11 @@ export function writeFileRows(
   for (const symbol of facts.symbols) {
     const body = JSON.stringify(symbol);
     const row = stored.get(symbol.id);
-    if (row?.name === symbol.name && row.kind === symbol.kind && row.body === body)
+    if (
+      row?.name === symbol.name &&
+      row.kind === symbol.kind &&
+      row.body === body
+    )
       continue;
     insert.run(symbol.id, file.path, symbol.name, symbol.kind, body);
   }
