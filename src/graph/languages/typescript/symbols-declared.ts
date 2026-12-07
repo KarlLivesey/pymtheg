@@ -8,8 +8,7 @@
  */
 import ts from "typescript";
 import type { Json, SymbolDraft } from "../../types.js";
-import { toVirtual } from "./project-paths.js";
-import { syntaxFailure } from "./project-syntax.js";
+import { syntaxFailure, syntaxSource } from "./project-syntax.js";
 import {
   anchorOf,
   identityOf,
@@ -92,8 +91,9 @@ export function outlineSource(
   path: string,
   text: string,
 ): SymbolDraft[] | undefined {
-  if (syntaxFailure(path, text)) return undefined;
-  return declaredSymbols(
-    ts.createSourceFile(toVirtual(path), text, ts.ScriptTarget.Latest, true),
-  );
+  const source = syntaxSource(path, text);
+  // Without a byte-order mark the syntax check reads this same parse.
+  const bom = text.startsWith("\uFEFF");
+  if (syntaxFailure(path, text, [], bom ? undefined : source)) return undefined;
+  return declaredSymbols(source);
 }
