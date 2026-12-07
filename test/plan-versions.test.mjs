@@ -1004,6 +1004,27 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       [v2.progress.carried + v2.progress.built, v3.version.progress.planned],
       [v2.progress.total, v2.progress.carried],
     );
+    // Planned again with their code (a baseline), F1 and Q1 are new work in
+    // v3: read in v3, the function is planned and the question open, with
+    // no answer from outside v3; outside any version they stay as built.
+    await createCodeLink({ ...options, record: "Q1", selector: "start" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "F1" }, { item: "Q1" }],
+    });
+    const shown = async (version) => {
+      const f = await planItemDetail({ ...options, item: "F1", version });
+      const q = await planItemDetail({ ...options, item: "Q1", version });
+      return [f.status, q.status, q.answeredBy];
+    };
+    assert.deepEqual(
+      [await shown("v3"), await shown(undefined)],
+      [
+        ["planned", "open", []],
+        ["built", "answered", ["plan:D1"]],
+      ],
+    );
     // A Markdown design's headings with IDs become records in one call,
     // each linked to its heading; planning it again writes only changes,
     // and a record whose heading went is reported, not deleted.
@@ -1074,27 +1095,6 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         (await detail("Q1")).title,
       ],
       [[], ["R10"], ["D10"], "risk", "Where does the count start?"],
-    );
-    // Planned again with their code (a baseline), F1 and Q1 are new work in
-    // v3: read in v3, the function is planned and the question open, with
-    // no answer from outside v3; outside any version they stay as built.
-    await createCodeLink({ ...options, record: "Q1", selector: "start" });
-    await changePlanVersion({
-      ...options,
-      action: "plan",
-      items: [{ item: "F1" }, { item: "Q1" }],
-    });
-    const shown = async (version) => {
-      const f = await planItemDetail({ ...options, item: "F1", version });
-      const q = await planItemDetail({ ...options, item: "Q1", version });
-      return [f.status, q.status, q.answeredBy];
-    };
-    assert.deepEqual(
-      [await shown("v3"), await shown(undefined)],
-      [
-        ["planned", "open", []],
-        ["built", "answered", ["plan:D1"]],
-      ],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
