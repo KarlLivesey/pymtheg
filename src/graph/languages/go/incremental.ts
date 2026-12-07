@@ -152,16 +152,19 @@ function spelling(names: ReadonlySet<string>): RegExp {
   );
 }
 
-/** Files whose notes and link decisions need rebuilding. Undefined means all. */
-export function affectedFiles({
-  files,
-  previousFiles,
-  changedContextFiles,
-}: ProjectAnalysisContext): ReadonlySet<string> | undefined {
+/**
+ * Files whose notes and link decisions need rebuilding. Undefined means all.
+ * With `toolchain`, stored toolchain records are expected: the caller adds
+ * every file whose toolchain facts changed.
+ */
+export function affectedFiles(
+  { files, previousFiles, changedContextFiles }: ProjectAnalysisContext,
+  toolchain = false,
+): ReadonlySet<string> | undefined {
   if (
     !previousFiles ||
     changedContextFiles.length ||
-    files.some((file) => dataOf(file.result)?.toolchain)
+    (!toolchain && files.some((file) => dataOf(file.result)?.toolchain))
   )
     return;
   const dirty = new Set(previousFiles.keys());
@@ -180,7 +183,7 @@ export function affectedFiles({
       !after ||
       !oldFact ||
       !newFact ||
-      dataOf(old.result)?.toolchain ||
+      (!toolchain && dataOf(old.result)?.toolchain) ||
       file.path.split("/").includes("vendor")
     )
       return;
