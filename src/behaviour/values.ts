@@ -10,6 +10,7 @@ import type { ProjectIR } from "../semantic/core.js";
 import { valueKey } from "./value-identity.js";
 import { isMap, mapCall } from "./map-values.js";
 import { isSet, setCall } from "./set-values.js";
+import { stringCall } from "./string-values.js";
 export type Value =
   | Scalar
   | Value[]
@@ -183,7 +184,9 @@ export function expressionValue(
               : undefined,
           args = e.args.map((a) => expressionValue(ir, a.expr, env, depth + 1));
         const result =
-          mapCall(target, receiver, args) ?? setCall(target, receiver, args);
+          mapCall(target, receiver, args) ??
+          setCall(target, receiver, args) ??
+          stringCall(target, receiver, args);
         if (result !== undefined) return result;
       }
       if (d?.kind === "rule" && d.expr) {

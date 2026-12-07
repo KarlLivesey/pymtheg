@@ -9,7 +9,7 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { nativePlanPath } from "./import-merge.js";
 import { planRowsFresh } from "./plan-rows.js";
-import type { PlanItem } from "./schema.js";
+import { planPathKey, type PlanItem } from "./schema.js";
 
 export interface PlannedConnection {
   /** `plan:R1` */
@@ -58,12 +58,18 @@ export interface PlanRecords {
   ): { total: number; items: PlanItem[] };
 }
 
-/** At a path or under it; the empty path (the project) holds every placed record. */
-const underPath = (location: string | undefined, path: string) =>
-  !!location &&
-  (!path ||
-    location === path ||
-    location.startsWith(path.replace(/\/+$/, "") + "/"));
+/** At a path (or, unless `exact`, under it), both read by their keys; the
+ * project root (the empty key) holds every placed record. */
+const atLocation = (
+  location: string | undefined,
+  path: string,
+  exact?: boolean,
+) => {
+  if (location === undefined) return false;
+  const at = planPathKey(location),
+    key = planPathKey(path);
+  return exact ? at === key : !key || at === key || at.startsWith(key + "/");
+};
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
@@ -126,13 +132,14 @@ function fromRows(db: Database): PlanRecords {
     "SELECT COUNT(*) AS n FROM plan_records WHERE document = ? AND parent = ?",
   );
   /** The location condition: the path itself, or also anything under it. */
+  // Rows hold each location's key (plan-rows.ts).
   const at = (path: string, exact?: boolean): [string, string[]] => {
-    if (exact) return ["location = ?", [path]];
-    if (!path) return ["location IS NOT NULL", []];
-    const prefix = path.replace(/\/+$/, "") + "/";
+    const key = planPathKey(path);
+    if (exact) return ["location = ?", [key]];
+    if (!key) return ["location IS NOT NULL", []];
     return [
       "(location = ? OR (location >= ? AND location < ?))",
-      [path, prefix, prefix + "\uffff"],
+      [key, key + "/", key + "/\uffff"],
     ];
   };
   const reader: PlanRecords = {
@@ -246,16 +253,12 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
     all: () => items,
     atPath: (path, offset, limit, exact) =>
       page(
-        items.filter((i) =>
-          exact ? i.location?.path === path : underPath(i.location?.path, path),
-        ),
+        items.filter((i) => atLocation(i.location?.path, path, exact)),
         offset,
         limit,
       ),
     eachAtPath: (path, exact) =>
-      items.filter((i) =>
-        exact ? i.location?.path === path : underPath(i.location?.path, path),
-      ),
+      items.filter((i) => atLocation(i.location?.path, path, exact)),
     partsCount: (id) =>
       items.filter((i) => i.parent === "plan:" + bare(id)).length,
     parts: (id, offset, limit) =>

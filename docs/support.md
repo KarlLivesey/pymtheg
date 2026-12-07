@@ -25,7 +25,7 @@ program.
 | Cardinality and List iteration, bounded retry                          | implemented                                  | work upper bounds; ownership by loop fixpoint                                                                                   | bounded loops/retry execute; initial attempt included                                          |
 | Single-owner resources/take/read and mutable borrow                    | implemented                                  | states, moves, local exits, explicit cancellation                                                                               | creation, transfer, terminal exits, cancellation                                               |
 | Interfaces, impls and `call recv.m()` dispatch                         | implemented                                  | conformance (T008/T009); calls use the interface contract                                                                       | opaque interface value; TS/Go/Rust scaffolds emit dispatch and conversions; nested ones stay stubs |
-| Fresh direct/Result resource return                                    | implemented via creates result               | per-outcome ownership through match                                                                                             | supported; owned List<R> parameters settled per element; shared mutation unsupported           |
+| Fresh direct/Result resource return                                    | implemented via creates result               | per-outcome ownership through match                                                                                             | supported; owned List<R> parameters and created List<R> results settled per element; shared mutation unsupported           |
 | Unknown expression/statement                                           | legal, dependencies retained                 | affected results incomplete; independent claims usable                                                                          | affected entry incomplete                                                                      |
 | Scalar conjunctive entry constraints                                   | implemented                                  | integer interval/Bool witness or contradiction; a value compared with another (`n <= c.max`) solved exactly                       | machine initial state explicit                                                                 |
 | Call preconditions                                                     | implemented                                  | branch-sensitive scalar/affine facts; supported abstract returns carry assumptions to consumers; other calls retain obligations | evaluated in finite flow execution                                                             |
@@ -484,6 +484,12 @@ until every item is built, dropped or carried. Drift compares planned
 connections with resolved links: `unplanned`, `missing` and `unconfirmed` (a
 planned `depends-on` that no code shows is `unconfirmed`, never `missing`: a
 dependency need not be a code connection).
+A review gate (MCP `plan_versions` `review`; Studio's Plan versions panel shows
+it) records whether target records are accepted by independent review of a
+frozen design: criteria with point caps, a threshold, how many reviewers (never
+the record's owner), and the documents whose content each round freezes. A
+change to those documents since the freeze accepts nothing until a new round;
+earlier rounds keep their scores. Acceptance is separate from built.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 

@@ -33,6 +33,7 @@ import {
 import { holdsInterface, interfaceMember } from "./core-interfaces.js";
 import { mapCall, methodReceiver } from "./core-maps.js";
 import { setCall } from "./core-sets.js";
+import { stringCall } from "./core-strings.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -511,7 +512,8 @@ export function expression(
       const on = methodReceiver(e, env, typer);
       const viaMap =
         mapCall(ctx, e, env, owner, expected, typer, on) ??
-        setCall(ctx, e, env, owner, expected, typer, on);
+        setCall(ctx, e, env, owner, expected, typer, on) ??
+        stringCall(ctx, e, env, owner, typer, on);
       if (viaMap) {
         t = viaMap;
         target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
@@ -684,15 +686,16 @@ export function expression(
     case "binary": {
       const bool = ["&&", "||"].includes(e.op),
         cmp = ["==", "!=", "<", "<=", ">", ">="].includes(e.op);
-      // In a machine, `phase == Held` names an enum variant by the other
-      // side's type.
+      // `phase == Held`, `m.get(k) == Some(v)`, `opt != None`: a variant
+      // that names no local or declaration takes the other side's type.
       const variantName = (x: Expr) =>
-        owner.kind === "machine" &&
         ["==", "!="].includes(e.op) &&
-        x.kind === "name" &&
-        !env.has(x.name);
+        ((x.kind === "name" && !env.has(x.name)) ||
+          (x.kind === "call" &&
+            !x.name.includes(".") &&
+            !ctx.visible.get(x.span.file)?.has(x.name)));
       let a: Type, b: Type;
-      if (variantName(e.left)) {
+      if (variantName(e.left) && !variantName(e.right)) {
         b = expression(ctx, e.right, env, owner);
         a = expression(ctx, e.left, env, owner, b);
       } else {
@@ -811,11 +814,15 @@ export function expression(
       "A conditional expression cannot choose an owned resource; use an if or match statement",
       e.span,
     );
-  // A name may denote an owned collection parameter; any other expression
-  // building or holding resources (list literals, records) stays unsupported.
+  // A name may denote an owned collection (a parameter, or an operation's
+  // created result); any other expression building or holding resources
+  // (list literals, records) stays unsupported.
   else if (
     containsResource(ctx, t) &&
-    !resourceResult(ctx.ir, t) &&
+    !(
+      resourceResult(ctx.ir, t) &&
+      (e.kind === "name" || !resourceResult(ctx.ir, t)!.collection)
+    ) &&
     !(e.kind === "name" && resourceCollection(ctx.ir, t))
   )
     add(

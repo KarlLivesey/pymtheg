@@ -446,6 +446,9 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                   moved: "no",
                   borrow: false,
                   origin: s.span,
+                  // A created List<R>: settled element by element, like an
+                  // owned List<R> parameter.
+                  ...(returned.collection ? { collection: true } : {}),
                   ...(returned.wrapped
                     ? { guard: { result: s.binding, tag: "Ok" } }
                     : {}),

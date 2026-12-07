@@ -167,11 +167,13 @@ test("a mutable accumulator carries its value across iterations", () => {
     ).states.some((s) => s.status === "violated");
   assert.equal(
     ports(
-      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size",
+      'seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size && seen.get(1) == Some("a") && None != seen.get(1) && seen.get(3) == None',
     ),
     false,
   );
   assert.equal(ports("clashes == 0"), true);
+  // A lookup compared with a variant sees the actual entry.
+  assert.equal(ports('seen.get(2) == Some("b")'), true);
   // Membership and quantifiers evaluate over the actual list.
   const violated = (check) =>
     model(
@@ -225,6 +227,24 @@ test("resource creation, failure, and cancellation are preserved in execution", 
     graph.states.some((s) => s.error?.code === "resource"),
     false,
   );
+  // A created List<File>: each element is settled in a loop, also when
+  // cancellation comes before the list exists or part way through it.
+  const many =
+    "op openAll(n: Nat) -> List<File> effects(state.File) creates result bound result <= 2; flow main(n: Nat) -> Unit effects(state.File) bound n <= 1 { call openAll(n) as files; ";
+  const cleanup = " on cancel { for f in files { transition f -> Closed; } }";
+  const closed = model(
+    resourceSource +
+      many +
+      "for f in files { transition f -> Closed; } return unit; }" +
+      cleanup,
+  );
+  assert.ok(closed.states.some((s) => s.status === "cancelled"));
+  assert.equal(
+    closed.states.some((s) => s.error?.code === "resource"),
+    false,
+  );
+  const leaked = model(resourceSource + many + "return unit; }" + cleanup);
+  assert.ok(leaked.states.some((s) => s.error?.code === "resource"));
 });
 test("returning without cleanup creates a resource counterexample", () => {
   const graph = model(

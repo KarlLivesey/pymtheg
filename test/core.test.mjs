@@ -514,6 +514,17 @@ test("type aliases, generic types, tuples and string operations", () => {
       [],
     ],
     ["rule mixed(s: String, n: Nat) -> Nat = s + n;", 1, ["T002", "T002"]],
+    // Prefix, suffix and substring tests, and a code-point slice.
+    [
+      'type Path = String; rule under(p: Path, d: String) -> Bool = p.startsWith(d + "/") && !p.endsWith("~") && p.contains(d); rule rest(id: String, n: Nat) -> String = id.slice(n, id.length);',
+      0,
+      [],
+    ],
+    [
+      "rule bad(s: String) -> Bool = s.startsWith(1) || s.trim();",
+      1,
+      ["T002", "T003"],
+    ],
     // Option is built in; a file's own Option takes its place.
     [
       "flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } }",
@@ -662,6 +673,24 @@ test("nested resource containers cannot silently lose ownership obligations", ()
   assert.ok(codes(r).includes("O001"));
   assert.equal(ownership("closeAll").outcome, "established");
   assert.equal(ownership("leak").outcome, "counterexample");
+  // A List<File> an operation creates is owned the same way, element by
+  // element, also inside a Result.
+  const created = check(
+    resource +
+      "type E = Failed; op openAll(n: Nat) -> Result<List<File>, E> effects(state.File) creates result bound result <= 3; " +
+      "flow closeEach(n: Nat) -> Unit effects(state.File) { call openAll(n) as r; match r { Ok(files) => { for f in files { transition f -> Closed; } } Failed => { } } return unit; } on cancel { for f in files { transition f -> Closed; } } " +
+      "flow dropEach(n: Nat) -> Unit effects(state.File) { call openAll(n) as r; match r { Ok(files) => { } Failed => { } } return unit; } on cancel { for f in files { transition f -> Closed; } }",
+  );
+  const owned = (name) =>
+    created.report.results.find(
+      (x) =>
+        x.analysisKind === "ownership-lifecycle" &&
+        x.propertyId.includes("#" + name + "/"),
+    ).outcome;
+  assert.deepEqual(
+    [owned("closeEach"), owned("dropEach"), codes(created).includes("O007")],
+    ["established", "counterexample", false],
+  );
 });
 test("identifier spelling cannot access object prototypes in symbolic bounds", () => {
   const r = check(

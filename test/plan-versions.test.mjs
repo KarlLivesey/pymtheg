@@ -33,6 +33,10 @@ import {
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
+import {
+  changeReview,
+  reviewStatus,
+} from "../dist/architecture/review-gate-store.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
@@ -1144,6 +1148,42 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ["v4", "R14"],
         ],
       ],
+    );
+    // A review gate accepts a target only on enough independent scores at
+    // its threshold, of the design as frozen; a change accepts nothing.
+    const review = (change) => changeReview({ ...options, change });
+    await review({
+      op: "define",
+      id: "design",
+      targets: ["Q1", "D1"],
+      criteria: [{ id: "C1", title: "Complete", max: 5 }],
+      threshold: 4,
+      reviewers: 2,
+      inputs: ["requirements.md"],
+    });
+    const score = (target, reviewer, n) =>
+      review({
+        op: "score",
+        id: "design",
+        target,
+        reviewer,
+        points: { C1: n },
+      });
+    await score("Q1", "bob", 5);
+    await score("Q1", "carol", 4);
+    await score("D1", "bob", 5);
+    const gated = await score("D1", "carol", 1);
+    await design("# Design\n\n## R14 Keep data {#keep-data}\n\nChanged.\n");
+    await imported("--allow-broken-links");
+    const [after] = (await reviewStatus({ ...options, gate: "design" })).gates;
+    assert.deepEqual(
+      [
+        gated.accepted,
+        gated.counts.disputed,
+        after.inputCurrent,
+        after.accepted,
+      ],
+      [1, 1, false, 0],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
