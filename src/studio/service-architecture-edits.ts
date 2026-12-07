@@ -16,7 +16,7 @@ import {
   planningIntegrityRegression,
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
-import { prepareDesign } from "./prepare-design.js";
+import { documentsWith, prepareDesign } from "./prepare-design.js";
 import {
   designBoundary,
   sharedDesign,
@@ -108,9 +108,6 @@ export async function editArchitectureDocument(
             "This draft's document is absent from the current architecture. Your text is preserved. Restore it as a new document, or review the deletion before applying it.",
           );
     const read = head ? storeDocumentReader(store, head.id) : null;
-    const documents = headDocuments
-      .filter((d) => d.path !== path)
-      .map((d) => read!(d.path));
     if (
       path === sourceRegistryPath ||
       path === headingRegistryPath ||
@@ -143,7 +140,11 @@ export async function editArchitectureDocument(
         );
       }
     }
-    documents.push({ path, text });
+    const documents = documentsWith(
+      headDocuments.map((d) => d.path),
+      (path) => read!(path),
+      { path, text },
+    );
     const registry = sourceRegistry(documents),
       imported = registry.sources.some((s) =>
         s.documents.some((d) => d.path === path),

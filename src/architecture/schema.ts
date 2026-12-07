@@ -148,7 +148,7 @@ export const edgeSchema = z
   })
   .strict();
 export type ArchitectureEdge = z.infer<typeof edgeSchema>;
-export const architectureIndexVersion = 32 as const;
+export const architectureIndexVersion = 33 as const;
 export const indexSchema = z
   .object({
     schema: z.literal("pymtheg.architecture/v1"),
@@ -550,6 +550,9 @@ export const planItemSchema = z
       .max(8192)
       .optional(),
     location: planLocationSchema.optional(),
+    /** The IDs this record had before it was renamed, oldest first: the
+     * entries of versions finished under them belong to it. */
+    previousIds: z.array(z.string().min(1).max(120)).max(100).optional(),
     /** Made from a design document's heading (plan-from-document.ts): the
      * heading's identity and a hash of the kind, title and note it last
      * gave the record. Only such a record is updated from its heading. */

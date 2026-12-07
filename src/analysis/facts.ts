@@ -28,7 +28,14 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
       ...typeFact(p.type, owner.meta.bounds[p.name]),
       bindingId: nodeKey(p.span),
     });
-    if (ir) fieldFacts(ir, facts, p.name, ir.types.get(nodeKey(p.type.span)));
+    if (ir)
+      fieldFacts(
+        ir,
+        facts,
+        p.name,
+        ir.types.get(nodeKey(p.type.span)),
+        owner.meta.bounds,
+      );
   }
   for (const pre of owner.meta.requires) {
     if (ir) refineResolved(ir, facts, pre, true);
@@ -42,9 +49,10 @@ function fieldFacts(
   facts: Facts,
   path: string,
   type: Type | undefined,
+  bounds: Record<string, bigint>,
 ): void {
   for (const field of scalarFields(ir, path, type))
-    facts.set(field.path, typeFact(field.type));
+    facts.set(field.path, typeFact(field.type, bounds[field.path]));
 }
 /**
  * The primitive fields of a record value, nested records included, each with
