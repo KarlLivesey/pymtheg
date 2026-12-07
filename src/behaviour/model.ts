@@ -5,10 +5,9 @@ import {
 } from "../shared/scalar-expression.js";
 export { evaluateScalar as evaluate } from "../shared/scalar-expression.js";
 import { machineScope } from "../shared/config.js";
-import type { Callable, Machine, Expr } from "../language/ast.js";
-import { exprChildren } from "../language/ast.js";
+import type { Callable, Machine } from "../language/ast.js";
 import { blockedSymbols, type ProjectIR } from "../semantic/core.js";
-import { scalarBinaryOperators, type Scalar } from "../shared/operators.js";
+import type { Scalar } from "../shared/operators.js";
 import {
   compileFlow,
   flowGraph,
@@ -21,7 +20,11 @@ import {
 } from "./flow.js";
 import { hash, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
-import { clockStepRefusal, composeMachine } from "./machine-compose.js";
+import { composeMachine } from "./machine-compose.js";
+import {
+  machinePreflight,
+  type MachinePreflight,
+} from "./machine-preflight.js";
 import { formatDuration } from "../language/lexer.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
@@ -199,8 +202,21 @@ function lowerMachine(
   source: Machine,
   scope: unknown,
 ): Preflight {
-  const clockSteps = clockStepRefusal(ir, source);
-  if (clockSteps) return { kind: "unsupported", reasons: [clockSteps] };
+  let preflight: MachinePreflight;
+  try {
+    preflight = machinePreflight(ir, source);
+  } catch (error) {
+    return {
+      kind: "unsupported",
+      reasons: [error instanceof Error ? error.message : String(error)],
+    };
+  }
+  if (preflight.kind === "refused")
+    return {
+      kind: "unsupported",
+      reasons: [...new Set(preflight.refusals.map((r) => r.message))],
+    };
+  const d = preflight.machine;
   const composed = composeMachine(ir, source);
   if (!composed.invariants.length && !composed.liveness?.length)
     return {
@@ -209,90 +225,6 @@ function lowerMachine(
         `${source.name} and the machines it composes have no rule (invariant or eventually) to check`,
       ],
     };
-  let d: Machine;
-  try {
-    d = checkedMachine(ir, source);
-  } catch (error) {
-    return {
-      kind: "unsupported",
-      reasons: [error instanceof Error ? error.message : String(error)],
-    };
-  }
-  const reasons: string[] = [];
-  // Every event of the composed model has its own name: a repeated name
-  // would merge two events in checking and replay.
-  const eventNames = new Set<string>();
-  for (const e of d.events) {
-    if (eventNames.has(e.name))
-      reasons.push(
-        `Event ${e.name} is declared twice in the composed model at ${e.span.start}`,
-      );
-    eventNames.add(e.name);
-  }
-  // Likewise a repeated state name would merge two states into one.
-  const stateNames = new Set<string>();
-  for (const s of d.states) {
-    if (stateNames.has(s.name))
-      reasons.push(
-        `State ${s.name} is declared twice in the composed model at ${s.span.start}`,
-      );
-    stateNames.add(s.name);
-  }
-  const enumValues = new Set(d.states.flatMap((s) => s.values ?? []));
-  function supported(e: Expr): void {
-    if (e.kind === "name" && !stateNames.has(e.name))
-      reasons.push(`Unknown state ${e.name} at ${e.span.start}`);
-    if (e.kind === "unary" && e.op !== "!" && e.op !== "-")
-      reasons.push(`Unsupported operator ${e.op} at ${e.span.start}`);
-    if (e.kind === "binary" && !scalarBinaryOperators.has(e.op))
-      reasons.push(`Unsupported operator ${e.op} at ${e.span.start}`);
-    if (
-      e.kind === "literal" &&
-      typeof e.value !== "bigint" &&
-      typeof e.value !== "boolean" &&
-      !(typeof e.value === "string" && enumValues.has(e.value))
-    )
-      reasons.push(
-        "Behavioural literals support Bool, Int/Nat and enum variants only",
-      );
-    if (
-      e.kind === "call" &&
-      !(["min", "max"].includes(e.name) && e.args.length === 2)
-    )
-      reasons.push(`Unsupported call ${e.name} at ${e.span.start}`);
-    if (!["literal", "name", "unary", "binary", "call"].includes(e.kind))
-      reasons.push(`Unsupported expression ${e.kind} at ${e.span.start}`);
-    if (
-      e.kind === "literal" &&
-      typeof e.value === "bigint" &&
-      (e.value > 9007199254740991n || e.value < -9007199254740991n)
-    )
-      reasons.push(
-        "Behavioural integer literal exceeds the supported exact range",
-      );
-    for (const c of exprChildren(e)) supported(c);
-  }
-  for (const s of d.states) {
-    supported(s.init);
-    if (
-      s.min !== null &&
-      (s.min < -9007199254740991n || s.max! > 9007199254740991n)
-    )
-      reasons.push(
-        `Behavioural domain ${s.name} exceeds the supported exact range`,
-      );
-  }
-  for (const e of d.events) {
-    supported(e.guard);
-    for (const u of e.updates) supported(u.expr);
-  }
-  for (const p of d.invariants) supported(p.expr);
-  for (const l of d.liveness ?? []) {
-    if (l.after) supported(l.after);
-    supported(l.expr);
-  }
-  if (reasons.length)
-    return { kind: "unsupported", reasons: [...new Set(reasons)] };
   try {
     if (!domainValid(d, initial(d)))
       return {

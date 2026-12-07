@@ -8,9 +8,10 @@ import {
 } from "../semantic/core.js";
 import { feasibility } from "../analysis/feasibility.js";
 import type { Machine } from "../language/ast.js";
-import { checkedMachine } from "../behaviour/machine-data.js";
-import { ExpansionError } from "../behaviour/machine-expand.js";
-import { clockStepRefusal } from "../behaviour/machine-compose.js";
+import {
+  machinePreflight,
+  type MachinePreflight,
+} from "../behaviour/machine-preflight.js";
 import { mayReportEstablished } from "../shared/judgements.js";
 import {
   identity,
@@ -138,11 +139,11 @@ export function localReport(ir: ProjectIR): Report {
     if (callable(d) || d.kind === "machine") {
       const ds = [...(bySymbol.get(d.id) ?? [])];
       // A machine the checker would refuse to lower (parts with different
-      // clock steps, a timer compared past its bound, a duration that is not whole clock steps, an index chosen
+      // clock steps, a value outside the exact range, a timer compared past
+      // its bound, a duration that is not whole clock steps, an index chosen
       // by state, an oversized expansion) is a static fact, reported here.
       if (d.kind === "machine" && !blocked.has(d.id)) {
-        const refusal = machineRefusal(ir, d);
-        if (refusal) ds.push(refusal);
+        ds.push(...machineRefusals(ir, d));
       }
       results.push(
         result(ir, d.id + "/types-effects-outcomes", "types-effects-outcomes", {
@@ -293,22 +294,21 @@ export const emptyReport = (requested: string): Report => ({
   measurements: {},
   artifacts: [],
 });
-function machineRefusal(ir: ProjectIR, d: Machine): Finding | null {
-  const clockSteps = clockStepRefusal(ir, d);
-  if (clockSteps)
-    return finding("B017", clockSteps, d.span, "error", [d.span], [d.name]);
+/** Every reason lowering would refuse the machine, each as a located
+ * finding on the machine. An internal fault is not a design finding. */
+function machineRefusals(ir: ProjectIR, d: Machine): Finding[] {
+  let preflight: MachinePreflight;
   try {
-    checkedMachine(ir, d);
-    return null;
-  } catch (error) {
-    if (!(error instanceof ExpansionError)) return null;
-    return finding(
-      "B017",
-      error.reason,
-      error.span,
-      "error",
-      [d.span],
-      [d.name],
-    );
+    preflight = machinePreflight(ir, d);
+  } catch {
+    return [];
   }
+  if (preflight.kind === "checked") return [];
+  const seen = new Set<string>();
+  return preflight.refusals.flatMap((r) => {
+    const key = `${r.span.file}:${r.span.start}:${r.reason}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [finding("B017", r.reason, r.span, "error", [d.span], [d.name])];
+  });
 }
