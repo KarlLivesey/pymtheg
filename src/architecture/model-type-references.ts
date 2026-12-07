@@ -92,7 +92,10 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
           const names = typeNames.get(token),
             target = chooseDefinition(build, names, catalogue.path, token);
           if (target) targets.set(target.id, { entity: target, name: token });
-          else if (names || (!primitiveNames.has(token) && /^[A-Z]/.test(token))) {
+          else if (
+            names ||
+            (!primitiveNames.has(token) && /^[A-Z]/.test(token))
+          ) {
             unknown.add(token);
             targets.set("unresolved:type:" + token, {
               entity: undefined,

@@ -292,8 +292,14 @@ test("agents search every part of long records in a read-only store without chan
       const usesTypes = compose.outgoing
         .filter((edge) => edge.kind === "uses-type")
         .map((edge) => edge.to);
-      assert.ok(usesTypes.includes("type:NodeConfig"), JSON.stringify(usesTypes));
-      assert.ok(!usesTypes.includes("type:NodeSecret"), JSON.stringify(usesTypes));
+      assert.ok(
+        usesTypes.includes("type:NodeConfig"),
+        JSON.stringify(usesTypes),
+      );
+      assert.ok(
+        !usesTypes.includes("type:NodeSecret"),
+        JSON.stringify(usesTypes),
+      );
       // Two catalogue revisions compared by stable ID, paged.
       const compared = await read({
         section: "compare",
