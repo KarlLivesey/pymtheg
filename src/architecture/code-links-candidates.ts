@@ -7,11 +7,12 @@
  * (tab and tabs, normalize and normalized); an equal word weighs more than
  * one that only begins the same way. A rarer word weighs more: a name word
  * by how few names it matches, a doc word by how few doc comments it
- * matches, at three quarters of a name word's weight. A word in the rest
+ * matches, at six tenths of a name word's weight. A word in the rest
  * of the declaration's identity (a method's owner type) counts half a name
  * word, and one only in its folders or file name a quarter. Words are
  * compared singular (families, family), and a word most of the plan's
- * records share weighs less.
+ * records share weighs less. A record whose title or note names a
+ * declaration exactly (a compound identifier) points to it strongly.
  * A name the record's words fill
  * entirely ranks above one they only touch. Each candidate
  * names the words that matched, so an agent can judge it. Candidates are
@@ -48,6 +49,18 @@ export const candidatesPerRecord = 5;
  * directly (a member, caller or callee of linked code, or that code
  * itself), or a word match in the file of a linked part or sibling. */
 const nearSymbolBonus = 8;
+/** A record whose title or note names a declaration exactly (a compound
+ * identifier such as `planItemsIn` or `tab_width_at`). */
+const namedBonus = 8;
+
+/** The compound identifiers a text names: camelCase, PascalCase with
+ * more than one word, or snake_case; plain words are not names. */
+function namedIn(text: string): Set<string> {
+  const names = new Set<string>();
+  for (const [token] of text.matchAll(/[\p{L}_$][\p{L}\p{N}_$]*/gu))
+    if (/\p{Ll}\p{Lu}|[\p{L}\p{N}]_[\p{L}\p{N}]/u.test(token)) names.add(token);
+  return names;
+}
 const nearFileBonus = 3;
 /** Words shorter than this are not compared. */
 const shortest = 3;
@@ -87,6 +100,8 @@ export interface LinkCandidate extends SymbolSummary {
   docWords: string[];
   /** The record's words in the folders and file the declaration is in. */
   pathWords: string[];
+  /** The record's title or note names the declaration exactly. */
+  named: boolean;
   /** Why the record's planned structure points here, if it does. */
   near: string | null;
 }
@@ -114,6 +129,7 @@ interface Ranked {
   ownerWords: string[];
   docWords: string[];
   pathWords: string[];
+  named: boolean;
   near: string | null;
 }
 
@@ -235,6 +251,12 @@ export async function linkCandidates(
     const recordWords = (r: ArchitectureEntity) =>
       new Set(wordsOf(`${r.name}\n${r.summary}`));
     const wordsOfRecord = chosen.map(recordWords);
+    const namesOfRecord = chosen.map((r) => namedIn(`${r.name}\n${r.summary}`));
+    const namedBy = new Map<string, number[]>();
+    namesOfRecord.forEach((names, index) => {
+      for (const name of names)
+        namedBy.set(name, [...(namedBy.get(name) ?? []), index]);
+    });
     // A word most of the plan's records use (a phrase every note repeats)
     // tells none of them apart: it weighs less, down to a tenth.
     const inRecords = new Map<string, number>();
@@ -272,6 +294,7 @@ export async function linkCandidates(
                 {
                   ...symbol,
                   reason: [
+                    c.named ? "the record names it" : "",
                     c.nameWords.length
                       ? `name has ${c.nameWords.join(", ")}`
                       : "",
@@ -293,6 +316,7 @@ export async function linkCandidates(
                   ownerWords: c.ownerWords,
                   docWords: c.docWords,
                   pathWords: c.pathWords,
+                  named: c.named,
                   near: c.near,
                 },
               ]
@@ -345,7 +369,7 @@ export async function linkCandidates(
         // A doc comment describes the declaration in prose, as a record
         // does: its words weigh nearly as much as name words.
         const docWeight = (word: string) =>
-          Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) * 0.75;
+          Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) * 0.6;
         // Pass 2: each record's best few declarations.
         // Code near each record's linked parent, parts, siblings and
         // planned connections (`code-links-near.ts`).
@@ -364,14 +388,16 @@ export async function linkCandidates(
         for (const row of graphStore.symbolWordRows(graph)) {
           const hit = matchedWords(match, row);
           const nearRecords = nearBy.get(row.id) ?? [];
+          const naming = namedBy.get(row.name) ?? [];
           if (
             !hit.name.size &&
             !hit.owner.size &&
             !hit.doc.size &&
-            !nearRecords.length
+            !nearRecords.length &&
+            !naming.length
           )
             continue;
-          const touched = new Set<number>(nearRecords);
+          const touched = new Set<number>([...nearRecords, ...naming]);
           for (const word of [
             ...hit.name.keys(),
             ...hit.owner.keys(),
@@ -392,11 +418,13 @@ export async function linkCandidates(
             const pathWords = [...hit.path.keys()].filter(
               (w) => words.has(w) && !hit.doc.has(w),
             );
+            const named = namesOfRecord[index]!.has(row.name);
             const nearSymbol = near[index]!.symbols.get(row.id);
             // Without a name word, two other words must match to count,
             // unless the record's planned structure points here.
             if (
               !nearSymbol &&
+              !named &&
               !nameWords.length &&
               ownerWords.length + docWords.length < 2
             )
@@ -424,7 +452,8 @@ export async function linkCandidates(
               (namesCode(record.kind) && kindFits(record.kind, row.kind)
                 ? 0.5
                 : 0) +
-              (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0);
+              (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0) +
+              (named ? namedBonus : 0);
             const kept = ranked[index]!;
             const candidate: Ranked = {
               id: row.id,
@@ -438,6 +467,7 @@ export async function linkCandidates(
               ownerWords,
               docWords,
               pathWords,
+              named,
               near: nearSymbol ?? nearFile ?? null,
             };
             if (

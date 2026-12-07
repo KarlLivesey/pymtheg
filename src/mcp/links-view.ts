@@ -357,6 +357,7 @@ export function makeLinkView(
         ownerWords: c.ownerWords,
         docWords: c.docWords,
         pathWords: c.pathWords,
+        ...(c.named ? { named: true } : {}),
         ...(c.near ? { near: c.near } : {}),
       })),
       next: r.candidates.length
