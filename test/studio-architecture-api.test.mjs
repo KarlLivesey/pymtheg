@@ -356,7 +356,10 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         connect: { kind: "depends-on", to: "R1" },
       });
       assert.ok(self.status >= 400 && self.status < 500, JSON.stringify(self));
-      assert.match(self.body.error, /R1 would have a depends-on connection to itself/);
+      assert.match(
+        self.body.error,
+        /R1 would have a depends-on connection to itself/,
+      );
       assert.ok(!(await noteOf()).links.some((l) => l.target === "plan:R1"));
     },
     (root) =>
