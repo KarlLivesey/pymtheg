@@ -15,6 +15,12 @@ import { expandMachine } from "./machine-expand.js";
 import { composeMachine } from "./machine-compose.js";
 import type { PendingCall } from "./flow-protocol.js";
 export class FlowUnsupported extends Error {}
+/** Statement kinds flow execution does not run yet: the stepper refuses
+ * them where they are reached. */
+export const unrunStatements: ReadonlySet<Stmt["kind"]> = new Set([
+  "unknown",
+  "move",
+]);
 export interface FlowScope {
   inputs?: Record<string, unknown[]>;
   results?: Record<string, unknown[]>;
@@ -299,6 +305,42 @@ export function compileFlow(
       .filter((d): d is Callable => d.kind === "flow")
       .map((d) => [d.id, program(d, ir)]),
   );
+  return {
+    ir,
+    ...linkedProtocols(ir, entry, scope),
+    usedScope: new Set(),
+    entry,
+    programs,
+    scope,
+    assumptions: new Set([
+      "Sequential structured flow semantics; abstract operation outcomes are contract assumptions; safety only",
+    ]),
+  };
+}
+/**
+ * Why verify would not lower `flow` before running it (an operation it
+ * reaches has external effects and no assumption or protocol, a protocol it
+ * cannot use), or null: the refusal `compileFlow` gives, without compiling.
+ */
+export function flowLoweringRefusal(
+  ir: ProjectIR,
+  flow: Callable,
+): string | null {
+  try {
+    linkedProtocols(ir, flow, {});
+    return null;
+  } catch (error) {
+    if (error instanceof FlowUnsupported) return error.message;
+    throw error;
+  }
+}
+/** The protocol machines the operations `entry` reaches are linked to, or
+ * the reason one of those operations cannot be checked. */
+function linkedProtocols(
+  ir: ProjectIR,
+  entry: Callable,
+  scope: FlowScope,
+): Pick<FlowProgram, "protocols" | "operationProtocols"> {
   const reachable = new Set<string>(),
     queue = [entry.id];
   for (let i = 0; i < queue.length; i++) {
@@ -361,18 +403,7 @@ export function compileFlow(
       protocols.set(machine.id, instance);
       operationProtocols.set(d.id, machine.id);
     }
-  return {
-    ir,
-    protocols,
-    operationProtocols,
-    usedScope: new Set(),
-    entry,
-    programs,
-    scope,
-    assumptions: new Set([
-      "Sequential structured flow semantics; abstract operation outcomes are contract assumptions; safety only",
-    ]),
-  };
+  return { protocols, operationProtocols };
 }
 function expandProtocol(ir: ProjectIR, machine: Machine): Machine {
   try {

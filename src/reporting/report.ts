@@ -7,7 +7,12 @@ import {
   diagnosticsBySymbol,
 } from "../semantic/core.js";
 import { feasibility } from "../analysis/feasibility.js";
-import type { Machine } from "../language/ast.js";
+import type { Callable, Machine, Stmt } from "../language/ast.js";
+import { blocks } from "../language/ast.js";
+import {
+  flowLoweringRefusal,
+  unrunStatements,
+} from "../behaviour/flow-program.js";
 import {
   machinePreflight,
   type MachinePreflight,
@@ -145,6 +150,8 @@ export function localReport(ir: ProjectIR): Report {
       if (d.kind === "machine" && !blocked.has(d.id)) {
         ds.push(...machineRefusals(ir, d));
       }
+      if (d.kind === "flow" && !blocked.has(d.id))
+        ds.push(...flowLoweringNotes(ir, d));
       results.push(
         result(ir, d.id + "/types-effects-outcomes", "types-effects-outcomes", {
           outcome: ds.some((x) => x.severity === "error")
@@ -294,6 +301,48 @@ export const emptyReport = (requested: string): Report => ({
   measurements: {},
   artifacts: [],
 });
+/** Each reason verify would not check the flow yet, as a note (check
+ * accepts it): the flow lowering's own refusal before it runs, and each
+ * statement the stepper does not run. An internal fault adds nothing. */
+function flowLoweringNotes(ir: ProjectIR, d: Callable): Finding[] {
+  const notes: Finding[] = [];
+  let refusal: string | null;
+  try {
+    refusal = flowLoweringRefusal(ir, d);
+  } catch {
+    refusal = null;
+  }
+  if (refusal)
+    notes.push(
+      finding(
+        "B018",
+        `verify cannot check ${d.name} yet: ${refusal}`,
+        d.span,
+        "info",
+        [],
+        [d.name],
+      ),
+    );
+  const visit = (body: readonly Stmt[]): void => {
+    for (const s of body) {
+      if (unrunStatements.has(s.kind))
+        notes.push(
+          finding(
+            "B018",
+            `verify cannot check ${d.name} yet: it does not run ${s.kind} statements`,
+            s.span,
+            "info",
+            [d.span],
+            [d.name],
+          ),
+        );
+      for (const b of blocks(s)) visit(b);
+    }
+  };
+  visit(d.body ?? []);
+  visit(d.cancel ?? []);
+  return notes;
+}
 /** Every reason lowering would refuse the machine, each as a located
  * finding on the machine. An internal fault is not a design finding. */
 function machineRefusals(ir: ProjectIR, d: Machine): Finding[] {

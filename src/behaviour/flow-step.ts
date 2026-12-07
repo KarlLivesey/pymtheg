@@ -6,6 +6,7 @@ import { callable, resourceResult, variants } from "../semantic/core.js";
 import { expressionValue, fieldValue, type Value } from "./values.js";
 import {
   FlowUnsupported,
+  unrunStatements,
   type FlowEdge,
   type FlowProgram,
   type FlowState,
@@ -83,7 +84,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     return [edge(next)];
   }
   if (!stmt) throw new FlowUnsupported("Missing flow instruction");
-  if (stmt.kind === "unknown" || stmt.kind === "move")
+  if (unrunStatements.has(stmt.kind))
     throw new FlowUnsupported(
       `Flow execution does not yet support ${stmt.kind}`,
     );
