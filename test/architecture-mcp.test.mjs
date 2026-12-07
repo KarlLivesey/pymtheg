@@ -116,6 +116,8 @@ test("agents search every part of long records in a read-only store without chan
                 address: "node.NodeAddress",
                 // With no exact definition it stays unresolved.
                 fallback: "legacy.NodeAddress",
+                // A string-literal type names values, not types.
+                mode: '"NodeReady" | "NodeFailed"',
               },
               // An inline enum: its case names are no types, its payload is.
               returns: {
@@ -129,6 +131,7 @@ test("agents search every part of long records in a read-only store without chan
             NodeMissing: { type: "String" },
             "node.NodeAddress": { type: "String" },
             NodeAddress: { type: "Nat" },
+            NodeReady: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -379,6 +382,8 @@ test("agents search every part of long records in a read-only store without chan
           !usesTypes.includes("type:NodeAddress"),
         JSON.stringify(usesTypes),
       );
+      // "NodeReady" in quotes is a string value, not the type NodeReady.
+      assert.ok(!usesTypes.includes("type:NodeReady"), JSON.stringify(usesTypes));
       // The inline enum's case NodeMissing is a case, not the type NodeMissing.
       assert.ok(
         !usesTypes.includes("type:NodeMissing"),
