@@ -98,6 +98,9 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    // With no code links or planned locations, status reads no code, so it
+    // neither syncs the graph nor waits for one.
+    assert.equal((await call("plan_versions", {})).graphUpdate, undefined);
     // A drop, carry or replan names the entry a status row showed; a
     // changed entry is refused with advice to read it again.
     const row = version.version.items.find((i) => i.item === "R0");
@@ -290,6 +293,28 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         ["save_rs", "name has save"],
       ],
     );
+    // A batch add writes every pair, or none when one is refused.
+    const batch = await link("add", {
+      links: [
+        { record: "R9", selector: "SaveGo" },
+        { record: "R9", selector: "CallerGo" },
+      ],
+    });
+    assert.deepEqual(
+      [batch.summary.status, batch.items.map((i) => i.status)],
+      ["created", ["created", "created"]],
+    );
+    const refusedBatch = await link("add", {
+      links: [
+        { record: "R9", selector: "SaveTS" },
+        { record: "R9", selector: "NoSuchSymbol" },
+      ],
+    });
+    assert.deepEqual(
+      [refusedBatch.summary.status, refusedBatch.items.map((i) => i.status)],
+      ["refused", ["not-written", "selector-not-found"]],
+    );
+    assert.equal((await link("list", { record: "R9" })).total, 2);
     const unlinked = await link("unlinked", { symbols: true });
     assert.ok(unlinked.items.some((i) => i.id === "plan:R3"));
     const syms = await call("link_result", {
