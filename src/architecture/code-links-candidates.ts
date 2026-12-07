@@ -19,7 +19,8 @@
  * per record, never the program. */
 import type { ArchitectureEntity } from "./schema.js";
 import { kindFits, namesCode } from "./code-links-select.js";
-import { graphView, openGraph, syncGraph } from "./code-links-graph.js";
+import { graphView, openGraph } from "./code-links-graph.js";
+import { resolveAll } from "./code-links-resolve.js";
 import {
   planningRecords,
   projectRoot,
@@ -239,7 +240,22 @@ export async function linkCandidates(
         "Candidates share words with each record's title and note; they are suggestions to review, never applied. Link the right one with add (record and the candidate's ref).",
     });
     if (!chosen.length) return result([], null, () => undefined);
-    const { summary } = await syncGraph(root, input);
+    // Each record's linked symbols as the graph has them now (a moved or
+    // re-indexed symbol by its current ID), as check resolves them.
+    const { resolved, graph: summary } = await resolveAll(
+      root,
+      links,
+      records,
+      input,
+    );
+    const linkedTo = new Map<string, Set<string>>();
+    for (const r of resolved)
+      linkedTo.set(
+        r.link.record,
+        (linkedTo.get(r.link.record) ?? new Set()).add(
+          r.current?.graphId ?? r.link.hint.graphId,
+        ),
+      );
     const graph = openGraph(root);
     if (!graph) return result([], summary, () => undefined);
     try {
@@ -265,19 +281,13 @@ export async function linkCandidates(
         const docWeight = (word: string) =>
           Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) / 2;
         // Pass 2: each record's best few declarations.
-        const linkedTo = new Map<string, Set<string>>();
-        for (const l of links)
-          linkedTo.set(
-            l.record,
-            (linkedTo.get(l.record) ?? new Set()).add(l.hint.graphId),
-          );
         // Code near each record's linked parent, parts, siblings and
         // planned connections (`code-links-near.ts`).
         const near = nearLinkedCode(
           store && planRowsFresh(store.db) ? store.db : null,
           graph,
           chosen,
-          links,
+          linkedTo,
         );
         const nearBy = new Map<string, number[]>();
         near.forEach((n, index) => {

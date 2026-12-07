@@ -13,7 +13,6 @@
  * Each place carries why it is near, e.g. "near R2's linked code (calls)". */
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureEntity } from "./schema.js";
-import type { StoredCodeLink } from "./code-links-types.js";
 import { childRecords, connectionsInto, planRecord } from "./plan-rows.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
@@ -65,11 +64,9 @@ export function nearLinkedCode(
   db: Database | null,
   graph: SqliteGraphStore,
   records: readonly ArchitectureEntity[],
-  links: readonly StoredCodeLink[],
+  /** Each record's linked symbols, by their current graph IDs. */
+  linkedTo: ReadonlyMap<string, ReadonlySet<string>>,
 ): NearCode[] {
-  const linkedTo = new Map<string, string[]>();
-  for (const l of links)
-    linkedTo.set(l.record, [...(linkedTo.get(l.record) ?? []), l.hint.graphId]);
   return records.map((record) => {
     const near: NearCode = { symbols: new Map(), files: new Map() };
     if (!db) return near;
