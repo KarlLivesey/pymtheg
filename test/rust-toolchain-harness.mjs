@@ -341,20 +341,15 @@ export function writeProject(root, files) {
 }
 
 /**
- * A Cargo cache of this test's own for the rest of the test. The route
- * refuses a run during which its Cargo cache changed, so a real-tool test
- * must not share one that other processes write.
+ * An environment with a Cargo cache of this test's own. The route refuses a
+ * run during which its Cargo cache changed, so a real-tool test must not
+ * share one that other tests write; it is passed to the index, never set
+ * for the whole process.
  */
 export async function ownCargoHome(t) {
   const home = await mkdtemp(join(tmpdir(), "pym-test-cargo-home-"));
-  const previous = process.env.CARGO_HOME;
-  process.env.CARGO_HOME = home;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.CARGO_HOME;
-    else process.env.CARGO_HOME = previous;
-    await rm(home, { recursive: true, force: true });
-  });
-  return home;
+  t.after(() => rm(home, { recursive: true, force: true }));
+  return { ...process.env, CARGO_HOME: home };
 }
 
 export async function scratch(use) {

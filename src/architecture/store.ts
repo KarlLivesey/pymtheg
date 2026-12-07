@@ -262,6 +262,24 @@ export function storeDocumentPaths(
         .map((r) => String(r.path))
     : [];
 }
+/** The active revision's (or `revision`'s) document paths and the SHA-256
+ * of each text, read without the texts. */
+export function storeDocumentHashes(
+  store: ArchitectureStore,
+  revision: string | null = activeRevisionId(store.db),
+): Map<string, string> {
+  const snapshot = revision
+    ? snapshotId(store.db, version(store), revision)
+    : null;
+  return new Map(
+    snapshot
+      ? store.db
+          .prepare("SELECT path, hash FROM documents WHERE revision = ?")
+          .all(snapshot)
+          .map((r): [string, string] => [String(r.path), String(r.hash)])
+      : [],
+  );
+}
 /** The active revision (or `revision`) has a document at `path` (no
  * document is read). */
 export function storeHasDocument(

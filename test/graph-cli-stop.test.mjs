@@ -11,10 +11,15 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { test } from "node:test";
+import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { closing, endChild } from "./owned-processes.mjs";
+
+// The tests share nothing (each has its own project and processes), so they
+// run at once: the file takes as long as its slowest test, not their sum.
+const cases = [];
+const test = (...args) => cases.push(args);
 
 const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
 const preload = new URL("./fixtures/graph-cli/stop-points.mjs", import.meta.url)
@@ -192,4 +197,8 @@ test("a reader that closes during the drain: the command's own exit code, no err
   const [code, signal] = await closed.wait();
   assert.deepEqual([code, signal], [0, null], stderr());
   assert.doesNotMatch(stderr(), /EPIPE|Error/);
+});
+
+describe("graph CLI stop", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
 });

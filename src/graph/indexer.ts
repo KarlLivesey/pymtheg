@@ -366,6 +366,18 @@ async function indexStaged(
       // analysis therefore leaves its unfinished mark over the previous
       // complete rows.
       if (holdsAny(staging)) await store.claimIndexRun?.();
+      // A project's first index publishes the files it has parsed before
+      // the long analysis, without their links, so that an answer meanwhile
+      // (marked partial: no index has completed) has their symbols and
+      // source. Analysis writes each file again, whole (C-53 holds the rest).
+      if (!indexedBefore && oldFiles.length === 0)
+        for (const module of deferring)
+          for (const file of heldRecords(staging, { only: module }))
+            if (file.result.status !== "failed")
+              await store.replaceFile({
+                ...file,
+                result: { ...file.result, links: [] },
+              });
     }),
   );
   // Written: release every captured text (C-2). Only the context files and
