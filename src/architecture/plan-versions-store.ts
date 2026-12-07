@@ -216,6 +216,8 @@ export interface ProgressCounts {
   total: number;
   planned: number;
   built: number;
+  /** Settled by the design alone, with no code (an accepted decision). */
+  accepted: number;
   unverified: number;
   dropped: number;
   carried: number;
@@ -313,6 +315,7 @@ const emptyCounts = (): ProgressCounts => ({
   total: 0,
   planned: 0,
   built: 0,
+  accepted: 0,
   unverified: 0,
   dropped: 0,
   carried: 0,
