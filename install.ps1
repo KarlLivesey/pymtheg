@@ -7,7 +7,7 @@
 #
 # Upgrade:   pymtheg upgrade (or run the same command again).
 # Uninstall: & ([scriptblock]::Create((irm https://raw.githubusercontent.com/KarlLivesey/pymtheg/main/install.ps1))) -Uninstall
-#            (refused while Pymtheg sessions run from it; add -Force to remove it anyway)
+#            (refused while Pymtheg sessions run from it; -Force stops them and removes it)
 #
 # Environment: PYMTHEG_VERSION, PYMTHEG_INSTALL_DIR (default %LOCALAPPDATA%\pymtheg),
 # PYMTHEG_BIN_DIR (default %LOCALAPPDATA%\pymtheg\bin, added to your user PATH),
@@ -151,9 +151,15 @@ if ($Uninstall) {
     # nothing, unless -Force.
     $holders = @(Get-VersionHolders '' | ForEach-Object { "process $($_.Id) ($(($_.Path.Substring($Versions.Length + 1) -split '[\\/]')[0]))" })
     if ($holders.Count -and -not $Force) {
-      throw ("Running Pymtheg processes use ${InstallDir}:`n  " + ($holders -join "`n  ") + "`nClose these sessions (agents, Studio), then run uninstall again; nothing was removed. -Uninstall -Force removes it anyway.")
+      throw ("Running Pymtheg processes use ${InstallDir}:`n  " + ($holders -join "`n  ") + "`nClose these sessions (agents, Studio), then run uninstall again; nothing was removed. -Uninstall -Force stops them and removes it.")
     }
-    if ($holders.Count) { Write-Host ("Removing anyway; these processes will fail:`n  " + ($holders -join "`n  ")) }
+    if ($holders.Count) {
+      # Windows cannot delete a running program's files: -Force stops them.
+      Write-Host ("Stopping these processes, then removing:`n  " + ($holders -join "`n  "))
+      $running = Get-VersionHolders ''
+      $running | Stop-Process -Force -ErrorAction SilentlyContinue
+      $running | Wait-Process -ErrorAction SilentlyContinue
+    }
   }
   if (-not (Test-OurShim)) { Write-Host "Left ${Shim}: it is not this installer's shim for $InstallDir." }
   elseif (Test-Path -LiteralPath $Shim) { Remove-Item -Force -LiteralPath $Shim }
