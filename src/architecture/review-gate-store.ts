@@ -80,8 +80,13 @@ export async function reviewStatus(
     return {
       gates: chosen.map(({ path, gate }) => {
         const now = head.input(gate.inputs);
-        return gateStatus(gate, path, now.hash, now.missing, (t) =>
-          head.owners.get(t),
+        return gateStatus(
+          gate,
+          path,
+          now.hash,
+          now.missing,
+          (t) => head.owners.get(t),
+          (t) => head.owners.has(t),
         );
       }),
     };
@@ -166,6 +171,12 @@ export async function changeReview(
         break;
       }
       case "score":
+        if (!head.owners.has(change.target))
+          throw new PlanVersionError(
+            "item-not-found",
+            `No planning record ${change.target}; a gate scores only records the plan holds. Define gate ${change.id} again with the records it reviews.`,
+            [change.target],
+          );
         gate = addScore(
           before!,
           {

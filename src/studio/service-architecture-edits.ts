@@ -23,7 +23,11 @@ import {
   sharedDesign,
   withLocalDesign,
 } from "../architecture/design-local.js";
-import { documentPathProblem, planSchema } from "../architecture/schema.js";
+import {
+  documentPathProblem,
+  planSchema,
+  type ArchitectureDocument,
+} from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
@@ -64,6 +68,11 @@ export async function withdrawArchitectureReview(
     return withdrawStoreBranchReview(store, id, active, metadata, signal);
   });
 }
+/** The documents a save also changes, given every document it saves (a
+ * record rename renames the review gates' targets). */
+export type RelatedEdit = (
+  documents: ArchitectureDocument[],
+) => ArchitectureDocument[];
 export async function editArchitectureDocument(
   architecture: ArchitectureAccess,
   revision: string,
@@ -76,6 +85,8 @@ export async function editArchitectureDocument(
   inTransaction?: CheckpointOptions["inTransaction"],
   /** Who made the change, shown with the revision. */
   source = "Edited in Studio",
+  /** Other documents this edit changes in the same checkpoint. */
+  related?: RelatedEdit,
 ) {
   const problem = documentPathProblem(path);
   if (problem) throw new StudioError(400, problem);
@@ -149,11 +160,12 @@ export async function editArchitectureDocument(
         );
       }
     }
-    const documents = documentsWith(
+    const edited = documentsWith(
       headDocuments.map((d) => d.path),
       (path) => read!(path),
       { path, text },
     );
+    const documents = related ? related(edited) : edited;
     const registry = sourceRegistry(documents),
       imported = registry.sources.some((s) =>
         s.documents.some((d) => d.path === path),

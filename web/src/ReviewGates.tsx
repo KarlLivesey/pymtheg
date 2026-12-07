@@ -2,7 +2,13 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
-type State = "pending" | "accepted" | "rejected" | "disputed" | "reconciled";
+type State =
+  | "missing"
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "disputed"
+  | "reconciled";
 interface Gate {
   id: string;
   title: string;
@@ -23,6 +29,7 @@ interface Gate {
 }
 
 const stateText: Record<State, string> = {
+  missing: "no longer a planning record",
   pending: "waiting for reviewers",
   accepted: "accepted",
   rejected: "not accepted",
