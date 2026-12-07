@@ -5,6 +5,8 @@ integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, \* / %, unary ! -, postfix.
 `Option<T>` is built in as the union `Some(T) | None`; a file that declares
 its own `Option` uses that one.
+`==` and `!=` compare a value with a variant of its type: `s == Planned`,
+`m.get(k) == Some(v)`, `o != None`.
 `Map<K, V>` is built in, with a String, Int, Nat or Bool key. `Map()` is the
 empty map where a map type is known (`let m: Map<String, Nat> = Map();`);
 `m.get(k)` is `Option<V>`, `m.insert(k, v)` and `m.remove(k)` give new maps,
