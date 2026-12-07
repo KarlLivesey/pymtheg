@@ -152,6 +152,17 @@ function pathOf(e: Expr): string | null {
   const base = pathOf(e.base);
   return base === null ? null : base + "." + e.name;
 }
+/** The sizes known for a Result value at `subject` (its Ok payload's) and
+ * at its field paths, as the sizes of `name`, the Ok payload's binding. */
+function okPayloadSizes(
+  bindings: Map<string, Cost>,
+  subject: string,
+  name: string,
+): [string, Cost][] {
+  return [...bindings]
+    .filter(([k]) => k === subject || k.startsWith(subject + "."))
+    .map(([k, v]) => [name + k.slice(subject.length), v]);
+}
 function resolvedSize(e: Expr, bindings: Map<string, Cost>): Cost {
   const path = pathOf(e);
   if (path !== null && bindings.has(path)) return bindings.get(path)!;
@@ -537,8 +548,19 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             item.next = expression(s.expr, bindings);
             break;
           case "try": {
-            // The error leaves here; the Ok payload continues.
-            const work = expression(s.expr, bindings);
+            // The error leaves here; the Ok payload continues, bound to the
+            // name with the size known for the Result, as a match's Ok arm.
+            const work = expression(s.expr, bindings),
+              subject = pathOf(s.expr),
+              sizes =
+                subject !== null &&
+                ir.info.get(nodeKey(s.expr.span))?.type?.kind === "result"
+                  ? okPayloadSizes(bindings, subject, s.name)
+                  : [];
+            for (const key of [...bindings.keys()])
+              if (key === s.name || key.startsWith(s.name + "."))
+                bindings.delete(key);
+            for (const [key, bound] of sizes) bindings.set(key, bound);
             item = { next: work, returned: work, upper: true };
             break;
           }
@@ -583,9 +605,12 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
               parts = s.arms.map((a) => {
                 const inner = new Map(bindings);
                 if (result && subject !== null && a.tag === "Ok" && a.binding)
-                  for (const [k, v] of bindings)
-                    if (k === subject || k.startsWith(subject + "."))
-                      inner.set(a.binding + k.slice(subject.length), v);
+                  for (const [k, v] of okPayloadSizes(
+                    bindings,
+                    subject,
+                    a.binding,
+                  ))
+                    inner.set(k, v);
                 return walk(a.body, inner);
               });
             const n = parts.reduce<Cost | null>(
