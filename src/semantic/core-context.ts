@@ -46,6 +46,9 @@ export interface CheckContext {
   // stay Nat. Names bind once per scope and machine updates read the state
   // before the event, so a bound holds throughout its region.
   floors: Map<string, bigint>;
+  /** Locals assigned in the current floor region: their floors lapse in
+   * the enclosing regions too (`lapseFloors`). */
+  lapsed: Set<string>;
   /** How many `branch` blocks enclose the statement being checked: channel
    * statements belong inside one. */
   branchDepth: number;
@@ -117,21 +120,34 @@ export function differenceKey(a: Expr, b: Expr): string | undefined {
     ? undefined
     : `${left} - ${right}`;
 }
-/** Checks `work` with the floors the conditions add, then restores the outer ones. */
+/** Checks `work` with the floors the conditions add, then restores the
+ * outer ones, less those of the locals `work` assigned. */
 export function withFloors<T>(
   ctx: CheckContext,
   conditions: Expr[],
   work: () => T,
 ): T {
-  const outer = ctx.floors;
+  const outer = ctx.floors,
+    outerLapsed = ctx.lapsed;
   const floors = new Map(outer);
   for (const condition of conditions) conditionFloors(condition, floors);
   ctx.floors = floors;
+  ctx.lapsed = new Set();
   try {
     return work();
   } finally {
+    const lapsed = ctx.lapsed;
     ctx.floors = outer;
+    ctx.lapsed = outerLapsed;
+    for (const name of lapsed) lapseFloors(ctx, name);
   }
+}
+/** A local is assigned: a floor that names it (`n`, `n.count`, `xs[n]`,
+ * `n - k`) no longer holds, here or in any region around it. */
+export function lapseFloors(ctx: CheckContext, name: string): void {
+  ctx.lapsed.add(name);
+  for (const key of [...ctx.floors.keys()])
+    if (key.split(/[^A-Za-z0-9_]+/).includes(name)) ctx.floors.delete(key);
 }
 export function add(
   ctx: CheckContext,

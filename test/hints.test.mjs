@@ -188,12 +188,24 @@ flow short(x: Nat) -> Nat {
   if x > 0 { return x - 2; }
   return 0;
 }
+flow spend() -> Nat {
+  let mut left: Nat = 5;
+  let cost: Nat = 2;
+  if left >= cost {
+    left = left - cost;
+    left = 0;
+    return left - cost;
+  }
+  return 0;
+}
 `,
     (file) => {
       const checked = run("check", file, "--format", "json");
       const report = JSON.parse(checked.stdout);
       const t002 = report.diagnostics.filter((d) => d.code === "T002");
-      assert.equal(t002.length, 4, checked.stdout);
+      // A guard holds until its local is assigned: spend's first
+      // subtraction reads `left` before it changes, its second after.
+      assert.equal(t002.length, 5, checked.stdout);
       const [pred, widen, lower, short] = [...t002].sort(
         (a, b) => a.span.start - b.span.start,
       );
