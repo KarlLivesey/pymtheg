@@ -9,7 +9,7 @@
 import { appendFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { agentLimits } from "./limits.js";
-import { freemem } from "node:os";
+import { freemem, totalmem } from "node:os";
 import {
   autoSyncDisabled,
   autoSyncStatus,
@@ -158,6 +158,11 @@ export async function workerInventory(
   }
 }
 
+/** An auto-sync worker with no sync for this long ends, with its session. */
+export const autoSyncIdleMs = 10 * 60_000;
+/** The share of the machine's memory past which a sync worker ends after a sync. */
+export const autoSyncMemoryShare = 0.25;
+
 /** Runs auto-sync in this process (the daemon's, or a fallback). */
 export async function startProjectSync(
   root: string,
@@ -170,12 +175,16 @@ export async function startProjectSync(
   const identity = rootIdentity(root);
   const registry = await discoverLanguages();
   // The sync worker keeps its index session (a TypeScript program, Rust
-  // setup) from one sync to the next, idle or not: it is ended only when
-  // the machine is short of memory, which the next sync then rebuilds.
+  // setup) from one sync to the next while edits come, so the next answer
+  // is quick. It ends, with its session, after `autoSyncIdleMs` without a
+  // sync, or after a sync when the machine is short of memory or the
+  // process holds more than `autoSyncMemoryShare` of it. The next sync
+  // starts a new worker: the same results, only slower.
   const jobs = graphJobs.createGraphJobs(root, {
-    idleMs: 2 ** 31 - 1,
+    idleMs: autoSyncIdleMs,
     retireAfter: (memory) =>
-      freemem() < Math.max(1024 * 1024 * 1024, memory.liveBytes),
+      freemem() < Math.max(1024 * 1024 * 1024, memory.liveBytes) ||
+      process.memoryUsage().rss > totalmem() * autoSyncMemoryShare,
   });
   const autoSync = startAutoSync(root, {
     registry,

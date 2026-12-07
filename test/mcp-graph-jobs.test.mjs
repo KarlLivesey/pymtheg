@@ -23,6 +23,7 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
+import { autoSyncIdleMs } from "../dist/mcp/graph-sync.js";
 import { upgradeAfter } from "../dist/mcp/rust-upgrade.js";
 
 const worker = new URL(
@@ -160,7 +161,11 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
 test("a worker that crashes ends its job; the next job starts a new worker and equals cold", async () => {
   const { base, root, write } = tree({ ...synFiles, "crash.syn": "boom" });
   const registry = languageRegistry([synthetic]);
-  const { jobs } = jobsFor(root, "crash-module");
+  let now = 0;
+  const { jobs } = jobsFor(root, "crash-module", {
+    clock: () => now,
+    idleMs: autoSyncIdleMs,
+  });
   try {
     const crashed = await run(jobs);
     assert.equal(crashed.state, "error");
@@ -169,6 +174,18 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     write("0.syn", "edited source 0");
     const next = await run(jobs);
     assert.equal(next.state, "complete");
+    assert.deepEqual(await differencesFromCold(base, root, registry), []);
+    // Auto-sync's quiet period: before it the worker (and its session) is
+    // kept; after it the worker ends, and the next job starts a new one
+    // whose result again equals cold.
+    now += autoSyncIdleMs - 1;
+    assert.equal(graphJobs.releaseIfIdle(jobs), false);
+    now += 1;
+    assert.equal(graphJobs.releaseIfIdle(jobs), true);
+    const started = jobs.generation;
+    write("1.syn", "edited source 1");
+    assert.equal((await run(jobs)).state, "complete");
+    assert.equal(jobs.generation, started + 1);
     assert.deepEqual(await differencesFromCold(base, root, registry), []);
   } finally {
     await graphJobs.close(jobs);
