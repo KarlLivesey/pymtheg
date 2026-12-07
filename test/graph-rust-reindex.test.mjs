@@ -78,8 +78,9 @@ const calls = (rows, name) =>
   rows.links.filter((l) => l.kind === "calls" && l.targetName === name);
 
 test("a Cargo.lock change re-resolves the library version a link names", async (t) => {
+  // The trait impl's method gets a derived link (moved with the facts below).
   const lib =
-    '#[cfg(feature="x")]pub mod child;pub fn helper()->u32{11}pub fn run(_:tracing::Level)->u32{helper()}';
+    '#[cfg(feature="x")]pub mod child;pub fn helper()->u32{11}pub fn run(_:tracing::Level)->u32{helper()}pub trait T{fn m(&self);}pub struct S;impl T for S{fn m(&self){}}';
   const lock = (version) =>
     `version=4\n[[package]]\nname="app"\nversion="0.0.0"\ndependencies=["tracing"]\n[[package]]\nname="tracing"\nversion="${version}"\nsource="registry+https://github.com/rust-lang/crates.io-index"\n`;
   const names = (version) => (rows) => {

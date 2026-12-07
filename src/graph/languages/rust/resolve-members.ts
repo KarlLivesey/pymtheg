@@ -251,7 +251,7 @@ export function implReceivers(
     if (!own || own.uncertain || !own.ids.size) continue;
     const ids = [...own.ids].sort();
     emit({
-      key: `impl-receiver:${impl.range.start}`,
+      key: `impl-receiver:${impl.id}`,
       file: impl.file,
       sourceId: impl.id,
       kind: "receiver",
