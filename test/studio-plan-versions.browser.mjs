@@ -69,6 +69,11 @@ try {
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 2 to build",
   );
+  // What to build next, in build order: nothing waits here, so both are
+  // ready, in the version's order.
+  await expect(
+    panel.getByRole("list", { name: "Next to build" }).getByRole("listitem"),
+  ).toHaveText(["Start (R1) — ready", "Total (R2) — ready"]);
   const items = panel.getByRole("table", { name: "Planned items" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
