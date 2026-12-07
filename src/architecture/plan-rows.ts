@@ -39,7 +39,11 @@ function ensureTables(db: Database) {
       "CREATE INDEX IF NOT EXISTS plan_records_doc_parent ON plan_records (document, parent, position);" +
       "CREATE INDEX IF NOT EXISTS plan_records_doc_location ON plan_records (document, location, position);" +
       "CREATE INDEX IF NOT EXISTS plan_record_links_doc_target ON plan_record_links (document, target, kind, position, ordinal);" +
-      "CREATE INDEX IF NOT EXISTS plan_records_title ON plan_records (title);",
+      "CREATE INDEX IF NOT EXISTS plan_records_title ON plan_records (title);" +
+      // Each record's changes, one row per added, changed or removed record
+      // in a checkpoint save (the body as saved; none when removed).
+      "CREATE TABLE IF NOT EXISTS plan_record_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT NOT NULL, document TEXT NOT NULL, id TEXT NOT NULL, change TEXT NOT NULL, body TEXT);" +
+      "CREATE INDEX IF NOT EXISTS plan_record_history_id ON plan_record_history (id, seq);",
   );
 }
 
@@ -58,7 +62,7 @@ function activeSnapshot(db: Database): string | null {
 export function planRowIndexesCurrent(db: Database): boolean {
   return !!db
     .prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_records_title'",
+      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_record_history_id'",
     )
     .get();
 }
@@ -101,6 +105,8 @@ function applyPlanRows(
   now: ReadonlyMap<string, string | undefined>,
   text: (path: string) => string,
   existed: boolean,
+  /** The checkpoint being saved, whose record changes are recorded. */
+  checkpoint?: string,
 ): void {
   const meta = (key: string) =>
     db.prepare("SELECT value FROM meta WHERE key = ?").get(key)?.value;
@@ -120,8 +126,14 @@ function applyPlanRows(
     "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
   );
   const bodies = db.prepare(
-    "SELECT position, body FROM plan_records WHERE document = ?",
+    "SELECT position, id, body FROM plan_records WHERE document = ? ORDER BY position",
   );
+  const addHistory = db.prepare(
+    "INSERT INTO plan_record_history (checkpoint, document, id, change, body) VALUES (?, ?, ?, ?, ?)",
+  );
+  // History starts where the rows were already current: a full rebuild
+  // (rows of an older store) records nothing.
+  const recording = checkpoint !== undefined && incremental;
   const removeRecord = db.prepare(
     "DELETE FROM plan_records WHERE document = ? AND position = ?",
   );
@@ -133,9 +145,15 @@ function applyPlanRows(
     if (now.has(path) && before.get(path) === now.get(path)) continue;
     const items = now.has(path) ? planItemsOf(text(path)) : [];
     // What the rows hold for the document now, by position.
-    const held = new Map(
-      bodies.all(path).map((r) => [Number(r.position), String(r.body)]),
-    );
+    const rows = bodies.all(path);
+    const held = new Map(rows.map((r) => [Number(r.position), String(r.body)]));
+    if (recording)
+      recordChanges(
+        rows.map((r) => ({ id: String(r.id), body: String(r.body) })),
+        items.map((item) => ({ id: item.id, body: JSON.stringify(item) })),
+        (id, change, body) =>
+          addHistory.run(checkpoint, path, id, change, body),
+      );
     items.forEach((item, position) => {
       const body = JSON.stringify(item);
       const old = held.get(position);
@@ -171,6 +189,33 @@ function applyPlanRows(
   }
   setMeta.run("plan_rows", snapshot);
   setMeta.run("plan_rows_rule", rowsRule);
+}
+
+/** One document's record changes, by record ID (a record moved to another
+ * position is unchanged); a repeated ID is matched by its occurrence. */
+function recordChanges(
+  before: readonly { id: string; body: string }[],
+  after: readonly { id: string; body: string }[],
+  add: (id: string, change: string, body: string | null) => void,
+) {
+  const keyed = (records: readonly { id: string; body: string }[]) => {
+    const seen = new Map<string, number>();
+    return new Map(
+      records.map((r) => {
+        const n = seen.get(r.id) ?? 0;
+        seen.set(r.id, n + 1);
+        return [r.id + "#" + n, r] as const;
+      }),
+    );
+  };
+  const old = keyed(before);
+  for (const [key, record] of keyed(after)) {
+    const was = old.get(key);
+    old.delete(key);
+    if (!was) add(record.id, "added", record.body);
+    else if (was.body !== record.body) add(record.id, "changed", record.body);
+  }
+  for (const record of old.values()) add(record.id, "removed", null);
 }
 
 /** Each document's content hash in revision snapshot `revision`. */
@@ -234,6 +279,7 @@ export function writePlanRowsInSave(
   snapshot: string,
   documents: readonly { path: string; text: string }[],
   hashOf: (path: string) => string,
+  checkpoint: string,
 ): void {
   const existed = hasRows(db);
   ensureTables(db);
@@ -244,6 +290,7 @@ export function writePlanRowsInSave(
     new Map(documents.map((d) => [d.path, hashOf(d.path)])),
     (path) => texts.get(path) ?? "",
     existed,
+    checkpoint,
   );
 }
 
@@ -366,4 +413,47 @@ export function* plannedConnections(
       kind: String(r.kind),
       target: String(r.target),
     };
+}
+
+/** One page of a record's changes (`R1`), newest first, each with the
+ * checkpoint that saved it. */
+export function recordHistory(
+  db: Database,
+  id: string,
+  offset: number,
+  limit: number,
+): {
+  total: number;
+  items: {
+    checkpoint: string;
+    label: string;
+    created: string;
+    document: string;
+    change: string;
+  }[];
+} {
+  if (
+    !db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'")
+      .get()
+  )
+    return { total: 0, items: [] };
+  const total = Number(
+    db
+      .prepare("SELECT COUNT(*) AS n FROM plan_record_history WHERE id = ?")
+      .get(id)?.n ?? 0,
+  );
+  const items = db
+    .prepare(
+      "SELECT h.checkpoint, c.label, c.created, h.document, h.change FROM plan_record_history h LEFT JOIN checkpoints c ON c.id = h.checkpoint WHERE h.id = ? ORDER BY h.seq DESC LIMIT ? OFFSET ?",
+    )
+    .all(id, limit, offset)
+    .map((r) => ({
+      checkpoint: String(r.checkpoint),
+      label: String(r.label ?? ""),
+      created: String(r.created ?? ""),
+      document: String(r.document),
+      change: String(r.change),
+    }));
+  return { total, items };
 }

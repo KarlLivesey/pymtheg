@@ -6,6 +6,7 @@ import { useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
 import { api, ApiError } from "./api";
+import { shownRecordId } from "./display";
 import { PlanEditor } from "./PlanEditor";
 import {
   useArchitectureOverview,
@@ -611,6 +612,7 @@ export function ArchitectureView({
           ) : (
             <ArchitectureViewBrowser
               index={index}
+              kindCounts={summary?.kinds ?? {}}
               view={view}
               query={query}
               setQuery={setQuery}
@@ -655,7 +657,7 @@ export function ArchitectureView({
                   setDetail(null);
                   setError("");
                   setNotice(
-                    `Deleted planning record ${id} in a new revision; earlier revisions keep it.`,
+                    `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,
                   );
                   void load().catch((e) => setError(String(e)));
                 }}

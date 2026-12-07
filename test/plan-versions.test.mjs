@@ -323,12 +323,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R2", note: "Later, in v2." }],
     });
+    const r2 = await planItemDetail({ ...options, item: "R2" });
     assert.deepEqual(
       [
         (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
-        (await planItemDetail({ ...options, item: "R2" })).note,
+        r2.note,
       ],
       ["", "Later, in v2."],
+    );
+    // Each save that changed R2 is in its history, newest first.
+    assert.deepEqual(
+      [r2.changes[0].change, r2.changes.at(-1).change],
+      ["changed", "added"],
     );
     // A built item planned again is built only once its linked code changes.
     await changePlanVersion({
