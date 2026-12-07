@@ -337,7 +337,6 @@ export async function analyzeModule(
       resolution = output.resolution;
       if (
         !reuse ||
-        toolchain ||
         scope.size !== output.resolutionFiles.length ||
         [...scope].some((path) => !inputSet.has(path)) ||
         heldPaths.some((path) => !scope!.has(path)) ||
