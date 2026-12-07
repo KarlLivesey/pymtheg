@@ -6,6 +6,7 @@
  */
 import { contractExpression } from "./expression.js";
 import { formatDuration } from "../language/lexer.js";
+import { CLOCK_EVENT, timeMachine } from "../behaviour/machine-time.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { blocks, nodeKey, wildcard } from "../language/ast.js";
 import {
@@ -128,6 +129,13 @@ export type ContractExpr =
       type: ContractType;
     }
   | { kind: "unary"; op: "!" | "-"; expr: ContractExpr }
+  /** The smaller or larger of two machine integers (`min`/`max`). */
+  | {
+      kind: "extreme";
+      op: "min" | "max";
+      left: ContractExpr;
+      right: ContractExpr;
+    }
   | {
       kind: "binary";
       op: string;
@@ -260,6 +268,10 @@ export interface ContractBody {
 export interface ContractMachine {
   symbolId: string;
   name: string;
+  /** A timed machine counts time in whole steps of `stepMs` (`clock`):
+   * `event` is the clock tick, called once per step by the caller (the
+   * machine reads no clock), and every Duration and timer is in steps. */
+  clock?: { stepMs: string; event: string };
   /** Why the machine is not emitted; its lists are then empty. */
   unsupported?: string;
   states: {
@@ -329,6 +341,7 @@ function integers(e: ContractExpr): string[] {
     case "unary":
       return integers(e.expr);
     case "binary":
+    case "extreme":
       return [...integers(e.left), ...integers(e.right)];
     case "quantifier":
       return [...integers(e.size), ...integers(e.body)];
@@ -1073,12 +1086,12 @@ export function lowerBody(
   };
 }
 
-/** Lower a self-contained machine; throws BodyUnsupported for composition. */
-export function lowerMachine(m: Machine): ContractMachine {
-  if (m.clock)
-    throw new BodyUnsupported(
-      `Machine ${m.name} has a clock; timed machines are not emitted yet`,
-    );
+/** Lower a self-contained machine; throws BodyUnsupported for composition.
+ * A timed machine is lowered as checking counts it (machine-time.ts): time
+ * in whole clock steps, timers that stop at one past their bound, and the
+ * clock tick as an event of its own. */
+export function lowerMachine(source: Machine): ContractMachine {
+  const m = source.clock ? timeMachine(source) : source;
   const params = new Map((m.params ?? []).map((p) => [p.name, p.value]));
   const states = new Set(m.states.map((s) => s.name));
   // Enum variant names. Data lowering turns most into strings already; one
@@ -1133,6 +1146,15 @@ export function lowerMachine(m: Machine): ContractMachine {
           left: expr(e.left, locals),
           right: expr(e.right, locals),
         };
+      case "call":
+        if ((e.name === "min" || e.name === "max") && e.args.length === 2)
+          return {
+            kind: "extreme",
+            op: e.name,
+            left: expr(e.args[0]!.expr, locals),
+            right: expr(e.args[1]!.expr, locals),
+          };
+        throw new BodyUnsupported(`Unsupported machine call ${e.name}`);
       default:
         throw new BodyUnsupported(
           e.kind === "field"
@@ -1141,12 +1163,58 @@ export function lowerMachine(m: Machine): ContractMachine {
         );
     }
   };
+  const none = new Set<string>();
   const binders = (ps: { name: string; size: Expr }[] | undefined) =>
     (ps ?? []).map((p) => ({ name: p.name, size: size(p.size) }));
-  const none = new Set<string>();
+  // The clock tick advances every timer by one step, stopping at one past
+  // its bound ("more than the bound"): one update per timer, and one per
+  // element of an indexed timer.
+  const clockTick = (e: Machine["events"][number]) => ({
+    name: e.name,
+    params: [],
+    guard: expr(e.guard, none),
+    updates: source.states
+      .filter((t) => t.timer)
+      .flatMap((t) => {
+        const limit: ContractExpr = {
+          kind: "integer",
+          value: String(m.states.find((x) => x.name === t.name)!.max),
+        };
+        const state: ContractExpr = { kind: "state", name: t.name };
+        const advance = (current: ContractExpr): ContractExpr => ({
+          kind: "extreme",
+          op: "min",
+          left: {
+            kind: "binary",
+            op: "+",
+            left: current,
+            right: { kind: "integer", value: "1" },
+          },
+          right: limit,
+        });
+        return t.size
+          ? Array.from({ length: Number(size(t.size)) }, (_, i) => {
+              const index: ContractExpr = { kind: "integer", value: String(i) };
+              return {
+                name: t.name,
+                index,
+                value: advance({ kind: "index", base: state, index }),
+              };
+            })
+          : [{ name: t.name, value: advance(state) }];
+      }),
+  });
   return {
     symbolId: m.id,
     name: m.name,
+    ...(source.clock
+      ? {
+          clock: {
+            stepMs: String(source.clock.step),
+            event: CLOCK_EVENT,
+          },
+        }
+      : {}),
     states: m.states.map((s) => {
       if (!s.values && !["Bool", "Int", "Nat"].includes(s.type.name))
         throw new BodyUnsupported(
@@ -1164,6 +1232,7 @@ export function lowerMachine(m: Machine): ContractMachine {
       };
     }),
     events: m.events.map((e) => {
+      if (source.clock && e.name === CLOCK_EVENT) return clockTick(e);
       const params = binders(e.params),
         locals = new Set(params.map((p) => p.name));
       for (const u of e.updates)
