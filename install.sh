@@ -8,7 +8,8 @@
 #
 # Upgrade:   pymtheg upgrade (or run the same command again).
 # Uninstall: curl -fsSL .../install.sh | sh -s -- --uninstall
-#            (refused while Pymtheg sessions run from it; --uninstall --force removes it anyway)
+#            (refused while Pymtheg sessions run from it; --uninstall --force removes it anyway;
+#            also removes the agent entries 'pymtheg install' added globally)
 #
 # Environment:
 #   PYMTHEG_VERSION        release tag to install (default: the latest release)
@@ -236,6 +237,13 @@ if [ "${1:-}" = "--uninstall" ]; then
       say "Removing anyway; these processes will fail at their next file load:"
       printf '%s\n' "$holders" | sed '/^$/d; s/^/  process /'
     fi
+    # Agents started from the entries 'pymtheg install' added would fail once
+    # the program is gone, so those go first, while it can still remove them.
+    # Global entries only: entries added to one project stay in that project.
+    if [ -x "$root/current/bin/pymtheg" ]; then
+      "$root/current/bin/pymtheg" uninstall --yes --location global ||
+        say "Could not remove Pymtheg's agent entries; see above. Continuing."
+    fi
   fi
   if ! our_link; then
     say "Left $link: it is not a link into $INSTALL_DIR."
@@ -259,7 +267,7 @@ if [ "${1:-}" = "--uninstall" ]; then
     fi
   fi
   say "Pymtheg uninstalled (removed its files in $INSTALL_DIR and $link)."
-  say "Agent entries made by 'pymtheg install' stay; remove them first with 'pymtheg uninstall'."
+  say "Kept: your trust answers and caches, each project's .pymtheg/ folder, and entries added to one project with 'pymtheg install --location local'."
   exit 0
 fi
 [ $# -eq 0 ] || fail "unknown argument '$1' (only --uninstall)."

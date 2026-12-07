@@ -153,10 +153,16 @@ cd your-project && pymtheg init
 
 `pymtheg install` asks which agents and whether globally or for one project
 (`--yes` takes every agent it finds, globally); it keeps other servers in each
-file and backs a file up before changing it. One global entry serves whichever
-project the agent is opened in. `pymtheg uninstall` removes only Pymtheg's
-entries; `pymtheg install --print-config <agent>` prints the entry to add by
-hand.
+file and backs a file up before changing it. For Claude Code it also allows
+Pymtheg's tools without a prompt each time (`--no-permissions` leaves that
+out). One global entry serves whichever project the agent is opened in.
+`pymtheg uninstall` removes only Pymtheg's entries; `pymtheg install
+--print-config <agent>` prints the entry to add by hand.
+
+To remove Pymtheg, run `curl -fsSL https://raw.githubusercontent.com/KarlLivesey/pymtheg/main/install.sh | sh -s -- --uninstall`
+(it removes the global agent entries first), or for an npm install,
+`pymtheg uninstall` then `npm rm -g pymtheg`. Your trust answers and caches
+(`~/.config/pymtheg`, `~/.cache/pymtheg`) and each project's `.pymtheg/` stay.
 
 Studio's **Connect agent** button shows the exact configuration for your
 installation, with a **Copy configuration** button. Agents start with

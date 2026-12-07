@@ -7,7 +7,7 @@ import { newPlanItem } from "./planning.js";
 import { parentLoops } from "./planning-integrity.js";
 import { refusedStatus } from "./plan-status.js";
 import { PlanVersionError } from "./plan-versions.js";
-import { planItemSchema, type PlanItem } from "./schema.js";
+import { canonicalPlanPath, planItemSchema, type PlanItem } from "./schema.js";
 
 export type ConnectionKind = PlanItem["links"][number]["kind"];
 export interface PlanRecordInput {
@@ -101,7 +101,11 @@ export function planRecords(
     else if (input.parent !== undefined)
       record.parent = "plan:" + bare(input.parent);
     if (input.location === null) delete record.location;
-    else if (input.location !== undefined) record.location = input.location;
+    else if (input.location !== undefined)
+      record.location =
+        input.location.path === undefined
+          ? input.location
+          : { ...input.location, path: canonicalPlanPath(input.location.path) };
     if (input.status !== undefined) {
       const refused = refusedStatus(record.kind, input.status);
       if (refused) throw new PlanVersionError("invalid-input", refused, [id]);

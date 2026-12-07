@@ -205,7 +205,20 @@ function statusView(
                     reason: i.proposal.reason,
                     accept: `requirement_links add with record plan:${i.item} and selector ${i.proposal.symbol.graphId}`,
                   }
-                : { status: i.proposal.status, reason: i.proposal.reason },
+                : i.proposal.status === "ambiguous"
+                  ? {
+                      status: "ambiguous",
+                      reason: i.proposal.reason,
+                      // The first candidates, so one can be linked without a search.
+                      candidates: i.proposal.candidates.map((c) => ({
+                        ref: c.graphId,
+                        kind: c.kind,
+                        identity: c.identity,
+                        path: c.path,
+                        line: c.line,
+                      })),
+                    }
+                  : { status: i.proposal.status, reason: i.proposal.reason },
           }
         : {}),
     })) ?? [];

@@ -39,6 +39,16 @@ export function documentPathProblem(path: string): string | null {
     ? `Use a relative document path, spelt one way: ${JSON.stringify(path)} has an empty, "." or ".." segment, a leading or trailing "/", a "\\" or a NUL.`
     : null;
 }
+/** A planned location's path spelt one way: empty and "." segments
+ * dropped, so "src/", "./src" and "src//" all read "src" (a location names
+ * a folder or a file, whichever the code has). */
+export function canonicalPlanPath(path: string): string {
+  const canonical = path
+    .split("/")
+    .filter((s) => s !== "" && s !== ".")
+    .join("/");
+  return canonical || path;
+}
 /** Why the first of these input paths is not canonical, or null. */
 export function nonCanonicalDocumentPath(
   paths: Iterable<string>,
