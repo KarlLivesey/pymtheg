@@ -2,7 +2,16 @@
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile, truncate } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  open,
+  rm,
+  stat,
+  truncate,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readArchitectureFolder } from "../dist/architecture/store.js";
@@ -279,6 +288,15 @@ test("oversized documents are rejected with a too-large discovery reason", async
     assert.equal(page.state, "present");
     assert.equal(page.text.length, 64 * 1024);
     assert.equal(page.nextByteOffset, 64 * 1024);
+    // Rewritten in place with its size and modification time kept: the
+    // content no longer matches, so nothing is read.
+    const { atime, mtime } = await stat(file);
+    const handle = await open(file, "r+");
+    await handle.write(Buffer.from("Z"), 0, 1, 0);
+    await handle.close();
+    await utimes(file, atime, mtime);
+    const rewritten = await readAttachmentPage(scratch, recorded, 0);
+    assert.deepEqual([rewritten.state, rewritten.text], ["changed", null]);
     await truncate(file, 16 * 1024 * 1024 + 2);
     assert.equal(
       (await readAttachmentPage(scratch, recorded, 0)).state,
