@@ -144,7 +144,10 @@ for (const target of ["typescript", "rust", "go"])
           ? []
           : ["Machine Wide not emitted: machine state n range exceeds int64"],
       );
-      assert.match(source, /Time is injected: call \w+ once per clock step of 300000 ms/);
+      assert.match(
+        source,
+        /Time is injected: call \w+ once per clock step of 300000 ms/,
+      );
       if (target === "typescript") {
         // Flow bodies and machines follow the design and must type-check.
         assert.match(source, /switch \(r\.tag\)/);

@@ -85,8 +85,7 @@ export function timeMachine(m: Machine): Machine {
         const name = timerOf(timer)!,
           other = timer === e.left ? e.right : e.left,
           bound = limit(other);
-        if (bound === undefined || bound > timers.get(name)!)
-          refuse(name, e);
+        if (bound === undefined || bound > timers.get(name)!) refuse(name, e);
         const read =
           timer.kind === "index"
             ? { ...timer, index: convert(timer.index) }
