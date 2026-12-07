@@ -125,7 +125,10 @@ export function registerDesignHistoryTools(
           )),
         });
       } catch (error) {
-        return output({ error: operationError(error, "invalid-input") }, true);
+        return output(
+          { error: operationError(error, "invalid-input", workspace.root) },
+          true,
+        );
       } finally {
         slot?.release();
       }

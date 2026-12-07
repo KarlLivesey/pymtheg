@@ -617,7 +617,7 @@ export function registerPlanVersionTools(
         return output(
           {
             error: {
-              ...operationError(error, "invalid-input"),
+              ...operationError(error, "invalid-input", workspace.root),
               ...(known ? { action: known } : {}),
             },
             ...(Array.isArray(e.items) && e.items.length

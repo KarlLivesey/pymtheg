@@ -68,7 +68,14 @@ async function run({ action, input }: LinkWorkerJob) {
       );
     parentPort!.postMessage({ kind: "result", view });
   } catch (error) {
-    parentPort!.postMessage({ kind: "error", error: operationError(error) });
+    parentPort!.postMessage({
+      kind: "error",
+      error: operationError(
+        error,
+        undefined,
+        input.root === undefined ? undefined : String(input.root),
+      ),
+    });
   }
 }
 // Jobs arrive one at a time (the server runs one link job per connection).
