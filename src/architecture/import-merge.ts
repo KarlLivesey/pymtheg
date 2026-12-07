@@ -19,6 +19,9 @@ const sourceSchema = z
     include: z.array(z.string()).optional(),
     exclude: z.array(z.string()).optional(),
     attach: z.array(z.string()).optional(),
+    /** Kept on this machine: its documents never reach the committed
+     * design folder (design-local.ts). */
+    private: z.boolean().optional(),
     documents: z.array(
       z.object({
         path: z.string(),
@@ -48,7 +51,14 @@ const registrySchema = z
   .passthrough();
 export type ImportSource = Pick<
   z.infer<typeof sourceSchema>,
-  "id" | "label" | "kind" | "selection" | "include" | "exclude" | "attach"
+  | "id"
+  | "label"
+  | "kind"
+  | "selection"
+  | "include"
+  | "exclude"
+  | "attach"
+  | "private"
 >;
 export class ArchitectureConflict extends Error {
   readonly status = 409;
@@ -82,7 +92,7 @@ export function sourceRegistry(documents: readonly ArchitectureDocument[]) {
     );
   }
 }
-function registryDocument(
+export function registryDocument(
   registry: z.infer<typeof registrySchema>,
 ): ArchitectureDocument {
   return {

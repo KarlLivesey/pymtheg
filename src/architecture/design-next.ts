@@ -15,6 +15,7 @@ import {
 } from "./design-text.js";
 import type { DesignData } from "./history.js";
 import { nativePlanPath } from "./import-merge.js";
+import { designBoundary, sharedDesign } from "./design-local.js";
 import {
   designChange,
   exportDesignData,
@@ -28,15 +29,21 @@ import {
   type ArchitectureStore,
 } from "./store.js";
 
-/** The store's head documents and design data. */
-export function storeDesignContent(store: ArchitectureStore): DesignContent {
+/** The store's head documents, all of them, private sources' included. */
+export function storeHeadDocuments(store: ArchitectureStore) {
   const head = storeActiveRevisionId(store);
+  return head
+    ? storeDocumentPaths(store, head).map((path) =>
+        readStoreDocument(store, head, path),
+      )
+    : [];
+}
+
+/** The store's head documents and design data as the committed folder
+ * holds them: private sources' documents left out (design-local.ts). */
+export function storeDesignContent(store: ArchitectureStore): DesignContent {
   return {
-    documents: head
-      ? storeDocumentPaths(store, head).map((path) =>
-          readStoreDocument(store, head, path),
-        )
-      : [],
+    documents: sharedDesign(storeHeadDocuments(store)),
     design: exportDesignData(store.db),
   };
 }
@@ -91,7 +98,17 @@ export function changedNext(
   const hashes = head
     ? storeDocumentHashes(store, head)
     : new Map<string, string>();
-  const read = (path: string) => readStoreDocument(store, head!, path);
+  const stored = (path: string) => readStoreDocument(store, head!, path);
+  // Private sources' documents stay local, and the registries are written
+  // in their shared form (design-local.ts).
+  const boundary = designBoundary(
+    (path) => (hashes.has(path) ? stored(path).text : undefined),
+    hashes.keys(),
+  );
+  const read = (path: string) => {
+    const text = boundary.shared(path);
+    return text === undefined ? stored(path) : { path, text };
+  };
   const made: DesignText = new Map(Object.entries(designFolderFiles));
   const digests = new Map<string, string>();
   // Files left as the folder holds them: their text is made only if asked.
@@ -99,6 +116,13 @@ export function changedNext(
   let planFiles: DesignText | undefined;
   const plan = () => (planFiles ??= documentText(read(nativePlanPath)));
   for (const [path, hash] of hashes) {
+    if (boundary.local.has(path)) continue;
+    const rewritten = boundary.shared(path);
+    if (rewritten !== undefined) {
+      for (const [name, text] of documentText({ path, text: rewritten }))
+        made.set(name, text);
+      continue;
+    }
     const file = "documents/" + path;
     if (path === nativePlanPath && hash === heldPlan)
       for (const [held, digest] of folder) {
