@@ -794,17 +794,21 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         "src/lib.rs",
       ]);
     }
-    // While the lock Cargo brought up to date stays derived (its packages
-    // missing from the cache each time), a sync after a source edit reuses
-    // that resolution of the unchanged Cargo files without asking Cargo; an
+    // The lock Cargo brought up to date stays derived. A sync after a source
+    // edit reuses that resolution without asking Cargo while the Cargo files
+    // and the registry cache are unchanged: not after the run that fetched
+    // (the cache changed under it), nor once the cache gains a release. An
     // explicit index asks Cargo again online.
     const cargoCalls = async () =>
       (await readFile(join(bin, "log"), "utf8")).trim().split("\n").length;
-    for (const [refreshDependencies, asked] of [
+    for (const [refreshDependencies, asked, gained] of [
+      [false, 2],
       [false, 0],
+      [false, 2, "ext-1.1.0.crate"],
       [undefined, 2],
     ]) {
-      await rm(join(home, "registry"), { recursive: true, force: true });
+      if (gained)
+        await writeFile(join(home, "registry/cache/index", gained), "newer");
       await appendFile(join(root, "src/lib.rs"), "// edit\n");
       const before = await cargoCalls();
       await indexProject(
