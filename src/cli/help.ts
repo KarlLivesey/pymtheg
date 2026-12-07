@@ -66,6 +66,10 @@ const commands = [
     "Retain architecture documents and their provenance.",
   ],
   [
+    "history export|import FILE [--include-private] [--root DIRECTORY] [--json]",
+    "Write a design's full history (checkpoints, plan versions, code links) to a file, or merge one in, to move it between checkouts.",
+  ],
+  [
     `fmt FILE${identity.extension} [--check|--write]`,
     "Format source, or report the first differing line.",
   ],

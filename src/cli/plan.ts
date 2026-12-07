@@ -69,8 +69,9 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          of 8+ characters), saved as a new checkpoint; refused
                                          while a record it would delete has a code link or is
                                          planned in the open version; versions and links stay
-  finish NEXT_ID [--title TEXT] [--note TEXT]
-                                         exit 1 while items are neither built, dropped nor carried
+  finish NEXT_ID [--title TEXT] [--note TEXT] [--rest carry|drop]
+                                         exit 1 while items are neither built, dropped nor carried;
+                                         --rest carries or drops every item left, in the same change
 `;
 /** What planning a document's headings did, in one line. */
 function documentText(r: DocumentRecords) {
@@ -247,6 +248,7 @@ export async function planCommand(
       "--file",
       "--from-document",
       "--limit",
+      "--rest",
       ...recordOptions,
     ];
     for (let i = 1; i < args.length; i++) {
@@ -451,12 +453,16 @@ export async function planCommand(
         }
       } else if (sub === "drop" || sub === "carry" || sub === "replan")
         change = { action: sub, item: one("RECORD"), ...text("--reason") };
-      else if (sub === "finish")
+      else if (sub === "finish") {
+        const rest = values.get("--rest");
+        if (rest !== undefined && rest !== "carry" && rest !== "drop")
+          throw usage("plan finish --rest takes carry or drop");
         change = {
           action: "finish",
           next: { id: one("NEXT_ID"), ...text("--title"), ...text("--note") },
+          ...(rest ? { rest, ...text("--reason") } : {}),
         };
-      else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
+      } else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
       // D22: a first change to a project never set up gets its trust answer.
       await initialiseForCliWrite(values.get("--root"), signal);
       const s = await changePlanVersion({

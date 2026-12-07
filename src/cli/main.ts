@@ -120,7 +120,9 @@ try {
           ? (await import("./plan.js")).planUsage
           : args[0] === "link"
             ? (await import("./link.js")).linkUsage
-            : help(),
+            : args[0] === "history"
+              ? (await import("./history.js")).historyUsage
+              : help(),
     );
   } else if (args[0] === "graph") {
     process.exitCode = await (
@@ -134,6 +136,10 @@ try {
     process.exitCode = await (
       await import("./plan.js")
     ).planCommand(args.slice(1), cancel.signal);
+  } else if (args[0] === "history") {
+    process.exitCode = await (
+      await import("./history.js")
+    ).historyCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "trust") {
     await trustCommand(run);
   } else if (args[0] === "install" || args[0] === "uninstall") {
