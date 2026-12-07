@@ -214,8 +214,10 @@ export function indexCallEdges(build: ArchitectureBuild): void {
           return;
         }
         const target = chooseDefinition(
+          build,
           functions.get(raw.callee),
           catalogue.path,
+          raw.callee,
         );
         const bindings = record(raw.bindings) ? raw.bindings : null;
         const required = target ? parameters.get(target) : null;
