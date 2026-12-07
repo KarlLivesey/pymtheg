@@ -58,11 +58,15 @@ function installerHost(installer: string, windows: boolean): InstallerHost {
   return { command: shell, args: [installer], path: UNIX_PATH };
 }
 
-/** This process's environment with PATH replaced (whatever its case). */
+/** This process's environment with PATH replaced (whatever its case). A
+ * PSModulePath from PowerShell 7 would make Windows PowerShell load that
+ * version's modules and lose cmdlets, so it is left out: Windows PowerShell
+ * sets its own. */
 function installerEnv(path: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env))
-    if (name.toUpperCase() !== "PATH") env[name] = value;
+    if (!["PATH", "PSMODULEPATH"].includes(name.toUpperCase()))
+      env[name] = value;
   env.PYMTHEG_USER_PATH = process.env.PATH ?? "";
   env.PATH = path;
   return env;

@@ -48,7 +48,10 @@ function run(command, args, options = {}) {
 }
 const npm = (args, cwd) =>
   windows
-    ? run("npm.cmd", args, { cwd, shell: true })
+    ? run(["npm.cmd", ...args].map((a) => `"${a}"`).join(" "), [], {
+        cwd,
+        shell: true,
+      })
     : run("npm", args, { cwd });
 
 // 1. Two bundles of this tree, as releases vA and vB in a local folder.
@@ -120,10 +123,17 @@ const launcher = (env, ...args) =>
     ? spawnArgs(join(env.PYMTHEG_BIN_DIR, "pymtheg.cmd"), args, env, true)
     : spawnArgs(join(env.PYMTHEG_BIN_DIR, "pymtheg"), args, env);
 function spawnArgs(command, args, env, shell = false) {
+  const inherited = { ...process.env };
+  // As `pymtheg upgrade` does: Windows PowerShell sets its own module path.
+  for (const name of Object.keys(inherited))
+    if (name.toUpperCase() === "PSMODULEPATH") delete inherited[name];
   return {
-    command: shell ? `"${command}"` : command,
-    args: shell ? args.map((a) => `"${a}"`) : args,
-    options: { env: { ...process.env, HOME: home, ...env }, shell },
+    // A .cmd runs only through a shell: one command line, quoted.
+    command: shell
+      ? [command, ...args].map((a) => `"${a}"`).join(" ")
+      : command,
+    args: shell ? [] : args,
+    options: { env: { ...inherited, HOME: home, ...env }, shell },
   };
 }
 const sync = (c) => run(c.command, c.args, c.options);

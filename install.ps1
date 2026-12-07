@@ -199,7 +199,9 @@ try {
   $line = Get-Content (Join-Path $tmp 'SHA256SUMS') | Where-Object { ($_ -split '\s+')[1] -eq $asset } | Select-Object -First 1
   if (-not $line) { throw "SHA256SUMS of $version has no entry for $asset." }
   $want = ($line -split '\s+')[0].ToLower()
-  $got = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash.ToLower()
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  $stream = [System.IO.File]::OpenRead((Join-Path $tmp $asset))
+  try { $got = -join ($sha.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) } finally { $stream.Dispose() }
   if ($got -ne $want) { throw "$asset does not match SHA256SUMS ($got, expected $want); nothing installed." }
 
   # Claim the folder and record the new version before it exists.

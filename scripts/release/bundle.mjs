@@ -78,11 +78,11 @@ function run(command, args, cwd) {
   // npm is npm.cmd on Windows, which runs only through a shell.
   const r =
     windows && command === "npm"
-      ? spawnSync(
-          "npm.cmd",
-          args.map((a) => JSON.stringify(a)),
-          { cwd, stdio: "inherit", shell: true },
-        )
+      ? spawnSync(["npm.cmd", ...args].map((a) => `"${a}"`).join(" "), {
+          cwd,
+          stdio: "inherit",
+          shell: true,
+        })
       : spawnSync(command, args, { cwd, stdio: "inherit" });
   if (r.error) throw r.error;
   if (r.status !== 0)
