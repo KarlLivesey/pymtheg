@@ -118,6 +118,10 @@ test("Nat subtraction in machine state suggests a declaration that checks when p
   state n: Nat in 0..3 = 1 + 2;
   event dec when n > 0 { n = n - 1; }
   event bump when n < 2 { n = (n - 1) + 2; }
+  state c: Nat in 0..2 = 1;
+  event spend when n >= c { n = n - c; }
+  event pay when true { n = if c <= n { n - c } else { n }; }
+  event over when c >= n && n > 1 { n = n - c; }
   invariant ok = n <= 3;
 }
 machine Pool(w: Nat = 2) {
@@ -134,8 +138,10 @@ machine Pool(w: Nat = 2) {
         (d) => d.code === "T002",
       );
       // `n - 1` under the guard `n > 0` stays Nat, also for an element
-      // (`p[i]`) and another machine's state (`Counter.n`); only bump's is Int.
-      assert.equal(t002.length, 1, checked.stdout);
+      // (`p[i]`) and another machine's state (`Counter.n`), and `n - c`
+      // under `n >= c` or an enclosing `if c <= n`; only bump's and over's
+      // (whose guard bounds `c - n`) are Int.
+      assert.equal(t002.length, 2, checked.stdout);
       for (const d of t002)
         assert.equal(
           d.message,
