@@ -1113,19 +1113,41 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     );
     await imported("--allow-broken-links");
     await fromDocument();
+    // v3 finishes with R12 carried: v3 keeps R12 as it was finished.
+    await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v4" },
+      rest: "carry",
+    });
     await design(
       "# Design\n\n## R14 Keep data {#keep-data}\n\nSurvive a restart.\n\n## Old rule {#old-rule}\n\nGone soon.\n",
     );
     await imported("--allow-broken-links");
     const changedIds = await fromDocument();
+    const finishedRow = (
+      await planVersionStatus({ ...options, version: "v3", limit: 1000 })
+    ).version.items.find((i) => i.item === "R12");
     assert.deepEqual(
       [
         changedIds.renamed,
         changedIds.created,
         changedIds.removed.map((r) => r.item).filter((i) => i === "R13"),
         (await detail("R14")).title,
+        finishedRow?.title,
+        (await detail("R14")).versions.map((v) => [v.version, v.item ?? "R14"]),
       ],
-      [[{ from: "R12", to: "R14" }], [], ["R13"], "Keep data"],
+      [
+        [{ from: "R12", to: "R14" }],
+        [],
+        ["R13"],
+        "Keep data",
+        "Keep data",
+        [
+          ["v3", "R12"],
+          ["v4", "R14"],
+        ],
+      ],
     );
     // A review gate accepts a target only on enough independent scores at
     // its threshold, of the design as frozen; a change accepts nothing.

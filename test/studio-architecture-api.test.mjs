@@ -154,6 +154,42 @@ test("imported records, documents, versions, search and plans round-trip through
       (await ok(`architecture/record?revision=${at}&id=plan%3AQ`)).answeredBy,
       ["plan:D"],
     );
+    // Saving a record keeps the order records are listed in: a document
+    // added after the plan stays listed after it.
+    const added = await ok("architecture/document", {
+      revision: at,
+      path: "later.json",
+      label: "Later catalogue",
+      answer: "saved",
+      text: JSON.stringify({
+        types: { Later: { number: 2, owner: "service" } },
+        functions: [
+          {
+            id: "service.later",
+            symbol: "F9",
+            name: "later",
+            owner: "service",
+            args: {},
+            returns: "Later",
+          },
+        ],
+      }),
+    });
+    const listed = async (revision) =>
+      (
+        await ok(`architecture/records-page?revision=${revision}&limit=100`)
+      ).items.map((r) => r.id);
+    const before = await listed(added.id);
+    const decision = await ok(
+      `architecture/record?revision=${added.id}&id=plan%3AD`,
+    );
+    const resaved = await ok("architecture/plan", {
+      revision: added.id,
+      label: "Retitle D",
+      target: { document: decision.entity.document, originalId: "D" },
+      item: { ...decision.data, title: "SQLite store" },
+    });
+    assert.deepEqual(await listed(resaved.id), before);
     const restored = await ok("architecture/import", {
       label: "Reimport older bundle",
       bundle: { ...full, index: { ...full.index, indexVersion: 2 } },

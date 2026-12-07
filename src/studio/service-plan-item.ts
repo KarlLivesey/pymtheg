@@ -28,7 +28,7 @@ import {
   planningIntegrityRegression,
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
-import { prepareDesign } from "./prepare-design.js";
+import { documentsWith, prepareDesign } from "./prepare-design.js";
 import {
   documentPathProblem,
   documentSchema,
@@ -399,10 +399,11 @@ export async function savePlanItem(
     if (position < 0) current.items.push(item);
     else current.items[position] = item;
     const read = head ? storeDocumentReader(store, head.id) : null;
-    const documents = (head?.documents ?? [])
-      .filter((d) => d.path !== path)
-      .map((d) => read!(d.path));
-    documents.push({ path, text: JSON.stringify(current, null, 2) });
+    const documents = documentsWith(
+      (head?.documents ?? []).map((d) => d.path),
+      (path) => read!(path),
+      { path, text: JSON.stringify(current, null, 2) },
+    );
     if (captured) {
       const oldDocument = documents.find((d) => d.path === sourceContractsPath);
       const previous = oldDocument
