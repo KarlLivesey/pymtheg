@@ -13,23 +13,31 @@ document writes and Studio name the collision.
 **Correct design results.** Catalogue type text is read by one tokeniser:
 quoted values name no type, a template's `${…}` parts do, a dotted or `::`
 name is looked up whole, and `import("x").T` or `<T as Tr>::Assoc` never
-binds to an unrelated local type. A link that may name any record sees
+binds to an unrelated local type, and a parameter label is not a type. A
+link that may name any record sees
 every definition of its name. A question's answer, an item's status and
 open work follow one rule, including for a named version. A linked target
 that only moved is not a changed target.
 
 **Planning.** `fromDocument` turns a design document's requirement headings
-into planning records in one call. A planned `depends-on` that code does
-not show is unconfirmed, not missing.
+into planning records in one call; running it again changes only records it
+made, and only when their heading changed. A planned `depends-on` that code
+does not show is unconfirmed, not missing. Each planning record keeps its
+change history, and an earlier checkpoint can be restored from the CLI, MCP
+or Studio. Studio shows readable record IDs (R1, R2…) and accepts every
+connection kind. Item detail for a named version matches its status rows.
 
-**Design language and scaffolds.** `x in xs`, `all` and `any` work in flows
-and rules; check reports what verify cannot lower; very deep type nesting
-is a located error. Scaffolds emit conditional expressions, map operations,
-retry backoff and `within`, and parallel protocol calls.
+**Design language and scaffolds.** Built-in `Set<T>`; record update
+`T { a: 1, ..t }`; `x in xs`, `all` and `any` in flows and rules; check
+reports what verify cannot lower; very deep type nesting is a located error.
+Scaffolds emit conditional expressions, map operations, retry backoff and
+`within`, and parallel protocol calls; a recursive cycle that waits is async
+as a whole in TypeScript, Go and Rust.
 
 **Faster and clearer.** An edit in one language no longer re-analyses
 another language's files. A Studio save no longer sets off repeated reads.
-The first index reports progress to a waiting query, and `init` ends with
+Studio notices an outside write made while it starts. The first index
+reports progress to a waiting query, and `init` ends with
 what to do next. MCP and CLI error messages say what was wrong and what to
 run next. Peak memory of a large TypeScript index is lower.
 
