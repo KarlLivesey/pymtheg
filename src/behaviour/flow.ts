@@ -159,7 +159,8 @@ export function blockedStep(
       span,
     };
   }
-  const pending = frame.pending && plan.ir.symbols.get(frame.pending.op);
+  const pending =
+    frame.pending?.op !== undefined && plan.ir.symbols.get(frame.pending.op);
   if (pending)
     return {
       message: `The flow cannot complete: no outcome of ${pending.name} can ever hold, so the call is never answered`,

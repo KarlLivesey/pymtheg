@@ -118,6 +118,24 @@ test("tagged outcomes and nested calls share source semantics", () => {
       block,
     );
   }
+  // A helper's own parallel block waiting for answers parks its branch as
+  // well: the outer block's other branch still runs, and here its submit is
+  // what lets the inner calls be answered, so every order returns.
+  const nested = (helper) =>
+    model(
+      `machine D { state asked: Nat in 0..2 = 0; state poked: Bool = false; event go when asked < 2 { asked = asked + 1; } event poke when !poked { poked = true; } invariant ok = asked <= 2; } op ask(id: Nat) -> Unit protocol D { submit go; outcome unit when poked; }; op ping() -> Unit protocol D { submit poke; outcome unit when true; }; flow helper() -> Unit { ${helper} return unit; } flow main() -> Unit { parallel { call helper(); call ping(); } return unit; }`,
+    );
+  for (const helper of [
+    "parallel { call ask(1); call ask(2); }",
+    "parallel for i in 2 { call ask(i); }",
+  ]) {
+    const graph = nested(helper);
+    assert.ok(
+      graph.states.some((s) => s.status === "returned"),
+      helper,
+    );
+    assert.deepEqual(graph.blocked ?? [], [], helper);
+  }
   // Branch blocks run as threads sharing a channel: a pipeline returns with
   // its producer waiting on the full channel; a receiver on a channel no
   // branch closes waits for ever; a second close is a violation.

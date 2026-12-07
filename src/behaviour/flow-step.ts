@@ -29,6 +29,8 @@ import {
   outcomeName,
   park,
   parkingFrame,
+  parkWaiting,
+  submittable,
   receive,
   settleTaken,
   unpark,
@@ -38,7 +40,11 @@ export function ordinarySuccessors(
   state: FlowState,
 ): FlowEdge[] {
   if (state.status !== "running") return [];
-  return threadSteps(plan, state, ordinaryStep) ?? ordinaryStep(plan, state);
+  return (
+    threadSteps(plan, state, ordinaryStep) ??
+    parkWaiting(plan, state) ??
+    ordinaryStep(plan, state)
+  );
 }
 /** One step of the top frame's own next instruction. */
 function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
@@ -267,7 +273,21 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     // allow; after a failure it may also be abandoned (its group is
     // cancelled), like a stopped call.
     for (const [j, p] of pending) {
-      for (const { d, output, span } of answers(plan, state, p)) {
+      if (p.op === undefined) {
+        // An element parked while its own block waits: back on top, it
+        // takes one step (an answer to one of its block's calls).
+        const resumed = clone(next),
+          record = resumed.frames.at(-1)!.fanout![key]!,
+          call = record.pending![j]!;
+        delete record.pending![j];
+        record.running = true;
+        record.current = j;
+        unpark(resumed, call);
+        choices.push(...ordinaryStep(plan, resumed));
+      }
+      for (const { d, output, span } of p.op === undefined
+        ? []
+        : answers(plan, state, p)) {
         const response = clone(next),
           record = response.frames.at(-1)!.fanout![key]!,
           call = record.pending![j]!;
@@ -340,21 +360,8 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     }
     const edges: FlowEdge[] = [];
     for (const i of block.remaining) {
-      const call = stmt.body[i]!,
-        target = plan.ir.info.get(nodeKey(call.span))?.target,
-        d = target ? plan.ir.symbols.get(target) : undefined;
       // A submit that is not possible now waits; the branch is not chosen.
-      if (d && callable(d) && d.meta.protocol) {
-        const machineId = plan.operationProtocols.get(d.id)!,
-          event = plan.protocols
-            .get(machineId)!
-            .machine.events.find((e) => e.name === d.meta.protocol!.submit)!;
-        if (
-          expressionValue(plan.ir, event.guard, state.protocols[machineId]!) !==
-          true
-        )
-          continue;
-      }
+      if (!submittable(plan, state, stmt.body[i]!)) continue;
       const branch = clone(next),
         current = branch.frames.at(-1)!;
       (current.parallel ??= {})[key] = {
@@ -365,7 +372,23 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       current.pc = instruction.branches![i]!;
       edges.push(edge(branch, "parallel branch"));
     }
-    for (const [i, call] of Object.entries(block.pending))
+    for (const [i, call] of Object.entries(block.pending)) {
+      if (call.op === undefined) {
+        // A branch parked while its own block waits: back on top, it takes
+        // one step (an answer to one of its block's calls).
+        const resumed = clone(next),
+          current = resumed.frames.at(-1)!,
+          answered = (current.parallel ??= {})[key] ?? {
+            remaining: block.remaining,
+            pending: { ...block.pending },
+          };
+        current.parallel[key] = answered;
+        delete answered.pending[i];
+        answered.running = Number(i);
+        unpark(resumed, call);
+        edges.push(...ordinaryStep(plan, resumed));
+        continue;
+      }
       for (const { d, output, span } of answers(plan, state, call)) {
         const response = clone(next),
           current = response.frames.at(-1)!,
@@ -383,6 +406,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         } else receive(plan, response, current, call, d, output);
         edges.push({ state: response, operation: d.name + " response", span });
       }
+    }
     return edges;
   }
 
