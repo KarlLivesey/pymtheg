@@ -32,9 +32,15 @@ import { planSchema, type PlanItem } from "./schema.js";
 import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
+  readStoreIndex,
   storeActiveRevisionId,
   storeHasDocument,
 } from "./store.js";
+import {
+  documentRecordInputs,
+  headingRegistryPath,
+  type DocumentRecords,
+} from "./plan-from-document.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import {
   entriesDigest,
@@ -585,12 +591,18 @@ export type PlanVersionChange =
       note?: string;
       /** Records to plan into the new version. */
       items?: PlannedItem[];
+      /** A design document whose headings are planned as records too
+       * (plan-from-document.ts). */
+      fromDocument?: string;
     }
   | {
       action: "plan";
       /** Records to plan; new ones (with a title) are created, and a note
        * or connections given here are written to the record. */
       items: (PlannedItem & ShownEntry)[];
+      /** A design document whose headings are planned as records too
+       * (plan-from-document.ts). */
+      fromDocument?: string;
     }
   | {
       action: "drop" | "carry" | "replan";
@@ -828,17 +840,72 @@ async function recordCode(
 /** Applies one change (`applyPlanVersionChange`); the reply also names
  * any path the shared design and a private source both hold
  * (design-local.ts), which the change kept shared. */
-export async function changePlanVersion(
-  input: ChangePlanVersionInput,
-): Promise<
-  PlanVersionStatus & { checkpoint: string | null; privateConflicts?: string[] }
+export async function changePlanVersion(input: ChangePlanVersionInput): Promise<
+  PlanVersionStatus & {
+    checkpoint: string | null;
+    privateConflicts?: string[];
+    fromDocument?: DocumentRecords;
+  }
 > {
-  const result = await applyPlanVersionChange(input);
+  // A document's headings, planned as records with the items given (an
+  // item given for the same record adds to what its heading says).
+  let fromDocument: DocumentRecords | undefined;
+  if (
+    (input.action === "start" || input.action === "plan") &&
+    input.fromDocument
+  ) {
+    const found = await documentRecords(input, input.fromDocument);
+    fromDocument = found.report;
+    const given = new Map(
+      (input.items ?? []).map((i) => [bare(i.item), i] as const),
+    );
+    input = {
+      ...input,
+      items: [
+        ...found.inputs.map((i) => ({ ...i, ...given.get(i.item) })),
+        ...(input.items ?? []).filter(
+          (i) => !found.inputs.some((f) => f.item === bare(i.item)),
+        ),
+      ],
+    };
+  }
+  const result = {
+    ...(await applyPlanVersionChange(input)),
+    ...(fromDocument ? { fromDocument } : {}),
+  };
   const conflicts = await privateConflictsAt(
     await projectRoot(input.root),
     input.writer,
   );
   return conflicts.length ? { ...result, privateConflicts: conflicts } : result;
+}
+
+/** The record inputs that plan a head document's headings, and what they
+ * do (plan-from-document.ts). */
+async function documentRecords(input: ChangePlanVersionInput, path: string) {
+  return withStore(
+    await projectRoot(input.root),
+    false,
+    input.writer,
+    (store) => {
+      const head = store && storeActiveRevisionId(store);
+      if (!store || !head || !storeHasDocument(store, path, head))
+        throw new PlanVersionError(
+          "invalid-input",
+          `No design document ${path}. Give a document path as read_architecture lists it (documents section), after importing it.`,
+        );
+      const index = readStoreIndex(store, head)!;
+      const ids = new Set(index.entities.map((e) => e.id));
+      return documentRecordInputs(
+        readStoreDocument(store, head, path),
+        storeHasDocument(store, headingRegistryPath, head)
+          ? readStoreDocument(store, head, headingRegistryPath)
+          : undefined,
+        readPlanDocument(store)?.plan.items ?? [],
+        (id) => ids.has(id),
+      );
+    },
+  );
 }
 
 /** Applies one change and returns the status of the version changed (or

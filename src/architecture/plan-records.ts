@@ -33,6 +33,9 @@ export interface PlanRecordInput {
   connections?: { kind: ConnectionKind; to: string }[] | undefined;
   /** Planned connections from this record, removed. Each must exist. */
   disconnect?: { kind: ConnectionKind; to: string }[] | undefined;
+  /** The heading this record is planned from (its identity, `heading:…`):
+   * a `supports` link to it (plan-from-document.ts). */
+  heading?: string | undefined;
 }
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -131,6 +134,19 @@ export function planRecords(
     );
   for (const input of inputs) {
     const record = next.find((i) => i.id === bare(input.item))!;
+    if (
+      input.heading &&
+      !record.links.some(
+        (l) => l.kind === "supports" && l.target === input.heading,
+      )
+    ) {
+      record.links.push({ kind: "supports", target: input.heading });
+      if (headRevision)
+        record.linkBaselines = {
+          ...record.linkBaselines,
+          [input.heading]: headRevision,
+        };
+    }
     for (const c of input.connections ?? []) {
       const target = "plan:" + bare(c.to);
       if (target === "plan:" + record.id)
