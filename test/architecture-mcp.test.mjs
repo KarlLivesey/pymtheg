@@ -145,6 +145,30 @@ test("agents search every part of long records in a read-only store without chan
           ],
           { Shared: { number: 1, owner: "svc" } },
         ],
+        // Another catalogue: one operation called twice, and Duration.
+        [
+          "catalogue/other.json",
+          [
+            [
+              "svc.twice",
+              "T1",
+              {
+                args: { first: "Nat", second: "Nat" },
+                edges: [
+                  { callee: "svc.consume", bindings: { value: "first" } },
+                  { callee: "svc.consume", bindings: { value: "second" } },
+                ],
+              },
+            ],
+            ["svc.consume", "T2", { args: { value: "Nat" } }],
+            [
+              "svc.lease",
+              "T3",
+              { args: { delay: "Duration" }, returns: "Duration" },
+            ],
+          ],
+          {},
+        ],
       ].map(([path, functions, types]) => ({
         path,
         text: JSON.stringify({
@@ -255,6 +279,26 @@ test("agents search every part of long records in a read-only store without chan
       assert.deepEqual(
         model.unresolved.map((u) => u.where),
         ["app_run.returns"],
+      );
+      // Each step keeps its own bindings, even calling one operation twice.
+      const twice = await read({ section: "model", id: "function:T1" });
+      assert.ok(
+        twice.source.includes(
+          "call svc_consume(first) as step1;\n  call svc_consume(second) as step2;",
+        ),
+        twice.source,
+      );
+      assert.deepEqual(twice.unresolved, []);
+      // A built-in type is used as it is, never declared or unresolved.
+      const lease = await read({ section: "model", id: "function:T3" });
+      assert.ok(
+        lease.source.includes("flow svc_lease(delay: Duration) -> Duration"),
+        lease.source,
+      );
+      assert.ok(!lease.source.includes("type Duration"), lease.source);
+      assert.deepEqual(
+        lease.unresolved.map((u) => u.where),
+        ["svc_lease.returns"],
       );
       const second = await read({
         section: "compare",
