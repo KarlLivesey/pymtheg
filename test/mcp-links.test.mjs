@@ -286,13 +286,17 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     );
     // A record that calls a linked one is near that code's callers, even
     // with no word in common.
-    const planned = await call("plan_versions", {
+    const callsR1 = await call("plan_versions", {
       action: "plan",
       items: [
-        { item: "R10", title: "Zzz tally", connections: [{ kind: "calls", to: "R1" }] },
+        {
+          item: "R10",
+          title: "Zzz tally",
+          connections: [{ kind: "calls", to: "R1" }],
+        },
       ],
     });
-    assert.equal(planned.error, undefined, JSON.stringify(planned.error));
+    assert.equal(callsR1.error, undefined, JSON.stringify(callsR1.error));
     const near = (await link("candidates", { record: "R10" })).items[0];
     assert.deepEqual(
       near.candidates.map((c) => [c.identity, c.near]),

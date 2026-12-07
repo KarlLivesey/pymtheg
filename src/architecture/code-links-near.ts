@@ -76,7 +76,8 @@ export function nearLinkedCode(
     const item = planRecord(db, bare(record.id));
     if (!item) return near;
     const nearSymbols = (ids: Iterable<string>, why: string) => {
-      for (const id of ids) if (!near.symbols.has(id)) near.symbols.set(id, why);
+      for (const id of ids)
+        if (!near.symbols.has(id)) near.symbols.set(id, why);
     };
     const nearFile = (symbol: string, why: string) => {
       const file = graphStore.getSymbol(graph, symbol)?.file;
@@ -117,7 +118,12 @@ export function nearLinkedCode(
       for (const s of linkedTo.get(id) ?? [])
         nearFile(
           s,
-          why(id, other.parent === record.id ? "same file as a part" : "same file as a sibling"),
+          why(
+            id,
+            other.parent === record.id
+              ? "same file as a part"
+              : "same file as a sibling",
+          ),
         );
     }
     return near;
