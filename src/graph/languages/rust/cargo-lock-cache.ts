@@ -46,6 +46,30 @@ function stamp(path: string): string {
   }
 }
 
+/**
+ * A cache file's content, hashed: Cargo rewrites some (a sparse index's
+ * `config.json`) unchanged on every online fetch, which a modification
+ * time would count as a change. A folder counts by name only.
+ */
+function contentStamp(path: string): string {
+  try {
+    return statSync(path).isDirectory()
+      ? "folder"
+      : contentHash(readFileSync(path, "latin1"));
+  } catch {
+    return "-";
+  }
+}
+
+/** A downloaded `.crate` file, which Cargo never changes once written. */
+function sizeStamp(path: string): string {
+  try {
+    return String(statSync(path).size);
+  } catch {
+    return "-";
+  }
+}
+
 /** The program and settings a Cargo call runs with (cargo-run.ts runCargo). */
 function cargoIdentity(cargo: HostCargo, home: string) {
   const env = Object.fromEntries(
@@ -104,8 +128,7 @@ function lockNames(text: string): string[] {
 /**
  * What the local registry cache holds for `names`: in every registry, the
  * index cache entry of each name and the downloaded `.crate` files of it,
- * and each registry's own top-level files (its configuration, a git
- * index's state).
+ * and each registry's own top-level files (its configuration).
  */
 function registryState(home: string, names: readonly string[]) {
   const list = (dir: string) => {
@@ -123,9 +146,9 @@ function registryState(home: string, names: readonly string[]) {
       registry,
       list(join(index, registry))
         .filter((entry) => entry !== ".cache")
-        .map((entry) => [entry, stamp(join(index, registry, entry))]),
+        .map((entry) => [entry, contentStamp(join(index, registry, entry))]),
       sorted.map((name) =>
-        stamp(join(index, registry, ".cache", indexPath(name))),
+        contentStamp(join(index, registry, ".cache", indexPath(name))),
       ),
     ]),
     cache: list(cache).map((registry) => {
@@ -139,7 +162,7 @@ function registryState(home: string, names: readonly string[]) {
                 file.startsWith(`${name}-`) &&
                 /^\d/.test(file.slice(name.length + 1)),
             )
-            .map((file) => [file, stamp(join(cache, registry, file))]),
+            .map((file) => [file, sizeStamp(join(cache, registry, file))]),
         ),
       ];
     }),
