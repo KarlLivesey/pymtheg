@@ -157,7 +157,10 @@ export async function runAnalysisInWorkers(
     const perWorker = threads.length
       ? Math.max(0, process.memoryUsage().rss - rssBefore) / threads.length
       : 0;
-    const need = Math.max(peak, perWorker) * HEADROOM || model0 * 2;
+    // Until a group is measured, at least twice the model's heap: a
+    // worker's programs come on top of its model.
+    const need =
+      Math.max(peak, perWorker, peak ? 0 : model0 * 2) * HEADROOM;
     return need === 0
       ? 1
       : Math.max(1, Math.min(workers, Math.floor(budget / need)));
@@ -213,8 +216,9 @@ export async function runAnalysisInWorkers(
   };
   /**
    * Adds workers while the measured costs fit the budget and groups remain;
-   * never while a worker is still starting, so each addition rests on
-   * workers that are already running.
+   * never while a worker is still building its model, so each addition
+   * rests on workers that are already running. Called when a worker has
+   * built its model and after each group.
    */
   const grow = () => {
     if (starting) return;
@@ -250,6 +254,9 @@ export async function runAnalysisInWorkers(
         if (message.kind === "ready") {
           model0 = Math.max(model0, message.heap);
           starting--;
+          // Once the started workers have built their models, more may
+          // start, without waiting for a first group to finish.
+          grow();
           return;
         }
         peak = Math.max(peak, message.heap);
