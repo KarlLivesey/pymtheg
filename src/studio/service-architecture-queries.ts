@@ -466,11 +466,13 @@ export async function architectureAttachments(
       .map((d) => readStoreDocument(store, revision, d.path)),
   );
   const listed = [];
-  for (const attachment of attachments)
-    listed.push({
-      ...attachment,
-      state: (await attachmentState(architecture.root, attachment)).state,
-    });
+  for (const attachment of attachments) {
+    const { state, message } = await attachmentState(
+      architecture.root,
+      attachment,
+    );
+    listed.push({ ...attachment, state, ...(message ? { message } : {}) });
+  }
   return listed;
 }
 /** One page of an attachment's text, read while it holds its recorded content. */
