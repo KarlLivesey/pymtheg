@@ -261,15 +261,11 @@ export async function runCommandIndex(
       readMetadata(currentStore),
     );
     const { stale } = staleFilesOf(root, inventory, metadata, registry);
-    const pending = metadata.files.some(
-      (f) => f.status === "failed" && !f.cacheable,
-    );
     const fingerprint = () =>
       input.fingerprintOf(currentStore.projectId, inventory, metadata);
     if (
       !stale.length &&
       input.rustSettingsCurrent() &&
-      !pending &&
       !report.errors.length &&
       !report.analysisErrors.length &&
       !report.resolutionErrors.length

@@ -344,12 +344,13 @@ test("the ordinary graph command preserves UTF-16 byte hashes and source spans",
       "malformed.ts",
       "unsupported.go",
     ]);
-    assert.match(
-      malformed.sync.report.errors[0].message,
-      /UTF-16 with a byte-order mark/,
-    );
+    // Named failures of the files' content, not errors of the run.
+    assert.deepEqual(malformed.sync.report.errors, []);
+    const reason = (path) =>
+      malformed.failedFiles.find((file) => file.path === path).reason;
+    assert.match(reason("malformed.ts"), /UTF-16 with a byte-order mark/);
     assert.equal(
-      malformed.sync.report.errors[1].message,
+      reason("unsupported.go"),
       "Unsupported source encoding: expected valid UTF-8",
     );
   } finally {
