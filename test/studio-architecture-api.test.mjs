@@ -123,6 +123,37 @@ test("imported records, documents, versions, search and plans round-trip through
         await ok(`architecture/record?revision=${planned.id}&id=function%3AF1`)
       ).dependents.includes("plan:durability"),
     );
+    // A question's answers come with its record: the satisfiers that make
+    // it answered (an accepted decision), not an accepted unbuilt function.
+    let at = planned.id;
+    for (const item of [
+      { ...newPlanItem("Q"), kind: "question", title: "Which store?" },
+      {
+        ...newPlanItem("D"),
+        kind: "decision",
+        title: "SQLite",
+        status: "accepted",
+        links: [{ kind: "satisfies", target: "plan:Q" }],
+      },
+      {
+        ...newPlanItem("F"),
+        kind: "function",
+        title: "open()",
+        status: "accepted",
+        links: [{ kind: "satisfies", target: "plan:Q" }],
+      },
+    ])
+      at = (
+        await ok("architecture/plan", {
+          revision: at,
+          label: "Plan " + item.id,
+          item: { ...item, owner: "service" },
+        })
+      ).id;
+    assert.deepEqual(
+      (await ok(`architecture/record?revision=${at}&id=plan%3AQ`)).answeredBy,
+      ["plan:D"],
+    );
     const restored = await ok("architecture/import", {
       label: "Reimport older bundle",
       bundle: { ...full, index: { ...full.index, indexVersion: 2 } },

@@ -14,9 +14,13 @@ import { status, type Detail } from "./ArchitectureViewData";
 
 /** A record's status as shown: a code item's comes from its code links
  * (built, planned, unverified, superseded) at the head revision, read once
- * per revision; an earlier revision shows the status it stored. */
+ * per revision; an earlier revision shows the status it stored. Statuses
+ * read for another revision are never shown on this one. */
 export function useCodeStatus(revision: string) {
-  const [statuses, setStatuses] = useState<Record<string, string>>({});
+  const [read, setRead] = useState<{
+    revision: string;
+    statuses: Record<string, string>;
+  } | null>(null);
   useEffect(() => {
     let live = true;
     api(
@@ -24,16 +28,22 @@ export function useCodeStatus(revision: string) {
         (revision ? "?revision=" + encodeURIComponent(revision) : ""),
     )
       .then(
-        (value) => live && setStatuses((value ?? {}) as Record<string, string>),
+        (value) =>
+          live &&
+          setRead({
+            revision,
+            statuses: (value ?? {}) as Record<string, string>,
+          }),
       )
-      .catch(() => live && setStatuses({}));
+      .catch(() => live && setRead(null));
     return () => {
       live = false;
     };
   }, [revision]);
+  const statuses = read?.revision === revision ? read.statuses : undefined;
   return useMemo(
     () => (e: { id: string; status: string }) =>
-      (e.id.startsWith("plan:") ? statuses[e.id.slice(5)] : undefined) ??
+      (e.id.startsWith("plan:") ? statuses?.[e.id.slice(5)] : undefined) ??
       e.status,
     [statuses],
   );
