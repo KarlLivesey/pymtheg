@@ -140,8 +140,14 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       ),
       body("listed"),
     );
-    assert.ok(go.includes("List membership is not emitted in Go bodies yet"));
-    // Set operations build new sets in TypeScript; other bodies are withheld.
+    assert.ok(
+      go.includes(
+        "pymthegHasInteger(ps, p) && func() bool { for _, q := range ps {",
+      ),
+      go,
+    );
+    assert.ok(rust.includes("ps.contains(&p.clone())"), rust);
+    // Set operations build new sets.
     assert.ok(
       body("known").includes(
         "(s.has(n) && (BigInt(new Set([...s].filter((item) => item !== n)).size) < BigInt(new Set(s).add(n).size)))",
@@ -149,7 +155,9 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       body("known"),
     );
     assert.ok(
-      go.includes("Set operations are not emitted in Go bodies yet"),
+      go.includes(
+        "pymthegSetHas(s, n.String()) && (big.NewInt(int64(len(pymthegMapRemove(s, n.String())))).Cmp(big.NewInt(int64(len(pymthegMapInsert(s, n.String(), struct{}{}))))) < 0)",
+      ),
       go,
     );
     // Lists join: the left's elements, then the right's.
