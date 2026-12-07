@@ -116,19 +116,13 @@ export function registerDesignHistoryTools(
           throw error;
         }
         const raw: unknown = JSON.parse(bytes.toString("utf8"));
-        const imported = await studio.importArchitectureHistory(
-          workspace.access,
-          raw,
-          ctx.mcpReq.signal,
-        );
-        // Paths the shared design and a private source both hold.
-        const conflicts = await studio.architecturePrivateConflicts(
-          workspace.access,
-        );
         return output({
           file: relative,
-          ...imported,
-          ...(conflicts.length ? { privateConflicts: conflicts } : {}),
+          ...(await studio.importArchitectureHistory(
+            workspace.access,
+            raw,
+            ctx.mcpReq.signal,
+          )),
         });
       } catch (error) {
         return output({ error: operationError(error, "invalid-input") }, true);

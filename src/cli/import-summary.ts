@@ -14,8 +14,6 @@ interface ImportSummary {
   skipped?: SkippedDocuments;
   attachments?: ImportAttachment[];
   newlyBrokenAuthoredLinks?: { name: string; target: string }[];
-  /** Paths the shared design and a private source both hold. */
-  privateConflicts?: string[];
   [key: string]: unknown;
 }
 /** Human import view; JSON remains available for full machine-readable detail. */
@@ -65,8 +63,6 @@ export function renderImportSummary(value: ImportSummary): string {
   }
   for (const row of value.conflicts ?? [])
     lines.push(`Conflict: ${row.path} — ${row.reason}`);
-  for (const conflict of value.privateConflicts ?? [])
-    lines.push("Conflict: " + conflict);
   for (const row of value.newlyBrokenAuthoredLinks ?? [])
     lines.push(`Plan link needs repair: ${row.name} → ${row.target}`);
   for (const warning of value.warnings ?? []) lines.push("Notice: " + warning);
