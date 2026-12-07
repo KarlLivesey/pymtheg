@@ -45,7 +45,8 @@ export function localPaths(
       inventories.some(
         (base) =>
           path === base + ".json" ||
-          (path.startsWith(base + "-") && /^-\d+\.json$/.test(path.slice(base.length))),
+          (path.startsWith(base + "-") &&
+            /^-\d+\.json$/.test(path.slice(base.length))),
       )
     )
       local.add(path);
@@ -72,7 +73,11 @@ function sharedHeadings(text: string, local: Set<string>) {
     {
       ...registry,
       ...(registry.moveWarnings
-        ? { moveWarnings: registry.moveWarnings.filter((w) => !touches(local, w)) }
+        ? {
+            moveWarnings: registry.moveWarnings.filter(
+              (w) => !touches(local, w),
+            ),
+          }
         : {}),
       ...(registry.moveCandidates
         ? {
@@ -195,7 +200,9 @@ export function withLocalDesign(
       JSON.stringify(
         {
           ...theirs,
-          ...(warnings.length || theirs.moveWarnings ? { moveWarnings: warnings } : {}),
+          ...(warnings.length || theirs.moveWarnings
+            ? { moveWarnings: warnings }
+            : {}),
           ...(candidates.length || theirs.moveCandidates
             ? { moveCandidates: candidates }
             : {}),
