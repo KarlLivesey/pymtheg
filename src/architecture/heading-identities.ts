@@ -109,6 +109,16 @@ export function identifiedHeadings(
   }
   return { headings: result, warnings };
 }
+/** How many of `before`'s non-blank section lines `after` still has. */
+function sharedLines(before: ArchitectureHeading, after: ArchitectureHeading) {
+  const kept = new Set(after.text.split("\n").map((l) => l.trim()));
+  return new Set(
+    before.text
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && kept.has(l)),
+  ).size;
+}
 /** Preserve an old identity only where matching is unambiguous; never use ordinal position. */
 export function prepareHeadingIdentities(
   current: readonly ArchitectureDocument[],
@@ -184,24 +194,31 @@ export function prepareHeadingIdentities(
       /* Invalid planning data is reported by the indexer. */
     }
   }
+  // Whether `path` still holds a heading titled `title` in the refresh.
+  const holds = (path: string, title: string) =>
+    (nextHeadings.get(path) ?? []).some((h) => h.title === title);
+  // A candidate from an earlier refresh stays only while a destination
+  // still holds a heading of that title (and, when it was linked, while the
+  // plan still links it); one whose identity a heading holds again is
+  // resolved below.
   const moveCandidates = new Map(
     (oldRegistry?.moveCandidates ?? [])
       .filter(
-        (candidate) =>
-          (!candidate.linked || linkedTargets.has(candidate.fromId)) &&
-          candidate.toPaths.some((path) => nextPaths.has(path)),
+        (candidate) => !candidate.linked || linkedTargets.has(candidate.fromId),
       )
-      .map((candidate) => [
-        candidate.fromId,
-        {
-          ...candidate,
-          toPaths: candidate.toPaths.filter((path) => nextPaths.has(path)),
-        },
-      ]),
+      .map((candidate) => ({
+        ...candidate,
+        toPaths: candidate.toPaths.filter((path) =>
+          holds(path, candidate.title),
+        ),
+      }))
+      .filter((candidate) => candidate.toPaths.length > 0)
+      .map((candidate) => [candidate.fromId, candidate]),
   );
   for (const [path, hs] of previous.headings) {
     if (movedAway.has(path)) continue;
-    const here = new Set((nextHeadings.get(path) ?? []).map(headingKey));
+    const after = nextHeadings.get(path) ?? [],
+      here = new Set(after.map(headingKey));
     for (const h of hs) {
       if (h.anchor || here.has(headingKey(h))) continue;
       // A newly added document with the same heading may be an edited move.
@@ -209,6 +226,23 @@ export function prepareHeadingIdentities(
       const paths =
         candidates.get(headingKey(h)) ??
         (h.hasBody ? namedCandidates.get(h.title) : undefined);
+      // Still at its path under the anchor its title gives (the slug), and
+      // closer to the section it was than any same-title heading elsewhere:
+      // edited in place, not moved.
+      const inPlace = after.find((a) => a.slug === h.slug);
+      if (
+        paths?.size &&
+        inPlace &&
+        sharedLines(h, inPlace) >
+          Math.max(
+            ...[...paths].flatMap((p) =>
+              (nextHeadings.get(p) ?? [])
+                .filter((o) => o.title === h.title)
+                .map((o) => sharedLines(h, o)),
+            ),
+          )
+      )
+        continue;
       if (paths?.size) {
         uncertainIds.add(h.id);
         moveCandidates.set(h.id, {
@@ -226,17 +260,9 @@ export function prepareHeadingIdentities(
       (previous.headings.get(path) ?? []).map((h) => h.id),
     ),
   );
-  for (const candidate of moveCandidates.values())
-    moveWarnings.push(
-      `Possible move of “${candidate.title}” from ${candidate.fromPath} to ${candidate.toPaths.join(", ")}. The old link was left unresolved rather than attached to replacement content. Choose the intended target in the plan's links.`,
-    );
   const output: z.infer<typeof registrySchema> = {
     schema: "pymtheg.heading-identities/v1",
     documents: [],
-    ...(moveWarnings.length ? { moveWarnings } : {}),
-    ...(moveCandidates.size
-      ? { moveCandidates: [...moveCandidates.values()] }
-      : {}),
   };
   for (const document of next.filter((d) => /\.(md|rst)$/i.test(d.path))) {
     const oldPath = movedFrom.get(document.path) ?? document.path;
@@ -369,6 +395,21 @@ export function prepareHeadingIdentities(
           ]),
         ],
       });
+  // A candidate whose identity a heading holds again is resolved.
+  const held = new Set(
+    output.documents.flatMap((d) => d.headings.map((h) => h.id)),
+  );
+  for (const candidate of moveCandidates.values()) {
+    if (held.has(candidate.fromId)) {
+      moveCandidates.delete(candidate.fromId);
+      continue;
+    }
+    moveWarnings.push(
+      `Possible move of “${candidate.title}” from ${candidate.fromPath} to ${candidate.toPaths.join(", ")}. The old link was left unresolved rather than attached to replacement content. Choose the intended target in the plan's links.`,
+    );
+  }
+  if (moveWarnings.length) output.moveWarnings = moveWarnings;
+  if (moveCandidates.size) output.moveCandidates = [...moveCandidates.values()];
   const documents = next.filter((d) => d.path !== headingRegistryPath);
   if (!output.documents.length) return [...documents];
   output.documents.sort((a, b) =>
