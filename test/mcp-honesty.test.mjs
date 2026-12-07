@@ -246,8 +246,7 @@ test("F: callers report the true possible-caller total over MCP, as the CLI does
         query: "impl Engine::run",
         limit: 20,
       });
-      const answer =
-        await settle(s, "graph_result", first);
+      const answer = await settle(s, "graph_result", first);
       assert.deepEqual(answer.summary.query.classCounts, {
         definite: 0,
         unresolved: many,
@@ -291,8 +290,7 @@ test("F: callers count direct calls and calls resolved to several targets in ful
       query: "a.ts:1:18",
       limit: 20,
     });
-    const answer =
-      await settle(s, "graph_result", first);
+    const answer = await settle(s, "graph_result", first);
     // `x.m()` on `A | B` is resolved to both members: a definite caller.
     assert.deepEqual(answer.summary.query.classCounts, {
       definite: 2 * each,

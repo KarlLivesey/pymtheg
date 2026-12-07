@@ -427,8 +427,7 @@ test("MCP impact names candidate callers it did not follow, and does not promote
         ["callers", "z-broken.go:2"],
       ]) {
         const first = await call("code_graph", { action, query });
-        const answer =
-          await settle(call, "graph_result", first);
+        const answer = await settle(call, "graph_result", first);
         assert.equal(answer.failedFiles.total, 2);
         assert.equal(answer.failedFiles.items[0].path, "z-broken.go");
       }
@@ -605,8 +604,7 @@ test("two stdio servers indexing the same project return completion or actionabl
         action: "symbol",
         query: "SaveGo",
       });
-      const answer =
-        await settle(call, "graph_result", recovered);
+      const answer = await settle(call, "graph_result", recovered);
       assert.equal(answer.summary.sync.complete, true);
       assert.ok(answer.items.length);
     } finally {
