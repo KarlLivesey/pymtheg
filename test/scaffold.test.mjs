@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      'type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule horizon(a: Duration) -> Bool = a < 109500d; rule beyond(a: Duration) -> Bool = a < 18446744073709551616ms; rule listed(p: Nat, ps: List<Nat>) -> Bool = p in ps && all(q in ps, q > 0); rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size; type Pair = { a: Nat, b: Nat }; rule bump(p: Pair) -> Pair = Pair { a: 1, ..p }; rule inside(p: String, d: String) -> Bool = p.startsWith(d + "/") && p.endsWith(".ts") && p.contains(d); rule rest(id: String) -> String = id.slice(3, id.length); rule joined(a: List<Nat>, b: List<Nat>) -> List<Nat> = a + [1] + b; rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 1); rule tail(b: List<Nat>) -> List<Nat> = b[1..];',
+      'type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule horizon(a: Duration) -> Bool = a < 109500d; rule beyond(a: Duration) -> Bool = a < 18446744073709551616ms; rule listed(p: Nat, ps: List<Nat>) -> Bool = p in ps && all(q in ps, q > 0); rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size; type Pair = { a: Nat, b: Nat }; rule bump(p: Pair) -> Pair = Pair { a: 1, ..p }; rule inside(p: String, d: String) -> Bool = p.startsWith(d + "/") && p.endsWith(".ts") && p.contains(d); rule rest(id: String) -> String = id.slice(3, id.length); rule joined(a: List<Nat>, b: List<Nat>) -> List<Nat> = a + [1] + b; rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 1); rule tail(b: List<Nat>) -> List<Nat> = b[1..]; rule pick<T>(c: Bool, a: T, b: T) -> T = if c { a } else { b };',
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -32,8 +32,9 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
     // Main's six, plus label, horizon, beyond, listed, known, bump, inside,
-    // rest, joined, word, tail, and the code-point, index and slice helpers.
-    assert.equal(functions.length, 20);
+    // rest, joined, word, tail, pick, and the code-point, index and slice
+    // helpers.
+    assert.equal(functions.length, 21);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -62,6 +63,13 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.ok(go.includes('"time"') && go.includes("d time.Duration"), go);
     assert.ok(go.includes("5000 * time.Millisecond"), go);
     const rust = scaffold(ir, "rust", "empty").source;
+    // A generic rule is a generic function in every target.
+    assert.match(
+      result.source,
+      /export function pick<T>\(c: boolean, a: T, b: T\): T/,
+    );
+    assert.ok(go.includes("func Pick[T any](c bool, a T, b T) T {"), go);
+    assert.ok(rust.includes("pub fn pick<T: Clone + PartialEq>("), rust);
     // String length and order by code point in every target.
     assert.match(body("label"), /BigInt\(\[\.\.\.\(s \+ t\)\]\.length\)/);
     assert.match(body("label"), /pymthegCompareText\(s, t\) < 0/);
