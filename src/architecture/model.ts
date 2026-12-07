@@ -24,22 +24,17 @@ import {
   record,
   type ArchitectureBuild,
 } from "./model-build.js";
-import {
-  indexDocumentText,
-  indexPlan,
-  indexSourceCatalogue,
-} from "./model-documents.js";
-import {
-  indexCallEdges,
-  indexCatalogue,
-  indexForeignEntities,
-} from "./model-catalogue.js";
+import { addDocument, visitBudgetError } from "./model-fragment.js";
+import { textHash, type IndexCache } from "./index-cache.js";
+import { indexCallEdges, indexForeignEntities } from "./model-catalogue.js";
 import { indexTypeReferences } from "./model-type-references.js";
 export * from "./schema.js";
 /** Preserves every original document. The index is navigation, not semantic verification. */
 export function indexArchitecture(
   input: ArchitectureDocument[],
   limits: { maxVisits?: number } = {},
+  /** Per-document results kept from earlier indexing (`index-cache.ts`). */
+  cache?: IndexCache,
 ): ArchitectureIndex {
   const docs = z
       .array(documentSchema)
@@ -60,10 +55,7 @@ export function indexArchitecture(
   )
     throw Error("Architecture visit budget must be 1..10000000");
   const visit = () => {
-    if (++indexVisits > maxVisits)
-      throw Error(
-        `Architecture indexing exceeded its ${maxVisits} visit budget; no complete index is claimed.`,
-      );
+    if (++indexVisits > maxVisits) throw visitBudgetError(maxVisits);
   };
   const documents = docs.map((d) => {
     if (paths.has(d.path)) throw Error("Duplicate document path " + d.path);
@@ -72,7 +64,7 @@ export function indexArchitecture(
       throw Error(d.path + " exceeds the 16 MiB document limit");
     return {
       path: d.path,
-      hash: hash(d.text),
+      hash: textHash(cache, d.text),
       bytes: Buffer.byteLength(d.text),
     };
   });
@@ -81,31 +73,19 @@ export function indexArchitecture(
     throw Error("Architecture import exceeds 64 MiB");
   const build = newArchitectureBuild(visit),
     { entities, edges, warnings, catalogues } = build;
-  const headingIndex = identifiedHeadings(docs);
+  const headingIndex = identifiedHeadings(docs, cache);
   warnings.push(...headingIndex.warnings);
+  // Each document is indexed on its own (or its kept result reused) and
+  // added in document order.
   for (const d of docs) {
-    if (!d.path.startsWith(".pymtheg"))
-      indexDocumentText(build, d, headingIndex.headings.get(d.path) ?? []);
-    if (!d.path.toLowerCase().endsWith(".json")) continue;
-    let raw: unknown;
-    try {
-      const parsedJson = parseArchitectureJson(d.text);
-      raw = parsedJson.value;
-      if (parsedJson.exactNumbers)
-        warnings.push(
-          `${d.path}: ${parsedJson.exactNumbers} numeric literals are shown as $exactNumber records to preserve their exact values. Original text is retained.`,
-        );
-    } catch {
-      warnings.push(
-        `${d.path}: retained as text; invalid JSON cannot be indexed.`,
-      );
-      continue;
-    }
-    if (record(raw) && raw.schema === "pymtheg.source-contracts/v1")
-      indexSourceCatalogue(build, d.path, raw);
-    else if (record(raw) && raw.schema === "pymtheg.plan/v1")
-      indexPlan(build, d.path, raw);
-    else indexCatalogue(build, d.path, raw);
+    indexVisits += addDocument(
+      build,
+      d,
+      headingIndex.headings.get(d.path) ?? [],
+      maxVisits,
+      cache,
+    );
+    if (indexVisits > maxVisits) throw visitBudgetError(maxVisits);
   }
   indexForeignEntities(build);
   for (const owner of [...build.owners].sort())
