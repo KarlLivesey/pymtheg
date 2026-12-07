@@ -23,8 +23,17 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
   let previewOnly = false,
     allowBrokenLinks = false,
     newSource = false;
+  const patterns = { "--include": [] as string[], "--exclude": [] as string[] };
   for (let i = 2; i < args.length; i++) {
     const key = args[i]!;
+    if (key === "--include" || key === "--exclude") {
+      const pattern = args[i + 1];
+      if (!pattern || pattern.startsWith("--"))
+        throw Error(`${key} needs a pattern, for example ${key} "docs/**"`);
+      patterns[key].push(pattern);
+      i++;
+      continue;
+    }
     if (key === "--allow-broken-links") {
       allowBrokenLinks = true;
       continue;
@@ -86,11 +95,15 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     resolutions,
     preview: previewOnly,
     allowBrokenLinks,
+    ...(patterns["--include"].length ? { include: patterns["--include"] } : {}),
+    ...(patterns["--exclude"].length ? { exclude: patterns["--exclude"] } : {}),
   };
   const project = resolve(args[into + 1]!);
   // A design exported from Studio ("Export this revision") is restored as
   // the design it holds, as Studio's own import does, not kept as one file.
   const bundle = await architectureBundle(args[1], signal);
+  if (bundle && (options.include || options.exclude))
+    throw Error("--include and --exclude apply to folder imports, not bundles");
   if (bundle) {
     const studio = await import("../studio/service.js");
     const service = studio.createStudioService(project);
