@@ -28,13 +28,20 @@ waitForWriteLocks({
 });
 const functions = {
   requirement: library.createRequirement,
-  add: library.createCodeLink,
+  // A batch of pairs, or one record and selector.
+  add: (input: Parameters<typeof library.createCodeLink>[0]) =>
+    "links" in input
+      ? library.createCodeLinks(
+          input as unknown as Parameters<typeof library.createCodeLinks>[0],
+        )
+      : library.createCodeLink(input),
   remove: library.removeCodeLink,
   refresh: library.refreshCodeLink,
   list: library.listCodeLinks,
   check: library.checkCodeLinks,
   requirements_for: library.requirementsFor,
   unlinked: library.unlinkedWork,
+  candidates: library.linkCandidates,
   history: library.codeLinkHistory,
   difference: library.codeLinkDifference,
 } as const;

@@ -13,8 +13,10 @@ import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import {
   ArchitectureConflict,
+  DocumentChanged,
   nativePlanPath,
   retryableWhenStale,
+  staleAttempts,
   StaleRevision,
 } from "./import-merge.js";
 import {
@@ -34,9 +36,11 @@ import {
 } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import {
+  entriesDigest,
   entryDigest,
   planVersionsSchema,
   PlanVersionError,
+  staleConflict,
   type EntryProgressState,
   type ItemLink,
   type PlanVersion,
@@ -215,6 +219,8 @@ export interface PlanVersionStatus {
     note: string;
     status: "open" | "finished";
     startedFrom: string;
+    /** Every entry as read (`entriesDigest`); a finish sends it back. */
+    entriesDigest: string;
     progress: ProgressCounts;
     /** Progress per group, in first-planned order (up to 100 groups). */
     groups: { group: string; progress: ProgressCounts }[];
@@ -482,6 +488,7 @@ function statusFrom(
         : { items: [], total: 0 };
     version = {
       ...chosen,
+      entriesDigest: entriesDigest(table.versionEntries(db, chosen.id)),
       progress,
       groups: [...groups]
         .slice(0, listedGroups)
@@ -554,7 +561,7 @@ export type PlanVersionChange =
       action: "plan";
       /** Records to plan; new ones (with a title) are created, and a note
        * or connections given here are written to the record. */
-      items: PlannedItem[];
+      items: (PlannedItem & ShownEntry)[];
     }
   | {
       action: "drop" | "carry" | "replan";
@@ -564,7 +571,13 @@ export type PlanVersionChange =
        * change is refused, changing nothing, when the entry changed since. */
       expectedEntry?: string;
     }
-  | { action: "finish"; next: { id: string; title?: string; note?: string } };
+  | {
+      action: "finish";
+      next: { id: string; title?: string; note?: string };
+      /** The version's entries as the caller showed them
+       * (`entriesDigest`): refused, changing nothing, when any changed. */
+      expectedEntries?: string;
+    };
 export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
@@ -577,6 +590,16 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
+/** A planned item's entry as the caller showed it (`PlanVersionItem.entry`),
+ * or null when it was not in the version. */
+type ShownEntry = { expectedEntry?: string | null | undefined };
+const entryInput = (
+  i: { item: string; group?: string | undefined } & ShownEntry,
+) => ({
+  item: i.item,
+  group: i.group,
+  ...(i.expectedEntry !== undefined ? { expectedEntry: i.expectedEntry } : {}),
+});
 
 /** What a write of the plan's records uses from its caller. */
 export type RecordWriteInput = CodeLinkOptions & {
@@ -620,6 +643,34 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
   }
 }
 
+/** The record field each change input writes. */
+const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
+  title: "title",
+  note: "detail",
+  kind: "kind",
+  acceptance: "acceptance",
+  owner: "owner",
+  parent: "parent",
+  location: "location",
+  status: "status",
+  connections: "links",
+  disconnect: "links",
+};
+/** The fields a change writes, as they stand in `plan` before it (an absent
+ * record is null). Another writer changing one of them is a real conflict;
+ * a change to any other field or record is not. */
+const touchedRecords = (
+  plan: readonly PlanItem[],
+  items: readonly PlanRecordInput[],
+) =>
+  items.map((input) => {
+    const record = plan.find((r) => r.id === input.item);
+    if (!record) return null;
+    return Object.entries(writes)
+      .filter(([key]) => input[key as keyof PlanRecordInput] !== undefined)
+      .map(([, field]) => record[field] ?? null);
+  });
+
 /** Saves the plan with `items` as one checkpoint, with `inTransaction`
  * written in the same transaction: a refusal there saves neither. */
 export async function saveRecords(
@@ -648,16 +699,23 @@ export async function saveRecords(
   } catch (error) {
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
-    if (error instanceof ArchitectureConflict)
+    if (error instanceof ArchitectureConflict) {
+      // The plan text was made from `snapshot`: a plan document changed
+      // since is a lost race for it, made again from a fresh read.
+      const cause =
+        error instanceof DocumentChanged
+          ? new StaleRevision(error.message)
+          : error;
       throw retryableWhenStale(
         new PlanVersionError(
           "conflict",
-          error instanceof StaleRevision
+          cause instanceof StaleRevision
             ? "The plan changed while these records were prepared; nothing was saved. Read the version again and retry."
             : error.message,
         ),
-        error,
+        cause,
       );
+    }
     throw error;
   } finally {
     if (!input.studio) await studio.close(service);
@@ -693,7 +751,7 @@ function requireExpectedOpen(db: Database, expected: string | undefined) {
   const open = table.openVersion(db)?.id;
   if (open !== expected)
     throw new PlanVersionError(
-      "conflict",
+      "version-changed",
       `Version ${expected} is no longer the open version${open ? ` (${open} is)` : ""}; nothing was changed. Read the versions again and retry.`,
     );
 }
@@ -719,8 +777,22 @@ export async function changePlanVersion(
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
       : [];
-  if (items.length && (input.action === "start" || input.action === "plan")) {
+  // Another writer's save between reading the plan and saving it is
+  // rebased: the change is made again on the newer plan, unless a field it
+  // writes changed meanwhile (a real conflict, refused).
+  for (
+    let attempt = 1, first: ReturnType<typeof touchedRecords> | undefined;
+    items.length && (input.action === "start" || input.action === "plan");
+    attempt++
+  ) {
     const { root, snapshot } = await planToChange(input);
+    const touched = touchedRecords(snapshot.plan.items, items);
+    if (first && JSON.stringify(touched) !== JSON.stringify(first))
+      throw new PlanVersionError(
+        "conflict",
+        "Another change edited the same fields of these records while they were prepared; nothing was saved. Read the records again and retry.",
+      );
+    first ??= touched;
     // Refuses an unknown record with no title before anything is written.
     const next = planRecords(snapshot.plan.items, items, snapshot.revision);
     if (JSON.stringify(next) !== JSON.stringify(snapshot.plan.items)) {
@@ -729,35 +801,42 @@ export async function changePlanVersion(
         items.map((i) => i.item),
       );
       const linksOf = (item: string) => links.get(item) ?? [];
-      const entries = items.map((i) => ({ item: i.item, group: i.group }));
+      const entries = items.map(entryInput);
       const action = input;
       let changed: PlanVersion | undefined;
-      const checkpoint = await saveRecords(
-        input,
-        root,
-        snapshot,
-        next,
-        await recordsLabel(input, root, items.length),
-        (db, recorded, saved) => {
-          if (action.action === "plan")
-            requireExpectedOpen(db, input.expectedVersion);
-          const target = { db, recorded };
-          changed =
-            action.action === "start"
-              ? table.startVersionIn(
-                  target,
-                  { ...action, startedFrom: saved },
-                  entries,
-                  linksOf,
-                )
-              : table.planItemsIn(target, entries, linksOf);
-        },
-      );
+      let checkpoint: string;
+      try {
+        checkpoint = await saveRecords(
+          input,
+          root,
+          snapshot,
+          next,
+          await recordsLabel(input, root, items.length),
+          (db, recorded, saved) => {
+            if (action.action === "plan")
+              requireExpectedOpen(db, input.expectedVersion);
+            const target = { db, recorded };
+            changed =
+              action.action === "start"
+                ? table.startVersionIn(
+                    target,
+                    { ...action, startedFrom: saved },
+                    entries,
+                    linksOf,
+                  )
+                : table.planItemsIn(target, entries, linksOf);
+          },
+        );
+      } catch (error) {
+        if (staleConflict(error) && attempt < staleAttempts) continue;
+        throw error;
+      }
       return {
         ...(await planVersionStatus({ ...input, version: changed!.id })),
         checkpoint,
       };
     }
+    break;
   }
   const checkpoint: string | null = null;
   // A version can start before the project has its first record.
@@ -774,7 +853,7 @@ export async function changePlanVersion(
       );
     if (input.action !== "start")
       requireExpectedOpen(store.db, input.expectedVersion);
-    const entries = items.map((i) => ({ item: i.item, group: i.group }));
+    const entries = items.map(entryInput);
     let changed: PlanVersion;
     switch (input.action) {
       case "start":
@@ -827,6 +906,7 @@ export async function changePlanVersion(
             startedFrom: snapshot.revision,
           },
           (link) => link.state === "unverifiable" || failed.has(link.path),
+          input.expectedEntries,
         );
         break;
       }

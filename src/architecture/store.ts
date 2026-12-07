@@ -82,6 +82,7 @@ import {
   readDraft,
   saveDraft,
   writeCodeLink,
+  writeCodeLinks,
 } from "./store-records.js";
 import {
   reviewBranch,
@@ -535,6 +536,19 @@ export async function writeStoreCodeLink(
   return withWriteLock(
     store.db,
     () => writeCodeLink(store.db, store.recorded!, key, value, onlyIfAbsent),
+    signal,
+  );
+}
+/** Several code link changes in one transaction: all are made, or none. */
+export async function writeStoreCodeLinks(
+  store: ArchitectureStore,
+  changes: Parameters<typeof writeCodeLinks>[2],
+  signal?: AbortSignal,
+): Promise<{ id: string; changed: boolean }[]> {
+  writable(store);
+  return withWriteLock(
+    store.db,
+    () => writeCodeLinks(store.db, store.recorded!, changes),
     signal,
   );
 }

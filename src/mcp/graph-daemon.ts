@@ -16,6 +16,9 @@
  *   exits. A socket file no process listens on is removed and bound again.
  * - It counts connected clients and exits `lingerMs` after the last leaves
  *   (or after starting, if none connects), releasing its lease.
+ * - After an upgrade, a client of a newer release asks it to retire: it
+ *   stops as above at once and closes every connection; that client then
+ *   starts the new release's daemon. Its own clients go on without one.
  * - A client leaves by ending its side of the socket and waits for the
  *   daemon to close it: at once while the daemon stays, or, when it was the
  *   last and the daemon does not linger, once the daemon has stopped writing
@@ -96,6 +99,7 @@ export async function runGraphDaemon(root: string): Promise<void> {
     pymthegGraphDaemon: 1,
     code: installedCodeVersion(),
     pid: process.pid,
+    retire: 1,
   };
   const server = createServer({ allowHalfOpen: true }, (socket) => {
     clients.add(socket);
@@ -157,6 +161,10 @@ export async function runGraphDaemon(root: string): Promise<void> {
         if (socket.destroyed || !clients.has(socket)) release();
         else holds.set(socket, [...(holds.get(socket) ?? []), release]);
         return { id: request.id, held: true };
+      }
+      if (request.op === "retire") {
+        shutdown();
+        return { id: request.id, retiring: true };
       }
       if (request.op === "release") {
         holds.get(socket)?.pop()?.();

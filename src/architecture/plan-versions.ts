@@ -49,7 +49,11 @@ export type PlanVersionErrorCode =
   | "unfinished-items"
   | "record-in-use"
   | "graph-not-current"
-  | "conflict";
+  | "conflict"
+  /** The open version is not the one the caller showed. */
+  | "version-changed"
+  /** An entry (or, for a finish, any entry) changed since it was shown. */
+  | "entry-changed";
 export class PlanVersionError extends Error {
   constructor(
     readonly code: PlanVersionErrorCode,
@@ -61,6 +65,13 @@ export class PlanVersionError extends Error {
   }
 }
 
+/** A plan save refused only because another writer saved first (marked
+ * retryable by `retryableWhenStale`): it may be prepared again. */
+export const staleConflict = (error: unknown) =>
+  error instanceof PlanVersionError &&
+  error.code === "conflict" &&
+  (error as { retryable?: boolean }).retryable === true;
+
 /** An entry as a page shows it (state, reason and group): a change made
  * from that page sends it back and is refused when the entry changed since. */
 export function entryDigest(
@@ -70,6 +81,15 @@ export function entryDigest(
     .update(JSON.stringify([entry.state, entry.reason ?? "", entry.group]))
     .digest("hex")
     .slice(0, 16);
+}
+
+/** Every entry of a version as shown, in order: a finish made from that page
+ * sends it back and is refused when any entry changed since. */
+export function entriesDigest(entries: Iterable<PlanVersionEntry>) {
+  const digest = createHash("sha256");
+  for (const entry of entries)
+    digest.update(JSON.stringify([entry.item, entryDigest(entry)]) + "\n");
+  return digest.digest("hex").slice(0, 16);
 }
 
 /** Hash of a link's recorded fingerprint, so a later refresh is noticed. */

@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: MIT
+/** Candidate code for planning records, found from the records' own words.
+ *
+ * A record's title and note are split into words and matched against each
+ * declaration's name (camelCase and snake_case split into words) and its
+ * documentation comment. Two words match when one begins with the other
+ * (tab and tabs, normalize and normalized); an equal word weighs more than
+ * one that only begins the same way. A rarer word weighs more: a name word
+ * by how few names it matches, a doc word by how few doc comments it
+ * matches, at half a name word's weight. A word in the rest of the
+ * declaration's identity (a method's owner type) counts half a name word.
+ * A name the record's words fill
+ * entirely ranks above one they only touch. Each candidate
+ * names the words that matched, so an agent can judge it. Candidates are
+ * suggestions to review; linking stays an explicit `add`.
+ *
+ * Declarations are streamed from the graph twice (once to weigh the words,
+ * once to rank), so memory holds the records' words and a few candidates
+ * per record, never the program. */
+import type { ArchitectureEntity } from "./schema.js";
+import { kindFits, namesCode } from "./code-links-select.js";
+import { graphView, openGraph, syncGraph } from "./code-links-graph.js";
+import {
+  planningRecords,
+  projectRoot,
+  readLinks,
+  selectRecord,
+  withStore,
+} from "./code-links-store.js";
+import {
+  CodeLinkError,
+  codeLinkSchema,
+  type CodeLinkOptions,
+  type GraphSummary,
+  type SymbolSummary,
+} from "./code-links-types.js";
+import * as graphStore from "../graph/store.js";
+
+/** Candidates kept per record. */
+export const candidatesPerRecord = 5;
+/** Words shorter than this are not compared. */
+const shortest = 3;
+
+/** The words of a text: split at camelCase and snake_case boundaries and at
+ * anything that is not a letter or digit, lower-cased. */
+export function wordsOf(text: string): string[] {
+  return text
+    .replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2")
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => [...word].length >= shortest);
+}
+
+export interface LinkCandidatesInput extends CodeLinkOptions {
+  /** One record (ID or exact title); default every record with no link. */
+  record?: string;
+}
+export interface LinkCandidate extends SymbolSummary {
+  score: number;
+  /** The record's words found in the declaration's name, the rest of its
+   * identity (its owner) and its doc comment. */
+  nameWords: string[];
+  ownerWords: string[];
+  docWords: string[];
+}
+export interface RecordCandidates {
+  id: string;
+  title: string;
+  kind: string;
+  candidates: LinkCandidate[];
+}
+export interface LinkCandidatesResult {
+  schema: typeof codeLinkSchema;
+  candidateRecords: RecordCandidates[];
+  graph: GraphSummary | null;
+  message: string;
+}
+
+interface Ranked {
+  id: string;
+  score: number;
+  nameWords: string[];
+  ownerWords: string[];
+  docWords: string[];
+}
+
+/** A word that only begins like the record's word counts this much. */
+const prefixFactor = 0.7;
+
+/** The record words a declaration word matches (equal, or one begins with
+ * the other), each with its factor: 1 when equal. */
+function matcher(words: Iterable<string>) {
+  const exact = new Set(words);
+  const longer = new Map<string, string[]>();
+  for (const word of exact) {
+    const letters = [...word];
+    for (let n = shortest; n < letters.length; n++) {
+      const prefix = letters.slice(0, n).join("");
+      longer.set(prefix, [...(longer.get(prefix) ?? []), word]);
+    }
+  }
+  return (token: string): Map<string, number> => {
+    const found = new Map<string, number>();
+    for (const word of longer.get(token) ?? []) found.set(word, prefixFactor);
+    const letters = [...token];
+    for (let n = shortest; n <= letters.length; n++) {
+      const prefix = letters.slice(0, n).join("");
+      if (exact.has(prefix))
+        found.set(prefix, n === letters.length ? 1 : prefixFactor);
+    }
+    return found;
+  };
+}
+
+/** The best factor of each record word found among `tokens`. */
+function found(
+  match: (token: string) => Map<string, number>,
+  tokens: Iterable<string>,
+) {
+  const words = new Map<string, number>();
+  let matchedTokens = 0;
+  for (const token of tokens) {
+    const hits = match(token);
+    if (hits.size) matchedTokens++;
+    for (const [word, factor] of hits)
+      words.set(word, Math.max(words.get(word) ?? 0, factor));
+  }
+  return { words, matchedTokens };
+}
+
+/** Which record words a declaration's name and doc comment hold. */
+function matchedWords(
+  match: (token: string) => Map<string, number>,
+  row: { name: string; identity: string; doc: string },
+) {
+  const nameTokens = wordsOf(row.name);
+  const name = found(match, nameTokens);
+  const own = new Set(nameTokens);
+  const owner = found(
+    match,
+    wordsOf(row.identity).filter((token) => !own.has(token)),
+  );
+  for (const word of name.words.keys()) owner.words.delete(word);
+  const doc = found(match, row.doc ? new Set(wordsOf(row.doc)) : []);
+  return {
+    name: name.words,
+    owner: owner.words,
+    doc: doc.words,
+    filled: nameTokens.length ? name.matchedTokens / nameTokens.length : 0,
+  };
+}
+
+export async function linkCandidates(
+  input: LinkCandidatesInput = {},
+): Promise<LinkCandidatesResult> {
+  const root = await projectRoot(input.root);
+  return withStore(root, false, input.writer, async (store) => {
+    const records = planningRecords(store);
+    const links = readLinks(store);
+    let chosen: ArchitectureEntity[];
+    if (input.record !== undefined) {
+      const one = selectRecord(records, input.record);
+      if (!one.ok)
+        throw new CodeLinkError(
+          "invalid-input",
+          one.matches.length
+            ? `“${input.record}” names several planning records; use a record ID.`
+            : `No planning record “${input.record}”.`,
+        );
+      chosen = [one.record];
+    } else {
+      const linked = new Set(links.map((l) => l.record));
+      chosen = [];
+      for (const r of records.each())
+        if (!linked.has(r.id) && !r.conflictOf) chosen.push(r);
+    }
+    const wordsOfRecord = chosen.map(
+      (r) => new Set(wordsOf(`${r.name}\n${r.summary}`)),
+    );
+    // Each word, and the records that use it.
+    const usedBy = new Map<string, number[]>();
+    wordsOfRecord.forEach((words, index) => {
+      for (const word of words)
+        usedBy.set(word, [...(usedBy.get(word) ?? []), index]);
+    });
+    const result = (
+      ranked: Ranked[][],
+      graph: GraphSummary | null,
+      summarize: (id: string) => SymbolSummary | undefined,
+    ): LinkCandidatesResult => ({
+      schema: codeLinkSchema,
+      candidateRecords: chosen.map((r, index) => ({
+        id: r.id,
+        title: r.name,
+        kind: r.kind,
+        candidates: (ranked[index] ?? []).flatMap((c) => {
+          const symbol = summarize(c.id);
+          return symbol
+            ? [
+                {
+                  ...symbol,
+                  reason: [
+                    c.nameWords.length
+                      ? `name has ${c.nameWords.join(", ")}`
+                      : "",
+                    c.ownerWords.length
+                      ? `owner has ${c.ownerWords.join(", ")}`
+                      : "",
+                    c.docWords.length
+                      ? `doc comment has ${c.docWords.join(", ")}`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join("; "),
+                  score: Math.round(c.score * 100) / 100,
+                  nameWords: c.nameWords,
+                  ownerWords: c.ownerWords,
+                  docWords: c.docWords,
+                },
+              ]
+            : [];
+        }),
+      })),
+      graph,
+      message:
+        "Candidates share words with each record's title and note; they are suggestions to review, never applied. Link the right one with add (record and the candidate's ref).",
+    });
+    if (!chosen.length || !usedBy.size)
+      return result([], null, () => undefined);
+    const { summary } = await syncGraph(root, input);
+    const graph = openGraph(root);
+    if (!graph) return result([], summary, () => undefined);
+    try {
+      return graphStore.readCommandSnapshot(graph, () => {
+        const match = matcher(usedBy.keys());
+        // Pass 1: how many declarations each word matches.
+        const inNames = new Map<string, number>();
+        const inDocs = new Map<string, number>();
+        let names = 0;
+        let docs = 0;
+        for (const row of graphStore.symbolWordRows(graph)) {
+          names++;
+          if (row.doc) docs++;
+          const { name, doc } = matchedWords(match, row);
+          for (const word of name.keys())
+            inNames.set(word, (inNames.get(word) ?? 0) + 1);
+          // The owner words are weighed as name words; not counted here.
+          for (const word of doc.keys())
+            inDocs.set(word, (inDocs.get(word) ?? 0) + 1);
+        }
+        const nameWeight = (word: string) =>
+          Math.log((names + 1) / ((inNames.get(word) ?? 0) + 1));
+        const docWeight = (word: string) =>
+          Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) / 2;
+        // Pass 2: each record's best few declarations.
+        const linkedTo = new Map<string, Set<string>>();
+        for (const l of links)
+          linkedTo.set(
+            l.record,
+            (linkedTo.get(l.record) ?? new Set()).add(l.hint.graphId),
+          );
+        const ranked: Ranked[][] = chosen.map(() => []);
+        for (const row of graphStore.symbolWordRows(graph)) {
+          const hit = matchedWords(match, row);
+          if (!hit.name.size && !hit.owner.size && !hit.doc.size) continue;
+          const touched = new Set<number>();
+          for (const word of [
+            ...hit.name.keys(),
+            ...hit.owner.keys(),
+            ...hit.doc.keys(),
+          ])
+            for (const index of usedBy.get(word) ?? []) touched.add(index);
+          for (const index of touched) {
+            const record = chosen[index]!;
+            if (linkedTo.get(record.id)?.has(row.id)) continue;
+            const words = wordsOfRecord[index]!;
+            const nameWords = [...hit.name.keys()].filter((w) => words.has(w));
+            const ownerWords = [...hit.owner.keys()].filter((w) =>
+              words.has(w),
+            );
+            const docWords = [...hit.doc.keys()].filter(
+              (w) => words.has(w) && !hit.name.has(w) && !hit.owner.has(w),
+            );
+            // Without a name word, two other words must match to count.
+            if (!nameWords.length && ownerWords.length + docWords.length < 2)
+              continue;
+            const score =
+              nameWords.reduce(
+                (sum, w) => sum + nameWeight(w) * hit.name.get(w)!,
+                0,
+              ) +
+              ownerWords.reduce(
+                (sum, w) => sum + (nameWeight(w) * hit.owner.get(w)!) / 2,
+                0,
+              ) +
+              docWords.reduce(
+                (sum, w) => sum + docWeight(w) * hit.doc.get(w)!,
+                0,
+              ) +
+              // Of two names with the same words, the one they fill.
+              hit.filled +
+              (namesCode(record.kind) && kindFits(record.kind, row.kind)
+                ? 0.5
+                : 0);
+            const kept = ranked[index]!;
+            if (
+              kept.length === candidatesPerRecord &&
+              score <= kept[kept.length - 1]!.score
+            )
+              continue;
+            kept.push({ id: row.id, score, nameWords, ownerWords, docWords });
+            kept.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+            if (kept.length > candidatesPerRecord) kept.pop();
+          }
+        }
+        const view = graphView(graph, summary.failedFiles);
+        return result(ranked, summary, (id) => {
+          const symbol = graphStore.getSymbol(graph, id);
+          return symbol ? view.summarize(symbol) : undefined;
+        });
+      });
+    } finally {
+      graphStore.close(graph);
+    }
+  });
+}

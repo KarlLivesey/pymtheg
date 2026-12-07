@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { Worker } from "node:worker_threads";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
   indexProject,
@@ -21,6 +23,7 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
+import { upgradeAfter } from "../dist/mcp/rust-upgrade.js";
 
 const worker = new URL(
   "./fixtures/mcp-graph/session-worker.mjs",
@@ -99,8 +102,14 @@ async function differencesFromCold(base, root, registry) {
   return compareRows(rows, storeRows(path));
 }
 
+/** An upgrade stand-in: after SIGTERM it exits once told the job ended. */
+const upgradeWaitingOnHold = `let ended = false, stopping = false;
+process.stdin.on("data", () => { ended = true; if (stopping) process.exit(0); });
+process.on("SIGTERM", () => { stopping = true; if (ended) process.exit(0); });
+process.stdout.write("ready\\n");`;
+
 test("a cancel inside a module call ends the worker; the next job repairs the store", async () => {
-  const { base, root } = tree(synFiles);
+  const { base, root, write } = tree(synFiles);
   const registry = languageRegistry([synthetic]);
   const { jobs, stopped } = jobsFor(root, "pause-module");
   try {
@@ -116,6 +125,25 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   const repaired = await executeGraph({ command: "index", root }, { registry });
   assert.equal(repaired.sync.complete, true);
   assert.deepEqual(await differencesFromCold(base, root, registry), []);
+  // Closing stops a running upgrade and the worker together: the upgrade's
+  // index waits on its hold for the worker's write to end (C-62), as this
+  // stand-in does after SIGTERM, and then exits.
+  write("0.syn", "edited source 0");
+  const holding = jobsFor(root, "pause-module", {
+    launchUpgrade: () =>
+      spawn(process.execPath, ["-e", upgradeWaitingOnHold], {
+        stdio: ["pipe", "pipe", "inherit"],
+      }),
+  });
+  const writing = graphJobs.start(holding.jobs, { command: "index" });
+  await holding.stopped();
+  upgradeAfter(holding.jobs.upgrade, "stale", false);
+  const upgrade = holding.jobs.upgrade.child;
+  await once(upgrade.stdout, "data");
+  void writing.done.then(() => upgrade.stdin.end("ended\n"));
+  await graphJobs.close(holding.jobs);
+  assert.equal(writing.state, "cancelled");
+  assert.equal(holding.jobs.upgrade.child, undefined);
   rmSync(base, { recursive: true, force: true });
 });
 

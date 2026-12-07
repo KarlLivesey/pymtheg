@@ -21,6 +21,16 @@ if (!process.env.PYMTHEG_CACHE_HOME) {
     join(process.env.PYMTHEG_CACHE_HOME, "rust-std-macros"),
     "dir",
   );
+  // So are the toolchain helpers built for an installation (the Go helper,
+  // keyed by its source and the Go install): built once per test run.
+  const tools = join(tmpdir(), "pym-test-toolchain-tools");
+  mkdirSync(tools, { recursive: true, mode: 0o700 });
+  mkdirSync(join(process.env.PYMTHEG_CACHE_HOME, "toolchain"));
+  symlinkSync(
+    tools,
+    join(process.env.PYMTHEG_CACHE_HOME, "toolchain", "tools"),
+    "dir",
+  );
 }
 // A Cargo cache of the test's own: a project without Cargo.lock derives its
 // dependency versions from it, which must not depend on the machine.

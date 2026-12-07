@@ -10,8 +10,9 @@ import {
 import {
   architectureDraftSchema,
   architectureDraftViewSchema,
+  draftTooLarge,
+  draftWithinLimit,
 } from "./draft.js";
-import { architectureLimits } from "./limits.js";
 import { ArchitectureConflict } from "./import-merge.js";
 
 export function activeRevisionId(db: Database): string | null {
@@ -57,8 +58,8 @@ export function saveDraft(
       draft.target.document,
     );
   const text = JSON.stringify(draft);
-  if (Buffer.byteLength(text) > architectureLimits.documentBytes)
-    throw Error("Architecture draft exceeds 16 MiB");
+  // Path normalization may change the text the schema measured.
+  if (!draftWithinLimit(text)) throw Error(draftTooLarge);
   beginImmediate(db);
   try {
     const current = readDraft(db);
@@ -123,10 +124,49 @@ export function activeCodeLinkCount(db: Database, record: string): number {
   );
 }
 
-/** Adds, updates (value) or removes (null) the active code link under `key`, with a
- * recorded change in the same transaction. Re-adding a removed key gets a new
- * UUID with a `previous` reference (recorded-history rule). `onlyIfAbsent`
- * returns the existing active link instead of updating it. */
+/** One code link change under `key`, inside the caller's transaction:
+ * adds, updates (value) or removes (null) the active link, with a recorded
+ * change. Re-adding a removed key gets a new UUID with a `previous`
+ * reference (recorded-history rule). `onlyIfAbsent` returns the existing
+ * active link instead of updating it. */
+function putCodeLink(
+  db: Database,
+  recorded: RecordedHistory,
+  key: string,
+  value: Record<string, unknown> | null,
+  onlyIfAbsent: boolean,
+): { id: string; changed: boolean } {
+  const active = db
+    .prepare("SELECT id,body FROM code_links WHERE key=? AND removed=0")
+    .get(key);
+  if (value === null && !active) throw Error("No active code link " + key);
+  if (
+    active &&
+    (onlyIfAbsent || (value && JSON.stringify(value) === active.body))
+  ) {
+    return { id: String(active.id), changed: false };
+  }
+  recordChange(recorded, "code-link", key, value, activeRevisionId(db));
+  let id: string;
+  if (value === null) {
+    id = String(active!.id);
+    db.prepare("UPDATE code_links SET removed=1 WHERE id=?").run(id);
+  } else {
+    id = String(
+      db
+        .prepare(
+          "SELECT id FROM shared_record_ids WHERE kind='code-link' AND key=?",
+        )
+        .get(key)!.id,
+    );
+    db.prepare(
+      "INSERT INTO code_links(id,key,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,removed=0",
+    ).run(id, key, JSON.stringify(value));
+  }
+  return { id, changed: true };
+}
+
+/** One code link change (`putCodeLink`) in its own transaction. */
 export function writeCodeLink(
   db: Database,
   recorded: RecordedHistory,
@@ -134,38 +174,26 @@ export function writeCodeLink(
   value: Record<string, unknown> | null,
   onlyIfAbsent = false,
 ): { id: string; changed: boolean } {
+  return writeCodeLinks(db, recorded, [{ key, value, onlyIfAbsent }])[0]!;
+}
+
+/** Several code link changes in one transaction: all are made, or none. */
+export function writeCodeLinks(
+  db: Database,
+  recorded: RecordedHistory,
+  changes: readonly {
+    key: string;
+    value: Record<string, unknown> | null;
+    onlyIfAbsent?: boolean;
+  }[],
+): { id: string; changed: boolean }[] {
   beginImmediate(db);
   try {
-    const active = db
-      .prepare("SELECT id,body FROM code_links WHERE key=? AND removed=0")
-      .get(key);
-    if (value === null && !active) throw Error("No active code link " + key);
-    if (
-      active &&
-      (onlyIfAbsent || (value && JSON.stringify(value) === active.body))
-    ) {
-      db.exec("COMMIT");
-      return { id: String(active.id), changed: false };
-    }
-    recordChange(recorded, "code-link", key, value, activeRevisionId(db));
-    let id: string;
-    if (value === null) {
-      id = String(active!.id);
-      db.prepare("UPDATE code_links SET removed=1 WHERE id=?").run(id);
-    } else {
-      id = String(
-        db
-          .prepare(
-            "SELECT id FROM shared_record_ids WHERE kind='code-link' AND key=?",
-          )
-          .get(key)!.id,
-      );
-      db.prepare(
-        "INSERT INTO code_links(id,key,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body,removed=0",
-      ).run(id, key, JSON.stringify(value));
-    }
+    const written = changes.map((c) =>
+      putCodeLink(db, recorded, c.key, c.value, c.onlyIfAbsent ?? false),
+    );
     db.exec("COMMIT");
-    return { id, changed: true };
+    return written;
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;

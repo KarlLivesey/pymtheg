@@ -12,7 +12,7 @@ import {
   ownCargoHome,
   sameRows,
   scratch,
-  treeHash,
+  treeContents,
   writeProject,
 } from "./rust-toolchain-harness.mjs";
 
@@ -38,7 +38,7 @@ test(
     await scratch(async (root) => {
       const project = join(root, "basic");
       cpSync(FIXTURE, project, { recursive: true });
-      const before = treeHash(project);
+      const before = treeContents(project);
       const dump = await index(project, root, { environment: process.env });
       if (
         dump.state.state === "unavailable" &&
@@ -46,7 +46,7 @@ test(
       )
         return; // no rust-src: nothing to check
       assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
-      assert.equal(treeHash(project), before);
+      assert.deepEqual(treeContents(project), before);
       assert.equal(dump.state.disagreements, 0);
       assert.ok(
         dump.links.some((l) => l.data?.toolchain?.from === "unresolved"),

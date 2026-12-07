@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { linkTargetDigest } from "../architecture/code-links.js";
-import type { CodeLinkDifferenceResult } from "../architecture/code-links.js";
+import type {
+  CodeLinkDifferenceResult,
+  CreateCodeLinksResult,
+  LinkCandidatesResult,
+} from "../architecture/code-links.js";
 import type { PlannedItem } from "../architecture/code-links-planned.js";
 import type {
   CheckCodeLinksResult,
@@ -74,6 +78,8 @@ export type CodeLinksResult =
   | CheckCodeLinksResult
   | RequirementsForResult
   | UnlinkedResult
+  | LinkCandidatesResult
+  | CreateCodeLinksResult
   | CodeLinkHistoryResult;
 /** Every field the view reads from a code-links result; each is optional
  * because each action returns only some of them. */
@@ -109,6 +115,8 @@ interface LinkResult {
   available?: boolean;
   reason?: string;
   difference?: CodeLinkDifferenceResult["difference"];
+  candidateRecords?: LinkCandidatesResult["candidateRecords"];
+  results?: CreateCodeLinksResult["results"];
 }
 interface RecordRef {
   id: string;
@@ -278,6 +286,23 @@ export function makeLinkView(
           : {}),
       },
     ];
+  else if (result.results)
+    // A batch add: one row per pair, in order.
+    tables.items = result.results.map((r, index) => ({
+      index,
+      record: r.record,
+      selector: preview(r.selector),
+      status: r.status,
+      ...(r.link ? { link: stored(r.link) } : {}),
+      ...(r.warning ? { warning: preview(r.warning) } : {}),
+      ...(r.matches.length
+        ? {
+            matches: r.matches.slice(0, 5).map(symbol),
+            matchesTotal: r.matches.length,
+          }
+        : {}),
+      message: preview(r.message),
+    }));
   else if (result.links)
     tables.items = [...result.links]
       .sort(
@@ -319,6 +344,23 @@ export function makeLinkView(
             : "No symbol of this name yet; it is still planned.",
       })),
     ];
+  else if (result.candidateRecords)
+    tables.items = result.candidateRecords.map((r) => ({
+      id: r.id,
+      title: preview(r.title),
+      kind: r.kind,
+      type: "record",
+      candidates: r.candidates.map((c) => ({
+        ...symbol(c),
+        score: c.score,
+        nameWords: c.nameWords,
+        ownerWords: c.ownerWords,
+        docWords: c.docWords,
+      })),
+      next: r.candidates.length
+        ? "Review the candidates (read_source or code_graph); if one is the record's code, call add with this record and its ref. Candidates are never applied."
+        : "No declaration shares a word with this record's title or note; search the graph or describe the record more fully.",
+    }));
   else if (action === "requirement")
     tables.items = [{ ...result.record, checkpoint: result.checkpoint }];
   else if (result.link)
