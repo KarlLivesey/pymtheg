@@ -192,6 +192,17 @@ async function prepareLink(
       message: `${duplicate.slice(5)} has ${definitions.length} definitions; resolve the duplicate first (edit one to a new ID), then link. Nothing was linked.`,
     });
   }
+  return prepareSymbolLink(root, store, chosen.record, input);
+}
+
+/** Checks a selector for a known record as an add does, writing nothing. */
+async function prepareSymbolLink(
+  root: string,
+  store: ArchitectureStore | null,
+  record: ArchitectureEntity,
+  input: CodeLinkOptions & { selector: string; note?: string | undefined },
+): Promise<PreparedLink> {
+  const chosen = { record };
   const choice = await chooseSymbol(root, input.selector, input);
   const graph = choice.graph;
   if (!choice.symbol)
@@ -294,6 +305,42 @@ export async function createCodeLink(
       : await writeStoreCodeLink(store!, prepared.key, prepared.value, true);
     return linked(store, prepared, written);
   });
+}
+
+/** The code links of records a plan change saves, checked as single adds
+ * are against each record as the change leaves it. Ready links are written
+ * by the caller in the plan's own transaction; any refusal is returned and
+ * then nothing may be written. */
+export async function prepareRecordCode(
+  root: string,
+  pairs: readonly { record: ArchitectureEntity; selector: string }[],
+  options: CodeLinkOptions,
+): Promise<{
+  ready: { key: string; value: Record<string, unknown> }[];
+  refused: { record: string; selector: string; message: string }[];
+}> {
+  const ready: { key: string; value: Record<string, unknown> }[] = [];
+  const refused: { record: string; selector: string; message: string }[] = [];
+  if (!pairs.length) return { ready, refused };
+  await withStore(root, false, options.writer, async (store) => {
+    for (const [index, pair] of pairs.entries()) {
+      const prepared = await prepareSymbolLink(root, store, pair.record, {
+        ...options,
+        selector: pair.selector,
+        // The first pair syncs the graph; the rest read it as synced.
+        ...(index ? { noSync: true } : {}),
+      });
+      if (!prepared.ok)
+        refused.push({
+          record: pair.record.id,
+          selector: pair.selector,
+          message: prepared.result.message,
+        });
+      else if (!prepared.existing && !ready.some((r) => r.key === prepared.key))
+        ready.push({ key: prepared.key, value: prepared.value });
+    }
+  });
+  return { ready, refused };
 }
 
 /** Most links one batch add takes. */

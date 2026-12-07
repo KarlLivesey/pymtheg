@@ -65,6 +65,9 @@ import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
 import * as graphStore from "../graph/store.js";
+import { prepareRecordCode } from "./code-links.js";
+import { planEntity } from "./plan-entity.js";
+import { writeCodeLinksIn } from "./store-records.js";
 
 export {
   PlanVersionError,
@@ -773,6 +776,42 @@ function requireExpectedOpen(db: Database, expected: string | undefined) {
     );
 }
 
+/** Most code selectors one plan change links. */
+const codeLimit = 200;
+
+/** The code links planned items ask for (`code`), checked as single adds
+ * are, each against its record as this change leaves it. Refused, saving
+ * nothing, when any selector cannot be linked. */
+async function recordCode(
+  input: CodeLinkOptions,
+  root: string,
+  next: readonly PlanItem[],
+  items: readonly { item: string; code?: string[] | undefined }[],
+) {
+  const pairs = items.flatMap((i) => {
+    const position = next.findIndex((r) => r.id === i.item);
+    if (!i.code || position < 0) return [];
+    const record = planEntity(next[position]!, nativePlanPath, position);
+    return i.code.map((selector) => ({ record, selector }));
+  });
+  if (pairs.length > codeLimit)
+    throw new PlanVersionError(
+      "invalid-input",
+      `One change links at most ${codeLimit} code selectors; split it.`,
+    );
+  const { ready, refused } = await prepareRecordCode(root, pairs, input);
+  if (refused.length)
+    throw new PlanVersionError(
+      "code-refused",
+      `Code could not be linked, so nothing was saved: ${refused
+        .slice(0, 10)
+        .map((r) => `${bare(r.record)} ${r.selector}: ${r.message}`)
+        .join(" ")}`,
+      [...new Set(refused.map((r) => bare(r.record)))],
+    );
+  return ready;
+}
+
 /** Applies one change and returns the status of the version changed (or
  * started). A change that edits records saves them and the version change
  * as one checkpoint transaction, so a refused or interrupted change saves
@@ -794,6 +833,15 @@ export async function changePlanVersion(
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
       : [];
+  // The code links of planned items (`code`), checked before the save and
+  // written in its transaction.
+  let coded: { key: string; value: Record<string, unknown> }[] = [];
+  const writeCode = (target: table.VersionTarget) =>
+    writeCodeLinksIn(
+      target.db,
+      target.recorded,
+      coded.map((c) => ({ ...c, onlyIfAbsent: true })),
+    );
   // Another writer's save between reading the plan and saving it is
   // rebased: the change is made again on the newer plan, unless a field it
   // writes changed meanwhile (a real conflict, refused).
@@ -812,6 +860,7 @@ export async function changePlanVersion(
     first ??= touched;
     // Refuses an unknown record with no title before anything is written.
     const next = planRecords(snapshot.plan.items, items, snapshot.revision);
+    coded = await recordCode(input, root, next, items);
     if (JSON.stringify(next) !== JSON.stringify(snapshot.plan.items)) {
       const links = await linksNow(
         input,
@@ -842,6 +891,7 @@ export async function changePlanVersion(
                     linksOf,
                   )
                 : table.planItemsIn(target, entries, linksOf);
+            writeCode(target);
           },
         );
       } catch (error) {
@@ -879,10 +929,11 @@ export async function changePlanVersion(
           { ...input, startedFrom: snapshot.revision },
           entries,
           code.linksOf,
+          writeCode,
         );
         break;
       case "plan":
-        changed = table.planItems(store, entries, code.linksOf);
+        changed = table.planItems(store, entries, code.linksOf, writeCode);
         break;
       case "drop":
       case "carry":
