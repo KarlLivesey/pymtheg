@@ -247,6 +247,15 @@ test("finite inputs cannot silently exceed declared cardinality or invent fields
       }),
     /Unknown field/,
   );
+  // A field may be bounded like a parameter: its values are enumerated, and
+  // a supplied record may not exceed it.
+  const related =
+    "type C = { max: Nat }; flow main(n: Nat, c: C) -> Unit requires n <= c.max bound n <= 2 bound c.max <= 3 { assert n <= c.max; }";
+  assert.ok(model(related));
+  assert.throws(
+    () => model(related, { inputs: { c: [{ max: 4 }] } }),
+    /c\.max exceeds its declared bound 3/,
+  );
 });
 test("a flow without business properties cannot masquerade as five safety passes", async () => {
   const { lower } = await import("../dist/behaviour/model.js");

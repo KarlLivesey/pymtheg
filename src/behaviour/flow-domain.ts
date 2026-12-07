@@ -5,7 +5,7 @@ import { memberType, typeKey, type Type } from "../semantic/core.js";
 import { isMap, mapOf } from "./map-values.js";
 import { isSet, setOf } from "./set-values.js";
 import { valueKey } from "./value-identity.js";
-import type { Value, Environment } from "./values.js";
+import { fieldValue, type Value, type Environment } from "./values.js";
 import { FlowUnsupported, type FlowProgram } from "./flow-program.js";
 function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
   switch (type.kind) {
@@ -201,6 +201,19 @@ export function domain(
       throw new FlowUnsupported(
         `Scope for ${key} exceeds its declared bound ${bound}`,
       );
+    // A supplied record keeps its bounded fields (`bound c.max <= 5`) too.
+    if (origin === "inputs")
+      for (const [path, limit] of Object.entries(plan.entry.meta.bounds))
+        if (
+          path.startsWith(key + ".") &&
+          values.some((v) => {
+            const at = fieldValue(v, path.slice(key.length + 1).split("."));
+            return typeof at === "bigint" && at > limit;
+          })
+        )
+          throw new FlowUnsupported(
+            `Scope for ${path} exceeds its declared bound ${limit}`,
+          );
     return values;
   }
   switch (type.kind) {
@@ -263,7 +276,10 @@ export function domain(
                 plan,
                 memberType(plan.ir, type, f.type),
                 key + "." + f.name,
-                undefined,
+                // An entry input's field may be bounded (`bound c.max <= 5`).
+                origin === "inputs"
+                  ? plan.entry.meta.bounds[key + "." + f.name]
+                  : undefined,
                 origin,
               ),
             ),

@@ -20,6 +20,20 @@ export type Value =
   /** Built-in Set: distinct elements in key order (see set-values.ts). */
   | { set: Value[] }
   | { resource: string };
+/** The value at a field path (`["max"]` of `c`) in a record value, or
+ * undefined when a step is not a record field. */
+export function fieldValue(
+  value: Value | undefined,
+  fields: readonly string[],
+): Value | undefined {
+  let at = value;
+  for (const field of fields)
+    at =
+      at && typeof at === "object" && "fields" in at
+        ? at.fields[field]
+        : undefined;
+  return at;
+}
 export class EvaluationViolation extends Error {
   constructor(
     readonly code: "precondition" | "postcondition" | "arithmetic",
