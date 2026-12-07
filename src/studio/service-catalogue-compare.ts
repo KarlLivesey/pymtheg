@@ -13,10 +13,7 @@
  * target by its stable ID, or by name and "(unresolved)"). */
 import { fieldChanges, type FieldChange } from "../architecture/diff.js";
 import { architectureDetail } from "../architecture/model.js";
-import {
-  edgeTargetKind,
-  joinsRevisions,
-} from "../architecture/model-build.js";
+import { edgeTargetKind, joinsRevisions } from "../architecture/model-build.js";
 import { orderedFunctionFields } from "../architecture/model-catalogue.js";
 import type {
   ArchitectureDocument,

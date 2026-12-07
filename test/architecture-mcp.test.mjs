@@ -316,12 +316,12 @@ test("agents search every part of long records in a read-only store without chan
       );
       // A command named in two independent catalogues makes them no
       // revisions of each other: svc.settle's call to pay.charge resolves.
-      const settle = await read({ section: "record", id: "function:T4" });
+      const settler = await read({ section: "record", id: "function:T4" });
       assert.ok(
-        settle.outgoing.some(
+        settler.outgoing.some(
           (edge) => edge.kind === "call" && edge.to === "function:P1",
         ),
-        JSON.stringify(settle.outgoing),
+        JSON.stringify(settler.outgoing),
       );
       // A type descriptor is read through its type fields only: the seed
       // argument's description mentions NodeSecret, which it does not use.
