@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Expr } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, receiverOf } from "../language/ast.js";
 import { type ProjectIR, blockedSymbols, typeKey } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { hash, json, finding } from "../shared/identity.js";
@@ -38,6 +38,9 @@ export function compareRules(ir: ProjectIR): AnalysisResult[] {
           return [
             "call",
             ir.info.get(nodeKey(e.span))?.target ?? e.name,
+            canon(
+              receiverOf(e) ?? { kind: "literal", value: null, span: e.span },
+            ),
             e.args.map((a) => [a.mode, canon(a.expr)]),
           ];
         case "record":

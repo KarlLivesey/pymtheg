@@ -213,7 +213,7 @@ test("a mutable accumulator carries its value across iterations", () => {
     ).states.some((s) => s.status === "violated");
   assert.equal(
     ports(
-      'seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size && seen.get(1) == Some("a") && None != seen.get(1) && seen.get(3) == None',
+      'seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size && ports.insert(7).has(7) && seen.insert(9, "z").get(9) == Some("z") && seen.get(1) == Some("a") && None != seen.get(1) && seen.get(3) == None',
     ),
     false,
   );

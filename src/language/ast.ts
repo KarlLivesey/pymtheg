@@ -46,8 +46,9 @@ export type Expr = Located &
         kind: "call";
         name: string;
         args: Arg[];
-        /** `a.f.m(x)`: the receiver `a.f` when it reads a field; a call on
-         * a local alone (`a.m(x)`) names it in `name`. */
+        /** The receiver of `a.f.m(x)` (`a.f`) or of a method called on any
+         * other value (`s.slice(0, 1).contains(x)`); a call on a local alone
+         * (`a.m(x)`) names it in `name`. */
         receiver?: Expr;
       }
     | {
@@ -491,4 +492,15 @@ export function typeNames(d: Decl): Set<string> {
       callable(d);
   }
   return names;
+}
+/** What a method call is called on: its receiver expression, or the local
+ * a dotted name starts with (`m` of `m.get(k)`); undefined for a plain call. */
+export function receiverOf(
+  e: Extract<Expr, { kind: "call" }>,
+): Expr | undefined {
+  if (e.receiver) return e.receiver;
+  const dot = e.name.indexOf(".");
+  return dot > 0
+    ? { kind: "name", name: e.name.slice(0, dot), span: e.span }
+    : undefined;
 }
