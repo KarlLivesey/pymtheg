@@ -132,6 +132,8 @@ export function chooseDefinition(
   name: string,
 ): ArchitectureEntity | undefined {
   if (!definitions) return undefined;
+  // Ambiguity is between distinct definitions, however a list was gathered.
+  definitions = [...new Set(definitions)];
   const local = definitions.filter((d) => d.document === document);
   if (local.length) return local.length === 1 ? local[0] : undefined;
   const family = build.revisionFamilies.get(document);
@@ -172,7 +174,9 @@ export function addTypeName(
   entity: ArchitectureEntity,
 ): void {
   const group = build.typeNames.get(name) ?? [];
-  group.push(entity);
+  // A type found under one name twice (its `rustPath` is its name) is still
+  // one definition.
+  if (!group.includes(entity)) group.push(entity);
   build.typeNames.set(name, group);
 }
 

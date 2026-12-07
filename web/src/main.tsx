@@ -79,10 +79,12 @@ function App() {
     id: string;
     count: number;
   }>();
-  // Each planning store change, with the head revision it reported.
+  // Each planning store change, with the head revision it reported and
+  // when it was received (a read started later sees it).
   const [planningChange, setPlanningChange] = useState({
     count: 0,
     revision: null as string | null,
+    at: 0,
   });
   const [runs, setRuns] = useState<StudioRun[]>([]),
     [selectedRun, setSelectedRun] = useState(""),
@@ -334,11 +336,19 @@ function App() {
     runCheck,
     observeExternal: recovery.observeExternal,
     observePlanning: (revision) =>
-      setPlanningChange((old) => ({ count: old.count + 1, revision })),
+      setPlanningChange((old) => ({
+        count: old.count + 1,
+        revision,
+        at: performance.now(),
+      })),
     // A new code index reads code links and graph views again, as a
     // planning change does.
     observeCode: () =>
-      setPlanningChange((old) => ({ ...old, count: old.count + 1 })),
+      setPlanningChange((old) => ({
+        ...old,
+        count: old.count + 1,
+        at: performance.now(),
+      })),
   });
   // Edits, not file switches or unfreezing, start an automatic check.
   const editNeedsCheck = useEffectEvent(

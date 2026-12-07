@@ -113,10 +113,16 @@ test("agents search every part of long records in a read-only store without chan
                 // Prose in a descriptor names no type.
                 seed: { type: "Nat", description: "Never a NodeSecret value" },
               },
+              // An inline enum: its case names are no types, its payload is.
+              returns: {
+                kind: "enum",
+                variants: "NodeMissing | NodePresent(NodeConfig)",
+              },
             },
           ],
           types: {
             NodeSecret: { type: "String" },
+            NodeMissing: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -264,7 +270,8 @@ test("agents search every part of long records in a read-only store without chan
           ],
           // A nominal type under a built-in's name.
           {
-            Receipt: { number: 50, owner: "pay" },
+            // Its alias is its own name: still one Receipt.
+            Receipt: { number: 50, owner: "pay", rustPath: "Receipt" },
             Bool: { number: 52, owner: "pay" },
           },
           { replicatedCommands: { sync: {} } },
@@ -348,6 +355,20 @@ test("agents search every part of long records in a read-only store without chan
       );
       assert.ok(
         !usesTypes.includes("type:NodeSecret"),
+        JSON.stringify(usesTypes),
+      );
+      // A type whose rustPath is its own name is one definition: pay.charge
+      // returns Receipt (type:50).
+      const charge = await read({ section: "record", id: "function:P1" });
+      assert.ok(
+        charge.outgoing.some(
+          (edge) => edge.kind === "uses-type" && edge.to === "type:50",
+        ),
+        JSON.stringify(charge.outgoing),
+      );
+      // The inline enum's case NodeMissing is a case, not the type NodeMissing.
+      assert.ok(
+        !usesTypes.includes("type:NodeMissing"),
         JSON.stringify(usesTypes),
       );
       // Two catalogue revisions compared by stable ID, paged.

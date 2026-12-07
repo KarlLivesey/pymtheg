@@ -12,80 +12,89 @@ import {
 const id = z.string().min(1).max(120);
 
 export const plannedItemSchema = z
-  .object({
-    item: id,
-    group: z.string().max(120).optional(),
-    title: z
-      .string()
-      .max(240)
-      .optional()
-      .describe("required to create a new record"),
-    note: z
-      .string()
-      .max(10000)
-      .optional()
-      .describe("what the item is for; replaces the record's note"),
-    kind: planKindSchema
-      .optional()
-      .describe(
-        "a new record's kind (default requirement), or a changed kind. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code; actor, external-system, data-store and event name things around it; a question is an open design question (its options in the note), answered by a decision that satisfies it once that decision is accepted.",
-      ),
-    acceptance: z
-      .string()
-      .max(10000)
-      .optional()
-      .describe("how we will know it is done; replaces the old text"),
-    owner: z.string().min(1).max(120).optional(),
-    parent: id
-      .nullable()
-      .optional()
-      .describe(
-        "the record this one is part of (a module's types and functions, a component's modules); null removes it",
-      ),
-    location: planLocationSchema
-      .nullable()
-      .optional()
-      .describe(
-        "where it is meant to live in code: project-relative path (folder or file), intended symbol name, signature; replaces the old one, null removes it",
-      ),
-    status: planItemSchema.shape.status
-      .optional()
-      .describe(
-        "the record's status; a decision or risk counts as done when accepted, implemented or reviewed; superseded counts as dropped",
-      ),
-    connections: z
-      .array(
-        z
-          .object({
-            kind: z.enum(planConnectionKinds),
-            to: id,
-          })
-          .strict(),
-      )
-      .max(50)
-      .optional()
-      .describe("planned connections from this record, added"),
-    disconnect: z
-      .array(
-        z
-          .object({
-            kind: z.enum(planConnectionKinds),
-            to: id,
-          })
-          .strict(),
-      )
-      .max(50)
-      .optional()
-      .describe(
-        "planned connections from this record, removed; each must exist",
-      ),
-    code: z
-      .array(z.string().min(1).max(4096))
-      .min(1)
-      .max(50)
-      .optional()
-      .describe(
-        "the record's code, as requirement_links add selects it (a name, qualified identity, path:line or symbol: ref): linked in the same change, each checked as a single add; if any is refused, nothing is saved",
-      ),
-  })
+  .object(
+    {
+      item: id,
+      group: z.string().max(120).optional(),
+      title: z
+        .string()
+        .max(240)
+        .optional()
+        .describe("required to create a new record"),
+      note: z
+        .string()
+        .max(10000)
+        .optional()
+        .describe("what the item is for; replaces the record's note"),
+      kind: planKindSchema
+        .optional()
+        .describe(
+          "a new record's kind (default requirement), or a changed kind. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code; actor, external-system, data-store and event name things around it; a question is an open design question (its options in the note), answered by a decision that satisfies it once that decision is accepted.",
+        ),
+      acceptance: z
+        .string()
+        .max(10000)
+        .optional()
+        .describe("how we will know it is done; replaces the old text"),
+      owner: z.string().min(1).max(120).optional(),
+      parent: id
+        .nullable()
+        .optional()
+        .describe(
+          "the record this one is part of (a module's types and functions, a component's modules); null removes it",
+        ),
+      location: planLocationSchema
+        .nullable()
+        .optional()
+        .describe(
+          "where it is meant to live in code: project-relative path (folder or file), intended symbol name, signature; replaces the old one, null removes it",
+        ),
+      status: planItemSchema.shape.status
+        .optional()
+        .describe(
+          "the record's status; a decision or risk counts as done when accepted, implemented or reviewed; superseded counts as dropped",
+        ),
+      connections: z
+        .array(
+          z
+            .object({
+              kind: z.enum(planConnectionKinds),
+              to: id,
+            })
+            .strict(),
+        )
+        .max(50)
+        .optional()
+        .describe("planned connections from this record, added"),
+      disconnect: z
+        .array(
+          z
+            .object({
+              kind: z.enum(planConnectionKinds),
+              to: id,
+            })
+            .strict(),
+        )
+        .max(50)
+        .optional()
+        .describe(
+          "planned connections from this record, removed; each must exist",
+        ),
+      code: z
+        .array(z.string().min(1).max(4096))
+        .min(1)
+        .max(50)
+        .optional()
+        .describe(
+          "the record's code, as requirement_links add selects it (a name, qualified identity, path:line or symbol: ref): linked in the same change, each checked as a single add; if any is refused, nothing is saved",
+        ),
+    },
+    {
+      // An item given as a bare name: say what an item looks like.
+      error: (issue) =>
+        issue.code === "invalid_type"
+          ? "each item is an object such as {“item”: “checkout”, “title”: “Checkout”}"
+          : undefined,
+    },
+  )
   .strict();
