@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "node:test";
+import { describe, test as nodeTest } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/index.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
@@ -42,6 +42,14 @@ import {
   writeProject,
 } from "./rust-toolchain-harness.mjs";
 import * as graphStore from "../dist/graph/store.js";
+
+// "The run limit" sets the route's clock and "source first" the process's
+// PATH and Cargo cache, for the whole process: they run alone, first. The
+// other tests pass their tools to the index they run, share nothing, and
+// run at once.
+const serial = nodeTest;
+const concurrent = [];
+const test = (...args) => concurrent.push(args);
 
 test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again; an edit that makes the route partial leaves no earlier outcome and the rows equal a cold index", async () => {
   await scratch(async (root) => {
@@ -168,110 +176,122 @@ test("cancellation: aborting the index ends a rust-analyzer that never finishes 
   });
 });
 
-test("the run limit: a hang past the limit (a controlled clock) makes the route unavailable, not stuck", async () => {
-  await scratch(async (root) => {
-    const project = join(root, "project");
-    writeProject(project, GATES);
-    const scip = join(root, "answer.scip");
-    writeFileSync(scip, gateScip());
-    const tools = fakeToolchain(join(root, "tools"), {
-      scip,
-      metadata: metadata(),
-      hang: true,
-    });
-    const clock = controlledClock();
-    const LIMIT = 123456;
-    // Only the run limit is controlled; other timers keep the system clock.
-    const real = {
-      schedule: (cb, ms) =>
-        ms === LIMIT ? clock.schedule(cb, ms) : systemClock.schedule(cb, ms),
-      cancel: (h) =>
-        typeof h === "number" ? clock.cancel(h) : systemClock.cancel(h),
-    };
-    setRunControls({ clock: real, limitMs: LIMIT });
-    try {
-      const indexing = index(project, root, {
-        environment: environment(tools),
+serial(
+  "the run limit: a hang past the limit (a controlled clock) makes the route unavailable, not stuck",
+  async () => {
+    await scratch(async (root) => {
+      const project = join(root, "project");
+      writeProject(project, GATES);
+      const scip = join(root, "answer.scip");
+      writeFileSync(scip, gateScip());
+      const tools = fakeToolchain(join(root, "tools"), {
+        scip,
+        metadata: metadata(),
+        hang: true,
       });
-      await ready(tools.ready, indexing);
-      assert.equal(clock.fireNext(), LIMIT);
-      const dump = await indexing;
-      assert.equal(dump.state.state, "unavailable");
-      assert.match(dump.state.reason, /^rust-analyzer timed_out/);
-      assert.equal(
-        dump.links.some((l) => l.data?.toolchain),
-        false,
-      );
-    } finally {
-      setRunControls({});
-    }
-  });
-});
-
-test("source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once; removing all Rust source deactivates its route and never serves old toolchain facts (C-43)", async () => {
-  await scratch(async (root) => {
-    await withTrustedTools(root, {}, undefined, async (project, tools) => {
-      const first = await executeGraph({
-        command: "index",
-        root: project,
-        rustSourceFirst: true,
-      });
-      assert.equal(first.sync.complete, true);
-      assert.equal(first.toolchain.rust.state, "stale");
-      assert.equal(first.toolchain.rust.pending, true);
-      assert.equal(runs(tools), 0);
-      const upgraded = await executeGraph({ command: "index", root: project });
-      assert.equal(upgraded.toolchain.rust.state, "used");
-      assert.equal(runs(tools), 1);
-      for (const suffix of ["", "-wal", "-shm"])
-        await rm(storagePath(project, "graph") + suffix, { force: true });
-      const cached = await executeGraph({
-        command: "index",
-        root: project,
-        rustSourceFirst: true,
-      });
-      assert.equal(cached.toolchain.rust.state, "used");
-      assert.equal(cached.toolchain.rust.cached, true);
-      assert.equal(runs(tools), 1);
-      const before = readFileSync(tools.processCalls, "utf8");
-      await rm(join(project, "src"), { recursive: true });
-      // A Go-only checkout with Go explicitly off has no active route.
-      writeFileSync(join(project, "main.go"), "package main\nfunc main() {}\n");
-      const query = { command: "search", args: ["caller"], root: project };
-      const old = await executeGraph({ ...query, noSync: true });
-      assert.equal(old.toolchain, undefined);
-      assert.equal(old.sync.complete, false);
-      assert.equal(old.data, null);
-      assert.ok(
-        old.warnings.some((w) => w.code === "rust-toolchain-rows-stale"),
-      );
-      for (let i = 0; i < 2; i++) {
-        const current = await executeGraph(query);
-        assert.equal(current.toolchain, undefined);
-        assert.equal(current.sync.complete, true);
-        assert.deepEqual(current.data.matches, []);
-        assert.equal(current.modules.find((m) => m.id === "rust").files, 0);
-      }
-      const store = openSqliteGraphStore(storagePath(project, "graph"));
+      const clock = controlledClock();
+      const LIMIT = 123456;
+      // Only the run limit is controlled; other timers keep the system clock.
+      const real = {
+        schedule: (cb, ms) =>
+          ms === LIMIT ? clock.schedule(cb, ms) : systemClock.schedule(cb, ms),
+        cancel: (h) =>
+          typeof h === "number" ? clock.cancel(h) : systemClock.cancel(h),
+      };
+      setRunControls({ clock: real, limitMs: LIMIT });
       try {
-        assert.deepEqual(graphStore.moduleLinks(store, "rust"), []);
+        const indexing = index(project, root, {
+          environment: environment(tools),
+        });
+        await ready(tools.ready, indexing);
+        assert.equal(clock.fireNext(), LIMIT);
+        const dump = await indexing;
+        assert.equal(dump.state.state, "unavailable");
+        assert.match(dump.state.reason, /^rust-analyzer timed_out/);
         assert.equal(
-          graphStore.findSymbols(store).some((s) => s.module === "rust"),
-          false,
-        );
-        assert.equal(
-          graphStore
-            .links(store)
-            .some((l) => l.data?.toolchain || l.data?.toolchainLibrary),
+          dump.links.some((l) => l.data?.toolchain),
           false,
         );
       } finally {
-        graphStore.close(store);
+        setRunControls({});
       }
-      assert.equal(readFileSync(tools.processCalls, "utf8"), before);
     });
-  });
-});
+  },
+);
+
+serial(
+  "source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once; removing all Rust source deactivates its route and never serves old toolchain facts (C-43)",
+  async () => {
+    await scratch(async (root) => {
+      await withTrustedTools(root, {}, undefined, async (project, tools) => {
+        const first = await executeGraph({
+          command: "index",
+          root: project,
+          rustSourceFirst: true,
+        });
+        assert.equal(first.sync.complete, true);
+        assert.equal(first.toolchain.rust.state, "stale");
+        assert.equal(first.toolchain.rust.pending, true);
+        assert.equal(runs(tools), 0);
+        const upgraded = await executeGraph({
+          command: "index",
+          root: project,
+        });
+        assert.equal(upgraded.toolchain.rust.state, "used");
+        assert.equal(runs(tools), 1);
+        for (const suffix of ["", "-wal", "-shm"])
+          await rm(storagePath(project, "graph") + suffix, { force: true });
+        const cached = await executeGraph({
+          command: "index",
+          root: project,
+          rustSourceFirst: true,
+        });
+        assert.equal(cached.toolchain.rust.state, "used");
+        assert.equal(cached.toolchain.rust.cached, true);
+        assert.equal(runs(tools), 1);
+        const before = readFileSync(tools.processCalls, "utf8");
+        await rm(join(project, "src"), { recursive: true });
+        // A Go-only checkout with Go explicitly off has no active route.
+        writeFileSync(
+          join(project, "main.go"),
+          "package main\nfunc main() {}\n",
+        );
+        const query = { command: "search", args: ["caller"], root: project };
+        const old = await executeGraph({ ...query, noSync: true });
+        assert.equal(old.toolchain, undefined);
+        assert.equal(old.sync.complete, false);
+        assert.equal(old.data, null);
+        assert.ok(
+          old.warnings.some((w) => w.code === "rust-toolchain-rows-stale"),
+        );
+        for (let i = 0; i < 2; i++) {
+          const current = await executeGraph(query);
+          assert.equal(current.toolchain, undefined);
+          assert.equal(current.sync.complete, true);
+          assert.deepEqual(current.data.matches, []);
+          assert.equal(current.modules.find((m) => m.id === "rust").files, 0);
+        }
+        const store = openSqliteGraphStore(storagePath(project, "graph"));
+        try {
+          assert.deepEqual(graphStore.moduleLinks(store, "rust"), []);
+          assert.equal(
+            graphStore.findSymbols(store).some((s) => s.module === "rust"),
+            false,
+          );
+          assert.equal(
+            graphStore
+              .links(store)
+              .some((l) => l.data?.toolchain || l.data?.toolchainLibrary),
+            false,
+          );
+        } finally {
+          graphStore.close(store);
+        }
+        assert.equal(readFileSync(tools.processCalls, "utf8"), before);
+      });
+    });
+  },
+);
 
 const gitIn = (cwd, ...args) =>
   execFileSync(
@@ -446,4 +466,8 @@ test("C-109: verified Git-link contents reach only the compiler copy, under thei
       off.links.map((l) => [l.id, l.resolution, l.targetId]),
     );
   });
+});
+
+describe("Rust toolchain runs", { concurrency: true }, () => {
+  for (const args of concurrent) nodeTest(...args);
 });
