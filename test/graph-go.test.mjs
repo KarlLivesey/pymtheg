@@ -9,6 +9,7 @@ import {
   discoverLanguages,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
+import { parseInWorkers, parsesInWorkers } from "../dist/graph/parse-pool.js";
 import { links, symbols } from "./fixtures/graph-go/expected.mjs";
 
 const sample = new URL("./fixtures/graph-go/sample/", import.meta.url);
@@ -55,6 +56,19 @@ test("Go module is discovered in production and claims only Go sources and conte
     "**/vendor/modules.txt",
   ]);
   assert.equal(go.testOnly, undefined);
+  // A run with many files parses them in worker threads, each with the
+  // outcome of parsing it here; a wrapped module (a test's) parses here.
+  assert.ok(await parsesInWorkers(go));
+  assert.ok(!(await parsesInWorkers({ ...go, parse: (s) => go.parse(s) })));
+  const sources = (await fixtures())
+    .filter((file) => file.path.endsWith(".go") && !file.status)
+    .map(({ path, text }) => ({ path, text }));
+  assert.deepEqual(
+    await parseInWorkers("go", sources),
+    await Promise.all(
+      sources.map(async (file) => ({ result: await go.parse(file) })),
+    ),
+  );
 });
 
 test("Go declarations carry their doc comment as a note, and the file its package comment", async () => {

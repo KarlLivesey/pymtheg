@@ -4,6 +4,12 @@ import { validateResult } from "./identity.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
 import { AWAITING_ANALYSIS, failure, message } from "./indexer-common.js";
 import { holdParsed, type ParseStaging } from "./indexer-staging.js";
+import {
+  PARALLEL_PARSE_FILES,
+  parseInWorkers,
+  parsesInWorkers,
+  type ParseOutcome,
+} from "./parse-pool.js";
 import type {
   ContextFile,
   GraphFile,
@@ -34,6 +40,7 @@ export interface ParseInput {
   onFileCompared: IndexOptions["onFileCompared"];
   /** Receives each changed file's parsed record. */
   staging: ParseStaging;
+  signal?: AbortSignal | undefined;
 }
 
 export interface ParseOutput {
@@ -55,6 +62,12 @@ export async function parseChanged(
   const changed = new Set<string>();
   const previousFiles = new Map<string, GraphFile>();
   const incompatible = new Set<string>();
+  // The changed files, in claim order: parsed below, then staged in this order.
+  const toParse: {
+    path: string;
+    module: LanguageModule;
+    source: ContextFile;
+  }[] = [];
   for (const [path, module] of input.claims) {
     const source = input.captures.get(path)!;
     input.onFileCompared?.(path);
@@ -83,16 +96,50 @@ export async function parseChanged(
         count(`index.incompatible.${module.id}`);
       }
     }
+    toParse.push({ path, module, source });
+  }
+  // A module whose parse reads its input alone parses many files in worker
+  // threads (parse-pool.ts); the outcomes are the same, in the same order.
+  const byModule = new Map<string, typeof toParse>();
+  for (const item of toParse)
+    if (item.source.status !== "failed" && item.module.parse)
+      byModule.set(item.module.id, [
+        ...(byModule.get(item.module.id) ?? []),
+        item,
+      ]);
+  const pooled = new Map<string, ParseOutcome>();
+  for (const [id, items] of byModule) {
+    if (
+      items.length < PARALLEL_PARSE_FILES ||
+      !(await parsesInWorkers(items[0]!.module))
+    )
+      continue;
+    count(`parse.${id}.files`, items.length);
+    count(`parse.${id}.inWorkers`, items.length);
+    const outcomes = await stage(`parse.${id}`, () =>
+      parseInWorkers(
+        id,
+        items.map(({ path, source }) => ({ path, text: source.text })),
+        input.signal,
+      ),
+    );
+    items.forEach((item, i) => pooled.set(item.path, outcomes[i]!));
+  }
+  for (const { path, module, source } of toParse) {
     let result: ParseResult;
     if (source.status === "failed")
       result = failure(source.diagnostics[0]!.message);
     else if (!module.parse) result = failure(AWAITING_ANALYSIS);
     else {
       try {
-        count(`parse.${module.id}.files`);
-        result = await stage(`parse.${module.id}`, () =>
-          module.parse!({ path, text: source.text }),
-        );
+        const outcome = pooled.get(path);
+        if (outcome && "error" in outcome) throw Error(outcome.error);
+        if (!outcome) count(`parse.${module.id}.files`);
+        result = outcome
+          ? outcome.result
+          : await stage(`parse.${module.id}`, () =>
+              module.parse!({ path, text: source.text }),
+            );
         validateResult(source.text, result);
         if (result.status === "failed" && result.failureKind !== "transient")
           cacheableFailures.add(path);

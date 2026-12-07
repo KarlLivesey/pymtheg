@@ -293,6 +293,7 @@ async function indexStaged(
         unfinished,
         onFileCompared: options.onFileCompared,
         staging,
+        signal: options.signal,
       },
       report,
     );

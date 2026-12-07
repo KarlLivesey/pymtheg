@@ -555,6 +555,9 @@ const go: LanguageModule = {
   keepsInput: true,
   scopedFileLinkKinds: ["embeds"],
   parse,
+  // Each file's parse reads that file alone (its parser and tags query are
+  // loaded once and reused).
+  parsesAlone: true,
   analyze,
   resolve: async (context) => {
     count(

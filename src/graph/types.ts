@@ -489,6 +489,12 @@ export interface LanguageModule {
   resolutionNeedsFiles?: false;
   parse?: (source: SourceInput) => ParseResult | Promise<ParseResult>;
   /**
+   * Its `parse` reads only the file it is given (no state between calls that
+   * changes a result), so a run with many files may parse them in worker
+   * threads, each loading this module as discovery does.
+   */
+  parsesAlone?: true;
+  /**
    * For a module without `parse`: the symbols a file declares, from its
    * syntax alone, each as its analysis writes it (kind, identity and range,
    * so the stored ids agree). A project's first index publishes them,
