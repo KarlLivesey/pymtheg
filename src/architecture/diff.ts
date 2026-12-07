@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { sortedJson } from "../shared/order.js";
 export interface FieldChange {
   path: string;
   before: string;
@@ -31,6 +32,8 @@ export function fieldChanges(before: unknown, after: unknown, limit = 200) {
           path + "/" + key.replaceAll("~", "~0").replaceAll("/", "~1"),
         );
     else {
+      // Values equal but for object key order are the same field.
+      if (sortedJson(a) === sortedJson(b)) return;
       const left = display(a),
         right = display(b);
       if (left === right) return;

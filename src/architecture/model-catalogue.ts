@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
 import { hash } from "../shared/identity.js";
+import { sortedJson } from "../shared/order.js";
 import type { ArchitectureEdge } from "./schema.js";
 import {
   addEntity,
@@ -64,7 +65,7 @@ export function indexCatalogue(
       owner: f.owner,
       status: f.status ?? "unspecified",
       summary: f.description ?? "",
-      contentHash: hash(JSON.stringify(f)),
+      contentHash: hash(sortedJson(f)),
       searchText: recordText([f, Object.keys(f.args ?? {})], visit),
       document: path,
       pointer: ["functions", i],
@@ -91,7 +92,7 @@ export function indexCatalogue(
       owner,
       status: "imported-contract",
       summary: record(t) && typeof t.rule === "string" ? t.rule : "",
-      contentHash: hash(JSON.stringify(t)),
+      contentHash: hash(sortedJson(t)),
       searchText: recordText(t, visit),
       document: path,
       pointer: ["types", name],
@@ -134,7 +135,8 @@ export function indexForeignEntities(build: ArchitectureBuild): void {
               : typeof value === "string"
                 ? value
                 : "Imported " + kind,
-          contentHash: hash(text),
+          // Key order is not content: two orders of one record are one.
+          contentHash: hash(sortedJson(value)),
           document: catalogue.path,
           pointer,
           identity: "declared",
