@@ -3,21 +3,47 @@ import "../shared/quiet-warnings.js";
 import { errorMessage } from "../shared/error-message.js";
 import { parentPort } from "node:worker_threads";
 import { architectureWork } from "./worker-work.js";
-import type {
-  ArchitectureWorkerInput,
-  ArchitectureWorkerMessage,
-} from "./runner.js";
+import type { ArchitectureWorkerMessage } from "./runner.js";
+import {
+  heldAfter,
+  holdDocuments,
+  noHeldDocuments,
+  postOutput,
+  receiveInput,
+  staleReferences,
+  type PostedInput,
+} from "./worker-documents.js";
 const post = (message: ArchitectureWorkerMessage) =>
   parentPort!.postMessage(message);
 // Pieces of work arrive one at a time; the per-document index results of
-// each are kept for the next (`index-cache.ts`).
+// each are kept for the next (`index-cache.ts`), and so are the documents
+// it answered with (`worker-documents.ts`).
+let held = noHeldDocuments();
 parentPort!.on(
   "message",
-  ({ id, data }: { id: number; data: ArchitectureWorkerInput }) => {
+  ({
+    id,
+    piece,
+    data: posted,
+  }: {
+    id: number;
+    piece: number | null;
+    data: PostedInput;
+  }) => {
     try {
-      post({ id, kind: "indexed", value: architectureWork(data) });
+      const data = receiveInput(posted, piece, held);
+      const value = architectureWork(data);
+      held = holdDocuments(id, heldAfter(data, value));
+      post({ id, kind: "indexed", value: postOutput(data, value) });
     } catch (error) {
-      post({ id, kind: "failed", message: errorMessage(error) });
+      post({
+        id,
+        kind: "failed",
+        message: errorMessage(error),
+        ...(error instanceof Error && error.message === staleReferences
+          ? { stale: true as const }
+          : {}),
+      });
     }
   },
 );
