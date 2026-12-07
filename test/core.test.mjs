@@ -118,7 +118,7 @@ test("cost zero, exclusive branch, early return, bounded retry and nested scan",
   assert.equal(cost(r, "scan").maximum, "400");
   assert.equal(cost(r, "scan").expression, "N * N");
 });
-test("let mut locals accumulate, and a size reassigned in a loop is not reused", () => {
+test("let mut locals accumulate, and a loop's additions bound a size after it", () => {
   const r = check(
     work +
       "flow sum(xs: List<Nat>) -> Nat bound xs <= 3 { let mut total = 0; for x in xs { total = total + x; } return total; } flow grow(xs: List<Nat>) -> Unit bound xs <= 3 { let mut n = 0; for x in xs { n = n + 1; } for i in n { call tick(); } }",
@@ -127,7 +127,8 @@ test("let mut locals accumulate, and a size reassigned in a loop is not reused",
     r.report.diagnostics.filter((d) => d.severity === "error"),
     [],
   );
-  assert.equal(cost(r, "grow").classification, "unknown");
+  // A counter the loop only adds onto: 0 plus 1 per run.
+  assert.equal(cost(r, "grow").maximum, "3");
   const loops = check(
     work +
       "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } } flow each(m: Map<String, Nat>) -> Unit bound m <= 4 { for i in m.size { call tick(); } } flow every(s: Set<Nat>) -> Unit bound s <= 3 { for i in s.size { call tick(); } }",
@@ -137,6 +138,23 @@ test("let mut locals accumulate, and a size reassigned in a loop is not reused",
   // A Map's size is bounded like a list's count.
   assert.equal(cost(loops, "each").maximum, "4");
   assert.equal(cost(loops, "every").maximum, "3");
+  // A list a loop only joins onto keeps a size too: at most one element per
+  // run here. One the loop replaces does not.
+  const lists = check(
+    work +
+      "flow collect(xs: List<Nat>) -> Unit bound xs <= 3 { let mut out: List<Nat> = []; for x in xs { if x > 1 { out = out + [x]; } } for o in out { call tick(); } } flow reset(xs: List<Nat>) -> Unit bound xs <= 3 { let mut out: List<Nat> = []; for x in xs { out = [x]; } for o in out { call tick(); } }",
+  );
+  assert.deepEqual(
+    lists.report.diagnostics.filter((d) => d.severity === "error"),
+    [],
+  );
+  assert.equal(cost(lists, "collect").maximum, "3");
+  assert.equal(cost(lists, "reset").classification, "unknown");
+  assert.ok(
+    codes(
+      check("rule r(a: List<Nat>, b: List<String>) -> List<Nat> = a + b;"),
+    ).includes("T002"),
+  );
   assert.ok(
     codes(check("flow f() -> Nat { let n = 0; n = 1; return n; }")).includes(
       "N001",
