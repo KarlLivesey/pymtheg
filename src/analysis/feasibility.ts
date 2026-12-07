@@ -301,7 +301,12 @@ export function feasibility(
   const results: AnalysisResult[] = [];
   if (d.meta.requires.length) {
     // Record parameters contribute their scalar fields (`cfg.headerLen`),
-    // list ones their count (`xs.count`), String ones their length.
+    // list ones their count (`xs.count`), and String parameters and fields
+    // their length.
+    const length = (path: string, type: TypeRef) => ({
+      path: `${path}.length`,
+      type: { ...type, name: "Nat", args: [] },
+    });
     const variables = [
       ...scalars(d.params),
       ...d.params.flatMap((p) => {
@@ -309,13 +314,10 @@ export function feasibility(
         return t?.kind === "list"
           ? valueVariables(ir, p.name, t, p.type)
           : t?.kind === "primitive" && t.name === "String"
-            ? [
-                {
-                  path: `${p.name}.length`,
-                  type: { ...p.type, name: "Nat", args: [] },
-                },
-              ]
-            : scalarFields(ir, p.name, t);
+            ? [length(p.name, p.type)]
+            : scalarFields(ir, p.name, t).flatMap((f) =>
+                f.type.name === "String" ? [f, length(f.path, f.type)] : [f],
+              );
       }),
     ];
     const { supported, impossible, witness } = scalarFeasibility(
