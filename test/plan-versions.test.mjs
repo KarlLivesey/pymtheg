@@ -1235,6 +1235,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ],
       ["pending", ["Bob"], [["R15", 1]], "item-not-found"],
     );
+    // Two reviewers scoring at once both land: neither is refused because
+    // the other saved the gate first.
+    await review({ op: "freeze", id: "ids" });
+    const both = await Promise.all([
+      scoreIds("R15", "eve"),
+      scoreIds("R15", "fay"),
+    ]);
+    assert.deepEqual(
+      [both.length, both[1].items[0].totals.map((t) => t.reviewer).sort()],
+      [2, ["eve", "fay"]],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
