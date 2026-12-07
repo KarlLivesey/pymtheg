@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Attachments: large files a folder import keeps by reference (path, size,
+ * SHA-256 in its inventory, store-folder.ts). Their content stays in the
+ * source folder; it is read here a page at a time, and only while the file
+ * still has the recorded size and hash. Never held whole, never parsed.
+ */
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { open, stat } from "node:fs/promises";
+import { isAbsolute, join, relative, sep } from "node:path";
+import { compareText } from "../shared/order.js";
+
+export interface Attachment {
+  path: string;
+  bytes: number;
+  sha256: string;
+  /** The import's source folder (or file), relative to the project. */
+  source: string;
+}
+/** Bytes per page read. */
+export const attachmentPageBytes = 64 * 1024;
+
+const record = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+
+/** The attachments the revision's import inventories record. */
+export function revisionAttachments(
+  documents: readonly { path: string; text: string }[],
+): Attachment[] {
+  const found: Attachment[] = [];
+  for (const document of documents) {
+    if (!document.path.startsWith(".pymtheg-imports/")) continue;
+    let inventory: unknown;
+    try {
+      inventory = JSON.parse(document.text);
+    } catch {
+      continue;
+    }
+    if (
+      !record(inventory) ||
+      inventory.schema !== "pymtheg.import/v1" ||
+      typeof inventory.source !== "string" ||
+      !Array.isArray(inventory.attachments)
+    )
+      continue;
+    for (const entry of inventory.attachments)
+      if (
+        record(entry) &&
+        typeof entry.path === "string" &&
+        typeof entry.bytes === "number" &&
+        typeof entry.sha256 === "string"
+      )
+        found.push({
+          path: entry.path,
+          bytes: entry.bytes,
+          sha256: entry.sha256,
+          source: inventory.source,
+        });
+  }
+  return found.sort((a, b) => compareText(a.path, b.path));
+}
+
+export type AttachmentState =
+  | "present"
+  | "changed"
+  | "missing"
+  | "outside-project";
+
+/** Where an attachment's content is: its file in the source, inside the project. */
+async function attachmentFile(root: string, attachment: Attachment) {
+  if (isAbsolute(attachment.source)) return null;
+  const source = join(root, attachment.source);
+  const inside = (path: string) => {
+    const rel = relative(root, path);
+    return rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel);
+  };
+  // A single-file import's source is the file itself.
+  const info = await stat(source).catch(() => null);
+  const file = info?.isFile() ? source : join(source, attachment.path);
+  return inside(file) ? file : null;
+}
+
+/** Hashes already computed for a file as it was (path, inode, size and
+ * modification time): a paged read hashes the file once, not per page. */
+const verified = new Map<string, string>();
+
+/** Whether the file still holds the recorded content: size, then a streamed hash. */
+export async function attachmentState(
+  root: string,
+  attachment: Attachment,
+): Promise<{ state: AttachmentState; file: string | null }> {
+  const file = await attachmentFile(root, attachment);
+  if (!file) return { state: "outside-project", file };
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile()) return { state: "missing", file };
+  if (info.size !== attachment.bytes) return { state: "changed", file };
+  const key = [file, info.ino, info.size, info.mtimeMs].join("\0");
+  let sha256 = verified.get(key);
+  if (sha256 === undefined) {
+    const digest = createHash("sha256");
+    for await (const chunk of createReadStream(file))
+      digest.update(chunk as Buffer);
+    sha256 = digest.digest("hex");
+    if (verified.size >= 64) verified.clear();
+    verified.set(key, sha256);
+  }
+  return {
+    state: sha256 === attachment.sha256 ? "present" : "changed",
+    file,
+  };
+}
+
+/** Bytes before `end` that end on a whole UTF-8 character. */
+function wholeCharacters(bytes: Buffer, end: number) {
+  for (let back = 1; back <= 3 && back <= end; back++) {
+    const byte = bytes[end - back]!;
+    if ((byte & 0xc0) === 0x80) continue; // a continuation byte
+    const length = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc0 ? 2 : 1;
+    return length > back ? end - back : end;
+  }
+  return end;
+}
+
+/**
+ * One page of an attachment's text from `byteOffset`, read only when the
+ * file still holds the recorded content.
+ */
+export async function readAttachmentPage(
+  root: string,
+  attachment: Attachment,
+  byteOffset: number,
+) {
+  const { state, file } = await attachmentState(root, attachment);
+  const base = {
+    path: attachment.path,
+    bytes: attachment.bytes,
+    sha256: attachment.sha256,
+    state,
+  };
+  if (state !== "present" || !file) return { ...base, text: null };
+  const handle = await open(file, "r");
+  try {
+    const buffer = Buffer.alloc(attachmentPageBytes);
+    const { bytesRead } = await handle.read(
+      buffer,
+      0,
+      attachmentPageBytes,
+      byteOffset,
+    );
+    const atEnd = byteOffset + bytesRead >= attachment.bytes;
+    const end = atEnd ? bytesRead : wholeCharacters(buffer, bytesRead);
+    return {
+      ...base,
+      byteOffset,
+      text: buffer.subarray(0, end).toString("utf8"),
+      nextByteOffset: atEnd ? null : byteOffset + end,
+    };
+  } finally {
+    await handle.close();
+  }
+}
