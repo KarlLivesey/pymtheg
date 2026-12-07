@@ -840,9 +840,7 @@ async function recordCode(
 /** Applies one change (`applyPlanVersionChange`); the reply also names
  * any path the shared design and a private source both hold
  * (design-local.ts), which the change kept shared. */
-export async function changePlanVersion(
-  input: ChangePlanVersionInput,
-): Promise<
+export async function changePlanVersion(input: ChangePlanVersionInput): Promise<
   PlanVersionStatus & {
     checkpoint: string | null;
     privateConflicts?: string[];
@@ -852,7 +850,10 @@ export async function changePlanVersion(
   // A document's headings, planned as records with the items given (an
   // item given for the same record adds to what its heading says).
   let fromDocument: DocumentRecords | undefined;
-  if ((input.action === "start" || input.action === "plan") && input.fromDocument) {
+  if (
+    (input.action === "start" || input.action === "plan") &&
+    input.fromDocument
+  ) {
     const found = await documentRecords(input, input.fromDocument);
     fromDocument = found.report;
     const given = new Map(
@@ -882,24 +883,29 @@ export async function changePlanVersion(
 /** The record inputs that plan a head document's headings, and what they
  * do (plan-from-document.ts). */
 async function documentRecords(input: ChangePlanVersionInput, path: string) {
-  return withStore(await projectRoot(input.root), false, input.writer, (store) => {
-    const head = store && storeActiveRevisionId(store);
-    if (!store || !head || !storeHasDocument(store, path, head))
-      throw new PlanVersionError(
-        "invalid-input",
-        `No design document ${path}. Give a document path as read_architecture lists it (documents section), after importing it.`,
+  return withStore(
+    await projectRoot(input.root),
+    false,
+    input.writer,
+    (store) => {
+      const head = store && storeActiveRevisionId(store);
+      if (!store || !head || !storeHasDocument(store, path, head))
+        throw new PlanVersionError(
+          "invalid-input",
+          `No design document ${path}. Give a document path as read_architecture lists it (documents section), after importing it.`,
+        );
+      const index = readStoreIndex(store, head)!;
+      const ids = new Set(index.entities.map((e) => e.id));
+      return documentRecordInputs(
+        readStoreDocument(store, head, path),
+        storeHasDocument(store, headingRegistryPath, head)
+          ? readStoreDocument(store, head, headingRegistryPath)
+          : undefined,
+        readPlanDocument(store)?.plan.items ?? [],
+        (id) => ids.has(id),
       );
-    const index = readStoreIndex(store, head)!;
-    const ids = new Set(index.entities.map((e) => e.id));
-    return documentRecordInputs(
-      readStoreDocument(store, head, path),
-      storeHasDocument(store, headingRegistryPath, head)
-        ? readStoreDocument(store, head, headingRegistryPath)
-        : undefined,
-      readPlanDocument(store)?.plan.items ?? [],
-      (id) => ids.has(id),
-    );
-  });
+    },
+  );
 }
 
 /** Applies one change and returns the status of the version changed (or

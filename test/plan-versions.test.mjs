@@ -1009,7 +1009,16 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         writeFile(join(root, "design/requirements.md"), text),
       );
     const imported = async (...flags) => {
-      const run = await pym(root, "import-architecture", "design", "--into", ".", "--format", "json", ...flags);
+      const run = await pym(
+        root,
+        "import-architecture",
+        "design",
+        "--into",
+        ".",
+        "--format",
+        "json",
+        ...flags,
+      );
       // A heading a record links to may go only when allowed (exit 2).
       assert.equal(JSON.parse(run.stdout).committed, true, run.stderr);
     };
@@ -1027,10 +1036,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         })
       ).fromDocument;
     const first = await fromDocument();
-    assert.deepEqual(
-      [first.created, first.skipped],
-      [["R10", "D10"], 1],
-    );
+    assert.deepEqual([first.created, first.skipped], [["R10", "D10"], 1]);
     const d10 = await planItemDetail({ ...options, item: "D10" });
     assert.deepEqual(
       [d10.kind, d10.status, d10.title, d10.note],

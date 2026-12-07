@@ -84,9 +84,9 @@ export function documentRecordInputs(
       `${document.path} is not a Markdown or reStructuredText document; only their headings become records.`,
     );
   const headings =
-    identifiedHeadings(registry ? [document, registry] : [document]).headings.get(
-      document.path,
-    ) ?? [];
+    identifiedHeadings(
+      registry ? [document, registry] : [document],
+    ).headings.get(document.path) ?? [];
   const byId = new Map(items.map((i) => [i.id, i]));
   const report: DocumentRecords = {
     document: document.path,
@@ -111,13 +111,23 @@ export function documentRecordInputs(
     // RST title's adornment lines are part of the heading.
     const section = heading.text.split("\n");
     let start = 1;
-    while (start < section.length && start < 3 && adornment.test(section[start]!))
+    while (
+      start < section.length &&
+      start < 3 &&
+      adornment.test(section[start]!)
+    )
       start++;
     const note = section.slice(start).join("\n").trim().slice(0, 100000);
     const record = byId.get(id);
     const link = { heading: heading.id };
     if (!record) {
-      inputs.push({ item: id, title, note, kind: kind ?? "requirement", ...link });
+      inputs.push({
+        item: id,
+        title,
+        note,
+        kind: kind ?? "requirement",
+        ...link,
+      });
       report.created.push(id);
     } else if (
       !record.links.some(
