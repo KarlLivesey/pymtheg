@@ -4,12 +4,14 @@
  * - A record whose status is `superseded` counts as dropped.
  * - A decision, risk, actor or external system is settled by its status:
  *   `accepted`, `implemented` or `reviewed` (a risk mitigated or accepted).
- *   Code does not settle it.
+ *   Code does not settle it, so it is `accepted`, never `built`.
  * - Any other item is built by its code links (`codeProgress`: a link whose
  *   code is new or changed since the item entered the version), or
- * - through the records that `satisfies` it: built when one of them is, or
- * - through its parts (records whose `parent` is it): built when every part
- *   that was not dropped is built.
+ * - through the records that `satisfies` it or its parts (records whose
+ *   `parent` is it): built when a satisfier is built or every part that was
+ *   not dropped is built; else accepted when a satisfier is accepted or every
+ *   such part is built or accepted. Built through either wins.
+ * `built` therefore always rests on code somewhere.
  * An item that entered the version with code already counts only the
  * satisfiers and parts planned in the same version, so planning it again
  * is not done by earlier work.
@@ -88,13 +90,21 @@ export function progressContext(
     const entry = entryOf(item);
     if (entry?.state === "dropped" || entry?.state === "carried")
       return entry.state;
-    if (entry?.state === "built") return "built";
     const record = records.record(item);
+    // A finished version's outcome. One stored as built before `accepted`
+    // existed, for a record its status settles, reads as accepted.
+    if (entry?.state === "accepted") return "accepted";
+    if (entry?.state === "built")
+      return record &&
+        statusSettled.has(record.kind) &&
+        !(entry.links ?? []).length
+        ? "accepted"
+        : "built";
     // A superseded record has been replaced: it is no longer to be built,
     // so it counts as dropped (another record carries the work).
     if (record?.status === "superseded") return "dropped";
     if (record && statusSettled.has(record.kind))
-      return settledStatuses.has(record.status) ? "built" : "planned";
+      return settledStatuses.has(record.status) ? "accepted" : "planned";
     const code = codeProgress(entry?.baseline, linksOf(item));
     if (code !== "planned") return code;
     // An item that entered the version with code already (a baseline) is
@@ -102,15 +112,19 @@ export function progressContext(
     // An item with no code yet counts whatever already satisfies or makes it.
     const counted = (ids: readonly string[]) =>
       entry?.baseline ? ids.filter((id) => entryOf(id) !== undefined) : ids;
+    // Built by code through either route wins over accepted through either.
+    const by = counted(records.satisfiersOf(item)).map(remembered);
+    const live = counted(records.partsOf(item))
+      .map(remembered)
+      .filter((p) => p !== "dropped");
+    const parts = (done: (p: EntryProgressState) => boolean) =>
+      live.length > 0 && live.every(done);
+    if (by.includes("built") || parts((p) => p === "built")) return "built";
     if (
-      counted(records.satisfiersOf(item)).some((s) => remembered(s) === "built")
+      by.includes("accepted") ||
+      parts((p) => p === "built" || p === "accepted")
     )
-      return "built";
-    const live = counted(records.partsOf(item)).filter(
-      (p) => remembered(p) !== "dropped",
-    );
-    if (live.length && live.every((p) => remembered(p) === "built"))
-      return "built";
+      return "accepted";
     return "planned";
   };
   return {

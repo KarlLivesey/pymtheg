@@ -536,7 +536,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     assert.equal(
       JSON.parse(decision.stdout).version.items.find((i) => i.item === "D9")
         .state,
-      "built",
+      "accepted",
     );
     const records = join(root, "records.json");
     await writeFile(
@@ -762,7 +762,9 @@ test("plan versions: built comes from code links; finish needs every item built,
     const v3 = (await planVersionStatus({ ...options, version: "v3" })).version;
     assert.equal(v3.status, "finished");
     assert.ok(
-      v3.items.every((i) => ["built", "dropped", "carried"].includes(i.state)),
+      v3.items.every((i) =>
+        ["built", "accepted", "dropped", "carried"].includes(i.state),
+      ),
     );
     assert.deepEqual(
       v3.items
@@ -1025,11 +1027,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ],
     });
     await createCodeLink({ ...options, record: "F1", selector: "start" });
+    // What the design alone settles is accepted, never built: built needs
+    // code (R1 through F1's).
     assert.deepEqual(await states(), {
-      Q1: "built",
-      D1: "built",
-      K1: "built",
-      A1: "built",
+      Q1: "accepted",
+      D1: "accepted",
+      K1: "accepted",
+      A1: "accepted",
       D0: "dropped",
       R1: "built",
       C1: "built",
@@ -1054,12 +1058,38 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       (await planItemDetail({ ...options, item: "C1" })).status,
       "built",
     );
+    // Built by code wins over accepted: C1 stays built through F1's code
+    // when an accepted decision also satisfies it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        {
+          item: "D2",
+          title: "Count in one component",
+          kind: "decision",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: "C1" }],
+        },
+      ],
+    });
+    const withD2 = (await planVersionStatus(options)).version.items;
+    assert.deepEqual(
+      ["C1", "D2"].map((id) => withD2.find((i) => i.item === id).state),
+      ["built", "accepted"],
+    );
     const next = await changePlanVersion({
       ...options,
       action: "finish",
       next: { id: "v2" },
     });
     assert.equal(next.version.id, "v2");
+    // The finished version keeps each outcome: built by code, or accepted.
+    const v1 = (await planVersionStatus({ ...options, version: "v1" })).version;
+    assert.deepEqual(
+      [v1.progress.built, v1.progress.accepted, v1.progress.dropped],
+      [3, 5, 1],
+    );
     // Records waiting for each other are a cycle, reported, never hidden;
     // one waiting behind the cycle is not part of it.
     await changePlanVersion({
@@ -1703,6 +1733,7 @@ test("planning records are rows that follow the active revision, filled for an o
         total: 1,
         planned: 0,
         built: 1,
+        accepted: 0,
         unverified: 0,
         dropped: 0,
         carried: 0,
