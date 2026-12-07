@@ -33,6 +33,7 @@ import {
   variants,
   type Type,
 } from "./core-types.js";
+import { optionOf } from "./core-maps.js";
 function consumes(name: string, body: Stmt[]): boolean {
   for (const s of body) {
     if (
@@ -295,6 +296,48 @@ export function statements(
           const v = expression(ctx, s.value, env, owner, element);
           if (element) expect(ctx, v, element, s.value.span);
         }
+        break;
+      }
+      case "recv": {
+        // The value, or None once the channel is closed and drained.
+        const t = channelUse(ctx, s.channel, s.channelSpan ?? s.span, env);
+        bind(
+          ctx,
+          env,
+          s.name,
+          t ? optionOf(ctx, t.element) : errorType,
+          s.nameSpan ?? s.span,
+        );
+        break;
+      }
+      case "select": {
+        // One arm runs: the statement ends as every arm does.
+        let all = s.arms.length > 0;
+        for (const arm of s.arms) {
+          const t = channelUse(
+            ctx,
+            arm.channel,
+            arm.channelSpan ?? arm.span,
+            env,
+          );
+          const local = new Map(env);
+          if (arm.op === "recv")
+            bind(
+              ctx,
+              local,
+              arm.name,
+              t ? optionOf(ctx, t.element) : errorType,
+              arm.nameSpan ?? arm.span,
+            );
+          else {
+            const v = expression(ctx, arm.value, env, owner, t?.element);
+            if (t) expect(ctx, v, t.element, arm.value.span);
+          }
+          all = statements(ctx, arm.body, local, owner, arm.bodySpan) && all;
+        }
+        if (!s.arms.length)
+          add(ctx, "C015", "A select needs at least one arm", s.span);
+        terminated = all;
         break;
       }
       case "branch":

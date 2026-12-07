@@ -11,7 +11,7 @@ import {
   type Facts,
 } from "./facts-core.js";
 import { affine, integerConstant } from "./facts-affine.js";
-import { relate, unitDifference } from "./facts-relations.js";
+import { relate, relateLinear, unitDifference } from "./facts-relations.js";
 import { fact, truth } from "./facts-evaluate.js";
 /** Resolve pure-rule projections from the same IR before range refinement.
  * Source execution and witness provenance continue to use original expressions. */
@@ -220,6 +220,11 @@ export function refine(
       return;
     }
     const variables = [...terms].filter(([, factor]) => factor !== 0n);
+    if (variables.length > 1) {
+      const [min, max] = comparedRange(b.constant - a.constant, e.op, positive);
+      if (min !== null || max !== null) relateLinear(env, terms, min, max);
+      return;
+    }
     if (variables.length !== 1) return;
     const [name, signedFactor] = variables[0]!;
     let factor = signedFactor,
@@ -340,6 +345,16 @@ function refineRelation(
   written: string,
   positive: boolean,
 ): void {
+  const [min, max] = comparedRange(bound, written, positive);
+  if (min !== null || max !== null) relate(env, x, y, min, max);
+}
+/** The range of `value` where `value op bound` holds (or fails, when not
+ * `positive`); null where unbounded. */
+function comparedRange(
+  bound: bigint,
+  written: string,
+  positive: boolean,
+): [bigint | null, bigint | null] {
   const negated: Record<string, string> = {
     "<": ">=",
     "<=": ">",
@@ -352,5 +367,5 @@ function refineRelation(
   const min =
       op === ">" ? bound + 1n : op === ">=" || op === "==" ? bound : null,
     max = op === "<" ? bound - 1n : op === "<=" || op === "==" ? bound : null;
-  if (min !== null || max !== null) relate(env, x, y, min, max);
+  return [min, max];
 }

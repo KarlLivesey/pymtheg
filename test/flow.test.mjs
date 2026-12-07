@@ -142,6 +142,21 @@ test("tagged outcomes and nested calls share source semantics", () => {
       (s) => s.error?.code === "channel",
     ),
   );
+  // recv gives Some(value), then None once the channel is closed and
+  // drained; select runs one arm that can go on, every choice explored.
+  const chosen = model(
+    "op work(n: Nat) -> Unit; flow main() -> Unit { let a: Channel<Nat> = channel(1); let b: Channel<Nat> = channel(1); parallel { branch { send a(1); close a; } branch { send b(2); close b; } branch { recv a as first; match first { Some(n) => { call work(n); } None => { } } let mut ended = 0; while ended < 2 bound 4 { select { recv a as x => { match x { Some(v) => { } None => { ended = ended + 1; } } } recv b as y => { match y { Some(v) => { } None => { ended = ended + 1; } } } } } } } return unit; }",
+  );
+  assert.ok(chosen.states.some((s) => s.status === "returned"));
+  assert.deepEqual(
+    [chosen.states.some((s) => s.status === "violated"), chosen.blocked ?? []],
+    [false, []],
+  );
+  assert.ok(
+    pipeline(
+      "send q(1); close q; for n in 1 { select { send q(n) => { } } }",
+    ).states.some((s) => s.error?.code === "channel"),
+  );
   // A protocol machine's enum and record state are read as written: the
   // only answer after the submit is the one its finish event enables.
   const desk = (check) =>

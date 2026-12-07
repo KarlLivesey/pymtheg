@@ -32,6 +32,7 @@ export interface Instruction {
     | "while-enter"
     | "while-test"
     | "recv-test"
+    | "select"
     | "end";
   stmt: Stmt | null;
   next: number;
@@ -41,6 +42,8 @@ export interface Instruction {
   loop?: number;
   /** A parallel block's branch entries, one per branch call. */
   branches?: number[];
+  /** A select's arm entries, in arm order. */
+  choices?: number[];
 }
 interface Program {
   flow: Callable;
@@ -218,6 +221,13 @@ function program(flow: Callable, ir: ProjectIR): Program {
           next: bodyEntry,
           no: next,
           loop: test,
+        });
+      } else if (stmt.kind === "select") {
+        next = add({
+          op: "select",
+          stmt,
+          next,
+          choices: stmt.arms.map((arm) => block(arm.body, next)),
         });
       } else if (stmt.kind === "parallel") {
         // One instruction both starts and joins the block; each branch call

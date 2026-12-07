@@ -55,8 +55,12 @@ function fieldFacts(
   type: Type | undefined,
   bounds: Record<string, bigint>,
 ): void {
-  for (const field of scalarFields(ir, path, type))
+  for (const field of scalarFields(ir, path, type)) {
     facts.set(field.path, typeFact(field.type, bounds[field.path]));
+    // A String field's length, as a String parameter's.
+    if (field.type.name === "String")
+      facts.set(`${field.path}.length`, count(field.type, undefined));
+  }
 }
 /**
  * The primitive fields of a record value, nested records included, each with

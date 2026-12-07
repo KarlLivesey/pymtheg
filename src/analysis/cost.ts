@@ -632,6 +632,28 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "send":
             item.next = expression(s.value, bindings);
             break;
+          case "select": {
+            // One arm runs: its send's value, then its statements.
+            const parts = s.arms.map((arm) => {
+              const body = walk(arm.body, new Map(bindings));
+              const value =
+                arm.op === "send" ? expression(arm.value, bindings) : zero;
+              return {
+                next: body.next === null ? null : add(value, body.next),
+                returned:
+                  body.returned === null ? null : add(value, body.returned),
+              };
+            });
+            item = {
+              next: parts.reduce<Cost | null>((n, p) => join(n, p.next), null),
+              returned: parts.reduce<Cost | null>(
+                (n, p) => join(n, p.returned),
+                null,
+              ),
+              upper: true,
+            };
+            break;
+          }
           case "let":
           case "assign": {
             // A new value drops any sizes known for the old one's fields.

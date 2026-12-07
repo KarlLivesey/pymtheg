@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
   assignedNames,
+  blocks,
   nodeKey,
   expressions,
   exprChildren,
@@ -23,6 +24,8 @@ import {
 } from "./facts.js";
 import { fieldPathsAsNames } from "./facts-core.js";
 import { relateBelow } from "./facts-relations.js";
+import { relateDefinition } from "./facts-affine.js";
+import type { ProjectIR } from "../semantic/core.js";
 import { result } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
@@ -82,13 +85,51 @@ export function checkExpression(
  * What a loop's body assigns may hold any value on any iteration. Each such
  * value is a new binding of this loop, so a relation recorded on an earlier
  * binding of it (before this loop, or in an earlier loop) no longer applies.
+ * A local at least 0 before the loop, that the body only ever assigns a Nat,
+ * stays at least 0.
  */
-function forget(env: Facts, loop: Stmt & { body: Stmt[] }): void {
+function forget(
+  ir: ProjectIR,
+  env: Facts,
+  loop: Stmt & { body: Stmt[] },
+): void {
   const binding = `${nodeKey(loop.span)}/loop`;
+  const natural = naturalAssignments(ir, loop.body);
   for (const name of assignedNames(loop.body)) {
+    const before = env.get(name);
     forgetPaths(env, name);
-    env.set(name, { ...unknown, bindingId: binding });
+    const stays =
+      natural.get(name) === true &&
+      before?.kind === "integer" &&
+      before.min !== null &&
+      before.min >= 0n;
+    env.set(
+      name,
+      stays
+        ? { kind: "integer", min: 0n, max: null, bindingId: binding }
+        : { ...unknown, bindingId: binding },
+    );
   }
+}
+/** Per local the body assigns: whether every assignment gives it a Nat. */
+function naturalAssignments(ir: ProjectIR, body: Stmt[]): Map<string, boolean> {
+  const natural = new Map<string, boolean>();
+  const visit = (statements: Stmt[]): void => {
+    for (const s of statements) {
+      if (s.kind === "assign") {
+        const type = ir.info.get(nodeKey(s.expr.span))?.type;
+        natural.set(
+          s.name,
+          (natural.get(s.name) ?? true) &&
+            type?.kind === "primitive" &&
+            type.name === "Nat",
+        );
+      }
+      for (const b of blocks(s)) visit(b);
+    }
+  };
+  visit(body);
+  return natural;
 }
 /** Drop the facts of a value's paths (`xs.count`) when it is rebound. */
 function forgetPaths(env: Facts, name: string): void {
@@ -210,6 +251,7 @@ export function walk(
         ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
         bindingId: nodeKey(s.span),
       });
+      relateDefinition(env, s.name, s.expr);
       if (size) env.set(`${s.name}.${size.field}`, size.fact);
     }
     if (s.kind === "invoke" && s.binding)
@@ -244,7 +286,7 @@ export function walk(
       // Any iteration sees unknown values for what the body assigns; the
       // loop continues only where its test is false.
       env.set(conditionalPath, unknown);
-      forget(env, s);
+      forget(ir, env, s);
       const valid = truth(ir, s.test, env),
         body = new Map(env);
       refineResolved(ir, body, s.test, true);
@@ -255,7 +297,7 @@ export function walk(
     } else if (s.kind === "for" || s.kind === "retry") {
       env.set(conditionalPath, unknown);
       // A local the body assigns may hold any value on any iteration.
-      forget(env, s);
+      forget(ir, env, s);
       const child = new Map(env);
       if (s.kind === "for") {
         const type = ir.info.get(nodeKey(s.count.span))?.type;

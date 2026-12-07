@@ -556,6 +556,14 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             // A branch block acts on the state in turn, as a call branch.
             current = walk(s.body, state, inCancel);
             break;
+          case "select": {
+            // One arm runs.
+            let merged: State | null = null;
+            for (const arm of s.arms)
+              merged = join(merged, walk(arm.body, clone(state), inCancel));
+            current = merged;
+            break;
+          }
           case "match": {
             let merged: State | null = null;
             for (const arm of s.arms) {

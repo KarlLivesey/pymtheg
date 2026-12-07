@@ -142,11 +142,17 @@ export function blockedStep(
       .filter((pc) => pc !== frame.pc)
       .map((pc) => {
         const s = program.code[pc]!.stmt;
+        const empty = (name: string) =>
+          `a value from ${name}, which is empty and never closed`;
         return s?.kind === "send"
           ? `a send on ${s.channel}, which is full`
           : s?.kind === "for" && s.count.kind === "name"
-            ? `a value from ${s.count.name}, which is empty and never closed`
-            : "another branch";
+            ? empty(s.count.name)
+            : s?.kind === "recv"
+              ? empty(s.channel)
+              : s?.kind === "select"
+                ? `a select on ${s.arms.map((a) => a.channel).join(", ")}, where no arm can go on`
+                : "another branch";
       });
     return {
       message: `The branches wait on each other and none can go on: ${[...new Set(waits)].join("; ")}`,

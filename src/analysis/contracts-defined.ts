@@ -12,6 +12,7 @@
 import { nodeKey, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { stringBuiltin } from "../semantic/core-strings.js";
+import { callReceiver } from "./facts-core.js";
 import { result } from "../reporting/report.js";
 import { finding, type Span } from "../shared/identity.js";
 import {
@@ -84,25 +85,19 @@ export function requirement(ir: ProjectIR, e: Expr): Requirement | null {
       e.kind === "index" ? { at: e.index } : { from: e.from, to: e.to },
     );
   // `s.slice(from, to)` on a String, by code point.
-  const dot = e.kind === "call" ? e.name.indexOf(".") : -1;
+  const text = e.kind === "call" ? callReceiver(e) : undefined;
   if (
     e.kind === "call" &&
+    text &&
     ir.info.get(nodeKey(e.span))?.target === stringBuiltin.slice &&
-    dot > 0 &&
     e.args.length === 2
-  ) {
-    const text: Expr = {
-      kind: "name",
-      name: e.name.slice(0, dot),
-      span: e.span,
-    };
+  )
     return positions(
       e,
       "String",
       { kind: "field", base: text, name: "length", span: e.span },
       { from: e.args[0]!.expr, to: e.args[1]!.expr },
     );
-  }
   return null;
 }
 /** A position `at`, or slice bounds, within a list or String of `size`. */
