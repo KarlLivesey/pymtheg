@@ -6,8 +6,10 @@
  * Each callee is an abstract `op` with the catalogue's argument and result
  * types; the chosen record is a `flow` that calls them in edge order. Only
  * structure is read, never prose:
- *  - a type named by the catalogue is declared as a record whose fields the
- *    catalogue does not give; a built-in type name is used as it is;
+ *  - a type a signature names is the one the index resolved for it in that
+ *    record's own catalogue, declared as a record whose fields are not
+ *    modelled (one declaration per type; two types of one name are declared
+ *    apart); a built-in type name is used as it is;
  *  - an argument is bound when the edge's `bindings` names, for it, one of
  *    the flow's parameters or an earlier callee (whose result it then is);
  *  - anything else (free text, a field path, a missing binding, a callee
@@ -127,21 +129,41 @@ export async function recordModel(
     const value = architectureDetail(document, e.pointer);
     return object(value) ? value : {};
   };
-  const catalogueTypes = (() => {
-    const document = readStoreDocument(store, revision, entity.document);
-    try {
-      const parsed = JSON.parse(document.text) as unknown;
-      return object(parsed) && object(parsed.types)
-        ? new Set(Object.keys(parsed.types))
-        : new Set<string>();
-    } catch {
-      return new Set<string>();
-    }
-  })();
+  const entities = new Map(index.entities.map((e) => [e.id, e]));
+  /** The type each signature names, as the index resolved it in the
+   * document of the record that owns the signature: its `uses-type` edges,
+   * by owner, field (`args` or `returns`) and name. */
+  const typeUses = new Map<string, string>();
+  for (const e of index.edges)
+    if (e.kind === "uses-type")
+      typeUses.set(JSON.stringify([e.from, e.pointer[2], e.targetName]), e.to);
   const unresolved: RecordModel["unresolved"] = [];
+  /** Declarations by name, and the name each type (by entity ID, or a
+   * placeholder's key) is declared under: two catalogues' types that share a
+   * name are declared apart. */
   const declared = new Map<string, string>();
+  const declaredAs = new Map<string, string>();
+  const declare = (
+    key: string,
+    base: string,
+    text: (name: string) => string,
+  ) => {
+    let name = declaredAs.get(key);
+    if (name) return name;
+    name = identifier(base);
+    for (let n = 2; declared.has(name); n++)
+      name = identifier(`${base}_${key}${n > 2 ? `_${n}` : ""}`);
+    declaredAs.set(key, name);
+    declared.set(name, text(name));
+    return name;
+  };
   /** A type as the design language names it, declared once when needed. */
-  const typeOf = (raw: unknown, where: string): string => {
+  const typeOf = (
+    raw: unknown,
+    where: string,
+    owner: ArchitectureEntity,
+    field: "args" | "returns",
+  ): string => {
     const named =
       typeof raw === "string"
         ? raw
@@ -155,39 +177,50 @@ export async function recordModel(
       !builtin.has(named) &&
       /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)
     ) {
-      const name = identifier(named);
-      if (!declared.has(name)) {
-        declared.set(
-          name,
-          catalogueTypes.has(named)
-            ? `// ${named}: a catalogue type; its fields are not in the catalogue.\ntype ${name} = {};`
-            : `// ${named}: not defined in the catalogue.\ntype ${name} = {};`,
+      const to = typeUses.get(JSON.stringify([owner.id, field, named]));
+      const type = to === undefined ? undefined : entities.get(to);
+      if (type)
+        return declare(
+          type.id,
+          named,
+          (name) =>
+            `// ${named}: ${type.id} in ${type.document}; its fields are not modelled.\ntype ${name} = {};`,
         );
-        if (!catalogueTypes.has(named))
-          unresolved.push({
-            where,
-            what: `type ${named} is not defined in the catalogue`,
-          });
-      }
-      return name;
+      const definedIn = index.entities
+        .filter((e) => e.kind === "type" && e.key === named)
+        .map((e) => e.document)
+        .sort();
+      const what = definedIn.length
+        ? `type ${named} does not resolve to one definition from ${owner.document}: defined in ${definedIn.join(", ")}`
+        : `type ${named} is not defined in any catalogue in this revision`;
+      unresolved.push({ where, what });
+      return declare(
+        `unresolved:${named}`,
+        named,
+        (name) => `// ${what}.\ntype ${name} = {};`,
+      );
     }
-    const name = identifier(`Unresolved_${where}`);
-    declared.set(
-      name,
-      `// The catalogue's type for ${where} is not a type name.\ntype ${name} = {};`,
-    );
     unresolved.push({
       where,
       what: `type is not a type name: ${JSON.stringify(raw)}`,
     });
-    return name;
+    return declare(
+      `not-a-name:${where}`,
+      `Unresolved_${where}`,
+      (name) =>
+        `// The catalogue's type for ${where} is not a type name.\ntype ${name} = {};`,
+    );
   };
-  const params = (fn: Record<string, unknown>, where: string) =>
+  const params = (
+    fn: Record<string, unknown>,
+    where: string,
+    owner: ArchitectureEntity,
+  ) =>
     object(fn.args)
       ? Object.entries(fn.args).map(([name, type]) => ({
           name,
           as: identifier(name),
-          type: typeOf(type, `${where}.${name}`),
+          type: typeOf(type, `${where}.${name}`, owner, "args"),
         }))
       : [];
 
@@ -205,9 +238,13 @@ export async function recordModel(
   };
   const self = data(entity);
   const flowName = nameFor(entity);
-  const flowParams = params(self, flowName);
-  const flowResult = typeOf(self.returns, `${flowName}.returns`);
-  const entities = new Map(index.entities.map((e) => [e.id, e]));
+  const flowParams = params(self, flowName, entity);
+  const flowResult = typeOf(
+    self.returns,
+    `${flowName}.returns`,
+    entity,
+    "returns",
+  );
   // The steps: the record's own call list (`edges` or `calls`), not the
   // type references its arguments and result make.
   const edges = index.edges
@@ -261,10 +298,10 @@ export async function recordModel(
     }
     const callee = nameFor(target);
     const calleeData = data(target);
-    const calleeParams = params(calleeData, callee);
+    const calleeParams = params(calleeData, callee, target);
     if (!ops.some((o) => o.startsWith(`op ${callee}(`)))
       ops.push(
-        `// ${target.id} (${target.key}) in ${target.document}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`)};`,
+        `// ${target.id} (${target.key}) in ${target.document}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
       );
     const bindings = object(raw?.bindings) ? raw.bindings : {};
     const args = calleeParams.map((p) => {
