@@ -69,7 +69,7 @@ const state = (j: LinkJob) => ({
   progress: j.progress,
   next: j.exited
     ? "Use link_result for immutable result pages; new reads capture current state."
-    : "Call link_result with this jobId; wait:true waits with progress. Other MCP tools remain available.",
+    : "Still running: call link_result again with this jobId. wait:true waits up to 45 seconds per call, with progress. Other MCP tools remain available.",
 });
 const failure = (error: unknown, jobId?: string) =>
   output(
@@ -86,11 +86,11 @@ async function wait(
   job: LinkJob,
   ctx: ServerContext,
   cancel: () => Promise<unknown>,
-  bounded: boolean,
+  limitMs: number,
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<void>((r) => {
-    if (bounded) timer = setTimeout(r, agentLimits.linkInlineWaitMs);
+    timer = setTimeout(r, limitMs);
   });
   const abort = () => {
     void cancel();
@@ -114,7 +114,7 @@ async function wait(
   ctx.mcpReq.signal.addEventListener("abort", abort, { once: true });
   try {
     if (ctx.mcpReq.signal.aborted) abort();
-    await (bounded ? Promise.race([job.done, deadline]) : job.done);
+    await Promise.race([job.done, deadline]);
     if (ctx.mcpReq.signal.aborted) await job.done;
   } finally {
     clearTimeout(timer);
@@ -395,7 +395,9 @@ export function registerLinkTools(
             started,
             ctx,
             () => linkJobs.cancel(workspace.links, started.id),
-            a.action !== "requirement",
+            a.action === "requirement"
+              ? agentLimits.resultWaitMs
+              : agentLimits.linkInlineWaitMs,
           );
         return result(started, a.section, 0, a.limit);
       } catch (e) {
@@ -408,7 +410,7 @@ export function registerLinkTools(
     "link_result",
     {
       description:
-        "Read a requirement_links job's progress or immutable bounded page. wait:true waits for the job to finish (including SQLite's bounded lock wait), with progress notifications. section selects items, matches, failed_files, not_followed or symbols; continue at nextOffset. cancel joins its worker; mutations may already have committed, so reconcile using list/history before retry. Handles are connection-owned, retained for three jobs. Native lock cleanup can wait until SQLite returns, but the MCP event loop remains responsive.",
+        "Read a requirement_links job's progress or immutable bounded page. wait:true waits up to 45 seconds for the job to finish (including SQLite's bounded lock wait), with progress notifications; a job still running then answers state running: call link_result again. section selects items, matches, failed_files, not_followed or symbols; continue at nextOffset. cancel joins its worker; mutations may already have committed, so reconcile using list/history before retry. Handles are connection-owned, retained for three jobs. Native lock cleanup can wait until SQLite returns, but the MCP event loop remains responsive.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -433,7 +435,7 @@ export function registerLinkTools(
             job,
             ctx,
             () => linkJobs.cancel(workspace.links, job.id),
-            false,
+            agentLimits.resultWaitMs,
           );
         return result(job, a.section, a.offset, a.limit);
       } catch (e) {
