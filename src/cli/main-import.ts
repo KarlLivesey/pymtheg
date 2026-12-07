@@ -22,7 +22,8 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
   const importOptions = new Map<string, string>();
   let previewOnly = false,
     allowBrokenLinks = false,
-    newSource = false;
+    newSource = false,
+    keepPrivate = false;
   const patterns = {
     "--include": [] as string[],
     "--exclude": [] as string[],
@@ -44,6 +45,10 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     }
     if (key === "--new-source") {
       newSource = true;
+      continue;
+    }
+    if (key === "--private") {
+      keepPrivate = true;
       continue;
     }
     if (key === "--preview") {
@@ -102,14 +107,18 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     ...(patterns["--include"].length ? { include: patterns["--include"] } : {}),
     ...(patterns["--exclude"].length ? { exclude: patterns["--exclude"] } : {}),
     ...(patterns["--attach"].length ? { attach: patterns["--attach"] } : {}),
+    ...(keepPrivate ? { private: true } : {}),
   };
   const project = resolve(args[into + 1]!);
   // A design exported from Studio ("Export this revision") is restored as
   // the design it holds, as Studio's own import does, not kept as one file.
   const bundle = await architectureBundle(args[1], signal);
-  if (bundle && (options.include || options.exclude || options.attach))
+  if (
+    bundle &&
+    (options.include || options.exclude || options.attach || options.private)
+  )
     throw Error(
-      "--include, --exclude and --attach apply to folder imports, not bundles",
+      "--include, --exclude, --attach and --private apply to folder imports, not bundles",
     );
   if (bundle) {
     const studio = await import("../studio/service.js");

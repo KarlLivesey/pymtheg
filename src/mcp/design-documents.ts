@@ -88,6 +88,12 @@ export function registerDesignDocumentTools(
             .describe(
               "import of a folder: leave out files matching these relative patterns; kept with the source like include",
             ),
+          private: z
+            .boolean()
+            .optional()
+            .describe(
+              "import of a folder: keep this source on this machine: its documents stay in the local store (ignored by Git), never in the committed .pymtheg/design folder; kept with the source",
+            ),
           attach: z
             .array(z.string().min(1).max(4096))
             .max(1000)
@@ -156,11 +162,12 @@ export function registerDesignDocumentTools(
         include: a.include,
         exclude: a.exclude,
         attach: a.attach,
+        ...(a.private ? { private: true } : {}),
       };
       const bundle = await architectureBundle(from, signal);
-      if (bundle && (a.include || a.exclude || a.attach))
+      if (bundle && (a.include || a.exclude || a.attach || a.private))
         throw Error(
-          "include, exclude and attach apply to folder imports, not bundles",
+          "include, exclude, attach and private apply to folder imports, not bundles",
         );
       // Previewed against the current design (and committed from that
       // preview) in one place in this connection's write order.

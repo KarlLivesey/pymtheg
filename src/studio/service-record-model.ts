@@ -259,18 +259,20 @@ export async function recordModel(
         ? named
         : undefined;
     // A catalogue's own type comes first, even under a built-in's name (a
-    // nominal `Duration`): it is declared, never read as the built-in.
+    // nominal `Duration`) or as written in the catalogue's language (a Rust
+    // path `crate::Receipt`): the type the index resolved that spelling to
+    // is declared, under its own name, never read as a built-in.
     const to =
-      name === undefined
+      named === undefined
         ? undefined
-        : typeUses.get(JSON.stringify([owner.id, field, name]));
+        : typeUses.get(JSON.stringify([owner.id, field, named]));
     const type = to === undefined ? undefined : entities.get(to);
-    if (name !== undefined && type)
+    if (named !== undefined && type)
       return declare(
         type.id,
-        name,
+        type.key,
         (as) =>
-          `${comment(`${name}: ${type.id} in ${type.document}; its fields are not modelled.`)}\ntype ${as} = {};`,
+          `${comment(`${named}: ${type.id} in ${type.document}; its fields are not modelled.`)}\ntype ${as} = {};`,
       );
     const definedIn =
       name === undefined

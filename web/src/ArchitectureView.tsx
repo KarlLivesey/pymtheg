@@ -45,13 +45,13 @@ import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
  */
 export function ArchitectureView({
   refresh = 0,
-  planningChange = { count: 0, revision: null },
+  planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
   openRecord,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
-  planningChange?: { count: number; revision: string | null };
+  planningChange?: { count: number; revision: string | null; at: number };
   onOpenSource?: ((file: string) => void) | undefined;
   /** A record another screen asked to open (`plan:R1`), counted per ask. */
   openRecord?: { id: string; count: number } | undefined;
@@ -564,6 +564,7 @@ export function ArchitectureView({
           {view === "versions" ? (
             <PlanVersionsPanel
               changes={planningChange.count}
+              changedAt={planningChange.at}
               onChanged={() => {
                 void load().catch((e) => setError(String(e)));
               }}

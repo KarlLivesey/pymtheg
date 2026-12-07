@@ -113,10 +113,16 @@ test("agents search every part of long records in a read-only store without chan
                 // Prose in a descriptor names no type.
                 seed: { type: "Nat", description: "Never a NodeSecret value" },
               },
+              // An inline enum: its case names are no types, its payload is.
+              returns: {
+                kind: "enum",
+                variants: "NodeMissing | NodePresent(NodeConfig)",
+              },
             },
           ],
           types: {
             NodeSecret: { type: "String" },
+            NodeMissing: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -183,6 +189,15 @@ test("agents search every part of long records in a read-only store without chan
               { args: { delay: "Duration" }, returns: "Duration" },
             ],
             ["svc.settle", "T4", { returns: "Receipt", calls: ["pay.charge"] }],
+            // A type as the catalogue's language writes it (a Rust path).
+            [
+              "svc.keep",
+              "T12",
+              {
+                args: { receipt: "crate::Receipt" },
+                returns: "crate::Receipt",
+              },
+            ],
             // Facts the model does not express: a type modifier and
             // function fields.
             [
@@ -241,7 +256,7 @@ test("agents search every part of long records in a read-only store without chan
             ["x.y_z", "S1"],
             ["x.y-z", "S2"],
           ],
-          { Receipt: { number: 60, owner: "svc" } },
+          { Receipt: { number: 60, owner: "svc", rustPath: "crate::Receipt" } },
           // A command pay.json lists too: the two catalogues stay apart.
           { replicatedCommands: { sync: {} } },
         ],
@@ -341,6 +356,11 @@ test("agents search every part of long records in a read-only store without chan
         !usesTypes.includes("type:NodeSecret"),
         JSON.stringify(usesTypes),
       );
+      // The inline enum's case NodeMissing is a case, not the type NodeMissing.
+      assert.ok(
+        !usesTypes.includes("type:NodeMissing"),
+        JSON.stringify(usesTypes),
+      );
       // Two catalogue revisions compared by stable ID, paged.
       const compared = await read({
         section: "compare",
@@ -427,6 +447,17 @@ test("agents search every part of long records in a read-only store without chan
         lease.source,
       );
       assert.ok(!lease.source.includes("type Duration"), lease.source);
+      // A type spelled as the catalogue's language writes it is the type the
+      // index resolved that spelling to.
+      const keep = await read({ section: "model", id: "function:T12" });
+      assert.ok(
+        keep.source.includes("flow svc_keep(receipt: Receipt) -> Receipt {"),
+        keep.source,
+      );
+      assert.deepEqual(
+        keep.unresolved.map((u) => u.where),
+        ["svc_keep.returns"],
+      );
       // A fact the model does not express is withheld and named, never
       // dropped: a type modifier, and a function's own fields.
       const commit = await read({ section: "model", id: "function:T11" });
