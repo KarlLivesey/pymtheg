@@ -126,6 +126,9 @@ export function expressionValue(
         if (!Array.isArray(b)) throw Error("in needs a list");
         return b.some((item) => valueKey(item) === valueKey(a));
       }
+      // Two lists join: the left's elements, then the right's.
+      if (e.op === "+" && Array.isArray(a) && Array.isArray(b))
+        return [...a, ...b];
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
         return (valueKey(a) === valueKey(b)) === (e.op === "==");
       if (!scalar(a) || !scalar(b)) throw Error("Invalid binary values");

@@ -145,6 +145,77 @@ function forgetReassigned(s: Stmt, bindings: Map<string, Cost>): void {
             reason: `${name} is reassigned in a branch or loop`,
           });
 }
+/** Whether `e` reads the local `name`. */
+function mentions(e: Expr, name: string): boolean {
+  return (
+    (e.kind === "name" && e.name === name) ||
+    exprChildren(e).some((c) => mentions(c, name))
+  );
+}
+/** What one run of `body` adds to the size of `name` (a list's count or a
+ * counter's value) when every assignment to it there adds onto itself
+ * (`name = name + E`, or `E + name`): each adds E's size, a branch its larger
+ * side and a loop its count times its body's. Null when the body assigns
+ * `name` any other way: its size is then not known after the loop. */
+function joinGrowth(
+  body: Stmt[],
+  name: string,
+  bindings: Map<string, Cost>,
+): Cost | null {
+  let total: Cost = zero;
+  for (const s of body) {
+    let step: Cost | null = zero;
+    if (s.kind === "assign" && s.name === name) {
+      const e = s.expr,
+        named = (x: Expr) => x.kind === "name" && x.name === name,
+        other =
+          e.kind === "binary" && e.op === "+"
+            ? named(e.left)
+              ? e.right
+              : named(e.right)
+                ? e.left
+                : null
+            : null;
+      if (!other || mentions(other, name)) return null;
+      step = resolvedSize(other, bindings);
+    } else if (s.kind === "if" || s.kind === "match") {
+      const sides = blocks(s).map((b) => joinGrowth(b, name, bindings));
+      if (sides.some((x) => x === null)) return null;
+      step = maximum(...(sides as Cost[]));
+    } else if (
+      s.kind === "for" ||
+      s.kind === "retry" ||
+      s.kind === "while"
+    ) {
+      const inner = joinGrowth(s.body, name, bindings);
+      if (inner === null) return null;
+      const count: Cost =
+        s.kind === "while"
+          ? s.bound
+            ? resolvedSize(s.bound, bindings)
+            : { kind: "unknown", reason: "while loop without a bound" }
+          : resolvedSize(s.count, bindings);
+      step = multiply(count, inner);
+    } else if (blocks(s).some((b) => assignedNames(b).has(name))) return null;
+    total = add(total, step);
+  }
+  return total;
+}
+/** The sizes a loop of `count` runs leaves on the locals it only adds onto:
+ * each one's size before the loop plus `count` runs' growth. */
+function grownSizes(
+  body: Stmt[],
+  count: Cost,
+  bindings: Map<string, Cost>,
+): Map<string, Cost> {
+  const grown = new Map<string, Cost>();
+  for (const name of assignedNames(body)) {
+    const before = bindings.get(name);
+    const growth = before && joinGrowth(body, name, bindings);
+    if (before && growth) grown.set(name, add(before, multiply(count, growth)));
+  }
+  return grown;
+}
 /** `a.b.c` for a chain of field reads on a name, else null. */
 function pathOf(e: Expr): string | null {
   if (e.kind === "name") return e.name;
@@ -471,6 +542,8 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         operations++;
         if (next === null) break;
         let item: Paths = { next: zero, returned: null, upper: false };
+        // Locals a loop only adds onto keep a size after it.
+        let grown: Map<string, Cost> | undefined;
         switch (s.kind) {
           case "invoke": {
             const id = ir.info.get(nodeKey(s.span))?.target,
@@ -606,6 +679,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "for":
           case "retry": {
             const count = resolvedSize(s.count, bindings);
+            grown = grownSizes(s.body, count, bindings);
             // Every iteration may see any value the body assigns.
             forgetReassigned(s, bindings);
             if (evaluate(count, d.meta.bounds) === 0n) {
@@ -643,6 +717,9 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "while": {
             // Only a stated bound limits the iterations; without one the
             // work stays unknown.
+            grown = s.bound
+              ? grownSizes(s.body, resolvedSize(s.bound, bindings), bindings)
+              : undefined;
             forgetReassigned(s, bindings);
             const count: Cost = s.bound
                 ? resolvedSize(s.bound, bindings)
@@ -669,6 +746,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             break;
         }
         forgetReassigned(s, bindings);
+        for (const [name, size] of grown ?? []) bindings.set(name, size);
         if (item.returned !== null)
           returned = join(returned, add(next, item.returned));
         next = item.next === null ? null : add(next, item.next);
