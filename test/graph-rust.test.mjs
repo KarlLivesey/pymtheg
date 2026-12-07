@@ -42,7 +42,7 @@ async function fixtures(dir = fixtureRoot, prefix = "") {
   }
   return result;
 }
-async function project(inputs, run) {
+async function project(inputs, run, registry = languageRegistry([rust])) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-rust-test-"));
   const store = openSqliteGraphStore(":memory:", "rust-tests");
   try {
@@ -52,7 +52,7 @@ async function project(inputs, run) {
     }
     const report = await indexProject(
       scratch,
-      languageRegistry([rust]),
+      registry,
       graphStore.graphStorage(store),
     );
     assert.deepEqual(
@@ -224,6 +224,32 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
         before.get(s.file + ":" + s.identity + ":" + s.ordinal),
       );
   });
+  // Enough changed files for the batch parse on worker threads: its graph
+  // is the one a parse in this thread gives, row for row.
+  const many = [
+    ...(await fixtures()).map((file) =>
+      file.path === "app/src/lib.rs"
+        ? { ...file, text: file.text + "\nmod many;\n" }
+        : file,
+    ),
+    ...Array.from({ length: 70 }, (_, i) => ({
+      path: `app/src/many/m${i}.rs`,
+      text: `use super::m${(i + 1) % 70}::f${(i + 1) % 70};\npub fn f${i}() { f${(i + 1) % 70}(); }\n`,
+    })),
+    {
+      path: "app/src/many/mod.rs",
+      text: Array.from({ length: 70 }, (_, i) => `pub mod m${i};\n`).join(""),
+    },
+  ];
+  const rows = (store) =>
+    JSON.stringify([graphStore.findSymbols(store), graphStore.links(store)]);
+  let batched;
+  await project(many, async (store) => (batched = rows(store)));
+  await project(
+    many,
+    async (store) => assert.equal(rows(store), batched),
+    languageRegistry([{ ...rust, parseMany: undefined }]),
+  );
 });
 
 test("Rust resolution negative controls: no parent-module leakage, type guessing, generic capture or local shadow guessing", async () => {

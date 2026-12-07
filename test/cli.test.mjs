@@ -88,6 +88,8 @@ test("graph help lists every action, a graph action alone points to it, and ever
     "explore",
     "file",
     "uses",
+    "references",
+    "implementations",
   ])
     assert.match(graph.stdout, new RegExp(`^  ${action}\\b`, "m"));
   // plan has its own usage too.
