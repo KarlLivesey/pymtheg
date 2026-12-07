@@ -245,6 +245,7 @@ export function ArchitectureView({
         path,
         text,
         createOnly,
+        answer: "saved",
       });
       await finishSavedEdit(
         "Saved a new architecture revision. The previous revision remains available.",

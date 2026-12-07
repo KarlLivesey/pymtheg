@@ -69,6 +69,11 @@ try {
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 2 to build",
   );
+  // What to build next, in build order: nothing waits here, so both are
+  // ready, in the version's order.
+  await expect(
+    panel.getByRole("list", { name: "Next to build" }).getByRole("listitem"),
+  ).toHaveText(["Start (R1) — ready", "Total (R2) — ready"]);
   const items = panel.getByRole("table", { name: "Planned items" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
@@ -247,6 +252,24 @@ try {
     "start (function) in app.ts:1 — unchanged",
   );
   await expect(suggested).toHaveCount(0);
+  // Code planned at one place and written at another is still proposed,
+  // with the reason.
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [
+      {
+        item: "R6",
+        title: "Report totals",
+        kind: "function",
+        location: { path: "lib.ts", symbol: "total" },
+      },
+    ],
+  });
+  await page.getByRole("button", { name: /^Report totals/ }).click();
+  await expect(linked).toContainText(
+    "Moved? Planned as total in lib.ts; the only total that can carry it is in app.ts.",
+  );
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();

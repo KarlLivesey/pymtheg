@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import {
   openArchitectureStore,
@@ -277,6 +278,25 @@ test("record identities survive edits and reopen; removed and re-added records g
     const back = entity(exportStoreRecordedHistory(store).records, "R1");
     assert.notEqual(back.id, requirement.id);
     assert.equal(back.previous, requirement.id);
+    // A large document's kept digest is reused only while its text is the
+    // same: each recorded digest is the one its entity's JSON gives.
+    for (const end of ["x", "y", "y"]) {
+      const text = "# Notes\n\n" + "a".repeat(4000) + end;
+      await saveStoreCheckpoint(store, "notes " + end, "local", [
+        { path: "notes.md", text },
+      ]);
+      const records = exportStoreRecordedHistory(store).records;
+      for (const e of readStoreIndex(store).entities)
+        assert.equal(
+          records.find(
+            (r) =>
+              r.kind === "entity" &&
+              r.key === JSON.stringify([e.document, e.id]),
+          ).hash,
+          createHash("sha256").update(JSON.stringify(e)).digest("hex"),
+          e.id,
+        );
+    }
   }));
 
 test("failed or unchanged saves record nothing", () =>

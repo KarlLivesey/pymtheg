@@ -55,6 +55,19 @@ test("Go module is discovered in production and claims only Go sources and conte
     "**/vendor/modules.txt",
   ]);
   assert.equal(go.testOnly, undefined);
+  // Parsed together on worker threads (`parseMany`), each file has the
+  // outcome of parsing it here.
+  const sources = (await fixtures())
+    .filter((file) => file.path.endsWith(".go") && !file.status)
+    .map(({ path, text }) => ({ path, text }));
+  const together = [];
+  for await (const outcome of go.parseMany(sources)) together.push(outcome);
+  assert.deepEqual(
+    together,
+    await Promise.all(
+      sources.map(async (file) => ({ result: await go.parse(file) })),
+    ),
+  );
 });
 
 test("Go declarations carry their doc comment as a note, and the file its package comment", async () => {

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
-import { test } from "node:test";
+import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { closing, endChild } from "./owned-processes.mjs";
 import * as graphStore from "../dist/graph/store.js";
+
+// Each test has its own project and processes, so they run at once.
+const cases = [];
+const test = (...args) => cases.push(args);
 
 async function project(t, files) {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-finishing-"));
@@ -26,17 +30,25 @@ async function project(t, files) {
 const cargo = '[package]\nname="app"\nedition="2021"\n';
 const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
 
+/** A CLI graph command's answer, without blocking the other tests. */
 function graphCli(root, ...args) {
-  const result = spawnSync(
-    process.execPath,
-    [cli, "graph", ...args, "--json", "--root", root],
-    { encoding: "utf8" },
+  return new Promise((done, fail) =>
+    execFile(
+      process.execPath,
+      [cli, "graph", ...args, "--json", "--root", root],
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        try {
+          assert.equal(error?.signal ?? null, null, stderr);
+          const response = JSON.parse(stdout);
+          assert.equal(error?.code ?? 0, response.exitCode, stderr);
+          done(response);
+        } catch (failure) {
+          fail(failure);
+        }
+      },
+    ),
   );
-  assert.ifError(result.error);
-  assert.equal(result.signal, null, result.stderr);
-  const response = JSON.parse(result.stdout);
-  assert.equal(result.status, response.exitCode, result.stderr);
-  return response;
 }
 
 async function graph(t, files) {
@@ -193,7 +205,7 @@ for (const [phase, signal] of [
       [file]:
         "struct Previous;\nfn previous() {}\npub fn entry() { previous(); }\n",
     });
-    assert.equal(graphCli(root, "index").sync.complete, true);
+    assert.equal((await graphCli(root, "index")).sync.complete, true);
     await writeFile(join(root, file), sources[file]);
 
     const preload = new URL(
@@ -236,13 +248,13 @@ for (const [phase, signal] of [
     assert.ok(ready);
     assert.equal(JSON.parse(stdout).exitCode, 130);
 
-    const status = graphCli(root, "status");
+    const status = await graphCli(root, "status");
     assert.equal(status.indexExists, true);
     assert.equal(status.sync.complete, false);
     assert.ok(
       status.warnings.some((warning) => warning.code === "index-incomplete"),
     );
-    const partial = graphCli(root, "file", file, "--no-sync");
+    const partial = await graphCli(root, "file", file, "--no-sync");
     // C-36: an incremental module's edited records are written after its
     // analysis, so a run stopped during analysis has written no records: the
     // stored rows are still the previous complete graph's. C-38A: the run
@@ -255,7 +267,7 @@ for (const [phase, signal] of [
       partial.warnings.some((warning) => warning.code === "index-incomplete"),
     );
 
-    const retried = graphCli(root, "file", file);
+    const retried = await graphCli(root, "file", file);
     assert.equal(retried.status, "ok");
     assert.equal(retried.sync.complete, true);
     assert.equal(retried.sync.mode, "updated");
@@ -276,10 +288,14 @@ for (const [phase, signal] of [
     const cleanPath = join(cleanRoot, database);
     await mkdir(dirname(cleanPath), { recursive: true });
     graphStore.close(openSqliteGraphStore(cleanPath, projectId));
-    assert.equal(graphCli(cleanRoot, "index").sync.complete, true);
-    const clean = graphCli(cleanRoot, "file", file, "--no-sync");
+    assert.equal((await graphCli(cleanRoot, "index")).sync.complete, true);
+    const clean = await graphCli(cleanRoot, "file", file, "--no-sync");
     assert.equal(clean.sync.complete, true);
     assert.deepEqual(retried.counts, clean.counts);
     assert.deepEqual(retried.data, clean.data);
   });
 }
+
+describe("Rust finishing", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});

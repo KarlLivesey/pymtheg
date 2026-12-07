@@ -155,13 +155,13 @@ export function RecordCodeLinks({
           </p>
           {links.proposal?.status === "proposed" && links.proposal.ref ? (
             <p>
-              The planned location matches the {links.proposal.kind}{" "}
+              Proposed from the planned location: the {links.proposal.kind}{" "}
               <code>{links.proposal.name}</code> in{" "}
               <code>
                 {links.proposal.path}
                 {links.proposal.line ? ":" + links.proposal.line : ""}
               </code>
-              .{" "}
+              . <span className="muted">{links.proposal.reason}</span>{" "}
               <button
                 type="button"
                 onClick={() => void linkSymbol(links.proposal!.ref!)}

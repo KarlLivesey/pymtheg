@@ -20,6 +20,7 @@ import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";
 import { StudioError } from "./errors.js";
+import type { ArchitectureIndex } from "../architecture/schema.js";
 
 /** What architecture access borrows from the Studio service that owns it. */
 export interface ArchitectureAccessHost {
@@ -36,6 +37,8 @@ export interface ArchitectureAccess {
   } | null;
   readonly root: string;
   readonly host: ArchitectureAccessHost;
+  /** Indexes by checkpoint ID, shared by the reader and the writer. */
+  readonly indexCache: Map<string, ArchitectureIndex>;
 }
 export function createArchitectureAccess(
   root: string,
@@ -47,6 +50,7 @@ export function createArchitectureAccess(
     architectureJob: null,
     root,
     host,
+    indexCache: new Map(),
   };
 }
 /** Runs one architecture import or save; a second concurrent one is refused. */
@@ -102,7 +106,7 @@ export async function open(access: ArchitectureAccess, create = false) {
     if (!access.architectureStore && firstWrite.initialize)
       await initializeBeforeWrite(access.root, firstWrite.trust);
     const store = await (access.architectureStore ??= forgetOnFailure(
-      openArchitectureStore(access.root),
+      openArchitectureStore(access.root, { indexCache: access.indexCache }),
       () => (access.architectureStore = null),
     ));
     await markDesignWrite(store);
@@ -121,7 +125,10 @@ export async function open(access: ArchitectureAccess, create = false) {
     }
   }
   return (access.architectureReader ??= forgetOnFailure(
-    openArchitectureStore(access.root, { readOnly: true }),
+    openArchitectureStore(access.root, {
+      readOnly: true,
+      indexCache: access.indexCache,
+    }),
     () => (access.architectureReader = null),
   ));
 }

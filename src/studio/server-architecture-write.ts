@@ -269,17 +269,18 @@ export async function architectureWriteRoutes({
           400,
           "Document and previous revision are required",
         );
-      return send(
-        await studio.editArchitectureDocument(
-          service,
-          data.revision,
-          data.path,
-          data.text,
-          data.label,
-          cancel.signal,
-          data.createOnly === true,
-        ),
+      const saved = await studio.editArchitectureDocument(
+        service,
+        data.revision,
+        data.path,
+        data.text,
+        data.label,
+        cancel.signal,
+        data.createOnly === true,
       );
+      // `answer: "saved"`: only the new revision, not the whole index (tens
+      // of megabytes for a large design); Studio reloads what it shows.
+      return send(data.answer === "saved" ? { id: saved.id } : saved);
     }
   }
   return false;

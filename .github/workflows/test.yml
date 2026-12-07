@@ -22,6 +22,8 @@ env:
   GO_VERSION: "1.27.4"
   RUST_VERSION: "1.98.1"
   GOTOOLCHAIN: local
+  # The number of test shards: the length of the matrix below.
+  SHARDS: "16"
 
 jobs:
   quality:
@@ -35,7 +37,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
+      # A clean build, kept for the next runs' test shards to compile from
+      # (scripts/test/ci-build.mjs), then the web type check.
+      - run: node scripts/test/ci-build.mjs
+      - run: npx tsc -p web/tsconfig.json
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            dist
+            .tsbuildinfo
+          key: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
       - run: npm run format:check
 
   lint:
@@ -52,13 +63,13 @@ jobs:
       - run: npm run lint
 
   test:
-    name: Tests ${{ matrix.shard }}/8
+    name: Tests ${{ matrix.shard }}/16
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -81,19 +92,28 @@ jobs:
           git config --global user.email "tests@example.invalid"
           git config --global init.defaultBranch main
       - run: npm ci
+      # The last build kept by a build job: TypeScript then compiles only
+      # what changed since it (scripts/test/ci-build.mjs).
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            dist
+            .tsbuildinfo
+          key: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
       # The web type check runs in the build job; the tests need the outputs.
-      - run: npm run build:outputs
+      - run: node scripts/test/ci-build.mjs
       - name: Finish installing Rust
         run: |
           while [ ! -s "$RUNNER_TEMP/rust.status" ]; do sleep 1; done
           cat "$RUNNER_TEMP/rust.log"
           [ "$(cat "$RUNNER_TEMP/rust.status")" = 0 ]
           echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
-      - name: Tests (shard ${{ matrix.shard }} of 8)
+      - name: Tests (shard ${{ matrix.shard }} of ${{ env.SHARDS }})
         env:
           PYM_TEST_CONCURRENCY: "4"
         run: >-
-          node scripts/test/run.mjs --full --shard=${{ matrix.shard }}/8
+          node scripts/test/run.mjs --full --shard=${{ matrix.shard }}/${{ env.SHARDS }}
           --test-reporter=dot --test-reporter-destination=stdout
           --test-reporter=./scripts/test/duration-reporter.mjs
           --test-reporter-destination=durations-${{ matrix.shard }}.ndjson

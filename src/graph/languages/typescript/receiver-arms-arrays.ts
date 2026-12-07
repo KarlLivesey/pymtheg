@@ -12,6 +12,7 @@ import {
   type Arms,
   ELEMENT_CALLBACKS,
   NO_ARMS,
+  noteRead,
   type Walk,
 } from "./receiver-arms-walk.js";
 
@@ -77,6 +78,8 @@ export function arraySteps(w: Walk) {
   function arrayMutations(
     node: ts.ArrayLiteralExpression,
   ): { values: ts.Expression[]; reordered: boolean } | undefined {
+    // It reads its literal's own file only, cached or not.
+    noteRead(node);
     const known = mutationCache.get(node);
     if (known !== undefined) return known ?? undefined;
     let at: ts.Node = node;

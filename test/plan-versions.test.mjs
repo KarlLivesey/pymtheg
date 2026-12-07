@@ -1,0 +1,1095 @@
+// SPDX-License-Identifier: MIT
+import { describe, test as nodeTest } from "node:test";
+
+import assert from "node:assert/strict";
+import {
+  cp,
+  mkdtemp,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import {
+  codeLinkHistory,
+  createCodeLink,
+  createRequirement,
+} from "../dist/architecture/code-links.js";
+import {
+  changePlanVersion,
+  planItemDetail,
+  planItemsWithCodeAt,
+  plannedAtPath,
+  plannedParts,
+  plannedAtPaths,
+  planItemsWithCodeAtPaths,
+  plannedPartsInVersion,
+  plannedUnplaced,
+  planVersionConnections,
+  planVersionStatus,
+} from "../dist/architecture/plan-versions-store.js";
+import { planDrift } from "../dist/architecture/plan-drift.js";
+import { planBuildOrder } from "../dist/architecture/plan-next.js";
+import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+  writeStoreCodeLink,
+} from "../dist/architecture/store.js";
+import {
+  connectionsInto,
+  planRecord,
+  planRecordsPage,
+  planRowsFresh,
+} from "../dist/architecture/plan-rows.js";
+import {
+  designText,
+  parseDesignText,
+  readDesignText,
+} from "../dist/architecture/design-text.js";
+import { storeDesignContent } from "../dist/architecture/design-sync.js";
+
+import {
+  pym,
+  writer,
+  goSource,
+  rustSource,
+  tsSource,
+  project,
+} from "./code-links-fixture.mjs";
+
+// The tests share no state (each copies its own project), so they run at
+// once: the file takes as long as its slowest test, not their sum.
+const cases = [];
+const test = (...args) => cases.push(args);
+
+test("plan versions: built comes from code links; finish needs every item built, dropped or carried", async () => {
+  const root = await project();
+  const options = { root, writer };
+  const app = join(root, "ts", "app.ts");
+  const states = (s) => s.version.items.map((i) => [i.item, i.state]);
+  try {
+    // One call on a project with no plan: start v1, creating its records
+    // with notes and a planned connection.
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        {
+          item: "R1",
+          title: "Start",
+          note: "Starts the count.",
+          kind: "function",
+          group: "core",
+        },
+        { item: "R2", title: "Later" },
+        {
+          item: "R3",
+          title: "Not needed",
+          connections: [{ kind: "depends-on", to: "R1" }],
+        },
+      ],
+    });
+    const r1 = await planItemDetail({ ...options, item: "R1" });
+    // A plan names a code kind directly; R2 and R3 keep the default kind.
+    assert.deepEqual([r1.note, r1.kind], ["Starts the count.", "function"]);
+    // Structure: R2 is part of R1, R1 says where it will live; a parent
+    // that would make a record part of itself is refused.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "R1", location: { path: "ts/app.ts", symbol: "start" } },
+        { item: "R2", parent: "R1" },
+      ],
+    });
+    const structured = await planItemDetail({ ...options, item: "R1" });
+    assert.deepEqual(structured.location, {
+      path: "ts/app.ts",
+      symbol: "start",
+    });
+    assert.deepEqual(
+      structured.connections.filter((c) => c.kind === "part-of"),
+      [{ direction: "in", kind: "part-of", target: "plan:R2" }],
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "R1", parent: "R2" }],
+      }),
+      /part of itself/,
+    );
+    // null removes the parent; R1's progress is then its own code again.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", parent: null }],
+    });
+    assert.deepEqual(
+      (await planItemDetail({ ...options, item: "R1" })).connections.filter(
+        (c) => c.kind === "part-of",
+      ),
+      [],
+    );
+    // The CLI writes one record's fields and connections; removing a
+    // connection it does not have is refused.
+    const add = (...args) => pym(root, "plan", "add", "R3", ...args);
+    assert.equal(
+      (
+        await add(
+          "--kind",
+          "function",
+          "--acceptance",
+          "Counts once.",
+          "--owner",
+          "core-team",
+          "--connect",
+          "calls:R2",
+        )
+      ).code,
+      0,
+    );
+    const r3 = await planItemDetail({ ...options, item: "R3" });
+    assert.deepEqual(
+      [r3.kind, r3.acceptance, r3.owner, r3.connections.map((c) => c.kind)],
+      ["function", "Counts once.", "core-team", ["depends-on", "calls"]],
+    );
+    assert.equal((await add("--disconnect", "calls:R2")).code, 0);
+    assert.notEqual((await add("--disconnect", "calls:R2")).code, 0);
+    assert.deepEqual(
+      (await planItemDetail({ ...options, item: "R3" })).connections.map(
+        (c) => c.kind,
+      ),
+      ["depends-on"],
+    );
+    await assert.rejects(
+      changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
+      { code: "unfinished-items", items: ["R1", "R2", "R3"] },
+    );
+    await createCodeLink({ ...options, record: "R1", selector: "start" });
+    // A code item's status is read from its code (R1 is a function); a
+    // progress status written on it is refused.
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R1" })).status,
+      "built",
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "R1", status: "implemented" }],
+      }),
+      /built when its code is linked/,
+    );
+    // Editing a record already in the open version is not new work: R1
+    // stays built.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1", acceptance: "Starts once." }],
+    });
+    assert.deepEqual(
+      states(await planVersionStatus(options)).find(([item]) => item === "R1"),
+      ["R1", "built"],
+    );
+    await changePlanVersion({ ...options, action: "drop", item: "R3" });
+    const v1 = await changePlanVersion({
+      ...options,
+      action: "carry",
+      item: "R2",
+    });
+    assert.deepEqual(states(v1), [
+      ["R1", "built"],
+      ["R2", "carried"],
+      ["R3", "dropped"],
+    ]);
+    assert.deepEqual(
+      v1.version.groups.map((g) => [g.group, g.progress.built]),
+      [
+        ["core", 1],
+        ["", 0],
+      ],
+    );
+    // A finish keeps what it records as built, so it reads only a current
+    // graph: with a file changed since the last index (read without a
+    // sync), it is refused and nothing changes.
+    const extra = join(root, "ts", "extra.ts");
+    await writeFile(extra, "export const extra = 1;\n");
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        noSync: true,
+        action: "finish",
+        next: { id: "v2" },
+      }),
+      { code: "graph-not-current" },
+    );
+    assert.equal(
+      (await planVersionStatus({ ...options, noSync: true })).version.id,
+      "v1",
+    );
+    await rm(extra);
+    // A failed file that holds none of the built entries' code does not
+    // stop a finish; the answer still names it.
+    const broken = join(root, "ts", "broken.ts");
+    await writeFile(broken, "export function (\n");
+    const v2 = await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v2" },
+    });
+    assert.equal(v2.version.id, "v2");
+    assert.ok(
+      v2.graph.failedFiles.some((file) => file.path === "ts/broken.ts"),
+      JSON.stringify(v2.graph),
+    );
+    await rm(broken);
+    assert.deepEqual(states(v2), [["R2", "planned"]]);
+    // A refused change saves nothing: the record it would create is absent.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "start",
+        id: "v9",
+        items: [{ item: "R99", title: "Refused" }],
+      }),
+      { code: "version-open" },
+    );
+    await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
+      code: "item-not-found",
+    });
+    // plan remove deletes a record nothing depends on, and refuses one that
+    // another record connects to or a finished version holds.
+    const removeRefused = async (item, reason) => {
+      const r = await pym(root, "plan", "remove", item, "--json");
+      assert.equal(r.code, 3);
+      assert.equal(JSON.parse(r.stdout).error.code, "record-in-use");
+      assert.match(JSON.parse(r.stdout).error.message, reason);
+      await planItemDetail({ ...options, item });
+    };
+    await removeRefused("R1", /used by plan:R3/);
+    await removeRefused("R3", /finished version v1/);
+    assert.equal(
+      (await pym(root, "plan", "add", "R5", "--title", "Typo")).code,
+      0,
+    );
+    assert.equal((await pym(root, "plan", "remove", "R5")).code, 0);
+    await assert.rejects(planItemDetail({ ...options, item: "R5" }), {
+      code: "item-not-found",
+    });
+    assert.deepEqual(states(await planVersionStatus(options)), [
+      ["R2", "planned"],
+    ]);
+    // v1 keeps its own shape: a note changed in v2 reads as it was in v1.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", note: "Later, in v2." }],
+    });
+    assert.deepEqual(
+      [
+        (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
+        (await planItemDetail({ ...options, item: "R2" })).note,
+      ],
+      ["", "Later, in v2."],
+    );
+    // A built item planned again is built only once its linked code changes.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1" }],
+    });
+    assert.deepEqual(states(await planVersionStatus(options)), [
+      ["R2", "planned"],
+      ["R1", "planned"],
+    ]);
+    await writeFile(app, tsSource.replace("n + 1", "n + 2"));
+    assert.deepEqual(states(await planVersionStatus(options))[1], [
+      "R1",
+      "built",
+    ]);
+    // History: the finished version keeps what it built, dropped and carried.
+    const history = await planVersionStatus({ ...options, version: "v1" });
+    assert.equal(history.version.status, "finished");
+    assert.deepEqual(states(history), [
+      ["R1", "built"],
+      ["R2", "carried"],
+      ["R3", "dropped"],
+    ]);
+    assert.equal(history.version.items[0].links.length, 1);
+    // Drift: code connections the plan lacks, planned ones the code lacks.
+    await createCodeLink({ ...options, record: "R2", selector: "inner" });
+    await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
+    const drift = await planDrift(options);
+    // R2's call into R1 is not in the plan (its parent was removed);
+    // R3 depends on R1 with no code connection.
+    assert.deepEqual(
+      drift.unplanned.map((d) => [d.from, d.to, d.kinds]),
+      [["plan:R2", "plan:R1", ["calls"]]],
+    );
+    assert.deepEqual(
+      drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
+      [["plan:R3", "plan:R1", "depends-on", undefined]],
+      JSON.stringify(drift),
+    );
+    // CLI: status text, finish, and a refused finish (exit 1, items named).
+    assert.match(
+      (await pym(root, "plan", "status")).stdout,
+      /^Version v2 \(open\): 2 of 2 built/,
+    );
+    const finished = await pym(root, "plan", "finish", "v3");
+    assert.equal(finished.code, 0);
+    // The finish names what it left open: the drift above and R1's link.
+    assert.match(
+      finished.stdout,
+      /^Left open: 1 code connection not in the plan, 1 planned connection not in the code, 1 code link changed since review\./m,
+    );
+    // R1's link still reads "changed" from v2; planned again, it is not
+    // built until its code changes again.
+    assert.equal((await pym(root, "plan", "add", "R3", "R1")).code, 0);
+    const refused = await pym(root, "plan", "finish", "v4", "--json");
+    assert.equal(refused.code, 1);
+    assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3", "R1"]);
+    // A linked type holds its methods (graph ownership links): Repo's Load
+    // calls Save, and a new Repo method makes the type's item built.
+    for (const [id, selector] of [
+      ["R4", "Repo"],
+      ["R5", "Save"],
+    ]) {
+      await createRequirement({ ...options, id, title: id });
+      await createCodeLink({ ...options, record: id, selector });
+    }
+    assert.ok(
+      (await planDrift(options)).unplanned.some(
+        (d) => d.from === "plan:R4" && d.to === "plan:R5",
+      ),
+    );
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R4" }],
+    });
+    const r4 = async () =>
+      (await planVersionStatus(options)).version.items.find(
+        (i) => i.item === "R4",
+      ).state;
+    assert.equal(await r4(), "planned");
+    await writeFile(
+      join(root, "gopkg", "store.go"),
+      goSource + "\nfunc (r *Repo) Count() int { return 0 }\n",
+    );
+    assert.equal(await r4(), "built");
+    // A Rust impl belongs to its type too: editing a method in `impl Index`
+    // makes the item linked to the struct built.
+    await createRequirement({ ...options, id: "R6", title: "R6" });
+    await createCodeLink({
+      ...options,
+      record: "R6",
+      selector: "rs/src/lib.rs:1",
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R6" }],
+    });
+    const r6 = async () =>
+      (await planVersionStatus(options)).version.items.find(
+        (i) => i.item === "R6",
+      ).state;
+    assert.equal(await r6(), "planned");
+    await writeFile(
+      join(root, "rs", "src", "lib.rs"),
+      rustSource.replace("k * 2", "k * 3"),
+    );
+    assert.equal(await r6(), "built");
+    // Two records linking the same symbol both own its connections: R7
+    // shares R1's `start`, which R2's `inner` calls, so R7 depends-on R2 holds.
+    await createRequirement({ ...options, id: "R7", title: "Shared start" });
+    await createCodeLink({ ...options, record: "R7", selector: "start" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R7", connections: [{ kind: "depends-on", to: "R2" }] }],
+    });
+    assert.deepEqual(
+      (await planDrift(options)).missing.map((d) => [d.from, d.to]),
+      [["plan:R3", "plan:R1"]],
+    );
+    // An unresolved link leaves a planned connection unconfirmed only when
+    // it could be that connection: `sink.flush()` cannot reach `start`,
+    // `host.start(1)` can, and the reason names it.
+    await writeFile(
+      join(root, "ts", "report.ts"),
+      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\n",
+    );
+    for (const [id, selector] of [
+      ["R8", "report"],
+      ["R9", "relay"],
+    ]) {
+      await createRequirement({ ...options, id, title: id });
+      await createCodeLink({ ...options, record: id, selector });
+    }
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: ["R8", "R9"].map((item) => ({
+        item,
+        connections: [{ kind: "calls", to: "R1" }],
+      })),
+    });
+    const gaps = await planDrift(options);
+    assert.deepEqual(
+      [
+        gaps.missing.map((d) => [d.from, d.to, d.kind]),
+        gaps.unconfirmed.map((d) => [d.from, d.to, d.reason]),
+      ],
+      [
+        [
+          ["plan:R3", "plan:R1", "depends-on"],
+          ["plan:R8", "plan:R1", "calls"],
+        ],
+        [
+          [
+            "plan:R9",
+            "plan:R1",
+            "an unresolved calls to host.start in ts/report.ts",
+          ],
+        ],
+      ],
+    );
+    // CLI, as MCP: a decision settled by its status; records that connect
+    // to each other created in one step; every version listed.
+    const decision = await pym(
+      root,
+      "plan",
+      "add",
+      "D9",
+      "--title",
+      "Keep counts",
+      "--kind",
+      "decision",
+      "--status",
+      "accepted",
+      "--json",
+    );
+    assert.equal(decision.code, 0, decision.stdout + decision.stderr);
+    assert.equal(
+      JSON.parse(decision.stdout).version.items.find((i) => i.item === "D9")
+        .state,
+      "built",
+    );
+    const records = join(root, "records.json");
+    await writeFile(
+      records,
+      JSON.stringify([
+        {
+          item: "F1",
+          title: "Front",
+          connections: [{ kind: "calls", to: "F2" }],
+        },
+        { item: "F2", title: "Back" },
+      ]),
+    );
+    const both = await pym(root, "plan", "add", "--file", records);
+    assert.equal(both.code, 0, both.stdout + both.stderr);
+    const versions = JSON.parse(
+      (await pym(root, "plan", "versions", "--json")).stdout,
+    );
+    assert.deepEqual(
+      versions.versions.map((v) => [v.id, v.status]),
+      [
+        ["v3", "open"],
+        ["v2", "finished"],
+        ["v1", "finished"],
+      ],
+    );
+    // Planned code that is deleted shows in the open version, whether or
+    // not its record is in that version (R5 never was).
+    await rm(join(root, "gopkg", "store.go"));
+    const gone = (await planVersionStatus(options)).version;
+    assert.deepEqual(
+      [gone.missingCode.map((m) => m.item), gone.missingCodeTotal],
+      [["R4", "R5"], 2],
+    );
+    // Every write left the committed design text whole: a file per record,
+    // version, link and change, reading back exactly as the store holds it.
+    const text = await readDesignText(root);
+    for (const path of ["plan/records/R1.json", "versions/v1/version.json"])
+      assert.ok(text.has(path), path);
+    const store = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const held = storeDesignContent(store);
+      assert.ok(held.design.codeLinks.length && held.design.changes.length);
+      assert.equal(
+        [...text.keys()].filter((p) => p.startsWith("links/")).length,
+        held.design.codeLinks.length,
+      );
+      assert.deepEqual(parseDesignText(text), held);
+      // Byte for byte what a full rewrite of the store's design gives,
+      // though each write wrote only the files it changed.
+      assert.deepEqual(text, designText(held));
+    } finally {
+      closeArchitectureStore(store);
+    }
+    // A clone has the folder but no database: its first command loads it,
+    // with the same versions, links and link history.
+    const clone = await mkdtemp(join(tmpdir(), "pym-code-links-clone-"));
+    const local = [".pymtheg/shared", ".pymtheg/rebuildable"].map((p) =>
+      join(root, p),
+    );
+    await cp(root, clone, {
+      recursive: true,
+      filter: (path) => !local.some((p) => path.startsWith(p)),
+    });
+    const cloned = { root: clone, writer };
+    const designAt = async (at) => {
+      const s = await openArchitectureStore(at, { readOnly: true });
+      try {
+        return storeDesignContent(s);
+      } finally {
+        closeArchitectureStore(s);
+      }
+    };
+    try {
+      assert.deepEqual(
+        (await codeLinkHistory(cloned)).entries,
+        (await codeLinkHistory(options)).entries,
+      );
+      assert.deepEqual(await designAt(clone), await designAt(root));
+      // The clone lacks the checkpoint finished v1 ended on; its rows keep
+      // their records' titles.
+      const titles = async (o) =>
+        (
+          await planVersionStatus({ ...o, noSync: true, version: "v1" })
+        ).version.items.map((i) => [i.item, i.title]);
+      assert.deepEqual(await titles(cloned), await titles(options));
+      assert.ok((await titles(cloned)).every(([, title]) => title));
+      // A pull that changes a record is loaded by the next command.
+      const r2 = join(clone, ".pymtheg/design/plan/records/R2.json");
+      const edit = async (title) => {
+        const record = JSON.parse(await readFile(r2, "utf8"));
+        await writeFile(
+          r2,
+          JSON.stringify({ ...record, title }, null, 2) + "\n",
+        );
+      };
+      await edit("Pulled title");
+      await codeLinkHistory(cloned);
+      const titleOf = async () =>
+        JSON.parse(
+          (await designAt(clone)).documents.find(
+            (d) => d.path === "architecture/plan.json",
+          ).text,
+        ).items.find((i) => i.id === "R2").title;
+      assert.equal(await titleOf(), "Pulled title");
+      // A merge left Git's conflict markers in a record: reported, not loaded.
+      const merged = await readFile(r2, "utf8");
+      await writeFile(
+        r2,
+        `<<<<<<< HEAD\n${merged}=======\n${merged.replace("Pulled title", "Theirs")}>>>>>>> topic\n`,
+      );
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json/,
+      );
+      assert.equal(await titleOf(), "Pulled title");
+      await writeFile(r2, merged);
+      // A merge resolved by dropping R2's line from plan/order: refused
+      // naming the file, and R2.json is kept.
+      const order = join(clone, ".pymtheg/design/plan/order");
+      const lines = await readFile(order, "utf8");
+      await writeFile(order, lines.replace(/^R2\n/m, ""));
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /plan\/records\/R2\.json is not in plan\/order/,
+      );
+      assert.equal(await readFile(r2, "utf8"), merged);
+      await writeFile(order, lines);
+      // A file that is not the design's is never read (so never removed);
+      // an invalid value, an oversized file or the loss of the last
+      // document is refused and nothing is loaded.
+      const design = join(clone, ".pymtheg/design");
+      await writeFile(join(design, "notes.md"), "notes\n");
+      assert.ok(!(await readDesignText(clone)).has("notes.md"));
+      const v1 = join(design, "versions/v1/version.json");
+      const header = await readFile(v1, "utf8");
+      await writeFile(
+        v1,
+        header.replace(/"status": "\w+"/, '"status": "opne"'),
+      );
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /invalid status for "v1"/,
+      );
+      await writeFile(v1, header);
+      await mkdir(join(design, "documents"), { recursive: true });
+      const big = join(design, "documents/big.md");
+      await writeFile(big, Buffer.alloc(16 * 1024 * 1024 + 1, 0x78));
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /larger than the 16 MiB limit/,
+      );
+      await rm(big);
+      const aside = ["plan", "documents"].map((p) => [
+        join(design, p),
+        join(clone, p + "-aside"),
+      ]);
+      for (const [from, to] of aside) await rename(from, to);
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /last design document was removed/,
+      );
+      for (const [from, to] of aside) await rename(to, from);
+      assert.equal(await titleOf(), "Pulled title");
+      // The database and the folder both changed: refused, nothing changed.
+      const direct = await openArchitectureStore(clone, { writer });
+      await writeStoreCodeLink(direct, "local-only", { record: "R2" });
+      closeArchitectureStore(direct);
+      await edit("Pulled again");
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /changed outside Pymtheg/,
+      );
+      assert.equal(await titleOf(), "Pulled title");
+    } finally {
+      await rm(clone, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("plan versions have no entry limit: 10,001 items page from the store", async () => {
+  const root = await project();
+  const options = { root, writer };
+  try {
+    await createRequirement({ ...options, id: "R1", title: "Start" });
+    const store = await openArchitectureStore(root, { writer });
+    try {
+      const items = Array.from({ length: 10001 }, (_, i) => ({
+        item: "N" + i,
+        group: i % 2 ? "odd" : "even",
+      }));
+      startVersionRows(store, { id: "v1", startedFrom: "" }, items, () => []);
+    } finally {
+      closeArchitectureStore(store);
+    }
+    const page = await planVersionStatus({
+      ...options,
+      offset: 10000,
+      limit: 5,
+    });
+    assert.equal(page.version.itemsTotal, 10001);
+    assert.deepEqual(
+      page.version.items.map((i) => i.item),
+      ["N10000"],
+    );
+    assert.equal(page.version.nextOffset, null);
+    assert.equal(page.version.toBuildTotal, 10001);
+    assert.deepEqual(
+      page.version.groups.map((g) => [g.group, g.progress.total]),
+      [
+        ["even", 5001],
+        ["odd", 5000],
+      ],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("plan versions: a decision or risk is done when settled; a requirement when what satisfies it is built", async () => {
+  const root = await project();
+  const options = { root, writer };
+  const states = async () =>
+    Object.fromEntries(
+      (await planVersionStatus(options)).version.items.map((i) => [
+        i.item,
+        i.state,
+      ]),
+    );
+  try {
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        { item: "Q1", title: "Where does the count start?", kind: "question" },
+        {
+          item: "D1",
+          title: "Count from one",
+          kind: "decision",
+          connections: [{ kind: "satisfies", to: "Q1" }],
+        },
+        { item: "K1", title: "Overflow", kind: "risk" },
+        { item: "A1", title: "Counter user", kind: "actor" },
+        // Replaced by D1: not to be built, so it does not hold finish back.
+        {
+          item: "D0",
+          title: "Count from zero",
+          kind: "decision",
+          status: "superseded",
+        },
+        { item: "R1", title: "Starts the count" },
+        { item: "C1", title: "Counter", kind: "component" },
+        {
+          item: "F1",
+          title: "start()",
+          kind: "function",
+          parent: "C1",
+          connections: [{ kind: "satisfies", to: "R1" }],
+        },
+      ],
+    });
+    assert.deepEqual(await states(), {
+      Q1: "planned",
+      D1: "planned",
+      K1: "planned",
+      A1: "planned",
+      D0: "dropped",
+      R1: "planned",
+      C1: "planned",
+      F1: "planned",
+    });
+    // What to build next: a record after those it waits for (an answer
+    // before its question, a part before its whole), else version order.
+    const order = await planBuildOrder(options);
+    assert.deepEqual(
+      [
+        order.ready,
+        order.items.map((i) => [
+          i.item,
+          i.ready,
+          i.waitsFor.map((w) => `${w.item} ${w.because}`),
+        ]),
+      ],
+      [
+        4,
+        [
+          ["D1", true, []],
+          ["Q1", false, ["D1 satisfied by"]],
+          ["K1", true, []],
+          ["A1", true, []],
+          ["F1", true, []],
+          ["R1", false, ["F1 satisfied by"]],
+          ["C1", false, ["F1 part"]],
+        ],
+      ],
+    );
+    const q1 = async () => {
+      const d = await planItemDetail({ ...options, item: "Q1" });
+      return [d.status, d.answeredBy];
+    };
+    assert.deepEqual(await q1(), ["open", []]);
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "D1", status: "accepted" },
+        { item: "K1", status: "implemented" },
+        { item: "A1", status: "accepted" },
+      ],
+    });
+    await createCodeLink({ ...options, record: "F1", selector: "start" });
+    assert.deepEqual(await states(), {
+      Q1: "built",
+      D1: "built",
+      K1: "built",
+      A1: "built",
+      D0: "dropped",
+      R1: "built",
+      C1: "built",
+      F1: "built",
+    });
+    // An accepted decision that satisfies a question answers it.
+    assert.deepEqual(await q1(), ["answered", ["plan:D1"]]);
+    // R1 has no code of its own: status names what built it, F1 and its code.
+    const r1 = (await planVersionStatus(options)).version.items.find(
+      (i) => i.item === "R1",
+    );
+    assert.deepEqual(r1.builtThrough, [
+      {
+        item: "F1",
+        title: "start()",
+        links: [{ identity: "start", path: "ts/app.ts" }],
+      },
+    ]);
+    // A component built through its parts shows built, not its recorded
+    // "proposed".
+    assert.equal(
+      (await planItemDetail({ ...options, item: "C1" })).status,
+      "built",
+    );
+    const next = await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v2" },
+    });
+    assert.equal(next.version.id, "v2");
+    // Records waiting for each other are a cycle, reported, never hidden;
+    // one waiting behind the cycle is not part of it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "X1", title: "X1", connections: [{ kind: "calls", to: "X2" }] },
+        { item: "X2", title: "X2", connections: [{ kind: "calls", to: "X1" }] },
+        {
+          item: "X3",
+          title: "X3",
+          connections: [{ kind: "depends-on", to: "X1" }],
+        },
+      ],
+    });
+    const stuck = await planBuildOrder(options);
+    assert.deepEqual(
+      [
+        stuck.ready,
+        stuck.items.map((i) => [i.item, i.cycle ?? null]),
+        stuck.cycles,
+      ],
+      [
+        0,
+        [
+          ["X1", ["X1", "X2"]],
+          ["X2", ["X1", "X2"]],
+          ["X3", null],
+        ],
+        [["X1", "X2"]],
+      ],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("planning records are rows that follow the active revision, filled for an older store on its next write", async () => {
+  const root = await project();
+  const options = { root, writer };
+  try {
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        { item: "M1", title: "Pricing", kind: "module" },
+        {
+          item: "F1",
+          title: "Total",
+          kind: "function",
+          parent: "M1",
+          location: { path: "src/pricing/total.ts" },
+          connections: [{ kind: "depends-on", to: "M1" }],
+        },
+      ],
+    });
+    // What plan-version reads answer; the same from rows and from the plan
+    // document (the fallback while rows are behind).
+    const answers = async () => ({
+      title: (await planItemDetail({ ...options, item: "F1" })).title,
+      into: (await planItemDetail({ ...options, item: "M1" })).connections,
+      parts: (await plannedParts({ ...options, item: "M1" })).items.map(
+        (i) => i.id,
+      ),
+      atFolder: (
+        await plannedAtPath({ ...options, path: "src/pricing" })
+      ).items.map((i) => [i.item, i.state, i.inVersion]),
+      codeAtCounts: (await planItemsWithCodeAt({ ...options, path: "ts" }))
+        .counts,
+      connections: (await planVersionConnections(options)).items,
+      codeAt: (await planItemsWithCodeAt({ ...options, path: "ts" })).items.map(
+        (i) => [i.item, i.state],
+      ),
+      partsInVersion: (
+        await plannedPartsInVersion({ ...options, item: "M1" })
+      ).items.map((i) => [i.item, i.state, i.inVersion]),
+      atFolderBuilt: (await plannedAtPath({ ...options, path: "src/pricing" }))
+        .counts.built,
+      exact: [
+        (await plannedAtPath({ ...options, path: "src/pricing", exact: true }))
+          .total,
+        (
+          await plannedAtPath({
+            ...options,
+            path: "src/pricing/total.ts",
+            exact: true,
+          })
+        ).total,
+      ],
+      batchedPaths: Object.entries(
+        (await plannedAtPaths({ ...options, paths: ["src/pricing", "src"] }))
+          .byPath,
+      ).map(([path, answer]) => [path, answer.total, answer.counts.built]),
+      batchedCode: Object.entries(
+        (await planItemsWithCodeAtPaths({ ...options, paths: ["ts", "rs"] }))
+          .byPath,
+      ).map(([path, answer]) => [path, answer.total]),
+      unplacedParts: (await plannedUnplaced(options)).items.map((i) => [
+        i.item,
+        i.parts,
+      ]),
+    });
+    const read = async (use) => {
+      const store = await openArchitectureStore(root, { readOnly: true });
+      try {
+        return use(store.db);
+      } finally {
+        closeArchitectureStore(store);
+      }
+    };
+    const view = (db) => ({
+      fresh: planRowsFresh(db),
+      f1: planRecord(db, "F1")?.title,
+      modules: planRecordsPage(db, {
+        kind: "module",
+        offset: 0,
+        limit: 10,
+      }).items.map((i) => i.id),
+      into: connectionsInto(db, "plan:M1", 0, 10).items,
+    });
+    const expected = {
+      fresh: true,
+      f1: "Total",
+      modules: ["M1"],
+      into: [{ source: "plan:F1", kind: "depends-on" }],
+    };
+    assert.deepEqual(await read(view), expected);
+    await createCodeLink({ ...options, record: "F1", selector: "start" });
+    const fromRows = await answers();
+    assert.deepEqual(fromRows, {
+      title: "Total",
+      into: [
+        { direction: "in", kind: "depends-on", target: "plan:F1" },
+        { direction: "in", kind: "part-of", target: "plan:F1" },
+      ],
+      parts: ["F1"],
+      atFolder: [["F1", "built", true]],
+      codeAtCounts: {
+        total: 1,
+        planned: 0,
+        built: 1,
+        unverified: 0,
+        dropped: 0,
+        carried: 0,
+      },
+      connections: [
+        { from: "F1", to: "M1", kind: "depends-on" },
+        { from: "F1", to: "M1", kind: "part-of" },
+      ],
+      codeAt: [["F1", "built"]],
+      partsInVersion: [["F1", "built", true]],
+      atFolderBuilt: 1,
+      exact: [0, 1],
+      batchedPaths: [
+        ["src/pricing", 1, 1],
+        ["src", 1, 1],
+      ],
+      batchedCode: [
+        ["ts", 1],
+        ["rs", 0],
+      ],
+      unplacedParts: [["M1", 1]],
+    });
+    // A later checkpoint moves the rows with it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "F1", title: "Grand total" }],
+    });
+    assert.equal(
+      await read((db) => planRecord(db, "F1")?.title),
+      "Grand total",
+    );
+    // A store from before rows existed: none until its next writable open;
+    // meanwhile reads answer the same from the plan document.
+    const beforeDrop = await answers();
+    const store = await openArchitectureStore(root, { writer });
+    store.db.exec("DROP TABLE plan_records; DROP TABLE plan_record_links");
+    closeArchitectureStore(store);
+    assert.equal(await read(planRowsFresh), false);
+    assert.deepEqual(await answers(), beforeDrop);
+    closeArchitectureStore(await openArchitectureStore(root, { writer }));
+    assert.deepEqual(await read(view), { ...expected, f1: "Grand total" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("drift compares planned connections by kind, and a record's parent with the code's containment", async () => {
+  const root = await project();
+  const options = { root, writer };
+  try {
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        { item: "T", title: "Repo", kind: "type" },
+        {
+          item: "L",
+          title: "Load",
+          kind: "method",
+          parent: "T",
+          connections: [
+            { kind: "calls", to: "S" },
+            { kind: "uses-type", to: "S" },
+          ],
+        },
+        {
+          item: "S",
+          title: "Save",
+          kind: "function",
+          // Planned the reverse of the code (Load calls Save).
+          connections: [
+            { kind: "satisfies", to: "Q" },
+            { kind: "calls", to: "L" },
+          ],
+        },
+        // A requirement linked to the same code as the function that
+        // satisfies it; and an item with no place yet.
+        { item: "Q", title: "Saves the count" },
+        { item: "U", title: "Undecided" },
+      ],
+    });
+    for (const [record, selector] of [
+      ["T", "Repo"],
+      ["L", "Load"],
+      ["S", "Save"],
+      ["Q", "Save"],
+    ])
+      await createCodeLink({ ...options, record, selector });
+    const drift = await planDrift(options);
+    // Load's receiver is Repo (part-of met) and Load calls Save (calls met);
+    // nothing in the code uses Save as a type, and Save does not call Load
+    // (a call is met only the planned way). S and Q share Save, so S
+    // satisfies Q holds, and Save's connections are S's, not Q's.
+    assert.deepEqual(
+      drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
+      [
+        ["plan:L", "plan:S", "uses-type", ["calls"]],
+        ["plan:S", "plan:L", "calls", ["calls"]],
+      ],
+    );
+    assert.deepEqual(drift.unplanned, []);
+    assert.equal(drift.compared, 5);
+    assert.deepEqual(
+      (await plannedUnplaced(options)).items.map((i) => [
+        i.item,
+        i.state,
+        i.inVersion,
+      ]),
+      [["U", "planned", true]],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+describe("plan versions", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});
