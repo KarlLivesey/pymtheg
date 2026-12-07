@@ -214,6 +214,18 @@ export function ArchitectureView({
     openPlanEditor(index?.id ?? "", initial, target);
   }
   async function finishSavedEdit(message: string, id?: string) {
+    // Busy until the saved revision is shown: a reload for a planning change
+    // (this save's, announced before its answer, or the draft cleared below)
+    // would otherwise replace the load below and the saved record would
+    // never open. Once no longer busy, a newer change reloads as usual.
+    setBusy(true);
+    try {
+      await showSavedEdit(message, id);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function showSavedEdit(message: string, id?: string) {
     // Persistence is already confirmed. Close the saved form regardless of
     // follow-up recovery/network failures, and never label it an unsaved edit.
     setPlanning(false);
