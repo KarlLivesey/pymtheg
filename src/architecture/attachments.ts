@@ -184,8 +184,7 @@ export async function readAttachmentPage(
     sha256: attachment.sha256,
     state,
   };
-  if (state !== "present" || !file || !version)
-    return { ...base, text: null };
+  if (state !== "present" || !file || !version) return { ...base, text: null };
   const handle = await open(file, "r");
   // The open file must be the version that was verified, before and after
   // the page is read: otherwise its bytes are not the recorded content.
