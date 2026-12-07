@@ -13,7 +13,7 @@
  * before any refresh). */
 import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { planSchema, type PlanItem } from "./schema.js";
+import { planPathKey, planSchema, type PlanItem } from "./schema.js";
 
 const marker = '"pymtheg.plan/v1"';
 
@@ -78,7 +78,7 @@ export function planRowsFresh(db: Database): boolean {
 
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
-const rowsRule = "2";
+const rowsRule = "3";
 
 /** The planning records of one document, or none when it is not a plan
  * that parses: the same rule as the index (`indexPlan`). */
@@ -174,7 +174,7 @@ function applyPlanRows(
         item.kind,
         item.title,
         typeof extra.parent === "string" ? extra.parent : null,
-        typeof location.path === "string" ? location.path : null,
+        typeof location.path === "string" ? planPathKey(location.path) : null,
         body,
       );
       item.links.forEach((l, ordinal) =>
