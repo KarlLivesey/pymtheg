@@ -184,6 +184,20 @@ test("a mutable accumulator carries its value across iterations", () => {
     model(src(check)).states.some((s) => s.status === "violated");
   assert.equal(updated("u.a == 1 && u.b == 5"), false);
   assert.equal(updated("u.b == 4"), true);
+  // A method called through a record field sees that field's collection.
+  const fieldCalls = (e) =>
+    model(
+      `type E = { base: Map<String, Nat>, ids: Set<Nat> }; rule known(e: E, k: String) -> Bool = match e.base.get(k) { Some(n) => n > 0, None => false }; flow main(e: E) -> Unit { let more = e.base.insert("b", 2); assert more.size == e.base.size + 1 && known(e, "a") == e.ids.has(1); }`,
+      { inputs: { e } },
+    ).states.some((s) => s.status === "violated");
+  assert.equal(
+    fieldCalls([
+      { base: { a: "1" }, ids: ["1"] },
+      { base: {}, ids: [] },
+    ]),
+    false,
+  );
+  assert.equal(fieldCalls([{ base: { a: "1" }, ids: [] }]), true);
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(

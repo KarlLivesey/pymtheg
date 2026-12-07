@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { finding } from "../shared/identity.js";
+import { finding, type Span } from "../shared/identity.js";
 import {
   wildcard,
   type Expr,
@@ -216,10 +216,33 @@ export function expr(c: Cursor, min = 0): Expr {
     };
   } else if (t.kind === "id") {
     let name = t.text;
-    while (eat(c, ".")) name += "." + id(c);
-    if (is(c, "("))
-      e = { kind: "call", name, args: args(c), span: span(c, t.span) };
-    else if (
+    const segments: Span[] = [t.span];
+    while (eat(c, ".")) {
+      name += "." + id(c);
+      segments.push(span(c, t.span));
+    }
+    if (is(c, "(")) {
+      // A method called through a field: the receiver is the field path.
+      const parts = name.split(".");
+      let receiver: Expr | undefined;
+      if (parts.length > 2) {
+        receiver = { kind: "name", name: parts[0]!, span: t.span };
+        for (let i = 1; i < parts.length - 1; i++)
+          receiver = {
+            kind: "field",
+            base: receiver,
+            name: parts[i]!,
+            span: segments[i]!,
+          };
+      }
+      e = {
+        kind: "call",
+        name,
+        args: args(c),
+        ...(receiver ? { receiver } : {}),
+        span: span(c, t.span),
+      };
+    } else if (
       is(c, "{") &&
       ((c.tokens[c.p + 1]?.kind === "id" && c.tokens[c.p + 2]?.text === ":") ||
         c.tokens[c.p + 1]?.text === "..")
