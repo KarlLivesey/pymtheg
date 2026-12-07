@@ -16,7 +16,12 @@ import {
   planCodeStatuses,
   PlanVersionError,
 } from "../architecture/plan-versions-store.js";
-import type { RecordCodeLinks } from "../shared/record-code-links.js";
+import type {
+  RecordCandidates,
+  RecordCodeLinks,
+} from "../shared/record-code-links.js";
+import { linkCandidates } from "../architecture/code-links-candidates.js";
+import { CodeLinkError } from "../architecture/code-links-types.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import {
   entitiesById,
@@ -282,6 +287,36 @@ export async function architectureReadRoutes({
       rows: result.difference?.entries ?? [],
       complete: result.difference?.complete ?? true,
     });
+  }
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/code-links/candidates"
+  ) {
+    // Read-only, from the last code index: suggestions, never applied.
+    const cancel = abortOnClose(res);
+    const found = await linkCandidates({
+      root: service.root,
+      record: url.searchParams.get("record") ?? "",
+      storedGraph: true,
+      signal: cancel.signal,
+    }).catch((error: unknown) => {
+      // An unknown or ambiguous record is a bad request, not a crash.
+      if (error instanceof CodeLinkError)
+        throw new StudioError(400, error.message);
+      throw error;
+    });
+    const view: RecordCandidates = {
+      candidates: (found.candidateRecords[0]?.candidates ?? []).map((c) => ({
+        ref: c.graphId,
+        name: c.name,
+        identity: c.identity,
+        kind: c.kind,
+        path: c.path,
+        line: c.line ?? null,
+        reason: c.reason ?? "",
+      })),
+    };
+    return send(view);
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/code-links") {
     // Read-only, from the last code index: Studio never indexes on a click.

@@ -87,11 +87,13 @@ export function* symbolWordRows(db: DatabaseSync): Generator<{
   identity: string;
   kind: string;
   file: string;
+  start: number;
   doc: string;
 }> {
   for (const row of db
     .prepare(
       `SELECT id,name,kind,file,json_extract(body,'$.identity') AS identity,
+        json_extract(body,'$.range.start') AS start,
         json_extract(body,'$.data.doc') AS doc
       FROM graph_symbols
       WHERE NOT COALESCE(json_extract(body,'$.data.anonymous'),0)
@@ -105,6 +107,7 @@ export function* symbolWordRows(db: DatabaseSync): Generator<{
       identity: row.identity as string,
       kind: row.kind as string,
       file: row.file as string,
+      start: Number(row.start ?? 0),
       doc: typeof row.doc === "string" ? row.doc : "",
     };
 }

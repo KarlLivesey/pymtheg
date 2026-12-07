@@ -89,12 +89,24 @@ export interface LinkCandidatesResult {
 
 interface Ranked {
   id: string;
+  /** The stable order of equal scores: path, qualified name, offset. */
+  file: string;
+  identity: string;
+  start: number;
   score: number;
   nameWords: string[];
   ownerWords: string[];
   docWords: string[];
   near: string | null;
 }
+
+/** Higher score first; equal scores by path, qualified name and offset,
+ * so one commit always ranks the same way (graph IDs are not ordered). */
+const ranking = (a: Ranked, b: Ranked) =>
+  b.score - a.score ||
+  (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) ||
+  (a.identity < b.identity ? -1 : a.identity > b.identity ? 1 : 0) ||
+  a.start - b.start;
 
 /** A word that only begins like the record's word counts this much. */
 const prefixFactor = 0.7;
@@ -355,20 +367,26 @@ export async function linkCandidates(
                 : 0) +
               (nearSymbol ? nearSymbolBonus : nearFile ? nearFileBonus : 0);
             const kept = ranked[index]!;
-            if (
-              kept.length === candidatesPerRecord &&
-              score <= kept[kept.length - 1]!.score
-            )
-              continue;
-            kept.push({
+            const candidate: Ranked = {
               id: row.id,
-              score,
+              file: row.file,
+              identity: row.identity,
+              start: row.start,
+              // Sums of the same weights in another order can differ in the
+              // last bits; rounded, equal evidence ties.
+              score: Math.round(score * 1e6) / 1e6,
               nameWords,
               ownerWords,
               docWords,
               near: nearSymbol ?? nearFile ?? null,
-            });
-            kept.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+            };
+            if (
+              kept.length === candidatesPerRecord &&
+              ranking(candidate, kept[kept.length - 1]!) >= 0
+            )
+              continue;
+            kept.push(candidate);
+            kept.sort(ranking);
             if (kept.length > candidatesPerRecord) kept.pop();
           }
         }
