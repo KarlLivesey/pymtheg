@@ -603,14 +603,19 @@ export function finishVersion(
     const started = insertVersion(w, next);
     for (const entry of versionEntries(db, open.id))
       if (entry.state === "planned") {
-        // The outcome as progress judged it: built by code, or accepted.
-        const accepted = progress.state(entry.item) === "accepted";
+        // The outcome as progress judged it: built by code, accepted by
+        // the design, or dropped (a superseded record).
+        const judged = progress.state(entry.item);
+        const state =
+          judged === "accepted" || judged === "dropped" ? judged : "built";
         putEntry(w, open.id, {
           item: entry.item,
           group: entry.group,
           ...(entry.reason ? { reason: entry.reason } : {}),
-          state: accepted ? "accepted" : "built",
-          links: accepted ? [] : linksOf(entry.item).map((l) => l.id),
+          state,
+          ...(state === "built"
+            ? { links: linksOf(entry.item).map((l) => l.id) }
+            : {}),
         });
       } else if (entry.state === "carried")
         planInto(w, started.id, [entry], linksOf);
