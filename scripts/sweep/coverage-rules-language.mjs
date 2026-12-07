@@ -133,9 +133,18 @@ export function tsBindings(ts, file, text) {
         ts.isClassDeclaration(node) || ts.isClassExpression(node) || ts.isEnumDeclaration(node) ||
         ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isTypeParameterDeclaration(node) ||
         ts.isModuleDeclaration(node)) bind(node.name);
-    ts.forEachChild(node, visit);
   };
-  visit(source);
+  // Pre-order with an explicit stack: deeply nested generated files overflow recursion.
+  const stack = [source];
+  while (stack.length) {
+    const node = stack.pop();
+    visit(node);
+    const children = [];
+    ts.forEachChild(node, (child) => {
+      children.push(child);
+    });
+    for (let index = children.length - 1; index >= 0; index--) stack.push(children[index]);
+  }
   return { source, unsafe, names, specifiers, propertyRoots, literalProperties,
     importMembers: unsafe ? new Map() : new Map([...importMembers].filter(([name]) => names.get(name) === 1)),
     imports: unsafe ? new Map() : new Map([...imports].filter(([name]) => names.get(name) === 1)) };
