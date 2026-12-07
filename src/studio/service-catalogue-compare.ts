@@ -5,8 +5,9 @@
  * revision's definition its own ID and the shared one as `conflictOf`
  * (model-build.ts). Matching the functions and types of two documents by
  * that stable ID says what one revision added, removed and changed. A
- * change is a different content hash; for the rows on the page it is
- * spelled out from the index and the record data at each entity's pointer
+ * change is a different content hash or a different set of resolved
+ * relationships (a callee the other revision removed, say); for the rows on
+ * the page it is spelled out from the index and the record data at each entity's pointer
  * (the same reading `architectureRecord` does): the name, the status, the
  * record's changed fields and its added and removed relationships (a
  * target by its stable ID, or by name and "(unresolved)"). */
@@ -38,7 +39,9 @@ export interface CatalogueChange {
   change: "added" | "removed" | "changed";
   from: { id: string; name: string; status: string } | null;
   to: { id: string; name: string; status: string } | null;
-  /** Changed rows only. */
+  /** Changed rows only. What changed: the record's own content, what its
+   * relationships resolve to, or both. */
+  changedIn?: "content" | "relationships" | "both";
   renamed?: boolean;
   statusChanged?: boolean;
   fields?: FieldChange[];
@@ -117,6 +120,34 @@ export async function compareCatalogues(
     );
   const before = definitions(from),
     after = definitions(to);
+  // Relationships by kind and target, the target by its stable ID (or by
+  // name, unresolved): a record whose own text is unchanged still changes
+  // when what it calls resolves differently (a callee removed, say).
+  const entities = new Map(index.entities.map((e) => [e.id, e]));
+  // An unresolved target defined only in another revision says so, as the
+  // index's warning does.
+  const definedIn = new Map<string, Set<string>>();
+  for (const e of index.entities)
+    if (compared.has(e.kind))
+      definedIn.set(e.key, (definedIn.get(e.key) ?? new Set()).add(e.document));
+  const outgoing = new Map<string, string[]>();
+  for (const edge of index.edges) {
+    const target = entities.get(edge.to);
+    const elsewhere = [...(definedIn.get(edge.targetName) ?? [])]
+      .filter((d) => d !== edge.document)
+      .sort();
+    const shown = target
+      ? `${edge.kind} ${stable(target)}`
+      : elsewhere.length
+        ? `${edge.kind} ${edge.targetName} (unresolved: only in ${elsewhere.join(", ")})`
+        : `${edge.kind} ${edge.targetName} (unresolved)`;
+    outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), shown]);
+  }
+  const edgesOf = (e: ArchitectureEntity) => new Set(outgoing.get(e.id) ?? []);
+  const sameEdges = (a: ArchitectureEntity, b: ArchitectureEntity) => {
+    const [was, now] = [edgesOf(a), edgesOf(b)];
+    return was.size === now.size && [...was].every((x) => now.has(x));
+  };
   const rows: {
     stableId: string;
     kind: string;
@@ -127,7 +158,7 @@ export async function compareCatalogues(
   for (const [id, a] of before) {
     const b = after.get(id);
     if (!b) rows.push({ stableId: id, kind: a.kind, change: "removed", a });
-    else if (a.contentHash !== b.contentHash)
+    else if (a.contentHash !== b.contentHash || !sameEdges(a, b))
       rows.push({ stableId: id, kind: a.kind, change: "changed", a, b });
   }
   for (const [id, b] of after)
@@ -138,19 +169,6 @@ export async function compareCatalogues(
       (x.kind < y.kind ? -1 : x.kind > y.kind ? 1 : 0) ||
       (x.stableId < y.stableId ? -1 : x.stableId > y.stableId ? 1 : 0),
   );
-  // Relationships by kind and target, the target by its stable ID.
-  const entities = new Map(index.entities.map((e) => [e.id, e]));
-  const edgesOf = (e: ArchitectureEntity) =>
-    new Set(
-      index.edges
-        .filter((edge) => edge.from === e.id)
-        .map((edge) => {
-          const target = entities.get(edge.to);
-          return target
-            ? `${edge.kind} ${stable(target)}`
-            : `${edge.kind} ${edge.targetName} (unresolved)`;
-        }),
-    );
   const documents = new Map<string, ArchitectureDocument>();
   const data = (e: ArchitectureEntity) => {
     let document = documents.get(e.document);
@@ -178,8 +196,16 @@ export async function compareCatalogues(
       const [was, now] = [edgesOf(a), edgesOf(b)];
       const added = [...now].filter((x) => !was.has(x)).sort();
       const removed = [...was].filter((x) => !now.has(x)).sort();
+      const content = a.contentHash !== b.contentHash;
+      const relationships = added.length > 0 || removed.length > 0;
       return {
         ...item,
+        changedIn:
+          content && relationships
+            ? "both"
+            : content
+              ? "content"
+              : "relationships",
         renamed: a.key !== b.key,
         statusChanged: a.status !== b.status,
         fields: fields.changes,

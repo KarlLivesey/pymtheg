@@ -62,7 +62,7 @@ const SHAPES = [
   {
     name: "an enum member",
     file: "src/f.ts",
-    bodyScoped: false,
+    // g.ts walks a receiver, but not into f.ts: a body edit is scoped.
     files: {
       // The member's value selects the overload another file calls.
       "src/f.ts": "export enum E {\n  A = 1,\n}\n" + TOUCH,
@@ -76,7 +76,7 @@ const SHAPES = [
   {
     name: "a class member used through inheritance elsewhere",
     file: "src/f.ts",
-    bodyScoped: false,
+    // g.ts walks a receiver, but not into f.ts: a body edit is scoped.
     files: {
       "src/f.ts":
         "export class Root {\n  m() {}\n}\nexport class Base extends Root {\n  m() {}\n}\n" +

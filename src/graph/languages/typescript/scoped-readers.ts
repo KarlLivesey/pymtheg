@@ -34,7 +34,7 @@ export const PROGRAM_READERS: Record<
     feeds: "literal member call targets and the shared receiver walk cache",
     surface: ["receiver"],
     declines:
-      "another file in a loading program walks receivers and the edited file changes tokens, or a walk of the scoped analysis reaches its step budget",
+      "another file in a loading program walked receivers into the edited file (its recorded receiverReads name it, or it has no record) and the edited file changes tokens, or a walk of the scoped analysis reaches its step budget",
   },
   "assumed-workspace-entry": {
     where:

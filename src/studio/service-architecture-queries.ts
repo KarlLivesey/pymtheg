@@ -6,6 +6,7 @@ import {
   attachmentState,
   readAttachmentPage,
   revisionAttachments,
+  selectAttachment,
 } from "../architecture/attachments.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { BranchState } from "../architecture/store-revisions.js";
@@ -477,11 +478,20 @@ export async function architectureAttachmentPage(
   architecture: ArchitectureAccess,
   revision: string,
   path: string,
+  source: string | undefined,
   byteOffset: number,
 ) {
-  const attachment = (await architectureAttachments(architecture, revision))
-    .find((a) => a.path === path);
-  if (!attachment) throw new StudioError(404, "Attachment not found");
+  const listed = await architectureAttachments(architecture, revision);
+  let attachment;
+  try {
+    // Its identity is its source plus its path (selectAttachment).
+    attachment = selectAttachment(listed, path, source);
+  } catch (error) {
+    throw new StudioError(
+      listed.some((a) => a.path === path) ? 400 : 404,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
   return readAttachmentPage(architecture.root, attachment, byteOffset);
 }
 export async function searchArchitecturePage(

@@ -5,12 +5,14 @@ import { api } from "./api";
 
 const attachmentSchema = z.object({
   path: z.string(),
+  source: z.string(),
   bytes: z.number(),
   sha256: z.string(),
   state: z.enum(["present", "changed", "missing", "outside-project"]),
 });
 const pageSchema = z.object({
   path: z.string(),
+  source: z.string(),
   state: z.enum(["present", "changed", "missing", "outside-project"]),
   text: z.string().nullable(),
   byteOffset: z.number().optional(),
@@ -51,13 +53,17 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
       });
     return () => request.abort();
   }, [revision]);
-  async function read(path: string, offset: number) {
+  // An attachment is its import source plus its path: two sources may keep
+  // files at the same path.
+  async function read(source: string, path: string, offset: number) {
     try {
       setPage(
         pageSchema.parse(
           await api(
             "architecture/attachment?revision=" +
               encodeURIComponent(revision) +
+              "&source=" +
+              encodeURIComponent(source) +
               "&path=" +
               encodeURIComponent(path) +
               "&offset=" +
@@ -80,19 +86,22 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         </p>
         {attachments.map((a) => (
           <button
-            key={a.path}
+            key={a.source + "\0" + a.path}
             className="architecture-row"
-            onClick={() => void read(a.path, 0)}
+            onClick={() => void read(a.source, a.path, 0)}
           >
             <strong>{a.path}</strong>
             <small>
-              {a.bytes.toLocaleString()} bytes · {stateText[a.state]}
+              {a.bytes.toLocaleString()} bytes · {stateText[a.state]} · from{" "}
+              {a.source}
             </small>
           </button>
         ))}
         {page && (
           <section className="attachment-page" aria-label="Attachment page">
-            <h3>{page.path}</h3>
+            <h3>
+              {page.path} <small>from {page.source}</small>
+            </h3>
             {page.text === null ? (
               <p role="status">
                 Not readable: the file is {stateText[page.state]}.
@@ -106,7 +115,9 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
                 {page.nextByteOffset != null && (
                   <button
                     className="button secondary"
-                    onClick={() => void read(page.path, page.nextByteOffset!)}
+                    onClick={() =>
+                      void read(page.source, page.path, page.nextByteOffset!)
+                    }
                   >
                     Next page
                   </button>

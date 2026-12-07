@@ -6,13 +6,12 @@
  * a read of every file.
  *
  * A file changed within the same clock tick as its manifest entry was
- * recorded would keep its stat, so an entry recorded within `racyNs` of the
- * file's modification is kept without one ("racy", as Git calls it): the
- * file is read and digested at every check until a later save records it
- * again. */
+ * recorded keeps no stat (shared/file-stat.ts): it is read and digested at
+ * every check until a later save records it again. */
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
+import { settledKey, statKey } from "../shared/file-stat.js";
 import { hash, hashParts } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import {
@@ -36,7 +35,6 @@ export type FolderState = Map<string, FolderFile>;
 /** Relative path → digest and stat key, as the store keeps it. */
 export type Manifest = Map<string, { digest: string; stat: string }>;
 
-const racyNs = 2_000_000_000n;
 /** A manifest knowing no file: every file is read. */
 export const noManifest = (): Manifest => new Map();
 
@@ -103,7 +101,7 @@ export function scanDesignFolder(
           throw new ArchitectureConflict(
             `${designFolder} holds more than the 512 MiB a design can retain. Nothing was loaded.`,
           );
-        const stat = `${file.size}:${file.mtimeNs}:${file.ctimeNs}:${file.ino}`;
+        const stat = statKey(file);
         const known = manifest.get(name);
         if (!withText && known?.stat && known.stat === stat)
           files.set(name, {
@@ -146,7 +144,7 @@ export function manifestOf(state: FolderState): Manifest {
       path,
       {
         digest: file.digest,
-        stat: file.modifiedNs + racyNs >= now ? "" : file.stat,
+        stat: settledKey(file.stat, file.modifiedNs, now),
       },
     ]),
   );

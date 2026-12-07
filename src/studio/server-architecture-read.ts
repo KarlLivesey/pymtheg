@@ -421,6 +421,7 @@ export async function architectureReadRoutes({
         service,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("path") ?? "",
+        url.searchParams.get("source") ?? undefined,
         Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0),
       ),
     );
