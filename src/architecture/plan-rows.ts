@@ -82,7 +82,7 @@ const rowsRule = "3";
 
 /** The planning records of one document, or none when it is not a plan
  * that parses: the same rule as the index (`indexPlan`). */
-function planItemsOf(text: string): PlanItem[] {
+export function planItemsOf(text: string): PlanItem[] {
   if (!text.includes(marker)) return [];
   let raw: unknown;
   try {

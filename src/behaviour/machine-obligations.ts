@@ -58,6 +58,32 @@ function needs(
       visit(e.no, both(reached, not(e.test)));
       return;
     }
+    if (e.kind === "quantifier") {
+      // A check in the body holds for each binding, where that binding
+      // reaches it: `all(j in n, …)` keeps the binder bound.
+      needs(e.body, null, sized, stateNames, (need) =>
+        found({
+          ...need,
+          holds: {
+            kind: "quantifier",
+            op: "all",
+            binder: e.binder,
+            body: need.reached
+              ? {
+                  kind: "binary",
+                  op: "||",
+                  left: not(need.reached),
+                  right: need.holds,
+                  span: need.holds.span,
+                }
+              : need.holds,
+            span,
+          },
+          reached,
+        }),
+      );
+      return;
+    }
     for (const c of exprChildren(e)) visit(c, reached);
     if (
       e.kind === "index" &&

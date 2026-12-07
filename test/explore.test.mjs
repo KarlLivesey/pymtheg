@@ -425,6 +425,27 @@ machine M(clients: Nat = 2) {
     ["slot[pos % width] in range (place, write)", "passed"],
     ["width != 0 (place)", "violated"],
   ]);
+  // A check inside a quantifier keeps its binder: one index read and one
+  // divisor per binding.
+  assert.deepEqual(
+    explore(
+      fixture(`machine M {
+  state ready[1]: Bool = true;
+  state cursor: Nat in 0..1 = 0;
+  state widths[2]: Nat in 0..3 = 2;
+  state pos: Nat in 0..7 = 5;
+  state lane: Nat in 0..3 = 0;
+  event narrow(i in 2) when widths[i] > 0 { widths[i] = widths[i] - 1; }
+  event place when all(i in 2, pos / widths[i] > 0) { lane = 1; }
+  invariant valid = all(j in 1, ready[cursor + j]);
+}`).model,
+    ).properties.map((p) => [p.property, p.verdict]),
+    [
+      ["ready[cursor + j] in range (valid)", "passed"],
+      ["valid", "passed"],
+      ["widths[i] != 0 (place)", "violated"],
+    ],
+  );
   // An enum-valued if in an update is one atomic update per branch.
   const release = (extra) =>
     explore(

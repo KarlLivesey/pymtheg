@@ -54,6 +54,23 @@ export const renamedRecord = (record: PlanItem, to: string): PlanItem => ({
   ],
 });
 
+/** Whether an input changes the record itself rather than only planning it
+ * (its group, code links and expected entry are the version's). */
+const changesRecord = (input: PlanRecordInput) =>
+  input.title !== undefined ||
+  input.note !== undefined ||
+  input.kind !== undefined ||
+  input.acceptance !== undefined ||
+  input.owner !== undefined ||
+  input.parent !== undefined ||
+  input.location !== undefined ||
+  input.status !== undefined ||
+  !!input.connections?.length ||
+  !!input.disconnect?.length ||
+  input.heading !== undefined ||
+  input.fromHeading !== undefined ||
+  input.renameFrom !== undefined;
+
 /** `items` with record `from` renamed to `to`: the record, and every
  * connection, parent and link baseline that names it. */
 function renameRecord(items: PlanItem[], from: string, to: string) {
@@ -87,13 +104,42 @@ const bare = (id: string) => id.replace(/^plan:/, "");
  * reported; a target created now has no earlier revision to compare with. */
 export function planRecords(
   items: readonly PlanItem[],
-  inputs: readonly PlanRecordInput[],
+  allInputs: readonly PlanRecordInput[],
   headRevision: string,
+  /** The imported plan documents defining an ID the native plan does not
+   * (`PlanRecords.definedIn` without the native plan); none by default. */
+  elsewhere: (id: string) => readonly string[] = () => [],
 ): PlanItem[] {
   const next = structuredClone(items) as PlanItem[];
-  for (const input of inputs)
+  for (const input of allInputs)
     if (input.renameFrom)
       renameRecord(next, bare(input.renameFrom), bare(input.item));
+  // A record an imported plan document defines is planned under its own ID
+  // and read there: never copied into the native plan, which would shadow
+  // it, and never edited here.
+  const native = new Set(next.map((i) => i.id));
+  const imported = (id: string) => {
+    const documents = native.has(id) ? [] : elsewhere(id);
+    if (documents.length > 1)
+      throw new PlanVersionError(
+        "invalid-input",
+        `${id} is defined in ${documents.length} imported plan documents (${documents.join(", ")}), so it names no one record; nothing was saved. Remove or rename it in all but one of them.`,
+        [id],
+      );
+    return documents[0];
+  };
+  const inputs = allInputs.filter((input) => {
+    const id = bare(input.item);
+    const document = imported(id);
+    if (document === undefined) return true;
+    if (changesRecord(input))
+      throw new PlanVersionError(
+        "invalid-input",
+        `${id} is defined in ${document}, an imported plan document; nothing was saved. Change it there (Studio edits it in place), or at its source and import again; planning it into a version needs only its ID.`,
+        [id],
+      );
+    return false;
+  });
   const before = new Set(next.map((i) => i.id));
   const missingTitle = inputs
     .filter((i) => !before.has(bare(i.item)) && !i.title?.trim())
@@ -160,7 +206,7 @@ export function planRecords(
       ...(typeof i.parent === "string" ? [i.parent] : []),
     ])
     .map(bare)
-    .filter((to) => !ids.has(to));
+    .filter((to) => !ids.has(to) && imported(to) === undefined);
   if (unknown.length)
     throw new PlanVersionError(
       "item-not-found",
@@ -206,7 +252,10 @@ export function planRecords(
       if (record.links.some((l) => l.kind === c.kind && l.target === target))
         continue;
       record.links.push({ kind: c.kind, target });
-      if (before.has(bare(c.to)) && headRevision)
+      if (
+        (before.has(bare(c.to)) || imported(bare(c.to)) !== undefined) &&
+        headRevision
+      )
         record.linkBaselines = {
           ...record.linkBaselines,
           [target]: headRevision,
