@@ -129,6 +129,12 @@ test("let mut locals accumulate, and a loop's additions bound a size after it", 
   );
   // A counter the loop only adds onto: 0 plus 1 per run.
   assert.equal(cost(r, "grow").maximum, "3");
+  // An addition that reads a local the loop changes is not fixed per run.
+  const moving = check(
+    work +
+      "flow main(N: Nat) -> Unit bound N <= 3 { let mut step = 1; let mut count = 0; for i in N { step = step + 1; count = count + step; } for j in count { call tick(); } }",
+  );
+  assert.equal(cost(moving, "main").classification, "unknown");
   const loops = check(
     work +
       "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } } flow each(m: Map<String, Nat>) -> Unit bound m <= 4 { for i in m.size { call tick(); } } flow every(s: Set<Nat>) -> Unit bound s <= 3 { for i in s.size { call tick(); } }",
