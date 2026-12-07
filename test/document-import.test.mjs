@@ -42,6 +42,7 @@ import {
 } from "../dist/architecture/attachments.js";
 import { recordImportLocation } from "../dist/architecture/import-locations.js";
 import {
+  privateConflicts,
   sharedDesign,
   withLocalDesign,
 } from "../dist/architecture/design-local.js";
@@ -528,6 +529,21 @@ test("human import preview lists source changes without committing the architect
     const loaded = withLocalDesign(shared, held);
     assert.ok(loaded.some((d) => d.path === "decisions.md"));
     assert.deepEqual(sharedDesign(loaded), shared);
+    // A pulled shared document at the private path keeps its text: the
+    // private one never replaces it, and the collision is named.
+    const team = "# Team decision\n";
+    const pulled = withLocalDesign(
+      [...shared, { path: "decisions.md", text: team }],
+      held,
+    );
+    const teamText = (documents) =>
+      documents.find((d) => d.path === "decisions.md")?.text;
+    assert.equal(teamText(pulled), team);
+    assert.equal(teamText(sharedDesign(pulled)), team);
+    assert.deepEqual(
+      privateConflicts(pulled).map((c) => c.path),
+      ["decisions.md"],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
