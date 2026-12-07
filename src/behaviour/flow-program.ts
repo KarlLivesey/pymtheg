@@ -325,21 +325,26 @@ export function compileFlow(
 export function flowLoweringRefusal(
   ir: ProjectIR,
   flow: Callable,
+  expansions: ProtocolExpansions,
 ): string | null {
   try {
-    linkedProtocols(ir, flow, {});
+    linkedProtocols(ir, flow, {}, expansions);
     return null;
   } catch (error) {
     if (error instanceof FlowUnsupported) return error.message;
     throw error;
   }
 }
+/** Expanded protocol machines by machine id, or the refusal an expansion
+ * gave: shared by the flows one check reads, so each expands once. */
+export type ProtocolExpansions = Map<string, Machine | FlowUnsupported>;
 /** The protocol machines the operations `entry` reaches are linked to, or
  * the reason one of those operations cannot be checked. */
 function linkedProtocols(
   ir: ProjectIR,
   entry: Callable,
   scope: FlowScope,
+  expansions: ProtocolExpansions = new Map(),
 ): Pick<FlowProgram, "protocols" | "operationProtocols"> {
   // What each declaration calls or assumes, read once for the walk.
   const next = new Map<string, string[]>();
@@ -402,7 +407,7 @@ function linkedProtocols(
           "Linked protocol outcomes cannot be replaced by a result scope",
         );
       const instance = protocols.get(machine.id) ?? {
-        machine: expandProtocol(ir, machine),
+        machine: expandProtocol(ir, machine, expansions),
         submits: new Set<string>(),
       };
       instance.submits.add(d.meta.protocol.submit);
@@ -411,13 +416,24 @@ function linkedProtocols(
     }
   return { protocols, operationProtocols };
 }
-function expandProtocol(ir: ProjectIR, machine: Machine): Machine {
-  try {
-    // Kept as written, not lowered to Nat codes: the machine's state, its
-    // events and the operations' outcome guards are all evaluated with flow
-    // values, where an enum variant is a tagged value and a record a record.
-    return expandMachine(composeMachine(ir, machine));
-  } catch (error) {
-    throw new FlowUnsupported(String(error));
+function expandProtocol(
+  ir: ProjectIR,
+  machine: Machine,
+  expansions: ProtocolExpansions,
+): Machine {
+  let expanded = expansions.get(machine.id);
+  if (!expanded) {
+    try {
+      // Kept as written, not lowered to Nat codes: the machine's state, its
+      // events and the operations' outcome guards are all evaluated with
+      // flow values, where an enum variant is a tagged value and a record a
+      // record.
+      expanded = expandMachine(composeMachine(ir, machine));
+    } catch (error) {
+      expanded = new FlowUnsupported(String(error));
+    }
+    expansions.set(machine.id, expanded);
   }
+  if (expanded instanceof FlowUnsupported) throw expanded;
+  return expanded;
 }

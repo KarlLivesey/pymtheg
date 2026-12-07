@@ -12,6 +12,7 @@ import { blocks } from "../language/ast.js";
 import {
   flowLoweringRefusal,
   unrunStatements,
+  type ProtocolExpansions,
 } from "../behaviour/flow-program.js";
 import {
   machinePreflight,
@@ -140,6 +141,8 @@ export function localReport(ir: ProjectIR): Report {
   const blocked = blockedSymbols(ir),
     bySymbol = diagnosticsBySymbol(ir);
   const results: AnalysisResult[] = [];
+  // Each protocol machine the flows reach is expanded once for the check.
+  const expansions: ProtocolExpansions = new Map();
   for (const d of ir.declarations)
     if (callable(d) || d.kind === "machine") {
       const ds = [...(bySymbol.get(d.id) ?? [])];
@@ -151,7 +154,7 @@ export function localReport(ir: ProjectIR): Report {
         ds.push(...machineRefusals(ir, d));
       }
       if (d.kind === "flow" && !blocked.has(d.id))
-        ds.push(...flowLoweringNotes(ir, d));
+        ds.push(...flowLoweringNotes(ir, d, expansions));
       results.push(
         result(ir, d.id + "/types-effects-outcomes", "types-effects-outcomes", {
           outcome: ds.some((x) => x.severity === "error")
@@ -304,11 +307,15 @@ export const emptyReport = (requested: string): Report => ({
 /** Each reason verify would not check the flow yet, as a note (check
  * accepts it): the flow lowering's own refusal before it runs, and each
  * statement the stepper does not run. An internal fault adds nothing. */
-function flowLoweringNotes(ir: ProjectIR, d: Callable): Finding[] {
+function flowLoweringNotes(
+  ir: ProjectIR,
+  d: Callable,
+  expansions: ProtocolExpansions,
+): Finding[] {
   const notes: Finding[] = [];
   let refusal: string | null;
   try {
-    refusal = flowLoweringRefusal(ir, d);
+    refusal = flowLoweringRefusal(ir, d, expansions);
   } catch {
     refusal = null;
   }
