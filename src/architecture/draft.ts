@@ -54,7 +54,10 @@ export type ArchitectureDraft = z.infer<typeof architectureDraftSchema>;
  * and `_`. */
 export const draftKeySchema = z
   .string()
-  .regex(/^[A-Za-z0-9_-]{1,64}$/, "A draft session key is 1-64 letters, digits, - or _");
+  .regex(
+    /^[A-Za-z0-9_-]{1,64}$/,
+    "A draft session key is 1-64 letters, digits, - or _",
+  );
 export const architectureDraftViewSchema = z
   .object({
     version: z.number().int().nonnegative(),

@@ -11,7 +11,10 @@ import {
   type OutputRegistry,
 } from "../contracts/registry.js";
 import type { ProjectTrust } from "../shared/config.js";
-import type { ImportSource } from "../architecture/import-merge.js";
+import {
+  ArchitectureConflict,
+  type ImportSource,
+} from "../architecture/import-merge.js";
 import type {
   ArchitectureDocument,
   ArchitectureIndex,
@@ -52,6 +55,9 @@ export interface StudioService extends StudioWorkspace {
    */
   firstWriteTrust: ProjectTrust | undefined;
   closing: Promise<void> | null;
+  /** The tabs whose recovery drafts this Studio has served: a draft of any
+   * other tab was left before it started. */
+  readonly draftTabs: Set<string>;
   readonly sources: SourceCatalogues;
   readonly architecture: ArchitectureAccess;
   readonly imports: ArchitectureImports;
@@ -80,6 +86,7 @@ export function createStudioService(
     initializeOnFirstWrite: false,
     firstWriteTrust: undefined,
     closing: null,
+    draftTabs: new Set<string>(),
     sources: sourceCatalogues.createSourceCatalogues(root, {
       isClosed,
       project: () => studioWorkspace.project(service),
@@ -571,10 +578,28 @@ export async function nameArchitectureVersion(
   );
 }
 
-/** A tab's recovery draft (`key`), or the shared one of a caller that
- * names no tab. */
+/**
+ * A tab's recovery draft (`key`), or the shared one of a caller that names
+ * no tab. A tab with none is told of a draft another tab of this Studio
+ * keeps, which never blocks it; a draft no tab of this Studio has opened
+ * (left before a restart, or brought by a history import) becomes the
+ * first opening tab's own, to restore or discard.
+ */
 export async function architectureDraft(service: StudioService, key?: string) {
-  return queries.architectureDraft(service.architecture, key);
+  const view = await queries.architectureDraft(service.architecture, key);
+  const left = "elsewhere" in view ? view.elsewhere : undefined;
+  if (key) service.draftTabs.add(key);
+  if (!key || !left || service.draftTabs.has(left.tab)) return view;
+  try {
+    return await saveArchitectureDraft(service, view.version, null, key, {
+      tab: left.tab,
+      version: left.version,
+    });
+  } catch (error) {
+    // Another tab took it over first: this one reads what is left.
+    if (!(error instanceof ArchitectureConflict)) throw error;
+    return queries.architectureDraft(service.architecture, key);
+  }
 }
 
 /** Saves a tab's recovery draft (`key`), or, with `adopt`, takes over the
@@ -597,7 +622,13 @@ export async function saveArchitectureDraft(
   );
   if (service.closed) throw new StudioError(503, "Studio is closing");
   return adopt
-    ? adoptStoreDraft(store!, key ?? "active", version, adopt.tab, adopt.version)
+    ? adoptStoreDraft(
+        store!,
+        key ?? "active",
+        version,
+        adopt.tab,
+        adopt.version,
+      )
     : saveStoreDraft(store!, version, draft, undefined, key);
 }
 

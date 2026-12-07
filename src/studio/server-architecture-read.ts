@@ -97,9 +97,9 @@ export async function architectureReadRoutes({
     );
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/draft") {
-    const tab = draftKeySchema.optional().safeParse(
-      url.searchParams.get("tab") ?? undefined,
-    );
+    const tab = draftKeySchema
+      .optional()
+      .safeParse(url.searchParams.get("tab") ?? undefined);
     if (!tab.success) throw new StudioError(400, "Invalid draft tab");
     return send(await studio.architectureDraft(service, tab.data));
   }

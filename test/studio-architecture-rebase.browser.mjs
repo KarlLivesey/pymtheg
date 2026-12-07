@@ -130,7 +130,10 @@ try {
   // Each tab opens while the other holds an unsaved, stored draft: it is
   // told of that draft but not blocked by it (drafts are kept per tab).
   const editIn = async (tab, row, title, otherDraft) => {
+    // A fresh load: Studio keeps its view in the URL fragment, so going to
+    // the same address alone would keep the page as it was.
     await tab.goto(app.url);
+    await tab.reload();
     await expect(
       tab.getByRole("heading", { name: "Architecture workspace", exact: true }),
     ).toBeVisible();

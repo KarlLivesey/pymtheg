@@ -64,9 +64,7 @@ export function otherDraft(db: Database, key: string) {
 /** The draft a history export carries: the shared slot's, or else any
  * session's. */
 export function exportedDraft(db: Database) {
-  return (
-    readDraft(db).draft ?? otherDraft(db, sharedDraftKey)?.draft ?? null
-  );
+  return readDraft(db).draft ?? otherDraft(db, sharedDraftKey)?.draft ?? null;
 }
 
 const changedElsewhere =

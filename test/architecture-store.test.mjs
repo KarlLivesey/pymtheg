@@ -161,7 +161,10 @@ test("a recovery draft survives restart and refuses a competing session", () =>
     const taken = await adoptStoreDraft(second, "tabB", 2, "tabA", 1);
     assert.equal(taken.draft.label, "Draft");
     assert.deepEqual(
-      [readStoreDraft(first, "tabA").draft, readStoreDraft(first, "tabB").version],
+      [
+        readStoreDraft(first, "tabA").draft,
+        readStoreDraft(first, "tabB").version,
+      ],
       [null, 3],
     );
   }));

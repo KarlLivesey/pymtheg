@@ -57,8 +57,8 @@ export function ArchitectureViewRecovery({
         className="message notice-message"
       >
         <p>
-          {draftSummary(draft.elsewhere.draft)} is kept for another tab, open
-          or since closed. This tab can work on without it.
+          {draftSummary(draft.elsewhere.draft)} is kept for another tab, open or
+          since closed. This tab can work on without it.
         </p>
         <button
           className="button secondary"
@@ -84,8 +84,7 @@ export function ArchitectureViewRecovery({
       <p>
         {/* What the draft is first, then the revision it started from with
             that revision's own origin (where it was saved). */}
-        {draftSummary(draft.restored)}
-        , started from{" "}
+        {draftSummary(draft.restored)}, started from{" "}
         {(() => {
           const base = revisions.find(
             (r) => r.id === draft.restored?.baseRevision,
