@@ -233,12 +233,35 @@ async function toolchainFacts(
   return facts;
 }
 
+/** Whether two results of one file carry the same toolchain facts. */
+function sameFacts(stored: ParseResult, now: ParseResult): boolean {
+  const toolchainOf = (result: ParseResult) =>
+    JSON.stringify([
+      (result.data as { toolchain?: Json } | undefined)?.toolchain ?? null,
+      result.links.map(
+        (link) => (link.data as { tc?: Json } | undefined)?.tc ?? null,
+      ),
+    ]);
+  return toolchainOf(stored) === toolchainOf(now);
+}
+
 async function analyze(
   context: Parameters<NonNullable<LanguageModule["analyze"]>>[0],
 ): Promise<AnalyzedFile[] | ScopedAnalysis> {
   const { files, contextFiles, toolchain } = context;
-  const scope = toolchain ? undefined : affectedFiles(context);
-  if (scope?.size === 0) return { files: [], resolutionFiles: [] };
+  // The opt-in toolchain route (W3-L): its facts on each file and link, read
+  // by the resolver (both the notes run below and the real resolution).
+  const facts = toolchain
+    ? await toolchainFacts(toolchain, files, contextFiles)
+    : undefined;
+  // With the route on, the source rules' scope holds only together with
+  // every file whose toolchain facts changed (added below); without facts
+  // (the route unavailable), every file is analysed again.
+  let scope = toolchain
+    ? facts && affectedFiles(context, true)
+    : affectedFiles(context);
+  if (!toolchain && scope?.size === 0)
+    return { files: [], resolutionFiles: [] };
   const layout = readLayout(contextFiles);
   const groups = new Map<string, typeof files>();
   for (const file of files) {
@@ -293,7 +316,10 @@ async function analyze(
   // Recompute every file's facts from its parse facts: drop the previous host symbol and overflow notes.
   const next = new Map<string, ParseResult>();
   for (const file of files) {
-    if (file.result.status === "failed" || (scope && !scope.has(file.path)))
+    if (
+      file.result.status === "failed" ||
+      (!toolchain && scope && !scope.has(file.path))
+    )
       continue;
     const symbols = file.result.symbols.filter(
       (symbol) => symbol.key !== PACKAGE_KEY,
@@ -395,11 +421,6 @@ async function analyze(
       links,
     });
   }
-  // The opt-in toolchain route (W3-L): its facts on each file and link, read
-  // by the resolver (both the notes run below and the real resolution).
-  const facts = toolchain
-    ? await toolchainFacts(toolchain, files, contextFiles)
-    : undefined;
   if (facts)
     for (const [path, result] of next) {
       const status = fileStatus(facts, path);
@@ -421,6 +442,20 @@ async function analyze(
           : link;
       });
     }
+  // A file whose toolchain record or link facts differ from its stored
+  // ones is decided again, as is everything the source rules name; the
+  // rest keep their stored analysis.
+  if (toolchain && scope) {
+    const grown = new Set(scope);
+    for (const file of files) {
+      const result = next.get(file.path);
+      if (result && !grown.has(file.path) && !sameFacts(file.result, result))
+        grown.add(file.path);
+    }
+    for (const path of [...next.keys()])
+      if (!grown.has(path)) next.delete(path);
+    scope = grown;
+  }
   // Over-cap candidate sets (left unresolved) and real builtin calls are only known
   // project-wide; record them on the links themselves.
   count("analyze.go.decisionFiles", scope?.size ?? files.length);

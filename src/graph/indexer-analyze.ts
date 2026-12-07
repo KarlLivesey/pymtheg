@@ -269,7 +269,10 @@ export async function analyzeModule(
           changedFiles: [...run.changed]
             .filter((path) => inputSet.has(path) || oldPaths.has(path))
             .sort(compare),
-          ...(reuse && !toolchain
+          // With a toolchain route on, the module decides whether its
+          // stored analysis holds (Go compares the route's facts per file;
+          // Rust's route analyses every file).
+          ...(reuse
             ? {
                 previousFiles: new Map(
                   heldPaths.map((path) => [path, previousFiles.get(path)!]),
