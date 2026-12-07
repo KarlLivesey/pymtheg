@@ -228,7 +228,10 @@ test("agents search every part of long records in a read-only store without chan
       // record as a flow calling them; what the catalogue does not give is
       // unknown and listed.
       const model = await read({ section: "model", id: run.to.id });
-      assert.ok(model.source.includes("op svc_renamed() -> Unit;"), model.source);
+      assert.ok(
+        model.source.includes("op svc_renamed() -> Unit;"),
+        model.source,
+      );
       assert.ok(
         model.source.includes("call svc_renamed() as step1;"),
         model.source,

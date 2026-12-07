@@ -31,12 +31,48 @@ import type { ArchitectureAccess } from "./service-architecture-access.js";
 const builtin = new Set(["Nat", "Int", "String", "Bool", "Unit"]);
 /** Words the design language reserves; a name that is one gets a `_`. */
 const reserved = new Set([
-  "import", "type", "resource", "op", "rule", "flow", "machine", "interface",
-  "impl", "let", "mut", "call", "as", "if", "else", "match", "for", "in",
-  "retry", "on", "parallel", "while", "bound", "return", "propagate",
-  "assert", "own", "move", "transition", "unknown", "true", "false", "unit",
-  "take", "borrow", "effects", "cost", "requires", "ensures", "state",
-  "event", "invariant",
+  "import",
+  "type",
+  "resource",
+  "op",
+  "rule",
+  "flow",
+  "machine",
+  "interface",
+  "impl",
+  "let",
+  "mut",
+  "call",
+  "as",
+  "if",
+  "else",
+  "match",
+  "for",
+  "in",
+  "retry",
+  "on",
+  "parallel",
+  "while",
+  "bound",
+  "return",
+  "propagate",
+  "assert",
+  "own",
+  "move",
+  "transition",
+  "unknown",
+  "true",
+  "false",
+  "unit",
+  "take",
+  "borrow",
+  "effects",
+  "cost",
+  "requires",
+  "ensures",
+  "state",
+  "event",
+  "invariant",
 ]);
 /** Edge fields the model expresses; any other is listed as not modelled. */
 const modelledEdgeFields = new Set(["callee", "kind", "order", "bindings"]);
@@ -120,7 +156,10 @@ export async function recordModel(
             : `// ${named}: not defined in the catalogue.\ntype ${name} = {};`,
         );
         if (!catalogueTypes.has(named))
-          unresolved.push({ where, what: `type ${named} is not defined in the catalogue` });
+          unresolved.push({
+            where,
+            what: `type ${named} is not defined in the catalogue`,
+          });
       }
       return name;
     }
@@ -129,7 +168,10 @@ export async function recordModel(
       name,
       `// The catalogue's type for ${where} is not a type name.\ntype ${name} = {};`,
     );
-    unresolved.push({ where, what: `type is not a type name: ${JSON.stringify(raw)}` });
+    unresolved.push({
+      where,
+      what: `type is not a type name: ${JSON.stringify(raw)}`,
+    });
     return name;
   };
   const params = (fn: Record<string, unknown>, where: string) =>
