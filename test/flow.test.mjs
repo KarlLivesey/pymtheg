@@ -142,6 +142,18 @@ test("tagged outcomes and nested calls share source semantics", () => {
       (s) => s.error?.code === "channel",
     ),
   );
+  // A protocol machine's enum and record state are read as written: the
+  // only answer after the submit is the one its finish event enables.
+  const desk = (check) =>
+    model(
+      `type Phase = Idle | Busy | Done; type Seen = { busy: Bool }; machine Desk { state phase: Phase = Idle; state seen: Seen = Seen { busy: false }; event take when phase == Idle { phase = Busy; seen = Seen { busy: true }; } event finish when phase == Busy { phase = Done; } invariant ok = true; } op ask() -> Bool protocol Desk { submit take; outcome true when phase == Done && seen.busy; outcome false when phase == Idle; }; flow main() -> Unit { call ask() as r; assert ${check}; return unit; }`,
+    ).states;
+  assert.ok(desk("r").some((s) => s.status === "returned"));
+  assert.equal(
+    desk("r").some((s) => s.status === "violated"),
+    false,
+  );
+  assert.ok(desk("!r").some((s) => s.error?.code === "assertion"));
   const early = model(
     "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
   );

@@ -13,7 +13,6 @@ import type { Span } from "../shared/identity.js";
 import type { Value, Environment } from "./values.js";
 import { expandMachine } from "./machine-expand.js";
 import { composeMachine } from "./machine-compose.js";
-import { lowerMachineData } from "./machine-data.js";
 import type { PendingCall } from "./flow-protocol.js";
 export class FlowUnsupported extends Error {}
 export interface FlowScope {
@@ -367,14 +366,10 @@ export function compileFlow(
 }
 function expandProtocol(ir: ProjectIR, machine: Machine): Machine {
   try {
-    const expanded = expandMachine(composeMachine(ir, machine));
-    // Outcome guards are evaluated with flow values, where an enum variant
-    // is a tagged value, not the checked machine's variant name.
-    if (lowerMachineData(ir, expanded) !== expanded)
-      throw new FlowUnsupported(
-        "Protocol machines with enum or record state are not linked yet",
-      );
-    return expanded;
+    // Kept as written, not lowered to Nat codes: the machine's state, its
+    // events and the operations' outcome guards are all evaluated with flow
+    // values, where an enum variant is a tagged value and a record a record.
+    return expandMachine(composeMachine(ir, machine));
   } catch (error) {
     throw new FlowUnsupported(String(error));
   }
