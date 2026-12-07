@@ -512,11 +512,25 @@ test("open work reports missing criteria, unscoped evidence and one reminder per
   const snapshots = new Map([
     [calling.id, projectEvidenceSnapshot(calling, new Set(["function:f"]))],
   ]);
-  const evidence = plans([{ ...reviewed, evidenceRevision: calling.id }]);
-  const staleAfter = (catalogue) =>
+  // A link review reads the same comparison: the reviewed target changed.
+  const evidence = plans([
+    { ...reviewed, evidenceRevision: calling.id },
+    {
+      ...newPlanItem("Link"),
+      title: "Uses f",
+      owner: "a",
+      acceptance: "Calls through f",
+      links: [{ kind: "depends-on", target: "function:f" }],
+      linkReviewRevision: calling.id,
+    },
+  ]);
+  const flagged = (catalogue) =>
     openArchitectureWork(indexArchitecture([catalogue, evidence]), snapshots)
-      .filter((i) => i.kind === "stale-evidence")
-      .map((i) => i.id);
-  assert.deepEqual(staleAfter(caller(true)), []);
-  assert.deepEqual(staleAfter(caller(false)), ["plan:Review"]);
+      .filter((i) => i.kind === "stale-evidence" || i.kind === "changed-target")
+      .map((i) => `${i.id} ${i.kind}`);
+  assert.deepEqual(flagged(caller(true)), []);
+  assert.deepEqual(flagged(caller(false)), [
+    "plan:Review stale-evidence",
+    "plan:Link changed-target",
+  ]);
 });
