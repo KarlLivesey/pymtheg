@@ -234,7 +234,7 @@ test("guarded calls stay established and definite violations retain their existi
   // list C013, and running it violates the index property. `>>` still closes
   // nested type arguments.
   const listed =
-    'rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 0); rule tail(b: List<List<Nat>>) -> List<List<Nat>> requires b.count >= 1 = b[1..]; rule at(b: List<Nat>, i: Nat) -> Nat = b[i]; rule head(b: List<Nat>) -> Nat requires b.count > 1 = b[1]; rule lead(b: List<Nat>) -> Nat requires b.count > 1 = b[0]; flow near(b: List<Nat>, n: Nat) -> Nat { if n < b.count { return b[n]; } return 0; } flow two() -> Nat { let xs = [1, 2]; return xs[2]; } rule cut(s: String) -> String requires s.length >= 2 = s.slice(1, 2); flow clip() -> String { let s = "ab"; return s.slice(1, 3); } flow pick() -> Nat { let xs = [10, 20]; let ys = xs + [30]; let zs = ys[1..]; return xs[1] + ys[2] + zs[1]; } flow sub() -> String { let s = "abc"; return s.slice(1, 3); } type Inner = { label: String }; type Outer = { inner: Inner }; flow deep(o: Outer) -> String requires o.inner.label.length >= 3 { return o.inner.label.slice(1, 3); }';
+    'rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 0); rule tail(b: List<List<Nat>>) -> List<List<Nat>> requires b.count >= 1 = b[1..]; rule at(b: List<Nat>, i: Nat) -> Nat = b[i]; rule head(b: List<Nat>) -> Nat requires b.count > 1 = b[1]; rule lead(b: List<Nat>) -> Nat requires b.count > 1 = b[0]; flow near(b: List<Nat>, n: Nat) -> Nat { if n < b.count { return b[n]; } return 0; } flow two() -> Nat { let xs = [1, 2]; return xs[2]; } rule cut(s: String) -> String requires s.length >= 2 = s.slice(1, 2); flow clip() -> String { let s = "ab"; return s.slice(1, 3); } flow pick() -> Nat { let xs = [10, 20]; let ys = xs + [30]; let zs = ys[1..]; return xs[1] + ys[2] + zs[1]; } flow sub() -> String { let s = "abc"; return s.slice(1, 3); } flow sum(c: List<Nat>) -> Nat bound c <= 4 { let mut t = 0; for i in c.count { t = t + c[i]; } return t; } flow first(d: List<Nat>, n: Nat) -> Nat bound d <= 4 bound n <= 4 { if d.count < n { return 0; } let mut t = 0; for j in n { t = t + d[j]; } return t; } flow over(e: List<Nat>, n: Nat) -> Nat bound n <= 4 { let mut t = 0; for k in n { t = t + e[k]; } return t; } type Inner = { label: String }; type Outer = { inner: Inner }; flow deep(o: Outer) -> String requires o.inner.label.length >= 3 { return o.inner.label.slice(1, 3); }';
   const indexed = check(listed);
   assert.deepEqual(
     indexed.report.results
@@ -261,7 +261,12 @@ test("guarded calls stay established and definite violations retain their existi
       [String(listed.indexOf("xs[1] +")), "established", ""],
       [String(listed.indexOf("ys[2]")), "established", ""],
       [String(listed.indexOf("zs[1]")), "established", ""],
-      [String(listed.indexOf("s.slice(1, 3); } type")), "established", ""],
+      [String(listed.indexOf("s.slice(1, 3); } flow sum")), "established", ""],
+      // A loop index is below its count, and below what a guard bounds the
+      // count by; without a guard, an empty list is a replayed violation.
+      [String(listed.indexOf("c[i]")), "established", ""],
+      [String(listed.indexOf("d[j]")), "established", ""],
+      [String(listed.indexOf("e[k]")), "counterexample", "C013"],
       // A slice through a record field reads that field's length.
       [String(listed.indexOf("o.inner.label.slice")), "established", ""],
     ],
