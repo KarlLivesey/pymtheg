@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
 import { isAbsolute, join, posix } from "node:path";
-import { hashParts } from "../../../shared/identity.js";
+import { hashPartsOf } from "../../../shared/identity.js";
 import { safeGit } from "../../../shared/safe-git.js";
 import { insideCheckout } from "../../../project/local-trust.js";
 
@@ -206,4 +206,4 @@ export function treeHash(
 }
 
 export const digestOf = (entries: readonly Entry[]) =>
-  hashParts(...entries.map((e) => `${e.path}\u0000${e.mode}\u0000${e.sha256}`));
+  hashPartsOf(entries.map((e) => `${e.path}\u0000${e.mode}\u0000${e.sha256}`));

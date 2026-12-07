@@ -539,7 +539,7 @@ export function finishVersion(
   unverified: (link: ItemLink) => boolean = () => false,
   /** `entriesDigest` of the version as the caller showed it. */
   expectedEntries?: string,
-  /** What becomes of each item neither built, dropped nor carried: marked
+  /** What becomes of each item neither built, accepted, dropped nor carried: marked
    * carried (into `next`) or dropped, with the reason, in the same change.
    * Without it the finish is refused while any is left. */
   rest?: { state: "carried" | "dropped"; reason?: string },
@@ -585,7 +585,7 @@ export function finishVersion(
     if (count)
       throw new PlanVersionError(
         "unfinished-items",
-        `Version ${open.id} still has ${count} item(s) neither built, dropped nor carried: ${unfinished.join(", ")}${count > unfinished.length ? ", …" : ""}. Build them (and link the code), or mark them dropped or carried; finish with rest "carry" or "drop" marks them all in the same change.`,
+        `Version ${open.id} still has ${count} item(s) neither built, accepted, dropped nor carried: ${unfinished.join(", ")}${count > unfinished.length ? ", …" : ""}. Build them (and link the code), or mark them dropped or carried; finish with rest "carry" or "drop" marks them all in the same change.`,
         unfinished,
       );
     // Marked after the entries are read: one statement at a time.
@@ -603,12 +603,19 @@ export function finishVersion(
     const started = insertVersion(w, next);
     for (const entry of versionEntries(db, open.id))
       if (entry.state === "planned") {
+        // The outcome as progress judged it: built by code, accepted by
+        // the design, or dropped (a superseded record).
+        const judged = progress.state(entry.item);
+        const state =
+          judged === "accepted" || judged === "dropped" ? judged : "built";
         putEntry(w, open.id, {
           item: entry.item,
           group: entry.group,
           ...(entry.reason ? { reason: entry.reason } : {}),
-          state: "built",
-          links: linksOf(entry.item).map((l) => l.id),
+          state,
+          ...(state === "built"
+            ? { links: linksOf(entry.item).map((l) => l.id) }
+            : {}),
         });
       } else if (entry.state === "carried")
         planInto(w, started.id, [entry], linksOf);

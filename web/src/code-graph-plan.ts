@@ -94,6 +94,7 @@ export function planOverlay(
 export const STATE_LABEL: Record<PlanVersionItem["state"], string> = {
   planned: "planned, not built",
   built: "built",
+  accepted: "accepted by the design, no code",
   unverified: "linked, not verified",
   dropped: "dropped",
   carried: "carried to the next version",

@@ -19,7 +19,7 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { hashParts } from "../../../shared/identity.js";
+import { hashParts, hashPartsOf } from "../../../shared/identity.js";
 import { readToml } from "./toml.js";
 import type { VerifiedInputs } from "./toolchain-inputs.js";
 import {
@@ -257,7 +257,7 @@ export function directCargoConfigKey(
       closeSync(fd);
     }
   }
-  return hashParts(...digests);
+  return hashPartsOf(digests);
 }
 
 /**

@@ -13,7 +13,9 @@ import {
   type ArchitectureStore,
   closeArchitectureStore,
   openArchitectureStore,
+  storeCodeLinkRowById,
   storeCodeLinkRows,
+  storeRecordCodeLinkRows,
 } from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
 import { withDesignLock } from "./design-lock.js";
@@ -166,19 +168,31 @@ export function selectRecord(
     : { ok: false, matches };
 }
 
+const storedLink = (row: {
+  id: string;
+  body: string;
+  removed: boolean;
+}): StoredCodeLink => ({
+  ...(JSON.parse(row.body) as Omit<StoredCodeLink, "id" | "removed">),
+  id: row.id,
+  removed: row.removed,
+});
 export function readLinks(
   store: ArchitectureStore | null,
   includeRemoved = false,
 ) {
   return (store ? storeCodeLinkRows(store) : [])
     .filter((row) => includeRemoved || !row.removed)
-    .map(
-      (row): StoredCodeLink => ({
-        ...(JSON.parse(row.body) as Omit<StoredCodeLink, "id" | "removed">),
-        id: row.id,
-        removed: row.removed,
-      }),
-    );
+    .map(storedLink);
+}
+/** A record's (`plan:R1`) active links, read by their keys alone. */
+export function recordLinks(store: ArchitectureStore | null, record: string) {
+  return store ? storeRecordCodeLinkRows(store, record).map(storedLink) : [];
+}
+/** One link by its ID, active or removed; undefined when there is none. */
+export function linkById(store: ArchitectureStore | null, id: string) {
+  const row = store ? storeCodeLinkRowById(store, id) : undefined;
+  return row && storedLink(row);
 }
 
 export function findLink(
