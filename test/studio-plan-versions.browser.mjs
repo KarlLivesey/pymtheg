@@ -243,7 +243,9 @@ try {
   );
   await expect(linked).toContainText("No code is linked to this record yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();
-  await expect(linked).toContainText("start (function) in app.ts:1 — unchanged");
+  await expect(linked).toContainText(
+    "start (function) in app.ts:1 — unchanged",
+  );
   await expect(suggested).toHaveCount(0);
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
