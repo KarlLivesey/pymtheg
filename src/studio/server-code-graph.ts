@@ -11,6 +11,7 @@ import { driftTitles } from "./drift-titles.js";
 import { planLevel, type PlanLevelRequest } from "./code-graph-plan.js";
 import { StudioError } from "./service.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
+import { planVersionStudioError } from "./server-plan-versions.js";
 import {
   editPlanned,
   planEditInput,
@@ -101,15 +102,24 @@ export function codeGraphRoutes(
   }: StudioRoute): Promise<boolean> => {
     if (!url.pathname.startsWith("/api/code-graph/")) return false;
     // Planning from the graph: ordinary planning records and plan versions.
+    // A refused plan change (another writer saved first) is a conflict.
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-here")
-      return send(await planHere(service, planHereInput(await body(req))));
+      return send(
+        await planHere(service, planHereInput(await body(req))).catch(
+          (error: unknown) => {
+            throw planVersionStudioError(error);
+          },
+        ),
+      );
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-edit")
       return send(
         await editPlanned(
           service,
           planEditInput(await body(req)),
           abortOnClose(res).signal,
-        ),
+        ).catch((error: unknown) => {
+          throw planVersionStudioError(error);
+        }),
       );
     if (
       req.method === "POST" &&

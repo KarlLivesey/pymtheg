@@ -19,6 +19,7 @@ import { ensureCodeLinkIndex } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
 import type { ProgressContext } from "./plan-progress.js";
 import {
+  entryDigest,
   PlanVersionError,
   type ItemLink,
   type PlanVersion,
@@ -407,6 +408,8 @@ export function setEntryState(
   item: string,
   state: "planned" | "dropped" | "carried",
   reason = "",
+  /** `entryDigest` of the entry as the caller showed it. */
+  expectedEntry?: string,
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
@@ -423,6 +426,12 @@ export function setEntryState(
         [item],
       );
     const entry = toEntry(row);
+    if (expectedEntry !== undefined && entryDigest(entry) !== expectedEntry)
+      throw new PlanVersionError(
+        "conflict",
+        `${item} changed in version ${open.id} since it was shown; nothing was changed. Read the version again and retry.`,
+        [item],
+      );
     entry.state = state;
     if (reason) entry.reason = reason;
     else delete entry.reason;
@@ -471,19 +480,35 @@ export function finishVersion(
   linksOf: (item: string) => readonly ItemLink[],
   progressOf: (version: string) => ProgressContext,
   next: { id: string; title?: string; note?: string; startedFrom: string },
+  /** A link the graph could not verify (its file failed, say): an entry
+   * recorded as built must have none. */
+  unverified: (link: ItemLink) => boolean = () => false,
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
     const open = requireOpen(db);
     const progress = progressOf(open.id);
     const unfinished: string[] = [];
+    const unsure: string[] = [];
     let count = 0;
     for (const entry of versionEntries(db, open.id)) {
       const state = progress.state(entry.item);
+      if (
+        entry.state === "planned" &&
+        state === "built" &&
+        linksOf(entry.item).some(unverified)
+      )
+        unsure.push(entry.item);
       if (state !== "planned" && state !== "unverified") continue;
       count++;
       if (unfinished.length < shownItems) unfinished.push(entry.item);
     }
+    if (unsure.length)
+      throw new PlanVersionError(
+        "graph-not-current",
+        `The code graph could not verify the code linked to ${unsure.slice(0, shownItems).join(", ")}${unsure.length > shownItems ? ", …" : ""} (a failed file or an unverifiable link), so finish cannot record it as built; nothing was changed. Repair or re-index that code, then finish again.`,
+        unsure.slice(0, shownItems),
+      );
     if (count)
       throw new PlanVersionError(
         "unfinished-items",

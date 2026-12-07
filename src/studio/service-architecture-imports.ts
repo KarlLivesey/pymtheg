@@ -8,16 +8,16 @@ import { hash } from "../shared/identity.js";
 import { preserveInventoryLocation } from "../architecture/import-policy.js";
 import { bundleContentMatches } from "../architecture/manifest.js";
 import {
+  ArchitectureConflict,
   mergeArchitectureImport,
   sourceRegistry,
   type ImportSource,
 } from "../architecture/import-merge.js";
+import { removedRecordsInUse } from "../architecture/planning-integrity.js";
 import type { validateHistory } from "../architecture/history.js";
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
-import {
-  historyInWorker,
-  prepareAndIndexInWorker,
-} from "../architecture/runner.js";
+import { historyInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
   importSourceSchema,
   importPreviewSchema,
@@ -26,6 +26,7 @@ import {
   nonCanonicalDocumentPath,
   bundleSchema,
   type ArchitectureDocument,
+  type ArchitectureIndex,
 } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -35,6 +36,7 @@ import {
   readStoreDocument,
   readStoreIndexAsync,
   saveStoreCheckpoint,
+  type ArchitectureStore,
 } from "../architecture/store.js";
 export interface ArchitectureImports {
   preparedHistory: {
@@ -50,6 +52,18 @@ export interface ArchitectureImports {
   readonly root: string;
   readonly architecture: ArchitectureAccess;
 }
+/** Why an import may not save: it would remove planning records that work
+ * still uses (an active code link, or a live entry in the open version), as
+ * an edit may not. Null when it removes none of them. */
+export function importRemovesRecordsInUse(
+  store: ArchitectureStore,
+  head: ArchitectureIndex | null | undefined,
+  index: ArchitectureIndex,
+): string | null {
+  const used = head ? removedRecordsInUse(store, head, index) : null;
+  return used && used.replace("This edit", "This import");
+}
+
 export function createArchitectureImports(
   root: string,
   architecture: ArchitectureAccess,
@@ -139,11 +153,7 @@ export async function previewArchitectureImport(
                 : importResolutionSchema.array().parse(raw.resolutions),
           },
         ),
-        prepared = await prepareAndIndexInWorker(
-          current,
-          merged.documents,
-          owned,
-        ),
+        prepared = await prepareDesign(current, merged.documents, owned),
         index = prepared.index;
       if (owned.aborted) throw new StudioError(409, "Import preview cancelled");
       const preview = importPreviewSchema.parse({
@@ -160,7 +170,11 @@ export async function previewArchitectureImport(
           index,
           prepared.documents,
         ),
-        warnings: index.warnings,
+        // Shown before commit; the commit refuses it.
+        warnings: [
+          ...index.warnings,
+          ...(store ? [importRemovesRecordsInUse(store, head, index)] : []),
+        ].filter((w): w is string => !!w),
       });
       imports.preparedImport = merged.conflicts.length
         ? null
@@ -190,6 +204,12 @@ export async function commitPreparedArchitectureImport(
         true,
       ))!;
       if (owned.aborted) throw new StudioError(409, "Import cancelled");
+      const inUse = importRemovesRecordsInUse(
+        store,
+        await readStoreIndexAsync(store),
+        plan.index,
+      );
+      if (inUse) throw new ArchitectureConflict(inUse);
       const result = await saveStoreCheckpoint(
         store,
         plan.preview.label,
@@ -224,9 +244,11 @@ async function commitArchitectureImport(
       : [];
   source = { ...source, label: sharedSourceLabel(imports.root, source.label) };
   const merged = mergeArchitectureImport(current, documents, source, mode),
-    prepared = await prepareAndIndexInWorker(current, merged.documents, owned),
+    prepared = await prepareDesign(current, merged.documents, owned),
     index = prepared.index;
   if (owned.aborted) throw new StudioError(409, "Import cancelled");
+  const inUse = importRemovesRecordsInUse(store, head, index);
+  if (inUse) throw new ArchitectureConflict(inUse);
   return saveStoreCheckpoint(
     store,
     label,

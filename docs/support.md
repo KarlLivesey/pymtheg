@@ -5,6 +5,9 @@ This page says what works, what does not, and the limits. The
 [Studio guide](studio.md), [MCP reference](mcp.md) and
 [code guide](code-guide.md) show how to use each part.
 
+Pymtheg needs Node 24.15+, 25.7+ or 26+; earlier 24 and 25 releases print an
+ExperimentalWarning when Node's SQLite loads.
+
 ## Design checking
 
 `check` runs local analysis only. Each requested analysis completes, fails or
@@ -31,7 +34,8 @@ program.
 | Machine recursion/parallel calls/records/strings                       | outside behavioural expression subset        | local supported constructs remain usable                                                                                        | preflight rejects                                                                              |
 | Near-duplicate rule suggestions                                        | deferred                                     | exact copies only                                                                                                               | not applicable                                                                                 |
 | Latency/peak live memory                                               | reserved metric names rejected               | no additive-work pretence                                                                                                       | unsupported                                                                                    |
-| SMT/proof, liveness/fairness, code extraction/conformance, LSP, caches | deferred                                     | no claims                                                                                                                       | no claims                                                                                      |
+| Machine `eventually` rules, `fair event`                               | implemented                                  | type checks                                                                                                                     | complete reachable graph under progress and weak fairness for `fair event`s; a never-reached trigger is reported, not passed |
+| SMT/proof, strong fairness, code extraction/conformance, LSP, caches   | deferred                                     | no claims                                                                                                                       | no claims                                                                                      |
 | Agent-facing MCP                                                       | implemented local stdio                      | same worker, root-confined reads, paged explanations/evidence                                                                   | built-in search (verify) and sampler (simulate), source-mapped trace steps                     |
 | Code graph and requirement links (Go, Rust, TypeScript/JavaScript)     | `pymtheg graph`, `pymtheg link`; MCP tools   | definite, candidate and unresolved links; source-only unless a toolchain route is on                                            | not applicable; links record reviewed intent, never proof                                      |
 | TypeScript / Rust / Go scaffolds                                       | one normalized contract document from the IR | fail-fast stubs by default; optional empty bodies; arbitrary precision, explicit dependencies/omissions                         | no runtime implementation or conformance claim                                                 |
@@ -75,7 +79,8 @@ program.
   warning with an incomplete scope result.
 - Flow lowering builds at most 5,000 source states by default (`maxStates`
   1..100,000), 100,000 edges and 10,000 input combinations. Running out gives
-  incomplete evidence, never a smaller passing graph. No liveness claim is made.
+  incomplete evidence, never a smaller passing graph. Flows make no liveness claim;
+  machine `eventually` rules are decided only on a complete search.
 
 ### Findings from local analysis
 

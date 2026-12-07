@@ -13,8 +13,10 @@ import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import {
   ArchitectureConflict,
+  DocumentChanged,
   nativePlanPath,
   retryableWhenStale,
+  staleAttempts,
   StaleRevision,
 } from "./import-merge.js";
 import {
@@ -26,6 +28,7 @@ import {
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
+import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
   storeActiveRevisionId,
@@ -33,8 +36,10 @@ import {
 } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import {
+  entryDigest,
   planVersionsSchema,
   PlanVersionError,
+  staleConflict,
   type EntryProgressState,
   type ItemLink,
   type PlanVersion,
@@ -49,6 +54,7 @@ import {
 } from "./plan-status.js";
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
+import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
@@ -182,6 +188,9 @@ export interface PlanVersionItem {
   group: string;
   state: EntryProgressState;
   reason?: string;
+  /** The stored entry as shown (`entryDigest`); absent when the record is
+   * not in the version. A drop, carry or replan sends it as expectedEntry. */
+  entry?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
   /** Built with no code link of its own: the built records that satisfy it
@@ -281,7 +290,13 @@ function pageArgument(
  * finished version keeps the links that built it; those are shown. */
 function itemRow(
   records: PlanRecords,
-  entry: { item: string; group: string; reason?: string; links?: string[] },
+  entry: {
+    item: string;
+    group: string;
+    reason?: string;
+    links?: string[];
+    state?: PlanVersionEntry["state"];
+  },
   state: EntryProgressState,
   current: readonly ItemLink[],
 ): PlanVersionItem {
@@ -297,6 +312,9 @@ function itemRow(
     group: entry.group,
     state,
     ...(entry.reason ? { reason: entry.reason } : {}),
+    ...(entry.state
+      ? { entry: entryDigest({ ...entry, state: entry.state }) }
+      : {}),
     links: shown.map(({ id, state, identity, path }) => ({
       id,
       state,
@@ -545,6 +563,9 @@ export type PlanVersionChange =
       action: "drop" | "carry" | "replan";
       item: string;
       reason?: string;
+      /** The entry as the caller showed it (`PlanVersionItem.entry`): the
+       * change is refused, changing nothing, when the entry changed since. */
+      expectedEntry?: string;
     }
   | { action: "finish"; next: { id: string; title?: string; note?: string } };
 export type ChangePlanVersionInput = CodeLinkOptions &
@@ -553,6 +574,9 @@ export type ChangePlanVersionInput = CodeLinkOptions &
     studio?: StudioService;
     /** Who made the change, shown with the revision (default: Studio). */
     source?: string;
+    /** The version the caller showed as open: a change to the open version
+     * is refused, changing nothing, when another version is open now. */
+    expectedVersion?: string;
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -599,6 +623,34 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
   }
 }
 
+/** The record field each change input writes. */
+const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
+  title: "title",
+  note: "detail",
+  kind: "kind",
+  acceptance: "acceptance",
+  owner: "owner",
+  parent: "parent",
+  location: "location",
+  status: "status",
+  connections: "links",
+  disconnect: "links",
+};
+/** The fields a change writes, as they stand in `plan` before it (an absent
+ * record is null). Another writer changing one of them is a real conflict;
+ * a change to any other field or record is not. */
+const touchedRecords = (
+  plan: readonly PlanItem[],
+  items: readonly PlanRecordInput[],
+) =>
+  items.map((input) => {
+    const record = plan.find((r) => r.id === input.item);
+    if (!record) return null;
+    return Object.entries(writes)
+      .filter(([key]) => input[key as keyof PlanRecordInput] !== undefined)
+      .map(([, field]) => record[field] ?? null);
+  });
+
 /** Saves the plan with `items` as one checkpoint, with `inTransaction`
  * written in the same transaction: a refusal there saves neither. */
 export async function saveRecords(
@@ -627,16 +679,23 @@ export async function saveRecords(
   } catch (error) {
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
-    if (error instanceof ArchitectureConflict)
+    if (error instanceof ArchitectureConflict) {
+      // The plan text was made from `snapshot`: a plan document changed
+      // since is a lost race for it, made again from a fresh read.
+      const cause =
+        error instanceof DocumentChanged
+          ? new StaleRevision(error.message)
+          : error;
       throw retryableWhenStale(
         new PlanVersionError(
           "conflict",
-          error instanceof StaleRevision
+          cause instanceof StaleRevision
             ? "The plan changed while these records were prepared; nothing was saved. Read the version again and retry."
             : error.message,
         ),
-        error,
+        cause,
       );
+    }
     throw error;
   } finally {
     if (!input.studio) await studio.close(service);
@@ -665,6 +724,18 @@ async function recordsLabel(
   return `Plan version ${name}: ${count} item${count === 1 ? "" : "s"}`;
 }
 
+/** Refuses a change made for `expected` when it is no longer the open
+ * version (another client finished it, say); read inside the change's write. */
+function requireExpectedOpen(db: Database, expected: string | undefined) {
+  if (expected === undefined) return;
+  const open = table.openVersion(db)?.id;
+  if (open !== expected)
+    throw new PlanVersionError(
+      "conflict",
+      `Version ${expected} is no longer the open version${open ? ` (${open} is)` : ""}; nothing was changed. Read the versions again and retry.`,
+    );
+}
+
 /** Applies one change and returns the status of the version changed (or
  * started). A change that edits records saves them and the version change
  * as one checkpoint transaction, so a refused or interrupted change saves
@@ -672,12 +743,36 @@ async function recordsLabel(
 export async function changePlanVersion(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string | null }> {
+  // A new version names a design folder: refused before any transaction.
+  const newId =
+    input.action === "start"
+      ? input.id
+      : input.action === "finish"
+        ? input.next.id
+        : undefined;
+  const nameProblem =
+    newId !== undefined && fileNameProblem(newId, "The version name");
+  if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
   const items =
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
       : [];
-  if (items.length && (input.action === "start" || input.action === "plan")) {
+  // Another writer's save between reading the plan and saving it is
+  // rebased: the change is made again on the newer plan, unless a field it
+  // writes changed meanwhile (a real conflict, refused).
+  for (
+    let attempt = 1, first: ReturnType<typeof touchedRecords> | undefined;
+    items.length && (input.action === "start" || input.action === "plan");
+    attempt++
+  ) {
     const { root, snapshot } = await planToChange(input);
+    const touched = touchedRecords(snapshot.plan.items, items);
+    if (first && JSON.stringify(touched) !== JSON.stringify(first))
+      throw new PlanVersionError(
+        "conflict",
+        "Another change edited the same fields of these records while they were prepared; nothing was saved. Read the records again and retry.",
+      );
+    first ??= touched;
     // Refuses an unknown record with no title before anything is written.
     const next = planRecords(snapshot.plan.items, items, snapshot.revision);
     if (JSON.stringify(next) !== JSON.stringify(snapshot.plan.items)) {
@@ -689,30 +784,39 @@ export async function changePlanVersion(
       const entries = items.map((i) => ({ item: i.item, group: i.group }));
       const action = input;
       let changed: PlanVersion | undefined;
-      const checkpoint = await saveRecords(
-        input,
-        root,
-        snapshot,
-        next,
-        await recordsLabel(input, root, items.length),
-        (db, recorded, saved) => {
-          const target = { db, recorded };
-          changed =
-            action.action === "start"
-              ? table.startVersionIn(
-                  target,
-                  { ...action, startedFrom: saved },
-                  entries,
-                  linksOf,
-                )
-              : table.planItemsIn(target, entries, linksOf);
-        },
-      );
+      let checkpoint: string;
+      try {
+        checkpoint = await saveRecords(
+          input,
+          root,
+          snapshot,
+          next,
+          await recordsLabel(input, root, items.length),
+          (db, recorded, saved) => {
+            if (action.action === "plan")
+              requireExpectedOpen(db, input.expectedVersion);
+            const target = { db, recorded };
+            changed =
+              action.action === "start"
+                ? table.startVersionIn(
+                    target,
+                    { ...action, startedFrom: saved },
+                    entries,
+                    linksOf,
+                  )
+                : table.planItemsIn(target, entries, linksOf);
+          },
+        );
+      } catch (error) {
+        if (staleConflict(error) && attempt < staleAttempts) continue;
+        throw error;
+      }
       return {
         ...(await planVersionStatus({ ...input, version: changed!.id })),
         checkpoint,
       };
     }
+    break;
   }
   const checkpoint: string | null = null;
   // A version can start before the project has its first record.
@@ -727,6 +831,8 @@ export async function changePlanVersion(
         `No planning record ${unknown.join(", ")}. Give a title to create it.`,
         unknown,
       );
+    if (input.action !== "start")
+      requireExpectedOpen(store.db, input.expectedVersion);
     const entries = items.map((i) => ({ item: i.item, group: i.group }));
     let changed: PlanVersion;
     switch (input.action) {
@@ -751,9 +857,23 @@ export async function changePlanVersion(
             input.action
           ],
           input.reason,
+          input.expectedEntry,
         );
         break;
-      case "finish":
+      case "finish": {
+        // What a finish records as built is kept for good: it is read only
+        // from a graph current for every file, and no entry it records as
+        // built may have a link the graph could not verify. Failed files
+        // elsewhere in the project do not stop it.
+        if (code.summary?.staleFiles.length)
+          throw new PlanVersionError(
+            "graph-not-current",
+            "Files changed since the code was last indexed, so finish cannot tell what is built; nothing was changed. Index the code, then finish again.",
+            code.summary.staleFiles.slice(0, 20),
+          );
+        const failed = new Set(
+          code.summary?.failedFiles.map((file) => file.path) ?? [],
+        );
         changed = table.finishVersion(
           store,
           code.linksOf,
@@ -765,8 +885,10 @@ export async function changePlanVersion(
             ...input.next,
             startedFrom: snapshot.revision,
           },
+          (link) => link.state === "unverifiable" || failed.has(link.path),
         );
         break;
+      }
     }
     return {
       ...statusFrom(store, snapshot, code, { ...input, version: changed.id }),

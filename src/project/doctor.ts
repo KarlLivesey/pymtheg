@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { identity } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { rustRouteCheck } from "./doctor-rust-route.js";
+import { checkDesignText } from "../architecture/design-sync.js";
 import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
@@ -30,19 +31,32 @@ export type Check = {
   status: "ready" | "missing" | "incompatible" | "failed";
   detail: string;
 };
-/** Node 24 or newer is supported; there is no upper bound. */
+/**
+ * The supported Node releases, as package.json `engines` states them: 24.15
+ * or later in 24, 25.7 or later in 25, and every later major. Earlier 24 and
+ * 25 releases print an ExperimentalWarning when node:sqlite loads.
+ */
+const SUPPORTED_NODE = "24.15+, 25.7+ or 26+";
 export function nodeCheck(version: string = process.version): Check {
-  const major = Number(/^v?(\d+)\./.exec(version)?.[1]);
-  return Number.isInteger(major) && major >= 24
+  const [, major, minor] = (/^v?(\d+)\.(\d+)\./.exec(version) ?? []).map(
+    Number,
+  );
+  const supported =
+    major !== undefined &&
+    minor !== undefined &&
+    ((major === 24 && minor >= 15) ||
+      (major === 25 && minor >= 7) ||
+      major >= 26);
+  return supported
     ? {
         name: "Node",
         status: "ready",
-        detail: `${version} (supported: 24 or newer)`,
+        detail: `${version} (supported: ${SUPPORTED_NODE})`,
       }
     : {
         name: "Node",
         status: "incompatible",
-        detail: `${version} is not supported: Pymtheg needs Node 24 or newer`,
+        detail: `${version} is not supported: Pymtheg needs Node ${SUPPORTED_NODE}`,
       };
 }
 /** A machine with one failing and one holding invariant; never written to disk. */
@@ -180,6 +194,30 @@ async function planningStore(root: string): Promise<Check | undefined> {
     };
   } finally {
     if (store) closeArchitectureStore(store);
+  }
+}
+/**
+ * The project's design folder: readable, and loadable as a command loads
+ * it (no merge conflicts, a consistent plan, whole records). Absent while
+ * the folder holds no design.
+ */
+async function designFolder(root: string): Promise<Check | undefined> {
+  const name = "Project design";
+  try {
+    const files = await checkDesignText(root);
+    return files
+      ? {
+          name,
+          status: "ready",
+          detail: `.pymtheg/design loads (${files} file${files === 1 ? "" : "s"})`,
+        }
+      : undefined;
+  } catch (error) {
+    return {
+      name,
+      status: "failed",
+      detail: `.pymtheg/design cannot be loaded: ${errorMessage(error)}`,
+    };
   }
 }
 /** One small source per production language module; each must index clean. */
@@ -331,6 +369,8 @@ export async function doctor(
   checks.push(storage());
   const project = await planningStore(findProjectRoot(process.cwd()));
   if (project) checks.push(project);
+  const design = await designFolder(findProjectRoot(process.cwd()));
+  if (design) checks.push(design);
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);

@@ -6,11 +6,13 @@
 import { realpath, stat } from "node:fs/promises";
 import type { z } from "zod";
 import {
+  ArchitectureConflict,
   mergeArchitectureImport,
   sourceRegistry,
 } from "../architecture/import-merge.js";
+import { importRemovesRecordsInUse } from "./service-architecture-imports.js";
 import { withImportInventory } from "../architecture/import-policy.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
   bundleSchema,
   nonCanonicalDocumentPath,
@@ -277,17 +279,16 @@ export async function importArchitectureFolder(
     "refresh",
     { collectConflicts: true, resolutions: options.resolutions ?? [] },
   );
-  const prepared = await prepareAndIndexInWorker(
-    current,
-    merged.documents,
-    signal,
-  );
+  const prepared = await prepareDesign(current, merged.documents, signal);
   const brokenLinks = newlyBrokenAuthoredLinks(
     head,
     prepared.index,
     prepared.documents,
   );
   const allowBroken = options.allowBrokenLinks ?? false;
+  const inUse = store
+    ? importRemovesRecordsInUse(store, head, prepared.index)
+    : null;
   if (
     options.preview ||
     !store ||
@@ -306,12 +307,19 @@ export async function importArchitectureFolder(
           : {}),
         changes: merged.summary,
         conflicts: merged.conflicts,
-        warnings: prepared.index.warnings,
-        ready: !merged.conflicts.length && (!brokenLinks.length || allowBroken),
+        warnings: inUse
+          ? [...prepared.index.warnings, inUse]
+          : prepared.index.warnings,
+        ready:
+          !merged.conflicts.length &&
+          (!brokenLinks.length || allowBroken) &&
+          !inUse,
         newlyBrokenAuthoredLinks: brokenLinks,
       },
-      exitCode: merged.conflicts.length || brokenLinks.length ? 2 : 0,
+      exitCode: merged.conflicts.length || brokenLinks.length || inUse ? 2 : 0,
     };
+  // Records that work still uses may not disappear through an import.
+  if (inUse) throw new ArchitectureConflict(inUse);
   const index = await saveStoreCheckpoint(
     store,
     options.name ?? "Imported architecture",

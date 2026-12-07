@@ -216,6 +216,47 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       target("R1"),
     );
     assert.ok(renamed.edges.some((e) => e.to === "plan:R1" && !e.unresolved));
+    // Another spelling of a document path, and a version name too long for
+    // a design folder, are refused before anything is saved.
+    await assert.rejects(
+      studioService.savePlanItem(
+        app,
+        renamed.id,
+        item("R1", "Aliased"),
+        "Alias",
+        signal,
+        { document: "architecture//plan.json", originalId: "R1" },
+      ),
+      /spelt one way/,
+    );
+    await assert.rejects(
+      changePlanVersion({ root, action: "start", id: "🧭".repeat(22) }),
+      /too long to name a design file/,
+    );
+    // So is a record ID too long for its design file, created or renamed.
+    await assert.rejects(
+      changePlanVersion({
+        root,
+        action: "start",
+        id: "v0",
+        items: [{ item: "🧭".repeat(22), title: "Long" }],
+      }),
+      /record ID .* too long to name a design file/,
+    );
+    await assert.rejects(
+      studioService.savePlanItem(
+        app,
+        renamed.id,
+        item("🧭".repeat(22), "Long"),
+        "Create",
+        signal,
+      ),
+      /record ID .* too long to name a design file/,
+    );
+    assert.equal(
+      (await studioService.architectureOverview(app)).index.id,
+      renamed.id,
+    );
     // A record the open version still counts cannot be deleted by a raw edit.
     await changePlanVersion({
       root,
@@ -513,6 +554,14 @@ test("an invalid draft keeps the saved recovery copy; a closed session refuses c
         kind: "plan",
         item: {},
       }),
+    );
+    // The limit bounds the stored draft, so text at the limit is refused.
+    await assert.rejects(
+      studioService.saveArchitectureDraft(app, saved.version, {
+        ...saved.draft,
+        document: { path: "notes.md", text: "x".repeat(16 * 1024 * 1024) },
+      }),
+      /Architecture draft exceeds 16 MiB/,
     );
     assert.deepEqual(await studioService.architectureDraft(app), saved);
     await studioService.close(app);

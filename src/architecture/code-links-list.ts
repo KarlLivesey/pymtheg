@@ -119,13 +119,15 @@ export interface CheckCodeLinksInput extends CodeLinkOptions {
 }
 
 export interface CheckCodeLinksResult extends ListCodeLinksResult {
-  /** True when no link is missing, changed or unverifiable, nor moved (unless `allowMoved`). */
+  /** True when no link is missing, changed or unverifiable, nor moved (unless `allowMoved`), and every link's planning record exists. */
   passed: boolean;
   allowMoved: boolean;
   /** Links that fail the check (also included in `links`). */
   failing: string[];
-  /** Links whose planning record no longer exists (reported; not a failure). */
+  /** Links whose planning record no longer exists (also failing). */
   orphaned: string[];
+  /** Names the planning records orphaned links point at, when there are any. */
+  message?: string;
 }
 
 export const failsCheck = (r: ResolvedCodeLink, allowMoved = false) =>
@@ -134,6 +136,8 @@ export const failsCheck = (r: ResolvedCodeLink, allowMoved = false) =>
   r.state === "changed" ||
   r.state === "unverifiable" ||
   r.recordChanged ||
+  // A link to a planning record that no longer exists points at nothing.
+  !r.recordPresent ||
   (r.state === "moved" && !allowMoved);
 export async function checkCodeLinks(
   input: CheckCodeLinksInput = {},
@@ -143,14 +147,23 @@ export async function checkCodeLinks(
   const failing = listed.links
     .filter((r) => failsCheck(r, allowMoved))
     .map((r) => r.link.id);
+  const orphaned = listed.links.filter((r) => !r.recordPresent);
   return {
     ...listed,
     passed: failing.length === 0,
     allowMoved,
     failing,
-    orphaned: listed.links
-      .filter((r) => !r.recordPresent)
-      .map((r) => r.link.id),
+    orphaned: orphaned.map((r) => r.link.id),
+    ...(orphaned.length
+      ? {
+          message: `${orphaned.length} link${orphaned.length === 1 ? " names a planning record" : "s name planning records"} that no longer exist${orphaned.length === 1 ? "s" : ""}: ${orphaned
+            .slice(0, 10)
+            .map((r) => `${r.link.record} (link ${r.link.id.slice(0, 8)})`)
+            .join(
+              ", ",
+            )}${orphaned.length > 10 ? ", …" : ""}. Restore the record, or remove the link.`,
+        }
+      : {}),
   };
 }
 

@@ -62,6 +62,7 @@ export async function chooseSymbol(
     failedFiles: response.failedFiles,
     staleFiles: response.staleFiles.map((f) => f.path),
     warnings: response.warnings.map((w) => `${w.code}: ${w.message}`),
+    warningsIncomplete: response.warnings.some((w) => w.incomplete),
   };
   const data = (response.data ?? {}) as {
     symbol?: LocatedSymbol;

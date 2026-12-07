@@ -211,6 +211,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       for (const { language, directory, error } of failures)
         response.warnings.push({
           code: "dependency-download-failed",
+          incomplete: true,
           message: `${language} in ${directory}: ${error}. Indexed with what is downloaded.`,
           files: [],
         });

@@ -7,30 +7,71 @@
  * Removal is a new plan checkpoint, so earlier revisions keep the record;
  * its entry in the open version is removed in the same transaction. */
 import { withStore } from "./code-links-store.js";
+import { contentHash } from "./plan-entity.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
   planToChange,
   saveRecords,
   type RecordWriteInput,
 } from "./plan-versions-store.js";
-import { PlanVersionError } from "./plan-versions.js";
+import { staleAttempts } from "./import-merge.js";
+import { PlanVersionError, staleConflict } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { readStoreIndex } from "./store.js";
 import { activeCodeLinkCount } from "./store-records.js";
 
 export type RemovePlanRecordInput = CodeLinkOptions &
-  RecordWriteInput & { item: string };
+  RecordWriteInput & {
+    item: string;
+    /** The record's content hash as the caller showed it: the removal is
+     * refused, deleting nothing, when the record has changed since. */
+    expectedHash?: string;
+  };
 
+/** A removal read from a plan another write then moved (another writer, or
+ * Studio taking in a changed design folder first) is read and checked again
+ * on the newer plan; anything it refuses there is refused. */
 export async function removePlanRecord(
+  input: RemovePlanRecordInput,
+): Promise<{ removed: string; checkpoint: string }> {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return await removeOnce(input);
+    } catch (error) {
+      if (!staleConflict(error) || attempt >= staleAttempts) throw error;
+    }
+}
+async function removeOnce(
   input: RemovePlanRecordInput,
 ): Promise<{ removed: string; checkpoint: string }> {
   const item = input.item.replace(/^plan:/, ""),
     id = "plan:" + item;
   const { root, snapshot } = await planToChange(input);
-  if (!snapshot.plan.items.some((i) => i.id === item))
+  const definitions = snapshot.plan.items.filter((i) => i.id === item).length;
+  if (!definitions)
     throw new PlanVersionError(
       "item-not-found",
       `No planning record ${item}.`,
+      [item],
+    );
+  // A duplicated ID names several authored definitions; removing by ID would
+  // drop them all, so the duplicate is resolved first.
+  if (definitions > 1)
+    throw new PlanVersionError(
+      "record-in-use",
+      `${item} has ${definitions} definitions; resolve the duplicate first (edit one to a new ID), then delete.`,
+      [item],
+    );
+  // The removal saves on this snapshot's revision (a newer one refuses it),
+  // so the record compared here is the one deleted.
+  if (
+    input.expectedHash !== undefined &&
+    contentHash(snapshot.plan.items.find((i) => i.id === item)!) !==
+      input.expectedHash
+  )
+    throw new PlanVersionError(
+      "conflict",
+      `${item} changed since you opened it; nothing was deleted.`,
       [item],
     );
   // Connections and parts within the plan, then references from documents

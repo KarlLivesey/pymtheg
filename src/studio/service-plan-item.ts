@@ -17,6 +17,7 @@ import {
 } from "../architecture/source-contracts.js";
 import {
   ArchitectureConflict,
+  rebaseWhenStale,
   withNativeDocuments,
   sourceRegistry,
   sourceRegistryPath,
@@ -27,8 +28,9 @@ import {
   planningIntegrityRegression,
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
+  documentPathProblem,
   documentSchema,
   planItemSchema,
   planSchema,
@@ -60,7 +62,15 @@ export async function savePlanItem(
   },
 ) {
   const item = planItemSchema.parse(raw);
-  return architectureAccess.write(architecture, signal, async (owned) => {
+  // One spelling per document, refused before the transaction starts.
+  const pathProblem = target && documentPathProblem(target.document);
+  if (pathProblem) throw new StudioError(400, pathProblem);
+  // A save that lost the race to another writer is prepared again on the
+  // newer version; only a real conflict in this record is refused.
+  return architectureAccess.write(architecture, signal, (owned) =>
+    rebaseWhenStale(() => saveOnce(owned)),
+  );
+  async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
       head = await readStoreIndexAsync(store);
     const base = revision ? await readStoreIndexAsync(store, revision) : null;
@@ -388,17 +398,22 @@ export async function savePlanItem(
     const next = nativePaths.length
       ? withNativeDocuments(documents, nativePaths)
       : documents;
-    const prepared = await prepareAndIndexInWorker(
+    const prepared = await prepareDesign(
       (head?.documents ?? []).map((d) =>
         readStoreDocument(store, head!.id, d.path),
       ),
       next,
       owned,
     );
+    // A first record is checked against an empty design, as later saves
+    // are against their head.
     const regression = head
       ? (planningIntegrityRegression(head, prepared.index) ??
         removedRecordsInUse(store, head, prepared.index))
-      : null;
+      : planningIntegrityRegression(
+          { ...prepared.index, entities: [], edges: [] },
+          prepared.index,
+        );
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");
@@ -427,5 +442,5 @@ export async function savePlanItem(
       {},
       owned,
     );
-  });
+  }
 }

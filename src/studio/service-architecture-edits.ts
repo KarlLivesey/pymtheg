@@ -5,6 +5,7 @@ import { hash } from "../shared/identity.js";
 import { sourceContractsPath } from "../shared/source-contracts.js";
 import {
   ArchitectureConflict,
+  DocumentChanged,
   withNativeDocuments,
   sourceRegistry,
   sourceRegistryPath,
@@ -15,7 +16,7 @@ import {
   planningIntegrityRegression,
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import { documentPathProblem, planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -86,11 +87,13 @@ export async function editArchitectureDocument(
     const before = index?.documents.find((d) => d.path === path);
     const now = headDocuments.find((d) => d.path === path);
     if (before?.hash !== now?.hash && now?.hash !== hash(text))
-      throw new ArchitectureConflict(
-        now
-          ? "This document changed since your edit began. Your draft is preserved. Review the current document before applying your changes."
-          : "This draft's document is absent from the current architecture. Your text is preserved. Restore it as a new document, or review the deletion before applying it.",
-      );
+      throw now
+        ? new DocumentChanged(
+            "This document changed since your edit began. Your draft is preserved. Review the current document before applying your changes.",
+          )
+        : new ArchitectureConflict(
+            "This draft's document is absent from the current architecture. Your text is preserved. Restore it as a new document, or review the deletion before applying it.",
+          );
     const documents = headDocuments
       .filter((d) => d.path !== path)
       .map((d) => readStoreDocument(store, head!.id, d.path));
@@ -138,14 +141,18 @@ export async function editArchitectureDocument(
       imported || now?.hash === hash(text)
         ? documents
         : withNativeDocuments(documents, [path]);
-    const prepared = await prepareAndIndexInWorker(
+    const prepared = await prepareDesign(
       headDocuments.map((d) => readStoreDocument(store, head!.id, d.path)),
       nextDocuments,
       owned,
     );
-    const regression = head
-      ? planningIntegrityRegression(head, prepared.index)
-      : null;
+    // A first save is checked against an empty design, as any later save
+    // is against its head: duplicate IDs and the other planning rules hold
+    // from the start.
+    const regression = planningIntegrityRegression(
+      head ?? { ...prepared.index, entities: [], edges: [] },
+      prepared.index,
+    );
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");

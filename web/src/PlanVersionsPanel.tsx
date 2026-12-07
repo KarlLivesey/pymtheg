@@ -2,7 +2,7 @@
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { CodeIndexNotice, useCodeIndex } from "./ReindexCode";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
@@ -21,6 +21,8 @@ interface Item {
   group: string;
   state: string;
   reason?: string;
+  /** The stored entry as shown; sent back with a drop, carry or replan. */
+  entry?: string;
   links: { id: string; state: string; identity: string; path: string }[];
   builtThrough?: {
     item: string;
@@ -137,13 +139,22 @@ export function PlanVersionsPanel({
   const change = async (data: Record<string, unknown>, done = () => {}) => {
     setBusy(true);
     setError("");
+    // A change to the open version names the version shown, so a stale
+    // page is refused rather than changing a version opened since.
+    const shown = status?.version;
+    const expected =
+      data.action !== "start" && shown?.status === "open"
+        ? { expectedVersion: shown.id }
+        : {};
     try {
-      await api("plan-versions", data);
+      await api("plan-versions", { ...data, ...expected });
       done();
       setReads((n) => n + 1);
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      // A conflict means the page is stale: read the versions again.
+      if (e instanceof ApiError && e.status === 409) setReads((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -290,7 +301,11 @@ export function PlanVersionsPanel({
                         <button
                           disabled={busy}
                           onClick={() =>
-                            void change({ action: "replan", item: i.item })
+                            void change({
+                              action: "replan",
+                              item: i.item,
+                              expectedEntry: i.entry,
+                            })
                           }
                         >
                           Plan again
@@ -304,6 +319,7 @@ export function PlanVersionsPanel({
                               {
                                 action: marking.action,
                                 item: i.item,
+                                expectedEntry: i.entry,
                                 ...(reason.trim()
                                   ? { reason: reason.trim() }
                                   : {}),

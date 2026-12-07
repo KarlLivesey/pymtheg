@@ -11,6 +11,7 @@ import {
   mkdir,
   open,
   readFile,
+  readdir,
   realpath,
   link,
   unlink,
@@ -127,15 +128,42 @@ export async function findWorkspace(
   const workspace = await readWorkspace(root);
   return workspace ? { root, workspace } : null;
 }
+const stagingSuffix = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/;
+/** Removes the staging files that an interrupted `createOnce` left beside
+ * `path` (the first `.pymtheg/.gitignore` has no ignore rule to hide them).
+ * Once `path` exists they are obsolete: a writer still holding one finds
+ * `path` present and creates nothing. Best effort; init never fails on it. */
+async function removeStaleStaging(path: string) {
+  const prefix = `.${basename(path)}.`;
+  const entries = await readdir(dirname(path), { withFileTypes: true }).catch(
+    () => [],
+  );
+  for (const entry of entries)
+    if (
+      entry.isFile() &&
+      entry.name.startsWith(prefix) &&
+      stagingSuffix.test(entry.name.slice(prefix.length))
+    )
+      await unlink(resolve(dirname(path), entry.name)).catch(() => {});
+}
 async function createOnce(path: string, text: string): Promise<boolean> {
+  const created = await createFileOnce(path, text);
+  await removeStaleStaging(path);
+  return created;
+}
+async function existingRegularFile(path: string) {
   try {
     const info = await lstat(path);
     if (!info.isFile() || info.isSymbolicLink())
       throw Error(`Project metadata must be a regular file: ${path}`);
-    return false;
+    return true;
   } catch (error) {
     if (!missing(error)) throw error;
+    return false;
   }
+}
+async function createFileOnce(path: string, text: string): Promise<boolean> {
+  if (await existingRegularFile(path)) return false;
   const staged = resolve(
     dirname(path),
     `.${basename(path)}.${randomUUID()}.tmp`,
@@ -152,6 +180,8 @@ async function createOnce(path: string, text: string): Promise<boolean> {
       return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+      // Another init that created `path` removed this staging file.
+      if (missing(error) && (await existingRegularFile(path))) return false;
       throw error;
     }
   } finally {
@@ -161,17 +191,25 @@ async function createOnce(path: string, text: string): Promise<boolean> {
     });
   }
 }
+/** Creates `path` if absent; refuses anything but a real directory there. */
+async function ownDirectory(path: string, what: string, mode?: number) {
+  await mkdir(path, { mode }).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  });
+  const info = await lstat(path);
+  if (!info.isDirectory() || info.isSymbolicLink())
+    throw Error(`${what} must be a directory, not a symbolic link`);
+}
 async function protectLocalStorage(root: string): Promise<string[]> {
   const filesCreated: string[] = [];
   const storage = storageDirectory(root, "marker", true);
-  await mkdir(storage, { mode: 0o700 }).catch((error) => {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  });
-  const storageStat = await lstat(storage);
-  if (!storageStat.isDirectory() || storageStat.isSymbolicLink())
-    throw Error(
-      "Local architecture storage must be a directory, not a symbolic link",
-    );
+  await ownDirectory(storage, "Local architecture storage", 0o700);
+  // The committed design folder (written on every design change) starts
+  // with its merge and ignore rules, so init and a first write agree. Both
+  // folders are checked before any file is written, so a linked folder
+  // leaves nothing behind, in the project or outside it.
+  const design = resolve(storage, "design");
+  await ownDirectory(design, "The design folder .pymtheg/design");
   if (
     await createOnce(
       resolve(storage, ".gitignore"),
@@ -179,12 +217,6 @@ async function protectLocalStorage(root: string): Promise<string[]> {
     )
   )
     filesCreated.push(".pymtheg/.gitignore");
-  // The committed design folder (written on every design change) starts
-  // with its merge and ignore rules, so init and a first write agree.
-  const design = resolve(storage, "design");
-  await mkdir(design).catch((error) => {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  });
   for (const [name, text] of Object.entries(designFolderFiles))
     if (await createOnce(resolve(design, name), text))
       filesCreated.push(`.pymtheg/design/${name}`);
@@ -200,8 +232,14 @@ export async function initializeWorkspace(
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (!["EACCES", "EPERM", "EROFS"].includes(code ?? "")) throw error;
-    const failed = (error as NodeJS.ErrnoException).path ?? resolve(input);
-    const path = basename(failed).endsWith(".tmp") ? dirname(failed) : failed;
+    const { path: failed = resolve(input), syscall } =
+      error as NodeJS.ErrnoException;
+    // A staged file or a new folder that could not be made: the folder
+    // holding it is the one that is not writable.
+    const path =
+      basename(failed).endsWith(".tmp") || syscall === "mkdir"
+        ? dirname(failed)
+        : failed;
     throw Error(
       `Cannot initialize project: ${path} is not writable. Choose a writable directory or grant your user write permission.`,
       { cause: error },

@@ -1,9 +1,31 @@
 # Changes
 
-## 0.2.0-trial.1 (pre-release)
+## 0.2.1
 
-A trial build ahead of 0.2.0. Install it with `npx pymtheg@next`; plain
-`npx pymtheg` stays on 0.1.0.
+Fixes found by testing 0.2.0 on real projects.
+
+**Safety.** The standalone installer keeps a record of what it installed and
+only removes that; `pymtheg upgrade` runs the system shell with a fixed PATH;
+release bundles check Node against a freshly fetched checksum list. Init and
+history export refuse a symbolic link that would write outside the project.
+Agent install and uninstall check every file before changing any, and keep
+your own Codex `env` settings.
+
+**Design data.** The design folder is size-checked before reading, validated
+when loaded, and keeps files Pymtheg did not write. Deleting the last design
+document through Git is refused with instructions instead of being undone.
+Over-long version and record names are refused before saving. Studio refuses
+a stale plan-entry change (409) instead of overwriting a newer one; MCP link
+removal and refresh accept the target as listed. Plan versions page past 20;
+finished versions show their titles after a clone.
+
+**Results.** Record equality no longer depends on field order; map inputs `1`
+and `"1"` are refused as the same key; composed machines with the same name
+from different modules stay separate. Scaffolds withhold a body whose duration
+the target cannot hold exactly, and keep renamed generic parameters distinct.
+`pymtheg doctor` checks the design folder.
+
+## 0.2.0
 
 **Code graph.** Links are now either resolved (one target, or several when
 the source allows several, such as dynamic dispatch) or unresolved with a
@@ -43,8 +65,8 @@ Indexing streams results a file at a time, so memory stays flat as a
 project grows, and progress is shown per phase. Checks have no time limit
 unless you set one.
 
-**Known limits.** This is a pre-release: the 0.2.0 goal of 90% overall is
-not met yet, and Rust is furthest from it. Rust macros are not expanded
-without the toolchain route. Very large checkouts (for example the
+**Known limits.** The goal of 90% link coverage overall is not met yet, and
+Rust is furthest from it. Rust macros are not expanded without the
+toolchain route. Very large checkouts (for example the
 TypeScript compiler's own repository) can take over an hour to index.
 Studio does not index; run `pymtheg graph index` first.

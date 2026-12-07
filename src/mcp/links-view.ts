@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { linkTargetDigest } from "../architecture/code-links.js";
 import type { CodeLinkDifferenceResult } from "../architecture/code-links.js";
 import type { PlannedItem } from "../architecture/code-links-planned.js";
 import type {
@@ -161,6 +162,8 @@ export function makeLinkView(
   });
   const stored = (s: StoredCodeLink) => ({
     id: s.id,
+    // Sent back as expectedTarget with a remove or refresh.
+    target: linkTargetDigest(s),
     record: s.record,
     symbol: symbol({
       ...s.symbol,
@@ -204,7 +207,8 @@ export function makeLinkView(
     (graph.complete &&
       !graph.failedFiles.length &&
       !graph.staleFiles.length &&
-      !graph.warnings.length);
+      // Informational warnings are shown but do not block.
+      !graph.warningsIncomplete);
   const summary = {
     action,
     status:

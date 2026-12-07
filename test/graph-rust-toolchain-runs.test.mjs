@@ -7,9 +7,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
+  closeSync,
+  constants,
   createReadStream,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   writeFileSync,
@@ -101,42 +104,59 @@ test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifes
   });
 });
 
-test("cancellation: aborting the index ends a rust-analyzer that never finishes and leaves nothing running", async () => {
+test("cancellation: aborting the index ends a rust-analyzer that never finishes and leaves nothing running, also before it has opened its pipe", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     writeProject(project, GATES);
     const scip = join(root, "answer.scip");
     writeFileSync(scip, gateScip());
-    // Exit handshake: the hanging fake holds the write end of this FIFO
-    // open; when it dies, by any signal, the reader below sees its end.
+    // Exit handshake: the hanging fake opens the write end of this FIFO and
+    // keeps it; once it dies, by any signal, a reader sees end of file.
     const alive = join(root, "alive.fifo");
     execFileSync("mkfifo", [alive]);
-    const gone = new Promise((resolve, reject) => {
-      const stream = createReadStream(alive);
-      stream.on("data", () => {});
-      stream.on("end", resolve);
-      stream.on("error", reject);
-    });
     const tools = fakeToolchain(join(root, "tools"), {
       scip,
       metadata: metadata(),
       hang: true,
       alive,
     });
-    const controller = new AbortController();
-    const indexing = index(project, root, {
-      environment: environment(tools),
-      signal: controller.signal,
-    });
-    // Readiness handshake: the fake writes its pid once it is running.
-    await ready(tools.ready, indexing);
-    controller.abort();
-    const dump = await indexing;
-    assert.deepEqual(
-      dump.report.analysisErrors.map((e) => e.message),
-      ["Indexing was cancelled"],
-    );
-    // The kill is asynchronous: the FIFO's end is the process's exit.
+    const cancel = async (whenRunning) => {
+      const controller = new AbortController();
+      const indexing = index(project, root, {
+        environment: environment(tools),
+        signal: controller.signal,
+      });
+      await whenRunning(indexing);
+      controller.abort();
+      const dump = await indexing;
+      assert.deepEqual(
+        dump.report.analysisErrors.map((e) => e.message),
+        ["Indexing was cancelled"],
+      );
+    };
+    // Cancelled while the fake waits to open its pipe (no reader yet): the
+    // index still ends, and the fake has exited.
+    await cancel((indexing) => ready(tools.started, indexing));
+    const pid = Number(readFileSync(tools.started, "utf8"));
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    // Cancelled once the fake runs. Held read-write first, so the fake's
+    // open never waits; the reader opens only after the readiness handshake,
+    // then the hold is dropped, so end of file means the fake exited.
+    const hold = openSync(alive, constants.O_RDWR);
+    let gone;
+    try {
+      await cancel(async (indexing) => {
+        await ready(tools.ready, indexing);
+        const reader = createReadStream(null, { fd: openSync(alive, "r") });
+        gone = new Promise((resolve, reject) => {
+          reader.on("data", () => {});
+          reader.on("end", resolve);
+          reader.on("error", reject);
+        });
+      });
+    } finally {
+      closeSync(hold);
+    }
     await gone;
     assert.deepEqual(
       readdirSync(join(root, "toolchain", "rust")).filter((n) =>
