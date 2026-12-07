@@ -574,8 +574,8 @@ test("plan versions: built comes from code links; finish needs every item built,
     try {
       const held = storeDesignContent(store);
       assert.ok(held.design.codeLinks.length && held.design.changes.length);
-      // The reads since the last write recorded the stat key of each file
-      // it wrote, so the next command reads none of them again.
+      // Each save recorded the stat key of every file it wrote, so the next
+      // command reads none of them again.
       assert.equal(
         store.db
           .prepare(

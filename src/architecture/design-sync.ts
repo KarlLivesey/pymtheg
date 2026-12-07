@@ -37,7 +37,6 @@ import {
   stateDigest,
   writeManifest,
   type FolderState,
-  type Manifest,
 } from "./design-folder.js";
 import {
   changedNext,
@@ -294,10 +293,7 @@ export async function loadDesignText(
   const view = await storeView(root);
   const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
   if (nothingToLoad(quick, view)) return "none";
-  if (holds(view, stateDigest(quick!))) {
-    recordStatKeys(root, view!.manifest, quick!);
-    return "current";
-  }
+  if (holds(view, stateDigest(quick!))) return "current";
   return withDesignLock(root, async () => {
     const state = scanDesignFolder(root, noManifest(), true);
     // No folder, or the folder as init leaves it: nothing to load (a store
@@ -305,41 +301,6 @@ export async function loadDesignText(
     if (nothingToLoad(state, await storeView(root))) return "none";
     return loadUnderLock(root, state!, writer);
   });
-}
-
-/**
- * Records the stat keys of files the quick check had to read although they
- * hold what the manifest says (a save leaves the files it wrote with no stat
- * key, so a change made right after it is still read). Without this every
- * later check reads those files again: after a large plan change, every
- * command read the whole design. Each key is taken before its file was read
- * and set only while the manifest still holds the digest read, so a
- * concurrent save or an outside edit makes it skip, never hide a change.
- * An optimisation only: a store that is busy or read-only is left as it is.
- */
-function recordStatKeys(root: string, manifest: Manifest, state: FolderState) {
-  const stale = [...state].filter(([path, file]) => {
-    const held = manifest.get(path);
-    return held && held.digest === file.digest && held.stat !== file.stat;
-  });
-  if (!stale.length) return;
-  try {
-    const db = openDatabase(storagePath(root, "planning"), { timeout: 0 });
-    try {
-      db.exec("BEGIN IMMEDIATE");
-      const set = db.prepare(
-        "UPDATE design_text_files SET stat=? WHERE path=? AND digest=?",
-      );
-      for (const [path, file] of stale) set.run(file.stat, path, file.digest);
-      db.exec("COMMIT");
-    } catch {
-      if (db.isTransaction) db.exec("ROLLBACK");
-    } finally {
-      db.close();
-    }
-  } catch {
-    // Busy, read-only or gone: the next check reads these files again.
-  }
 }
 
 type LoadResult = Awaited<ReturnType<typeof loadDesignText>>;
