@@ -5,14 +5,23 @@
 // note and connections are edited as Studio's planning form edits a record
 // (savePlanItem). The design documents and the MCP design tools see the same
 // records; nothing here is a second model.
+import { z } from "zod";
 import { nativePlanPath } from "../architecture/import-merge.js";
 import {
   changePlanVersion,
+  planToChange,
   planVersionStatus,
   requirePlanSnapshot,
+  saveRecords,
 } from "../architecture/plan-versions-store.js";
+import { planDrift } from "../architecture/plan-drift.js";
+import { planRecords } from "../architecture/plan-records.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
-import { planKindSchema, type PlanItem } from "../architecture/schema.js";
+import {
+  planConnectionKinds,
+  planKindSchema,
+  type PlanItem,
+} from "../architecture/schema.js";
 import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
 
@@ -224,4 +233,65 @@ export async function editPlanned(
     { document: nativePlanPath, originalId: record.id },
   );
   return { item: record.id };
+}
+
+const driftConnection = z
+  .object({ kind: z.enum(planConnectionKinds), to: z.string().min(1).max(120) })
+  .strict();
+const driftChangeSchema = z
+  .object({
+    /** The plan revision the drift was read at. */
+    revision: z.string().min(1),
+    items: z
+      .array(
+        z
+          .object({
+            item: z.string().min(1).max(120),
+            connections: z.array(driftConnection).max(200).optional(),
+            disconnect: z.array(driftConnection).max(200).optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(200),
+  })
+  .strict();
+
+/** The record edit drift offered (`plan-drift-hints.ts`), made as the user
+ * confirmed it: only against the plan revision the drift was read at, so a
+ * plan changed since is refused (409), never overwritten. It changes record
+ * connections only, not plan versions. Answers with the drift left. */
+export async function applyDriftChange(service: StudioService, raw: unknown) {
+  const parsed = driftChangeSchema.safeParse(raw);
+  if (!parsed.success)
+    throw new StudioError(400, "Choose the offered plan change to apply.");
+  const input = { root: service.root, studio: service, source: "Studio" };
+  const { root, snapshot } = await planToChange(input);
+  if (snapshot.revision !== parsed.data.revision)
+    throw new StudioError(
+      409,
+      "The plan changed since this drift was read; nothing was changed. Read the drift again.",
+    );
+  const next = planRecords(
+    snapshot.plan.items,
+    parsed.data.items,
+    snapshot.revision,
+  );
+  await saveRecords(
+    input,
+    root,
+    snapshot,
+    next,
+    `Plan connections from drift (${parsed.data.items.length} records)`,
+    () => {},
+  );
+  const after = await planDrift({ root, storedGraph: true, limit: 1 });
+  return {
+    applied: parsed.data.items.length,
+    driftAfter: {
+      unplanned: after.unplannedTotal,
+      missing: after.missingTotal,
+      unconfirmed: after.unconfirmedTotal,
+    },
+  };
 }

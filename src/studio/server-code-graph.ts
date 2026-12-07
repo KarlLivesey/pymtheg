@@ -8,11 +8,13 @@ import {
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { driftTitles } from "./drift-titles.js";
+import { driftHints } from "../architecture/plan-drift-hints.js";
 import { planLevel, type PlanLevelRequest } from "./code-graph-plan.js";
 import { StudioError } from "./service.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 import { planVersionStudioError } from "./server-plan-versions.js";
 import {
+  applyDriftChange,
   editPlanned,
   planEditInput,
   planHere,
@@ -121,6 +123,15 @@ export function codeGraphRoutes(
           throw planVersionStudioError(error);
         }),
       );
+    // The plan change drift offered, as the user confirmed it.
+    if (req.method === "POST" && url.pathname === "/api/code-graph/drift-fix")
+      return send(
+        await applyDriftChange(service, await body(req)).catch(
+          (error: unknown) => {
+            throw planVersionStudioError(error);
+          },
+        ),
+      );
     if (
       req.method === "POST" &&
       url.pathname === "/api/code-graph/plan-level"
@@ -214,21 +225,33 @@ async function drift(root: string) {
       found = { compared: 0, unplanned: [], missing: [], unconfirmed: [] };
     else throw error;
   }
-  // The panel lists the first few of each; the totals say how many there are.
-  const listed = {
-    unplanned: found.unplanned.slice(0, DRIFT_LISTED),
-    missing: found.missing.slice(0, DRIFT_LISTED),
-    unconfirmed: found.unconfirmed.slice(0, DRIFT_LISTED),
-  };
+  // The panel lists the first few of each; the totals say how many there
+  // are. Each listed item says what to do next, and the change offered
+  // covers every item read (`plan-drift-hints.ts`).
+  const titles = await driftTitles(root, [
+    ...found.unplanned,
+    ...found.missing,
+    ...found.unconfirmed,
+  ]);
+  const hinted =
+    "revision" in found
+      ? driftHints(found, titles)
+      : { ...found, change: [], partial: false };
   return {
     compared: found.compared,
-    ...listed,
-    // The listed records' titles, so a row names records the level does not show.
-    titles: await driftTitles(root, [
-      ...listed.unplanned,
-      ...listed.missing,
-      ...listed.unconfirmed,
-    ]),
+    unplanned: hinted.unplanned.slice(0, DRIFT_LISTED),
+    missing: hinted.missing.slice(0, DRIFT_LISTED),
+    unconfirmed: hinted.unconfirmed.slice(0, DRIFT_LISTED),
+    titles,
+    ...("revision" in found && hinted.change.length
+      ? {
+          change: {
+            revision: found.revision,
+            items: hinted.change,
+            partial: hinted.partial,
+          },
+        }
+      : {}),
     totals: {
       unplanned: found.unplanned.length,
       missing: found.missing.length,
