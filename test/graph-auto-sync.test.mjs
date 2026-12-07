@@ -12,6 +12,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
   realpathSync,
 } from "node:fs";
@@ -29,6 +30,7 @@ import {
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import { captureInventory } from "../dist/graph/command-snapshot.js";
+import { graphWork } from "../dist/graph/work.js";
 import { projectSourceFilter } from "../dist/graph/commands-settings.js";
 import {
   captureLive,
@@ -97,6 +99,28 @@ test("a live inventory fed change notices captures what a full walk does", async
     write(root, ".gitignore", "");
     noticeChange(live, ".gitignore");
     await same("ignore rules changed");
+    // A warm start takes a file read before unread while its stat key is
+    // the same; one edited meanwhile is read. Times set in the past keep
+    // the keys out of the same-tick window.
+    const knownPath = join(mkdtempSync(join(tmpdir(), "pym-known-")), "k.json");
+    const filter = () => projectSourceFilter(root);
+    const past = new Date(Date.now() - 3_600_000);
+    const files = (await captureLive(live, signal)).files.map((f) => f.path);
+    for (const path of files) utimesSync(join(root, path), past, past);
+    await captureLive(liveInventory(root, registry, filter, knownPath), signal);
+    writeFileSync(join(root, files[0]), "export const edited = 1;\n");
+    const warm = liveInventory(root, registry, filter, knownPath);
+    const trusted = graphWork.counts["inventory.filesTrusted"] ?? 0;
+    const listing = { discovered: 0, unclaimed: [], ignoredSymlinks: [] };
+    assert.deepEqual(
+      (await captureLive(warm, signal)).files,
+      await captureInventory(root, registry, signal, listing, await filter()),
+    );
+    assert.equal(
+      (graphWork.counts["inventory.filesTrusted"] ?? 0) - trusted,
+      files.length - 1,
+    );
+    rmSync(join(knownPath, ".."), { recursive: true, force: true });
     // Another process reading this auto-sync sees its first sync pending
     // until it has run (here it is held, so it has not): "watching" is
     // never published before the pending sync.
