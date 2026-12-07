@@ -43,6 +43,7 @@ import * as architectureAccess from "./service-architecture-access.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
 import {
   readStoreDocument,
+  storeDocumentReader,
   readStoreIndexAsync,
   saveStoreCheckpoint,
 } from "../architecture/store.js";
@@ -376,9 +377,10 @@ export async function savePlanItem(
     else delete item.linkBaselines;
     if (position < 0) current.items.push(item);
     else current.items[position] = item;
+    const read = head ? storeDocumentReader(store, head.id) : null;
     const documents = (head?.documents ?? [])
       .filter((d) => d.path !== path)
-      .map((d) => readStoreDocument(store, head!.id, d.path));
+      .map((d) => read!(d.path));
     documents.push({ path, text: JSON.stringify(current, null, 2) });
     if (captured) {
       const oldDocument = documents.find((d) => d.path === sourceContractsPath);
@@ -404,9 +406,7 @@ export async function savePlanItem(
       ? withNativeDocuments(documents, nativePaths)
       : documents;
     const prepared = await prepareDesign(
-      (head?.documents ?? []).map((d) =>
-        readStoreDocument(store, head!.id, d.path),
-      ),
+      (head?.documents ?? []).map((d) => read!(d.path)),
       next,
       owned,
     );
