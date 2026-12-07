@@ -277,7 +277,7 @@ function prepare(
         if (local.length)
           throw new PlanVersionError(
             "invalid-input",
-            `${local.length === 1 ? "An input is" : `${local.length} inputs are`} from a private source and stay on this machine. A review gate is shared with the design, so its inputs are shared documents; choose shared ones.`,
+            `${local.join(", ")} ${local.length === 1 ? "is a document" : "are documents"} of a private source, which stays on this machine. A review gate is shared with the design, so its inputs are shared documents; choose shared ones.`,
           );
         gate = defineGate(
           before,
