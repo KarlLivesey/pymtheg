@@ -48,7 +48,7 @@ function run(command, args, options = {}) {
 }
 const npm = (args, cwd) =>
   windows
-    ? run(["npm.cmd", ...args].map((a) => `"${a}"`).join(" "), [], {
+    ? run("npm.cmd " + args.map((a) => `"${a}"`).join(" "), [], {
         cwd,
         shell: true,
       })
