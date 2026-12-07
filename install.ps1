@@ -7,11 +7,12 @@
 #
 # Upgrade:   pymtheg upgrade (or run the same command again).
 # Uninstall: & ([scriptblock]::Create((irm https://raw.githubusercontent.com/KarlLivesey/pymtheg/main/install.ps1))) -Uninstall
+#            (refused while Pymtheg sessions run from it; add -Force to remove it anyway)
 #
 # Environment: PYMTHEG_VERSION, PYMTHEG_INSTALL_DIR (default %LOCALAPPDATA%\pymtheg),
 # PYMTHEG_BIN_DIR (default %LOCALAPPDATA%\pymtheg\bin, added to your user PATH),
 # PYMTHEG_DOWNLOAD_BASE (files are read from BASE/TAG/, "latest" from BASE/latest).
-param([switch]$Uninstall)
+param([switch]$Uninstall, [switch]$Force)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -116,7 +117,18 @@ function Remove-UnusedVersion($v) {
 
 if ($Uninstall) {
   $recorded = $null
-  if (Test-Path -LiteralPath $InstallDir) { $recorded = Get-Owned }
+  if (Test-Path -LiteralPath $InstallDir) {
+    $recorded = Get-Owned
+    # Running sessions would fail at their next file load: refuse, changing
+    # nothing, unless -Force.
+    $prefix = $Versions + [System.IO.Path]::DirectorySeparatorChar
+    $holders = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) } |
+      ForEach-Object { "process $($_.Id) ($(($_.Path.Substring($prefix.Length) -split '[\\/]')[0]))" })
+    if ($holders.Count -and -not $Force) {
+      throw ("Running Pymtheg processes use ${InstallDir}:`n  " + ($holders -join "`n  ") + "`nClose these sessions (agents, Studio), then run uninstall again; nothing was removed. -Uninstall -Force removes it anyway.")
+    }
+    if ($holders.Count) { Write-Host ("Removing anyway; these processes will fail:`n  " + ($holders -join "`n  ")) }
+  }
   if (-not (Test-OurShim)) { Write-Host "Left ${Shim}: it is not this installer's shim for $InstallDir." }
   elseif (Test-Path -LiteralPath $Shim) { Remove-Item -Force -LiteralPath $Shim }
   if ($null -ne $recorded) {
