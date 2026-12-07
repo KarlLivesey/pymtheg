@@ -246,18 +246,28 @@ export function createGraphView(response: GraphResponse): GraphView {
     response.command === "references" ||
     response.command === "implementations"
   ) {
-    for (const l of list(data.links)) {
-      const row = link(l);
-      if (!row) continue;
+    if (response.command === "references")
+      for (const l of list(data.links)) {
+        const row = link(l);
+        if (!row) continue;
+        answer.push({
+          type: "reference",
+          ref: row.source,
+          kind: row.kind,
+          certainty: row.certainty,
+          link: row.ref,
+          at: row.at,
+        });
+      }
+    // Each implementer as certain as its path, direct or through others.
+    for (const i of list(data.implementers).map(record))
       answer.push({
-        type: response.command === "references" ? "reference" : "implementer",
-        ref: row.source,
-        kind: row.kind,
-        certainty: row.certainty,
-        link: row.ref,
-        at: row.at,
+        type: "implementer",
+        ref: symbol(i.symbol),
+        certainty: i.certainty,
+        distance: i.distance,
+        link: i.via,
       });
-    }
     for (const o of list(data.overrides).map(record)) {
       const via = link(o.via);
       if (via && !regular.has(String(via.ref))) {
@@ -267,7 +277,7 @@ export function createGraphView(response: GraphResponse): GraphView {
       answer.push({
         type: "override",
         ref: symbol(o.symbol),
-        certainty: via?.certainty,
+        certainty: o.certainty ?? via?.certainty,
         implementer: via?.source,
         link: via?.ref,
       });
