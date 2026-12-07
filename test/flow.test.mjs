@@ -372,6 +372,36 @@ test("returning without cleanup creates a resource counterexample", () => {
     false,
   );
   assert.ok(lent("").some((s) => s.error?.code === "resource"));
+  // A claim handed to a protocol-linked operation: cancelled before the
+  // call, only the flow's own `on cancel` settles it; cancelled while the
+  // answer is pending (a lost acknowledgement), the claim stays Held and the
+  // operation's Cancelled contract settles it; a contract without Cancelled
+  // is refused, never assumed.
+  const retiring = (onCancel, settles = "Ok, Interrupted, Cancelled") =>
+    model(
+      `resource Claim { states Held, Released; initial Held; terminal Released; Held -> Released; } machine Target { state stage: Nat in 0..2 = 0; event submit when stage == 0 { stage = 1; } event interrupt when stage == 1 { stage = 2; } invariant legalStage = stage <= 2; } type Failure = Interrupted; op retire(take claim: Claim) -> Result<Unit, Failure> effects(remote.Target, state.Claim) settles claim on (${settles}) protocol Target { submit submit; outcome Ok(unit) when stage == 1; outcome Interrupted when stage == 2; }; flow main(take claim: Claim) -> Result<Unit, Failure> effects(remote.Target, state.Claim) { call retire(take claim) as outcome; propagate outcome; }${onCancel}`,
+    ).states;
+  assert.ok(retiring("").some((s) => s.error?.code === "resource"));
+  const released = retiring(" on cancel { transition claim -> Released; }");
+  assert.equal(
+    released.some((s) => s.status === "violated"),
+    false,
+  );
+  assert.ok(
+    released.some(
+      (s) =>
+        s.status === "cancelled" &&
+        Object.values(s.resources).some((r) => r.state === "Held" && r.settled),
+    ),
+  );
+  assert.throws(
+    () =>
+      retiring(
+        " on cancel { transition claim -> Released; }",
+        "Ok, Interrupted",
+      ),
+    /No settlement contract for retire\.claim on Cancelled/,
+  );
 });
 test("abstract postconditions restrict outcomes, while rule contracts are actually checked", () => {
   const g = model(
