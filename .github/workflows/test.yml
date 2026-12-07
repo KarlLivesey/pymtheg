@@ -37,7 +37,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build
+      # A clean build, kept for the next runs' test shards to compile from
+      # (scripts/test/ci-build.mjs), then the web type check.
+      - run: node scripts/test/ci-build.mjs
+      - run: npx tsc -p web/tsconfig.json
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            dist
+            .tsbuildinfo
+          key: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
       - run: npm run format:check
 
   lint:
@@ -83,8 +92,17 @@ jobs:
           git config --global user.email "tests@example.invalid"
           git config --global init.defaultBranch main
       - run: npm ci
+      # The last build kept by a build job: TypeScript then compiles only
+      # what changed since it (scripts/test/ci-build.mjs).
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            dist
+            .tsbuildinfo
+          key: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
+          restore-keys: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
       # The web type check runs in the build job; the tests need the outputs.
-      - run: npm run build:outputs
+      - run: node scripts/test/ci-build.mjs
       - name: Finish installing Rust
         run: |
           while [ ! -s "$RUNNER_TEMP/rust.status" ]; do sleep 1; done
