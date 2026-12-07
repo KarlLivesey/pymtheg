@@ -2,9 +2,11 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, \* / %, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, << >>, + -, \* / %, unary ! -, postfix.
 `Option<T>` is built in as the union `Some(T) | None`; a file that declares
 its own `Option` uses that one.
+`==` and `!=` compare a value with a variant of its type: `s == Planned`,
+`m.get(k) == Some(v)`, `o != None`.
 `Map<K, V>` is built in, with a String, Int, Nat or Bool key. `Map()` is the
 empty map where a map type is known (`let m: Map<String, Nat> = Map();`);
 `m.get(k)` is `Option<V>`, `m.insert(k, v)` and `m.remove(k)` give new maps,
@@ -14,8 +16,16 @@ empty set where a set type is known; `s.has(x)` is a Bool, `s.insert(x)` and
 `s.remove(x)` give new sets, and `s.size` is a Nat.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
+`<<` and `>>` shift a Nat left or right by a Nat. `xs[i]` is a list's element
+at a Nat position from 0, and `xs[a..b]` the elements from `a` up to `b`
+(either bound may be left out); a position not shown to be within the list,
+by a guard or a precondition such as `requires xs.count >= 2`, is a checked
+finding (C013, C014), and running it fails.
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
+On a String local, `s.startsWith(t)`, `s.endsWith(t)` and `s.contains(t)`
+are Bools, and `s.slice(from, to)` is the code points from `from` up to
+`to`, each clamped to the length (empty when `from >= to`).
 `xs + ys` joins two lists of one element type (`out = out + [x];` collects
 results). A loop that only adds onto a local (`out = out + [x]`,
 `n = n + 1`) leaves it a size bound for later loops: its size before plus
@@ -59,6 +69,7 @@ statement = 'let' ['mut'] name [ ':' typeRef ] '=' expr ['?'] ';' | name '=' exp
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
 args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
+     | expr '[' expr ']' | expr '[' [expr] '..' [expr] ']'
      | name '(' args ')' | name '{' fieldsValues [ ',' '..' expr ] '}'
      | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string
@@ -183,7 +194,8 @@ q; a trigger that is never reached, an unfinished search or `simulate` leaves
 the rule unresolved.
 
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
-operation. A protocol links an abstract operation to an ordinary finite machine.
+operation; a created `List<R>` (with `bound result <= N`) is settled element by
+element, like an owned `List<R>` parameter. A protocol links an abstract operation to an ordinary finite machine.
 Its submit event occurs at the call; other machine events interleave, including
 beyond cancellation/return. Enabled outcome guards permit response observation in
 a separate step. Protocol operations may take plain and borrowed parameters;

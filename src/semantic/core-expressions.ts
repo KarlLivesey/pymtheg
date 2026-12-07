@@ -33,6 +33,7 @@ import {
 import { holdsInterface, interfaceMember } from "./core-interfaces.js";
 import { mapCall } from "./core-maps.js";
 import { setCall } from "./core-sets.js";
+import { stringCall } from "./core-strings.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -455,7 +456,8 @@ export function expression(
       break;
     }
     case "index": {
-      // Indexed machine state only: `busy[w]` with a Nat index.
+      // A list element by a Nat position (in a machine, indexed state such
+      // as `busy[w]`). Out-of-range positions are checked with the contracts.
       const b = expression(ctx, e.base, env, owner);
       expect(
         ctx,
@@ -464,8 +466,9 @@ export function expression(
         e.index.span,
       );
       if (
-        owner.kind !== "machine" ||
-        (e.base.kind !== "name" && e.base.kind !== "field")
+        owner.kind === "machine" &&
+        e.base.kind !== "name" &&
+        e.base.kind !== "field"
       )
         add(
           ctx,
@@ -475,7 +478,32 @@ export function expression(
         );
       else if (b.kind === "list") t = b.element;
       else if (b.kind !== "error")
-        add(ctx, "T005", "Only indexed state is indexed", e.span);
+        add(
+          ctx,
+          "T005",
+          owner.kind === "machine"
+            ? "Only indexed state is indexed"
+            : `Indexing needs a List, not ${typeKey(b)}`,
+          e.span,
+        );
+      break;
+    }
+    case "slice": {
+      // `xs[a..b]`: a List of the same element type.
+      const b = expression(ctx, e.base, env, owner);
+      for (const bound of [e.from, e.to])
+        if (bound)
+          expect(
+            ctx,
+            expression(ctx, bound, env, owner),
+            primitive("Nat"),
+            bound.span,
+          );
+      if (owner.kind === "machine")
+        add(ctx, "T005", "Machines cannot slice their state", e.span);
+      else if (b.kind === "list") t = b;
+      else if (b.kind !== "error")
+        add(ctx, "T005", `Slicing needs a List, not ${typeKey(b)}`, e.span);
       break;
     }
     case "quantifier": {
@@ -510,7 +538,8 @@ export function expression(
         expression(ctx, x, scope, owner, want);
       const viaMap =
         mapCall(ctx, e, env, owner, expected, typer) ??
-        setCall(ctx, e, env, owner, expected, typer);
+        setCall(ctx, e, env, owner, expected, typer) ??
+        stringCall(ctx, e, env, owner, typer);
       if (viaMap) {
         t = viaMap;
         target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
@@ -683,15 +712,16 @@ export function expression(
     case "binary": {
       const bool = ["&&", "||"].includes(e.op),
         cmp = ["==", "!=", "<", "<=", ">", ">="].includes(e.op);
-      // In a machine, `phase == Held` names an enum variant by the other
-      // side's type.
+      // `phase == Held`, `m.get(k) == Some(v)`, `opt != None`: a variant
+      // that names no local or declaration takes the other side's type.
       const variantName = (x: Expr) =>
-        owner.kind === "machine" &&
         ["==", "!="].includes(e.op) &&
-        x.kind === "name" &&
-        !env.has(x.name);
+        ((x.kind === "name" && !env.has(x.name)) ||
+          (x.kind === "call" &&
+            !x.name.includes(".") &&
+            !ctx.visible.get(x.span.file)?.has(x.name)));
       let a: Type, b: Type;
-      if (variantName(e.left)) {
+      if (variantName(e.left) && !variantName(e.right)) {
         b = expression(ctx, e.right, env, owner);
         a = expression(ctx, e.left, env, owner, b);
       } else {
@@ -735,6 +765,13 @@ export function expression(
       }
       if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
         t = durationOperation(ctx, e, a, b);
+        break;
+      }
+      // Shifts multiply or floor-divide a Nat by a power of two.
+      if (e.op === "<<" || e.op === ">>") {
+        expect(ctx, a, primitive("Nat"), e.left.span);
+        expect(ctx, b, primitive("Nat"), e.right.span);
+        t = primitive("Nat");
         break;
       }
       if (e.op === "in") {
@@ -810,11 +847,15 @@ export function expression(
       "A conditional expression cannot choose an owned resource; use an if or match statement",
       e.span,
     );
-  // A name may denote an owned collection parameter; any other expression
-  // building or holding resources (list literals, records) stays unsupported.
+  // A name may denote an owned collection (a parameter, or an operation's
+  // created result); any other expression building or holding resources
+  // (list literals, records) stays unsupported.
   else if (
     containsResource(ctx, t) &&
-    !resourceResult(ctx.ir, t) &&
+    !(
+      resourceResult(ctx.ir, t) &&
+      (e.kind === "name" || !resourceResult(ctx.ir, t)!.collection)
+    ) &&
     !(e.kind === "name" && resourceCollection(ctx.ir, t))
   )
     add(

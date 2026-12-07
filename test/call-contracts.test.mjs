@@ -229,6 +229,42 @@ test("guarded calls stay established and definite violations retain their existi
       .map((r) => [r.outcome, r.diagnostics.map((d) => d.code).join()]),
     [["counterexample", "C010"]],
   );
+  // List positions, checked the same way: a precondition or guard shows the
+  // index or slice in range, an unconstrained one is C014, one outside the
+  // list C013, and running it violates the index property. `>>` still closes
+  // nested type arguments.
+  const listed =
+    "rule word(b: List<Nat>) -> Nat requires b.count >= 2 = (b[0] << 8) + (b[1] >> 0); rule tail(b: List<List<Nat>>) -> List<List<Nat>> requires b.count >= 1 = b[1..]; rule at(b: List<Nat>, i: Nat) -> Nat = b[i]; rule head(b: List<Nat>) -> Nat requires b.count > 1 = b[1]; rule lead(b: List<Nat>) -> Nat requires b.count > 1 = b[0]; flow near(b: List<Nat>, n: Nat) -> Nat { if n < b.count { return b[n]; } return 0; } flow two() -> Nat { let xs = [1, 2]; return xs[2]; }";
+  const indexed = check(listed);
+  assert.deepEqual(
+    indexed.report.results
+      .filter((r) => r.analysisKind === "index")
+      .map((r) => [
+        r.propertyId.split("/").at(-1),
+        r.outcome,
+        r.diagnostics.map((d) => d.code).join(),
+      ]),
+    [
+      [String(listed.indexOf("b[0]")), "established", ""],
+      [String(listed.indexOf("b[1]")), "established", ""],
+      [String(listed.indexOf("b[1..]")), "established", ""],
+      [String(listed.indexOf("b[i]")), "inconclusive", "C014"],
+      [String(listed.lastIndexOf("b[1]")), "established", ""],
+      [String(listed.lastIndexOf("b[0]")), "established", ""],
+      [String(listed.indexOf("b[n]")), "established", ""],
+      [String(listed.indexOf("xs[2]")), "counterexample", "C013"],
+    ],
+  );
+  // `head` and `lead` differ only by position: not copies of each other.
+  assert.equal(
+    indexed.report.results.some((r) =>
+      r.diagnostics.some((d) => d.code === "D001"),
+    ),
+    false,
+  );
+  const outside = trialSchema.parse(tryFlow(indexed.ir, "two", {}));
+  assert.equal(outside.completion, "violated");
+  assert.equal(outside.violation.code, "index");
 });
 test("correlated source arguments are replayed while unsupported execution remains unresolved", () => {
   const correlated = reportOf(

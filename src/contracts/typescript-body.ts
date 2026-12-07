@@ -54,6 +54,21 @@ export const typeScriptHelpers = {
     '  throw new Error("Open decision: " + reason);',
     "}",
   ],
+  // A list position outside the list fails, as it does in the design.
+  pymthegAt: [
+    "function pymthegAt<T>(list: readonly T[], at: bigint): T {",
+    "  if (at < 0n || at >= BigInt(list.length))",
+    "    throw new RangeError(`Index ${at} is outside a list of ${list.length}`);",
+    "  return list[Number(at)]!;",
+    "}",
+  ],
+  pymthegSlice: [
+    "function pymthegSlice<T>(list: readonly T[], from: bigint, to: bigint = BigInt(list.length)): T[] {",
+    "  if (from < 0n || from > to || to > BigInt(list.length))",
+    "    throw new RangeError(`Slice ${from}..${to} is outside a list of ${list.length}`);",
+    "  return list.slice(Number(from), Number(to));",
+    "}",
+  ],
 } as const;
 export type TypeScriptHelper = keyof typeof typeScriptHelpers;
 
@@ -174,8 +189,29 @@ function expression(f: Frame, e: ContractExpr): string {
         remove: `new Set([...${set}].filter((item) => item !== ${x}))`,
       }[e.op];
     }
+    case "text": {
+      const s = e.receiver ? expression(f, e.receiver) : "",
+        [a, b] = e.args.map((x) => expression(f, x));
+      // slice: code points; Array.slice clamps both ends to the length.
+      return {
+        startsWith: `${s}.startsWith(${a})`,
+        endsWith: `${s}.endsWith(${a})`,
+        contains: `${s}.includes(${a})`,
+        slice: `[...${s}].slice(Number(${a}), Number(${b})).join("")`,
+      }[e.op];
+    }
     case "index":
-      return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
+      if (f.state)
+        return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
+      f.scope.helpers.add("pymthegAt");
+      return `pymthegAt(${expression(f, e.base)}, ${expression(f, e.index)})`;
+    case "slice":
+      f.scope.helpers.add("pymthegSlice");
+      return `pymthegSlice(${[
+        expression(f, e.base),
+        e.from ? expression(f, e.from) : "0n",
+        ...(e.to ? [expression(f, e.to)] : []),
+      ].join(", ")})`;
     case "call": {
       const callee = f.scope.callee(e.symbolId);
       if (!callee) throw new TypeScriptUnsupported("Unknown callee");

@@ -38,6 +38,8 @@ export function contractExpression(expr: Expr): string {
       return `${expr.op}(${expr.binder.name} in ${contractExpression(expr.binder.size)}, ${contractExpression(expr.body)})`;
     case "index":
       return `${contractExpression(expr.base)}[${contractExpression(expr.index)}]`;
+    case "slice":
+      return `${contractExpression(expr.base)}[${expr.from ? contractExpression(expr.from) : ""}..${expr.to ? contractExpression(expr.to) : ""}]`;
     case "unary":
       return `(${expr.op}${contractExpression(expr.expr)})`;
     case "binary":

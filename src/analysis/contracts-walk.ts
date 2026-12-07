@@ -24,7 +24,7 @@ import {
 import { result } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
-import { checkDivision } from "./contracts-division.js";
+import { checkDefined, requirement } from "./contracts-defined.js";
 
 /** Check calls inside an expression, following short-circuit evaluation. */
 export function checkExpression(
@@ -71,8 +71,8 @@ export function checkExpression(
     return;
   }
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
-  if (e.kind === "binary" && (e.op === "/" || e.op === "%"))
-    checkDivision(scope, e, env);
+  const need = requirement(e);
+  if (need) checkDefined(scope, need, e.span, env);
   for (const child of exprChildren(e)) checkExpression(scope, child, env);
 }
 /**

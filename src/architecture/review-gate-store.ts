@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Review gates read from, and written to, the design (review-gate.ts): a
+ * gate is the document `architecture/reviews/<id>.json` of the head
+ * revision, written as one checkpoint like any design document.
+ */
+import { lockError, projectRoot, withStore } from "./code-links-store.js";
+import { fileNameProblem } from "./design-text.js";
+import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
+import { documentSetHash } from "./manifest.js";
+import type { RecordWriteInput } from "./plan-versions-store.js";
+import { PlanVersionError } from "./plan-versions.js";
+import {
+  addScore,
+  defineGate,
+  freezeRound,
+  gateStatus,
+  gateText,
+  parseGate,
+  reconcile,
+  reviewGateFolder,
+  reviewGatePath,
+  type GateDefinition,
+  type GateStatus,
+  type ReviewGate,
+} from "./review-gate.js";
+import { planSchema } from "./schema.js";
+import {
+  readStoreDocument,
+  storeActiveRevisionId,
+  storeDocumentHashes,
+  type ArchitectureStore,
+} from "./store.js";
+
+/** What the head holds for review: its revision, every gate, the content
+ * hash of a set of inputs, and each record's owner. */
+function headReview(store: ArchitectureStore) {
+  const revision = storeActiveRevisionId(store) ?? "";
+  const hashes = revision
+    ? storeDocumentHashes(store, revision)
+    : new Map<string, string>();
+  const read = (path: string) => readStoreDocument(store, revision, path).text;
+  const owners = new Map<string, string>();
+  if (hashes.has(nativePlanPath)) {
+    const plan = planSchema.safeParse(JSON.parse(read(nativePlanPath)));
+    if (plan.success)
+      for (const item of plan.data.items) owners.set(item.id, item.owner);
+  }
+  const gates = [...hashes.keys()]
+    .filter((p) => p.startsWith(reviewGateFolder) && p.endsWith(".json"))
+    .sort()
+    .map((path) => ({ path, gate: parseGate(path, read(path)) }));
+  const input = (paths: readonly string[]) => ({
+    hash: documentSetHash(
+      paths
+        .filter((p) => hashes.has(p))
+        .map((p) => ({ path: p, hash: hashes.get(p)! })),
+    ),
+    missing: paths.filter((p) => !hashes.has(p)),
+  });
+  return { revision, gates, input, owners };
+}
+
+/** Every gate's status, or one gate's (`gate`). */
+export async function reviewStatus(
+  input: RecordWriteInput & { gate?: string | undefined },
+): Promise<{ gates: GateStatus[] }> {
+  const root = await projectRoot(input.root);
+  return withStore(root, false, input.writer, (store) => {
+    if (!store) return { gates: [] };
+    const head = headReview(store);
+    const chosen = input.gate
+      ? head.gates.filter((g) => g.gate.id === input.gate)
+      : head.gates;
+    if (input.gate && !chosen.length)
+      throw new PlanVersionError(
+        "invalid-input",
+        `No review gate ${input.gate}. Define it first (review define).`,
+      );
+    return {
+      gates: chosen.map(({ path, gate }) => {
+        const now = head.input(gate.inputs);
+        return gateStatus(gate, path, now.hash, now.missing, (t) =>
+          head.owners.get(t),
+        );
+      }),
+    };
+  });
+}
+
+export type ReviewChange =
+  | ({ op: "define" } & GateDefinition)
+  | { op: "freeze"; id: string }
+  | {
+      op: "score";
+      id: string;
+      target: string;
+      reviewer: string;
+      points: Record<string, number>;
+      evidence?: string | undefined;
+    }
+  | {
+      op: "reconcile";
+      id: string;
+      target: string;
+      total: number;
+      reason: string;
+      by: string;
+    };
+
+/** Applies one gate change and saves the gate as a checkpoint; answers with
+ * the gate's status after it. */
+export async function changeReview(
+  input: RecordWriteInput & { change: ReviewChange },
+): Promise<GateStatus & { checkpoint: string }> {
+  const change = input.change;
+  const nameProblem = fileNameProblem(change.id, "The gate name");
+  if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
+  const root = await projectRoot(input.root);
+  const path = reviewGatePath(change.id);
+  const prepared = await withStore(root, false, input.writer, (store) => {
+    if (!store)
+      throw new PlanVersionError(
+        "no-plan",
+        "This project has no design yet: plan its records first.",
+      );
+    const head = headReview(store);
+    const before = head.gates.find((g) => g.path === path)?.gate ?? null;
+    if (change.op !== "define" && !before)
+      throw new PlanVersionError(
+        "invalid-input",
+        `No review gate ${change.id}. Define it first (review define).`,
+      );
+    let gate: ReviewGate;
+    switch (change.op) {
+      case "define": {
+        const unknown = change.targets.filter((t) => !head.owners.has(t));
+        if (unknown.length)
+          throw new PlanVersionError(
+            "item-not-found",
+            `No planning record ${unknown.join(", ")}. A gate reviews records the plan holds.`,
+            unknown,
+          );
+        const missing = head.input(change.inputs).missing;
+        if (missing.length)
+          throw new PlanVersionError(
+            "invalid-input",
+            `No design document ${missing.join(", ")}. A gate freezes documents the design holds.`,
+          );
+        gate = defineGate(
+          before,
+          change,
+          head.input(change.inputs).hash,
+          head.revision,
+        );
+        break;
+      }
+      case "freeze": {
+        const now = head.input(before!.inputs);
+        if (now.missing.length)
+          throw new PlanVersionError(
+            "invalid-input",
+            `Input ${now.missing.join(", ")} of gate ${change.id} is no longer in the design; define the gate again with its inputs now.`,
+          );
+        gate = freezeRound(before!, now.hash, head.revision);
+        break;
+      }
+      case "score":
+        gate = addScore(
+          before!,
+          {
+            target: change.target,
+            reviewer: change.reviewer,
+            points: change.points,
+            evidence: change.evidence ?? "",
+            revision: head.revision,
+          },
+          head.owners.get(change.target),
+          head.input(before!.inputs).hash,
+        );
+        break;
+      case "reconcile":
+        gate = reconcile(before!, {
+          target: change.target,
+          total: change.total,
+          reason: change.reason,
+          by: change.by,
+        });
+        break;
+    }
+    return { revision: head.revision, gate };
+  });
+  const checkpoint = await saveGate(
+    input,
+    root,
+    prepared.revision,
+    path,
+    prepared.gate,
+    `Review ${change.op} ${change.id}`,
+  );
+  const status = await reviewStatus({ ...input, gate: change.id });
+  return { ...status.gates[0]!, checkpoint };
+}
+
+async function saveGate(
+  input: RecordWriteInput,
+  root: string,
+  revision: string,
+  path: string,
+  gate: ReviewGate,
+  label: string,
+) {
+  const studio = await import("../studio/service.js");
+  const service = input.studio ?? studio.createStudioService(root);
+  try {
+    const saved = await studio.editArchitectureDocument(
+      service,
+      revision,
+      path,
+      gateText(gate),
+      label,
+      input.signal ?? new AbortController().signal,
+      false,
+      undefined,
+      input.source,
+    );
+    return saved.id;
+  } catch (error) {
+    const mapped = lockError(error);
+    if (mapped !== error) throw mapped;
+    if (error instanceof ArchitectureConflict)
+      throw new PlanVersionError(
+        "conflict",
+        `${error.message} Read the gate again (review) and retry.`,
+      );
+    throw error;
+  } finally {
+    if (!input.studio) await studio.close(service);
+  }
+}

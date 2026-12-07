@@ -69,6 +69,31 @@ export const goHelpers = {
     "    return out",
     "}",
   ],
+  // A Nat used as a list position or shift count; one beyond int fails.
+  pymthegInt: [
+    "func pymthegInt(n *big.Int) int {",
+    "    if !n.IsInt64() || n.Int64() < 0 || n.Int64() != int64(int(n.Int64())) {",
+    '        panic("integer " + n.String() + " is out of range")',
+    "    }",
+    "    return int(n.Int64())",
+    "}",
+  ],
+  // Bounded by the length, not the capacity, as the design's slice is.
+  pymthegListSlice: [
+    "func pymthegListSlice[T any](list []T, from *big.Int, to *big.Int) []T {",
+    "    a, b := 0, len(list)",
+    "    if from != nil {",
+    "        a = pymthegInt(from)",
+    "    }",
+    "    if to != nil {",
+    "        b = pymthegInt(to)",
+    "    }",
+    "    if a > b || b > len(list) {",
+    '        panic("slice bounds are outside the list")',
+    "    }",
+    "    return list[a:b:b]",
+    "}",
+  ],
   pymthegRef: [
     "func pymthegRef[T any](value T) *T {",
     "    return &value",
@@ -98,6 +123,23 @@ export const goHelpers = {
     "        }",
     "    }",
     "    return false",
+    "}",
+  ],
+  // A String's code points from `from` up to `to`, each clamped to the length.
+  pymthegSlice: [
+    "func pymthegSlice(s string, from *big.Int, to *big.Int) string {",
+    "    points := []rune(s)",
+    "    end := func(n *big.Int) int {",
+    "        if n.IsInt64() && n.Int64() < int64(len(points)) {",
+    "            return int(n.Int64())",
+    "        }",
+    "        return len(points)",
+    "    }",
+    "    start, stop := end(from), end(to)",
+    "    if start >= stop {",
+    '        return ""',
+    "    }",
+    "    return string(points[start:stop])",
     "}",
   ],
   pymthegFill: [
@@ -227,6 +269,22 @@ function expression(f: Frame, e: ContractExpr): string {
       throw new GoUnsupported(
         "Set operations are not emitted in Go bodies yet",
       );
+    case "text": {
+      const s = e.receiver ? expression(f, e.receiver) : "",
+        [a, b] = e.args.map((x) => expression(f, x));
+      if (e.op === "slice") {
+        f.scope.imports.add("math/big");
+        f.scope.helpers.add("pymthegSlice");
+        return `pymthegSlice(${s}, ${a}, ${b})`;
+      }
+      f.scope.imports.add("strings");
+      const fn = {
+        startsWith: "HasPrefix",
+        endsWith: "HasSuffix",
+        contains: "Contains",
+      }[e.op];
+      return `strings.${fn}(${s}, ${a})`;
+    }
     case "count":
       f.scope.imports.add("math/big");
       return `big.NewInt(int64(len(${expression(f, e.base)})))`;
@@ -235,7 +293,14 @@ function expression(f: Frame, e: ContractExpr): string {
       f.scope.imports.add("unicode/utf8");
       return `big.NewInt(int64(utf8.RuneCountInString(${expression(f, e.base)})))`;
     case "index":
-      return `${expression(f, e.base)}[${f.machine ? expression(f, e.index) : `${expression(f, e.index)}.Int64()`}]`;
+      if (f.machine)
+        return `${expression(f, e.base)}[${expression(f, e.index)}]`;
+      f.scope.helpers.add("pymthegInt");
+      return `${expression(f, e.base)}[pymthegInt(${expression(f, e.index)})]`;
+    case "slice":
+      f.scope.helpers.add("pymthegInt");
+      f.scope.helpers.add("pymthegListSlice");
+      return `pymthegListSlice(${expression(f, e.base)}, ${e.from ? expression(f, e.from) : "nil"}, ${e.to ? expression(f, e.to) : "nil"})`;
     case "call": {
       const callee = f.scope.callee(e.symbolId);
       if (!callee || callee.result.kind === "result")
@@ -295,6 +360,10 @@ function expression(f: Frame, e: ContractExpr): string {
           "%": "Rem",
         }[e.op];
         if (method) return `new(big.Int).${method}(${left}, ${right})`;
+        if (e.op === "<<" || e.op === ">>") {
+          f.scope.helpers.add("pymthegInt");
+          return `new(big.Int).${e.op === "<<" ? "Lsh" : "Rsh"}(${left}, uint(pymthegInt(${right})))`;
+        }
         return `(${left}.Cmp(${right}) ${e.op} 0)`;
       }
       return `(${left} ${e.op} ${right})`;

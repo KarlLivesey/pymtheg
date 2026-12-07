@@ -19,6 +19,7 @@ import {
 import { holdsInterface } from "../semantic/core-interfaces.js";
 import { mapBuiltin } from "../semantic/core-maps.js";
 import { setBuiltin } from "../semantic/core-sets.js";
+import { stringBuiltin } from "../semantic/core-strings.js";
 import type { ContractType } from "./document.js";
 
 export type ContractExpr =
@@ -53,7 +54,25 @@ export type ContractExpr =
       receiver?: ContractExpr;
       args: ContractExpr[];
     }
+  /** A built-in String operation: startsWith, endsWith, contains (Bools)
+   * or slice(from, to), on code points with both ends clamped. */
+  | {
+      kind: "text";
+      op: keyof typeof stringBuiltin;
+      receiver?: ContractExpr;
+      args: ContractExpr[];
+    }
+  /** A list element, or in a machine an indexed state's element. Outside
+   * a machine every target fails at run time on a position outside the
+   * list, as the design's checks and runs do. */
   | { kind: "index"; base: ContractExpr; index: ContractExpr }
+  /** `xs[from..to]`, failing at run time outside the list, as `index`. */
+  | {
+      kind: "slice";
+      base: ContractExpr;
+      from: ContractExpr | null;
+      to: ContractExpr | null;
+    }
   | { kind: "call"; symbolId: string; args: ContractExpr[] }
   /** A value of implementing type `type` used as interface `interface`. */
   | {
@@ -281,12 +300,19 @@ function integers(e: ContractExpr): string[] {
       return integers(e.base);
     case "map":
     case "set":
+    case "text":
       return [
         ...(e.receiver ? integers(e.receiver) : []),
         ...e.args.flatMap(integers),
       ];
     case "index":
       return [...integers(e.base), ...integers(e.index)];
+    case "slice":
+      return [
+        ...integers(e.base),
+        ...(e.from ? integers(e.from) : []),
+        ...(e.to ? integers(e.to) : []),
+      ];
     case "call":
       return e.args.flatMap(integers);
     case "variant":
@@ -375,16 +401,20 @@ function builtinCall(
 ):
   | { kind: "map"; op: keyof typeof mapBuiltin }
   | { kind: "set"; op: keyof typeof setBuiltin }
+  | { kind: "text"; op: keyof typeof stringBuiltin }
   | undefined {
   const find = <T extends Record<string, string>>(table: T) =>
     (Object.keys(table) as (keyof T)[]).find((k) => table[k] === target);
   const map = find(mapBuiltin),
-    set = find(setBuiltin);
+    set = find(setBuiltin),
+    text = find(stringBuiltin);
   return map
     ? { kind: "map", op: map }
     : set
       ? { kind: "set", op: set }
-      : undefined;
+      : text
+        ? { kind: "text", op: text }
+        : undefined;
 }
 /** Lower a flow body or rule expression; throws BodyUnsupported. */
 export function lowerBody(
@@ -561,6 +591,13 @@ export function lowerBody(
             : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
       case "index":
         return { kind: "index", base: expr(e.base), index: expr(e.index) };
+      case "slice":
+        return {
+          kind: "slice",
+          base: expr(e.base),
+          from: e.from && expr(e.from),
+          to: e.to && expr(e.to),
+        };
       case "call": {
         const target = info(e)?.target,
           callee = target ? ir.symbols.get(target) : undefined;
