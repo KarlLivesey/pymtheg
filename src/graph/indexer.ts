@@ -367,9 +367,10 @@ async function indexStaged(
       // complete rows.
       if (holdsAny(staging)) await store.claimIndexRun?.();
       // A project's first index publishes the files it has parsed before
-      // the long analysis, without their links, so that an answer meanwhile
-      // (marked partial: no index has completed) has their symbols and
-      // source; a module that parses only in its analysis gives its outline.
+      // the long analysis, so that an answer meanwhile (marked partial: no
+      // index has completed) has their symbols, source and parsed links,
+      // unresolved (a caller then is a possible one, never a definite one);
+      // a module that parses only in its analysis gives its outline.
       // Analysis writes each file again, whole (C-53 holds the rest).
       if (!indexedBefore && oldFiles.length === 0)
         for (const module of registry.modules.filter((m) =>
@@ -398,7 +399,8 @@ async function indexStaged(
                     ? { data: file.result.data }
                     : {}),
                   symbols,
-                  links: [],
+                  links:
+                    file.result.status !== "failed" ? file.result.links : [],
                 },
               });
           }

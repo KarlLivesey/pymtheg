@@ -35,18 +35,27 @@ function gate() {
     },
   };
 }
-/** Production modules, with one module's analysis (TypeScript by default) pausing at `pause` (once). */
-function pausing(pause, language = "typescript") {
+/**
+ * Production modules, with one module's analysis (TypeScript by default)
+ * pausing at `pause` (once each); with several, each at its own gate.
+ */
+function pausing(pause, languages = ["typescript"]) {
   return languageRegistry(
     production.modules.map((module) =>
-      module.id !== language
+      !languages.includes(module.id)
         ? module
         : {
             ...module,
             async analyze(context) {
               // The analysis is computed from what this run read, then held.
               const results = await module.analyze(context);
-              const held = pause.shift();
+              const own =
+                languages.length === 1
+                  ? pause
+                  : [pause[languages.indexOf(module.id)]];
+              const held = own.shift();
+              if (languages.length > 1)
+                pause[languages.indexOf(module.id)] = undefined;
               if (held) await held.wait();
               return results;
             },
@@ -142,12 +151,33 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
     // analysis, and TypeScript's syntax-only outline: a query meanwhile
     // finds those symbols, marked partial.
     writeFileSync(join(root, "go.mod"), "module example.com/fixture\n");
-    writeFileSync(join(root, "g.go"), "package fixture\n\nfunc Greet() {}\n");
+    writeFileSync(
+      join(root, "g.go"),
+      "package fixture\n\nfunc Greet() {}\n\nfunc Hi() { Greet() }\n",
+    );
+    // Go's and TypeScript's analyses are both held.
     const analysing = gate();
+    const goAnalysing = gate();
     const first = executeGraph(
       { command: "index", root },
-      { registry: pausing([analysing]) },
+      { registry: pausing([goAnalysing, analysing], ["go", "typescript"]) },
     );
+    await goAnalysing.reached;
+    // A parsed file's own links are published with it, unresolved: a
+    // caller meanwhile is a possible one, never a definite one.
+    const callers = await executeGraph({
+      command: "callers",
+      args: ["Greet"],
+      root,
+      noSync: true,
+    });
+    assert.ok(callers.partial);
+    assert.deepEqual(callers.data.links, []);
+    assert.deepEqual(
+      callers.data.possibleCallers.map((call) => call.targetName),
+      ["Greet"],
+    );
+    goAnalysing.open();
     await analysing.reached;
     const early = await executeGraph({
       command: "search",
