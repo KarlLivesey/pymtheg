@@ -6,13 +6,14 @@ import type {
   GraphFile,
   GraphLink,
   Json,
+  LinkResolution,
   ResolutionResult,
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
 import { resolveRustTwice } from "./resolve-twice.js";
 import { macroScopeAssumption } from "./macro-scope.js";
-import { rustFingerprint } from "./incremental.js";
+import { decisionDigest, rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
 import { linkOrder, pathOrder, symbolOrder } from "./order.js";
 import {
@@ -406,17 +407,40 @@ export const rustPhases = {
             : l;
         });
     }
+    const handedOver = twice && {
+      resolutions: withToolchainAnswers(answered, twice.resolved),
+      links: twice.derived,
+      missingLinkReason: "analysis-resolution-disagreement",
+    };
+    // Each analysed file records a digest of its decisions, which a later
+    // scoped analysis compares with its own (scopedAnalysis).
+    if (handedOver) {
+      const fileOf = new Map<string, string>();
+      updated.forEach((f, i) =>
+        facts[i]!.links.forEach((link) => fileOf.set(link.id, f.path)),
+      );
+      const resolutions = new Map<string, LinkResolution[]>();
+      for (const r of handedOver.resolutions) {
+        const path = fileOf.get(r.linkId)!;
+        resolutions.set(path, [...(resolutions.get(path) ?? []), r]);
+      }
+      const derived = new Map<string, AddedLink[]>();
+      for (const link of handedOver.links)
+        derived.set(link.file, [...(derived.get(link.file) ?? []), link]);
+      for (const a of analyzed)
+        if (!inScope || inScope.has(a.path))
+          a.result.data = {
+            ...(a.result.data as Record<string, Json>),
+            decisions: decisionDigest(
+              a.result,
+              resolutions.get(a.path) ?? [],
+              derived.get(a.path) ?? [],
+            ),
+          };
+    }
     return {
       files: inScope ? analyzed.filter((a) => inScope.has(a.path)) : analyzed,
-      ...(twice
-        ? {
-            resolution: {
-              resolutions: withToolchainAnswers(answered, twice.resolved),
-              links: twice.derived,
-              missingLinkReason: "analysis-resolution-disagreement",
-            },
-          }
-        : {}),
+      ...(handedOver ? { resolution: handedOver } : {}),
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
       ...(twice ? { resolveDecisionCuts: twice.resolveDecisionCuts } : {}),
