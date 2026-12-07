@@ -11,7 +11,7 @@ import {
   type Manifest,
 } from "./design-folder.js";
 import { forgetDesignChanges, tracksDesignChanges } from "./design-next.js";
-import type { ArchitectureStore } from "./store.js";
+import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
 export const written = "design-text",
   /** Set when the folder was held with its recorded changes tracked. */
@@ -20,7 +20,10 @@ export const written = "design-text",
   heldPlan = "design-text-plan",
   dirty = "design-text-dirty",
   loading = "design-text-loading",
-  writing = "design-text-writing";
+  writing = "design-text-writing",
+  /** The store revision whose design the folder held when it was last
+   * written or loaded. */
+  writtenRevision = "design-text-revision";
 
 export function meta(store: ArchitectureStore, key: string) {
   const value = store.db
@@ -74,6 +77,7 @@ export function holdFolder(
     store,
     {
       [written]: stateDigest(state),
+      [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [tracked]: tracksDesignChanges(store.db) ? "1" : null,
       ...also,
