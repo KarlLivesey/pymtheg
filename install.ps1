@@ -40,7 +40,7 @@ function Test-Link($path) {
 # The one version in a folder made before install records (0.2.0): it holds only
 # versions, current and bin, and current is a junction to one of its version folders.
 function Get-LegacyVersion {
-  if (Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -notin 'versions', 'current', 'bin' }) { return $null }
+  if (Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -notin 'versions', 'current', 'bin', '.lock' }) { return $null }
   if (-not (Test-Path -LiteralPath $Versions -PathType Container) -or (Test-Link $Versions) -or -not (Test-Link $Current)) { return $null }
   try {
     $target = @((Get-Item -LiteralPath $Current -Force).Target)[0] -replace '^\\(\?\?|\\\?)\\', ''
@@ -64,7 +64,7 @@ function Get-Owned([switch]$New) {
     foreach ($v in $recorded) { if (-not (Test-Version $v)) { throw "$Receipt names an unsafe version '$v'; nothing changed." } }
   } elseif (Test-Path -LiteralPath $Receipt) {
     throw "$Receipt is not a plain file; nothing changed."
-  } elseif ($New -and -not (Get-ChildItem -LiteralPath $InstallDir -Force)) {
+  } elseif ($New -and -not (Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne '.lock' })) {
     $recorded = @()
   } else {
     $legacy = Get-LegacyVersion
@@ -105,6 +105,21 @@ function Remove-Version($v) {
 # Removes a version folder only when no running process uses it: Windows
 # refuses to rename a folder holding a running node.exe, so it is renamed
 # aside first and deleted only then. Returns whether it was removed.
+# One installer at a time per install folder (install or upgrade with its
+# agent refresh, and uninstall): an exclusive handle on .lock, which Windows
+# releases when the process ends, however it ends.
+function Lock-Install {
+  $path = Join-Path $InstallDir '.lock'
+  $waited = $false
+  while ($true) {
+    try { return [System.IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None') }
+    catch [System.IO.IOException] {
+      if (-not $waited) { Write-Host 'Another Pymtheg install is running; waiting for it to finish...'; $waited = $true }
+      Start-Sleep -Seconds 1
+    }
+  }
+}
+
 function Remove-UnusedVersion($v) {
   $d = Join-Path $Versions $v
   if (Test-Link $d) { (Get-Item -LiteralPath $d -Force).Delete(); return $true }
@@ -118,6 +133,7 @@ function Remove-UnusedVersion($v) {
 if ($Uninstall) {
   $recorded = $null
   if (Test-Path -LiteralPath $InstallDir) {
+    $lock = Lock-Install
     $recorded = Get-Owned
     # Running sessions would fail at their next file load: refuse, changing
     # nothing, unless -Force.
@@ -139,6 +155,7 @@ if ($Uninstall) {
       if ((Test-Path -LiteralPath $dir -PathType Container) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir }
     }
     # The record goes last, so a folder left behind can still be uninstalled later.
+    if ($lock) { $lock.Dispose(); Remove-Item -Force -LiteralPath (Join-Path $InstallDir '.lock') -ErrorAction SilentlyContinue }
     if (-not (Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne '.pymtheg-install' })) {
       Remove-Item -Force -LiteralPath $Receipt -ErrorAction SilentlyContinue
       Remove-Item -LiteralPath $InstallDir
@@ -187,17 +204,26 @@ try {
 
   # Claim the folder and record the new version before it exists.
   New-Item -ItemType Directory -Force $InstallDir | Out-Null
+  $lock = Lock-Install
   $recorded = Get-Owned -New
   $dest = Join-Path $Versions $version
   if ((Test-Path -LiteralPath $dest) -and $version -cnotin $recorded) { throw "$dest was not made by this installer; nothing changed." }
   if ($version -cnotin $recorded) { $recorded += $version }
   Write-Receipt $recorded
   New-Item -ItemType Directory -Force $Versions | Out-Null
-  $unpack = Join-Path $tmp 'unpack'
-  Expand-Archive (Join-Path $tmp $asset) -DestinationPath $unpack
-  # The same version, running: replacing its files would break it.
-  if (Remove-UnusedVersion $version) { Move-Item (Join-Path $unpack "pymtheg-$target") $dest }
-  else { Write-Host "Kept      ${dest}: it is the same version and in use." }
+  $installed = Join-Path $dest '.installed'
+  if ((Test-Path -LiteralPath $installed -PathType Leaf) -and (Get-Content -LiteralPath $installed -TotalCount 1) -eq $want) {
+    # This release, already installed in full: used as it is, never replaced.
+    Write-Host "Reusing   ${dest}: this release is already installed."
+  } else {
+    $unpack = Join-Path $tmp 'unpack'
+    Expand-Archive (Join-Path $tmp $asset) -DestinationPath $unpack
+    # Marks the copy complete, with the archive it came from.
+    Set-Content -Encoding ASCII -LiteralPath (Join-Path $unpack "pymtheg-$target\.installed") $want
+    # The same version, running: replacing its files would break it.
+    if (Remove-UnusedVersion $version) { Move-Item (Join-Path $unpack "pymtheg-$target") $dest }
+    else { Write-Host "Kept      ${dest}: it is the same version and in use." }
+  }
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }
@@ -236,3 +262,13 @@ if ($first -and $first.Source -ne $Shim -and (($env:Path -split ';') -contains $
 }
 Write-Host ''
 Write-Host 'Done. Next: pymtheg install (adds Pymtheg to your coding agents), then in a project: pymtheg init'
+
+# `pymtheg upgrade` has the agent entries refreshed here, by the new version,
+# while this installer still holds the install folder's lock.
+if ($env:PYMTHEG_UPGRADE_REFRESH -eq '1') {
+  & (Join-Path $Current 'bin\pymtheg.cmd') install --refresh --yes
+  $status = $LASTEXITCODE
+  $lock.Dispose()
+  exit $status
+}
+$lock.Dispose()
