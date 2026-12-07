@@ -1,5 +1,22 @@
 # Changes
 
+## 0.2.5
+
+**Design and code together.** Drift explains each item with the records'
+titles and a next step, says when the code runs a planned connection the other
+way, and offers a ready plan change that makes the plan say what the code does
+(never applied on its own). Catalogue revisions can be compared (added, removed
+and changed functions and types by stable ID) over MCP and in Studio. Code
+candidates rank a declaration the record names first, compare singular and
+plural, and weigh shared words less.
+
+**Faster.** Editing one document of a large design takes under a second on a
+300-document design. Large TypeScript projects show real symbols early in a
+first index (vitest: 13 s instead of 86 s). Rust parses changed files on
+several threads (a large project's parse: 5 s instead of 40 s), and keeps
+Cargo's offline resolution of an unlocked workspace between runs. `code_graph
+explore` scans unresolved calls once.
+
 ## 0.2.4
 
 **Fewer agent calls.** `plan_versions` items can name their code

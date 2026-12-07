@@ -5,6 +5,10 @@ import { stdDeclaredBy } from "./languages/go/stdlib.js";
 import { impactQuery } from "./command-queries-impact.js";
 import { pathQuery } from "./command-queries-path.js";
 import { exploreQuery } from "./command-queries-explore.js";
+import {
+  implementationsQuery,
+  referencesQuery,
+} from "./command-queries-relations.js";
 import { nearMatches, selectSymbols } from "./command-queries-select.js";
 import {
   queryResult as result,
@@ -27,7 +31,9 @@ export type QueryCommand =
   | "impact"
   | "file"
   | "uses"
-  | "explore";
+  | "explore"
+  | "references"
+  | "implementations";
 /** Queries decode only matching facts and visited endpoints. No full graph snapshot. */
 export function queryGraph(
   store: SqliteGraphStore,
@@ -181,6 +187,14 @@ export function queryGraph(
       found.length > limit || possible.length > limit,
     );
   }
+  if (command === "references" || command === "implementations")
+    return (command === "references" ? referencesQuery : implementationsQuery)(
+      store,
+      view,
+      start,
+      limit,
+      Math.max(limit, CALLER_COUNT_BOUND),
+    );
   if (command === "impact")
     return impactQuery(store, view, start, depth, limit, includePossible);
   return pathQuery(store, view, start, inputs[1]!.matches[0]!, depth, limit);

@@ -119,6 +119,32 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
     assert.match(explore, /^10 {2}func TopGo\(\) \{ MidGo\(\) \}$/m);
     // A call through an interface value: the interface method.
     assert.match(explore, /go\/code\.go:11 → Runner\.Run .*\[definite\]/);
+    // implementations: the types implementing an interface, and for its
+    // member, their same-named methods; references: every link to a symbol.
+    const kinds = (answer, type) =>
+      answer.items
+        .filter((i) => i.type === type)
+        .map((i) => `${i.name} ${i.certainty}`)
+        .sort();
+    const runner = await s.graph("implementations", "Runner");
+    assert.deepEqual(kinds(runner.answer, "implementer"), [
+      "A definite",
+      "B definite",
+    ]);
+    const run = await s.graph("implementations", "Runner.Run");
+    assert.deepEqual(kinds(run.answer, "override"), [
+      "Run definite",
+      "Run definite",
+    ]);
+    const used = await s.graph("references", "LeafGo");
+    assert.deepEqual(kinds(used.answer, "reference"), [
+      "MidGo definite",
+      "code.go definite",
+    ]);
+    assert.deepEqual(used.answer.summary.query.kindCounts, {
+      calls: 1,
+      contains: 1,
+    });
     // A declaration's doc comment: on its symbol row, and its source from it.
     const tail = await s.graph("explore", "TailGo");
     assert.equal(
