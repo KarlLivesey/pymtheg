@@ -194,6 +194,13 @@ export async function runAnalysisInWorkers(
   };
   /** Workers that have not yet built their model: their cost is not yet seen. */
   let starting = 0;
+  /**
+   * Workers that have not yet finished a group. A model is a fraction of
+   * what a worker holds once its programs are built (microsoft/TypeScript:
+   * a 0.3 GiB model, a 4.9 GiB group), so a cost measured before every
+   * running worker has finished a group says too little to add workers on.
+   */
+  const unmeasured = new Set<Worker>();
   /** The worker asked to stop and not yet exited, if any. */
   let stopping: Worker | undefined;
   /**
@@ -214,16 +221,17 @@ export async function runAnalysisInWorkers(
       }
   };
   /**
-   * Adds workers while the measured costs fit the budget and groups remain;
-   * never while a worker is still building its model, so each addition
-   * rests on workers that are already running. Called when a worker has
-   * built its model and after each group.
+   * Adds a worker while the measured costs fit the budget and groups
+   * remain, one at a time: never while a worker is still building its model
+   * or has not yet finished a group, so each addition rests on the costs of
+   * workers already running their programs (adding many at once on a
+   * model's cost alone ran 15 workers in 11 GiB against a 6 GiB budget).
+   * Called when a worker has built its model and after each group.
    */
   const grow = () => {
-    if (starting) return;
-    // One target from the running workers' costs, before any is added.
+    if (starting || unmeasured.size) return;
     const target = wanted();
-    while (
+    if (
       !failed &&
       // A group message queued before a cancellation starts no worker.
       !signal?.aborted &&
@@ -246,6 +254,7 @@ export async function runAnalysisInWorkers(
     );
     threads.push(thread);
     running.add(thread);
+    unmeasured.add(thread);
     starting++;
     thread.on("message", (message: WorkerMessage) => {
       try {
@@ -253,12 +262,12 @@ export async function runAnalysisInWorkers(
         if (message.kind === "ready") {
           model0 = Math.max(model0, message.heap);
           starting--;
-          // Once the started workers have built their models, more may
-          // start, without waiting for a first group to finish.
+          // Its cost is seen once it has finished a group (`grow`).
           grow();
           return;
         }
         peak = Math.max(peak, message.heap);
+        unmeasured.delete(thread);
         {
           const rest: [number, GroupEvent][] = [];
           message.events.forEach((event, at) => {
@@ -288,6 +297,7 @@ export async function runAnalysisInWorkers(
     thread.on("error", (error: Error) => fail(error));
     thread.on("exit", (code) => {
       running.delete(thread);
+      unmeasured.delete(thread);
       if (stopping === thread) stopping = undefined;
       if (code !== 0)
         fail(Error(`A TypeScript analysis worker exited with code ${code}`));
