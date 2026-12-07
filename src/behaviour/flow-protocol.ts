@@ -15,7 +15,7 @@
  * goes on with its other branches; the answer brings them back. A block
  * cancelled while branches are parked cancels each of them first, so their
  * own cleanup runs. */
-import type { Callable } from "../language/ast.js";
+import type { Callable, Stmt } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult } from "../semantic/core.js";
 import { expressionValue, type Environment, type Value } from "./values.js";
@@ -30,9 +30,12 @@ import { clone, materialize, resourceIds } from "./flow-state.js";
 
 /** A submitted protocol call not yet answered: the operation, where its
  * answer goes, the call's arguments and, for a call made inside a flow a
- * parallel branch runs, that branch's parked frames (the call's frame last). */
+ * parallel branch runs, that branch's parked frames (the call's frame last).
+ * With no operation, the branch is parked while its own parallel block (in
+ * its top frame) waits for answers to its calls: each answer is a step of
+ * those frames. */
 export interface PendingCall {
-  op: string;
+  op?: string;
   binding: string | null;
   args: Environment;
   frames?: Frame[];
@@ -40,7 +43,7 @@ export interface PendingCall {
 
 /** The operation of a pending call. */
 export function pendingOperation(plan: FlowProgram, call: PendingCall) {
-  const d = plan.ir.symbols.get(call.op);
+  const d = call.op === undefined ? undefined : plan.ir.symbols.get(call.op);
   if (!d || !callable(d) || !d.meta.protocol)
     throw new FlowUnsupported("Invalid pending protocol call");
   return d;
@@ -133,6 +136,8 @@ export function abandon(
   state: FlowState,
   call: PendingCall,
 ) {
+  // A parked block gives up its own calls when its frame is cancelled.
+  if (call.op === undefined) return;
   const d = pendingOperation(plan, call);
   if (d.params.some((p) => p.mode === "take"))
     settleTaken(state, d, call.args, "Cancelled");
@@ -197,6 +202,86 @@ export function park(state: FlowState, k: number, call: PendingCall) {
   delete run.current;
 }
 
+/**
+ * A branch called by a parallel block (or parallel for) further down whose
+ * top frame can only wait for answers to its own block's calls: a block
+ * with calls submitted, none running and none left to start now, or a
+ * parallel for likewise. Parked, its frames leave the outer block to go on
+ * with its other branches, as a branch waiting on its own protocol call
+ * does; null when the top frame is not so waiting or no block called it.
+ */
+export function parkWaiting(
+  plan: FlowProgram,
+  state: FlowState,
+): FlowEdge[] | null {
+  const top = state.frames.at(-1)!,
+    instruction = plan.programs.get(top.flow)!.code[top.pc],
+    stmt = instruction?.stmt;
+  if (
+    top.cancelling ||
+    top.pending ||
+    top.threads ||
+    instruction?.op !== "parallel" ||
+    stmt?.kind !== "parallel"
+  )
+    return null;
+  const key = String(top.pc);
+  const waits = stmt.each
+    ? waitingFor(top.fanout?.[key])
+    : waitingOn(plan, state, stmt, top.parallel?.[key]);
+  if (!waits) return null;
+  const k = parkingFrame(plan, state.frames);
+  if (k < 0) return null;
+  const next = clone(state);
+  park(next, k, { binding: null, args: {} });
+  return [{ state: next, operation: "parallel wait", span: stmt.span }];
+}
+/** A parallel block that can only wait for answers: calls submitted, none
+ * running, and every branch left to start a protocol call its machine does
+ * not allow yet. */
+function waitingOn(
+  plan: FlowProgram,
+  state: FlowState,
+  stmt: Extract<Stmt, { kind: "parallel" }>,
+  block: NonNullable<Frame["parallel"]>[string] | undefined,
+): boolean {
+  return (
+    !!block &&
+    block.running === undefined &&
+    Object.keys(block.pending).length > 0 &&
+    block.remaining.every((i) => !submittable(plan, state, stmt.body[i]!))
+  );
+}
+/** A parallel for that can only wait for answers: calls submitted, none
+ * running, none failed, and every element started. */
+function waitingFor(run: NonNullable<Frame["fanout"]>[string] | undefined) {
+  return (
+    !!run &&
+    !run.running &&
+    !run.failure &&
+    Object.keys(run.pending ?? {}).length > 0 &&
+    BigInt(run.started.length) === run.count
+  );
+}
+/** Whether a branch statement can start now: anything but a protocol call
+ * whose submit its machine does not allow. */
+export function submittable(
+  plan: FlowProgram,
+  state: FlowState,
+  branch: Stmt,
+): boolean {
+  const target = plan.ir.info.get(nodeKey(branch.span))?.target,
+    d = target ? plan.ir.symbols.get(target) : undefined;
+  if (!d || !callable(d) || !d.meta.protocol) return true;
+  const machineId = plan.operationProtocols.get(d.id)!,
+    event = plan.protocols
+      .get(machineId)!
+      .machine.events.find((e) => e.name === d.meta.protocol!.submit)!;
+  return (
+    expressionValue(plan.ir, event.guard, state.protocols[machineId]!) === true
+  );
+}
+
 /** Brings a parked branch back on top: its frames, the last one the call's. */
 export function unpark(state: FlowState, call: PendingCall): Frame {
   state.frames.push(...call.frames!);
@@ -233,7 +318,8 @@ export function cancelParked(plan: FlowProgram, state: FlowState): FlowEdge[] {
  * cancelled: a parked branch, or arguments it took. */
 const toGiveUp = (plan: FlowProgram, call: PendingCall) =>
   !!call.frames ||
-  pendingOperation(plan, call).params.some((p) => p.mode === "take");
+  (call.op !== undefined &&
+    pendingOperation(plan, call).params.some((p) => p.mode === "take"));
 
 /** A frame interrupted by cancellation: its own waiting call is given up,
  * its parallel blocks end, and of their waiting calls only those with

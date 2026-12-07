@@ -140,8 +140,10 @@ and drained. `recv q as x;` takes one value: `x` is `Some(v)`, or `None` once
 waits until one arm can go on and runs one such arm. Misuse is C015. A deadlock (every branch left waiting), a send after
 close and a second close are violations. A receiving loop's work is bounded by the values
 the block's branches send on the channel; a block's `time` is the sum of its
-branches, since one may wait for another. Channels are not emitted in
-scaffolds yet.
+branches, since one may wait for another. Scaffolds emit channels as each
+target's own bounded queue, with branches run at once: TypeScript async
+functions, Go goroutines and buffered `chan`s, Rust scoped threads (a branch
+calling a suspending operation is not emitted in Rust).
 `within 15min` starts no attempt once 15min have passed: the retry then takes
 at most 15min plus one attempt, and checking explores stopping at any attempt.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch

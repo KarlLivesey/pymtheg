@@ -18,6 +18,7 @@ import type {
   ContractExpr,
   ContractMachine,
   ContractStatement,
+  ChannelReceive,
 } from "./body.js";
 import type { ContractType } from "./document.js";
 
@@ -47,8 +48,9 @@ export interface RustScope {
     name: string,
   ) => { name: string; type: ContractType; boxed: boolean } | undefined;
   reserved: ReadonlySet<string>;
-  /** Set when emitted code uses num-bigint, or the async backoff sleep. */
-  usage: { bigint: boolean; sleep?: boolean };
+  /** Set when emitted code uses num-bigint, the async backoff sleep or
+   * channels. */
+  usage: { bigint: boolean; sleep?: boolean; channel?: boolean };
 }
 export class RustUnsupported extends Error {}
 
@@ -70,6 +72,8 @@ interface Frame {
   machine?: string;
   stateFields?: ReadonlyMap<string, string>;
   tracksTag: boolean;
+  /** Channel locals, by design name, with their element types. */
+  channels?: Map<string, ContractType>;
 }
 const BIG = "num_bigint::BigInt";
 /** The scaffold's runtime-neutral async sleep (see rustSleepHelper). */
@@ -109,6 +113,79 @@ export const rustSleepHelper = [
   "        }",
   "    }",
   "    Sleep { until: std::time::Instant::now() + duration, waker: None }.await",
+  "}",
+];
+/** The names the channel helper defines. */
+export const rustChannelNames = [
+  "PymthegChannel",
+  "PYMTHEG_CHANGED",
+  "pymtheg_channel",
+  "pymtheg_changed",
+  "pymtheg_until",
+  "pymtheg_try_recv",
+  "pymtheg_try_send",
+  "pymtheg_close",
+];
+/** A flow's bounded channel and its operations, emitted once when a body
+ * uses channels. */
+export const rustChannelHelper = [
+  "/// A flow's bounded channel. A change to any channel wakes every waiter, so a",
+  "/// select can wait on several at once.",
+  "struct PymthegChannel<T> {",
+  "    queue: std::sync::Mutex<(std::collections::VecDeque<T>, bool)>,",
+  "    capacity: usize,",
+  "}",
+  "static PYMTHEG_CHANGED: (std::sync::Mutex<u64>, std::sync::Condvar) =",
+  "    (std::sync::Mutex::new(0), std::sync::Condvar::new());",
+  "fn pymtheg_channel<T>(capacity: usize) -> PymthegChannel<T> {",
+  "    PymthegChannel { queue: std::sync::Mutex::new((std::collections::VecDeque::new(), false)), capacity }",
+  "}",
+  "fn pymtheg_changed() {",
+  "    *PYMTHEG_CHANGED.0.lock().unwrap() += 1;",
+  "    PYMTHEG_CHANGED.1.notify_all();",
+  "}",
+  "/// Runs `attempt` until it can go on, waiting for a change to any channel between tries.",
+  "fn pymtheg_until<R>(mut attempt: impl FnMut() -> std::option::Option<R>) -> R {",
+  "    loop {",
+  "        let seen = *PYMTHEG_CHANGED.0.lock().unwrap();",
+  "        if let std::option::Option::Some(done) = attempt() {",
+  "            pymtheg_changed();",
+  "            return done;",
+  "        }",
+  "        let mut now = PYMTHEG_CHANGED.0.lock().unwrap();",
+  "        while *now == seen {",
+  "            now = PYMTHEG_CHANGED.1.wait(now).unwrap();",
+  "        }",
+  "    }",
+  "}",
+  "/// A value, or None once closed and drained; not ready (the outer None) while empty and open.",
+  "fn pymtheg_try_recv<T>(c: &PymthegChannel<T>) -> std::option::Option<std::option::Option<T>> {",
+  "    let mut queue = c.queue.lock().unwrap();",
+  "    match queue.0.pop_front() {",
+  "        std::option::Option::Some(value) => std::option::Option::Some(std::option::Option::Some(value)),",
+  "        std::option::Option::None if queue.1 => std::option::Option::Some(std::option::Option::None),",
+  "        std::option::Option::None => std::option::Option::None,",
+  "    }",
+  "}",
+  "fn pymtheg_try_send<T: Clone>(c: &PymthegChannel<T>, value: &T) -> std::option::Option<()> {",
+  "    let mut queue = c.queue.lock().unwrap();",
+  "    if queue.1 {",
+  '        panic!("Send on a closed channel");',
+  "    }",
+  "    if queue.0.len() >= c.capacity {",
+  "        return std::option::Option::None;",
+  "    }",
+  "    queue.0.push_back(value.clone());",
+  "    std::option::Option::Some(())",
+  "}",
+  "fn pymtheg_close<T>(c: &PymthegChannel<T>) {",
+  "    let mut queue = c.queue.lock().unwrap();",
+  "    if queue.1 {",
+  '        panic!("A channel is closed twice");',
+  "    }",
+  "    queue.1 = true;",
+  "    drop(queue);",
+  "    pymtheg_changed();",
   "}",
 ];
 const isUnit = (t: ContractType | undefined) =>
@@ -608,6 +685,101 @@ function statements(
           );
         break;
       }
+      case "channel": {
+        f.scope.usage.channel = true;
+        const rust = declare(f, s.name, {});
+        (f.channels ??= new Map()).set(s.name, s.element);
+        out.push(
+          `${indent}let ${rust}: PymthegChannel<${f.scope.type(s.element)}> = pymtheg_channel(${s.capacity.kind === "integer" ? s.capacity.value + "usize" : usize(f, expression(f, s.capacity))});`,
+        );
+        break;
+      }
+      case "branches":
+        // Scoped threads run the branches at once; each borrows the channels.
+        // A thread cannot await, so a branch calling a suspending
+        // operation needs an async runtime, which the scaffold does not choose.
+        if (s.branches.some((b) => awaitsIn(f, b)))
+          throw new RustUnsupported(
+            "A branch calling a suspending operation needs an async runtime, which the scaffold does not choose",
+          );
+        out.push(`${indent}std::thread::scope(|scope| {`);
+        for (const branch of s.branches)
+          out.push(
+            `${indent}    scope.spawn(|| {`,
+            ...statements(f, branch, indent + "        "),
+            `${indent}    });`,
+          );
+        out.push(`${indent}});`);
+        break;
+      case "send": {
+        const sent = unique(f, "sent");
+        out.push(
+          `${indent}let ${sent} = ${value(f, s.value, channelElement(f, s.channel))};`,
+          `${indent}pymtheg_until(|| pymtheg_try_send(&${lookup(f, s.channel).rust}, &${sent}));`,
+        );
+        break;
+      }
+      case "close":
+        out.push(`${indent}pymtheg_close(&${lookup(f, s.channel).rust});`);
+        break;
+      case "recv": {
+        const received = `pymtheg_until(|| pymtheg_try_recv(&${lookup(f, s.channel).rust}))`;
+        out.push(...receivedOption(f, s, received, indent));
+        break;
+      }
+      case "select": {
+        // Each try takes the first arm that can go on; the chosen arm runs.
+        const chosen = unique(f, "chosen"),
+          tries: string[] = [],
+          arms: string[] = [];
+        for (const [i, arm] of s.arms.entries()) {
+          const channel = lookup(f, arm.channel).rust;
+          if (arm.op === "recv") {
+            const held = unique(f, arm.name + "_received");
+            out.push(
+              `${indent}let mut ${held}: std::option::Option<std::option::Option<${f.scope.type(arm.element)}>> = std::option::Option::None;`,
+            );
+            tries.push(
+              `${indent}    if let std::option::Option::Some(r) = pymtheg_try_recv(&${channel}) { ${held} = std::option::Option::Some(r); return std::option::Option::Some(${i}usize); }`,
+            );
+            arms.push(
+              `${indent}    ${i} => {`,
+              ...receivedOption(
+                f,
+                arm,
+                `${held}.take().unwrap()`,
+                indent + "        ",
+              ),
+              ...statements(f, arm.body, indent + "        "),
+              `${indent}    }`,
+            );
+          } else {
+            const sent = unique(f, "sent");
+            out.push(
+              `${indent}let ${sent} = ${value(f, arm.value, channelElement(f, arm.channel))};`,
+            );
+            tries.push(
+              `${indent}    if pymtheg_try_send(&${channel}, &${sent}).is_some() { return std::option::Option::Some(${i}usize); }`,
+            );
+            arms.push(
+              `${indent}    ${i} => {`,
+              ...statements(f, arm.body, indent + "        "),
+              `${indent}    }`,
+            );
+          }
+        }
+        out.push(
+          `${indent}let ${chosen} = pymtheg_until(|| {`,
+          ...tries,
+          `${indent}    std::option::Option::None`,
+          `${indent}});`,
+          `${indent}match ${chosen} {`,
+          ...arms,
+          `${indent}    _ => unreachable!("a select runs one of its arms"),`,
+          `${indent}}`,
+        );
+        break;
+      }
       case "parallel": {
         if (f.tracksTag)
           throw new RustUnsupported(
@@ -673,6 +845,23 @@ function statements(
         break;
       }
       case "for": {
+        if (s.over === "channel") {
+          // Receives until the channel is closed and drained.
+          if (s.source.kind !== "local")
+            throw new RustUnsupported("A receive from a channel names it");
+          const channel = lookup(f, s.source.name).rust,
+            rust = declare(f, s.name, s.element ? { type: s.element } : {});
+          out.push(
+            `${indent}loop {`,
+            `${indent}    let mut ${rust} = match pymtheg_until(|| pymtheg_try_recv(&${channel})) {`,
+            `${indent}        std::option::Option::Some(value) => value,`,
+            `${indent}        std::option::Option::None => break,`,
+            `${indent}    };`,
+            ...nested(s.body),
+            `${indent}}`,
+          );
+          break;
+        }
         if (s.over === "list") {
           const source = expression(f, s.source);
           const rust = declare(f, s.name, {
@@ -1024,4 +1213,57 @@ function argumentLocals(value: unknown): string[] {
       : []),
     ...Object.values(value).flatMap(argumentLocals),
   ];
+}
+
+/** The element type of the channel local `name`. */
+function channelElement(f: Frame, name: string): ContractType | undefined {
+  return f.channels?.get(name);
+}
+/** A received std Option (`received`) as the design's Option local. */
+function receivedOption(
+  f: Frame,
+  r: ChannelReceive,
+  received: string,
+  indent: string,
+): string[] {
+  const option: ContractType = {
+    kind: "named",
+    symbolId: r.option.unionId,
+    ...(r.option.unionArgs ? { args: r.option.unionArgs } : {}),
+  };
+  const some = f.scope.variant(r.option.unionId, "Some"),
+    none = f.scope.variant(r.option.unionId, "None");
+  if (!some || !none) throw new RustUnsupported("Unresolved Option");
+  const rust = declare(f, r.name, { type: option });
+  return [
+    `${indent}let mut ${rust}: ${f.scope.type(option)} = match ${received} {`,
+    `${indent}    std::option::Option::Some(value) => ${some.path}(${some.boxed ? "Box::new(value)" : "value"}),`,
+    `${indent}    std::option::Option::None => ${none.path},`,
+    `${indent}};`,
+  ];
+}
+
+/** Whether `body` calls a suspending operation, at any depth. */
+function awaitsIn(f: Frame, body: ContractStatement[]): boolean {
+  return body.some((s) => {
+    switch (s.kind) {
+      case "call":
+        return !!f.scope.callee(s.symbolId)?.async;
+      case "parallel":
+        return s.calls.some((c) => !!f.scope.callee(c.symbolId)?.async);
+      case "if":
+        return awaitsIn(f, s.yes) || awaitsIn(f, s.no);
+      case "match":
+      case "select":
+        return s.arms.some((a) => awaitsIn(f, a.body));
+      case "for":
+      case "while":
+      case "retry":
+        return awaitsIn(f, s.body);
+      case "branches":
+        return s.branches.some((b) => awaitsIn(f, b));
+      default:
+        return false;
+    }
+  });
 }
