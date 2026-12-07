@@ -1008,11 +1008,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       mkdir(join(root, "design"), { recursive: true }).then(() =>
         writeFile(join(root, "design/requirements.md"), text),
       );
-    const imported = async (...flags) =>
-      assert.equal(
-        (await pym(root, "import-architecture", "design", "--into", ".", "--format", "json", ...flags)).code,
-        0,
-      );
+    const imported = async (...flags) => {
+      const run = await pym(root, "import-architecture", "design", "--into", ".", "--format", "json", ...flags);
+      // A heading a record links to may go only when allowed (exit 2).
+      assert.equal(JSON.parse(run.stdout).committed, true, run.stderr);
+    };
     await design(
       "# Design\n\n## R10 Back up files\n\nReads the paths.\n\n## D10 Decision: One store\n\nOne file.\n",
     );
