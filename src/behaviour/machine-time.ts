@@ -66,22 +66,34 @@ export function timeMachine(m: Machine): Machine {
       : e.kind === "name"
         ? bounded.get(e.name)
         : undefined;
+  /** The timer an operand reads: `t`, or `t[i]` of an indexed timer (a
+   * machine not yet expanded, as scaffolds lower it). */
+  const timerOf = (x: Expr): string | undefined =>
+    x.kind === "name" && timers.has(x.name)
+      ? x.name
+      : x.kind === "index" && x.base.kind === "name" && timers.has(x.base.name)
+        ? x.base.name
+        : undefined;
   const convert = (e: Expr): Expr => {
     if (e.kind === "literal" && e.duration && typeof e.value === "bigint")
       return { kind: "literal", value: steps(e.value, e), span: e.span };
-    if (e.kind === "name" && timers.has(e.name)) refuse(e.name, e);
+    const bare = timerOf(e);
+    if (bare) refuse(bare, e);
     if (e.kind === "binary" && comparisons.has(e.op)) {
-      const timer = [e.left, e.right].find(
-        (x) => x.kind === "name" && timers.has(x.name),
-      );
-      if (timer?.kind === "name") {
-        const other = timer === e.left ? e.right : e.left,
+      const timer = [e.left, e.right].find((x) => timerOf(x));
+      if (timer) {
+        const name = timerOf(timer)!,
+          other = timer === e.left ? e.right : e.left,
           bound = limit(other);
-        if (bound === undefined || bound > timers.get(timer.name)!)
-          refuse(timer.name, e);
+        if (bound === undefined || bound > timers.get(name)!)
+          refuse(name, e);
+        const read =
+          timer.kind === "index"
+            ? { ...timer, index: convert(timer.index) }
+            : timer;
         return timer === e.left
-          ? { ...e, right: convert(other) }
-          : { ...e, left: convert(other) };
+          ? { ...e, left: read, right: convert(other) }
+          : { ...e, left: convert(other), right: read };
       }
     }
     switch (e.kind) {
@@ -94,6 +106,11 @@ export function timeMachine(m: Machine): Machine {
           ...e,
           args: e.args.map((a) => ({ ...a, expr: convert(a.expr) })),
         };
+      // Indexed state and quantifiers, in a machine not yet expanded.
+      case "index":
+        return { ...e, base: convert(e.base), index: convert(e.index) };
+      case "quantifier":
+        return { ...e, body: convert(e.body) };
       default:
         if (exprChildren(e).length)
           throw new ExpansionError(`Unsupported time expression`, e.span);
