@@ -1,5 +1,24 @@
 # Changes
 
+## 0.2.8
+
+**Security fix.** A model made from an imported catalogue (`read_architecture`
+section `model`) could carry design declarations hidden in catalogue text: a
+line break in a record ID ended a comment. Every comment is now escaped. A
+design `unknown` reason with a Unicode line separator could likewise end a
+comment in a TypeScript scaffold (`emit_scaffold`); it no longer can.
+
+**Correct models from catalogues.** A catalogue's own type named like a
+built-in (`Nat`, `Duration`) stays its own type; a binding that names both a
+parameter and an earlier result, a binding for a parameter the callee does
+not have, and an ignored `calls` list are reported as unknown, never guessed.
+
+**Faster.** First `callers` on a fresh index lists possible callers within
+seconds for Rust and Go, marked partial until the index completes. TypeScript
+monorepos whose packages import each other re-index more body edits on their
+own. Indexing no longer rewrites unchanged symbol rows. A Rust sync that
+reuses its dependency resolution also notices a changed registry cache.
+
 ## 0.2.7
 
 **Large design imports.** Generated files over 16 MiB, or matching an
