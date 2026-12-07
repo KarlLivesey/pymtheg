@@ -138,6 +138,7 @@ test("cancellation: aborting the index ends a rust-analyzer that never finishes 
     // index still ends, and the fake has exited.
     await cancel((indexing) => ready(tools.started, indexing));
     const pid = Number(readFileSync(tools.started, "utf8"));
+    assert.ok(pid > 0, `the fake recorded its pid (${pid})`);
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
     // Cancelled once the fake runs. Held read-write first, so the fake's
     // open never waits; the reader opens only after the readiness handshake,

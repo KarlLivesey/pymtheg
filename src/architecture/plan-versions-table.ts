@@ -19,6 +19,7 @@ import { ensureCodeLinkIndex } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
 import type { ProgressContext } from "./plan-progress.js";
 import {
+  entriesDigest,
   entryDigest,
   PlanVersionError,
   type ItemLink,
@@ -316,7 +317,7 @@ type LinksOf = (item: string) => readonly ItemLink[];
 function planInto(
   w: Write,
   version: string,
-  items: readonly { item: string; group?: string | undefined }[],
+  items: Planned,
   linksOf: (item: string) => readonly ItemLink[],
 ) {
   const latestGroup = w.db.prepare(
@@ -325,8 +326,18 @@ function planInto(
   const existing = w.db.prepare(
     "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
   );
-  for (const { item, group } of items) {
+  for (const { item, group, expectedEntry } of items) {
     const row = existing.get(version, item);
+    // The entry as the caller showed it; null: not in the version.
+    if (
+      expectedEntry !== undefined &&
+      (row ? entryDigest(toEntry(row)) : null) !== expectedEntry
+    )
+      throw new PlanVersionError(
+        "entry-changed",
+        `${item} ${row ? "changed in" : "is no longer in"} version ${version} since it was shown; nothing was changed. Read the version again and retry.`,
+        [item],
+      );
     if (row) {
       const entry = toEntry(row);
       if (entry.state === "dropped" || entry.state === "carried") {
@@ -351,7 +362,13 @@ function planInto(
   }
 }
 
-type Planned = readonly { item: string; group?: string | undefined }[];
+type Planned = readonly {
+  item: string;
+  group?: string | undefined;
+  /** `entryDigest` of the entry as shown, or null when it was not in the
+   * version: planning is refused when that changed since. */
+  expectedEntry?: string | null | undefined;
+}[];
 type VersionInput = {
   id: string;
   title?: string;
@@ -428,7 +445,7 @@ export function setEntryState(
     const entry = toEntry(row);
     if (expectedEntry !== undefined && entryDigest(entry) !== expectedEntry)
       throw new PlanVersionError(
-        "conflict",
+        "entry-changed",
         `${item} changed in version ${open.id} since it was shown; nothing was changed. Read the version again and retry.`,
         [item],
       );
@@ -483,10 +500,20 @@ export function finishVersion(
   /** A link the graph could not verify (its file failed, say): an entry
    * recorded as built must have none. */
   unverified: (link: ItemLink) => boolean = () => false,
+  /** `entriesDigest` of the version as the caller showed it. */
+  expectedEntries?: string,
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
     const open = requireOpen(db);
+    if (
+      expectedEntries !== undefined &&
+      entriesDigest(versionEntries(db, open.id)) !== expectedEntries
+    )
+      throw new PlanVersionError(
+        "entry-changed",
+        `Version ${open.id} changed since it was shown; nothing was changed. Read the version again and retry.`,
+      );
     const progress = progressOf(open.id);
     const unfinished: string[] = [];
     const unsure: string[] = [];
