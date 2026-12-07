@@ -37,7 +37,8 @@ const killAt = (root, n) =>
     });
     let out = "";
     process_.stdout.on("data", (data) => (out += data));
-    process_.on("exit", (code, signal) => resolve({ code, signal, out }));
+    // "close", not "exit": the output is whole only once the pipe closes.
+    process_.on("close", (code, signal) => resolve({ code, signal, out }));
   });
 
 /**
