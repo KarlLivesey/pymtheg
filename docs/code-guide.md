@@ -27,6 +27,12 @@ Index once (`code_graph` `index`; on a cold project wait for the job with
   `requirement_links` `candidates` (likely code per record, with reasons),
   then one `add` with `links: [{record, selector}, …]` for the right ones,
   then `candidates` again for the rest: code linked so far ranks code near it.
+- **The design is a Markdown document:** import it (`design_documents`
+  `import` with `source`), then `plan_versions` `start` with
+  `fromDocument: "<its path>"`: each heading with an ID of its own
+  (`## R1 Title`) becomes record R1, linked to its heading, without retyping
+  it. Run it again after editing the document: only changed headings are
+  written, and records whose heading is gone are listed under `removed`.
 
 `start`, `plan` and `add` answer with each item's progress and link states,
 so do not follow them with `status`, `list` or `check`. Use `drift` when the
