@@ -318,10 +318,7 @@ export function executeGraph(
     return executeGraphOnce(request, options);
   return retryAfterTakeOver(
     async () =>
-      storagePath(
-        findProjectRoot(await projectFolder(request.root)),
-        "graph",
-      ),
+      storagePath(findProjectRoot(await projectFolder(request.root)), "graph"),
     () => executeGraphOnce(request, options),
     options.signal ?? new AbortController().signal,
   );
