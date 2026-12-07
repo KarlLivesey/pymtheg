@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio plan versions panel: progress, built from code links, carry and drop
-// with a reason, finish, adding an existing record, and drift, through the
+// with a reason, finish, adding an existing record, drift, and scoring a
+// review gate's target and freezing its next round, through the
 // real server and a headless browser. Ordering comes
 // from visible page state, never from sleeps.
 import { browserExecutable, browserType } from "./browser-launch.mjs";
@@ -21,6 +22,7 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { changeReview } from "../dist/architecture/review-gate-store.js";
 
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-plan-versions-ui-"));
@@ -288,6 +290,61 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Carried to next (needs the totals API)",
   );
+  // Review gates: a reviewer scores a target on the gate's criteria, and a
+  // change to the design under review is frozen as a new round.
+  const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
+  const document = async (text) => {
+    await mkdir(join(root, "design"), { recursive: true });
+    await writeFile(join(root, "design/requirements.md"), text);
+    execFileSync(process.execPath, [
+      cli,
+      "import-architecture",
+      join(root, "design"),
+      "--into",
+      root,
+      "--format",
+      "json",
+    ]);
+  };
+  await document("# Design\n\nStart counting.\n");
+  await changeReview({
+    ...options,
+    change: {
+      op: "define",
+      id: "design",
+      targets: ["R1"],
+      criteria: [{ id: "C1", title: "Complete", max: 5 }],
+      threshold: 4,
+      reviewers: 1,
+      inputs: ["requirements.md"],
+    },
+  });
+  // Closing and opening the panel reads it again.
+  const reopen = async () => {
+    for (let i = 0; i < 2; i++)
+      await page
+        .getByRole("button", { name: "Plan versions", exact: true })
+        .click();
+  };
+  await reopen();
+  const gate = panel.getByRole("region", { name: "Review gate design" });
+  await gate.getByRole("button", { name: "Score" }).click();
+  const scoring = gate.getByRole("form", { name: "Score R1" });
+  await scoring.getByLabel("Reviewer").fill("bob");
+  await scoring.getByLabel("Complete (0–5)").fill("5");
+  await scoring.getByRole("button", { name: "Save scores" }).click();
+  await expect(gate.getByRole("listitem")).toContainText("R1 accepted");
+  await expect(gate.getByRole("listitem")).toContainText("bob 5");
+  await expect(gate.getByRole("heading")).toHaveText(
+    "design: 1 of 1 accepted · round 1",
+  );
+  await document("# Design\n\nStart counting, then stop.\n");
+  await reopen();
+  await gate.getByRole("button", { name: "Freeze a new round" }).click();
+  await expect(gate.getByRole("heading")).toHaveText(
+    "design: 0 of 1 accepted · round 2",
+  );
+  await expect(gate.getByRole("button", { name: "Score" })).toHaveCount(1);
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
