@@ -48,6 +48,21 @@ export type CodeItemStatus =
   | "answered"
   | "open";
 
+/** A question's answers: the records that satisfy it and that the plan's
+ * progress judges built (an accepted decision; a function with its code
+ * linked), as `plan:<ID>`. The one rule a question's status, its
+ * `answeredBy`, open work and Studio read: answered when there is one. */
+export function questionAnswers(
+  records: Pick<PlanRecords, "record" | "satisfiersOf" | "partsOf">,
+  progress: { state: (item: string) => string },
+  question: string,
+): string[] {
+  return records
+    .satisfiersOf(question)
+    .filter((s) => progress.state(s) === "built")
+    .map((s) => "plan:" + s);
+}
+
 /** Each code item's shown status among `items`, from its links and the
  * plan's satisfies and parent connections (read through `records`), one at
  * a time, and each built component's. Other records are skipped. */
@@ -73,7 +88,7 @@ export function* codeItemStatuses(
         r.id,
         r.status === "superseded"
           ? "superseded"
-          : progress.state(r.id) === "built"
+          : questionAnswers(records, progress, r.id).length
             ? "answered"
             : "open",
       ];

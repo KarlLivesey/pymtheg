@@ -50,6 +50,7 @@ import * as table from "./plan-versions-table.js";
 import { progressContext } from "./plan-progress.js";
 import {
   codeItemStatuses,
+  questionAnswers,
   statusFromCode,
   type CodeItemStatus,
 } from "./plan-status.js";
@@ -1069,6 +1070,29 @@ export async function planCodeStatuses(
   }));
 }
 
+/** Every question's answers in the current plan (`questionAnswers`), by
+ * `plan:<ID>`: what open work and Studio read, so they agree with the
+ * question's status. */
+export async function planQuestionAnswers(
+  input: CodeLinkOptions,
+): Promise<Map<string, string[]>> {
+  return withPlan(input, false, (_store, plan, code) => {
+    const progress = progressContext(
+      plan.records,
+      code.linksOf,
+      () => undefined,
+    );
+    const answers = new Map<string, string[]>();
+    for (const record of plan.records.all())
+      if (record.kind === "question")
+        answers.set(
+          "plan:" + record.id,
+          questionAnswers(plan.records, progress, record.id),
+        );
+    return answers;
+  });
+}
+
 /** One planned item: its note, planned and code connections, and version history. */
 export async function planItemDetail(
   input: PlanItemDetailInput,
@@ -1116,23 +1140,12 @@ export async function planItemDetail(
       ...(record.location ? { location: record.location } : {}),
       ...(record.kind === "question"
         ? {
-            // Exactly the satisfiers that are built by the rule the
-            // question's status reads (codeItemStatuses): the two agree.
-            answeredBy: (() => {
-              const progress = progressContext(
-                snapshot.records,
-                code.linksOf,
-                () => undefined,
-              );
-              return snapshot.records
-                .connectionsInto(id)
-                .filter(
-                  (c) =>
-                    c.kind === "satisfies" &&
-                    progress.state(c.from.replace(/^plan:/, "")) === "built",
-                )
-                .map((c) => c.from);
-            })(),
+            // The rule the question's status reads (codeItemStatuses).
+            answeredBy: questionAnswers(
+              snapshot.records,
+              progressContext(snapshot.records, code.linksOf, () => undefined),
+              id,
+            ),
           }
         : {}),
       connections: [
