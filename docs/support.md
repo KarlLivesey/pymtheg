@@ -481,7 +481,9 @@ present and new or changed since the item entered the version; a link the
 graph cannot confirm makes it `unverified`. A linked symbol counts its members
 (a Go type its methods, a Rust struct its impl methods). Finishing is refused
 until every item is built, dropped or carried. Drift compares planned
-connections with resolved links: `unplanned`, `missing` and `unconfirmed`.
+connections with resolved links: `unplanned`, `missing` and `unconfirmed` (a
+planned `depends-on` that no code shows is `unconfirmed`, never `missing`: a
+dependency need not be a code connection).
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 
