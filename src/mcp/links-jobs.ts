@@ -4,6 +4,7 @@ import { Worker } from "node:worker_threads";
 import { randomUUID } from "node:crypto";
 import { findProjectRoot } from "../storage/local.js";
 import type { LinkView } from "./links-view.js";
+import type { WorkerInventory } from "./graph-worker.js";
 import {
   jobChildGroups,
   killChildGroups,
@@ -86,6 +87,9 @@ export function start(
   jobs: LinkJobs,
   action: string,
   input: Record<string, unknown>,
+  /** Auto-sync: the tree as the live inventory holds it, which the job's
+   * graph requests read in place of walking it (as graph jobs do). */
+  inventory?: WorkerInventory,
 ) {
   if (jobs.closed)
     throw Object.assign(Error("Link session closed; reconnect."), {
@@ -176,7 +180,11 @@ export function start(
   worker.on("message", onMessage);
   worker.on("error", onError);
   void linkWorker.exit.then(onExit);
-  worker.postMessage({ action, input: { ...input, root: jobs.root } });
+  worker.postMessage({
+    action,
+    input: { ...input, root: jobs.root },
+    ...(inventory ? { inventory } : {}),
+  });
   jobs.jobs.set(job.id, job);
   while (jobs.jobs.size > agentLimits.linkJobs)
     jobs.jobs.delete(jobs.jobs.keys().next().value!);
