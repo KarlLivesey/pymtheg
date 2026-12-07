@@ -278,7 +278,6 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "map":
       return mapOperation(f, e);
-      );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
     case "length":
