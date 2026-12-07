@@ -55,7 +55,7 @@ export type ContractExpr =
       args: ContractExpr[];
     }
   /** A built-in String operation: startsWith, endsWith, contains (Bools)
-   * or slice(from, to), on code points with both ends clamped. */
+   * or slice(from, to), on code points, failing outside the String. */
   | {
       kind: "text";
       op: keyof typeof stringBuiltin;
@@ -794,6 +794,8 @@ export function lowerBody(
       case "let": {
         const t = s.type ? ir.types.get(nodeKey(s.type.span)) : typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);
+        if (t.kind === "channel")
+          throw new BodyUnsupported("Channels are not emitted yet");
         const value = expr(s.expr);
         bind(s.name, t);
         return {
@@ -930,6 +932,12 @@ export function lowerBody(
         return { kind: "unknown", reason: s.reason };
       case "try":
         throw new BodyUnsupported("? propagation is not emitted yet");
+      case "branch":
+      case "send":
+      case "close":
+        throw new BodyUnsupported(
+          "Channels and branch blocks are not emitted yet",
+        );
     }
   };
   if (d.kind === "op") return undefined;

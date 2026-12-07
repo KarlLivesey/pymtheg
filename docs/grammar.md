@@ -26,7 +26,7 @@ Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 On a String, `s.startsWith(t)`, `s.endsWith(t)` and `s.contains(t)`
 are Bools, and `s.slice(from, to)` is the code points from `from` up to
-`to`, each clamped to the length (empty when `from >= to`).
+`to`; bounds outside the String are checked as a list slice's are.
 `xs + ys` joins two lists of one element type (`out = out + [x];` collects
 results). A loop that only adds onto a local (`out = out + [x]`,
 `n = n + 1`) leaves it a size bound for later loops: its size before plus
@@ -64,6 +64,8 @@ statement = 'let' ['mut'] name [ ':' typeRef ] '=' expr ['?'] ';' | name '=' exp
             [ 'backoff' expr [ '..' expr ] ] [ 'within' expr ] block
           | 'parallel' [ 'for' name 'in' expr ]
             '{' { 'call' name '(' args ')' ['as' name] ';' } '}'
+          | 'parallel' '{' { 'branch' block } '}'
+          | 'send' name '(' expr ')' ';' | 'close' name ';'
           | 'while' expr [ 'bound' expr ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
@@ -124,6 +126,18 @@ all at once; the list is read once, before any call. g returns Unit or
 the remaining calls may be skipped or stopped (running their own cancellation
 cleanup). `time` is one call's, other metrics are per element.
 A protocol call in a `parallel for` is pending per element, as in a block.
+`parallel { branch { … } branch { … } }` runs blocks of statements at once;
+`verify` explores every order in which their steps interleave. A branch reads
+the locals from before the block and keeps its own; it changes no outer local
+and does not leave the flow. Branches share values through a channel:
+`let q: Channel<T> = channel(4);` is a queue of at most 4 values (values, not
+resources), used only inside branch blocks. `send q(v);` waits while it is
+full, `close q;` ends it, and `for x in q { … }` receives until it is closed
+and drained. Misuse is C015. A deadlock (every branch left waiting), a send after
+close and a second close are violations. A receiving loop's work is bounded by the values
+the block's branches send on the channel; a block's `time` is the sum of its
+branches, since one may wait for another. Channels are not emitted in
+scaffolds yet.
 `within 15min` starts no attempt once 15min have passed: the retry then takes
 at most 15min plus one attempt, and checking explores stopping at any attempt.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch

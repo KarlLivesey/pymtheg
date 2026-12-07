@@ -249,6 +249,10 @@ export function domain(
       throw new FlowUnsupported(
         `Provide explicit finite ${type.kind} inputs for ${key}`,
       );
+    case "channel":
+      throw new FlowUnsupported(
+        `A channel is a flow's own and never an input (${key})`,
+      );
     case "result":
       return [{ tag: "Ok", value: null }]
         .flatMap(() =>

@@ -294,5 +294,9 @@ export function cancelFrame(
   frame.cancelling = true;
   if (stopping) frame.stopping = true;
   delete frame.pending;
+  // Branch blocks stop with the flow; its handler sees its own locals.
+  const threads = frame.threads && Object.values(frame.threads)[0];
+  if (threads) frame.env = threads.outer;
+  delete frame.threads;
   frame.pc = plan.programs.get(frame.flow)!.cancel ?? 0;
 }

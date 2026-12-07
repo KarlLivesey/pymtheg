@@ -118,13 +118,13 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       body("inside"),
     );
     assert.ok(
-      body("rest").includes("[...id].slice(Number(3n), Number("),
+      body("rest").includes("pymthegSlice([...id], 3n, "),
       body("rest"),
     );
     assert.ok(go.includes("strings.HasPrefix(p, "), go);
     assert.ok(go.includes("pymthegSlice(id, "), go);
     assert.ok(rust.includes("p.starts_with(("), rust);
-    assert.ok(rust.includes("id.chars().take("), rust);
+    assert.ok(rust.includes("id.chars().collect::<Vec<char>>()["), rust);
     // Membership and quantifiers range over the list's elements.
     assert.ok(
       body("listed").includes(

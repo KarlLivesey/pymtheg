@@ -2,8 +2,8 @@
 /**
  * The built-in String operations. On a String local `s`, `s.startsWith(t)`,
  * `s.endsWith(t)` and `s.contains(t)` are Bools, and `s.slice(from, to)` is
- * the String of the code points from `from` up to `to`, each clamped to the
- * length (empty when `from >= to`), counted as `s.length` counts them.
+ * the String of the code points from `from` up to `to`, counted as
+ * `s.length` counts them; bounds outside the String fail (C013, C014).
  * Each call records a `builtin:String…` target that behaviour, contract
  * lowering and scaffolds read, as Map's calls do (core-maps.ts).
  */
