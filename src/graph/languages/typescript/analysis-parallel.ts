@@ -159,8 +159,7 @@ export async function runAnalysisInWorkers(
       : 0;
     // Until a group is measured, at least twice the model's heap: a
     // worker's programs come on top of its model.
-    const need =
-      Math.max(peak, perWorker, peak ? 0 : model0 * 2) * HEADROOM;
+    const need = Math.max(peak, perWorker, peak ? 0 : model0 * 2) * HEADROOM;
     return need === 0
       ? 1
       : Math.max(1, Math.min(workers, Math.floor(budget / need)));
