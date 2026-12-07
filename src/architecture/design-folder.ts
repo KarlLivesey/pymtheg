@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: MIT
+/** The design folder's files, as each file's digest. A file whose size,
+ * times and inode match the manifest the store keeps of the folder it last
+ * wrote or loaded is taken from that manifest, unread; only the others are
+ * read. So a check of a large, unchanged folder costs a directory walk, not
+ * a read of every file.
+ *
+ * A file changed within the same clock tick as its manifest entry was
+ * recorded would keep its stat, so an entry recorded within `racyNs` of the
+ * file's modification is kept without one ("racy", as Git calls it): the
+ * file is read and digested at every check until a later save records it
+ * again. */
+import { lstat, readdir, readFile } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import type { DatabaseSync as Database } from "node:sqlite";
+import { hash, hashParts } from "../shared/identity.js";
+import { compareText } from "../shared/order.js";
+import {
+  designFolder,
+  designFolderFiles,
+  designStagingName,
+} from "../storage/layout.js";
+import { ArchitectureConflict } from "./import-merge.js";
+import { architectureLimits } from "./limits.js";
+
+/** One file of the folder: its digest, its stat key ("" when it must be
+ * read at the next check) and, when asked for, its text. */
+export interface FolderFile {
+  digest: string;
+  stat: string;
+  modifiedNs: bigint;
+  text?: string;
+}
+/** Relative path in the design folder → file. */
+export type FolderState = Map<string, FolderFile>;
+/** Relative path → digest and stat key, as the store keeps it. */
+export type Manifest = Map<string, { digest: string; stat: string }>;
+
+const racyNs = 2_000_000_000n;
+/** A manifest knowing no file: every file is read. */
+export const noManifest = (): Manifest => new Map();
+
+/** The paths the text form reads and writes. Any other file in the folder
+ * is not the design's: it is never read, digested or removed. */
+export const designPath = (path: string) =>
+  Object.hasOwn(designFolderFiles, path) ||
+  /^(documents|versions|links|history)\//.test(path) ||
+  /^plan\/(document\.json|order|records\/[^/]+\.json)$/.test(path);
+
+/** A file's digest. */
+export const fileDigest = (text: string) => hash(text);
+
+/** One digest of the whole folder, from each file's path and digest. */
+export const folderDigest = (digests: Iterable<readonly [string, string]>) =>
+  hashParts(...[...digests].sort(([a], [b]) => compareText(a, b)).flat());
+
+/** The folder's digest from its state. */
+export const stateDigest = (state: FolderState) =>
+  folderDigest([...state].map(([path, file]) => [path, file.digest] as const));
+
+/** The folder's files, or null when there is none. Symbolic links are
+ * refused, and sizes are checked before any file is read, so an oversized
+ * file is refused rather than held in memory. With `withText` every file is
+ * read and its text kept; otherwise a file the manifest knows unchanged is
+ * not read. */
+export async function scanDesignFolder(
+  root: string,
+  manifest: Manifest,
+  withText: boolean,
+): Promise<FolderState | null> {
+  const top = join(root, designFolder);
+  try {
+    await lstat(top);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  const files: FolderState = new Map();
+  let total = 0;
+  const walk = async (directory: string) => {
+    const info = await lstat(directory);
+    if (!info.isDirectory() || info.isSymbolicLink())
+      throw Error(`${relative(root, directory)} must be a real directory`);
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name),
+        name = relative(top, path).split(sep).join("/");
+      if (entry.isDirectory()) await walk(path);
+      // Only the writer's own staging files are skipped, never a document.
+      else if (designStagingName.test(entry.name) || !designPath(name))
+        continue;
+      else {
+        const file = await lstat(path, { bigint: true });
+        if (!file.isFile())
+          throw Error(`${relative(root, path)} must be a regular file`);
+        if (file.size > BigInt(architectureLimits.documentBytes))
+          throw new ArchitectureConflict(
+            `${relative(root, path)} is larger than the 16 MiB limit for a design file. Nothing was loaded; move it out of ${designFolder} and run the command again.`,
+          );
+        total += Number(file.size);
+        if (total > architectureLimits.retainedBytes)
+          throw new ArchitectureConflict(
+            `${designFolder} holds more than the 512 MiB a design can retain. Nothing was loaded.`,
+          );
+        const stat = `${file.size}:${file.mtimeNs}:${file.ctimeNs}:${file.ino}`;
+        const known = manifest.get(name);
+        if (!withText && known?.stat && known.stat === stat)
+          files.set(name, {
+            digest: known.digest,
+            stat,
+            modifiedNs: file.mtimeNs,
+          });
+        else {
+          const text = await readFile(path, "utf8");
+          files.set(name, {
+            digest: fileDigest(text),
+            stat,
+            modifiedNs: file.mtimeNs,
+            ...(withText ? { text } : {}),
+          });
+        }
+      }
+    }
+  };
+  await walk(top);
+  return files;
+}
+
+/** Only files init makes, as init makes them (or some of them, when init
+ * stopped part way): a folder with no design in it. */
+export const blankState = (state: FolderState) =>
+  [...state].every(
+    ([path, file]) =>
+      Object.hasOwn(designFolderFiles, path) &&
+      file.digest ===
+        fileDigest(designFolderFiles[path as keyof typeof designFolderFiles]),
+  );
+
+/** The manifest to keep for `state`, recorded now: an entry modified within
+ * `racyNs` of now keeps no stat, so it is read again at the next check. */
+export function manifestOf(state: FolderState): Manifest {
+  const now = BigInt(Date.now()) * 1_000_000n;
+  return new Map(
+    [...state].map(([path, file]) => [
+      path,
+      {
+        digest: file.digest,
+        stat: file.modifiedNs + racyNs >= now ? "" : file.stat,
+      },
+    ]),
+  );
+}
+
+const table =
+  "CREATE TABLE IF NOT EXISTS design_text_files (path TEXT PRIMARY KEY, digest TEXT NOT NULL, stat TEXT NOT NULL)";
+
+/** The store's manifest of the folder; empty when it keeps none. */
+export function readManifest(db: Database): Manifest {
+  if (
+    !db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_files'")
+      .get()
+  )
+    return new Map();
+  return new Map(
+    db
+      .prepare("SELECT path, digest, stat FROM design_text_files")
+      .all()
+      .map((row) => [
+        String(row.path),
+        { digest: String(row.digest), stat: String(row.stat) },
+      ]),
+  );
+}
+
+/** Replaces the store's manifest with `next`, changing only the rows that
+ * differ from `previous` (what the store held). Run inside the caller's
+ * transaction. */
+export function writeManifest(
+  db: Database,
+  previous: Manifest,
+  next: Manifest,
+) {
+  db.exec(table);
+  const put = db.prepare(
+    "INSERT INTO design_text_files VALUES (?,?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest, stat=excluded.stat",
+  );
+  const drop = db.prepare("DELETE FROM design_text_files WHERE path=?");
+  for (const [path, entry] of next) {
+    const held = previous.get(path);
+    if (held?.digest !== entry.digest || held.stat !== entry.stat)
+      put.run(path, entry.digest, entry.stat);
+  }
+  for (const path of previous.keys()) if (!next.has(path)) drop.run(path);
+}
+
+/** The folder's texts (every file read), or null when there is none. */
+export async function readFolderText(
+  root: string,
+): Promise<Map<string, string> | null> {
+  const state = await scanDesignFolder(root, noManifest(), true);
+  return state && new Map([...state].map(([path, f]) => [path, f.text!]));
+}

@@ -56,6 +56,7 @@ import {
 } from "../dist/architecture/plan-rows.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
 import {
+  designText,
   parseDesignText,
   readDesignText,
 } from "../dist/architecture/design-text.js";
@@ -1531,6 +1532,9 @@ test("plan versions: built comes from code links; finish needs every item built,
         held.design.codeLinks.length,
       );
       assert.deepEqual(parseDesignText(text), held);
+      // Byte for byte what a full rewrite of the store's design gives,
+      // though each write wrote only the files it changed.
+      assert.deepEqual(text, designText(held));
     } finally {
       closeArchitectureStore(store);
     }
