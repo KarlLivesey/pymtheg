@@ -681,6 +681,11 @@ export function searchSymbols(
   store.readCheckpoint?.();
   return symbolRows.searchSymbols(store.db, text, limit, caseSensitive);
 }
+/** Each declaration's name, kind, file and doc comment, streamed. */
+export function symbolWordRows(store: SqliteGraphStore) {
+  store.readCheckpoint?.();
+  return symbolRows.symbolWordRows(store.db);
+}
 export function fileSnapshot(
   store: SqliteGraphStore,
   path: string,
