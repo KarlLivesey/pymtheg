@@ -235,7 +235,7 @@ export async function editPlanned(
   return { item: record.id };
 }
 
-const connection = z
+const driftConnection = z
   .object({ kind: z.enum(planConnectionKinds), to: z.string().min(1).max(120) })
   .strict();
 const driftChangeSchema = z
@@ -247,8 +247,8 @@ const driftChangeSchema = z
         z
           .object({
             item: z.string().min(1).max(120),
-            connections: z.array(connection).max(200).optional(),
-            disconnect: z.array(connection).max(200).optional(),
+            connections: z.array(driftConnection).max(200).optional(),
+            disconnect: z.array(driftConnection).max(200).optional(),
           })
           .strict(),
       )
