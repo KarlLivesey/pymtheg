@@ -70,11 +70,13 @@ test("D and H: refusals name the accepted arguments; project_info says files are
     const { tools } = await s.client.listTools();
     const links_ = tools.find((t) => t.name === "requirement_links");
     assert.match(links_.description, /refresh link, to, expectedTarget;/);
-    // plan_versions remove deletes a record: clients must ask first.
-    assert.equal(
-      tools.find((t) => t.name === "plan_versions").annotations.destructiveHint,
-      true,
-    );
+    // Both remove records or links: clients must ask first.
+    for (const name of ["plan_versions", "requirement_links"])
+      assert.equal(
+        tools.find((t) => t.name === name).annotations.destructiveHint,
+        true,
+        name,
+      );
     assert.match(links_.description, /unlinked symbols, symbolLimit;/);
     const refresh = await errorText(s, "requirement_links", {
       action: "refresh",

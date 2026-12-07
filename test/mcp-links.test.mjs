@@ -92,6 +92,25 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    // A drop, carry or replan names the entry a status row showed; a
+    // changed entry is refused with advice to read it again.
+    const row = version.version.items.find((i) => i.item === "R0");
+    const staleEntry = await raw("plan_versions", {
+      action: "drop",
+      item: "R0",
+      expectedEntry: "0".repeat(16),
+    });
+    assert.equal(staleEntry.structuredContent.error.code, "entry-changed");
+    assert.match(
+      staleEntry.structuredContent.error.action,
+      /read plan_versions status again/,
+    );
+    const replanned = await call("plan_versions", {
+      action: "replan",
+      item: "R0",
+      expectedEntry: row.entry,
+    });
+    assert.equal(replanned.error, undefined, JSON.stringify(replanned));
     // The revision says where it was made.
     const summary = await call("read_architecture", { section: "summary" });
     assert.equal(summary.revisions[0].source, "Saved over MCP (plan_versions)");
@@ -252,6 +271,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       expectedTarget: "0".repeat(64),
     });
     assert.equal(stale.structuredContent.error.code, "link-changed");
+    assert.match(stale.structuredContent.error.action, /list it again/);
     await link("remove", { link: ids[2], expectedTarget: shown.target });
     // Candidates come from a record's words, with the words that matched.
     await link("requirement", { id: "R9", title: "Save a value" });

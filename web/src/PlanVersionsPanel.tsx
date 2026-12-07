@@ -38,6 +38,8 @@ interface Status {
     title: string;
     note: string;
     status: "open" | "finished";
+    /** Every entry as read: sent back with a finish. */
+    entriesDigest?: string;
     progress: Counts;
     groups: { group: string; progress: Counts }[];
     /** Open version: records in the current plan whose linked code is gone. */
@@ -399,6 +401,8 @@ export function PlanVersionsPanel({
                       {
                         item: bare(adding.id),
                         ...(addGroup.trim() ? { group: addGroup.trim() } : {}),
+                        // Offered as not in this version: refused if it is now.
+                        expectedEntry: null,
                       },
                     ],
                   },
@@ -447,7 +451,9 @@ export function PlanVersionsPanel({
               ...(nextTitle.trim() ? { title: nextTitle.trim() } : {}),
             };
             void change(
-              open ? { action: "finish", next } : { action: "start", ...next },
+              open
+                ? { action: "finish", next, expectedEntries: v?.entriesDigest }
+                : { action: "start", ...next },
               () => {
                 setSelected("");
                 setNextId("");
