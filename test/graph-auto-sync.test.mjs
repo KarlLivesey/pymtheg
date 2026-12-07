@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
@@ -229,20 +230,26 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       'import { b } from "./b.js";\nexport const a = () => b();\n',
     );
     write(root, "src/b.ts", "export function b() {\n  return 1;\n}\n");
-    client = new Client({ name: "auto-sync", version: "1" });
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: [resolve("dist/cli/main.js"), "mcp", root],
-        // The shared daemon leaves with its last client.
-        env: {
-          ...process.env,
-          PYMTHEG_AUTO_SYNC: "1",
-          PYMTHEG_GRAPH_DAEMON_LINGER_MS: "0",
-        },
-        stderr: "pipe",
-      }),
-    );
+    const session = async () => {
+      const opened = new Client({ name: "auto-sync", version: "1" });
+      await opened.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [resolve("dist/cli/main.js"), "mcp", root],
+          // Started in the project, as an agent starts it: so is the daemon.
+          cwd: root,
+          // The shared daemon leaves with its last client.
+          env: {
+            ...process.env,
+            PYMTHEG_AUTO_SYNC: "1",
+            PYMTHEG_GRAPH_DAEMON_LINGER_MS: "0",
+          },
+          stderr: "pipe",
+        }),
+      );
+      return opened;
+    };
+    client = await session();
     const graphCall = async (action) => {
       let reply = await client.callTool({
         name: "code_graph",
@@ -442,8 +449,29 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     write(root, "src/held.ts", "export const held = 1;\n");
     holder.kill("SIGKILL");
     await gone;
-    if ((await synced(revision)) === null) return;
+    revision = await synced(revision);
+    if (revision === null) return;
     await equalToCold("after a dead holder");
+    // The folder deleted and made again at its path while its daemon runs
+    // (here moved aside and copied back), with a new file: a new session's
+    // daemon serves the new folder, never the old one.
+    const aside = join(base, "aside");
+    renameSync(root, aside);
+    cpSync(aside, root, { recursive: true });
+    rmSync(aside, { recursive: true, force: true });
+    write(root, "src/fresh.ts", "export const fresh = 1;\n");
+    // Rust's parse reads the working directory, which the old daemon lost.
+    write(
+      root,
+      "Cargo.toml",
+      '[package]\nname = "p"\nversion = "0.1.0"\nedition = "2021"\n',
+    );
+    write(root, "src/lib.rs", "pub fn fresh() -> u32 {\n    1\n}\n");
+    const first = client;
+    client = await session();
+    await first.close();
+    if ((await synced(revision)) === null) return;
+    await equalToCold("after the folder was made again");
   } finally {
     await client?.close();
     rmSync(base, { recursive: true, force: true });

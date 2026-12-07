@@ -2,16 +2,18 @@
 /**
  * The symbols a file declares, from its syntax alone: what extraction's visit
  * records for each node (extract-visit.ts uses `declaredAt` and
- * `skipsChildren` for that), without the checker or any link. A project's
- * first index publishes these before the long analysis, so an early answer
- * has the file's symbols; analysis then writes the file whole.
+ * `skipsChildren` for that), without the checker, and its call sites as
+ * unresolved links. A project's first index publishes these before the long
+ * analysis, so an early answer has the file's symbols and possible callers;
+ * analysis then writes the file whole.
  */
 import ts from "typescript";
-import type { Json, SymbolDraft } from "../../types.js";
+import type { Json, LinkDraft, SymbolDraft } from "../../types.js";
 import { syntaxFailure, syntaxSource } from "./project-syntax.js";
 import {
   anchorOf,
   identityOf,
+  isEntityChain,
   isEntityName,
   isJsFile,
   isScopedDeclaration,
@@ -72,25 +74,77 @@ export function skipsChildren(node: ts.Node): boolean {
   );
 }
 
-/** Every symbol a source file declares, in the visit's order. */
-export function declaredSymbols(file: ts.SourceFile): SymbolDraft[] {
-  const symbols: SymbolDraft[] = [];
-  const visit = (node: ts.Node): void => {
-    const declared = declaredAt(node);
-    if (declared) symbols.push(declared.symbol);
-    if (!skipsChildren(node)) ts.forEachChild(node, visit);
+/**
+ * A call site as extraction spells it (extract-calls.ts callLink, the callee
+ * at extract-lookup.ts calleeTarget), from syntax alone: no target, so a
+ * query lists it only as a possible caller (command-possible.ts).
+ */
+function callSite(
+  file: ts.SourceFile,
+  owner: string,
+  callee: ts.Expression,
+  extra: { [key: string]: Json } = {},
+): LinkDraft {
+  const expression = unwrap(callee);
+  const targetName = isEntityChain(expression)
+    ? expression.getText(file)
+    : ts.isPropertyAccessExpression(expression)
+      ? `(expression).${expression.name.text}`
+      : "(expression)";
+  const at = ts.isPropertyAccessExpression(expression)
+    ? expression.name
+    : ts.isElementAccessExpression(expression) ||
+        ts.isIdentifier(expression) ||
+        expression.kind === ts.SyntaxKind.SuperKeyword
+      ? expression
+      : callee;
+  return {
+    sourceKey: owner,
+    kind: "calls",
+    targetName,
+    range: { start: at.getStart(file), end: at.end },
+    ...(Object.keys(extra).length ? { data: extra } : {}),
   };
-  visit(file);
-  return symbols;
 }
 
-/** The symbols of a source text parsed alone (no program, no checker),
- * under the file name analysis gives it, which its identity is read from.
- * None for a file with a syntax error: its analysis stores it failed. */
+/**
+ * Every symbol a source file declares, in the visit's order, and its call
+ * sites, each from the innermost anchor around it, as extraction's visit
+ * gives them their owner.
+ */
+export function declaredSymbols(file: ts.SourceFile): {
+  symbols: SymbolDraft[];
+  links: LinkDraft[];
+} {
+  const symbols: SymbolDraft[] = [];
+  const links: LinkDraft[] = [];
+  const visit = (node: ts.Node, owner: string): void => {
+    const declared = declaredAt(node);
+    if (declared) symbols.push(declared.symbol);
+    const anchor = anchorOf(node);
+    if (anchor) owner = keyOf(anchor);
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind !== ts.SyntaxKind.ImportKeyword
+    )
+      links.push(callSite(file, owner, node.expression));
+    else if (ts.isNewExpression(node))
+      links.push(callSite(file, owner, node.expression, { construct: true }));
+    if (!skipsChildren(node))
+      ts.forEachChild(node, (child) => visit(child, owner));
+  };
+  visit(file, keyOf(file));
+  return { symbols, links };
+}
+
+/** The symbols and call sites of a source text parsed alone (no program,
+ * no checker), under the file name analysis gives it, which its identity is
+ * read from. None for a file with a syntax error: its analysis stores it
+ * failed. */
 export function outlineSource(
   path: string,
   text: string,
-): SymbolDraft[] | undefined {
+): { symbols: SymbolDraft[]; links: LinkDraft[] } | undefined {
   const source = syntaxSource(path, text);
   // Without a byte-order mark the syntax check reads this same parse.
   const bom = text.startsWith("\uFEFF");

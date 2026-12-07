@@ -32,7 +32,7 @@ jobs:
   npm:
     name: npm serves the version
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 70
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -51,17 +51,17 @@ jobs:
             *) echo "::error::'$v' is not a version"; exit 1 ;;
           esac
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - name: Wait until npm serves it (at most 15 minutes)
+      - name: Wait until npm serves it (at most 60 minutes)
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          deadline=$(( $(date +%s) + 900 ))
+          deadline=$(( $(date +%s) + 3600 ))
           until [ "$(npm view "pymtheg@$VERSION" version 2>/dev/null)" = "$VERSION" ]; do
             if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::error::npm does not serve pymtheg@$VERSION after 15 minutes"
+              echo "::error::npm does not serve pymtheg@$VERSION after 60 minutes"
               exit 1
             fi
-            sleep 20
+            sleep 30
           done
           echo "npm serves pymtheg@$VERSION"
 

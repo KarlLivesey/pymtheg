@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { sortedJson } from "../shared/order.js";
 export interface FieldChange {
   path: string;
   before: string;
@@ -7,8 +8,20 @@ export interface FieldChange {
 }
 const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
-/** Linear structural comparison, bounded presentation. Arrays remain ordered values. */
-export function fieldChanges(before: unknown, after: unknown, limit = 200) {
+/** Linear structural comparison, bounded presentation. Arrays remain ordered
+ * values; object key order is no change, except in the top-level fields
+ * named in `ordered`, whose key order is content (a function's `args`). */
+export function fieldChanges(
+  before: unknown,
+  after: unknown,
+  limit = 200,
+  ordered: readonly string[] = [],
+) {
+  const orderedPaths = new Set(
+    ordered.map(
+      (field) => "/" + field.replaceAll("~", "~0").replaceAll("/", "~1"),
+    ),
+  );
   const changes: FieldChange[] = [];
   let truncated = false;
   const display = (v: unknown) =>
@@ -23,14 +36,29 @@ export function fieldChanges(before: unknown, after: unknown, limit = 200) {
       truncated = true;
       return;
     }
-    if (object(a) && object(b))
-      for (const key of new Set([...Object.keys(a), ...Object.keys(b)]))
+    if (object(a) && object(b)) {
+      const [was, now] = [Object.keys(a), Object.keys(b)];
+      if (
+        orderedPaths.has(path) &&
+        was.length === now.length &&
+        was.some((key, i) => key !== now[i]) &&
+        was.every((key) => Object.hasOwn(b, key))
+      )
+        changes.push({
+          path: path + " (order)",
+          before: was.join(", "),
+          after: now.join(", "),
+          truncated: false,
+        });
+      for (const key of new Set([...was, ...now]))
         visit(
           a[key],
           b[key],
           path + "/" + key.replaceAll("~", "~0").replaceAll("/", "~1"),
         );
-    else {
+    } else {
+      // Values equal but for object key order are the same field.
+      if (sortedJson(a) === sortedJson(b)) return;
       const left = display(a),
         right = display(b);
       if (left === right) return;

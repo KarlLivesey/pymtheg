@@ -178,14 +178,7 @@ export interface Lookup {
   /** For a receiver the checker types `any`: the members of what flows into it. */
   flowed?: readonly ts.Symbol[];
 }
-export const isEntityChain = (node: ts.Expression): boolean =>
-  ts.isIdentifier(node) ||
-  node.kind === ts.SyntaxKind.ThisKeyword ||
-  node.kind === ts.SyntaxKind.SuperKeyword ||
-  (ts.isPropertyAccessExpression(node) && isEntityChain(node.expression)) ||
-  (ts.isElementAccessExpression(node) &&
-    ts.isStringLiteralLike(node.argumentExpression) &&
-    isEntityChain(node.expression));
+export { isEntityChain } from "./symbols-syntax.js";
 
 export const requiredProperty = (element: ts.BindingElement) =>
   element.dotDotDotToken || element.initializer

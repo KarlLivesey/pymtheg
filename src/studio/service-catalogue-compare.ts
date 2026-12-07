@@ -13,6 +13,8 @@
  * target by its stable ID, or by name and "(unresolved)"). */
 import { fieldChanges, type FieldChange } from "../architecture/diff.js";
 import { architectureDetail } from "../architecture/model.js";
+import { edgeTargetKind } from "../architecture/model-build.js";
+import { orderedFunctionFields } from "../architecture/model-catalogue.js";
 import type {
   ArchitectureDocument,
   ArchitectureEntity,
@@ -125,15 +127,23 @@ export async function compareCatalogues(
   // when what it calls resolves differently (a callee removed, say).
   const entities = new Map(index.entities.map((e) => [e.id, e]));
   // An unresolved target defined only in another revision says so, as the
-  // index's warning does.
+  // index's warning does: only a definition of the kind the edge resolves
+  // to counts (a call's function, a type reference's type).
   const definedIn = new Map<string, Set<string>>();
+  const named = (kind: string, key: string) => JSON.stringify([kind, key]);
   for (const e of index.entities)
     if (compared.has(e.kind))
-      definedIn.set(e.key, (definedIn.get(e.key) ?? new Set()).add(e.document));
+      definedIn.set(
+        named(e.kind, e.key),
+        (definedIn.get(named(e.kind, e.key)) ?? new Set()).add(e.document),
+      );
   const outgoing = new Map<string, string[]>();
   for (const edge of index.edges) {
     const target = entities.get(edge.to);
-    const elsewhere = [...(definedIn.get(edge.targetName) ?? [])]
+    const candidates = definedIn.get(
+      named(edgeTargetKind(edge.kind), edge.targetName),
+    );
+    const elsewhere = [...(candidates ?? [])]
       .filter((d) => d !== edge.document)
       .sort();
     const shown = target
@@ -192,7 +202,12 @@ export async function compareCatalogues(
       };
       if (row.change !== "changed") return item;
       const [a, b] = [row.a!, row.b!];
-      const fields = fieldChanges(data(a), data(b), shownFields);
+      const fields = fieldChanges(
+        data(a),
+        data(b),
+        shownFields,
+        a.kind === "function" ? orderedFunctionFields : [],
+      );
       const [was, now] = [edgesOf(a), edgesOf(b)];
       const added = [...now].filter((x) => !was.has(x)).sort();
       const removed = [...was].filter((x) => !now.has(x)).sort();

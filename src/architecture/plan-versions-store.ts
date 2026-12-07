@@ -126,7 +126,14 @@ export async function withPlan<T>(
 ): Promise<T> {
   const root = await projectRoot(input.root);
   const orEmpty = input.orEmpty ?? false;
-  return withStore(root, write, input.writer, withHeadPlan, orEmpty);
+  return withStore(
+    root,
+    write,
+    input.writer,
+    withHeadPlan,
+    orEmpty,
+    input.designLoaded,
+  );
   async function withHeadPlan(store: ArchitectureStore | null) {
     if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
       throw new PlanVersionError("no-plan", noPlan(!!store));
