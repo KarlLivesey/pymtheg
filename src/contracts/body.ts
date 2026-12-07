@@ -6,6 +6,7 @@
  */
 import { contractExpression } from "./expression.js";
 import { formatDuration } from "../language/lexer.js";
+import { CLOCK_EVENT, timeMachine } from "../behaviour/machine-time.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
 import {
@@ -128,6 +129,13 @@ export type ContractExpr =
       type: ContractType;
     }
   | { kind: "unary"; op: "!" | "-"; expr: ContractExpr }
+  /** The smaller or larger of two machine integers (`min`/`max`). */
+  | {
+      kind: "extreme";
+      op: "min" | "max";
+      left: ContractExpr;
+      right: ContractExpr;
+    }
   | {
       kind: "binary";
       op: string;
@@ -258,6 +266,10 @@ export interface ContractBody {
 export interface ContractMachine {
   symbolId: string;
   name: string;
+  /** A timed machine counts time in whole steps of `stepMs` (`clock`):
+   * `event` is the clock tick, called once per step by the caller (the
+   * machine reads no clock), and every Duration and timer is in steps. */
+  clock?: { stepMs: string; event: string };
   /** Why the machine is not emitted; its lists are then empty. */
   unsupported?: string;
   states: {
@@ -327,6 +339,7 @@ function integers(e: ContractExpr): string[] {
     case "unary":
       return integers(e.expr);
     case "binary":
+    case "extreme":
       return [...integers(e.left), ...integers(e.right)];
     case "quantifier":
       return [...integers(e.size), ...integers(e.body)];
@@ -949,12 +962,12 @@ export function lowerBody(
   };
 }
 
-/** Lower a self-contained machine; throws BodyUnsupported for composition. */
-export function lowerMachine(m: Machine): ContractMachine {
-  if (m.clock)
-    throw new BodyUnsupported(
-      `Machine ${m.name} has a clock; timed machines are not emitted yet`,
-    );
+/** Lower a self-contained machine; throws BodyUnsupported for composition.
+ * A timed machine is lowered as checking counts it (machine-time.ts): time
+ * in whole clock steps, timers that stop at one past their bound, and the
+ * clock tick as an event of its own. */
+export function lowerMachine(source: Machine): ContractMachine {
+  const m = source.clock ? timeMachine(source) : source;
   const params = new Map((m.params ?? []).map((p) => [p.name, p.value]));
   const states = new Set(m.states.map((s) => s.name));
   // Enum variant names. Data lowering turns most into strings already; one
@@ -1009,6 +1022,15 @@ export function lowerMachine(m: Machine): ContractMachine {
           left: expr(e.left, locals),
           right: expr(e.right, locals),
         };
+      case "call":
+        if ((e.name === "min" || e.name === "max") && e.args.length === 2)
+          return {
+            kind: "extreme",
+            op: e.name,
+            left: expr(e.args[0]!.expr, locals),
+            right: expr(e.args[1]!.expr, locals),
+          };
+        throw new BodyUnsupported(`Unsupported machine call ${e.name}`);
       default:
         throw new BodyUnsupported(
           e.kind === "field"
@@ -1023,6 +1045,14 @@ export function lowerMachine(m: Machine): ContractMachine {
   return {
     symbolId: m.id,
     name: m.name,
+    ...(source.clock
+      ? {
+          clock: {
+            stepMs: String(source.clock.step),
+            event: CLOCK_EVENT,
+          },
+        }
+      : {}),
     states: m.states.map((s) => {
       if (!s.values && !["Bool", "Int", "Nat"].includes(s.type.name))
         throw new BodyUnsupported(

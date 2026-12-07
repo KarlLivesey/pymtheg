@@ -347,6 +347,11 @@ function expression(f: Frame, e: ContractExpr): string {
           value(f, x, e.type?.kind === "list" ? e.type.element : undefined),
         )
         .join(", ")}]`;
+    case "extreme":
+      // Machine integers are i64.
+      if (!f.machine)
+        throw new RustUnsupported("min and max outside a machine");
+      return `std::cmp::${e.op}(${expression(f, e.left)}, ${expression(f, e.right)})`;
     case "unary":
       if (e.op === "!") return `!(${expression(f, e.expr)})`;
       return f.machine
@@ -839,6 +844,12 @@ export function rustMachine(
   const init = frame();
   const lines = [
     `// Machine ${m.name}: one state struct and plain functions. A step requires its event to be enabled.`,
+    ...(m.clock
+      ? [
+          `// Time is injected: call ${base}_${member(m.clock.event)} once per clock step of ${m.clock.stepMs} ms; it advances every timer. Durations and timers count steps; the machine reads no clock.`,
+          `pub const ${allocate(base.toUpperCase() + "_CLOCK_STEP_MS")}: u64 = ${m.clock.stepMs};`,
+        ]
+      : []),
     "#[derive(Debug, Clone, PartialEq)]",
     `pub struct ${stateType} {`,
     ...m.states.map(

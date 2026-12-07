@@ -326,6 +326,10 @@ function expression(f: Frame, e: ContractExpr): string {
     case "list":
       if (!e.type) throw new GoUnsupported("Untyped list");
       return `${f.scope.type(e.type)}{${e.items.map((x) => expression(f, x)).join(", ")}}`;
+    case "extreme":
+      // Machine integers are Go ints, which the builtin min and max take.
+      if (!f.machine) throw new GoUnsupported("min and max outside a machine");
+      return `${e.op}(${expression(f, e.left)}, ${expression(f, e.right)})`;
     case "unary":
       if (e.op === "!") return `!${expression(f, e.expr)}`;
       if (f.machine) return `-${expression(f, e.expr)}`;
@@ -1118,6 +1122,12 @@ export function goMachine(
   const init = frame();
   const lines = [
     `// Machine ${m.name}: one state struct and plain functions. A step requires its event to be enabled.`,
+    ...(m.clock
+      ? [
+          `// Time is injected: call ${base + member(m.clock.event)} once per clock step of ${m.clock.stepMs} ms; it advances every timer. Durations and timers count steps; the machine reads no clock.`,
+          `const ${allocate(base + "ClockStepMs")} = ${m.clock.stepMs}`,
+        ]
+      : []),
     `type ${stateType} struct {`,
     ...m.states.map(
       (s) => `    ${field(s.name)} ${s.size ? "[]" : ""}${element(s.type)}`,
