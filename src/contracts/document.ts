@@ -20,6 +20,7 @@ import {
   blockedSymbols,
   diagnosticsBySymbol,
   callable,
+  resourceResult,
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
@@ -371,7 +372,14 @@ export function contractDocument(
           : []),
         ...(d.meta.stable ? ["Stable: declared"] : []),
         ...(d.meta.atomic ? ["Atomic: declared"] : []),
-        ...(d.meta.creates ? ["Creates: fresh owned resource"] : []),
+        ...(d.meta.creates
+          ? [
+              resourceResult(ir, ir.types.get(nodeKey(d.result.span)))
+                ?.collection
+                ? "Creates: a list of fresh owned resources; the caller settles each element"
+                : "Creates: fresh owned resource",
+            ]
+          : []),
         ...Object.entries(d.meta.bounds).map(
           ([name, bound]) => `Bound: ${name} <= ${bound}`,
         ),

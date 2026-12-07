@@ -14,6 +14,7 @@ import {
   blocks,
   exprChildren,
   machineExpressions,
+  wildcard,
 } from "../language/ast.js";
 import {
   add,
@@ -99,6 +100,18 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
           param.name,
           env.get(param.name)!.type,
           param.span,
+        );
+      // With `creates result`, `_` in an outcome's value is the fresh
+      // resource the operation creates (`outcome Ok(_) when …`).
+      const created =
+        d.meta.creates && resourceResult(ctx.ir, resolve(ctx, d.result, d));
+      if (created)
+        bind(
+          ctx,
+          protocolEnv,
+          wildcard,
+          { kind: "nominal", id: created.resource.id },
+          p.span,
         );
       const seen = new Set<string>();
       for (const outcome of p.outcomes) {
@@ -258,25 +271,13 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
             ctx.ir.info.get(nodeKey(s.span))?.type,
           );
           if (rr && !rr.wrapped && !cancelEnv.has(s.binding))
-            bind(
-              ctx,
-              cancelEnv,
-              s.binding,
-              { kind: "nominal", id: rr.resource.id },
-              s.span,
-            );
+            bind(ctx, cancelEnv, s.binding, rr.value, s.span);
         }
         if (s.kind === "try") {
           const t = ctx.ir.info.get(nodeKey(s.expr.span))?.type,
             rr = resourceResult(ctx.ir, t);
           if (rr && !cancelEnv.has(s.name))
-            bind(
-              ctx,
-              cancelEnv,
-              s.name,
-              { kind: "nominal", id: rr.resource.id },
-              s.span,
-            );
+            bind(ctx, cancelEnv, s.name, rr.value, s.span);
         }
         if (s.kind === "match") {
           const t = ctx.ir.info.get(nodeKey(s.expr.span))?.type;
@@ -286,13 +287,7 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
               const payload = vs.get(arm.tag),
                 rr = resourceResult(ctx.ir, payload ?? undefined);
               if (arm.binding && rr && !cancelEnv.has(arm.binding))
-                bind(
-                  ctx,
-                  cancelEnv,
-                  arm.binding,
-                  { kind: "nominal", id: rr.resource.id },
-                  arm.span,
-                );
+                bind(ctx, cancelEnv, arm.binding, rr.value, arm.span);
             }
           }
         }
