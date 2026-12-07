@@ -1,5 +1,11 @@
 # Changes
 
+## 0.2.11
+
+**Studio.** After a planning record is saved, it opens again as before;
+in 0.2.10 an announcement of the save could cancel that reload and leave
+"could not refresh" instead.
+
 ## 0.2.10
 
 The last 0.2 release. 0.3 follows a fixed list.
