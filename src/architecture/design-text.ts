@@ -18,27 +18,15 @@
  * `JSON.stringify(plan, null, 2)`, so it is rebuilt byte for byte; any other
  * text is kept verbatim under `documents/`. The planning store is a local
  * copy of this folder. */
-import {
-  lstat,
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { dirname, join, relative, sep } from "node:path";
-import { hash, hashParts } from "../shared/identity.js";
+import { dirname, join } from "node:path";
+import { hash } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
-import { architectureLimits } from "./limits.js";
-import {
-  designFolder,
-  designFolderFiles,
-  designStagingName,
-} from "../storage/layout.js";
+import { designFolder, designFolderFiles } from "../storage/layout.js";
+import { fileDigest, folderDigest, readFolderText } from "./design-folder.js";
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
 import { planItemSchema, type ArchitectureDocument } from "./schema.js";
 
@@ -440,68 +428,24 @@ export function parseDesignText(files: DesignText): DesignContent {
   return { documents, design };
 }
 
-/** The paths the text form reads and writes. Any other file in the folder
- * is not the design's: it is never read, digested or removed. */
-const designPath = (path: string) =>
-  Object.hasOwn(designFolderFiles, path) ||
-  /^(documents|versions|links|history)\//.test(path) ||
-  /^plan\/(document\.json|order|records\/[^/]+\.json)$/.test(path);
-
-/** One digest of the whole text form. */
+/** One digest of the whole text form: each file's path and digest. */
 export const designTextHash = (files: DesignText) =>
-  hashParts(...[...files].sort(([a], [b]) => compareText(a, b)).flat());
+  folderDigest(
+    [...files].map(([path, text]) => [path, fileDigest(text)] as const),
+  );
 
 /** The design folder's files, or null when there is none. Symbolic links are refused. */
-export async function readDesignText(root: string): Promise<DesignText | null> {
-  const top = join(root, designFolder);
-  try {
-    await lstat(top);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-  const files: DesignText = new Map();
-  // Sizes are checked before any file is read, so an oversized file is
-  // refused rather than held in memory.
-  let total = 0;
-  const walk = async (directory: string) => {
-    const info = await lstat(directory);
-    if (!info.isDirectory() || info.isSymbolicLink())
-      throw Error(`${relative(root, directory)} must be a real directory`);
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name),
-        name = relative(top, path).split(sep).join("/");
-      if (entry.isDirectory()) await walk(path);
-      // Only the writer's own staging files are skipped, never a document.
-      else if (designStagingName.test(entry.name) || !designPath(name))
-        continue;
-      else {
-        const file = await lstat(path);
-        if (!file.isFile())
-          throw Error(`${relative(root, path)} must be a regular file`);
-        if (file.size > architectureLimits.documentBytes)
-          throw new ArchitectureConflict(
-            `${relative(root, path)} is larger than the 16 MiB limit for a design file. Nothing was loaded; move it out of ${designFolder} and run the command again.`,
-          );
-        total += file.size;
-        if (total > architectureLimits.retainedBytes)
-          throw new ArchitectureConflict(
-            `${designFolder} holds more than the 512 MiB a design can retain. Nothing was loaded.`,
-          );
-        files.set(name, await readFile(path, "utf8"));
-      }
-    }
-  };
-  await walk(top);
-  return files;
-}
+export const readDesignText = readFolderText;
 
-/** Writes the files that differ from `current` (each atomically) and removes the ones that went. */
+/** Writes the files whose digest differs from `current` (path → digest of
+ * the folder as it is), each atomically, and removes the ones that went.
+ * Returns the paths written. */
 export async function writeDesignText(
   root: string,
   next: DesignText,
-  current: DesignText | null,
-) {
+  nextDigests: ReadonlyMap<string, string>,
+  current: ReadonlyMap<string, string> | null,
+): Promise<string[]> {
   const top = join(root, designFolder);
   // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
   // last written: refuse before anything is written.
@@ -515,17 +459,20 @@ export async function writeDesignText(
       );
     targets.set(file, path);
   }
+  const written: string[] = [];
   for (const [path, text] of next) {
-    if (current?.get(path) === text) continue;
+    if (current?.get(path) === nextDigests.get(path)) continue;
     const file = join(top, path);
     await mkdir(dirname(file), { recursive: true });
     const staged = join(dirname(file), `.${randomUUID()}.tmp`);
     await writeFile(staged, text, { flag: "wx" });
     await rename(staged, file);
+    written.push(path);
   }
   // A removed key spelling a file just written ("a//b.md" after "a/b.md")
   // must not delete it.
   for (const path of current?.keys() ?? [])
     if (!next.has(path) && !targets.has(join(top, path)))
       await unlink(join(top, path));
+  return written;
 }
