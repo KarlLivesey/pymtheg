@@ -1039,9 +1039,47 @@ export function lowerMachine(source: Machine): ContractMachine {
         );
     }
   };
+  const none = new Set<string>();
   const binders = (ps: { name: string; size: Expr }[] | undefined) =>
     (ps ?? []).map((p) => ({ name: p.name, size: size(p.size) }));
-  const none = new Set<string>();
+  // The clock tick advances every timer by one step, stopping at one past
+  // its bound ("more than the bound"): one update per timer, and one per
+  // element of an indexed timer.
+  const clockTick = (e: Machine["events"][number]) => ({
+    name: e.name,
+    params: [],
+    guard: expr(e.guard, none),
+    updates: source.states
+      .filter((t) => t.timer)
+      .flatMap((t) => {
+        const limit: ContractExpr = {
+          kind: "integer",
+          value: String(m.states.find((x) => x.name === t.name)!.max),
+        };
+        const state: ContractExpr = { kind: "state", name: t.name };
+        const advance = (current: ContractExpr): ContractExpr => ({
+          kind: "extreme",
+          op: "min",
+          left: {
+            kind: "binary",
+            op: "+",
+            left: current,
+            right: { kind: "integer", value: "1" },
+          },
+          right: limit,
+        });
+        return t.size
+          ? Array.from({ length: Number(size(t.size)) }, (_, i) => {
+              const index: ContractExpr = { kind: "integer", value: String(i) };
+              return {
+                name: t.name,
+                index,
+                value: advance({ kind: "index", base: state, index }),
+              };
+            })
+          : [{ name: t.name, value: advance(state) }];
+      }),
+  });
   return {
     symbolId: m.id,
     name: m.name,
@@ -1070,6 +1108,7 @@ export function lowerMachine(source: Machine): ContractMachine {
       };
     }),
     events: m.events.map((e) => {
+      if (source.clock && e.name === CLOCK_EVENT) return clockTick(e);
       const params = binders(e.params),
         locals = new Set(params.map((p) => p.name));
       for (const u of e.updates)
