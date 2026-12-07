@@ -83,6 +83,24 @@ export function publishedCompletion(store: SqliteGraphStore): string | null {
     return null;
   }
 }
+/**
+ * The sequence the published completion record carries, or null when there
+ * is none. Each publication advances it (C-62) and any graph write removes
+ * the record, so an equal value means the same stored record: a cheap key
+ * for one parsed earlier.
+ */
+export function completionSequence(store: SqliteGraphStore): string | null {
+  try {
+    const row = store.db
+      .prepare(
+        "SELECT (SELECT value FROM graph_meta WHERE key='completion-sequence') AS sequence WHERE EXISTS(SELECT 1 FROM graph_meta WHERE key='command-complete') AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
+      )
+      .get();
+    return row?.sequence == null ? null : String(row.sequence);
+  } catch {
+    return null;
+  }
+}
 export function graphCommandState(store: SqliteGraphStore): unknown {
   try {
     // An index run that did not finish leaves no complete graph (C-22).

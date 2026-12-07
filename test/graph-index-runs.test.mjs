@@ -18,6 +18,10 @@ import {
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { captureInventory } from "../dist/graph/command-snapshot.js";
+import { projectSourceFilter } from "../dist/graph/commands-settings.js";
+import { fixedSource } from "../dist/graph/live-inventory.js";
+import { graphWork } from "../dist/graph/work.js";
 
 const production = await discoverLanguages();
 
@@ -184,6 +188,43 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       analysed.data.matches.map((symbol) => [symbol.id, symbol.status]),
       [[outlined.data.matches[0].id, "clean"]],
     );
+    // A query on an auto-sync snapshot keeps what it derived (the parsed
+    // completion, the ignore rules, the fingerprint) for the next query on
+    // the same snapshot and store; a new snapshot derives its parts again.
+    const listing = { discovered: 0, unclaimed: [], ignoredSymlinks: [] };
+    const snapshot = {
+      files: await captureInventory(
+        root,
+        production,
+        new AbortController().signal,
+        listing,
+        await projectSourceFilter(root),
+      ),
+      unclaimed: listing.unclaimed,
+      ignoredSymlinks: listing.ignoredSymlinks,
+      notices: 0,
+      epoch: "fixture",
+    };
+    const counter = new Int32Array(new SharedArrayBuffer(4));
+    const ask = (taken) =>
+      executeGraph(
+        { command: "search", args: ["hello"], root, noSync: true },
+        { inventory: fixedSource(taken, counter) },
+      );
+    const kept = () =>
+      ["checkpoint", "filter", "fingerprint"].map(
+        (part) => graphWork.counts[`query.kept.${part}`] ?? 0,
+      );
+    const fresh = await ask(snapshot);
+    const [checkpoints, filters, fingerprints] = kept();
+    const again = await ask(snapshot);
+    assert.equal(again.sync.complete, true);
+    assert.deepEqual(again.data, fresh.data);
+    const [checkpoints2, filters2, fingerprints2] = kept();
+    assert.ok(checkpoints2 > checkpoints && filters2 > filters);
+    assert.ok(fingerprints2 > fingerprints);
+    await ask({ ...snapshot, notices: 1 });
+    assert.equal(kept()[1], filters2);
     writeFileSync(join(root, "src/a.ts"), "// moved\n" + a);
     const held = gate();
     const run = executeGraph(
