@@ -127,6 +127,65 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
+  // Two revisions of another catalogue keep their stable IDs (symbol):
+  // the opened revision compares with the other, a page at a time.
+  const report = (path, returns, extra = []) => ({
+    path,
+    text: JSON.stringify({
+      types: {},
+      functions: [
+        {
+          id: "report",
+          name: "report",
+          symbol: "R1",
+          owner: "service",
+          args: {},
+          returns,
+        },
+        ...extra,
+      ],
+    }),
+  });
+  for (const document of [
+    report("reports-v1.json", "Nat"),
+    report("reports-v2.json", "Text", [
+      {
+        id: "summary",
+        name: "summary",
+        symbol: "R2",
+        owner: "service",
+        args: {},
+        returns: "Nat",
+      },
+    ]),
+  ])
+    await studio.editArchitectureDocument(
+      app.service,
+      await studio.architectureHead(app.service),
+      document.path,
+      document.text,
+      "Add " + document.path,
+      signal,
+      true,
+    );
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Documents and decisions", exact: true })
+    .click();
+  await page
+    .locator(".architecture-list > .architecture-row")
+    .filter({ hasText: "reports-v1.json" })
+    .click();
+  const compare = page.getByRole("region", {
+    name: "Compare catalogue revisions",
+  });
+  await compare.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(compare.getByLabel("Comparison totals")).toHaveText(
+    "From reports-v1.json to reports-v2.json: 1 added, 0 removed, 1 changed, 0 unchanged.",
+  );
+  await expect(
+    compare.getByRole("list", { name: "Catalogue changes" }),
+  ).toContainText("function:R1 function changed: report · fields /returns");
   console.log(
     "Planning GUI: changed-contract evidence is flagged, unknown links are rejected, and requirement-heading names resolve without copying IDs.",
   );

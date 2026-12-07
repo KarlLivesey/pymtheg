@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { architectureLimits } from "./limits.js";
 import { z } from "zod";
-import { hash } from "../shared/identity.js";
+import { hash, hashParts } from "../shared/identity.js";
+import { remember, textHash, type IndexCache } from "./index-cache.js";
 import {
   documentSchema,
   planSchema,
@@ -47,6 +48,11 @@ const registrySchema = z.object({
   ),
 });
 type StoredHeading = z.infer<typeof storedHeading>;
+/** A document's headings, parsed once for its text. Read only. */
+const headingsOf = (cache: IndexCache | undefined, d: ArchitectureDocument) =>
+  remember(cache, hashParts("headings", d.path, textHash(cache, d.text)), () =>
+    architectureHeadings(d.text, d.path),
+  );
 function readRegistry(documents: readonly ArchitectureDocument[]) {
   const doc = documents.find((d) => d.path === headingRegistryPath);
   return doc ? registrySchema.parse(JSON.parse(doc.text)) : null;
@@ -54,7 +60,10 @@ function readRegistry(documents: readonly ArchitectureDocument[]) {
 const legacyId = (path: string, heading: ArchitectureHeading) =>
   "heading:" + path + "#" + (heading.anchor ?? heading.slug);
 /** Resolved only against the exact bytes recorded by the identity registry. */
-export function identifiedHeadings(documents: readonly ArchitectureDocument[]) {
+export function identifiedHeadings(
+  documents: readonly ArchitectureDocument[],
+  cache?: IndexCache,
+) {
   const result = new Map<string, (ArchitectureHeading & { id: string })[]>(),
     warnings: string[] = [];
   let registry: z.infer<typeof registrySchema> | null = null,
@@ -70,9 +79,9 @@ export function identifiedHeadings(documents: readonly ArchitectureDocument[]) {
   }
   const byPath = new Map(registry?.documents.map((d) => [d.path, d]) ?? []);
   for (const document of documents.filter((d) => /\.(md|rst)$/i.test(d.path))) {
-    const headings = architectureHeadings(document.text, document.path),
+    const headings = headingsOf(cache, document),
       stored = byPath.get(document.path),
-      contentHash = hash(document.text),
+      contentHash = textHash(cache, document.text),
       valid = stored?.hash === contentHash;
     const missingRstEntry = /\.rst$/i.test(document.path) && !stored;
     if (
@@ -104,8 +113,9 @@ export function identifiedHeadings(documents: readonly ArchitectureDocument[]) {
 export function prepareHeadingIdentities(
   current: readonly ArchitectureDocument[],
   next: readonly ArchitectureDocument[],
+  cache?: IndexCache,
 ): ArchitectureDocument[] {
-  const previous = identifiedHeadings(current);
+  const previous = identifiedHeadings(current, cache);
   const oldRegistry = readRegistry(current),
     oldRecords = new Map(oldRegistry?.documents.map((d) => [d.path, d]) ?? []),
     currentByPath = new Map(current.map((d) => [d.path, d])),
@@ -121,7 +131,7 @@ export function prepareHeadingIdentities(
   ] as const)
     for (const d of documents)
       if (/\.(md|rst)$/i.test(d.path)) {
-        const key = hash(d.text),
+        const key = textHash(cache, d.text),
           paths = groups.get(key) ?? [];
         paths.push(d.path);
         groups.set(key, paths);
@@ -140,7 +150,7 @@ export function prepareHeadingIdentities(
   const nextHeadings = new Map(
     next
       .filter((d) => /\.(md|rst)$/i.test(d.path))
-      .map((d) => [d.path, architectureHeadings(d.text, d.path)]),
+      .map((d) => [d.path, headingsOf(cache, d)]),
   );
   const candidates = new Map<string, Set<string>>();
   const namedCandidates = new Map<string, Set<string>>();
@@ -230,7 +240,7 @@ export function prepareHeadingIdentities(
   };
   for (const document of next.filter((d) => /\.(md|rst)$/i.test(d.path))) {
     const oldPath = movedFrom.get(document.path) ?? document.path;
-    const headings = architectureHeadings(document.text, document.path),
+    const headings = headingsOf(cache, document),
       old =
         !movedFrom.has(document.path) && movedAway.has(document.path)
           ? []
@@ -245,7 +255,7 @@ export function prepareHeadingIdentities(
         ...(oldRecords.get(oldPath)?.reservedIds ?? []),
         ...old.map((h) => h.id),
       ]),
-      contentHash = hash(document.text);
+      contentHash = textHash(cache, document.text);
     const oldText = currentByPath.get(oldPath)?.text;
     if (oldText === document.text && old.length === headings.length) {
       old.forEach((heading, i) => assigned.set(i, heading.id));

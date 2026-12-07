@@ -78,7 +78,12 @@ export async function editArchitectureDocument(
       store && !first ? await readStoreIndexAsync(store, revision) : undefined;
     if (!store || (!index && !first))
       throw new StudioError(404, "Architecture revision not found");
-    const head = first ? null : (await readStoreIndexAsync(store))!;
+    // Read once when the edit began from the head (the usual case).
+    const head = first
+      ? null
+      : revision === storeActiveRevisionId(store)
+        ? index!
+        : (await readStoreIndexAsync(store))!;
     const headDocuments = head?.documents ?? [];
     if (createOnly && headDocuments.some((d) => d.path === path))
       throw new ArchitectureConflict(

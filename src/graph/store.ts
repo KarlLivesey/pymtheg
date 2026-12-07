@@ -787,15 +787,20 @@ export function incomingCallCount(store: SqliteGraphStore, id: string): number {
   store.readCheckpoint?.();
   return linkRows.incomingCallCount(store.db, id);
 }
-/** Stream only unresolved call rows with a relevant spelling or explicit target hint.
- * SQL is a broad prefilter; the caller must classify the stored evidence. */
+/** Stream only unresolved call rows with a relevant spelling or explicit
+ * target hint for any of `targets` (one scan), with the indexes of the
+ * targets each is relevant to. SQL is a broad prefilter; the caller must
+ * classify the stored evidence. */
 export function* unresolvedCallHints(
   store: SqliteGraphStore,
-  target: GraphSymbol,
-): Generator<GraphLink> {
+  targets: readonly GraphSymbol[],
+): Generator<{ link: GraphLink; targets: number[] }> {
   store.readCheckpoint?.();
-  for (const id of linkRows.unresolvedCallHintIds(store.db, target))
-    yield selectLinks(store, "l.id=?", [id])[0]!;
+  for (const row of linkRows.unresolvedCallHintIds(store.db, targets))
+    yield {
+      link: selectLinks(store, "l.id=?", [row.id])[0]!,
+      targets: row.targets,
+    };
 }
 /**
  * C-48 review: runs `read` with `check` called at each of the store's reads

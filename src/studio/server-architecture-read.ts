@@ -371,6 +371,35 @@ export async function architectureReadRoutes({
         url.searchParams.get("q") ?? "",
       ),
     );
+  // Revisions of one catalogue: the others, and a paged comparison.
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/catalogue-revisions"
+  )
+    return send({
+      revisions: await studio.catalogueRevisions(
+        service,
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("path") ?? "",
+      ),
+    });
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/catalogue-compare"
+  )
+    return send(
+      await studio.compareCatalogues(
+        service,
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("from") ?? "",
+        url.searchParams.get("to") ?? "",
+        Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0),
+        Math.min(
+          100,
+          Math.max(1, Number(url.searchParams.get("limit") ?? 50) || 50),
+        ),
+      ),
+    );
   if (req.method === "GET" && url.pathname === "/api/architecture/document")
     return send(
       await studio.architectureDocument(
