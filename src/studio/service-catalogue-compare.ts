@@ -8,7 +8,8 @@
  * change is a different content hash; for the rows on the page it is
  * spelled out from the index and the record data at each entity's pointer
  * (the same reading `architectureRecord` does): the name, the status, the
- * record's changed fields and its added and removed relationships. */
+ * record's changed fields and its added and removed relationships (a
+ * target by its stable ID, or by name and "(unresolved)"). */
 import { fieldChanges, type FieldChange } from "../architecture/diff.js";
 import { architectureDetail } from "../architecture/model.js";
 import type {
@@ -145,7 +146,9 @@ export async function compareCatalogues(
         .filter((edge) => edge.from === e.id)
         .map((edge) => {
           const target = entities.get(edge.to);
-          return `${edge.kind} ${target ? stable(target) : edge.targetName}`;
+          return target
+            ? `${edge.kind} ${stable(target)}`
+            : `${edge.kind} ${edge.targetName} (unresolved)`;
         }),
     );
   const documents = new Map<string, ArchitectureDocument>();
