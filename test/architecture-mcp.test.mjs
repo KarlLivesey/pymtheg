@@ -195,6 +195,7 @@ test("agents search every part of long records in a read-only store without chan
                 },
                 errors: ["ENOSPC"],
                 idempotent: false,
+                edges: ["svc.load"],
               },
             ],
             [
@@ -441,6 +442,7 @@ test("agents search every part of long records in a read-only store without chan
           'type {"type":"Nat","optional":true}: optional not modelled',
           'svc.commit errors: ["ENOSPC"] is not modelled',
           "svc.commit idempotent: false is not modelled",
+          'edges[0] "svc.load": not an edge naming its callee; not modelled',
         ],
       );
       assert.deepEqual(

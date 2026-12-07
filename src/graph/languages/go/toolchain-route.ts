@@ -218,11 +218,13 @@ export function toolchainLibraryNote(
 /**
  * With toolchain facts for a universe without errors, the `implements`
  * links are exactly the toolchain's verified pairs (definite, to the
- * interface); otherwise the source-only links stand.
+ * interface); otherwise the source-only links stand. A scoped resolution
+ * adds the pairs of types declared in its files; the others are stored.
  */
 export function toolchainImplementsLinks(
   route: ToolchainRoute,
   added: AddedLink[],
+  scope?: ReadonlySet<string>,
 ): void {
   const pairs: { file: string; pair: ToolchainPair }[] = [];
   let universe = false;
@@ -277,7 +279,7 @@ export function toolchainImplementsLinks(
     const [typeOffset, ifaceFile, ifaceOffset, how] = pair;
     const type = typeAt(route, file, typeOffset);
     const iface = typeAt(route, ifaceFile, ifaceOffset);
-    if (!type || !iface) continue;
+    if (!type || !iface || (scope && !scope.has(type.file))) continue;
     const key = `implements:${type.key}:${iface.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
