@@ -2,6 +2,7 @@
 // Architecture edits saved from Studio: branch reviews and their withdrawal,
 // edited documents and named versions, each checked against the current head.
 import { hash } from "../shared/identity.js";
+import { architectureLimits } from "../architecture/limits.js";
 import { sourceContractsPath } from "../shared/source-contracts.js";
 import {
   ArchitectureConflict,
@@ -90,6 +91,14 @@ export async function editArchitectureDocument(
 ) {
   const problem = documentPathProblem(path);
   if (problem) throw new StudioError(400, problem);
+  // Said plainly before anything is prepared: the document schema would
+  // otherwise refuse it with its own field message.
+  const bytes = Buffer.byteLength(text);
+  if (bytes > architectureLimits.documentBytes)
+    throw new StudioError(
+      413,
+      `This change would make ${path} ${(bytes / 2 ** 20).toFixed(1)} MiB; a design document holds at most ${architectureLimits.documentBytes / 2 ** 20} MiB${path === nativePlanPath ? ", and the plan keeps all its records in one document" : ""}. Nothing was saved.`,
+    );
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true);
     // A store with no revision yet takes its first document from none ("").

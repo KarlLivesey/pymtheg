@@ -136,6 +136,57 @@ test("moved documents keep links on the original content; edited moves are sugge
     assert.ok(!indexArchitecture(docs).entities.some((e) => e.id === target));
     assert.ok(moveWarning(docs), JSON.stringify(next.map((d) => d.path)));
   }
+  // A suggestion clears once no destination holds the title any more.
+  const suggested = prepareHeadingIdentities(before, [edited]);
+  assert.ok(moveWarning(suggested));
+  const retitled = doc(
+    edited.text.replace("## Backups", "## Retention"),
+    edited.path,
+  );
+  assert.ok(!moveWarning(prepareHeadingIdentities(suggested, [retitled])));
+
+  // Sections edited in place keep their identities, with no suggestion,
+  // though a new document has a heading of the same title.
+  const acceptance = (path, ...cases) =>
+    doc(
+      `# ${path}\n## Acceptance\n${cases.map((c) => `- ${c}\n`).join("")}`,
+      path,
+    );
+  const idsOf = (docs) =>
+    headings(docs)
+      .filter((h) => h.name === "Acceptance" && h.document !== "c.md")
+      .map((h) => [h.document, h.id]);
+  const kept = prepareHeadingIdentities(
+    [],
+    [acceptance("a.md", "Sign in."), acceptance("b.md", "Export.")],
+  );
+  const appended = prepareHeadingIdentities(kept, [
+    acceptance("a.md", "Sign in.", "Sign out."),
+    acceptance("b.md", "Export.", "Exports are CSV."),
+    acceptance("c.md", "Search finds records."),
+  ]);
+  assert.ok(
+    !indexArchitecture(appended).warnings.some((w) => /possible move/i.test(w)),
+  );
+  assert.deepEqual(idsOf(appended), idsOf(kept));
+  // A tie stays where it is: the new document repeats the one line each
+  // section kept, and a heading never leaves a path that still holds it.
+  const smoke = prepareHeadingIdentities(
+    [],
+    [
+      acceptance("a.md", "[ ] Run smoke tests."),
+      acceptance("b.md", "[ ] Run smoke tests."),
+    ],
+  );
+  const tied = prepareHeadingIdentities(smoke, [
+    acceptance("a.md", "[ ] Run smoke tests.", "[ ] Sign in."),
+    acceptance("b.md", "[ ] Run smoke tests.", "[ ] Export."),
+    acceptance("c.md", "[ ] Run smoke tests.", "[ ] Search."),
+  ]);
+  assert.ok(
+    !indexArchitecture(tied).warnings.some((w) => /possible move/i.test(w)),
+  );
+  assert.deepEqual(idsOf(tied), idsOf(smoke));
 
   // The suggestion outlives later unrelated saves and clears once the plan
   // link is repaired.

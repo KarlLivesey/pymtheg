@@ -50,7 +50,7 @@ import {
   trackedChanges,
   tracksDesignChanges,
 } from "./design-next.js";
-import { hashParts } from "../shared/identity.js";
+import { hashPartsOf } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { designFolder } from "../storage/layout.js";
@@ -87,7 +87,7 @@ const texts = (state: FolderState): DesignText =>
 /** The folder's digest as stores before per-file digests kept it: written
  * by such a store, it is this store's own text. */
 const wholeTextDigest = (text: DesignText) =>
-  hashParts(...[...text].sort(([a], [b]) => compareText(a, b)).flat());
+  hashPartsOf([...text].sort(([a], [b]) => compareText(a, b)).flat());
 
 /** Writes the store's design to the text form after a write. Returns
  * "written", "unchanged", or "changed-outside" when the folder was changed

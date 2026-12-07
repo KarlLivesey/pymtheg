@@ -480,12 +480,14 @@ Records can be design kinds (requirement, decision, risk, question, component,
 milestone, test, evidence) or code kinds (module, type, interface, function,
 method, field, constant). A question shows `answered` once an accepted decision
 satisfies it (`plan item` names it), and `open` until then. One plan version is open at a time; each item is
-`planned`, `dropped` or `carried`. An item is built when its status says so
-(decisions, risks), when all its parts are built, or when a linked symbol is
-present and new or changed since the item entered the version; a link the
-graph cannot confirm makes it `unverified`. A linked symbol counts its members
-(a Go type its methods, a Rust struct its impl methods). Finishing is refused
-until every item is built, dropped or carried. Drift compares planned
+`planned`, `dropped` or `carried`. An item is built when a linked symbol is
+present and new or changed since the item entered the version, or when what
+satisfies it or all its parts are built; a link the graph cannot confirm makes
+it `unverified`. A decision, risk, actor or external system that its status
+settles is `accepted`, counted apart from built: built always rests on code. A
+linked symbol counts its members (a Go type its methods, a Rust struct its impl
+methods). Finishing is refused until every item is built, accepted, dropped or
+carried. Drift compares planned
 connections with resolved links: `unplanned`, `missing` and `unconfirmed` (a
 planned `depends-on` that no code shows is `unconfirmed`, never `missing`: a
 dependency need not be a code connection).
@@ -493,8 +495,13 @@ A review gate (MCP `plan_versions` `review`; Studio's Plan versions panel adds,
 edits, scores, freezes and removes it) records whether target records are accepted by independent review of a
 frozen design: criteria with point caps, a threshold, how many reviewers (never
 the record's owner), and the documents whose content each round freezes. A
-change to those documents since the freeze accepts nothing until a new round;
-earlier rounds keep their scores. Acceptance is separate from built.
+change to those documents since the freeze accepts nothing until a new round
+(its scored targets show as stale); earlier rounds keep their scores, and a
+score names the round it was made in (MCP `round`), so one made before a new
+freeze is refused. Records of any plan document can be targets. A gate's
+inputs are shared documents: a private source's document is refused, since a
+gate is shared with the design and a fresh clone without that document could
+never accept it again. Acceptance is separate from built.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 

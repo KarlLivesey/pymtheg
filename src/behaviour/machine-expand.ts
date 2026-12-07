@@ -100,12 +100,15 @@ export function expandMachine(source: Machine): Machine {
       size.span,
     );
   };
+  /** The element `name[index]` names, or null for a write outside its
+   * range. */
   const element = (
     name: string,
     index: Expr,
     bound: Bindings,
     choices: Choices,
-  ): string => {
+    write = false,
+  ): string | null => {
     const size = sizes.get(name)!;
     const at = substitute(index, bound, choices);
     let value: unknown;
@@ -113,7 +116,9 @@ export function expandMachine(source: Machine): Machine {
       value = evaluateScalar(at, {});
     } catch {
       // Fixed only by the state: one choice per element, `at == k`.
-      const key = keyOf(at);
+      // Keyed by the size too: the same index may be inside one array's
+      // range and outside a shorter one's.
+      const key = keyOf([size, at]);
       value = choices.get(key);
       if (value === undefined)
         throw new Undecided(
@@ -128,9 +133,10 @@ export function expandMachine(source: Machine): Machine {
           }),
           inRange(at, { kind: "literal", value: size, span: at.span }, true),
         );
-      // Outside its range, a read takes the first element: only where it
-      // is not reached (its range invariant reports a reached one).
-      if (value === OUTSIDE) return `${name}[0]`;
+      // Outside its range, a read takes the first element and a write
+      // writes nothing: only where it is not reached, or where its range
+      // invariant reports it.
+      if (value === OUTSIDE) return write ? null : `${name}[0]`;
     }
     if (typeof value !== "bigint" || value < 0n || value >= size)
       throw new ExpansionError(
@@ -163,7 +169,7 @@ export function expandMachine(source: Machine): Machine {
           throw new ExpansionError("Only indexed state is indexed", e.span);
         return {
           kind: "name",
-          name: element(e.base.name, e.index, bound, choices),
+          name: element(e.base.name, e.index, bound, choices)!,
           span: e.span,
         };
       case "quantifier": {
@@ -225,7 +231,7 @@ export function expandMachine(source: Machine): Machine {
     make: (choices: Choices) => T,
     span: Span,
     /** Also an index outside its range: a state predicate holds a value
-     * in every state; an event has no instance there. */
+     * in every state, and an event may be enabled there. */
     total = false,
   ): { value: T; conditions: Expr[] }[] {
     const out: { value: T; conditions: Expr[] }[] = [];
@@ -282,27 +288,34 @@ export function expandMachine(source: Machine): Machine {
     for (const { bound, values } of all(params, e.span)) {
       const base = params?.length ? `${e.name}(${values.join(", ")})` : e.name;
       // One instance per choice its guard and updates make, each one
-      // atomic update under the choice's conditions.
-      const instances = decide((choices) => {
-        const assigned = new Set<string>();
-        const updates = e.updates.map(({ index, ...u }) => {
-          const target = index
-            ? element(u.name, index, bound, choices)
-            : u.name;
-          if (assigned.has(target))
-            throw new ExpansionError(
-              `Event ${base} assigns ${target} twice`,
-              u.span,
-            );
-          assigned.add(target);
-          return {
-            ...u,
-            name: target,
-            expr: substitute(u.expr, bound, choices),
-          };
-        });
-        return { guard: substitute(e.guard, bound, choices), updates };
-      }, e.span);
+      // atomic update under the choice's conditions. An index outside its
+      // range has an instance too: a guard need not read it (`i >= n ||
+      // ready[i]`).
+      const instances = decide(
+        (choices) => {
+          const assigned = new Set<string>();
+          const updates = e.updates.flatMap(({ index, ...u }) => {
+            const target = index
+              ? element(u.name, index, bound, choices, true)
+              : u.name;
+            if (target === null) return [];
+            if (assigned.has(target))
+              throw new ExpansionError(
+                `Event ${base} assigns ${target} twice`,
+                u.span,
+              );
+            assigned.add(target);
+            return {
+              ...u,
+              name: target,
+              expr: substitute(u.expr, bound, choices),
+            };
+          });
+          return { guard: substitute(e.guard, bound, choices), updates };
+        },
+        e.span,
+        true,
+      );
       for (const { value, conditions } of instances)
         events.push({
           ...e,

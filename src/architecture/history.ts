@@ -78,7 +78,7 @@ export const designDataSchema = z
           item: text,
           position: z.number().int(),
           group: text,
-          state: z.enum(["planned", "dropped", "carried", "built"]),
+          state: z.enum(["planned", "dropped", "carried", "built", "accepted"]),
           reason: text.nullable(),
           baseline: text.nullable(),
           links: text.nullable(),
