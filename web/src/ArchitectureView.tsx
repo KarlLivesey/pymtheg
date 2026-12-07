@@ -90,6 +90,8 @@ export function ArchitectureView({
     loadOlderRevisions,
     activeRevision,
     sources,
+    localDocuments,
+    privateConflicts,
     detail,
     setDetail,
     openedDocument,
@@ -351,6 +353,21 @@ export function ArchitectureView({
           </button>
         </p>
       )}
+      {privateConflicts.length > 0 && (
+        <p
+          role="status"
+          aria-label="Private source conflicts"
+          className="message notice-message"
+        >
+          The shared design and a private source both hold{" "}
+          {privateConflicts
+            .map((c) => `${c.path} (private source “${c.source}”)`)
+            .join(", ")}
+          . The shared text is kept; the private text stays in this
+          machine&apos;s history. To resolve this, rename the document in the
+          private source and import that source again.
+        </p>
+      )}
       {(planning || editing) && (
         <p>Closing the editor keeps your unfinished draft for recovery.</p>
       )}
@@ -610,6 +627,7 @@ export function ArchitectureView({
               setVisibleCount={setVisibleCount}
               search={search}
               planningDocuments={planningDocuments}
+              localDocuments={localDocuments}
               planningChanges={planningChange.count}
               workspaceFileLimit={workspaceFileLimit}
               setWorkspaceFileLimit={setWorkspaceFileLimit}

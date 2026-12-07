@@ -94,7 +94,14 @@ function resultPage(
   /** Auto-sync as it stands when the page is served (`sync.autoSync`). */
   autoSync?: AutoSyncStatus,
 ): CallToolResult {
-  if (!job.exited) return output(state(job));
+  if (!job.exited)
+    return output({
+      ...state(job),
+      // A query waiting for auto-sync's index shows that index's progress.
+      ...(job.progress === null && autoSync?.progress
+        ? { progress: { ...autoSync.progress, by: "auto-sync" } }
+        : {}),
+    });
   if (job.state === "error") return failure(job.error, job.id);
   if (job.state !== "complete")
     return output(
@@ -178,6 +185,25 @@ function resultPage(
       exploreCharacters = Math.max(1000, Math.floor(exploreCharacters / 2));
     }
   }
+}
+/**
+ * While a query waits with no progress of its own (auto-sync is indexing
+ * the tree it reads), that index's progress, polled each second.
+ */
+function syncProgress(
+  job: GraphJob,
+  sync: AgentWorkspace["sync"],
+  report: (value: unknown) => void,
+): () => void {
+  const timer = setInterval(() => {
+    if (job.progress || job.exited) return;
+    void graphSyncStatus(sync).then((status) => {
+      if (status.progress && !job.progress && !job.exited)
+        report({ ...status.progress, by: "auto-sync" });
+    });
+  }, 1000);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 function progressFor(ctx: ServerContext) {
   let count = 0;
@@ -339,14 +365,23 @@ export function registerGraphTools(
           inventory,
         );
         if (release) void job.done.finally(release);
-        if (a.wait && !job.exited)
-          await waitForGraph(
-            job,
-            ctx.mcpReq.signal,
-            () => graphJobs.cancel(workspace.graph, job.id),
-            progressFor(ctx),
-            (options.deadline ?? graphDeadline)(agentLimits.graphInlineWaitMs),
-          );
+        if (a.wait && !job.exited) {
+          const report = progressFor(ctx);
+          const stop = syncProgress(job, workspace.sync, report);
+          try {
+            await waitForGraph(
+              job,
+              ctx.mcpReq.signal,
+              () => graphJobs.cancel(workspace.graph, job.id),
+              report,
+              (options.deadline ?? graphDeadline)(
+                agentLimits.graphInlineWaitMs,
+              ),
+            );
+          } finally {
+            stop();
+          }
+        }
         return resultPage(
           job,
           { section: a.section, offset: 0, limit: a.limit },
@@ -387,13 +422,19 @@ export function registerGraphTools(
             state(await graphJobs.cancel(workspace.graph, a.jobId)),
           );
         if (a.wait && !job.exited) {
-          await waitForGraph(
-            job,
-            ctx.mcpReq.signal,
-            () => graphJobs.cancel(workspace.graph, job.id),
-            progressFor(ctx),
-            (options.deadline ?? graphDeadline)(agentLimits.resultWaitMs),
-          );
+          const report = progressFor(ctx);
+          const stop = syncProgress(job, workspace.sync, report);
+          try {
+            await waitForGraph(
+              job,
+              ctx.mcpReq.signal,
+              () => graphJobs.cancel(workspace.graph, job.id),
+              report,
+              (options.deadline ?? graphDeadline)(agentLimits.resultWaitMs),
+            );
+          } finally {
+            stop();
+          }
           job = graphJobs.get(workspace.graph, a.jobId);
         }
         return resultPage(job, a, await graphSyncStatus(workspace.sync));

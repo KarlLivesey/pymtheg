@@ -553,6 +553,9 @@ export function registerPlanVersionTools(
             a.versionsOffset,
             result.checkpoint,
           );
+          // Paths the shared design and a private source both hold.
+          if (result.privateConflicts)
+            body = { ...body, privateConflicts: result.privateConflicts };
           // A change to planned connections answers with the drift left,
           // so the agent need not read drift again to see it is gone.
           if (

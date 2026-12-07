@@ -112,6 +112,13 @@ export function registerDesignDocumentTools(
     },
     async (a, ctx) => {
       const signal = ctx.mcpReq.signal;
+      // A write names paths the shared design and a private source both hold.
+      const conflicts = async () => {
+        const found = await studio.architecturePrivateConflicts(
+          workspace.access,
+        );
+        return found.length ? { privateConflicts: found } : {};
+      };
       const writes = a.action === "put" || !a.preview;
       // An import source is refused, outside the project, before anything
       // else happens (including recording a trust answer).
@@ -158,6 +165,7 @@ export function registerDesignDocumentTools(
           path,
           documents: index.documents.length,
           warnings: index.warnings,
+          ...(await conflicts()),
         });
       }
       if (from === undefined) throw Error("import needs source");
@@ -182,8 +190,8 @@ export function registerDesignDocumentTools(
       // Previewed against the current design (and committed from that
       // preview) in one place in this connection's write order.
       if (bundle)
-        return output(
-          (
+        return output({
+          ...(
             await agentWorkspace.orderedPlanningWrite(workspace, () =>
               importArchitectureBundleSource(
                 workspace.access,
@@ -193,7 +201,8 @@ export function registerDesignDocumentTools(
               ),
             )
           ).summary,
-        );
+          ...(a.preview ? {} : await conflicts()),
+        });
       const access = workspace.access.architecture;
       if (a.preview)
         return output(
@@ -218,7 +227,7 @@ export function registerDesignDocumentTools(
           ),
         ),
       );
-      return output(outcome.summary);
+      return output({ ...outcome.summary, ...(await conflicts()) });
     },
   );
 }

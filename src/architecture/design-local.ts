@@ -10,6 +10,7 @@
  * store's local part. A project with no private source is unchanged: every
  * document is shared, byte for byte.
  */
+import { hash } from "../shared/identity.js";
 import { headingRegistryPath } from "./headings.js";
 import {
   registryDocument,
@@ -26,17 +27,28 @@ interface HeadingRegistry {
   [key: string]: unknown;
 }
 
-/** The paths only private sources hold, and their import inventories. */
+/** Paths the shared design holds: a shared source's documents and the
+ * native ones. */
+function sharedClaims(registry: Registry) {
+  const shared = new Set(registry.nativeDocuments);
+  for (const source of registry.sources)
+    if (!source.private)
+      for (const document of source.documents) shared.add(document.path);
+  return shared;
+}
+
+/** The paths only private sources hold, and their import inventories. A
+ * path the shared design also holds is shared: its text is the shared one. */
 export function localPaths(
   registry: Registry,
   paths: Iterable<string>,
 ): Set<string> {
   const local = new Set<string>(),
-    shared = new Set<string>();
+    shared = sharedClaims(registry);
   for (const source of registry.sources)
-    for (const document of source.documents)
-      (source.private ? local : shared).add(document.path);
-  for (const path of shared) local.delete(path);
+    if (source.private)
+      for (const document of source.documents)
+        if (!shared.has(document.path)) local.add(document.path);
   const inventories = registry.sources
     .filter((s) => s.private)
     .map((s) => `.pymtheg-imports/${encodeURIComponent(s.id)}`);
@@ -52,6 +64,31 @@ export function localPaths(
       local.add(path);
   return local;
 }
+
+/**
+ * Paths a private source holds that the shared design holds too (a pulled
+ * shared source or native document at the same path): the design keeps the
+ * shared text there, and the private source's text stays in this machine's
+ * history only. Each is a conflict for the user to resolve.
+ */
+export function privateConflicts(
+  documents: readonly ArchitectureDocument[],
+): { path: string; source: string }[] {
+  const registry = sourceRegistry(documents),
+    shared = sharedClaims(registry);
+  return registry.sources
+    .filter((s) => s.private)
+    .flatMap((s) =>
+      s.documents
+        .filter((d) => shared.has(d.path))
+        .map((d) => ({ path: d.path, source: s.label })),
+    )
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** How a conflict reads in a reply. */
+export const privateConflictText = (c: { path: string; source: string }) =>
+  `${c.path}: the shared design and the private source ${JSON.stringify(c.source)} both hold it; the shared text is kept and the private text stays in this machine's history. To resolve it, rename the document in the private source and import that source again.`;
 
 const touches = (local: Set<string>, text: string) =>
   [...local].some((path) => text.includes(path));
@@ -141,36 +178,51 @@ export function sharedDesign(
 
 /**
  * The folder's documents with the store's local part added back: the
- * private sources' documents, inventories and registry entries.
+ * private sources' documents, inventories and registry entries. The two
+ * registries are merged first: a path the folder holds, or a shared source
+ * or native document claims, keeps the folder's text and is never replaced
+ * by a private one (`privateConflicts` names it).
  */
 export function withLocalDesign(
   folder: readonly ArchitectureDocument[],
   held: readonly ArchitectureDocument[],
 ): ArchitectureDocument[] {
   const heldByPath = new Map(held.map((d) => [d.path, d.text]));
-  const boundary = designBoundary((p) => heldByPath.get(p), heldByPath.keys());
-  if (!boundary.local.size) return [...folder];
-  const local = boundary.local;
   const heldRegistry = sourceRegistry(held);
+  const privateSources = heldRegistry.sources.filter((s) => s.private);
+  if (!privateSources.length) return [...folder];
   const out = new Map(folder.map((d) => [d.path, d.text]));
-  for (const path of local) out.set(path, heldByPath.get(path)!);
   const registry = sourceRegistry(folder);
+  const claimed = sharedClaims(registry);
+  // A folder document no folder entry claims is the folder's own: recorded
+  // as native, so a later write keeps it in the folder.
+  const unclaimed = privateSources
+    .flatMap((s) => s.documents.map((d) => d.path))
+    .filter((path) => out.has(path) && !claimed.has(path));
+  const merged = {
+    ...registry,
+    sources: [
+      ...registry.sources.filter(
+        (s) => !privateSources.some((h) => h.id === s.id),
+      ),
+      ...privateSources,
+    ],
+    nativeDocuments: [...registry.nativeDocuments, ...unclaimed],
+    divergedDocuments: registry.divergedDocuments,
+  };
+  const local = localPaths(merged, heldByPath.keys());
+  for (const path of out.keys()) local.delete(path);
+  for (const path of local) out.set(path, heldByPath.get(path)!);
   out.set(
     sourceRegistryPath,
     registryDocument({
-      ...registry,
-      sources: [
-        ...registry.sources.filter(
-          (s) => !heldRegistry.sources.some((h) => h.private && h.id === s.id),
-        ),
-        ...heldRegistry.sources.filter((s) => s.private),
-      ],
+      ...merged,
       nativeDocuments: [
-        ...registry.nativeDocuments,
+        ...merged.nativeDocuments,
         ...heldRegistry.nativeDocuments.filter((p) => local.has(p)),
       ],
       divergedDocuments: [
-        ...registry.divergedDocuments,
+        ...merged.divergedDocuments,
         ...heldRegistry.divergedDocuments.filter((d) => local.has(d.path)),
       ],
     }).text,
@@ -214,4 +266,32 @@ export function withLocalDesign(
     );
   }
   return [...out].map(([path, text]) => ({ path, text }));
+}
+
+/**
+ * A snapshot's document identities as the folder would hold them, for an
+ * export: local paths left out and each registry given its shared text
+ * (listed in `texts`, by hash). `text` gives a stored text by its hash; only
+ * the registries' texts are read.
+ */
+export function sharedSnapshot(
+  documents: readonly { path: string; hash: string }[],
+  text: (hash: string) => string | undefined,
+) {
+  const byPath = new Map(documents.map((d) => [d.path, d.hash]));
+  const boundary = designBoundary((path) => {
+    const at = byPath.get(path);
+    return at === undefined ? undefined : text(at);
+  }, byPath.keys());
+  const texts: { hash: string; text: string }[] = [];
+  const kept = documents
+    .filter((d) => !boundary.local.has(d.path))
+    .map((d) => {
+      const shared = boundary.shared(d.path);
+      if (shared === undefined) return d;
+      const at = hash(shared);
+      texts.push({ hash: at, text: shared });
+      return { path: d.path, hash: at };
+    });
+  return { documents: kept, texts, local: boundary.local };
 }

@@ -144,6 +144,12 @@ export async function architectureHead(service: StudioService) {
   return queries.architectureHead(service.architecture);
 }
 
+/** Paths the shared design and a private source both hold, as a write's
+ * reply states them. */
+export async function architecturePrivateConflicts(service: StudioService) {
+  return queries.architecturePrivateConflicts(service.architecture);
+}
+
 export async function architectureOverview(
   service: StudioService,
   revision?: string,
@@ -404,8 +410,18 @@ export async function compareArchitecture(
   return queries.compareArchitecture(service.architecture, current, previous);
 }
 
+/** The history archive Studio's "Export all history" downloads: a private
+ * source's documents are left out. */
 export async function exportArchitectureHistory(service: StudioService) {
-  return queries.exportArchitectureHistory(service.architecture);
+  return (await queries.exportArchitectureHistory(service.architecture))
+    .archive;
+}
+/** The history archive and the private paths it left out (`design_history`). */
+export async function exportArchitectureHistoryReport(
+  service: StudioService,
+  options: { includePrivate?: boolean } = {},
+) {
+  return queries.exportArchitectureHistory(service.architecture, options);
 }
 
 // Architecture writes.

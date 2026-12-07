@@ -18,6 +18,7 @@
  * Reads never wait for a sync: an answer is the store as it stands, with
  * its revision and whether changes are pending (`autoSyncStatus`).
  */
+import type { GraphProgress } from "./commands.js";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import {
@@ -63,6 +64,8 @@ export interface AutoSyncStatus {
   reason?: string;
   /** The process that syncs, when another one does. */
   holder?: { pid: number; host: string };
+  /** Where the running sync is (its files and phase), while one runs. */
+  progress?: GraphProgress;
 }
 
 export interface AutoSyncOptions {
@@ -107,6 +110,8 @@ export interface AutoSync {
   pending: boolean;
   /** The sync running now. */
   syncing: Promise<void> | undefined;
+  /** The running sync's progress, as its host reports it. */
+  progress: GraphProgress | undefined;
   /** Its writing part (capture and index), once it has started. */
   writing: Promise<void> | undefined;
   /** Explicit index runs holding auto-sync (`holdAutoSync`). */
@@ -148,6 +153,7 @@ export function startAutoSync(
     reason: undefined,
     pending: false,
     syncing: undefined,
+    progress: undefined,
     writing: undefined,
     holds: 0,
     timer: undefined,
@@ -197,6 +203,7 @@ export function autoSyncStatus(sync: AutoSync | undefined): AutoSyncStatus {
       !!sync.syncing ||
       (sync.mode === "watching" && !sync.watch),
     ...(sync.reason ? { reason: sync.reason } : {}),
+    ...(sync.syncing && sync.progress ? { progress: sync.progress } : {}),
   };
 }
 

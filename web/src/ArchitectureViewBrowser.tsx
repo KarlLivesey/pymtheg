@@ -161,6 +161,7 @@ export function ArchitectureViewBrowser({
     searchDocuments,
   },
   planningDocuments,
+  localDocuments,
   planningChanges,
   workspaceFileLimit,
   setWorkspaceFileLimit,
@@ -185,6 +186,8 @@ export function ArchitectureViewBrowser({
   setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
   search: ReturnType<typeof useDocumentSearch>;
   planningDocuments: Set<string>;
+  /** Documents of private sources: kept on this machine, never committed. */
+  localDocuments: ReadonlySet<string>;
   /** Bumped when the planning store changes. */
   planningChanges: number;
   workspaceFileLimit: number;
@@ -351,7 +354,17 @@ export function ArchitectureViewBrowser({
                 key={d.path}
                 onClick={() => void openDocument(d.path)}
               >
-                <strong>{d.path}</strong>
+                <strong>
+                  {d.path}
+                  {localDocuments.has(d.path) && (
+                    <span
+                      className="badge local-marker"
+                      title="From a private source: kept on this machine, never committed or exported"
+                    >
+                      local
+                    </span>
+                  )}
+                </strong>
                 {d.snippet && <span>{d.snippet}</span>}
                 <small>
                   {d.bytes.toLocaleString()} bytes · retained in full

@@ -23,16 +23,18 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   const { args, wantsJson, signal } = run;
   const command = args[0],
     file = args[1];
-  if (
-    !["check", "emit", "simulate", "verify"].includes(command!) ||
-    !file ||
-    file.startsWith("--")
-  )
+  const sourceCommand = ["check", "emit", "simulate", "verify"].includes(
+    command!,
+  );
+  if (!sourceCommand || !file || file.startsWith("--"))
     throw Error(
       graphActionNames.includes(command!)
         ? `Unknown command ${JSON.stringify(command)}. Did you mean: ${identity.cli} graph ${args.join(" ")}? See ${identity.cli} graph --help.`
-        : `Unknown command or missing file. Commands: ${commandNames.join(", ")}. See --help.`,
+        : sourceCommand
+          ? `${command} needs a design file: ${identity.cli} ${command} FILE${identity.extension}`
+          : `Unknown command or missing file. Commands: ${commandNames.join(", ")}. See --help.`,
     );
+
   const options = new Map<string, string>();
   let verbose = false;
   for (let i = 2; i < args.length; i++) {
@@ -160,10 +162,11 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   };
   const started = performance.now();
   const checkScope = options.get("--check-scope") ?? "entry";
-  if (
-    !["entry", "related", "project"].includes(checkScope) ||
-    (command !== "check" && options.has("--check-scope"))
-  )
+  if (!["entry", "related", "project"].includes(checkScope))
+    throw Error(
+      `--check-scope is entry, related or project, not ${JSON.stringify(checkScope)}.`,
+    );
+  if (command !== "check" && options.has("--check-scope"))
     throw Error(
       "--check-scope entry|related|project is available for local checks only",
     );
