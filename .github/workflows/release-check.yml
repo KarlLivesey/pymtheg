@@ -39,7 +39,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: The version (a change to this check: the latest release)
+      - name: The version (for a change to this check, the latest release)
         id: version
         env:
           REQUESTED: ${{ inputs.version }}
