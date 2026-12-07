@@ -183,7 +183,8 @@ export async function compareCatalogues(
         fieldsTruncated: fields.truncated,
         edgesAdded: added.slice(0, shownEdges),
         edgesRemoved: removed.slice(0, shownEdges),
-        edgesTruncated: added.length > shownEdges || removed.length > shownEdges,
+        edgesTruncated:
+          added.length > shownEdges || removed.length > shownEdges,
       };
     });
   const count = (change: CatalogueChange["change"]) =>

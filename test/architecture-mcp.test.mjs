@@ -127,7 +127,10 @@ test("agents search every part of long records in a read-only store without chan
             ["svc.legacy", "F3"],
             ["app.run", "F2", { calls: ["svc.keep"] }],
           ],
-          { Shared: { number: 1, owner: "svc" }, Legacy: { number: 3, owner: "svc" } },
+          {
+            Shared: { number: 1, owner: "svc" },
+            Legacy: { number: 3, owner: "svc" },
+          },
         ],
         [
           "catalogue/v2.json",
@@ -237,7 +240,10 @@ test("agents search every part of long records in a read-only store without chan
         path: "catalogue/v1.json",
         toPath: "catalogue.json",
       });
-      assert.match(JSON.stringify(unrelated), /not two revisions of one catalogue/);
+      assert.match(
+        JSON.stringify(unrelated),
+        /not two revisions of one catalogue/,
+      );
     });
     assert.equal(errors, "");
     assert.deepEqual(await readFile(file), bytes);
