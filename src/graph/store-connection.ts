@@ -25,6 +25,7 @@ import {
   countStatements,
   createGraphSchema,
   fileStatusIndex,
+  forgetStatements,
   graphSchema,
   schemaCurrent,
   readableSchema,
@@ -314,8 +315,7 @@ export function openSqliteGraphStore(
       throw Error("Graph belongs to a different project");
     return store;
   } catch (error) {
-    store.turnstile?.close();
-    db.close();
+    release(store);
     throw error;
   }
 }
@@ -662,7 +662,13 @@ export function close(store: SqliteGraphStore): void {
     // and the store is left with a rollback journal, as at rest before C-6.
     if (store.writeAheadLog && store.db.isOpen) closeWriteAheadLog(store.db);
   } finally {
-    store.turnstile?.close();
-    store.db.close();
+    release(store);
   }
+}
+/** Closes the connections, first dropping the statements cached for them. */
+function release(store: SqliteGraphStore): void {
+  store.statements.clear();
+  forgetStatements(store.db);
+  store.turnstile?.close();
+  store.db.close();
 }

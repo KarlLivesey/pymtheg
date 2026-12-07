@@ -102,6 +102,17 @@ export function prepared(db: DatabaseSync, sql: string): StatementSync {
 }
 
 /**
+ * Drops `db`'s cached statements before it closes. A node:sqlite statement
+ * holds its connection strongly from native code, so a statement still
+ * reachable from the connection (this cache, or the store the wrapped
+ * `exec` and `prepare` reach) keeps both alive after close: one store per
+ * sync, without bound, in a long-running daemon.
+ */
+export function forgetStatements(db: DatabaseSync): void {
+  preparedByConnection.delete(db);
+}
+
+/**
  * Counts every SQL statement this connection executes (C-22 observation:
  * `store.sqlStatements`). The statements and their results are unchanged.
  */
