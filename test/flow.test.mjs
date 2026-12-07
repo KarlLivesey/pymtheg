@@ -160,6 +160,23 @@ test("tagged outcomes and nested calls share source semantics", () => {
       (s) => s.error?.code === "channel",
     ),
   );
+  // A send on a closed, full channel is a violation, not a wait; an
+  // evaluation error in one branch fails only that branch's step, so the
+  // other branch's assertion is still found.
+  const codes = (source, scope) =>
+    new Set(model(source, scope).states.map((s) => s.error?.code));
+  assert.deepEqual(
+    [
+      codes(
+        "flow main() -> Unit { let q: Channel<Nat> = channel(1); parallel { branch { send q(1); close q; } branch { send q(2); } } return unit; }",
+      ).has("channel"),
+      codes(
+        "flow main(xs: List<Nat>) -> Unit bound xs <= 1 { parallel { branch { let first = xs[0]; } branch { assert false; } } return unit; }",
+        { inputs: { xs: [[]] } },
+      ).has("assertion"),
+    ],
+    [true, true],
+  );
   // recv gives Some(value), then None once the channel is closed and
   // drained; select runs one arm that can go on, every choice explored.
   const chosen = model(

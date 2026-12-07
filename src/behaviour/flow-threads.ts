@@ -12,7 +12,8 @@ import {
   type Frame,
   type Instruction,
 } from "./flow-program.js";
-import { clone } from "./flow-state.js";
+import { clone, fail } from "./flow-state.js";
+import { EvaluationViolation } from "./values.js";
 import { localStep } from "./flow-local.js";
 
 type Step = (plan: FlowProgram, state: FlowState) => FlowEdge[];
@@ -85,16 +86,28 @@ export function threadSteps(
     (pc) => pc !== join && localStep(plan, code[pc]!),
   );
   const edges: FlowEdge[] = [];
-  for (const [i, pc] of block.pcs.entries()) {
-    if (alone >= 0 && i !== alone) continue;
-    if (pc === join || waiting(plan, frame, code[pc]!)) continue;
+  /** Steps branch `i`; false when an evaluation error failed its step. */
+  const stepBranch = (i: number): boolean => {
+    const pc = block.pcs[i]!;
+    if (pc === join || waiting(plan, frame, code[pc]!)) return true;
     const at = clone(current),
       f = at.frames.at(-1)!,
       b = f.threads![found.key]!;
     b.active = i;
     f.pc = b.pcs[i]!;
     f.env = b.envs[i]!;
-    for (const edge of step(plan, at)) {
+    let stepped: FlowEdge[];
+    try {
+      stepped = step(plan, at);
+    } catch (error) {
+      // An evaluation error fails this branch's step only: the others'
+      // steps, and the violations they reach, are still explored.
+      if (!(error instanceof EvaluationViolation)) throw error;
+      fail(at, error.code, error.message, error.span);
+      edges.push({ state: at, operation: error.code, span: error.span });
+      return false;
+    }
+    for (const edge of stepped) {
       const s = edge.state;
       // The step stayed in this frame: the branch's turn ends with it. A
       // flow it called runs first, and its step ends when that returns.
@@ -102,7 +115,12 @@ export function threadSteps(
         settle(s.frames.at(-1)!, found.key);
       edges.push(edge);
     }
-  }
+    return true;
+  };
+  // A local step that fails ends the run, so it does not commute with the
+  // other branches' steps: they are taken too.
+  if (alone >= 0 && stepBranch(alone)) return edges;
+  for (const i of block.pcs.keys()) if (i !== alone) stepBranch(i);
   return edges;
 }
 
@@ -142,10 +160,9 @@ function waiting(
   instruction: Instruction,
 ): boolean {
   const stmt = instruction.stmt;
-  if (instruction.op === "statement" && stmt?.kind === "send") {
-    const channel = frame.channels?.[stmt.channel];
-    return !!channel && channel.items.length >= channel.capacity;
-  }
+  // A send on a closed channel goes on, as a send-after-close violation.
+  if (instruction.op === "statement" && stmt?.kind === "send")
+    return !channelReady(frame, "send", stmt.channel);
   if (instruction.op === "recv-test" && stmt?.kind === "for") {
     const name = stmt.count.kind === "name" ? stmt.count.name : "";
     const channel = frame.channels?.[name];
