@@ -18,6 +18,8 @@ import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { driftTitles } from "../studio/drift-titles.js";
+import { driftView } from "./plan-drift-view.js";
 import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
@@ -423,6 +425,14 @@ export function registerPlanVersionTools(
           body = {
             graphUpdate: update,
             ...drift,
+            ...driftView(
+              drift,
+              await driftTitles(options.root, [
+                ...drift.unplanned,
+                ...drift.missing,
+                ...drift.unconfirmed,
+              ]),
+            ),
             graph: graphNote(drift.graph),
           };
         } else if (a.action === "item") {
@@ -489,6 +499,22 @@ export function registerPlanVersionTools(
             a.versionsOffset,
             result.checkpoint,
           );
+          // A change to planned connections answers with the drift left,
+          // so the agent need not read drift again to see it is gone.
+          if (
+            (change.action === "plan" || change.action === "start") &&
+            change.items?.some((i) => i.connections || i.disconnect)
+          ) {
+            const after = await planDrift({ ...options, limit: 1 });
+            body = {
+              ...body,
+              driftAfter: {
+                unplanned: after.unplannedTotal,
+                missing: after.missingTotal,
+                unconfirmed: after.unconfirmedTotal,
+              },
+            };
+          }
           // A finish says what it left open between the plan and the code.
           if (change.action === "finish") {
             const left = await leftOpenAtFinish(options);
