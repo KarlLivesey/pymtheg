@@ -19,7 +19,6 @@ import { lstat } from "node:fs/promises";
 import { withLocalDesign } from "./design-local.js";
 import { storagePath, openDatabase } from "../storage/local.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
-import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import {
   designText,
   designTextHash,
@@ -38,7 +37,6 @@ import {
   stateDigest,
   writeManifest,
   type FolderState,
-  type Manifest,
 } from "./design-folder.js";
 import {
   changedNext,
@@ -56,6 +54,18 @@ import { hashParts } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { holdsDesignLock, withDesignLock } from "./design-lock.js";
+import { heldSave } from "./design-held-save.js";
+import {
+  dirty,
+  heldPlan,
+  holdFolder,
+  loading,
+  meta,
+  setMeta,
+  tracked,
+  writing,
+  written,
+} from "./design-marks.js";
 import { heldBefore, replaceDesignData } from "./store-design.js";
 import {
   closeArchitectureStore,
@@ -66,54 +76,7 @@ import {
 } from "./store.js";
 
 export { storeDesignContent };
-
-const written = "design-text",
-  /** Set when the folder was held with its recorded changes tracked. */
-  tracked = "design-text-tracked",
-  /** The native plan's hash when the folder was last held by a save. */
-  heldPlan = "design-text-plan",
-  dirty = "design-text-dirty",
-  loading = "design-text-loading",
-  writing = "design-text-writing";
-
-function meta(store: ArchitectureStore, key: string) {
-  const value = store.db
-    .prepare("SELECT value FROM meta WHERE key=?")
-    .get(key)?.value;
-  return typeof value === "string" ? value : undefined;
-}
-/** Sets (string) or clears (null) meta values, plus `also` in the same transaction. */
-async function setMeta(
-  store: ArchitectureStore,
-  values: Record<string, string | null>,
-  also?: () => void,
-) {
-  await withWriteLock(store.db, () => {
-    beginImmediate(store.db);
-    try {
-      also?.();
-      for (const [key, value] of Object.entries(values))
-        if (value === null)
-          store.db.prepare("DELETE FROM meta WHERE key=?").run(key);
-        else
-          store.db
-            .prepare(
-              "INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            )
-            .run(key, value);
-      store.db.exec("COMMIT");
-    } catch (error) {
-      store.db.exec("ROLLBACK");
-      throw error;
-    }
-  });
-}
-
-/** Marks a design write as started: until its text is written, the next
- * command compares the store with the folder. */
-export async function markDesignWrite(store: ArchitectureStore) {
-  if (meta(store, dirty) === undefined) await setMeta(store, { [dirty]: "1" });
-}
+export { markDesignWrite } from "./design-marks.js";
 
 /** The texts of a folder state read with its text. */
 const texts = (state: FolderState): DesignText =>
@@ -123,30 +86,6 @@ const texts = (state: FolderState): DesignText =>
  * by such a store, it is this store's own text. */
 const wholeTextDigest = (text: DesignText) =>
   hashParts(...[...text].sort(([a], [b]) => compareText(a, b)).flat());
-
-/** Records the folder's state as this store's: its digest and manifest,
- * and the tracked changes it now holds (`seen`). */
-function holdFolder(
-  store: ArchitectureStore,
-  previous: Manifest,
-  state: FolderState,
-  seen: readonly string[],
-  also: Record<string, string | null> = {},
-) {
-  return setMeta(
-    store,
-    {
-      [written]: stateDigest(state),
-      [dirty]: null,
-      [tracked]: tracksDesignChanges(store.db) ? "1" : null,
-      ...also,
-    },
-    () => {
-      writeManifest(store.db, previous, manifestOf(state));
-      forgetDesignChanges(store.db, seen);
-    },
-  );
-}
 
 /** Writes the store's design to the text form after a write. Returns
  * "written", "unchanged", or "changed-outside" when the folder was changed
@@ -169,6 +108,8 @@ async function save(store: ArchitectureStore, force: boolean) {
     await setMeta(store, {}, () => trackDesignChanges(store.db));
   const seen = trackedChanges(store.db);
   const manifest = readManifest(store.db);
+  const held = await heldSave(store, manifest, seen);
+  if (held) return held;
   // Files unchanged since the manifest are not read.
   let folder = scanDesignFolder(root, manifest, false);
   // The folder this store last wrote or loaded: only what changed since is
