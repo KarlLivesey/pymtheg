@@ -5,6 +5,7 @@ import type { ArchitectureEdge } from "./schema.js";
 import {
   addEntity,
   addTypeName,
+  chooseDefinition,
   record,
   recordText,
   type ArchitectureBuild,
@@ -212,11 +213,10 @@ export function indexCallEdges(build: ArchitectureBuild): void {
           );
           return;
         }
-        const named = functions.get(raw.callee),
-          target =
-            named?.length === 1 && !named[0]!.conflictOf
-              ? named[0]!
-              : undefined;
+        const target = chooseDefinition(
+          functions.get(raw.callee),
+          catalogue.path,
+        );
         const bindings = record(raw.bindings) ? raw.bindings : null;
         const required = target ? parameters.get(target) : null;
         const binding: ArchitectureEdge["binding"] =

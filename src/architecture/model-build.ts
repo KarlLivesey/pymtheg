@@ -28,6 +28,8 @@ export interface ArchitectureBuild {
     target: string;
     kind: string;
   }[];
+  /** Catalogue identities defined once in each of several documents. */
+  sharedAcrossDocuments: Set<string>;
 }
 
 export function newArchitectureBuild(visit: () => void): ArchitectureBuild {
@@ -46,7 +48,32 @@ export function newArchitectureBuild(visit: () => void): ArchitectureBuild {
     catalogues: [],
     pendingEdges: [],
     foreignLinks: [],
+    sharedAcrossDocuments: new Set(),
   };
+}
+
+/** True when each definition comes from a different document, such as
+ * revisions of one catalogue that keep their stable IDs. */
+export function onePerDocument(
+  definitions: readonly ArchitectureEntity[],
+): boolean {
+  return (
+    new Set(definitions.map((d) => d.document)).size === definitions.length
+  );
+}
+
+/** The definition a reference in `document` names: the single one in that
+ * document, else the single unconflicted one in the project. */
+export function chooseDefinition(
+  definitions: readonly ArchitectureEntity[] | undefined,
+  document: string,
+): ArchitectureEntity | undefined {
+  if (!definitions) return undefined;
+  const local = definitions.filter((d) => d.document === document);
+  if (local.length) return local.length === 1 ? local[0] : undefined;
+  return definitions.length === 1 && !definitions[0]!.conflictOf
+    ? definitions[0]
+    : undefined;
 }
 
 export function addEntity(

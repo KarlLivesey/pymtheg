@@ -1,7 +1,8 @@
 # Publishes a release when a version tag (v0.2.0) is pushed: the npm package
 # through npm trusted publishing (OIDC, no stored token, with provenance) and
 # the standalone bundles install.sh and install.ps1 download, as a GitHub
-# release. The tag must match package.json's version.
+# release. The tag must match package.json's version, and the tests
+# (test.yml) must pass at the tagged commit first.
 name: Release
 
 on:
@@ -13,7 +14,12 @@ permissions:
   id-token: write # npm trusted publishing
 
 jobs:
+  # The full test tier at the tagged commit: a failing test never publishes.
+  tests:
+    uses: ./.github/workflows/test.yml
+
   release:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

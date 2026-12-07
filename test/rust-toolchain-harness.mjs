@@ -464,19 +464,26 @@ export async function gateCase(answer, overrides = {}, behaviour = {}) {
 }
 
 /** Path, size and content of every file under a directory. */
-export function treeHash(dir) {
-  const hash = createHash("sha256");
+/** Every path under `dir` with its size and content digest, so a changed
+ * tree names the paths that changed. */
+export function treeContents(dir) {
+  const lines = [];
   const walk = (d) => {
     for (const name of readdirSync(d).sort()) {
       const p = join(d, name);
       const info = statSync(p);
-      hash.update(`${p} ${info.size}\n`);
-      if (info.isDirectory()) walk(p);
-      else hash.update(readFileSync(p));
+      const rel = p.slice(dir.length + 1);
+      if (info.isDirectory()) {
+        lines.push(`${rel}/`);
+        walk(p);
+      } else
+        lines.push(
+          `${rel} ${info.size} ${createHash("sha256").update(readFileSync(p)).digest("hex")}`,
+        );
     }
   };
   walk(dir);
-  return hash.digest("hex");
+  return lines;
 }
 
 /** Every stored link row, whole data included, in stored key order. */
