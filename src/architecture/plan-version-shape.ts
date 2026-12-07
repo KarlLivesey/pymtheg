@@ -3,6 +3,8 @@
  * locations as they were in that version. The open version's shape is the
  * current plan; a finished version's is the plan at the revision it ended
  * on (the one the next version started from), read from that checkpoint.
+ * A clone loads only the design folder's current documents, so it may not
+ * hold that checkpoint; the version is then read in the current plan.
  * Code links are always read now. */
 import { nativePlanPath } from "./import-merge.js";
 import { planRecordsOf, type PlanRecords } from "./plan-records-read.js";
@@ -12,6 +14,7 @@ import { planSchema, type PlanItem } from "./schema.js";
 import {
   readStoreDocument,
   storeHasDocument,
+  storeRevisionsById,
   type ArchitectureStore,
 } from "./store.js";
 
@@ -39,7 +42,12 @@ export function versionShape(
 ): { version: PlanVersion | null; plan: PlanReading } {
   const version = table.chooseVersion(store.db, versionId);
   const revision = version ? table.shapeRevision(store.db, version.id) : null;
-  if (revision === null || revision === plan.revision) return { version, plan };
+  if (
+    revision === null ||
+    revision === plan.revision ||
+    !storeRevisionsById(store, [revision]).length
+  )
+    return { version, plan };
   return {
     version,
     plan: { revision, records: planRecordsOf(planItemsAt(store, revision)) },

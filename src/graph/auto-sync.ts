@@ -181,7 +181,11 @@ export function autoSyncStatus(sync: AutoSync | undefined): AutoSyncStatus {
   }
   return {
     mode: sync.mode,
-    pending: sync.pending || !!sync.syncing,
+    // While watching, no watcher means a rewatch gap: edits go unnoticed.
+    pending:
+      sync.pending ||
+      !!sync.syncing ||
+      (sync.mode === "watching" && !sync.watch),
     ...(sync.reason ? { reason: sync.reason } : {}),
   };
 }
@@ -352,6 +356,7 @@ async function rewatch(sync: AutoSync): Promise<void> {
   if (!sync.watch) return;
   closeWatch(sync.watch);
   sync.watch = undefined;
+  publish(sync);
   const filter = await sync.options.loadFilter();
   const watch = await watchProject(
     sync.root,
@@ -361,7 +366,17 @@ async function rewatch(sync: AutoSync): Promise<void> {
   );
   if ("unavailable" in watch) unwatch(sync, watch.unavailable);
   else if (sync.closed) closeWatch(watch);
-  else sync.watch = watch;
+  else {
+    sync.watch = watch;
+    // Nothing watched while the filter loaded: read the whole tree again,
+    // and count it as a notice so a sync that captured before it is followed.
+    sync.inventory.rewalk = true;
+    Atomics.add(sync.inventory.counter, 0, 1);
+    if (sync.mode !== "watching") return;
+    sync.pending = true;
+    publish(sync);
+    schedule(sync, 0);
+  }
 }
 
 function setMode(sync: AutoSync, mode: AutoSyncMode): void {

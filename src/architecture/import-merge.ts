@@ -417,6 +417,31 @@ export function mergeArchitectureImport(
     },
   };
 }
+/** A document changed since the revision an edit of it began from. The
+ * caller's text was made from the older document, so repeating the request
+ * as it is would write over the other change: not retryable. A caller that
+ * makes its text again from the current document (`saveRecords`) may treat
+ * it as a stale revision. */
+export class DocumentChanged extends ArchitectureConflict {}
+/** Attempts before a save that keeps losing the race to other writers
+ * reports its conflict: a backstop against a hang, not a limit on ordinary
+ * concurrency. */
+export const staleAttempts = 16;
+/**
+ * Runs `save` again, from a fresh read of the current version, while it fails
+ * only because another writer saved first. An edit of a different record then
+ * lands on top of the other one, as a merge would; an edit that really
+ * conflicts is refused by `save` itself on the next attempt.
+ */
+export async function rebaseWhenStale<T>(save: () => Promise<T>) {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return await save();
+    } catch (error) {
+      if (!(error instanceof StaleRevision) || attempt >= staleAttempts)
+        throw error;
+    }
+}
 /** `wrapped`, marked retryable (with the stale action) when `cause` is a
  * stale revision; other conflicts stay not retryable. */
 export function retryableWhenStale<E extends Error>(
