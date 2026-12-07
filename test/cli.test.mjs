@@ -50,7 +50,7 @@ test("invocation failures explain the action on stderr without raw errors", asyn
     assert.equal(result.stdout, "");
     assert.match(
       result.stderr,
-      /Source file was not found:.*Check the import path/,
+      /Design file not found:.*relative to the current folder/,
     );
     assert.doesNotMatch(
       result.stderr,
