@@ -104,7 +104,7 @@ test("a live inventory fed change notices captures what a full walk does", async
     // the keys out of the same-tick window.
     const knownPath = join(mkdtempSync(join(tmpdir(), "pym-known-")), "k.json");
     const filter = () => projectSourceFilter(root);
-    const past = new Date(Date.now() - 3_600_000);
+    const past = new Date("2001-01-01T00:00:00Z");
     const files = (await captureLive(live, signal)).files.map((f) => f.path);
     for (const path of files) utimesSync(join(root, path), past, past);
     await captureLive(liveInventory(root, registry, filter, knownPath), signal);
