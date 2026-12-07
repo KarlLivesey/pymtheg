@@ -75,7 +75,8 @@ export function compareRecordedChanges(
 export function initializeRecordedHistory(db: DatabaseSync): void {
   db.exec(`CREATE TABLE IF NOT EXISTS shared_record_ids(kind TEXT,key TEXT,id TEXT NOT NULL UNIQUE,hash TEXT,PRIMARY KEY(kind,key));
     CREATE TABLE IF NOT EXISTS shared_record_lineage(id TEXT PRIMARY KEY,kind TEXT NOT NULL,key TEXT NOT NULL,previous TEXT);
-    CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL);`);
+    CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS recorded_changes_sequence ON recorded_changes(sequence);`);
 }
 export function recordedHistoryBytes(db: DatabaseSync): number {
   if (
@@ -196,18 +197,25 @@ export function recordedNow(history: RecordedHistory): string {
     throw Error("Invalid recorded change time");
   return time;
 }
+/** Records one change. A caller recording many in one transaction passes
+ * `checkQuota` false and checks `history.quota()` once before it commits:
+ * the check sums every retained byte, so once per change cost a batch time
+ * in proportion to the whole design for each of its changes. */
 export function recordChange(
   history: RecordedHistory,
   kind: string,
   key: string,
   value: unknown,
   checkpoint: string | null,
+  checkQuota = true,
 ) {
   commit(
     history,
     [[kind, key, value === null ? null : digest(value)]],
     checkpoint,
     false,
+    undefined,
+    checkQuota,
   );
 }
 export function captureIndex(
@@ -251,17 +259,14 @@ function commit(
   checkpoint: string | null,
   replace: boolean,
   time?: string,
+  checkQuota = true,
 ) {
   if (!history.db.isTransaction)
     throw Error("Recorded changes require a transaction");
-  const previous = new Map(
-    history.db
-      .prepare("SELECT * FROM shared_record_ids")
-      .all()
-      .map((row) => [
-        JSON.stringify([row.kind, row.key]),
-        row as unknown as SharedRecord,
-      ]),
+  // Each value's record is looked up by its key: a change to one link reads
+  // that link's row, not every record the design holds.
+  const lookup = history.db.prepare(
+    "SELECT * FROM shared_record_ids WHERE kind = ? AND key = ?",
   );
   const deltas: RecordedChange["changes"] = [];
   const retained = new Set<string>();
@@ -272,7 +277,7 @@ function commit(
     const token = JSON.stringify([kind, key]);
     if (retained.has(token)) continue;
     retained.add(token);
-    const before = previous.get(token);
+    const before = lookup.get(kind, key) as SharedRecord | undefined;
     if (before?.hash === hash || (!before && hash === null)) continue;
     const id = before && before.hash !== null ? before.id : randomUUID();
     if (before && before.hash === null) {
@@ -288,18 +293,27 @@ function commit(
     put.run(kind, key, id, hash);
     deltas.push({ record: id, before: before?.hash ?? null, after: hash });
   }
-  if (replace)
-    for (const [token, record] of previous)
-      if (
-        ["document", "entity", "link"].includes(record.kind) &&
-        record.hash !== null &&
-        !retained.has(token)
-      ) {
-        history.db
-          .prepare("UPDATE shared_record_ids SET hash=NULL WHERE id=?")
-          .run(record.id);
-        deltas.push({ record: record.id, before: record.hash, after: null });
-      }
+  if (replace) {
+    // Records the index no longer holds. A record not in `values` was not
+    // written above, so its row still holds its earlier state.
+    const gone: SharedRecord[] = [];
+    for (const row of history.db
+      .prepare(
+        "SELECT * FROM shared_record_ids WHERE kind IN ('document','entity','link') AND hash IS NOT NULL",
+      )
+      .iterate()) {
+      const record = row as unknown as SharedRecord;
+      if (!retained.has(JSON.stringify([record.kind, record.key])))
+        gone.push(record);
+    }
+    const clear = history.db.prepare(
+      "UPDATE shared_record_ids SET hash=NULL WHERE id=?",
+    );
+    for (const record of gone) {
+      clear.run(record.id);
+      deltas.push({ record: record.id, before: record.hash, after: null });
+    }
+  }
   if (!deltas.length) return;
   const sequence = Number(
     history.db
@@ -319,5 +333,5 @@ function commit(
   history.db
     .prepare("INSERT INTO recorded_changes VALUES(?,?,?)")
     .run(change.id, sequence, JSON.stringify(change));
-  history.quota();
+  if (checkQuota) history.quota();
 }

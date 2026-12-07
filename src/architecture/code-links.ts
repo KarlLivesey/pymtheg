@@ -25,7 +25,9 @@ import {
 import {
   planningRecords,
   projectRoot,
+  linkById,
   readLinks,
+  recordLinks,
   selectRecord,
   withStore,
 } from "./code-links-store.js";
@@ -249,8 +251,8 @@ async function prepareSymbolLink(
   ]);
   // A link whose symbol has since moved keeps its original key; still refuse a
   // second active link from the same record to the same current symbol.
-  const existing = readLinks(store).find(
-    (l) => l.record === chosen.record.id && l.hint.graphId === symbol.id,
+  const existing = recordLinks(store, chosen.record.id).find(
+    (l) => l.hint.graphId === symbol.id,
   );
   return {
     ok: true,
@@ -271,7 +273,7 @@ function linked(
   written: { id: string; changed: boolean },
 ): CreateCodeLinkResult {
   const { record, ref, symbol } = prepared;
-  const link = readLinks(store).find((l) => l.id === written.id)!;
+  const link = linkById(store, written.id)!;
   const warning = kindWarning(record.id, record.kind, symbol);
   return {
     schema: codeLinkSchema,
