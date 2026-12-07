@@ -413,6 +413,13 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       proposing.version.items.find((i) => i.item === "R14").proposedLink.reason,
       /^Moved\? Planned as CallerGo in a\.go/,
     );
+    // Candidates know the planned location too.
+    const located = (await link("candidates", { record: "R14" })).items[0]
+      .candidates[0];
+    assert.deepEqual(
+      [located.identity, located.planned],
+      ["CallerGo", "named as planned"],
+    );
     const accepted = await call("plan_versions", proposing.acceptProposals);
     assert.equal(
       accepted.version.items.find((i) => i.item === "R14").state,
