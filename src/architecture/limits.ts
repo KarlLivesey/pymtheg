@@ -6,6 +6,9 @@ export const architectureLimits = Object.freeze({
   archiveBytes: 64 * 1024 * 1024,
   retainedBytes: 512 * 1024 * 1024,
   draftBytes: 16 * 1024 * 1024,
+  /** A folder import's attachment: a file over the document limit, kept by
+   * path, size and hash, never stored or parsed (store-folder.ts). */
+  attachmentBytes: 1024 * 1024 * 1024,
   maxDocuments: 4096,
   maxObservationParts: 10000,
   indexVisits: 1_000_000,

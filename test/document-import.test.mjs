@@ -11,7 +11,11 @@ import {
   architectureDetail,
 } from "../dist/architecture/model.js";
 import { architectureHeadings } from "../dist/architecture/headings.js";
-import { folderInventory } from "../dist/architecture/import-policy.js";
+import {
+  folderInventory,
+  withImportInventory,
+} from "../dist/architecture/import-policy.js";
+import { createHash } from "node:crypto";
 import {
   documentationDirectory,
   projectDocumentationPath,
@@ -230,6 +234,31 @@ test("oversized documents are rejected with a too-large discovery reason", async
     await truncate(file, 16 * 1024 * 1024 + 1);
     for (const input of [scratch, file])
       await assert.rejects(readArchitectureFolder(input), tooLarge);
+    // A folder import keeps it as an attachment: path, size and SHA-256,
+    // streamed, never a document; the inventory records it.
+    const kept = await readArchitectureFolder(scratch, { attachLarge: true });
+    const sha256 = createHash("sha256")
+      .update(Buffer.alloc(16 * 1024 * 1024 + 1))
+      .digest("hex");
+    assert.deepEqual(kept.documents, []);
+    assert.deepEqual(kept.attachments, [
+      { path: "large.rst", bytes: 16 * 1024 * 1024 + 1, sha256 },
+    ]);
+    const [inventory] = withImportInventory(
+      [],
+      "docs",
+      [],
+      "folder:docs",
+      0,
+      kept.attachments,
+    );
+    assert.deepEqual(JSON.parse(inventory.text).attachments, kept.attachments);
+    // Past the attachment limit the import is refused, before any read.
+    await truncate(file, 1024 * 1024 * 1024 + 1);
+    await assert.rejects(
+      readArchitectureFolder(scratch, { attachLarge: true }),
+      /large.rst is larger than the 1 GiB limit for an attachment/,
+    );
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
