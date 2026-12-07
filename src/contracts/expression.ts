@@ -19,7 +19,11 @@ export function contractExpression(expr: Expr): string {
     case "field":
       return `${contractExpression(expr.base)}.${expr.name}`;
     case "call":
-      return `${expr.name}(${expr.args
+      return `${
+        expr.receiver
+          ? `${contractExpression(expr.receiver)}.${expr.name.slice(expr.name.lastIndexOf(".") + 1)}`
+          : expr.name
+      }(${expr.args
         .map(
           (arg) =>
             `${arg.mode === "value" ? "" : arg.mode + " "}${contractExpression(arg.expr)}`,

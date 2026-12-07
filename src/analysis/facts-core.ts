@@ -29,6 +29,17 @@ export function pathKey(e: Expr): string | undefined {
   const base = pathKey(e.base);
   return base === undefined ? undefined : `${base}.${e.name}`;
 }
+/** The receiver of a method call: the parsed field path (`o.a.m(x)`), or
+ * the local its name starts with (`s.m(x)`); undefined for a plain call. */
+export function callReceiver(
+  e: Extract<Expr, { kind: "call" }>,
+): Expr | undefined {
+  if (e.receiver) return e.receiver;
+  const dot = e.name.indexOf(".");
+  return dot > 0
+    ? { kind: "name", name: e.name.slice(0, dot), span: e.span }
+    : undefined;
+}
 /** The expression with each field path on a name read as that path's fact. */
 export function fieldPathsAsNames(e: Expr): Expr {
   const key = e.kind === "field" ? pathKey(e) : undefined;

@@ -568,6 +568,23 @@ test("type aliases, generic types, tuples and string operations", () => {
       1,
       ["T002", "T003"],
     ],
+    // A method called on a call's result, and a field read from one.
+    [
+      'type P = { a: Nat }; rule mk(n: Nat) -> P = P { a: n }; rule head(id: String) -> Bool requires id.length >= 2 = id.slice(0, 2).contains("/") && id.slice(0, 2).length == 2 && mk(1).a == 1; rule kept(m: Map<String, Nat>, s: Set<Nat>, k: String) -> Bool = m.insert(k, 1).get(k) == Some(1) && m.remove(k).size <= m.size && s.insert(1).has(1);',
+      0,
+      [],
+    ],
+    // Rules that differ only in what a method is called on are not copies.
+    [
+      'rule h1(id: String) -> Bool requires id.length >= 2 = id.slice(0, 1).contains("/"); rule h2(id: String) -> Bool requires id.length >= 2 = id.slice(1, 2).contains("/"); rule k1(a: Set<Nat>, b: Set<Nat>) -> Bool = a.has(1); rule k2(a: Set<Nat>, b: Set<Nat>) -> Bool = b.has(1);',
+      0,
+      [],
+    ],
+    [
+      "rule worse(s: String) -> Bool requires s.length >= 1 = s.slice(0, 1).trim();",
+      1,
+      ["T003"],
+    ],
     // Option is built in; a file's own Option takes its place.
     [
       "flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } }",
