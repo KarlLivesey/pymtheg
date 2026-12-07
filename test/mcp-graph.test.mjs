@@ -145,6 +145,28 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
       calls: 1,
       contains: 1,
     });
+    // Through other types too (DB-112): Final implements Middle, which
+    // extends Base, so Final and its run are Base's.
+    await writeFile(
+      join(root, "ts/impl.ts"),
+      "export interface ShapeBase { run(): void; }\nexport interface ShapeMiddle extends ShapeBase { run(): void; }\nexport class ShapeFinal implements ShapeMiddle { run(): void {} }\nexport class ShapeDirect implements ShapeBase { run(): void {} }\n",
+    );
+    const shapes = await s.graph("implementations", "ShapeBase");
+    assert.deepEqual(kinds(shapes.answer, "implementer"), [
+      "ShapeDirect definite",
+      "ShapeFinal definite",
+      "ShapeMiddle definite",
+    ]);
+    assert.equal(
+      shapes.answer.items.find((i) => i.name === "ShapeFinal").distance,
+      2,
+    );
+    const shapeRuns = await s.graph("implementations", "ShapeBase.run");
+    assert.deepEqual(kinds(shapeRuns.answer, "override"), [
+      "run definite",
+      "run definite",
+      "run definite",
+    ]);
     // A declaration's doc comment: on its symbol row, and its source from it.
     const tail = await s.graph("explore", "TailGo");
     assert.equal(

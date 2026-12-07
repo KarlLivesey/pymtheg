@@ -863,6 +863,68 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         [["X1", "X2"]],
       ],
     );
+    // Two cycles joined by a record that only waits are two cycles; the
+    // bridge waits for the cycle it needs, after it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        {
+          item: "PA1",
+          title: "PA1",
+          connections: [{ kind: "calls", to: "PA2" }],
+        },
+        {
+          item: "PA2",
+          title: "PA2",
+          connections: [
+            { kind: "calls", to: "PA1" },
+            { kind: "depends-on", to: "PM" },
+          ],
+        },
+        {
+          item: "PM",
+          title: "PM",
+          connections: [{ kind: "depends-on", to: "PB1" }],
+        },
+        {
+          item: "PB1",
+          title: "PB1",
+          connections: [{ kind: "calls", to: "PB2" }],
+        },
+        {
+          item: "PB2",
+          title: "PB2",
+          connections: [{ kind: "calls", to: "PB1" }],
+        },
+      ],
+    });
+    const bridged = await planBuildOrder(options);
+    assert.deepEqual(
+      [
+        bridged.cycles,
+        bridged.items.map((i) => [i.item, i.cycle ?? null]),
+        bridged.items.find((i) => i.item === "PM").waitsFor.map((w) => w.item),
+      ],
+      [
+        [
+          ["X1", "X2"],
+          ["PA1", "PA2"],
+          ["PB1", "PB2"],
+        ],
+        [
+          ["X1", ["X1", "X2"]],
+          ["X2", ["X1", "X2"]],
+          ["X3", null],
+          ["PB1", ["PB1", "PB2"]],
+          ["PB2", ["PB1", "PB2"]],
+          ["PM", null],
+          ["PA1", ["PA1", "PA2"]],
+          ["PA2", ["PA1", "PA2"]],
+        ],
+        ["PB1"],
+      ],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
