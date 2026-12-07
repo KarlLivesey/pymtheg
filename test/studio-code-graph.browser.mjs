@@ -2,6 +2,7 @@
 // The code graph screen: a project's folders, a folder's files, a file's
 // declarations with their source, a focus on what touches a declaration,
 // and planning an item from the graph.
+import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 import { expect as baseExpect } from "@playwright/test";
@@ -242,6 +243,19 @@ try {
   await expect(drift.getByRole("status")).toHaveText(
     "Applied. Drift left: 0 unplanned, 0 missing, 0 unconfirmed.",
   );
+  // A change read at an older plan revision is refused, changing nothing.
+  const stale = await fetch(new URL("/api/code-graph/drift-fix", app.url), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${app.token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      revision: "an older revision",
+      items: [{ item: "TOTAL", disconnect: [{ kind: "calls", to: "TAX" }] }],
+    }),
+  });
+  assert.equal(stale.status, 409, await stale.text());
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );
