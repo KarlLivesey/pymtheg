@@ -606,13 +606,7 @@ function writerRuns(writer: { pid: number; instance: string }) {
 export async function architectureDraft(service: StudioService, key?: string) {
   const found = await queries.architectureDraft(service.architecture, key);
   const left = "elsewhere" in found ? found.elsewhere : undefined;
-  // The writer stays on this side of the API.
-  const view = left
-    ? {
-        ...found,
-        elsewhere: { tab: left.tab, version: left.version, draft: left.draft },
-      }
-    : found;
+  const view = offer(found);
   const writer = left && "writer" in left ? left.writer : undefined;
   if (!key || !left || (writer && writerRuns(writer))) return view;
   try {
@@ -623,8 +617,18 @@ export async function architectureDraft(service: StudioService, key?: string) {
   } catch (error) {
     // Another tab took it over first: this one reads what is left.
     if (!(error instanceof ArchitectureConflict)) throw error;
-    return queries.architectureDraft(service.architecture, key);
+    return offer(await queries.architectureDraft(service.architecture, key));
   }
+}
+/** A draft read as the API answers it: the writer stays on this side. */
+function offer(found: Awaited<ReturnType<typeof queries.architectureDraft>>) {
+  const left = "elsewhere" in found ? found.elsewhere : undefined;
+  return left
+    ? {
+        ...found,
+        elsewhere: { tab: left.tab, version: left.version, draft: left.draft },
+      }
+    : found;
 }
 
 /** Saves a tab's recovery draft (`key`), or, with `adopt`, takes over the

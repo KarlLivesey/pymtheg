@@ -2,6 +2,7 @@
 // Editing plans and documents in Studio: refused edits change nothing,
 // concurrent and recovered edits merge or conflict visibly, and duplicate
 // IDs stay visible until resolved.
+import { architectureDraftViewSchema } from "../dist/architecture/draft.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -474,6 +475,34 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
     await studioService.close(app);
     const adopted = await studioService.architectureDraft(other, "tabC");
     assert.equal(adopted.draft.item.title, "Tab A again");
+    // Two tabs open together on a left draft (a browser restoring them):
+    // one takes it over, and each reply reads as the client reads it.
+    await studioService.saveArchitectureDraft(
+      other,
+      adopted.version,
+      null,
+      "tabC",
+    );
+    const writer = studio();
+    await studioService.saveArchitectureDraft(
+      writer,
+      0,
+      tabDraft("Left"),
+      "tabW",
+    );
+    await studioService.close(writer);
+    const together = await Promise.all(
+      ["tabX", "tabY"].map((tab) =>
+        studioService.architectureDraft(other, tab),
+      ),
+    );
+    for (const reply of together) architectureDraftViewSchema.parse(reply);
+    assert.deepEqual(
+      together
+        .map((r) => r.draft?.item.title ?? r.elsewhere?.draft.item.title)
+        .sort(),
+      ["Left", "Left"],
+    );
   }));
 
 test("duplicate plan IDs keep every definition visible until one is resolved", () =>
