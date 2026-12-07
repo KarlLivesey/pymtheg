@@ -217,7 +217,9 @@ export async function recordModel(
         (e.pointer[2] === "edges" || e.pointer[2] === "calls"),
     )
     .sort((a, b) => a.order - b.order);
-  const rawEdges = Array.isArray(self.edges) ? self.edges : [];
+  const rawEdges: unknown[] = Array.isArray(self.edges)
+    ? (self.edges as unknown[])
+    : [];
   /** A step's own raw edge, by the index its pointer names (never by its
    * callee: a record may call one operation twice). A `calls` entry is a
    * bare name and has no bindings. */
@@ -277,8 +279,8 @@ export async function recordModel(
         ? `${p.name}: this step's edge in the record cannot be read; its bindings are withheld`
         : bound === undefined
           ? `${p.name}: no binding`
-          : results.get(String(bound)) === null
-            ? `${p.name}: ${String(bound)} is called more than once before this step`
+          : typeof bound === "string" && results.get(bound) === null
+            ? `${p.name}: ${bound} is called more than once before this step`
             : `${p.name}: ${typeof bound === "string" ? bound : JSON.stringify(bound)}`;
       unresolved.push({ where: `${flowName} → ${callee}`, what: text });
       return `unknown ${quoted(text)}`;
