@@ -410,8 +410,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     });
     const proposing = await call("plan_versions", { action: "status" });
     assert.match(
-      proposing.version.items.find((i) => i.item === "R14").proposedLink
-        .reason,
+      proposing.version.items.find((i) => i.item === "R14").proposedLink.reason,
       /^Moved\? Planned as CallerGo in a\.go/,
     );
     const accepted = await call("plan_versions", proposing.acceptProposals);

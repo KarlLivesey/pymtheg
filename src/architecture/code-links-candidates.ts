@@ -442,7 +442,8 @@ export async function linkCandidates(
                 ? "named as planned"
                 : at?.path && row.file === at.path
                   ? "in the planned file"
-                  : at?.path && row.file.startsWith(at.path.replace(/\/+$/, "") + "/")
+                  : at?.path &&
+                      row.file.startsWith(at.path.replace(/\/+$/, "") + "/")
                     ? "under the planned folder"
                     : null;
             const nearSymbol = near[index]!.symbols.get(row.id);
