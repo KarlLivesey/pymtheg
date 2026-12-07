@@ -222,6 +222,8 @@ export async function runAnalysisInWorkers(
     const target = wanted();
     while (
       !failed &&
+      // A group message queued before a cancellation starts no worker.
+      !signal?.aborted &&
       threads.length < target &&
       threads.length < Atomics.load(shared, ALLOWED_WORKERS) &&
       Atomics.load(shared, NEXT_GROUP) < groups.length
