@@ -389,16 +389,17 @@ flow cc() -> Unit { call cb(); return unit; }`,
     assert.ok(rust.includes("pymtheg_sleep(wait).await;"), rust);
     assert.ok(rust.includes("async fn pymtheg_sleep("), rust);
     // A recursive cycle suspends as a whole when one member waits (cb -> ca
-    // -> cc -> cb, ca waits in pause): every member is async, and Go passes
-    // the caller's context round the cycle.
+    // -> cc -> cb, ca waits in pause): every member is async, Go passes the
+    // caller's context round the cycle, and Rust boxes the recursive call.
     assert.deepEqual(
       [
         ["cb", "ca", "cc"].filter(
           (name) => !source.includes(`export async function ${name}(`),
         ),
         go.includes("context.TODO()"),
+        rust.includes("Box::pin(cb()).await"),
       ],
-      [[], false],
+      [[], false, true],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
