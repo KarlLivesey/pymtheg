@@ -13,7 +13,7 @@ import {
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
 import * as graphStore from "../dist/graph/store.js";
-import { resetGraphWork } from "../dist/graph/work.js";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { assertScoped } from "./reindex-equality-harness.mjs";
 
 const registry = languageRegistry([rust]);
@@ -108,6 +108,13 @@ test("a Cargo.lock change re-resolves the library version a link names", async (
       // A body edit and an added function change no other file's facts.
       [{ "src/lib.rs": lib.replace("{11}", "{12}") }, () => {}, "scoped"],
       [{ "src/lib.rs": lib + "pub fn added()->u32{1}" }, () => {}, "scoped"],
+      // A comment moves every fact: the stored analysis and decisions stand.
+      [
+        { "src/lib.rs": "// moved\n" + lib + "pub fn added()->u32{1}" },
+        () =>
+          assert.equal(graphWork.counts["analyze.rust.scopedMovedFacts"], 1),
+        "scoped",
+      ],
     ],
   );
 });
