@@ -42,3 +42,20 @@ export const recordCodeLinksSchema = z.object({
   complete: z.boolean(),
 });
 export type RecordCodeLinks = z.infer<typeof recordCodeLinksSchema>;
+
+/** Code that may be a record's, from its words and planned structure:
+ * suggestions to review, never linked automatically. */
+export const recordCandidatesSchema = z.object({
+  candidates: z.array(
+    z.object({
+      ref: z.string(),
+      name: z.string(),
+      identity: z.string(),
+      kind: z.string(),
+      path: z.string(),
+      line: z.number().nullable(),
+      reason: z.string(),
+    }),
+  ),
+});
+export type RecordCandidates = z.infer<typeof recordCandidatesSchema>;

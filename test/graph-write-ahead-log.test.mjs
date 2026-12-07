@@ -116,7 +116,8 @@ function killAt(root, point) {
   let out = "";
   process_.stdout.on("data", (d) => (out += d));
   return new Promise((resolve) =>
-    process_.on("exit", (code, signal) => resolve({ code, signal, out })),
+    // "close", not "exit": the output is whole only once the pipe closes.
+    process_.on("close", (code, signal) => resolve({ code, signal, out })),
   );
 }
 

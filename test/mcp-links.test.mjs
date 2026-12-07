@@ -23,6 +23,12 @@ const sources = {
   "a.ts":
     "export function SaveTS(n: number): number { return n + 1; }\nexport function CallerTS() { return SaveTS(1); }\n",
 };
+/** Follows a running job to its end: each result wait is bounded. */
+async function settle(call, tool, reply, extra = {}) {
+  while (reply.state === "running")
+    reply = await call(tool, { jobId: reply.jobId, wait: true, ...extra });
+  return reply;
+}
 async function session(run) {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-links-"));
   let client;
@@ -53,14 +59,10 @@ async function session(run) {
     };
     const link = async (action, args = {}) => {
       const first = await call("requirement_links", { action, ...args });
-      return first.state === "running"
-        ? call("link_result", {
-            jobId: first.jobId,
-            wait: true,
-            section: args.section ?? "items",
-            limit: args.limit ?? 20,
-          })
-        : first;
+      return settle(call, "link_result", first, {
+        section: args.section ?? "items",
+        limit: args.limit ?? 20,
+      });
     };
     await run({ root, client, transport, raw, call, link });
   } finally {
@@ -76,9 +78,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         action,
         ...(query ? { query } : {}),
       });
-      return first.state === "running"
-        ? call("graph_result", { jobId: first.jobId, wait: true })
-        : first;
+      return settle(call, "graph_result", first);
     };
     assert.equal((await graph("index")).summary.sync.complete, true);
     // Planning writes land in call order: a version planned right after a
@@ -428,10 +428,7 @@ test("MCP impact names candidate callers it did not follow, and does not promote
         ["callers", "z-broken.go:2"],
       ]) {
         const first = await call("code_graph", { action, query });
-        const answer =
-          first.state === "running"
-            ? await call("graph_result", { jobId: first.jobId, wait: true })
-            : first;
+        const answer = await settle(call, "graph_result", first);
         assert.equal(answer.failedFiles.total, 2);
         assert.equal(answer.failedFiles.items[0].path, "z-broken.go");
       }
@@ -468,13 +465,9 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
         ...(query ? { query } : {}),
         ...extra,
       });
-      return first.state === "running"
-        ? call("graph_result", {
-            jobId: first.jobId,
-            wait: true,
-            section: extra.section ?? "answer",
-          })
-        : first;
+      return settle(call, "graph_result", first, {
+        section: extra.section ?? "answer",
+      });
     };
     const index = await graph("index");
     assert.equal(
@@ -603,15 +596,16 @@ test("two stdio servers indexing the same project return completion or actionabl
             r.structuredContent.error.message,
             /SQLITE|constraint failed/i,
           );
-        } else assert.equal(r.structuredContent.state, "complete");
+        } else
+          assert.equal(
+            (await settle(call, "graph_result", r.structuredContent)).state,
+            "complete",
+          );
       const recovered = await call("code_graph", {
         action: "symbol",
         query: "SaveGo",
       });
-      const answer =
-        recovered.state === "running"
-          ? await call("graph_result", { jobId: recovered.jobId, wait: true })
-          : recovered;
+      const answer = await settle(call, "graph_result", recovered);
       assert.equal(answer.summary.sync.complete, true);
       assert.ok(answer.items.length);
     } finally {

@@ -843,8 +843,9 @@ test("two link writers wait for a held planning lock and both succeed", async ()
       child.stdout.on("data", (d) => (out += d));
       return {
         child,
+        // "close", not "exit": the output is whole only once the pipes close.
         done: new Promise((resolve) =>
-          child.on("exit", (code) => resolve({ code, out })),
+          child.on("close", (code) => resolve({ code, out })),
         ),
       };
     });
