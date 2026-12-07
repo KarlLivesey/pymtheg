@@ -180,6 +180,20 @@ test("agents search every part of long records in a read-only store without chan
               { args: { delay: "Duration" }, returns: "Duration" },
             ],
             ["svc.settle", "T4", { returns: "Receipt", calls: ["pay.charge"] }],
+            // Facts the model does not express: a type modifier and
+            // function fields.
+            [
+              "svc.commit",
+              "T11",
+              {
+                args: {
+                  capacity: { type: "Nat", optional: true },
+                  label: { type: "Nat", description: "shown to people" },
+                },
+                errors: ["ENOSPC"],
+                idempotent: false,
+              },
+            ],
             [
               "svc.merge",
               "T5",
@@ -388,6 +402,23 @@ test("agents search every part of long records in a read-only store without chan
         lease.source,
       );
       assert.ok(!lease.source.includes("type Duration"), lease.source);
+      // A fact the model does not express is withheld and named, never
+      // dropped: a type modifier, and a function's own fields.
+      const commit = await read({ section: "model", id: "function:T11" });
+      assert.ok(
+        commit.source.includes(
+          "flow svc_commit(capacity: Unresolved_svc_commit_capacity, label: Nat) -> Unit {",
+        ),
+        commit.source,
+      );
+      assert.deepEqual(
+        commit.unresolved.map((u) => u.what),
+        [
+          'type {"type":"Nat","optional":true}: optional not modelled',
+          'svc.commit errors: ["ENOSPC"] is not modelled',
+          "svc.commit idempotent: false is not modelled",
+        ],
+      );
       assert.deepEqual(
         lease.unresolved.map((u) => u.where),
         ["svc_lease.returns"],
