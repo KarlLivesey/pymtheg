@@ -43,6 +43,17 @@ export interface PlanRecordInput {
   renameFrom?: string | undefined;
 }
 
+/** A record under its new ID, listing the ID it leaves (`previousIds`):
+ * a finished version keeps the record under the ID it had then. */
+export const renamedRecord = (record: PlanItem, to: string): PlanItem => ({
+  ...record,
+  id: to,
+  previousIds: [
+    ...(record.previousIds ?? []).filter((id) => id !== to),
+    record.id,
+  ],
+});
+
 /** `items` with record `from` renamed to `to`: the record, and every
  * connection, parent and link baseline that names it. */
 function renameRecord(items: PlanItem[], from: string, to: string) {
@@ -55,7 +66,7 @@ function renameRecord(items: PlanItem[], from: string, to: string) {
         : `Cannot rename ${from} to ${to}: there is no record ${from}; nothing was saved.`,
       [from, to],
     );
-  record.id = to;
+  Object.assign(record, renamedRecord(record, to));
   const [old, now] = ["plan:" + from, "plan:" + to];
   for (const item of items) {
     for (const link of item.links) if (link.target === old) link.target = now;
