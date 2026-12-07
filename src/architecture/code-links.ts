@@ -39,7 +39,11 @@ import {
   reviewedTextField,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
-import { writeStoreCodeLink } from "./store.js";
+import {
+  writeStoreCodeLink,
+  writeStoreCodeLinks,
+  type ArchitectureStore,
+} from "./store.js";
 
 export {
   CodeLinkError,
@@ -129,116 +133,265 @@ export interface CreateCodeLinkResult {
   message: string;
 }
 
+/** A link ready to write, or the refusal a single add returns. */
+type PreparedLink =
+  | { ok: false; result: CreateCodeLinkResult }
+  | {
+      ok: true;
+      key: string;
+      value: Record<string, unknown>;
+      record: ArchitectureEntity;
+      symbol: Awaited<ReturnType<typeof chooseSymbol>>["symbol"] & object;
+      ref: StoredCodeLink["symbol"];
+      graph: GraphSummary | null;
+      /** An active link from this record to this symbol already. */
+      existing: string | null;
+    };
+
+const noLink = {
+  link: null,
+  matches: [],
+  records: [],
+  graph: null,
+  warning: null,
+};
+const refused = (
+  result: Omit<CreateCodeLinkResult, "schema" | keyof typeof noLink> &
+    Partial<CreateCodeLinkResult>,
+): PreparedLink => ({
+  ok: false,
+  result: { schema: codeLinkSchema, ...noLink, ...result },
+});
+
+/** Checks one record and selector as an add does, writing nothing. */
+async function prepareLink(
+  root: string,
+  store: ArchitectureStore | null,
+  records: ReturnType<typeof planningRecords>,
+  input: CreateCodeLinkInput,
+): Promise<PreparedLink> {
+  const chosen = selectRecord(records, input.record);
+  if (!chosen.ok)
+    return refused({
+      status: chosen.matches.length ? "record-ambiguous" : "record-not-found",
+      records: chosen.matches.map((r) => ({ id: r.id, title: r.name })),
+      message: chosen.matches.length
+        ? `“${input.record}” names several planning records; use a record ID. Nothing was linked.`
+        : `No planning record “${input.record}”. Create it with “plan add ${input.record} --title TEXT” (MCP: plan_versions, action plan). Nothing was linked.`,
+    });
+  // One of several definitions of a duplicated ID: a link to it would be
+  // orphaned when an edit resolves the duplicate, so it is refused.
+  const duplicate = chosen.record.conflictOf;
+  if (duplicate) {
+    const definitions: ArchitectureEntity[] = [];
+    for (const r of records.each())
+      if (r.conflictOf === duplicate) definitions.push(r);
+    return refused({
+      status: "record-ambiguous",
+      records: definitions.map((r) => ({ id: r.id, title: r.name })),
+      message: `${duplicate.slice(5)} has ${definitions.length} definitions; resolve the duplicate first (edit one to a new ID), then link. Nothing was linked.`,
+    });
+  }
+  const choice = await chooseSymbol(root, input.selector, input);
+  const graph = choice.graph;
+  if (!choice.symbol)
+    return refused({
+      graph,
+      status: choice.matches.length
+        ? "ambiguous-selector"
+        : "selector-not-found",
+      matches: choice.matches,
+      message: `${choice.message} Nothing was linked.`,
+    });
+  const symbol = choice.symbol;
+  const { fingerprint, fileState, reason, ref, twins, text } = captureSymbol(
+    root,
+    symbol,
+    choice.failedFiles,
+    "linking",
+  );
+  if (fileState !== "clean")
+    return refused({
+      graph,
+      status: "failed-file",
+      message: `File ${symbol.file} is ${fileState}${reason ? ` (${reason})` : ""}; links into code that did not parse cleanly are refused. Nothing was linked.`,
+    });
+  const value = {
+    record: chosen.record.id,
+    symbol: ref,
+    fingerprint,
+    hint: { line: symbol.line ?? 0, graphId: symbol.id },
+    twins,
+    created: input.writer ? input.writer.now() : new Date().toISOString(),
+    refreshed: null,
+    note: input.note ?? "",
+    ...reviewedTextField(text),
+    reviewedRecordHash: linkReviewHash(chosen.record),
+  };
+  const key = JSON.stringify([
+    chosen.record.id,
+    ref.language,
+    ref.path,
+    ref.kind,
+    ref.identity,
+    ref.ordinal,
+  ]);
+  // A link whose symbol has since moved keeps its original key; still refuse a
+  // second active link from the same record to the same current symbol.
+  const existing = readLinks(store).find(
+    (l) => l.record === chosen.record.id && l.hint.graphId === symbol.id,
+  );
+  return {
+    ok: true,
+    key,
+    value,
+    record: chosen.record,
+    symbol,
+    ref,
+    graph,
+    existing: existing?.id ?? null,
+  };
+}
+
+/** The answer for a prepared link once written (`changed`) or found. */
+function linked(
+  store: ArchitectureStore | null,
+  prepared: Extract<PreparedLink, { ok: true }>,
+  written: { id: string; changed: boolean },
+): CreateCodeLinkResult {
+  const { record, ref, symbol } = prepared;
+  const link = readLinks(store).find((l) => l.id === written.id)!;
+  const warning = kindWarning(record.id, record.kind, symbol);
+  return {
+    schema: codeLinkSchema,
+    ...noLink,
+    graph: prepared.graph,
+    status: written.changed ? "created" : "already-linked",
+    link,
+    warning,
+    message:
+      (written.changed
+        ? `Linked ${record.id} to ${ref.language} ${ref.kind} ${ref.identity} in ${ref.path}.`
+        : `${record.id} is already linked to ${ref.identity} (link ${link.id}). Nothing changed.`) +
+      (warning ? ` Warning: ${warning}` : ""),
+  };
+}
+
 export async function createCodeLink(
   input: CreateCodeLinkInput,
 ): Promise<CreateCodeLinkResult> {
   const root = await projectRoot(input.root);
   return withStore(root, true, input.writer, async (store) => {
-    const records = planningRecords(store);
-    const chosen = selectRecord(records, input.record);
-    const empty = {
-      link: null,
-      matches: [],
-      records: [],
-      graph: null,
-      warning: null,
-    };
-    if (!chosen.ok)
-      return {
-        schema: codeLinkSchema,
-        ...empty,
-        status: chosen.matches.length ? "record-ambiguous" : "record-not-found",
-        records: chosen.matches.map((r) => ({ id: r.id, title: r.name })),
-        message: chosen.matches.length
-          ? `“${input.record}” names several planning records; use a record ID. Nothing was linked.`
-          : `No planning record “${input.record}”. Create it with “plan add ${input.record} --title TEXT” (MCP: plan_versions, action plan). Nothing was linked.`,
-      };
-    // One of several definitions of a duplicated ID: a link to it would be
-    // orphaned when an edit resolves the duplicate, so it is refused.
-    const duplicate = chosen.record.conflictOf;
-    if (duplicate) {
-      const definitions: ArchitectureEntity[] = [];
-      for (const r of records.each())
-        if (r.conflictOf === duplicate) definitions.push(r);
-      return {
-        schema: codeLinkSchema,
-        ...empty,
-        status: "record-ambiguous",
-        records: definitions.map((r) => ({ id: r.id, title: r.name })),
-        message: `${duplicate.slice(5)} has ${definitions.length} definitions; resolve the duplicate first (edit one to a new ID), then link. Nothing was linked.`,
-      };
-    }
-    const choice = await chooseSymbol(root, input.selector, input);
-    const graph = choice.graph;
-    if (!choice.symbol)
-      return {
-        schema: codeLinkSchema,
-        ...empty,
-        graph,
-        status: choice.matches.length
-          ? "ambiguous-selector"
-          : "selector-not-found",
-        matches: choice.matches,
-        message: `${choice.message} Nothing was linked.`,
-      };
-    const symbol = choice.symbol;
-    const { fingerprint, fileState, reason, ref, twins, text } = captureSymbol(
+    const prepared = await prepareLink(
       root,
-      symbol,
-      choice.failedFiles,
-      "linking",
+      store,
+      planningRecords(store),
+      input,
     );
-    if (fileState !== "clean")
+    if (!prepared.ok) return prepared.result;
+    const written = prepared.existing
+      ? { id: prepared.existing, changed: false }
+      : await writeStoreCodeLink(store!, prepared.key, prepared.value, true);
+    return linked(store, prepared, written);
+  });
+}
+
+/** Most links one batch add takes. */
+export const linkBatchLimit = 50;
+
+export interface CreateCodeLinksInput extends CodeLinkOptions {
+  links: { record: string; selector: string; note?: string }[];
+}
+export interface CreateCodeLinksResult {
+  schema: typeof codeLinkSchema;
+  /** `created` when every pair was linked (or already was); `refused` when
+   * any pair was refused, and then nothing was written. */
+  status: "created" | "refused";
+  /** One answer per pair, in order. In a refused batch the pairs that
+   * would have been linked say `not-written`. */
+  results: (Omit<CreateCodeLinkResult, "status"> & {
+    status: CreateCodeLinkResult["status"] | "not-written";
+    record: string;
+    selector: string;
+  })[];
+  graph: GraphSummary | null;
+  message: string;
+}
+
+/** Links several records to code at once: each pair is checked as a single
+ * add is, and all are written in one transaction, or none. */
+export async function createCodeLinks(
+  input: CreateCodeLinksInput,
+): Promise<CreateCodeLinksResult> {
+  if (!input.links.length || input.links.length > linkBatchLimit)
+    throw new CodeLinkError(
+      "invalid-input",
+      `A batch add takes 1 to ${linkBatchLimit} links.`,
+    );
+  const root = await projectRoot(input.root);
+  return withStore(root, true, input.writer, async (store) => {
+    const records = planningRecords(store);
+    const prepared: PreparedLink[] = [];
+    for (const [index, pair] of input.links.entries())
+      prepared.push(
+        await prepareLink(root, store, records, {
+          ...input,
+          ...pair,
+          // The first pair syncs the graph; the rest read it as synced.
+          ...(index ? { noSync: true } : {}),
+        }),
+      );
+    const graph =
+      prepared.find((p) => p.ok)?.graph ??
+      prepared.map((p) => (p.ok ? null : p.result.graph)).find(Boolean) ??
+      null;
+    const pairOf = (index: number) => ({
+      record: input.links[index]!.record,
+      selector: input.links[index]!.selector,
+    });
+    const failed = prepared.filter((p) => !p.ok).length;
+    if (failed)
       return {
         schema: codeLinkSchema,
-        ...empty,
+        status: "refused" as const,
+        results: prepared.map((p, index) =>
+          p.ok
+            ? {
+                schema: codeLinkSchema,
+                ...noLink,
+                graph: p.graph,
+                status: "not-written" as const,
+                message: `${p.record.id} to ${p.ref.identity} is valid but was not written: ${failed} other pair(s) were refused.`,
+                ...pairOf(index),
+              }
+            : { ...p.result, ...pairOf(index) },
+        ),
         graph,
-        status: "failed-file",
-        message: `File ${symbol.file} is ${fileState}${reason ? ` (${reason})` : ""}; links into code that did not parse cleanly are refused. Nothing was linked.`,
+        message: `${failed} of ${prepared.length} pair(s) were refused, so no link was written. Correct them and repeat the whole batch.`,
       };
-    const value = {
-      record: chosen.record.id,
-      symbol: ref,
-      fingerprint,
-      hint: { line: symbol.line ?? 0, graphId: symbol.id },
-      twins,
-      created: new Date().toISOString(),
-      refreshed: null,
-      note: input.note ?? "",
-      ...reviewedTextField(text),
-      reviewedRecordHash: linkReviewHash(chosen.record),
-    };
-    if (input.writer) value.created = input.writer.now();
-    const key = JSON.stringify([
-      chosen.record.id,
-      ref.language,
-      ref.path,
-      ref.kind,
-      ref.identity,
-      ref.ordinal,
-    ]);
-    // A link whose symbol has since moved keeps its original key; still refuse a
-    // second active link from the same record to the same current symbol.
-    const existing = readLinks(store).find(
-      (l) => l.record === chosen.record.id && l.hint.graphId === symbol.id,
+    const ready = prepared as Extract<PreparedLink, { ok: true }>[];
+    const toWrite = ready.filter((p) => !p.existing);
+    const written = await writeStoreCodeLinks(
+      store!,
+      toWrite.map((p) => ({ key: p.key, value: p.value, onlyIfAbsent: true })),
     );
-    const written = existing
-      ? { id: existing.id, changed: false }
-      : await writeStoreCodeLink(store!, key, value, true);
-    const link = readLinks(store).find((l) => l.id === written.id)!;
-    const warning = kindWarning(chosen.record.id, chosen.record.kind, symbol);
+    const results = ready.map((p, index) => ({
+      ...linked(
+        store,
+        p,
+        p.existing
+          ? { id: p.existing, changed: false }
+          : written[toWrite.indexOf(p)]!,
+      ),
+      ...pairOf(index),
+    }));
+    const created = results.filter((r) => r.status === "created").length;
     return {
       schema: codeLinkSchema,
-      ...empty,
+      status: "created" as const,
+      results,
       graph,
-      status: written.changed ? "created" : "already-linked",
-      link,
-      warning,
-      message:
-        (written.changed
-          ? `Linked ${chosen.record.id} to ${ref.language} ${ref.kind} ${ref.identity} in ${ref.path}.`
-          : `${chosen.record.id} is already linked to ${ref.identity} (link ${link.id}). Nothing changed.`) +
-        (warning ? ` Warning: ${warning}` : ""),
+      message: `Linked ${created} pair(s); ${results.length - created} already were.`,
     };
   });
 }
