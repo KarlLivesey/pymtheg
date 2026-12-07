@@ -1185,6 +1185,39 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ],
       [1, 1, false, 0],
     );
+    // One reviewer however spelled; a record rename renames the gate's
+    // target, and a record the plan no longer holds is not scored.
+    await review({
+      op: "define",
+      id: "ids",
+      targets: ["R14"],
+      criteria: [{ id: "C1", title: "Complete", max: 5 }],
+      threshold: 4,
+      reviewers: 2,
+      inputs: ["requirements.md"],
+    });
+    const scoreIds = (target, reviewer) =>
+      review({ op: "score", id: "ids", target, reviewer, points: { C1: 5 } });
+    await scoreIds("R14", "Bob");
+    const casing = await scoreIds("R14", " bob");
+    await design("# Design\n\n## R15 Keep data {#keep-data}\n\nChanged.\n");
+    await imported("--allow-broken-links");
+    await fromDocument();
+    const [renamedGate] = (await reviewStatus({ ...options, gate: "ids" }))
+      .gates;
+    const gone = await scoreIds("R14", "dan").then(
+      () => "scored",
+      (e) => e.code,
+    );
+    assert.deepEqual(
+      [
+        casing.items[0].state,
+        casing.items[0].totals.map((t) => t.reviewer),
+        renamedGate.items.map((i) => [i.target, i.totals.length]),
+        gone,
+      ],
+      ["pending", ["Bob"], [["R15", 1]], "item-not-found"],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

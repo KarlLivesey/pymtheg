@@ -80,6 +80,7 @@ import { recordHistory } from "./plan-rows.js";
 import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
+import { renameInGates } from "./review-gate.js";
 import { renameCodeLinksIn, writeCodeLinksIn } from "./store-records.js";
 
 export {
@@ -742,6 +743,9 @@ export async function saveRecords(
   items: PlanItem[],
   label: string,
   inTransaction: NonNullable<CheckpointOptions["inTransaction"]>,
+  /** Records renamed by this save (`renameFrom`): the review gates that
+   * name them follow, in the same checkpoint. */
+  renames: readonly { from: string; to: string }[] = [],
 ): Promise<string> {
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
@@ -756,6 +760,9 @@ export async function saveRecords(
       false,
       inTransaction,
       input.source,
+      renames.length
+        ? (documents) => renameInGates(documents, renames)
+        : undefined,
     );
     return saved.id;
   } catch (error) {
@@ -1034,6 +1041,9 @@ async function applyPlanVersionChange(
                 : table.planItemsIn(target, entries, linksOf);
             writeCode(target);
           },
+          items.flatMap((i) =>
+            i.renameFrom ? [{ from: bare(i.renameFrom), to: i.item }] : [],
+          ),
         );
       } catch (error) {
         if (staleConflict(error) && attempt < staleAttempts) continue;
