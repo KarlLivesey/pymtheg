@@ -7,6 +7,7 @@ import {
   type ArchitectureIndex,
   type PlanItem,
 } from "../../src/architecture/schema";
+import { CatalogueCompare } from "./CatalogueCompare";
 import { DocumentReader } from "./DocumentReader";
 import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RemovePlanRecord } from "./RemovePlanRecord";
@@ -423,6 +424,11 @@ export function ArchitectureViewDetail({
               Edit stored copy
             </button>
           )}
+          <CatalogueCompare
+            key={"compare" + index.id + openedDocument.path}
+            revision={index.id}
+            path={openedDocument.path}
+          />
           <DocumentReader
             key={index.id + openedDocument.path}
             path={openedDocument.path}
