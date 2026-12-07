@@ -893,7 +893,10 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
     }
     // A crate with no registry dependency asks Cargo nothing and keeps
     // nothing in the user's cache.
-    const keptFolder = join(process.env.PYMTHEG_CACHE_HOME, "rust-derived-locks");
+    const keptFolder = join(
+      process.env.PYMTHEG_CACHE_HOME,
+      "rust-derived-locks",
+    );
     const keptNow = async () =>
       (await readdir(keptFolder).catch(() => [])).length;
     const unasked = [await keptNow(), await cargoCalls()];
