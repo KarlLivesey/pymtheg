@@ -19,6 +19,33 @@ const resolutionOf = (link: string, target: string) => `CASE
   WHEN EXISTS(SELECT 1 FROM graph_library_targets WHERE link=${link}) THEN 'library'
   ELSE 'unresolved' END`;
 /**
+ * A changed target sets the link's resolution. A writer that sets both in
+ * one statement (`targetUpdate`) leaves nothing to do: the row is not
+ * written a second time.
+ */
+const targetTrigger = `CREATE TRIGGER IF NOT EXISTS graph_target_changed AFTER UPDATE OF target ON graph_links
+  WHEN OLD.target IS NOT NEW.target AND NEW.resolution IS NOT ${resolutionOf("NEW.id", "NEW.target")} BEGIN
+    UPDATE graph_links SET resolution=${resolutionOf("NEW.id", "NEW.target")} WHERE id=NEW.id;
+  END;`;
+/** The trigger's mark of a writer that sets the resolution with the target. */
+const TARGET_TRIGGER_MARK = "NEW.resolution IS NOT";
+/**
+ * Sets a link's target (?1) by id (?2), with the resolution the target
+ * trigger would give when the target changes, in the same row write.
+ */
+export const targetUpdate = `UPDATE graph_links SET target=?1,
+  resolution=CASE WHEN target IS ?1 THEN resolution ELSE ${resolutionOf("graph_links.id", "?1")} END
+  WHERE id=?2`;
+/** Whether the target trigger is the one that skips a resolution already set. */
+function targetTriggerCurrent(db: DatabaseSync): boolean {
+  const row = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='graph_target_changed'",
+    )
+    .get();
+  return String(row?.sql ?? "").includes(TARGET_TRIGGER_MARK);
+}
+/**
  * Library targets (schema 4): one row per link and target. role 'target' is
  * the link's only target (resolution 'library'); 'candidate' is a member of a
  * resolved set of several targets. Rows of their own so uses of a unit or
@@ -29,10 +56,7 @@ const libraryTables = `CREATE TABLE IF NOT EXISTS graph_library_targets(link TEX
   ecosystem TEXT NOT NULL,unit TEXT NOT NULL,symbol TEXT,version TEXT,version_source TEXT,evidence TEXT NOT NULL,PRIMARY KEY(link,id));
   CREATE INDEX IF NOT EXISTS graph_library_unit ON graph_library_targets(unit,symbol,link);
   CREATE INDEX IF NOT EXISTS graph_library_id ON graph_library_targets(id,link);
-  CREATE TRIGGER IF NOT EXISTS graph_target_changed AFTER UPDATE OF target ON graph_links
-  WHEN OLD.target IS NOT NEW.target BEGIN
-    UPDATE graph_links SET resolution=${resolutionOf("NEW.id", "NEW.target")} WHERE id=NEW.id;
-  END;
+  ${targetTrigger}
   CREATE TRIGGER IF NOT EXISTS graph_candidate_added AFTER INSERT ON graph_candidates BEGIN
     UPDATE graph_links SET resolution='resolved' WHERE id=NEW.link AND target IS NULL AND resolution!='resolved';
   END;
@@ -218,6 +242,13 @@ export function createGraphSchema(
       db.exec(libraryTables);
     });
   db.exec(graphTables);
+  // A store from an earlier build has the target trigger that always writes
+  // the resolution again; this one skips a resolution already set.
+  if (!targetTriggerCurrent(db))
+    migrate(() => {
+      db.exec("DROP TRIGGER IF EXISTS graph_target_changed");
+      db.exec(targetTrigger);
+    });
   // The per-file rollup (store-rollup.ts). A store that gets it now has
   // every file to roll up once, at the end of its next index run.
   const rollupNew = !db
@@ -281,6 +312,7 @@ export function schemaCurrent(db: DatabaseSync): boolean {
       names.has("graph_index_dirty_graph_files_INSERT") &&
       names.has("graph_rollup_member_removed") &&
       names.has("graph_notes_changed") &&
+      targetTriggerCurrent(db) &&
       ["hash", "module", "version"].every((name) => columns.has(name))
     );
   } catch {
