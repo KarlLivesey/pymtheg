@@ -81,7 +81,8 @@ export function planRecords(
 ): PlanItem[] {
   const next = structuredClone(items) as PlanItem[];
   for (const input of inputs)
-    if (input.renameFrom) renameRecord(next, bare(input.renameFrom), bare(input.item));
+    if (input.renameFrom)
+      renameRecord(next, bare(input.renameFrom), bare(input.item));
   const before = new Set(next.map((i) => i.id));
   const missingTitle = inputs
     .filter((i) => !before.has(bare(i.item)) && !i.title?.trim())

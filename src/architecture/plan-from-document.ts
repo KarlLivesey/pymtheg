@@ -164,7 +164,10 @@ export function documentRecordInputs(
       heading: heading.id,
       hash: hash(JSON.stringify([given.kind, title, note])),
     };
-    const link = { heading: heading.id, ...(renamedFrom ? { renameFrom: renamedFrom } : {}) };
+    const link = {
+      heading: heading.id,
+      ...(renamedFrom ? { renameFrom: renamedFrom } : {}),
+    };
     if (!record) {
       inputs.push({ item: id, ...given, ...link, fromHeading });
       report.created.push(id);
@@ -184,7 +187,10 @@ export function documentRecordInputs(
       inputs.push({ item: id, ...given, ...link, fromHeading });
       report.updated.push(id);
     } else {
-      inputs.push({ item: id, ...(renamedFrom ? { renameFrom: renamedFrom } : {}) });
+      inputs.push({
+        item: id,
+        ...(renamedFrom ? { renameFrom: renamedFrom } : {}),
+      });
       if (!renamedFrom) report.unchanged.push(id);
     }
   }

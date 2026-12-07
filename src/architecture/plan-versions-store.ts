@@ -933,7 +933,9 @@ function renameStored(
   const old = items.find((i) => i.id === from);
   const before = old && [reviewHash(old), contentHash(old)];
   renameCodeLinksIn(target.db, target.recorded, from, to, (hash) =>
-    old && before!.includes(String(hash)) ? reviewHash({ ...old, id: to }) : hash,
+    old && before!.includes(String(hash))
+      ? reviewHash({ ...old, id: to })
+      : hash,
   );
 }
 

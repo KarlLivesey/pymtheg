@@ -435,7 +435,7 @@ export function renameItemIn(target: VersionTarget, from: string, to: string) {
         .prepare(
           "UPDATE plan_version_entries SET item = ? WHERE version = ? AND item = ?",
         )
-        .run(to, row.version, from);
+        .run(to, String(row.version), from);
       touch(w, String(row.version), { ...toEntry(row), item: to });
     }
   });
