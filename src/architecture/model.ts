@@ -179,8 +179,9 @@ function separateConflicts(build: ArchitectureBuild): void {
 }
 /** Foreign links resolve to one unconflicted definition of the kind the link
  * needs (a route's callee, a command's `invokes` and an evaluator: a
- * function), or of any kind when it names none (a review's targets); with
- * none, unresolved. No link resolves to its owner. */
+ * function), or of any kind when it names none (a review's targets: two
+ * definitions of the name, whatever their kinds, are ambiguous); with none,
+ * unresolved. No link resolves to its owner. */
 function resolveForeignLinks(build: ArchitectureBuild): void {
   const namedEntities = new Map<string, ArchitectureEntity[]>();
   for (const entity of build.entities) {
@@ -194,7 +195,12 @@ function resolveForeignLinks(build: ArchitectureBuild): void {
         ? build.functions.get(link.target)
         : link.needs === "type"
           ? build.typeNames.get(link.target)
-          : (build.functions.get(link.target) ?? namedEntities.get(link.target))
+          : // Any kind: every definition of the name, so a function and
+            // a same-named profile are an ambiguity, not the function.
+            [
+              ...(build.functions.get(link.target) ?? []),
+              ...(namedEntities.get(link.target) ?? []),
+            ]
     )?.filter((entity) => entity !== link.owner);
     const target = chooseDefinition(
       build,
