@@ -15,7 +15,10 @@
  *   graph link joins them while both sides' links are fully resolved.
  * - `unconfirmed`: as missing, but an unresolved graph link that could be
  *   the connection (`plan-drift-open.ts`), or a failed file, is in either
- *   side's code, so absence is not claimed. The reason names that link.
+ *   side's code, so absence is not claimed. The reason names that link. A
+ *   planned `depends-on` with no code between its records is unconfirmed
+ *   too (`notByCode`): a dependency need not be a code connection, so the
+ *   code's silence neither confirms nor disproves it.
  * Records without current code are not drift: they are not built yet.
  *
  * Code links are streamed in key order twice (see `plan-code.ts`); symbol
@@ -64,6 +67,8 @@ export interface PlanDrift {
   unconfirmed: (DriftPair & {
     kind: string;
     reason: string;
+    /** A dependency the code cannot show: nothing connects the records. */
+    notByCode?: true;
     codeKinds?: string[];
     codeRunsOtherWay?: true;
   })[];
@@ -455,10 +460,18 @@ export async function planDrift(
         // An unresolved link could make the connection only from its own
         // end: a directional kind runs from `from` to `to`, a general one
         // either way.
-        const reason =
+        const uncertain =
           ((fromCode.uncertain ?? toCode.uncertain) as string | null) ??
           blocking(from, to, planned) ??
           (planned === "general" ? blocking(to, from, planned) : undefined);
+        // A dependency need not be a code connection: no code between the
+        // records neither confirms nor disproves it.
+        const notByCode = !uncertain && !row && kind === "depends-on";
+        const reason =
+          uncertain ??
+          (notByCode
+            ? "no code connects them, and a dependency need not be a code connection"
+            : undefined);
         // The code makes the planned kind of connection, but the other way.
         const otherWay =
           planned !== "general" &&
@@ -476,6 +489,7 @@ export async function planDrift(
             to,
             kind,
             ...(reason ? { reason } : {}),
+            ...(notByCode ? { notByCode: true } : {}),
             ...shown,
           }),
         );
