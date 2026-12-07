@@ -19,6 +19,9 @@
  * - After an upgrade, a client of a newer release asks it to retire: it
  *   stops as above at once and closes every connection; that client then
  *   starts the new release's daemon. Its own clients go on without one.
+ * - It serves the root it started on (`rootIdentity`): when the folder is
+ *   deleted and made again at its path, it retires as above at its next
+ *   request or sync, and a new client of the new folder asks it to.
  * - A client leaves by ending its side of the socket and waits for the
  *   daemon to close it: at once while the daemon stays, or, when it was the
  *   last and the daemon does not linger, once the daemon has stopped writing
@@ -35,6 +38,7 @@ import { installedCodeVersion } from "./graph-jobs.js";
 import { startProjectSync, stopProjectSync } from "./graph-sync.js";
 import {
   daemonSocketPath,
+  rootIdentity,
   type DaemonHello,
   type DaemonRequest,
 } from "./graph-daemon-client.js";
@@ -49,7 +53,9 @@ export const daemonLingerMs = () =>
 export async function runGraphDaemon(root: string): Promise<void> {
   const path = daemonSocketPath(root);
   const lingerMs = daemonLingerMs();
-  const sync = await startProjectSync(root);
+  const identity = rootIdentity(root);
+  // The root deleted and made again at its path: retire (see shutdown).
+  const sync = await startProjectSync(root, () => shutdown());
   if (!sync) return;
   const clients = new Set<Socket>();
   /** Each client's holds on the syncs, released when it closes. */
@@ -100,6 +106,7 @@ export async function runGraphDaemon(root: string): Promise<void> {
     code: installedCodeVersion(),
     pid: process.pid,
     retire: 1,
+    ...(identity === undefined ? {} : { root: identity }),
   };
   const server = createServer({ allowHalfOpen: true }, (socket) => {
     clients.add(socket);
@@ -146,6 +153,14 @@ export async function runGraphDaemon(root: string): Promise<void> {
       request = JSON.parse(line) as DaemonRequest;
     } catch {
       return { error: "Malformed request" };
+    }
+    // A replaced root is not served: no answer comes from the old one.
+    if (rootIdentity(root) !== identity) {
+      shutdown();
+      return {
+        id: request.id,
+        error: "The project folder was deleted and made again: this graph daemon has retired",
+      };
     }
     try {
       if (request.op === "status") {
