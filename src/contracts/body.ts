@@ -31,12 +31,17 @@ export type ContractExpr =
   /** `recordId`: the record declaring the field, when it is a record. */
   | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
-  /** A built-in Map operation: `Map()`, get, insert, remove or size. */
+  /**
+   * A built-in Map operation: `Map()`, get, insert, remove or size. `map`
+   * is its map type; `get` builds the built-in Option union `option`.
+   */
   | {
       kind: "map";
       op: "empty" | "get" | "insert" | "remove" | "size";
       receiver?: ContractExpr;
       args: ContractExpr[];
+      map?: Extract<ContractType, { kind: "map" }>;
+      option?: { unionId: string; unionArgs?: ContractType[] };
     }
   /** A String's length in Unicode code points. */
   | { kind: "length"; base: ContractExpr }
@@ -70,6 +75,29 @@ export type ContractExpr =
       fields: { name: string; value: ContractExpr }[];
     }
   | { kind: "list"; items: ContractExpr[]; type?: ContractType }
+  /** `if` used as a value; `type` is the value's type. */
+  | {
+      kind: "if";
+      test: ContractExpr;
+      yes: ContractExpr;
+      no: ContractExpr;
+      type: ContractType;
+    }
+  /** `match` used as a value, with arms shaped as in a match statement. */
+  | {
+      kind: "match";
+      value: ContractExpr;
+      result?: true;
+      arms: {
+        tag: string;
+        binding: string | null;
+        unionId?: string;
+        unionArgs?: ContractType[];
+        payload?: ContractType;
+        value: ContractExpr;
+      }[];
+      type: ContractType;
+    }
   | { kind: "unary"; op: "!" | "-"; expr: ContractExpr }
   | {
       kind: "binary";
@@ -158,10 +186,11 @@ export type ContractStatement =
       kind: "retry";
       count: ContractExpr;
       outcome: string;
-      /** The wait schedule between attempts, as source text, for a note. */
-      backoff?: string;
-      /** The time limit after which no attempt starts, for a note. */
-      within?: string;
+      /** The wait before each later attempt: `base`, doubling, at most
+       * `cap`; `text` describes it for a note. */
+      backoff?: { base: ContractExpr; cap?: ContractExpr; text: string };
+      /** No attempt starts once `limit` has passed since the first. */
+      within?: { limit: ContractExpr; text: string };
       body: ContractStatement[];
     }
   /** Calls that run at once; their bindings are used after all finish. */
@@ -394,6 +423,50 @@ export function lowerBody(
       ...(t?.kind === "result" ? { result: true as const } : {}),
     };
   };
+  /** Match arms with a wildcard expanded into one arm per outcome it
+   * covers, so emitters only ever see named outcomes. */
+  const outcomeArms = <A extends { tag: string }>(
+    t: Type | undefined,
+    arms: A[],
+  ): A[] => {
+    const named = new Set(arms.map((a) => a.tag)),
+      tags = t ? [...variants(ir, t).keys()] : [];
+    return arms.flatMap((a) =>
+      a.tag === wildcard
+        ? tags.filter((tag) => !named.has(tag)).map((tag) => ({ ...a, tag }))
+        : [a],
+    );
+  };
+  /** An arm's union, type arguments and payload; binds its payload name. */
+  const armShape = (
+    t: Type | undefined,
+    a: { tag: string; binding: string | null },
+  ) => {
+    const payload = t ? variants(ir, t).get(a.tag) : undefined,
+      { unionId, unionArgs } = owner(t, a.tag);
+    bind(a.binding, payload);
+    return {
+      ...(unionId ? { unionId } : {}),
+      ...(unionArgs ? { unionArgs } : {}),
+      ...(payload ? { payload: type(payload) } : {}),
+    };
+  };
+  /** A map operation's map type and, for `get`, the Option it builds. */
+  const mapFacts = (t: Type | undefined, option: Type | undefined) => {
+    if (t?.kind !== "map") return {};
+    const union = option ? owner(option, "Some") : undefined;
+    return {
+      map: { kind: "map" as const, key: type(t.key), value: type(t.value) },
+      ...(union?.unionId
+        ? {
+            option: {
+              unionId: union.unionId,
+              ...(union.unionArgs ? { unionArgs: union.unionArgs } : {}),
+            },
+          }
+        : {}),
+    };
+  };
   const isText = (t: Type | undefined) =>
     t?.kind === "primitive" && t.name === "String";
   const numeric = (t: Type | undefined) =>
@@ -426,7 +499,13 @@ export function lowerBody(
             };
       case "field":
         if (e.name === "size" && typeOf(e.base)?.kind === "map")
-          return { kind: "map", op: "size", receiver: expr(e.base), args: [] };
+          return {
+            kind: "map",
+            op: "size",
+            receiver: expr(e.base),
+            args: [],
+            ...mapFacts(typeOf(e.base), undefined),
+          };
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
           : e.name === "length" && isText(typeOf(e.base))
@@ -441,14 +520,20 @@ export function lowerBody(
           Object.keys(mapBuiltin) as (keyof typeof mapBuiltin)[]
         ).find((k) => mapBuiltin[k] === target);
         if (op) {
-          const dot = e.name.indexOf(".");
+          const dot = e.name.indexOf("."),
+            receiver = dot > 0 ? e.name.slice(0, dot) : null,
+            result = info(e)?.type;
           return {
             kind: "map",
             op,
-            ...(dot > 0
-              ? { receiver: { kind: "local", name: e.name.slice(0, dot) } }
+            ...(receiver
+              ? { receiver: { kind: "local", name: receiver } }
               : {}),
             args: e.args.map((a) => expr(a.expr)),
+            ...mapFacts(
+              receiver ? locals.get(receiver) : result,
+              op === "get" ? result : undefined,
+            ),
           };
         }
         if (callee && callable(callee))
@@ -541,11 +626,39 @@ export function lowerBody(
         };
       case "unknown":
         return { kind: "unknown", reason: e.reason };
-      case "if":
-      case "match":
-        throw new BodyUnsupported(
-          "Conditional expressions are not emitted yet",
-        );
+      case "if": {
+        const t = typeOf(e);
+        if (!t) throw new BodyUnsupported("Untyped conditional expression");
+        return {
+          kind: "if",
+          test: expr(e.test),
+          yes: expr(e.yes),
+          no: expr(e.no),
+          type: type(t),
+        };
+      }
+      case "match": {
+        const t = typeOf(e),
+          scrutinee = typeOf(e.expr);
+        if (!t) throw new BodyUnsupported("Untyped match expression");
+        return {
+          kind: "match",
+          value: expr(e.expr),
+          ...(scrutinee?.kind === "result" ? { result: true as const } : {}),
+          arms: outcomeArms(scrutinee, e.arms).map((a) => {
+            const { unionId, unionArgs, payload } = armShape(scrutinee, a);
+            return {
+              tag: a.tag,
+              binding: a.binding,
+              ...(unionId ? { unionId } : {}),
+              ...(unionArgs ? { unionArgs } : {}),
+              ...(payload ? { payload } : {}),
+              value: expr(a.value),
+            };
+          }),
+          type: type(t),
+        };
+      }
     }
   };
   const block = (body: Stmt[]): ContractStatement[] => body.map(statement);
@@ -643,35 +756,17 @@ export function lowerBody(
           no: block(s.no),
         };
       case "match": {
-        const t = typeOf(s.expr),
-          payloads = t ? variants(ir, t) : new Map<string, Type | null>(),
-          named = new Set(s.arms.map((a) => a.tag));
-        // A wildcard arm becomes one arm per outcome it covers, so emitters
-        // only ever see named outcomes.
-        const arms = s.arms.flatMap((a) =>
-          a.tag === wildcard
-            ? [...payloads.keys()]
-                .filter((tag) => !named.has(tag))
-                .map((tag) => ({ ...a, tag }))
-            : [a],
-        );
+        const t = typeOf(s.expr);
         return {
           kind: "match",
           value: expr(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
-          arms: arms.map((a) => {
-            const payload = payloads.get(a.tag),
-              { unionId, unionArgs } = owner(t, a.tag);
-            bind(a.binding, payload);
-            return {
-              tag: a.tag,
-              binding: a.binding,
-              ...(unionId ? { unionId } : {}),
-              ...(unionArgs ? { unionArgs } : {}),
-              ...(payload ? { payload: type(payload) } : {}),
-              body: block(a.body),
-            };
-          }),
+          arms: outcomeArms(t, s.arms).map((a) => ({
+            tag: a.tag,
+            binding: a.binding,
+            ...armShape(t, a),
+            body: block(a.body),
+          })),
         };
       }
       case "for": {
@@ -699,10 +794,21 @@ export function lowerBody(
           kind: "retry",
           count: expr(s.count),
           outcome: s.outcome,
-          ...(s.within ? { within: contractExpression(s.within.expr) } : {}),
+          ...(s.within
+            ? {
+                within: {
+                  limit: expr(s.within.expr),
+                  text: contractExpression(s.within.expr),
+                },
+              }
+            : {}),
           ...(s.backoff
             ? {
-                backoff: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
+                backoff: {
+                  base: expr(s.backoff.base),
+                  ...(s.backoff.cap ? { cap: expr(s.backoff.cap) } : {}),
+                  text: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
+                },
               }
             : {}),
           body: block(s.body),
