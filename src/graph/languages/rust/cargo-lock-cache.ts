@@ -71,7 +71,7 @@ function sizeStamp(path: string): string {
 }
 
 /** The program and settings a Cargo call runs with (cargo-run.ts runCargo). */
-function cargoIdentity(cargo: HostCargo, home: string) {
+export function cargoIdentity(cargo: HostCargo, home: string) {
   const env = Object.fromEntries(
     Object.entries(cargo.env)
       .filter(([name]) => /^(CARGO|RUSTUP)_|^RUSTC/.test(name))
@@ -218,4 +218,58 @@ export async function keptOfflineLock(
     // The cache is optional: Cargo's answer stands either way.
   }
   return written;
+}
+
+/** What `withDerivedLocks` gave for the same Cargo files and Cargo. */
+type KeptDerived = { contexts: Context[] };
+
+/**
+ * The Cargo contexts a run derived (locks Cargo wrote or brought up to date,
+ * after fetching what the cache lacked) for exactly these Cargo files
+ * (manifests, committed locks, configuration) and this Cargo: the
+ * resolution a sync reuses, since an edit to a source file cannot change
+ * the dependency graph. Only a run that reported no problem is kept.
+ */
+export function keptDerived(
+  contexts: readonly Context[],
+  home: string,
+  cargo: HostCargo,
+): {
+  read: () => Context[] | undefined;
+  write: (derived: readonly Context[]) => void;
+} {
+  const place = folder();
+  const files = contexts
+    .map((c) => [c.path, c.status, c.text])
+    .sort(([a], [b]) => ((a as string) < (b as string) ? -1 : 1));
+  const path =
+    place &&
+    join(
+      place,
+      `derived-${contentHash(JSON.stringify([FORMAT, files, cargoIdentity(cargo, home)]))}`,
+    );
+  return {
+    read: () => {
+      if (!path) return undefined;
+      try {
+        return (JSON.parse(readFileSync(path, "utf8")) as KeptDerived).contexts;
+      } catch {
+        return undefined;
+      }
+    },
+    write: (derived) => {
+      if (!place || !path) return;
+      try {
+        mkdirSync(place, { recursive: true, mode: 0o700 });
+        const temporary = `${path}.${process.pid}.${threadId}.tmp`;
+        writeFileSync(
+          temporary,
+          JSON.stringify({ contexts: [...derived] } satisfies KeptDerived),
+        );
+        renameSync(temporary, path);
+      } catch {
+        // The cache is optional: the derived contexts stand either way.
+      }
+    },
+  };
 }

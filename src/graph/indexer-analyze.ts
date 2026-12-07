@@ -300,6 +300,9 @@ export async function analyzeModule(
           ...(options.fetchDependencies === false && {
             fetchDependencies: false,
           }),
+          ...(options.refreshDependencies === false && {
+            refreshDependencies: false,
+          }),
           notice: (notice: ModuleNotice) =>
             (report.notices ??= []).push({ module: module.id, ...notice }),
           ...(!module.parse &&
