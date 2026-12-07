@@ -111,7 +111,7 @@ export function expressionValue(
       const b = expressionValue(ir, e.right, env, depth + 1);
       if (e.op === "in") {
         if (!Array.isArray(b)) throw Error("in needs a list");
-        return b.some((item) => json(item) === json(a));
+        return b.some((item) => valueKey(item) === valueKey(a));
       }
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
         return (valueKey(a) === valueKey(b)) === (e.op === "==");
