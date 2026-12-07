@@ -405,6 +405,27 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
         ).code,
         0,
       );
+    // A symbol named explicitly that is not there is missing, at the
+    // project root as in any folder.
+    assert.equal(
+      (
+        await pym(
+          root,
+          "plan",
+          "add",
+          "M9",
+          "--kind",
+          "function",
+          "--title",
+          "Absent",
+          "--path",
+          ".",
+          "--symbol",
+          "absent",
+        )
+      ).code,
+      0,
+    );
     const proposals = Object.fromEntries(
       (await planVersionStatus(options)).version.items
         .filter((i) => i.item.startsWith("M"))
@@ -424,6 +445,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M6: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
       M7: "proposed function begin",
       M8: "present: . is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
+      M9: "missing: No symbol",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,

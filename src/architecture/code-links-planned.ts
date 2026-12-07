@@ -245,11 +245,14 @@ export function proposeLink(
       status: "unverifiable",
       reason: `${where.path} parsed only partially (${file.reason}); the planned location (${at}) cannot be checked.`,
     };
-  if (
+  // A folder planned with no symbol is built through its parts; a symbol
+  // named explicitly that is not there is missing, in a folder as at the
+  // project root.
+  const folder =
     where.path !== undefined &&
     file === null &&
-    graphStore.hasFilesUnder(graph, key!)
-  )
+    graphStore.hasFilesUnder(graph, key!);
+  if (folder && where.symbol === undefined)
     return {
       status: "present",
       reason: `${where.path} is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).`,
@@ -259,7 +262,7 @@ export function proposeLink(
   return {
     status: "missing",
     reason:
-      where.path !== undefined && file === null
+      where.path !== undefined && file === null && !folder
         ? `${where.path} is not in the code yet (planned: ${at}).`
         : where.path !== undefined && where.symbol === undefined
           ? `${where.path} has no symbol named ${item.title} that can carry a planned ${item.kind ?? "record"}.`
