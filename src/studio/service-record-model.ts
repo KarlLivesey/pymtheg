@@ -9,7 +9,8 @@
  *  - a type a signature names is the one the index resolved for it in that
  *    record's own catalogue, declared as a record whose fields are not
  *    modelled (one declaration per type; two types of one name are declared
- *    apart); a built-in type name is used as it is;
+ *    apart), even when it has a built-in's name; a built-in type name
+ *    is used as it is only when no catalogue defines a type of that name;
  *  - an argument is bound when the edge's `bindings` names, for it, one of
  *    the flow's parameters or an earlier callee (whose result it then is);
  *  - anything else (free text, a field path, a missing binding, a callee
@@ -205,33 +206,43 @@ export async function recordModel(
           ? raw.type
           : undefined;
     if (raw === undefined) return "Unit";
-    if (named !== undefined && primitive.has(named)) return named;
-    if (
-      named !== undefined &&
-      !builtin.has(named) &&
-      /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)
-    ) {
-      const to = typeUses.get(JSON.stringify([owner.id, field, named]));
-      const type = to === undefined ? undefined : entities.get(to);
-      if (type)
-        return declare(
-          type.id,
-          named,
-          (name) =>
-            `// ${named}: ${type.id} in ${type.document}; its fields are not modelled.\ntype ${name} = {};`,
-        );
-      const definedIn = index.entities
-        .filter((e) => e.kind === "type" && e.key === named)
-        .map((e) => e.document)
-        .sort();
+    const name =
+      named !== undefined && /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)
+        ? named
+        : undefined;
+    // A catalogue's own type comes first, even under a built-in's name (a
+    // nominal `Duration`): it is declared, never read as the built-in.
+    const to =
+      name === undefined
+        ? undefined
+        : typeUses.get(JSON.stringify([owner.id, field, name]));
+    const type = to === undefined ? undefined : entities.get(to);
+    if (name !== undefined && type)
+      return declare(
+        type.id,
+        name,
+        (as) =>
+          `// ${name}: ${type.id} in ${type.document}; its fields are not modelled.\ntype ${as} = {};`,
+      );
+    const definedIn =
+      name === undefined
+        ? []
+        : index.entities
+            .filter((e) => e.kind === "type" && e.key === name)
+            .map((e) => e.document)
+            .sort();
+    // The built-in, when no catalogue defines a type of that name.
+    if (name !== undefined && primitive.has(name) && !definedIn.length)
+      return name;
+    if (name !== undefined && (!builtin.has(name) || definedIn.length)) {
       const what = definedIn.length
-        ? `type ${named} does not resolve to one definition from ${owner.document}: defined in ${definedIn.join(", ")}`
-        : `type ${named} is not defined in any catalogue in this revision`;
+        ? `type ${name} does not resolve to one definition from ${owner.document}: defined in ${definedIn.join(", ")}`
+        : `type ${name} is not defined in any catalogue in this revision`;
       unresolved.push({ where, what });
       return declare(
-        `unresolved:${named}`,
-        named,
-        (name) => `// ${what}.\ntype ${name} = {};`,
+        `unresolved:${name}`,
+        name,
+        (as) => `// ${what}.\ntype ${as} = {};`,
       );
     }
     unresolved.push({

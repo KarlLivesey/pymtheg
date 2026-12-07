@@ -190,8 +190,15 @@ test("agents search every part of long records in a read-only store without chan
         // different Receipt.
         [
           "catalogue/pay.json",
-          [["pay.charge", "P1", { returns: "Receipt" }]],
-          { Receipt: { number: 50, owner: "pay" } },
+          [
+            ["pay.charge", "P1", { returns: "Receipt" }],
+            ["pay.store", "P2", { args: { flag: "Bool" } }],
+          ],
+          // A nominal type under a built-in's name.
+          {
+            Receipt: { number: 50, owner: "pay" },
+            Bool: { number: 52, owner: "pay" },
+          },
         ],
       ].map(([path, functions, types]) => ({
         path,
@@ -358,6 +365,14 @@ test("agents search every part of long records in a read-only store without chan
       );
       for (const op of ["function_S2", "x_y_z", "function_S2_2"])
         assert.equal(collide.source.split(`op ${op}(`).length, 2, op);
+      // A catalogue's own type named like a built-in is that type, declared.
+      const nominal = await read({ section: "model", id: "function:P2" });
+      for (const line of [
+        "type Bool_type_52 = {};",
+        "flow pay_store(flag: Bool_type_52) -> Unit {",
+      ])
+        assert.ok(nominal.source.includes(line), nominal.source);
+      assert.deepEqual(nominal.unresolved, []);
       const second = await read({
         section: "compare",
         path: "catalogue/v1.json",
