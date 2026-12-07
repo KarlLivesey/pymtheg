@@ -70,6 +70,40 @@ test("the index report names the TypeScript analysis path", async () => {
       text,
       /^Analysis typescript: full \(scoped declined: syntactic surface\)$/m,
     );
+    // A receiver walk records the other files it reads: k.ts follows `o`
+    // to h.ts's literal.
+    await write("src/h.ts", "export const pick = { run() { return 1; } };\n");
+    await write(
+      "src/k.ts",
+      'import { pick } from "./h";\nconst o = Math.random() ? pick : { run() { return 2; } };\no.run();\n',
+    );
+    await index();
+    const store = openSqliteGraphStore(
+      join(root, ".pymtheg/rebuildable/graph.sqlite"),
+    );
+    try {
+      assert.deepEqual(
+        graphStore.getFile(store, "src/k.ts").result.data.receiverReads,
+        ["src/h.ts"],
+      );
+    } finally {
+      graphStore.close(store);
+    }
+    // A body edit no other walk read is scoped beside k.ts's walk; one in
+    // the file k.ts's walk read is not.
+    await write(
+      "src/f.ts",
+      f.replace("  return 'f';", "  void 1;\n  return 'f';") +
+        "export const g = 1;\n",
+    );
+    assert.deepEqual(await index(), [{ module: "typescript", path: "scoped" }]);
+    await write(
+      "src/h.ts",
+      "export const pick = { run() { void 0; return 1; } };\n",
+    );
+    assert.deepEqual(await index(), [
+      { module: "typescript", path: "full", declined: ["receiver walk input"] },
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

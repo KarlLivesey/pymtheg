@@ -17,6 +17,11 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import type { AgentWorkspace } from "./workspace.js";
 import * as studio from "../studio/service.js";
+import {
+  readAttachmentPage,
+  revisionAttachments,
+  selectAttachment,
+} from "../architecture/attachments.js";
 
 /** Search text is an index detail, not part of a record's public shape. */
 function withoutSearchText<T extends { searchText?: string | undefined }>(
@@ -74,7 +79,7 @@ export function registerArchitectureTools(
     "read_architecture",
     {
       description:
-        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. Never writes the project.",
+        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. model (id) turns a catalogue function record and the records it calls into design-language source to check: abstract ops for the callees, a flow calling them in order, arguments bound only where the catalogue's bindings name a parameter or an earlier call, everything else unknown and listed as unresolved. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. attachments lists the large files a folder import kept by path, size and SHA-256 (not stored or parsed); attachment (path, its source when several sources keep that path, byteOffset) reads one from its source folder in pages, only while the file still matches its hash (state changed or missing otherwise). Never writes the project.",
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -89,6 +94,8 @@ export function registerArchitectureTools(
               "record",
               "documents",
               "document",
+              "attachments",
+              "attachment",
               "search",
               "changes",
               "work",
@@ -98,6 +105,7 @@ export function registerArchitectureTools(
               "source_contracts",
               "source_contract",
               "compare",
+              "model",
             ])
             .default("summary"),
           branchState: z
@@ -142,6 +150,19 @@ export function registerArchitectureTools(
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(50).default(20),
           characterOffset: z.number().int().min(0).default(0),
+          byteOffset: z
+            .number()
+            .int()
+            .min(0)
+            .default(0)
+            .describe("attachment: where the page starts, in bytes"),
+          source: z
+            .string()
+            .max(4096)
+            .optional()
+            .describe(
+              "attachment: the import source the attachments list gives, when more than one source keeps a file at path",
+            ),
         })
         .strict(),
     },
@@ -338,6 +359,31 @@ export function registerArchitectureTools(
         }
         case "documents":
           return output(paged(index.documents));
+        case "attachments":
+        case "attachment": {
+          // Large files a folder import kept by path, size and hash: listed
+          // from the revision's import inventories, read from the source
+          // folder a page at a time while they still match.
+          const inventories = await Promise.all(
+            index.documents
+              .filter((d) => d.path.startsWith(".pymtheg-imports/"))
+              .map((d) =>
+                studio.architectureDocument(workspace.access, index.id, d.path),
+              ),
+          );
+          const attachments = revisionAttachments(inventories);
+          if (a.section === "attachments") return output(paged(attachments));
+          if (!a.path) throw Error("Choose a recorded attachment path");
+          const attachment = selectAttachment(attachments, a.path, a.source);
+          return output({
+            ...common,
+            ...(await readAttachmentPage(
+              workspace.root,
+              attachment,
+              a.byteOffset,
+            )),
+          });
+        }
         case "record": {
           if (!a.id) throw Error("Choose a record ID");
           const record = await studio.architectureRecord(
@@ -380,6 +426,14 @@ export function registerArchitectureTools(
               .slice(a.offset, a.offset + a.limit),
           });
         }
+        case "model":
+          if (!a.id)
+            throw Error("model takes id: a catalogue function record's ID");
+          return output({
+            ...common,
+            ...(await studio.recordModel(workspace.access, index.id, a.id)),
+            next: "Check source with check_design (file and buffers, e.g. file record-model.pym with buffers {'record-model.pym': source}); every unknown is a fact the catalogue does not give (unresolved). Refine it into your design; the record stays the source.",
+          });
         case "compare": {
           if (!a.path || !a.toPath)
             throw Error(

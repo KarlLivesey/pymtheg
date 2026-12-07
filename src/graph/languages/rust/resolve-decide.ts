@@ -10,7 +10,7 @@ import {
 import { decided } from "./resolve-attributes.js";
 import { checkoutFound } from "./resolve-checkout.js";
 import { dependencyMethodFor } from "./resolve-dependency-methods.js";
-import { data, str, unique } from "./resolve-common.js";
+import { data, keyed, str, unique } from "./resolve-common.js";
 import { coreMethodFor } from "./resolve-core-receiver.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence, possible } from "./resolve-lazy.js";
@@ -306,9 +306,10 @@ export function decideLoop(st: RustResolver) {
 /** The derived links, after the first loop, and the loop's caches cleared. */
 export function finishDecisions(st: RustResolver) {
   if (st.derived) {
-    macroBodyCalls(st, st.derived);
-    traitImplMethods(st, st.derived);
-    implReceivers(st, st.derived);
+    const emit = keyed(st.derived);
+    macroBodyCalls(st, emit);
+    traitImplMethods(st, emit);
+    implReceivers(st, emit);
   }
 
   st.pathCallCache.clear();

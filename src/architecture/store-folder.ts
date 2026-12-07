@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Reads a documentation folder (or one file) into architecture documents. */
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { compareText } from "../shared/order.js";
@@ -12,6 +14,7 @@ import {
   recordSkipped,
   skippedDocuments,
   type DocumentSelection,
+  type ImportAttachment,
 } from "./import-policy.js";
 import { architectureLimits } from "./limits.js";
 import type { ArchitectureDocument } from "./model.js";
@@ -31,6 +34,7 @@ export async function readArchitectureFolder(
       throw error;
     }),
     documents: ArchitectureDocument[] = [],
+    attachments: ImportAttachment[] = [],
     excluded = exclusionLedger(),
     skipped = skippedDocuments(),
     singleFile = (await stat(root)).isFile();
@@ -69,6 +73,13 @@ export async function readArchitectureFolder(
       return;
     }
     const before = await stat(path);
+    if (
+      selection.attachLarge &&
+      before.size > architectureLimits.documentBytes
+    ) {
+      await attach(path, name, before);
+      return;
+    }
     if (before.size > architectureLimits.documentBytes) {
       recordSkipped(skipped, name, "too-large");
       throw Object.assign(Error(name + " exceeds the 16 MiB document limit"), {
@@ -89,6 +100,35 @@ export async function readArchitectureFolder(
       );
     selection.signal?.throwIfAborted();
     documents.push({ path: name, text });
+  }
+  /** A large file kept by reference: hashed as it streams, never held
+   * whole, and never part of the documents or their size budget. */
+  async function attach(
+    path: string,
+    name: string,
+    before: Awaited<ReturnType<typeof stat>>,
+  ) {
+    if (before.size > architectureLimits.attachmentBytes)
+      throw Error(
+        `${name} is larger than the 1 GiB limit for an attachment; exclude it to import the rest.`,
+      );
+    if (attachments.length >= architectureLimits.maxDocuments)
+      throw Error("Architecture import attachment limit exceeded");
+    const digest = createHash("sha256");
+    for await (const chunk of createReadStream(path, {
+      ...(selection.signal ? { signal: selection.signal } : {}),
+    }))
+      digest.update(chunk as Buffer);
+    const after = await stat(path);
+    if (before.size !== after.size || before.mtimeMs !== after.mtimeMs)
+      throw Error(
+        name + " changed during import; retry to capture a consistent file",
+      );
+    attachments.push({
+      path: name,
+      bytes: Number(before.size),
+      sha256: digest.digest("hex"),
+    });
   }
   async function visit(dir: string) {
     selection.signal?.throwIfAborted();
@@ -126,6 +166,7 @@ export async function readArchitectureFolder(
   return {
     root,
     documents,
+    attachments,
     excluded: [...excluded.labels],
     excludedOmitted: excluded.omitted,
     skipped,

@@ -27,7 +27,7 @@ import { sourceTraitMember } from "./library-registry.js";
 import { sitePlaces } from "./resolve-layout.js";
 import { typing } from "./resolve-typing.js";
 import { decided } from "./resolve-attributes.js";
-import { compact, data, str, unique } from "./resolve-common.js";
+import { compact, data, keyed, str, unique } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { itemPresence } from "./resolve-lazy.js";
 import { scopedMembers, unknownMethods } from "./resolve-members.js";
@@ -442,7 +442,7 @@ export function traitImplMethods(
       );
       if (own.length !== 1) continue;
       emit({
-        key: `trait-method:${m.range.start}`,
+        key: `trait-method:${m.id}`,
         file: m.file,
         sourceId: m.id,
         kind: "implements",
@@ -683,8 +683,9 @@ function stdTarget(
 export function libraryTraitImplMethods(
   st: RustResolver,
   resolutions: readonly LinkResolution[],
-  emit: (link: AddedLink) => void,
+  emitLink: (link: AddedLink) => void,
 ): void {
+  const emit = keyed(emitLink);
   const libraries = new Map<string, LibraryTarget>();
   for (const r of resolutions)
     if ("library" in r && r.library?.symbol) libraries.set(r.linkId, r.library);
@@ -698,7 +699,7 @@ export function libraryTraitImplMethods(
     for (const m of scopedMembers(st, impl)) {
       if (m.kind !== "method") continue;
       emit({
-        key: `trait-method:${m.range.start}`,
+        key: `trait-method:${m.id}`,
         file: m.file,
         sourceId: m.id,
         kind: "implements",

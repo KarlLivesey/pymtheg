@@ -126,6 +126,8 @@ test("agents search every part of long records in a read-only store without chan
             ["svc.keep", "F1"],
             ["svc.legacy", "F3"],
             ["app.run", "F2", { calls: ["svc.keep"] }],
+            ["svc.gone", "F6"],
+            ["svc.caller", "F7", { calls: ["svc.gone"] }],
           ],
           {
             Shared: { number: 1, owner: "svc" },
@@ -138,6 +140,8 @@ test("agents search every part of long records in a read-only store without chan
             ["svc.renamed", "F1"],
             ["app.run", "F2", { calls: ["svc.renamed"], returns: "Shared" }],
             ["svc.added", "F4"],
+            // The same text as in v1; what it calls is gone here.
+            ["svc.caller", "F7", { calls: ["svc.gone"] }],
           ],
           { Shared: { number: 1, owner: "svc" } },
         ],
@@ -203,18 +207,30 @@ test("agents search every part of long records in a read-only store without chan
       });
       assert.deepEqual(compared.totals, {
         added: 1,
-        removed: 2,
-        changed: 2,
+        removed: 3,
+        changed: 3,
         unchanged: 1,
       });
       assert.deepEqual(
-        compared.items.map((i) => [i.stableId, i.change]),
+        compared.items.map((i) => [i.stableId, i.change, i.changedIn ?? null]),
         [
-          ["function:F1", "changed"],
-          ["function:F2", "changed"],
-          ["function:F3", "removed"],
-          ["function:F4", "added"],
-          ["type:3", "removed"],
+          ["function:F1", "changed", "content"],
+          ["function:F2", "changed", "both"],
+          ["function:F3", "removed", null],
+          ["function:F4", "added", null],
+          ["function:F6", "removed", null],
+          ["function:F7", "changed", "relationships"],
+          ["type:3", "removed", null],
+        ],
+      );
+      // A record whose own text is unchanged changes when what it calls
+      // resolves differently: here, to nothing.
+      const caller = compared.items.find((i) => i.stableId === "function:F7");
+      assert.deepEqual(
+        [caller.edgesRemoved, caller.edgesAdded],
+        [
+          ["call function:F6"],
+          ["call svc.gone (unresolved: only in catalogue/v1.json)"],
         ],
       );
       const [renamed, run] = compared.items;
@@ -224,6 +240,22 @@ test("agents search every part of long records in a read-only store without chan
       );
       assert.deepEqual(run.edgesAdded, ["uses-type type:1"]);
       assert.ok(run.fields.some((f) => f.path === "/returns"));
+      // A function record as a model to check: its callees as ops, the
+      // record as a flow calling them; what the catalogue does not give is
+      // unknown and listed.
+      const model = await read({ section: "model", id: run.to.id });
+      assert.ok(
+        model.source.includes("op svc_renamed() -> Unit;"),
+        model.source,
+      );
+      assert.ok(
+        model.source.includes("call svc_renamed() as step1;"),
+        model.source,
+      );
+      assert.deepEqual(
+        model.unresolved.map((u) => u.where),
+        ["app_run.returns"],
+      );
       const second = await read({
         section: "compare",
         path: "catalogue/v1.json",
