@@ -112,6 +112,8 @@ test("agents search every part of long records in a read-only store without chan
                 lifetime: "NodeLifetime",
                 // Prose in a descriptor names no type.
                 seed: { type: "Nat", description: "Never a NodeSecret value" },
+                // A dotted name is one qualified name, never its last segment.
+                address: "node.NodeAddress",
               },
               // An inline enum: its case names are no types, its payload is.
               returns: {
@@ -123,6 +125,8 @@ test("agents search every part of long records in a read-only store without chan
           types: {
             NodeSecret: { type: "String" },
             NodeMissing: { type: "String" },
+            "node.NodeAddress": { type: "String" },
+            NodeAddress: { type: "Nat" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -365,6 +369,12 @@ test("agents search every part of long records in a read-only store without chan
           (edge) => edge.kind === "uses-type" && edge.to === "type:50",
         ),
         JSON.stringify(charge.outgoing),
+      );
+      // node.NodeAddress names the qualified type, not the type NodeAddress.
+      assert.ok(
+        usesTypes.includes("type:node.NodeAddress") &&
+          !usesTypes.includes("type:NodeAddress"),
+        JSON.stringify(usesTypes),
       );
       // The inline enum's case NodeMissing is a case, not the type NodeMissing.
       assert.ok(

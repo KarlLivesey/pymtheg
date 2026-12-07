@@ -100,7 +100,7 @@ export function enumPayloads(text: string): {
     );
     if (!variant) unsupported = true;
     else if (variant[1]?.trim()) {
-      if (/^[A-Za-z_0-9\s:<>,[\]&?*]+$/.test(variant[1]))
+      if (/^[A-Za-z_0-9\s:.<>,[\]&?*]+$/.test(variant[1]))
         payloads.push(variant[1]);
       else unsupported = true;
     }
@@ -129,8 +129,10 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
       >();
       const scan = (text: string) => {
         visit();
+        // A qualified name (`a::b::C` or `a.b.C`) is one name, looked up
+        // whole: never by its last segment.
         for (const token of text.match(
-          /[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*/g,
+          /[A-Za-z_][A-Za-z_0-9]*(?:(?:::|\.)[A-Za-z_][A-Za-z_0-9]*)*/g,
         ) ?? []) {
           const named = typeNames.get(token),
             names = designBuiltins.has(token)
@@ -143,7 +145,8 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
           if (target) targets.set(target.id, { entity: target, name: token });
           else if (
             names ||
-            (!primitiveNames.has(token) && /^[A-Z]/.test(token))
+            (!primitiveNames.has(token) &&
+              /^[A-Z]/.test(token.split(/::|\./).at(-1)!))
           ) {
             unknown.add(token);
             targets.set("unresolved:type:" + token, {
