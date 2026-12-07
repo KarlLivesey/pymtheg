@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import {
   readAttachmentPage,
   revisionAttachments,
+  selectAttachment,
 } from "../dist/architecture/attachments.js";
 import {
   documentationDirectory,
@@ -262,6 +263,15 @@ test("oversized documents are rejected with a too-large discovery reason", async
     const [recorded] = revisionAttachments([
       { ...inventory, text: inventory.text.replace('"docs"', '"."') },
     ]);
+    // An attachment is its source plus its path: a path two sources keep
+    // is refused without a source, never read from the first.
+    const twin = { ...recorded, source: "other", sha256: "0".repeat(64) };
+    assert.throws(
+      () => selectAttachment([recorded, twin], "large.rst"),
+      /large.rst is kept by 2 import sources; choose one with source: "\.", "other"/,
+    );
+    assert.equal(selectAttachment([recorded, twin], "large.rst", "other"), twin);
+    assert.equal(selectAttachment([recorded], "large.rst"), recorded);
     const page = await readAttachmentPage(scratch, recorded, 0);
     assert.equal(page.state, "present");
     assert.equal(page.text.length, 64 * 1024);

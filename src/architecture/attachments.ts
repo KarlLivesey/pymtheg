@@ -58,7 +58,33 @@ export function revisionAttachments(
           source: inventory.source,
         });
   }
-  return found.sort((a, b) => compareText(a.path, b.path));
+  return found.sort(
+    (a, b) => compareText(a.path, b.path) || compareText(a.source, b.source),
+  );
+}
+
+/**
+ * The attachment a read names. Its identity is its import source plus its
+ * path: two sources may each keep a file at the same path. A path alone
+ * that more than one source keeps is refused, naming the sources.
+ */
+export function selectAttachment(
+  attachments: readonly Attachment[],
+  path: string,
+  source?: string,
+): Attachment {
+  const atPath = attachments.filter((a) => a.path === path);
+  const chosen =
+    source === undefined ? atPath : atPath.filter((a) => a.source === source);
+  if (chosen.length === 1) return chosen[0]!;
+  if (!atPath.length) throw Error(`No recorded attachment at ${path}`);
+  if (source !== undefined)
+    throw Error(
+      `No attachment at ${path} from source ${JSON.stringify(source)}; it is kept from ${atPath.map((a) => JSON.stringify(a.source)).join(", ")}`,
+    );
+  throw Error(
+    `${path} is kept by ${atPath.length} import sources; choose one with source: ${atPath.map((a) => JSON.stringify(a.source)).join(", ")}`,
+  );
 }
 
 export type AttachmentState =
@@ -134,6 +160,7 @@ export async function readAttachmentPage(
   const { state, file } = await attachmentState(root, attachment);
   const base = {
     path: attachment.path,
+    source: attachment.source,
     bytes: attachment.bytes,
     sha256: attachment.sha256,
     state,

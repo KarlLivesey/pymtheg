@@ -20,6 +20,7 @@ import * as studio from "../studio/service.js";
 import {
   readAttachmentPage,
   revisionAttachments,
+  selectAttachment,
 } from "../architecture/attachments.js";
 
 /** Search text is an index detail, not part of a record's public shape. */
@@ -78,7 +79,7 @@ export function registerArchitectureTools(
     "read_architecture",
     {
       description:
-        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. attachments lists the large files a folder import kept by path, size and SHA-256 (not stored or parsed); attachment (path, byteOffset) reads one from its source folder in pages, only while the file still matches its hash (state changed or missing otherwise). Never writes the project.",
+        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. attachments lists the large files a folder import kept by path, size and SHA-256 (not stored or parsed); attachment (path, its source when several sources keep that path, byteOffset) reads one from its source folder in pages, only while the file still matches its hash (state changed or missing otherwise). Never writes the project.",
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -154,6 +155,13 @@ export function registerArchitectureTools(
             .min(0)
             .default(0)
             .describe("attachment: where the page starts, in bytes"),
+          source: z
+            .string()
+            .max(4096)
+            .optional()
+            .describe(
+              "attachment: the import source the attachments list gives, when more than one source keeps a file at path",
+            ),
         })
         .strict(),
     },
@@ -364,8 +372,8 @@ export function registerArchitectureTools(
           );
           const attachments = revisionAttachments(inventories);
           if (a.section === "attachments") return output(paged(attachments));
-          const attachment = attachments.find((x) => x.path === a.path);
-          if (!attachment) throw Error("Choose a recorded attachment path");
+          if (!a.path) throw Error("Choose a recorded attachment path");
+          const attachment = selectAttachment(attachments, a.path, a.source);
           return output({
             ...common,
             ...(await readAttachmentPage(
