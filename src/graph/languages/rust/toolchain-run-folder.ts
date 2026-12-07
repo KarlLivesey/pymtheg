@@ -146,15 +146,15 @@ export async function removeRun(path: string): Promise<boolean> {
   }
 }
 
+/** A warm run folder unused this long is removed by the next sweep. */
+const WARM_UNUSED_MS = 30 * 24 * 60 * 60 * 1000;
+
 /**
  * Removes run folders left by a run that is no longer live: one killed, or
  * one whose cleanup failed. A live run holds a lock the operating system
  * releases when its process ends (`run-<id>.lock`); a folder whose lock can
  * be taken, or that has none, belongs to no live run.
  */
-/** A warm run folder unused this long is removed by the next sweep. */
-const WARM_UNUSED_MS = 30 * 24 * 60 * 60 * 1000;
-
 export async function sweepStaleRuns(workDir: string): Promise<number> {
   let removed = 0;
   let names: string[];
