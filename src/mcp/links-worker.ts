@@ -83,7 +83,14 @@ async function run({ action, input, inventory }: LinkWorkerJob) {
       );
     parentPort!.postMessage({ kind: "result", view });
   } catch (error) {
-    parentPort!.postMessage({ kind: "error", error: operationError(error) });
+    parentPort!.postMessage({
+      kind: "error",
+      error: operationError(
+        error,
+        undefined,
+        typeof input.root === "string" ? input.root : undefined,
+      ),
+    });
   } finally {
     if (source) unregisterSource(root, source);
   }

@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
 /** Presentation of operational failures shared by owned MCP workers. Never retries writes. */
+import {
+  fileErrorText,
+  isFileError,
+  rootsOf,
+  withoutRoots,
+} from "../shared/file-errors.js";
 
 /** What to do after a refusal because what the caller read is out of date:
  * read it again, then repeat the change against what is there now. */
@@ -12,7 +18,16 @@ const staleAdvice: Record<string, string> = {
     "The item changed since you read it; read plan_versions status again and retry with its current entry as expectedEntry.",
 };
 
-export function operationError(error: unknown, fallback = "error") {
+/**
+ * `error`'s presentation over MCP. With `root`, the project it serves: a
+ * file system error names the file relative to it, and the root itself never
+ * appears in a message. A machine path is never serialised.
+ */
+export function operationError(
+  error: unknown,
+  fallback = "error",
+  root?: string,
+) {
   const e = error as {
     code?: string;
     errcode?: number;
@@ -21,7 +36,21 @@ export function operationError(error: unknown, fallback = "error") {
     retryable?: boolean;
     mcpMessage?: string;
   };
-  const message = String(e?.mcpMessage ?? e?.message ?? error);
+  const roots = rootsOf(root);
+  // A file system error: its file and a plain cause, never the system's
+  // message with the machine path in it.
+  if (isFileError(error))
+    return {
+      code: error.code,
+      message: fileErrorText(error, roots),
+      retryable: false,
+      action:
+        "Choose a file inside the project that the server can read or write, then call again. No complete answer is claimed.",
+    };
+  const message = withoutRoots(
+    String(e?.mcpMessage ?? e?.message ?? error),
+    roots,
+  );
   const code = typeof e?.code === "string" ? e.code : fallback;
   // A library code is authoritative; user-supplied identifiers in its message
   // can contain words such as SQLITE_BUSY without being database failures.
