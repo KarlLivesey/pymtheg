@@ -8,6 +8,12 @@ import { makeLinkView } from "./links-view.js";
 import { privateConflictsAt } from "../architecture/code-links-store.js";
 import { useChildGroups } from "../backends/child-groups.js";
 import { waitForWriteLocks } from "../storage/write-lock.js";
+import {
+  fixedSource,
+  registerSource,
+  unregisterSource,
+} from "../graph/live-inventory.js";
+import type { WorkerInventory } from "./graph-worker.js";
 /** A link library result and input, as the link view reads them. */
 type LinkResult = Parameters<typeof makeLinkView>[1];
 type LinkInput = NonNullable<Parameters<typeof makeLinkView>[2]>;
@@ -15,6 +21,8 @@ type LinkInput = NonNullable<Parameters<typeof makeLinkView>[2]>;
 interface LinkWorkerJob {
   action: string;
   input: Record<string, unknown>;
+  /** The server's auto-sync inventory, while the tree is watched. */
+  inventory?: WorkerInventory;
 }
 // C-54: every child process a job starts is recorded in this worker's
 // registry, so the server can kill it whatever this thread does.
@@ -47,7 +55,14 @@ const functions = {
   difference: library.codeLinkDifference,
 } as const;
 const writes = new Set(["requirement", "add", "remove", "refresh"]);
-async function run({ action, input }: LinkWorkerJob) {
+async function run({ action, input, inventory }: LinkWorkerJob) {
+  // The job's graph requests take the tree from the server's inventory, as
+  // a graph job's do, rather than walking it once per request.
+  const source = inventory
+    ? fixedSource(inventory.snapshot, inventory.counter)
+    : undefined;
+  const root = String(input.root);
+  if (source) registerSource(root, source);
   try {
     parentPort!.postMessage({ kind: "progress", phase: "starting", action });
     const result = await (
@@ -69,6 +84,8 @@ async function run({ action, input }: LinkWorkerJob) {
     parentPort!.postMessage({ kind: "result", view });
   } catch (error) {
     parentPort!.postMessage({ kind: "error", error: operationError(error) });
+  } finally {
+    if (source) unregisterSource(root, source);
   }
 }
 // Jobs arrive one at a time (the server runs one link job per connection).
