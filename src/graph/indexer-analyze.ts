@@ -274,6 +274,13 @@ export async function analyzeModule(
                 previousFiles: new Map(
                   heldPaths.map((path) => [path, previousFiles.get(path)!]),
                 ),
+                ...(store.analysisLinksAt && {
+                  previousLinks: async (paths: ReadonlySet<string>) =>
+                    await store.analysisLinksAt!(
+                      module.id,
+                      new Set([...paths].filter((path) => heldPaths.includes(path))),
+                    ),
+                }),
               }
             : {}),
           changedContextFiles: [

@@ -349,6 +349,12 @@ export interface ProjectAnalysisContext {
   /** Prior facts for every edited file. Present only when a scoped result can be used. */
   previousFiles?: ReadonlyMap<string, GraphFile>;
   /**
+   * With `previousFiles`: the stored links of some of those files, parsed
+   * and added, with the decisions the last index stored for them. Their
+   * writes wait for this analysis, so these are the last index's rows.
+   */
+  previousLinks?: (paths: ReadonlySet<string>) => Promise<GraphLink[]>;
+  /**
    * Before full analysis, release stored results from the input array after
    * giving up scoped reuse. A caller drops any references to the old file
    * records and reads the same source snapshot back from `files`.

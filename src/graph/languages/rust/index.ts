@@ -21,6 +21,7 @@ import {
   type RustRecord,
 } from "./index-input.js";
 import { rustPhases } from "./index-phases.js";
+import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { dependencyFactsFolder } from "./dependency-cache.js";
@@ -160,6 +161,8 @@ const rust: LanguageModule = {
     contextFiles,
     signal,
     previousFiles,
+    previousLinks,
+    changedFiles,
     changedContextFiles,
     toolchain,
     notice,
@@ -175,8 +178,6 @@ const rust: LanguageModule = {
       : toolchain
         ? await input.read(input.paths)
         : [];
-    const facts =
-      input && !toolchain ? await input.readFacts(input.paths) : undefined;
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
@@ -195,6 +196,44 @@ const rust: LanguageModule = {
             trusted: toolchain !== undefined,
           },
     );
+    // C-36: one edited file whose facts only moved keeps its stored
+    // analysis and decisions, moved with it (moved-facts.ts).
+    const [path] = changedFiles;
+    const previous = path === undefined ? undefined : previousFiles?.get(path);
+    if (
+      !toolchain &&
+      previous &&
+      previousLinks &&
+      changedFiles.length === 1 &&
+      previousFiles?.size === 1 &&
+      !changedContextFiles.length
+    ) {
+      const parsed = (
+        input ? await input.read([path!]) : given.filter((f) => f.path === path)
+      )[0];
+      const record = parsed && movedRecord(previous.result, parsed.result);
+      const decisions = record
+        ? storedDecisions(await previousLinks(new Set([path!])))
+        : undefined;
+      if (
+        record &&
+        decisions?.length === record.links.length &&
+        sameDecisions(record, decisions)
+      ) {
+        count("analyze.rust.scopedMovedFacts");
+        return {
+          files: [{ path: path!, result: record }],
+          resolutionFiles: [path!],
+          resolution: {
+            resolutions: decisions,
+            links: [],
+            missingLinkReason: "analysis-resolution-disagreement",
+          },
+        };
+      }
+    }
+    const facts =
+      input && !toolchain ? await input.readFacts(input.paths) : undefined;
     const context: RustAnalysisInput = {
       ...(facts ? { facts } : {}),
       projectId,

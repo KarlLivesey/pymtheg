@@ -4,6 +4,7 @@ import { compare, contentHash } from "../../identity.js";
 import type {
   AddedLink,
   Json,
+  LibraryTarget,
   LinkResolution,
   ParseResult,
 } from "../../types.js";
@@ -217,6 +218,37 @@ function offsetRanks(
   );
 }
 
+/** A library target's fields in the order the store writes them. */
+const library = (target: LibraryTarget) => ({
+  ecosystem: target.ecosystem,
+  unit: target.unit,
+  ...(target.symbol === undefined ? {} : { symbol: target.symbol }),
+  ...(target.version === undefined
+    ? {}
+    : { version: target.version, versionSource: target.versionSource }),
+  evidence: target.evidence,
+});
+
+/**
+ * One decision as the store holds it (analysis.ts applyDecision): a set's
+ * members in id order, a library target's fields in their stored order, an
+ * open link with no target. A decision read back from the stored link
+ * (moved-facts.ts) gives the same.
+ */
+function canonical(r: LinkResolution) {
+  if (r.library !== undefined)
+    return { linkId: r.linkId, library: library(r.library) };
+  if (r.candidateIds !== undefined)
+    return {
+      linkId: r.linkId,
+      candidateIds: [...r.candidateIds].sort(compare),
+      libraries: (r.libraries ?? [])
+        .map((item) => JSON.stringify(library(item)))
+        .sort(compare),
+    };
+  return { linkId: r.linkId, targetId: r.targetId ?? null };
+}
+
 /**
  * C-36: a digest of one file's decisions, the resolve phase's resolutions
  * of its links and the links it derived in the file, with every offset of
@@ -235,7 +267,9 @@ export function decisionDigest(
     ranks.has(value) ? ["@", ranks.get(value)!] : value;
   return contentHash(
     JSON.stringify([
-      [...resolutions].sort((a, b) => compare(a.linkId, b.linkId)),
+      resolutions
+        .map(canonical)
+        .sort((a, b) => compare(a.linkId, b.linkId)),
       derived
         .map((link) => ({
           ...link,
