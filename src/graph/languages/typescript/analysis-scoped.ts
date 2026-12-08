@@ -33,6 +33,7 @@ import {
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
 import { failed } from "./analysis-results.js";
+import { PROGRAM_REFUSAL } from "./project-host.js";
 import type { Scope } from "./analysis-session.js";
 
 /** What a scoped attempt reads of the analysis it is part of. */
@@ -229,16 +230,15 @@ export function scopedCandidate(attempt: ScopedAttempt):
   // only outside the programs that load the edited file: those are the
   // only programs this analysis runs, and nothing in the others changed
   // (`scopedAnalysis` checks each loading program's files).
-  const outside = files
-    .filter(
-      (file) =>
-        file.path !== path &&
-        !retried.some((old) => old.path === file.path) &&
-        !stored(file.result) &&
-        !invalid(file.result) &&
-        !recoveredBaseline(file.result),
-    )
-    .map((file) => file.path);
+  const unstandable = files.filter(
+    (file) =>
+      file.path !== path &&
+      !retried.some((old) => old.path === file.path) &&
+      !stored(file.result) &&
+      !invalid(file.result) &&
+      !recoveredBaseline(file.result),
+  );
+  const outside = unstandable.map((file) => file.path);
   if (
     !stored(previous.result) ||
     // The edited file itself was not renamed for the compiler (rename.ts).
@@ -249,7 +249,15 @@ export function scopedCandidate(attempt: ScopedAttempt):
     // Nor did it read the program's object producers (see run).
     JSON.stringify(previous.result.data).includes('"objectProducers":true') ||
     // Without the loading programs' check, nothing outside is allowed.
-    (outside.length > 0 && hooks.trustSurface)
+    (outside.length > 0 && hooks.trustSurface) ||
+    // A program's refusal at its source budget depends on what else it
+    // loaded, which the edit can change, and the refusing program is not
+    // among the file's loaders: such a result blocks it wherever it is.
+    unstandable.some((file) =>
+      file.result.diagnostics.some((item) =>
+        item.message.startsWith(PROGRAM_REFUSAL),
+      ),
+    )
   )
     return declined("a stored result it cannot stand on");
   const loaders = new Set(
