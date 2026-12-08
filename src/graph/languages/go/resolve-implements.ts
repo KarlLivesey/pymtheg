@@ -85,6 +85,79 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
   );
 }
 
+type KeyFile = GoResolver["context"]["files"][number];
+/**
+ * C-56: each file's part of `implementsKey`, kept on its record while the
+ * record and its symbols are the same objects. A session's kept inputs hand
+ * an unchanged file over as it was, so a run hashes only the files that
+ * changed. A record may reach more than one build (notes, resolution,
+ * lossless), each with its own symbol objects: one part per build is kept.
+ */
+const fileParts = new WeakMap<
+  KeyFile,
+  { symbols: readonly GraphSymbol[]; part: string }[]
+>();
+const BUILDS = 3;
+
+/** One file's facts in the key (see `implementsKey`), as a digest. */
+function filePart(file: KeyFile, fileSymbols: readonly GraphSymbol[]): string {
+  const place = (a: GraphSymbol, b: GraphSymbol) =>
+    a.range.start - b.range.start ||
+    a.range.end - b.range.end ||
+    compareText(a.key, b.key);
+  const data = file.result.data as
+    | { go?: FileFact; toolchain?: unknown }
+    | undefined;
+  const fact = data?.go;
+  const symbols = [...fileSymbols].sort(place);
+  const position = new Map(symbols.map((symbol, index) => [symbol.key, index]));
+  const embeds = file.result.links
+    .filter((link) => link.kind === "embeds")
+    .sort(
+      (a, b) =>
+        a.range.start - b.range.start ||
+        a.range.end - b.range.end ||
+        compareText(a.targetName, b.targetName),
+    );
+  return contentHash(
+    JSON.stringify([
+      file.result.status,
+      fact
+        ? [
+            fact.package ?? null,
+            fact.imports.map((item) => [item.path, item.alias ?? null]),
+            fact.build ?? null,
+            fact.goos ?? null,
+            fact.goarch ?? null,
+            fact.test,
+          ]
+        : null,
+      symbols.map((symbol) => [
+        symbol.kind,
+        symbol.name,
+        symbol.identity,
+        symbol.id,
+        // Its resolution data: no doc comment or token fingerprint, which
+        // no resolution reads and a body edit changes.
+        resolutionData(symbol.data),
+      ]),
+      embeds.map((link, index) => {
+        const embed = link.data as
+          | { t?: unknown; pointer?: boolean }
+          | undefined;
+        return [
+          position.get(link.sourceKey ?? "") ?? null,
+          link.targetName,
+          embed?.t ?? null,
+          embed?.pointer ?? null,
+          link.range.start === embeds[index - 1]?.range.start,
+        ];
+      }),
+      data?.toolchain ?? null,
+    ]),
+  );
+}
+
 /**
  * C-56: what the implements decisions are made from (review: the first
  * key, file surfaces, missed a function added under another build
@@ -106,67 +179,29 @@ export function implementsKey(r: GoResolver): string {
   const byFile = new Map<string, GraphSymbol[]>();
   for (const symbol of r.context.symbols)
     if (symbol.module === r.moduleId) push2(byFile, symbol.file, symbol);
-  const place = (a: GraphSymbol, b: GraphSymbol) =>
-    a.range.start - b.range.start ||
-    a.range.end - b.range.end ||
-    compareText(a.key, b.key);
   const files = r.context.files
     .filter((file) => file.module === r.moduleId)
     .map((file) => {
-      const data = file.result.data as
-        | { go?: FileFact; toolchain?: unknown }
-        | undefined;
-      const fact = data?.go;
-      const symbols = [...(byFile.get(file.path) ?? [])].sort(place);
-      const position = new Map(
-        symbols.map((symbol, index) => [symbol.key, index]),
+      const symbols = byFile.get(file.path) ?? [];
+      const parts = fileParts.get(file) ?? [];
+      const held = parts.find(
+        (entry) =>
+          entry.symbols.length === symbols.length &&
+          entry.symbols.every((symbol, index) => symbol === symbols[index]),
       );
-      const embeds = file.result.links
-        .filter((link) => link.kind === "embeds")
-        .sort(
-          (a, b) =>
-            a.range.start - b.range.start ||
-            a.range.end - b.range.end ||
-            compareText(a.targetName, b.targetName),
-        );
-      return [
-        file.path,
-        file.result.status,
-        fact
-          ? [
-              fact.package ?? null,
-              fact.imports.map((item) => [item.path, item.alias ?? null]),
-              fact.build ?? null,
-              fact.goos ?? null,
-              fact.goarch ?? null,
-              fact.test,
-            ]
-          : null,
-        symbols.map((symbol) => [
-          symbol.kind,
-          symbol.name,
-          symbol.identity,
-          symbol.id,
-          // Its resolution data: no doc comment or token fingerprint, which
-          // no resolution reads and a body edit changes.
-          resolutionData(symbol.data),
-        ]),
-        embeds.map((link, index) => {
-          const embed = link.data as
-            | { t?: unknown; pointer?: boolean }
-            | undefined;
-          return [
-            position.get(link.sourceKey ?? "") ?? null,
-            link.targetName,
-            embed?.t ?? null,
-            embed?.pointer ?? null,
-            link.range.start === embeds[index - 1]?.range.start,
-          ];
-        }),
-        data?.toolchain ?? null,
-      ];
+      if (held) {
+        // Under the tests, and when asked (seeded edits), a kept part is
+        // made again and must be identical, or the run fails.
+        if (checkKept() && filePart(file, symbols) !== held.part)
+          throw Error("C-56: a kept implements key part differs from a remake");
+        return [file.path, held.part] as const;
+      }
+      count("go.implementsKeyParts");
+      const part = filePart(file, symbols);
+      fileParts.set(file, [{ symbols, part }, ...parts].slice(0, BUILDS));
+      return [file.path, part] as const;
     })
-    .sort((a, b) => compareText(a[0] as string, b[0] as string));
+    .sort((a, b) => compareText(a[0], b[0]));
   const contexts = r.context.contextFiles
     .map(
       (file) =>
