@@ -7,7 +7,13 @@
  * answers for the active revision.
  */
 import { parseArchitectureJson } from "./json.js";
-import { planSchema, type PlanItem } from "./schema.js";
+import { planEdges, planVisits } from "./model-documents.js";
+import { planEntity } from "./plan-entity.js";
+import {
+  planSchema,
+  type ArchitectureEntity,
+  type PlanItem,
+} from "./schema.js";
 import type { ArchitectureDocument } from "./schema.js";
 
 /** One native record: its document, its position there, the record. */
@@ -32,7 +38,28 @@ export interface NativeRecords {
   owners(): Iterable<string>;
   /** How many native records there are. */
   count(): number;
+  /** How many edges they have (`planEdges`). */
+  edgeCount(): number;
+  /** The index visits they cost (`planVisits`). */
+  visits(): number;
+  /** The records with an edge to `target` (a link or their parent), each
+   * with that edge's ordinal among the record's edges. */
+  linksInto(target: string): readonly { record: NativeRecord; edge: number }[];
 }
+
+/** A native record's entity, as the index projects it, under the ID a
+ * conflict gave it (`ResidentIndex.renamed`). */
+export function nativeEntity(
+  r: NativeRecord,
+  renamed: ReadonlyMap<string, { id: string; conflictOf: string }>,
+): ArchitectureEntity {
+  const entity = planEntity(r.item, r.path, r.position);
+  const conflict = renamed.get(nativeKey(r));
+  return conflict ? { ...entity, ...conflict } : entity;
+}
+/** A native record's key in `ResidentIndex.renamed`. */
+export const nativeKey = (r: Pick<NativeRecord, "path" | "position">) =>
+  `${r.path}\0${r.position}`;
 
 /** The plan documents among `documents` whose paths are `paths`, read whole:
  * each that is a plan (as `indexPlan` reads one) holds its records. A path
@@ -74,6 +101,18 @@ export function nativeRecordsOfDocuments(
   };
   const ids = group((r) => r.item.id),
     titles = group((r) => r.item.title);
+  const into = new Map<string, { record: NativeRecord; edge: number }[]>();
+  let edgeCount = 0,
+    visits = 0;
+  for (const record of all) {
+    visits += planVisits(record.item);
+    planEdges(record.item, record.path, record.position).forEach((e, edge) => {
+      edgeCount++;
+      const list = into.get(e.to);
+      if (list) list.push({ record, edge });
+      else into.set(e.to, [{ record, edge }]);
+    });
+  }
   return {
     paths: [...byPath.keys()],
     ofDocument: (path) => byPath.get(path) ?? [],
@@ -83,5 +122,8 @@ export function nativeRecordsOfDocuments(
       [...ids].filter(([, list]) => list.length > 1).map(([id]) => id),
     owners: () => new Set(all.map((r) => r.item.owner)),
     count: () => all.length,
+    edgeCount: () => edgeCount,
+    visits: () => visits,
+    linksInto: (target) => into.get(target) ?? [],
   };
 }
