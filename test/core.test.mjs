@@ -122,13 +122,15 @@ const cost = (r, name, metric = "calls") =>
 test("cost composition derives 3N, hoisted 1+2N, budget is not work", () => {
   const r = check(
     work +
-      "flow q(N: Nat) -> Unit bound N <= 200 budget calls <= 600 { for i in N { call tick(); call tick(); call tick(); } } flow better(N: Nat) -> Unit bound N <= 200 { call tick(); for i in N { call tick(); call tick(); } }",
+      "flow q(N: Nat) -> Unit bound N <= 200 budget calls <= 600 { for i in N { call tick(); call tick(); call tick(); } } flow better(N: Nat) -> Unit bound N <= 200 { call tick(); for i in N { call tick(); call tick(); } } flow drained() -> Unit { let q: Channel<Nat> = channel(2); parallel { branch { send q(1); send q(2); } } parallel { branch { send q(3); close q; } branch { for n in q { call tick(); } } } return unit; }",
   );
   assert.equal(r.code, 0);
   assert.equal(cost(r, "q").expression, "3 * N");
   assert.equal(cost(r, "q").maximum, "600");
   assert.equal(cost(r, "better").expression, "1 + 2 * N");
   assert.equal(cost(r, "better").maximum, "401");
+  // A receiving loop may drain what an earlier block left buffered.
+  assert.equal(cost(r, "drained").maximum, "3");
 });
 test("cost zero, exclusive branch, early return, bounded retry and nested scan", () => {
   const r = check(
