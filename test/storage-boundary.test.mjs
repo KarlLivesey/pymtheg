@@ -74,13 +74,16 @@ test("initialization and all project stores use only .pymtheg", () =>
     for (const [item, path] of Object.entries(layout)) {
       assert.match(path, /^\.pymtheg\//, item);
       // The sync lease exists only while a process keeps the graph current,
-      // the files it read only once it has, and the import locations once a
+      // the files it read only once it has, its notice count and its sync
+      // process's groups once it has synced, the import locations once a
       // folder outside the project is imported, and the kept runs once a
       // check has run.
       if (
         ![
           "graphSync",
           "knownFiles",
+          "graphSyncNotices",
+          "graphSyncGroups",
           "importLocations",
           "verification",
         ].includes(item)

@@ -10,6 +10,8 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -39,8 +41,12 @@ import {
   captureLive,
   liveInventory,
   noticeChange,
+  writeNotices,
+  readNotices,
 } from "../dist/graph/live-inventory.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphJobs from "../dist/mcp/graph-jobs.js";
+import { startProjectSync, stopProjectSync } from "../dist/mcp/graph-sync.js";
 import {
   autoSyncStatus,
   holdAutoSync,
@@ -214,6 +220,69 @@ test("a live inventory fed change notices captures what a full walk does", async
       stopAutoSync(unwritable);
       chmodSync(locked, 0o700);
     }
+    // A sync run in a separate process reads the notice count from its file
+    // where a thread reads the shared counter: a file added and noticed
+    // while the sync waits for the store's write lock leaves the run
+    // incomplete, never a completion without that file.
+    const project = join(root, "synced");
+    write(project, ".pymtheg/rebuildable/.keep", "");
+    write(project, "a.ts", "export const a = 1;\n");
+    const notices = join(project, ".pymtheg/rebuildable/notices");
+    const tree = liveInventory(project, registry, () =>
+      projectSourceFilter(project),
+    );
+    tree.noticesFile = notices;
+    writeNotices(notices, 0);
+    const jobs = graphJobs.createGraphJobs(project, { separateProcess: true });
+    const sync = async (between) => {
+      const snapshot = await captureLive(tree, signal);
+      const job = graphJobs.start(
+        jobs,
+        { command: "sync" },
+        { snapshot, counter: tree.counter, noticesFile: notices },
+      );
+      between();
+      await job.done;
+      return job.view?.summary?.sync?.complete;
+    };
+    try {
+      assert.equal(await sync(() => {}), true);
+      write(project, "a.ts", "export const a = 2;\n");
+      noticeChange(tree, "a.ts");
+      const lock = new DatabaseSync(
+        join(project, ".pymtheg/rebuildable/graph.sqlite-turnstile"),
+      );
+      lock.exec("BEGIN IMMEDIATE");
+      assert.equal(
+        await sync(() => {
+          write(project, "late.ts", "export const late = 1;\n");
+          noticeChange(tree, "late.ts");
+          lock.exec("ROLLBACK");
+          lock.close();
+        }),
+        false,
+      );
+    } finally {
+      await graphJobs.close(jobs);
+    }
+    // Each auto-sync owns its notice file: another session on the project
+    // starting never writes over the count the first one's sync reads.
+    const switched = process.env.PYMTHEG_AUTO_SYNC;
+    process.env.PYMTHEG_AUTO_SYNC = "1";
+    const first = await startProjectSync(project);
+    let second;
+    try {
+      noticeChange(first.autoSync.inventory, "a.ts");
+      second = await startProjectSync(project);
+      assert.equal(
+        readNotices(first.autoSync.inventory.noticesFile),
+        Atomics.load(first.autoSync.inventory.counter, 0),
+      );
+    } finally {
+      process.env.PYMTHEG_AUTO_SYNC = switched;
+      if (second) await stopProjectSync(second);
+      await stopProjectSync(first);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -327,6 +396,34 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     let revision = await synced(0);
     if (revision === null) return;
     await equalToCold("first sync");
+    // The daemon syncs in a child process of its own, so the sync's memory
+    // goes back to the system when that process ends (Linux: /proc).
+    if (process.platform === "linux") {
+      const read = (pid, file) => {
+        try {
+          return readFileSync(`/proc/${pid}/${file}`, "utf8");
+        } catch {
+          return "";
+        }
+      };
+      const pids = readdirSync("/proc").filter((d) => /^\d+$/.test(d));
+      const daemon = pids.find((pid) => {
+        const args = read(pid, "cmdline").split("\0");
+        return (
+          args.includes("graph-daemon") &&
+          (args.includes(root) || args.includes(realpathSync(root)))
+        );
+      });
+      const parentOf = (pid) => read(pid, "stat").split(") ")[1]?.split(" ")[1];
+      assert.deepEqual(
+        pids
+          .filter((pid) => parentOf(pid) === daemon)
+          .map((pid) =>
+            read(pid, "cmdline").includes("graph-sync-process-main.js"),
+          ),
+        [true],
+      );
+    }
     write(
       root,
       "src/b.ts",

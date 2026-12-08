@@ -249,6 +249,8 @@ one process per project watches the tree and re-indexes the files that change.
 A query reads the index as it stands and reports its `revision` and whether a
 sync is `pending`. Where the tree cannot be watched (network or FUSE
 filesystems, the system's watch limits), queries sync on demand and say why.
+Syncs run in a process of their own that ends after 10 minutes without one,
+giving its memory back; the next sync then starts it again, more slowly.
 `--no-auto-sync` or `PYMTHEG_AUTO_SYNC=0` turns it off. A change to Git's
 global excludes file is seen when the server restarts.
 

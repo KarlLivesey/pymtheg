@@ -25,6 +25,7 @@
  * there are no process groups: the recorded process itself is killed, and
  * its own children are not.
  */
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { isMainThread } from "node:worker_threads";
 
 /** Slots for live process groups; children run one or a few at a time. */
@@ -46,6 +47,38 @@ function hookExit(): void {
     killChildGroups(groups?.buffer as SharedArrayBuffer | undefined);
     for (const registry of jobRegistries) killChildGroups(registry);
   });
+}
+
+/**
+ * Where this thread's registry is also written after each change, for a
+ * parent process to kill what it lists when this one ends however it ends
+ * (a process shares no memory: `killMirroredGroups`).
+ */
+let mirror: string | undefined;
+export function mirrorChildGroups(path: string): void {
+  mirror = path;
+  writeMirror();
+}
+function writeMirror(): void {
+  if (!mirror) return;
+  const temporary = `${mirror}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temporary, liveChildGroups().join("\n"));
+    renameSync(temporary, mirror);
+  } catch {
+    // Not written: the parent kills what the last write listed.
+  }
+}
+/** Kills every group the file `mirrorChildGroups` wrote lists, and removes it. */
+export function killMirroredGroups(path: string): number {
+  let listed: string[] = [];
+  try {
+    listed = readFileSync(path, "utf8").split("\n");
+    rmSync(path, { force: true });
+  } catch {
+    // Nothing listed.
+  }
+  return listed.filter((pid) => killGroup(Number(pid))).length;
 }
 
 /** The registry this thread records its children in (a job's, in a worker). */
@@ -81,13 +114,17 @@ export function recordChildGroup(pid: number): number | "full" {
   if (!groups || !(pid > 0)) return -1;
   if (isMainThread) hookExit();
   for (let slot = 0; slot < groups.length; slot++)
-    if (Atomics.compareExchange(groups, slot, 0, pid) === 0) return slot;
+    if (Atomics.compareExchange(groups, slot, 0, pid) === 0) {
+      writeMirror();
+      return slot;
+    }
   return "full";
 }
 
 /** Forgets a group after it was killed (only if the slot still holds it). */
 export function forgetChildGroup(slot: number, pid: number): void {
-  if (groups && slot >= 0) Atomics.compareExchange(groups, slot, pid, 0);
+  if (groups && slot >= 0 && Atomics.compareExchange(groups, slot, pid, 0))
+    writeMirror();
 }
 
 /** The recorded groups still live in `buffer` (default: this thread's). */
