@@ -135,10 +135,28 @@ export const designDataSchema = z
   })
   .strict();
 export type DesignData = z.infer<typeof designDataSchema>;
-/** v4 adds the design data; older archives carry none. */
+/** Kept verification runs, oldest first (run-history.ts), each its stored
+ * body with the project root written as a marker. */
+export const verificationSchema = z
+  .object({
+    runs: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1).max(200),
+            body: z.string().max(limits.documentBytes),
+          })
+          .strict(),
+      )
+      .max(1000),
+  })
+  .strict();
+/** v4 adds the design data; older archives carry none. Verification runs
+ * are optional. */
 export const historySchema = historyV3Schema.extend({
   schema: z.literal("pymtheg.architecture-history/v4"),
   design: designDataSchema,
+  verification: verificationSchema.optional(),
 });
 export type ArchitectureHistory = z.infer<typeof historySchema>;
 /** Normalize old archives before validating content. Checkpoints and content identity are distinct. */

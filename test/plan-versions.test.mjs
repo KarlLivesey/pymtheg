@@ -86,6 +86,13 @@ import {
   storeDesignContent,
 } from "../dist/architecture/design-sync.js";
 
+import { startStudio } from "../dist/studio/server.js";
+import {
+  closeHistory,
+  loadRun,
+  runHistory,
+  saveRun,
+} from "../dist/mcp/run-history.js";
 import {
   pym,
   writer,
@@ -2061,8 +2068,102 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         [flipped.inputs, flipped.round, flipped.inputCurrent],
         [["handoff-notes.md"], 2, true],
       );
+      // Kept verification runs go with the history: one that read a private
+      // source's file stays here, the other is read by its ID in a fresh
+      // checkout, its paths there.
+      const runs = runHistory(root);
+      for (const [id, file] of [
+        ["shared-run", join(root, "main.pym")],
+        ["private-run", join(notes, "secret.pym")],
+      ])
+        saveRun(runs, {
+          id,
+          file,
+          kind: "check",
+          report: { snapshot: { files: [{ file }] } },
+          ir: null,
+          overlays: [],
+        });
+      closeHistory(runs);
       const archive = join(notes, "history.json");
       assert.equal((await pym(root, "history", "export", archive)).code, 0);
+      const fresh = join(notes, "fresh");
+      await mkdir(fresh);
+      assert.equal((await pym(fresh, "history", "import", archive)).code, 0);
+      const exported = await readFile(archive, "utf8");
+      const arrived = runHistory(fresh);
+      try {
+        assert.deepEqual(
+          [
+            JSON.parse(exported).verification.runs.map((r) => r.id),
+            exported.includes(root),
+            loadRun(arrived, "shared-run")?.file,
+          ],
+          [["shared-run"], false, join(fresh, "main.pym")],
+        );
+      } finally {
+        closeHistory(arrived);
+      }
+      // Studio's export, and its preview and commit, carry them the same way.
+      const viaStudio = join(notes, "fresh-studio");
+      await mkdir(viaStudio);
+      // An initialised checkout keeps its runs (Studio does not initialise).
+      assert.equal(
+        (await pym(viaStudio, "init", ".", "--format", "json")).code,
+        0,
+      );
+      const over = async (at, ...requests) => {
+        const app = await startStudio({ path: at });
+        try {
+          const bodies = [];
+          for (const [path, data] of requests) {
+            const response = await fetch(new URL("/api/" + path, app.url), {
+              method: data === undefined ? "GET" : "POST",
+              headers: {
+                Authorization: "Bearer " + app.token,
+                ...(data === undefined
+                  ? {}
+                  : { "Content-Type": "application/json" }),
+              },
+              ...(data === undefined
+                ? {}
+                : {
+                    body: JSON.stringify(
+                      typeof data === "function" ? data(bodies) : data,
+                    ),
+                  }),
+            });
+            const body = await response.json();
+            assert.equal(response.status, 200, JSON.stringify(body));
+            bodies.push(body);
+          }
+          return bodies;
+        } finally {
+          await app.close();
+        }
+      };
+      const [fromStudio] = await over(root, ["architecture/history"]);
+      await over(
+        viaStudio,
+        ["architecture/history-preview", JSON.parse(exported)],
+        [
+          "architecture/history-commit",
+          ([preview]) => ({ token: preview.token }),
+        ],
+      );
+      const studioRuns = runHistory(viaStudio);
+      try {
+        assert.deepEqual(
+          [
+            fromStudio.verification.runs.map((r) => r.id),
+            JSON.stringify(fromStudio).includes(root),
+            loadRun(studioRuns, "shared-run")?.file,
+          ],
+          [["shared-run"], false, join(viaStudio, "main.pym")],
+        );
+      } finally {
+        closeHistory(studioRuns);
+      }
       // The always-private document is in no revision of the export (the
       // flipped one was shared in earlier revisions, as their history).
       assert.ok(
