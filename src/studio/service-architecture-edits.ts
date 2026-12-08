@@ -182,11 +182,10 @@ export async function editArchitectureDocument(
         );
       }
     }
-    const edited = documentsWith(
-      headPaths,
-      (path) => read!(path),
-      { path, text },
-    );
+    const edited = documentsWith(headPaths, (path) => read!(path), {
+      path,
+      text,
+    });
     const documents = related ? related(edited) : edited;
     const registry = sourceRegistry(documents),
       imported = registry.sources.some((s) =>
