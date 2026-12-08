@@ -93,6 +93,11 @@ export function whileCurrent(
         () => rows.withLongId(bytes),
         () => own().withLongId(bytes),
       ),
+    planFacts: (path) =>
+      read(
+        () => rows.planFacts(path),
+        () => own().planFacts(path),
+      ),
     inDocument: (path, ids) =>
       read(
         () => rows.inDocument(path, ids),
@@ -154,6 +159,9 @@ export function nativeRecordsOfRows(
       `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE ${where} AND ${native} ORDER BY document, position`,
     );
   const byLength = select("length(CAST(id AS BLOB)) > ?");
+  const facts = db.prepare(
+    "SELECT hash, exact_numbers FROM plan_documents WHERE document = ?",
+  );
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
     byParent = select("parent = ?");
@@ -176,6 +184,12 @@ export function nativeRecordsOfRows(
       for (const r of ofDocument.iterate(path)) yield rowOf(r);
     },
     withId: (id) => byId.all(id).map(rowOf),
+    planFacts: (path) => {
+      const row = facts.get(path);
+      return row
+        ? { hash: String(row.hash), exactNumbers: Number(row.exact_numbers) }
+        : undefined;
+    },
     withLongId: (bytes) => byLength.all(bytes).map(rowOf),
     inDocument: (path, ids) =>
       ids.length ? inDocument.all(path, JSON.stringify(ids)).map(rowOf) : [],

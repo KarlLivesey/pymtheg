@@ -44,7 +44,11 @@ function ensureTables(db: Database) {
       // Each record's changes, one row per added, changed or removed record
       // in a checkpoint save (the body as saved; none when removed).
       "CREATE TABLE IF NOT EXISTS plan_record_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT NOT NULL, document TEXT NOT NULL, id TEXT NOT NULL, change TEXT NOT NULL, body TEXT);" +
-      "CREATE INDEX IF NOT EXISTS plan_record_history_id ON plan_record_history (id, seq);",
+      "CREATE INDEX IF NOT EXISTS plan_record_history_id ON plan_record_history (id, seq);" +
+      // Each document the rows hold as a plan: its content hash and how
+      // many numbers in it the index keeps as literals (`$exactNumber`), so
+      // an index of it need not read it again (model-fragment.ts).
+      "CREATE TABLE IF NOT EXISTS plan_documents (document TEXT PRIMARY KEY, hash TEXT NOT NULL, exact_numbers INTEGER NOT NULL);",
   );
   if (!hasExactColumn(db))
     db.exec("ALTER TABLE plan_records ADD COLUMN exact TEXT");
@@ -79,7 +83,13 @@ export function planRowIndexesCurrent(db: Database): boolean {
       .prepare(
         "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_record_history_id'",
       )
-      .get() && hasExactColumn(db)
+      .get() &&
+    hasExactColumn(db) &&
+    !!db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'plan_documents'",
+      )
+      .get()
   );
 }
 
@@ -99,7 +109,7 @@ export function planRowsFresh(db: Database): boolean {
 
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
-const rowsRule = "4";
+const rowsRule = "5";
 
 /** The planning records of one document, or none when it is not a plan
  * that parses: the same rule as the index (`indexPlan`). */
@@ -113,8 +123,11 @@ export function planItemsOf(text: string): PlanItem[] {
 function planItemForms(text: string): {
   items: PlanItem[];
   exact: PlanItem[] | null;
+  /** How many numbers the index keeps as literals; null when the text is
+   * not a plan that parses. */
+  exactNumbers: number | null;
 } {
-  const none = { items: [], exact: null };
+  const none = { items: [], exact: null, exactNumbers: null };
   if (!text.includes(marker)) return none;
   let raw: unknown, read: ReturnType<typeof parseArchitectureJson>;
   try {
@@ -129,6 +142,7 @@ function planItemForms(text: string): {
   return {
     items: plan.data.items,
     exact: read.exactNumbers ? exact.data.items : null,
+    exactNumbers: read.exactNumbers,
   };
 }
 
@@ -153,7 +167,9 @@ function applyPlanRows(
   );
   const incremental = existed && meta("plan_rows_rule") === rowsRule;
   if (!incremental)
-    db.exec("DELETE FROM plan_records; DELETE FROM plan_record_links;");
+    db.exec(
+      "DELETE FROM plan_records; DELETE FROM plan_record_links; DELETE FROM plan_documents;",
+    );
   const before = incremental
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();
@@ -172,6 +188,10 @@ function applyPlanRows(
   // History starts where the rows were already current: a full rebuild
   // (rows of an older store) records nothing.
   const recording = checkpoint !== undefined && incremental;
+  const known = db.prepare(
+    "INSERT INTO plan_documents VALUES (?, ?, ?) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash, exact_numbers = excluded.exact_numbers",
+  );
+  const forget = db.prepare("DELETE FROM plan_documents WHERE document = ?");
   const removeRecord = db.prepare(
     "DELETE FROM plan_records WHERE document = ? AND position = ?",
   );
@@ -181,9 +201,11 @@ function applyPlanRows(
   for (const path of new Set([...before.keys(), ...now.keys()])) {
     if (!path.toLowerCase().endsWith(".json")) continue;
     if (now.has(path) && before.get(path) === now.get(path)) continue;
-    const { items, exact } = now.has(path)
+    const { items, exact, exactNumbers } = now.has(path)
       ? planItemForms(text(path))
-      : { items: [], exact: null };
+      : { items: [], exact: null, exactNumbers: null };
+    if (exactNumbers === null) forget.run(path);
+    else known.run(path, now.get(path)!, exactNumbers);
     // What the rows hold for the document now, by position: both bodies.
     const rows = bodies.all(path);
     const held = new Map(
