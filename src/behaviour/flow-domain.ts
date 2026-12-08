@@ -229,8 +229,13 @@ export function domain(
     case "primitive":
       if (type.name === "Unit") return [null];
       if (type.name === "Bool") return [false, true];
+      // Every Nat up to the bound, within a ranged type's own range.
       if (type.name === "Nat" && bound !== undefined && bound <= 1000n)
-        return Array.from({ length: Number(bound) + 1 }, (_, i) => BigInt(i));
+        return Array.from({ length: Number(bound) + 1 }, (_, i) =>
+          BigInt(i),
+        ).filter(
+          (n) => !type.range || (n >= type.range.min && n <= type.range.max),
+        );
       throw new FlowUnsupported(
         `Provide an explicit finite domain for ${key} (${type.name})`,
       );
