@@ -56,15 +56,23 @@ export function overlayView(
     if (list) list.push(key);
     else renamedTo.set(id, [key]);
   }
+  // The records a conflict gave this ID, and those that declare it (and
+  // kept it); a record may declare another's conflict ID.
   const nativeWithId = (id: string): NativeRecord[] => {
-    const named = renamedTo.get(id);
-    if (named)
-      return native
-        .withId(renamed.get(named[0]!)!.conflictOf.slice(5))
-        .filter((r) => named.includes(nativeKey(r)));
-    return id.startsWith("plan:")
-      ? native.withId(id.slice(5)).filter((r) => !renamed.has(nativeKey(r)))
-      : [];
+    const named = renamedTo.get(id) ?? [];
+    const conflictOf = named.length
+      ? renamed.get(named[0]!)!.conflictOf
+      : undefined;
+    return [
+      ...(conflictOf
+        ? native
+            .withId(conflictOf.slice(5))
+            .filter((r) => named.includes(nativeKey(r)))
+        : []),
+      ...(id.startsWith("plan:")
+        ? native.withId(id.slice(5)).filter((r) => !renamed.has(nativeKey(r)))
+        : []),
+    ];
   };
   const has = (id: string) => !!base.entity(id) || !!nativeWithId(id).length;
   const edgesOf = (r: NativeRecord): ArchitectureEdge[] => {
