@@ -281,13 +281,15 @@ function statusView(
           ? "This version is finished; read status without version for the open one."
           : v.missingCodeTotal
             ? "Code planned in the current plan is gone (missingCode): rebuild it, relink each link with requirement_links refresh and a new symbol, or remove the link; drop or supersede records that are no longer wanted."
-            : !v.progress.total
-              ? "Nothing is planned in this version yet: plan items into it (new records need a title; add a note and connections)."
-              : v.toBuildTotal && proposed.length
-                ? `Code has appeared where ${proposed.length} item(s) were planned (proposedLink): review each, then send acceptProposals as one plan change to link them; its answer shows them built. Build and link the rest of toBuild in one call (plan with code, or requirement_links add with links; candidates suggests code).`
-                : v.toBuildTotal
-                  ? "Build the items in toBuild and link their code in one call (plan with code, or requirement_links add with links; candidates suggests code); mark items you will not build dropped or carried. Finish when toBuild is empty."
-                  : "Every item is built, accepted, dropped or carried: finish this version to start the next.",
+            : !v.progress.total && v.progress.disabled
+              ? "Every item in this version is disabled (optional): finish it to start the next, or select one to count it."
+              : !v.progress.total
+                ? "Nothing is planned in this version yet: plan items into it (new records need a title; add a note and connections)."
+                : v.toBuildTotal && proposed.length
+                  ? `Code has appeared where ${proposed.length} item(s) were planned (proposedLink): review each, then send acceptProposals as one plan change to link them; its answer shows them built. Build and link the rest of toBuild in one call (plan with code, or requirement_links add with links; candidates suggests code).`
+                  : v.toBuildTotal
+                    ? "Build the items in toBuild and link their code in one call (plan with code, or requirement_links add with links; candidates suggests code); mark items you will not build dropped or carried. Finish when toBuild is empty."
+                    : "Every item is built, accepted, dropped or carried: finish this version to start the next.",
   };
 }
 

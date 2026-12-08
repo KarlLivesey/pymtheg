@@ -242,6 +242,38 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await planVersionStatus(options)).version.progress.total,
       counted,
     );
+    // A disabled part is not waited on, as a dropped one is not: a
+    // component whose only other part is accepted settles once its optional
+    // part is disabled.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "C9", title: "Composite", kind: "component" },
+        {
+          item: "A9",
+          title: "Required, settled",
+          kind: "decision",
+          status: "accepted",
+          parent: "C9",
+        },
+        { item: "F9", title: "Optional", kind: "function", parent: "C9" },
+      ],
+    });
+    assert.ok(
+      (await planVersionStatus(options)).version.toBuild.includes("C9"),
+    );
+    assert.equal((await pym(root, "plan", "disable", "F9")).code, 0);
+    const settled = (await planVersionStatus(options)).version;
+    assert.deepEqual(
+      [
+        settled.toBuild.includes("C9"),
+        settled.items.find((i) => i.item === "C9")?.state,
+      ],
+      [false, "accepted"],
+    );
+    for (const id of ["F9", "A9", "C9"])
+      assert.equal((await pym(root, "plan", "remove", id)).code, 0, id);
     await createCodeLink({ ...options, record: "R1", selector: "start" });
     // A code item's status is read from its code (R1 is a function); a
     // progress status written on it is refused.

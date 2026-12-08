@@ -496,7 +496,21 @@ export function PlanVersionsPanel({
                             Disable (optional)
                           </button>
                         </>
-                      ) : null}
+                      ) : (
+                        // Built or accepted: it may still be switched off.
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            void change({
+                              action: "disable",
+                              item: i.item,
+                              expectedEntry: i.entry,
+                            })
+                          }
+                        >
+                          Disable (optional)
+                        </button>
+                      )}
                     </td>
                   ) : null}
                 </tr>
