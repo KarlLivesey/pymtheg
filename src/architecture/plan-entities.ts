@@ -171,7 +171,7 @@ export function planningRecordsFor(
     storeActiveRevisionId(store) === view.id &&
     planRowsFresh(store.db);
   // A view reading its native records from the rows: the rows answer.
-  if (view.nativeRows && rowsCurrent()) return planningRecordsReader(store!);
+  if (view.nativeRows && rowsCurrent()) return planningRecordsReader(store);
   for (const e of view.entities())
     if (e.planning) return fromEntities(view.entities());
   return store &&

@@ -73,7 +73,6 @@ function nativeAndPaths(store: ArchitectureStore, revision: string) {
   return { paths, native };
 }
 
-
 /** The native plan at `revision`: its documents in plan order, the fields
  * of the first beside `items` (a plan's own settings), and every record in
  * plan order; null when the revision has none. */

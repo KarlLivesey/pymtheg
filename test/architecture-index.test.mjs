@@ -27,7 +27,6 @@ import {
   removedRecords,
 } from "../dist/architecture/planning-integrity.js";
 import { decodeUtf8 } from "../dist/shared/text.js";
-import { hash } from "../dist/shared/identity.js";
 import { indexView } from "../dist/architecture/view.js";
 import {
   assertViewMatchesIndex,

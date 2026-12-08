@@ -16,7 +16,10 @@ const json = (path, value) => ({ path, text: JSON.stringify(value) });
 // a plan kept in pages.
 export const planDocument = (path, items) =>
   json(path, { schema: "pymtheg.plan/v1", items });
-export const planRecord = (id, fields = {}) => ({ ...newPlanItem(id), ...fields });
+export const planRecord = (id, fields = {}) => ({
+  ...newPlanItem(id),
+  ...fields,
+});
 // The imported R1's ID once its conflict with the native R1 renames it.
 export const crafted =
   "plan:R1@" + hash(JSON.stringify(["docs/imported-plan.json", ["items", 0]]));

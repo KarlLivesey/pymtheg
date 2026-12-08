@@ -87,9 +87,7 @@ export function nativeRecordsOfRows(
       count(`SELECT count(*) AS n FROM plan_records WHERE ${native}`),
     // A record's edges are its links and, when it has one, its parent.
     edgeCount: () =>
-      count(
-        `SELECT count(*) AS n FROM plan_record_links WHERE ${native}`,
-      ) +
+      count(`SELECT count(*) AS n FROM plan_record_links WHERE ${native}`) +
       count(
         `SELECT count(*) AS n FROM plan_records WHERE ${native} AND parent IS NOT NULL AND parent <> ''`,
       ),
@@ -115,8 +113,8 @@ export function nativeRecordsOfRows(
           // The parent edge follows the record's links (`planEdges`).
           return {
             record,
-            edge: planEdges(record.item, record.path, record.position)
-              .length - 1,
+            edge:
+              planEdges(record.item, record.path, record.position).length - 1,
           };
         }),
       ];

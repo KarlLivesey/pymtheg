@@ -605,11 +605,14 @@ function rowsView(
   );
   const rows = nativeRecordsOfRows(store.db, paths);
   let own: NativeRecords | undefined;
-  const native = whileCurrent(rowsAt, rows, () =>
-    (own ??= nativeRecordsOfDocuments(
-      snapshotDocuments(store, record),
-      new Set(paths),
-    )),
+  const native = whileCurrent(
+    rowsAt,
+    rows,
+    () =>
+      (own ??= nativeRecordsOfDocuments(
+        snapshotDocuments(store, record),
+        new Set(paths),
+      )),
   );
   const view: ArchitectureView = {
     ...overlayView(indexResident(documents, native), native),
