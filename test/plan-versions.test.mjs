@@ -3,6 +3,7 @@ import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";
 import {
+  chmod,
   cp,
   mkdtemp,
   mkdir,
@@ -1184,6 +1185,32 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       assert.equal(await readFile(r2, "utf8"), merged);
       await writeFile(order, lines);
+      // R2.json respelled r2.json where the old spelling still opens it (a
+      // file system that ignores case, as macOS does by default; here its
+      // path is opened as r2.json): refused as any rename the order lacks.
+      const respelled = join(clone, ".pymtheg/design/plan/records/r2.json");
+      const fs = createRequire(import.meta.url)("node:fs");
+      const { lstatSync, readFileSync } = fs;
+      const spelled = (path) =>
+        String(path)
+          .replaceAll("\\", "/")
+          .endsWith("/.pymtheg/design/plan/records/R2.json")
+          ? respelled
+          : path;
+      fs.lstatSync = (path, ...rest) => lstatSync(spelled(path), ...rest);
+      fs.readFileSync = (path, ...rest) => readFileSync(spelled(path), ...rest);
+      syncBuiltinESMExports();
+      await rename(r2, respelled);
+      try {
+        await assert.rejects(
+          () => codeLinkHistory(cloned),
+          /plan\/records\/r2\.json is not in plan\/order/,
+        );
+      } finally {
+        Object.assign(fs, { lstatSync, readFileSync });
+        syncBuiltinESMExports();
+        await rename(respelled, r2);
+      }
       // A file that is not the design's is never read (so never removed);
       // an invalid value, an oversized file or the loss of the last
       // document is refused and nothing is loaded.
@@ -1214,6 +1241,21 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       await rm(link);
       await rm(big);
+      // A new record file too large is refused by the check, before the
+      // design lock (here unreadable) is taken.
+      const large = join(design, "plan/records/zz.json");
+      await writeFile(large, Buffer.alloc(16 * 1024 * 1024 + 1, 0x78));
+      const lock = join(clone, ".pymtheg/shared/design.lock");
+      await chmod(lock, 0);
+      try {
+        await assert.rejects(
+          () => codeLinkHistory(cloned),
+          /zz\.json is larger than the 16 MiB limit/,
+        );
+      } finally {
+        await chmod(lock, 0o644);
+        await rm(large);
+      }
       const aside = ["plan", "documents"].map((p) => [
         join(design, p),
         join(clone, p + "-aside"),

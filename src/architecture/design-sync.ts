@@ -355,8 +355,8 @@ async function readCheck(
   try {
     // With the manifest written with the held digest, the check compares
     // file by file and needs no order: each row's file is looked at by its
-    // path and the folder's files counted (`heldFolderCheck`), nothing held
-    // per file or per directory. A folder it leaves to a walk in order is
+    // path and each file the folder lists looked up as a row
+    // (`heldFolderCheck`), nothing held per file or per directory. A folder it leaves to a walk in order is
     // walked in order, so what is refused is what that walk refuses.
     const seen =
       keepFrom === undefined
@@ -377,9 +377,14 @@ async function readCheck(
           "SELECT path, digest, stat FROM design_text_files ORDER BY path",
         );
         all.setReturnArrays(true);
+        const row = db!.prepare(
+          "SELECT 1 FROM design_text_files WHERE path = ?",
+        );
+        row.setReturnArrays(true);
         const check = heldFolderCheck(
           root,
           all.iterate() as Iterable<Row>,
+          (path) => row.get(path) !== undefined,
           seen,
         );
         folder = check && {

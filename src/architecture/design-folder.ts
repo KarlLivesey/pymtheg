@@ -235,16 +235,19 @@ export function streamedDigest(
  * path order, as `streamedDigest` checks it but with nothing held per file
  * or per directory, nor any directory's names sorted: each row's file is
  * looked at by its path, and read only when its stat key is not the row's;
- * the folder's design files are counted, a directory a few entries at a
- * time. The folder holds the manifest's files when every row's file has
- * the row's digest and there are as many files as rows. Null when there is
- * no folder. Throws at a symbolic link anywhere in the folder (a path
- * looked at through one is not the walk's), at a file a walk refuses and at
- * any error, so that the caller's walk in order decides what is refused.
+ * the folder's design files are listed a directory a few entries at a time,
+ * each name as the directory spells it a row's path (`listed`). The folder
+ * holds the manifest's files when every row's file has the row's digest
+ * and there are as many files as rows. Null when there is no folder. Throws
+ * at a name no row has (a new file, or a name respelled where the old
+ * spelling still opens it), at a symbolic link anywhere in the folder (a
+ * path looked at through one is not the walk's), at a file a walk refuses
+ * and at any error, so that the caller's walk in order decides.
  */
 export function heldFolderCheck(
   root: string,
   rows: Iterable<readonly [string, string, string]>,
+  listed: (path: string) => boolean,
   seen?: (
     path: string,
     file: FolderFile,
@@ -271,8 +274,10 @@ export function heldFolderCheck(
         if (entry.isDirectory())
           count(directory + sep + entry.name, name + "/");
         else if (!entry.isFile()) throw inOrder();
-        else if (!designStagingName.test(entry.name) && designPath(name))
+        else if (!designStagingName.test(entry.name) && designPath(name)) {
+          if (!listed(name)) throw inOrder();
           files++;
+        }
       }
     } finally {
       entries.closeSync();
@@ -281,10 +286,10 @@ export function heldFolderCheck(
   count(top, "");
   let total = 0,
     blank = true,
-    listed = 0,
+    manifestRows = 0,
     known = 0;
   for (const [path, digest, stat] of rows) {
-    listed++;
+    manifestRows++;
     let file;
     try {
       file = lstatSync(top + sep + path, { bigint: true });
@@ -312,7 +317,7 @@ export function heldFolderCheck(
       { digest, stat },
     );
   }
-  return { blank: blank && known === files, files, rows: listed, known };
+  return { blank: blank && known === files, files, rows: manifestRows, known };
 }
 
 /** Only files init makes, as init makes them (or some of them, when init
