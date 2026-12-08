@@ -114,7 +114,9 @@ function frame(
   return JSON.stringify([
     result.status,
     fact.package,
-    withImports ? fact.imports : null,
+    // Importing "C" makes the file cgo-constrained (constraints.ts): a
+    // change to that is a change to the build facts, not only an import.
+    withImports ? fact.imports : fact.imports.some((item) => item.path === "C"),
     fact.build,
     fact.goos,
     fact.goarch,
@@ -241,6 +243,17 @@ export function affectedFiles(
           fact.imports.filter((i) => i.alias === ".").map((i) => i.path),
         );
       const every = dots(oldFact) !== dots(newFact);
+      // An embed is read by other files without naming its owner (method
+      // sets, through `embedsBySource`): one that may read an import, or any
+      // embed when the dot imports change, takes the full pass, as an
+      // embedding of a changed name does below.
+      for (const result of [old.result, file.result])
+        for (const link of result.links)
+          if (
+            link.kind === "embeds" &&
+            (every || readsImport(embedFacts(link.data)))
+          )
+            return;
       for (const symbol of [...old.result.symbols, ...file.result.symbols])
         if (every || readsImport(resolutionData(symbol.data)))
           names.add(symbol.name);

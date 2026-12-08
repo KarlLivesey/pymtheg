@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Re-indexing a Go project after an edit stores what a cold index of the
 // edited tree stores: body edits, implementers added or removed, signature,
-// embedding and import changes (a dot import too, file-scoped), a failed
-// file, renames, go.mod and go.work.
+// embedding and import changes (a dot import, an embedded import and
+// `import "C"` too), a failed file, renames, go.mod and go.work.
 import assert from "node:assert/strict";
 import {
   mkdirSync,
@@ -45,6 +45,19 @@ const files = {
     'package q\n\nimport strings "strings"\n\nvar B = strings.NewReader("")\n',
   "use/u.go":
     'package use\n\nimport qq "example.com/m/lib"\n\nfunc G() int { return qq.B.Len() }\n',
+  // An interface embedding an imported one; its implementers elsewhere.
+  "ea/c.go": "package shared\n\ntype Contract interface{ Read() int }\n",
+  "eb/c.go": "package shared\n\ntype Contract interface{ Write() int }\n",
+  "emi/i.go":
+    'package emi\n\nimport q "example.com/m/ea"\n\ntype Combined interface{ q.Contract }\n',
+  "emu/u.go":
+    "package emu\n\ntype Reader int\n\nfunc (Reader) Read() int { return 0 }\n\ntype Writer int\n\nfunc (Writer) Write() int { return 0 }\n",
+  // A function with a `!cgo` fallback variant, called from elsewhere.
+  "cg/lib.go": "package cg\n\nfunc Result() int { return 0 }\n",
+  "cg/fallback.go":
+    "//go:build !cgo\n\npackage cg\n\nfunc Result() int { return 0 }\n",
+  "cgu/u.go":
+    'package cgu\n\nimport p "example.com/m/cg"\n\nfunc F() int { return p.Result() }\n',
   "loc/loc.go":
     "package loc\n\nfunc Closure() int {\n\tf := func(x int) int { return x }\n\treturn f(1)\n}\n",
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
@@ -78,6 +91,14 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     [
       "a selector's import changes package",
       () => edit("lib/c.go", 'strings "strings"', 'strings   "bytes"'),
+    ],
+    [
+      "an embedded interface's import changes package",
+      () => edit("emi/i.go", '"example.com/m/ea"', '"example.com/m/eb"'),
+    ],
+    [
+      'an import of "C" makes a file cgo-only',
+      () => edit("cg/lib.go", "package cg\n", 'package cg\n\nimport "C"\n'),
     ],
     [
       "a dot import is added",
