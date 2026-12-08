@@ -235,7 +235,8 @@ export function linkedHeadings(
   const read = new Set(kept);
   // As the heading prepare reads a plan.
   for (const d of next) {
-    if (!plan(d) || read.has(d)) continue;
+    // A page the rows read for it is not read again.
+    if (read.has(d) || !plan(d)) continue;
     try {
       const parsed = planSchema.safeParse(JSON.parse(d.text));
       if (parsed.success)
