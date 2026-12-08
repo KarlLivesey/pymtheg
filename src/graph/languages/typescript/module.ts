@@ -21,6 +21,8 @@ import {
 
 /** The kept state name of the project model's per-file memo. */
 const MODEL_MEMO = "project-model-memo";
+/** Above this estimate (ModelMemo.bytes) the memo is not kept. */
+export const MODEL_MEMO_BYTES = 64 * 1024 * 1024;
 import { receiverStatistics } from "./receiver-arms.js";
 import {
   MODULE_VERSION,
@@ -180,7 +182,8 @@ export function typescriptAnalysis(
           memo,
         );
         memo = model.memo;
-        context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
+        if (memo.bytes <= MODEL_MEMO_BYTES)
+          context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
         return model;
       };
       /**

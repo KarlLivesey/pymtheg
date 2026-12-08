@@ -120,6 +120,9 @@ export interface ModelMemo {
   renames: ReadonlyMap<string, { key: string; result: Renamed | null }>;
   /** A loose file's scanned imports and references (project-inferred.ts). */
   scans: ReadonlyMap<string, { key: string; scan: ImportScan }>;
+  /** Its size estimate: the UTF-16 bytes of its paths, keys, renamed texts
+   * and scanned specifiers. */
+  bytes: number;
 }
 
 export interface ProjectModel {
@@ -603,8 +606,20 @@ export function projectModel(
   };
   const host = (group: ProjectGroup, variant?: HostVariant): ts.CompilerHost =>
     createHost(state, group, variant);
+  let memoBytes = 0;
+  for (const [path, { key, result }] of renamesMemo)
+    memoBytes += 2 * (path.length + key.length + (result?.text.length ?? 0));
+  for (const [path, { key, scan }] of scansMemo)
+    memoBytes +=
+      2 *
+      (path.length +
+        key.length +
+        [...scan.imports, ...scan.references].reduce(
+          (sum, name) => sum + name.length,
+          0,
+        ));
   return {
-    memo: { renames: renamesMemo, scans: scansMemo },
+    memo: { renames: renamesMemo, scans: scansMemo, bytes: memoBytes },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
     groups,
     manifests,
