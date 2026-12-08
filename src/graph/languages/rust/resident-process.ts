@@ -10,9 +10,13 @@ import { guard } from "../../kept-input.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { analyzeScopedOnly } from "./index-phases.js";
 import type { ResidentMessage, ResidentRequest } from "./resident.js";
+import type { PerFileResults } from "./index-input.js";
 
 type Record = { path: string; module: string; result: unknown };
 let kept = new Map<string, Record>();
+// Each kept record's analysis input and identities (index-phases.ts),
+// dropped with the record.
+const perFile: PerFileResults = new WeakMap();
 const ready = prepareDependencyParser();
 const send = (message: ResidentMessage) => process.send!(message);
 // Its parent gone (ended in any way), it has nothing more to do.
@@ -37,6 +41,7 @@ function run({ context, paths, reuse }: ResidentRequest) {
   return analyzeScopedOnly({
     ...rest,
     files: [...rest.files, ...records.values()] as typeof rest.files,
+    perFile,
   });
 }
 
