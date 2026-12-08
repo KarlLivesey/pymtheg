@@ -14,9 +14,7 @@
 import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { parseArchitectureJson } from "./json.js";
-import { planPathKey, planSchema, type PlanItem } from "./schema.js";
-
-const marker = '"pymtheg.plan/v1"';
+import { mayBePlan, planPathKey, planSchema, type PlanItem } from "./schema.js";
 
 function hasRows(db: Database) {
   return !!db
@@ -117,7 +115,8 @@ export function planRowsFresh(db: Database): boolean {
 
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
-const rowsRule = "4";
+// "5": a plan whose schema value is spelled with an escape has rows.
+const rowsRule = "5";
 
 /** Beside the rows, what reading each plan document gave: the content hash
  * it was read at and how many numbers the index keeps as literals
@@ -146,7 +145,7 @@ function planItemForms(text: string): {
   exactNumbers: number | null;
 } {
   const none = { items: [], exact: null, exactNumbers: null };
-  if (!text.includes(marker)) return none;
+  if (!mayBePlan(text)) return none;
   let raw: unknown, read: ReturnType<typeof parseArchitectureJson>;
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ""));

@@ -331,7 +331,7 @@ test("saved versions keep their exact documents, names and order across reopen",
           store.db
             .prepare("SELECT value FROM meta WHERE key = 'plan_rows_rule'")
             .get().value,
-          "4",
+          "5",
         );
       }
       // A large text is stored in chunks: the rows' view takes its size in
@@ -352,6 +352,33 @@ test("saved versions keep their exact documents, names and order across reopen",
           [view.documents, view.measurements],
           [whole.documents, whole.measurements],
         );
+      }
+      // A plan whose schema value is spelled with an escape (`\/`) has rows:
+      // its rows' view answers as the whole index of its documents does.
+      {
+        const plan = planDocument("architecture/plan.json", [
+          planRecord("R1", { title: "First" }),
+          planRecord("R2", { title: "Second", parent: "plan:R1" }),
+        ]);
+        const documents = [
+          { path: "notes.md", text: "# Notes\n" },
+          {
+            ...plan,
+            text: plan.text.replace("pymtheg.plan/v1", "pymtheg.plan\\/v1"),
+          },
+        ];
+        assert.ok(documents[1].text.includes("pymtheg.plan\\/v1"));
+        await saveStoreCheckpoint(store, "Escaped schema", "local", documents);
+        const view = await readStoreRowsView(store);
+        assert.equal(view.nativeRows, true);
+        assertViewMatchesIndex(
+          view,
+          indexArchitecture(
+            [...documents].sort((x, y) => (x.path < y.path ? -1 : 1)),
+          ),
+          "escaped schema (rows)",
+        );
+        assert.equal([...view.entities()].filter((e) => e.planning).length, 2);
       }
       // A store whose texts are UTF-16 gives no UTF-8 sizes from them: its
       // documents are read, so their sizes are a whole read's.

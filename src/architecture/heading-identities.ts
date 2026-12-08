@@ -5,6 +5,7 @@ import { hash, hashParts } from "../shared/identity.js";
 import { remember, textHash, type IndexCache } from "./index-cache.js";
 import {
   documentSchema,
+  mayBePlan,
   planSchema,
   type ArchitectureDocument,
 } from "./schema.js";
@@ -187,11 +188,7 @@ export function prepareHeadingIdentities(
     moveWarnings: string[] = [];
   const linkedTargets = new Set<string>(linked);
   for (const document of linked ? [] : next) {
-    if (
-      !document.path.endsWith(".json") ||
-      !document.text.includes('"pymtheg.plan/v1"')
-    )
-      continue;
+    if (!document.path.endsWith(".json") || !mayBePlan(document.text)) continue;
     try {
       const plan = planSchema.safeParse(JSON.parse(document.text));
       if (plan.success)

@@ -44,7 +44,7 @@ import { indexView } from "./view.js";
 import { headingRegistryPath } from "./headings.js";
 import { nativeSql } from "./import-merge.js";
 import { planRowsFresh } from "./plan-rows.js";
-import { planSchema } from "./schema.js";
+import { mayBePlan, planSchema } from "./schema.js";
 import { storeActiveRevisionId } from "./store.js";
 
 export interface PreparedSave {
@@ -207,7 +207,7 @@ export function linkedHeadings(
     storeActiveRevisionId(store) === head &&
     planRowsFresh(store.db);
   const plan = (d: ArchitectureDocument) =>
-    d.path.endsWith(".json") && d.text.includes('"pymtheg.plan/v1"');
+    d.path.endsWith(".json") && mayBePlan(d.text);
   // The JSON documents the save leaves as they were, compared by hash so
   // an unchanged one is not read: the rows hold the links of those that
   // are plans (only a plan's text gives rows).
