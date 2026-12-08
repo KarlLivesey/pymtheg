@@ -163,9 +163,7 @@ export function addDocument(
     heldElsewhere ? "held elsewhere" : "",
   );
   const read =
-    planRead && planRead.hash === documentHash(cache, d)
-      ? planRead
-      : undefined;
+    planRead && planRead.hash === documentHash(cache, d) ? planRead : undefined;
   const kept = remember(cache, key, () =>
     documentFragment(d, headings, maxVisits, heldElsewhere, read),
   );
