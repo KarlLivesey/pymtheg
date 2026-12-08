@@ -414,7 +414,7 @@ export async function architectureWork(
   signal: AbortSignal = new AbortController().signal,
 ) {
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreViewAsync(store, revision) : undefined;
+    index = store ? await readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
   const history = new Map<
@@ -666,7 +666,7 @@ export async function compareArchitecture(
   previous: string,
 ) {
   const store = await architectureAccess.open(architecture),
-    a = store ? await readStoreViewAsync(store, current) : undefined,
+    a = store ? await readStoreRowsView(store, current) : undefined,
     b = store ? await readStoreViewAsync(store, previous) : undefined;
   if (!a || !b)
     throw new StudioError(404, "Choose two retained architecture revisions");
