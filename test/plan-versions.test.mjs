@@ -80,7 +80,11 @@ import {
   fileDigest,
   readManifest,
 } from "../dist/architecture/design-folder.js";
-import { changedNext, fullNext } from "../dist/architecture/design-next.js";
+import {
+  changedNextText,
+  fullNext,
+} from "../dist/architecture/design-next.js";
+import { mapDigests } from "../dist/architecture/design-folder.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
 import { writtenStat } from "../dist/architecture/design-held-save.js";
@@ -798,9 +802,9 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.deepEqual(text, designText(held));
       // What the changes since the folder was held make is what a full
       // remake makes.
-      const made = changedNext(
+      const made = changedNextText(
         store,
-        new Map([...text].map(([p, t]) => [p, fileDigest(t)])),
+        mapDigests(new Map([...text].map(([p, t]) => [p, fileDigest(t)]))),
         store.db
           .prepare("SELECT value FROM meta WHERE key='design-text-plan'")
           .get()?.value,

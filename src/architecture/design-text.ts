@@ -590,18 +590,40 @@ export async function writeDesignText(
   textOf: (path: string) => string,
   current: ReadonlyMap<string, string> | null,
 ): Promise<string[]> {
-  const top = join(root, designFolder);
   const written = [...next]
     .filter(([path, digest]) => current?.get(path) !== digest)
     .map(([path]) => path);
+  return writeDesignChanges(
+    root,
+    written,
+    [...(current?.keys() ?? [])].filter((path) => !next.has(path)),
+    textOf,
+    () => next.keys(),
+    !current,
+  );
+}
+
+/** `writeDesignText` by its changes: the files `written` (their texts from
+ * `textOf`) and `removed`, with every key of the next folder (`keys`) read
+ * only to refuse two keys naming one file. */
+export async function writeDesignChanges(
+  root: string,
+  written: readonly string[],
+  removed: readonly string[],
+  textOf: (path: string) => string,
+  keys: () => Iterable<string>,
+  /** No folder is held: every key is compared. */
+  whole = false,
+): Promise<string[]> {
+  const top = join(root, designFolder);
   // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
   // last written: refuse before anything is written. Keys already in the
   // folder are its own files' names; only a written one can be spelled
   // another way, so the keys are all compared only then.
   const spelled = (path: string) => join(top, path) !== top + sep + path;
   const targets = new Map<string, string>();
-  if (!current || written.some(spelled))
-    for (const path of next.keys()) {
+  if (whole || written.some(spelled))
+    for (const path of keys()) {
       const file = join(top, path),
         other = targets.get(file);
       if (other !== undefined)
@@ -636,8 +658,7 @@ export async function writeDesignText(
   if (failed) throw failed.error;
   // A removed key spelling a file just written ("a//b.md" after "a/b.md")
   // must not delete it.
-  for (const path of current?.keys() ?? [])
-    if (!next.has(path) && !targets.has(join(top, path)))
-      await unlink(join(top, path));
-  return written;
+  for (const path of removed)
+    if (!targets.has(join(top, path))) await unlink(join(top, path));
+  return [...written];
 }

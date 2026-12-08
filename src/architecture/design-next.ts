@@ -3,7 +3,11 @@
  * digest with its text made on demand: in full, or from what changed since
  * the folder was last held, reading only documents whose file differs. */
 import { designFolderFiles } from "../storage/layout.js";
-import { fileDigest, type FolderState } from "./design-folder.js";
+import {
+  fileDigest,
+  type FolderDigests,
+  type FolderState,
+} from "./design-folder.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import {
   designDataText,
@@ -149,19 +153,60 @@ function heldPages(key: string | undefined) {
   }
 }
 
+/** The next folder as what changed since the folder was held: the files
+ * made, and which of the folder's other files stay as they are (every
+ * other file is removed). Nothing is kept per file of the folder. */
+export interface ChangedText {
+  made: DesignText;
+  /** Whether the folder's file at `path` stays as it is, when not made. */
+  keep: (path: string) => boolean;
+  empty: boolean;
+  plan: string | null;
+}
+
+/** Each file's digest in the next folder a `ChangedText` describes over
+ * `folder`, held whole: for a write that reads the folder whole anyway. */
+export function nextDigests(
+  next: ChangedText,
+  folder: FolderDigests,
+): Map<string, string> {
+  const digests = new Map<string, string>();
+  for (const [path, digest] of folder.under(""))
+    if (next.keep(path)) digests.set(path, digest);
+  for (const [name, digest] of digestsOf(next.made)) digests.set(name, digest);
+  return digests;
+}
+
+/** `changedNext` as `NextText`, held whole. */
+export function changedNextText(
+  store: ArchitectureStore,
+  folder: FolderDigests,
+  heldPlan: string | undefined,
+  changed: readonly string[] | null,
+): NextText {
+  const next = changedNext(store, folder, heldPlan, changed);
+  return {
+    digests: nextDigests(next, folder),
+    // A file kept has the folder's digest, so it is never written.
+    textOf: (path) => next.made.get(path)!,
+    empty: next.empty,
+    plan: next.plan,
+  };
+}
+
 /** From what changed since the folder (path → digest) was last held: a
  * document whose stored hash is its file's digest is not read, and the
  * native plan is split into its files again only when its hash differs
  * from `heldPlan`, the one the folder was last held with. Design data is
- * made whole. */
+ * made from the rows that changed. */
 export function changedNext(
   store: ArchitectureStore,
-  folder: ReadonlyMap<string, string>,
+  folder: FolderDigests,
   heldPlan: string | undefined,
   /** The tracked changes, read before anything else (`trackedChanges`),
    * or null when changes were not tracked since the folder was held. */
   changed: readonly string[] | null,
-): NextText {
+): ChangedText {
   const head = storeActiveRevisionId(store);
   const hashes = head
     ? storeDocumentHashes(store, head)
@@ -178,11 +223,10 @@ export function changedNext(
     return text === undefined ? stored(path) : { path, text };
   };
   const made: DesignText = new Map(Object.entries(designFolderFiles));
-  const digests = new Map<string, string>();
-  // Files left as the folder holds them: their text is made only if asked.
-  const kept = new Map<string, () => string>();
-  let held: DesignText | undefined;
-  const plan = () => (held ??= documentText(read(nativePlanPath)));
+  // Which folder files stay: each rule a set of them, decided by its path.
+  const keeps: ((path: string) => boolean)[] = [];
+  const keptDocuments = new Set<string>();
+  keeps.push((path) => keptDocuments.has(path));
   // A plan kept in pages is written as one plan (`splitNativePlan`).
   const native = nativeOf(store, head, hashes);
   const pages = native[0] === nativePlanPath ? [] : native;
@@ -209,27 +253,18 @@ export function changedNext(
     const changes =
       before !== null ? planTextChanges(before, read(path).text) : null;
     if (changes) {
-      for (const [held, digest] of folder)
-        if (
+      keeps.push(
+        (held) =>
           held.startsWith("plan/") &&
           !changes.made.has(held) &&
-          !changes.gone.has(held)
-        ) {
-          digests.set(held, digest);
-          kept.set(held, () => plan().get(held)!);
-        }
+          !changes.gone.has(held),
+      );
       for (const [name, text] of changes.made) made.set(name, text);
     } else if (path === nativePlanPath && hash === heldPlan)
-      for (const [held, digest] of folder) {
-        if (held.startsWith("plan/") || held === file) {
-          digests.set(held, digest);
-          kept.set(held, () => plan().get(held)!);
-        }
-      }
-    else if (path !== nativePlanPath && folder.get(file) === hash) {
-      digests.set(file, hash);
-      kept.set(file, () => read(path).text);
-    } else
+      keeps.push((held) => held.startsWith("plan/") || held === file);
+    else if (path !== nativePlanPath && folder.get(file) === hash)
+      keptDocuments.add(file);
+    else
       for (const [name, text] of documentText(read(path))) made.set(name, text);
   }
   if (pages.length) {
@@ -241,16 +276,13 @@ export function changedNext(
       folder,
       (path) => read(path).text,
     );
-    for (const [path, digest] of folder)
-      if (
+    keeps.push(
+      (path) =>
         (path.startsWith("plan/") || onPage.has(path.slice(10))) &&
         !files.made.has(path) &&
         !files.gone.has(path) &&
-        files.keep(path)
-      ) {
-        digests.set(path, digest);
-        kept.set(path, () => files.whole().get(path)!);
-      }
+        files.keep(path),
+    );
     for (const [name, text] of files.made) made.set(name, text);
   }
   // Versions, entries and links are made from their rows: when changes
@@ -267,9 +299,12 @@ export function changedNext(
   // A folder still holding a version in an earlier release's one-file form
   // has its design data made whole once: the files a version's rows now
   // make are named for it, the old form need not be.
-  const legacy = [...folder.keys()].some(
-    (path) => path.startsWith("versions/") && !versionFile.test(path),
-  );
+  let legacy = false;
+  for (const [path] of folder.under("versions/"))
+    if (!versionFile.test(path)) {
+      legacy = true;
+      break;
+    }
   const touched = changed && !legacy && touchedDesign(changed);
   const rows = touched
     ? exportDesignRowsOf(store.db, touched.versions, touched.links)
@@ -278,54 +313,46 @@ export function changedNext(
   for (const [name, text] of designDataText({ ...rows, changes }))
     made.set(name, text);
   if (touched) {
-    let whole: DesignText | undefined;
-    const design = (path: string) =>
-      (whole ??= designDataText({
-        ...exportDesignRows(store.db),
-        changes: [],
-      })).get(path)!;
     const versions = new Set([...touched.versions].map(fileName)),
       links = new Set(
         [...touched.links].map((id) => `links/${fileName(id)}.json`),
       );
-    for (const [held, digest] of folder)
-      if (
+    keeps.push(
+      (held) =>
         (held.startsWith("versions/") &&
           !versions.has(held.slice(9, held.indexOf("/", 9)))) ||
-        (held.startsWith("links/") && !links.has(held))
-      ) {
-        digests.set(held, digest);
-        kept.set(held, () => design(held));
-      }
+        (held.startsWith("links/") && !links.has(held)),
+    );
   }
   if (changed !== null) {
-    for (const [held, digest] of folder)
-      if (held.startsWith("history/")) {
-        digests.set(held, digest);
-        kept.set(held, () => historyText(change(historyId(held))!).text);
-      }
+    const redone = new Set<string>();
     for (const id of changed) {
       if (id.startsWith(rowChange)) continue;
       const now = change(id),
         file = `history/${fileName(id)}.json`;
-      digests.delete(file);
-      kept.delete(file);
+      redone.add(file);
       if (now && now.changes.every((d) => designKinds.has(kinds(d.record)!))) {
         const { path, text } = historyText(now);
         made.set(path, text);
       }
     }
+    keeps.push((held) => held.startsWith("history/") && !redone.has(held));
   }
-  for (const [name, digest] of digestsOf(made)) digests.set(name, digest);
+  let history = false;
+  for (const entry of folder.under("history/")) {
+    void entry;
+    history = true;
+    break;
+  }
   return {
-    digests,
-    textOf: (path) => made.get(path) ?? kept.get(path)!(),
+    made,
+    keep: (path) => keeps.some((keep) => keep(path)),
     empty:
       !hashes.size &&
       (touched
         ? !designRowsIn(store.db)
         : Object.values(rows).every((list) => !list.length)) &&
-      (changed === null ? !changes.length : !hasDesignHistory(folder)),
+      (changed === null ? !changes.length : !history),
     plan: nativePlanKey(native, hashes),
   };
 }
@@ -343,7 +370,7 @@ function pagedPlanFiles(
   pages: readonly string[],
   hashes: ReadonlyMap<string, string>,
   held: ReadonlyMap<string, string> | null,
-  folder: ReadonlyMap<string, string>,
+  folder: FolderDigests,
   text: (path: string) => string,
 ) {
   let all: DesignText | undefined;
@@ -371,7 +398,7 @@ function pageChanges(
   pages: readonly string[],
   hashes: ReadonlyMap<string, string>,
   held: ReadonlyMap<string, string>,
-  folder: ReadonlyMap<string, string>,
+  folder: FolderDigests,
   text: (path: string) => string,
 ): { made: DesignText; gone: Set<string> } | null {
   const changed = pages.filter((path) => held.get(path) !== hashes.get(path));
@@ -492,8 +519,6 @@ function historyText(change: Change) {
 /** The recorded change ID a history file is named for. */
 const historyId = (path: string) =>
   decodeURIComponent(path.slice("history/".length, -".json".length));
-const hasDesignHistory = (folder: ReadonlyMap<string, string>) =>
-  [...folder.keys()].some((path) => path.startsWith("history/"));
 
 /** Records which recorded changes are added or removed, so a save makes
  * only their history files. Made in its own transaction before a save

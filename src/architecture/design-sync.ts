@@ -41,12 +41,13 @@ import {
   stateDigest,
   writeManifest,
   writeManifestChanges,
+  mapDigests,
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
 import { settledKey } from "../shared/file-stat.js";
 import {
-  changedNext,
+  changedNextText,
   digestsOfState,
   empty,
   fullNext,
@@ -117,18 +118,18 @@ async function save(store: ArchitectureStore, force: boolean) {
   if (!tracksDesignChanges(store.db))
     await setMeta(store, {}, () => trackDesignChanges(store.db));
   const seen = trackedChanges(store.db);
-  const manifest = readManifest(store.db);
-  const held = await heldSave(store, manifest, seen);
+  const held = await heldSave(store, seen);
   if (held) return held;
+  const manifest = readManifest(store.db);
   // Files unchanged since the manifest are not read.
   let folder = scanDesignFolder(root, manifest, false);
   // The folder this store last wrote or loaded: only what changed since is
   // read and made. Any other folder is compared with the whole design.
   const known = !!folder && stateDigest(folder) === meta(store, written);
   const next = known
-    ? changedNext(
+    ? changedNextText(
         store,
-        digestsOfState(folder!),
+        mapDigests(digestsOfState(folder!)),
         meta(store, heldPlan),
         meta(store, tracked) === trackedForm ? seen : null,
       )

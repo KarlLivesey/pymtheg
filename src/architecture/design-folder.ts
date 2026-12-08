@@ -341,6 +341,78 @@ export function writeManifestChanges(
   ).run(manifestMark, digest);
 }
 
+/** A folder's files and their digests, looked up and walked by prefix as
+ * needed rather than held whole: from the store's manifest
+ * (`manifestDigests`) or from a map (`mapDigests`). */
+export interface FolderDigests {
+  get(path: string): string | undefined;
+  has(path: string): boolean;
+  /** The paths starting with `prefix` (every path for ""), with their
+   * digests, in path order (`compareText`). */
+  under(prefix: string): Iterable<[string, string]>;
+}
+
+/** `FolderDigests` of a folder held whole. */
+export function mapDigests(map: ReadonlyMap<string, string>): FolderDigests {
+  return {
+    get: (path) => map.get(path),
+    has: (path) => map.has(path),
+    under: (prefix) =>
+      [...map]
+        .filter(([path]) => path.startsWith(prefix))
+        .sort(([a], [b]) => compareText(a, b)),
+  };
+}
+
+/** `FolderDigests` of the folder the store's manifest holds, read a row at
+ * a time. Rows come in the store's order (by bytes), which differs from
+ * `compareText` only for paths with characters past U+FFFF: a walk meeting
+ * one out of order throws `FolderOrder`, for its caller to read the folder
+ * whole. */
+export function manifestDigests(db: Database): FolderDigests {
+  const has = !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_files'")
+    .get();
+  const one =
+    has && db.prepare("SELECT digest FROM design_text_files WHERE path = ?");
+  const range =
+    has &&
+    db.prepare(
+      "SELECT path, digest FROM design_text_files WHERE path >= ? AND path < ? ORDER BY path",
+    );
+  if (range) range.setReturnArrays(true);
+  return {
+    get: (path) => {
+      const row = one ? one.get(path) : undefined;
+      return row ? String(row.digest) : undefined;
+    },
+    has: (path) => !!(one && one.get(path)),
+    under: function* (prefix) {
+      if (!range) return;
+      // Past every path starting with `prefix`: its last character's
+      // successor ("plan/" → "plan0"); every path for "".
+      const end = prefix
+        ? prefix.slice(0, -1) +
+          String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)
+        : "\u{10ffff}\u{10ffff}";
+      let last: string | undefined;
+      for (const row of range.iterate(prefix, end) as Iterable<
+        [string, string]
+      >) {
+        const path = String(row[0]);
+        if (last !== undefined && compareText(last, path) >= 0)
+          throw new FolderOrder();
+        last = path;
+        yield [path, String(row[1])];
+      }
+    },
+  };
+}
+
+/** A walk of the manifest met paths out of `compareText` order (characters
+ * past U+FFFF). */
+export class FolderOrder extends Error {}
+
 /** The folder's texts (every file read), or null when there is none. */
 export function readFolderText(root: string): Map<string, string> | null {
   const state = scanDesignFolder(root, noManifest(), true);
