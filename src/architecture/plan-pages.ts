@@ -30,17 +30,51 @@ export const planPagePath = (n: number) =>
 
 export { nativePlanDocuments };
 
+/** The first page after page `last` whose path no other document takes
+ * (an imported document may sit at a page path). */
+export function nextPagePath(last: number, taken: ReadonlySet<string>) {
+  let n = last + 1;
+  while (taken.has(planPagePath(n))) n++;
+  return planPagePath(n);
+}
+
+/** Where a record added outside the plan store goes at `revision` (a Studio
+ * new record): `plan.json` while the plan is one document, else its last
+ * page while that has room, else the next free page. */
+export function newRecordDocument(
+  store: ArchitectureStore,
+  revision: string,
+): string {
+  const { paths, native } = nativeAndPaths(store, revision);
+  const last = native.at(-1);
+  if (!last || last === nativePlanPath) return nativePlanPath;
+  const held = planSchema.safeParse(
+    JSON.parse(
+      readStoreDocument(store, revision, last).text.replace(/^\uFEFF/, ""),
+    ),
+  );
+  if (held.success && held.data.items.length < pageRecords) return last;
+  return nextPagePath(
+    Number(last.slice(-10, -5)),
+    new Set(paths.filter((p) => !native.includes(p))),
+  );
+}
+
 /** The native plan's documents at `revision` of a store. */
 export function storeNativePlan(
   store: ArchitectureStore,
   revision: string,
 ): string[] {
+  return nativeAndPaths(store, revision).native;
+}
+function nativeAndPaths(store: ArchitectureStore, revision: string) {
   const paths = storeDocumentPaths(store, revision);
-  return nativePlanDocuments(paths, () =>
+  const native = nativePlanDocuments(paths, () =>
     paths.includes(sourceRegistryPath)
       ? readStoreDocument(store, revision, sourceRegistryPath).text
       : undefined,
   );
+  return { paths, native };
 }
 
 /** SQL: whether the column `column` names one of `native` (a revision's
@@ -61,8 +95,10 @@ export function readNativePlan(
   /** Each document's content hash and record IDs, in plan order. */
   layout: PlanLayout;
   plan: { items: PlanItem[] } & Record<string, unknown>;
+  /** Other documents at page paths (imported ones): new pages skip them. */
+  taken: string[];
 } | null {
-  const documents = storeNativePlan(store, revision);
+  const { paths, native: documents } = nativeAndPaths(store, revision);
   if (!documents.length) return null;
   let plan: ({ items: PlanItem[] } & Record<string, unknown>) | undefined;
   const layout: PlanLayout = [];
@@ -81,7 +117,10 @@ export function readNativePlan(
     if (!plan) plan = { ...parsed.data, items: [...parsed.data.items] };
     else plan.items.push(...parsed.data.items);
   }
-  return { documents, layout, plan: plan! };
+  const taken = paths.filter(
+    (p) => p.startsWith("architecture/plan/") && !documents.includes(p),
+  );
+  return { documents, layout, plan: plan!, taken };
 }
 
 /** The native plan's documents as read: path, content hash, record IDs. */
@@ -104,6 +143,8 @@ export function planPagesFor(
   /** The plan's records as read, by ID: a page whose records and their
    * order are as they were is unchanged, however its text is spelt. */
   before: ReadonlyMap<string, PlanItem>,
+  /** Paths of other documents at page paths: a new page skips them. */
+  taken: ReadonlySet<string> = new Set(),
 ): {
   pages: { path: string; text: string; changed: boolean }[];
   remove: string[];
@@ -130,7 +171,9 @@ export function planPagesFor(
   for (const item of rest) {
     if (!open || open.length >= pageRecords) {
       open = [];
-      pages.set(planPagePath(++last), open);
+      const path = nextPagePath(last, taken);
+      last = Number(path.slice(-10, -5));
+      pages.set(path, open);
     }
     open.push(item);
   }

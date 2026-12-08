@@ -114,6 +114,8 @@ export interface PlanSnapshot {
   /** The native plan's documents as read (plan-pages.ts), from which a
    * write keeps each record on its page. */
   layout?: PlanLayout;
+  /** Other documents at page paths, which new pages skip. */
+  taken?: string[];
 }
 export type { PlanReading };
 
@@ -145,7 +147,7 @@ function readPlanDocument(
     versions?: unknown;
   };
   delete plan.versions;
-  return { revision, plan, layout: native.layout };
+  return { revision, plan, layout: native.layout, taken: native.taken };
 }
 
 /** Runs `use` with the planning store open and the head plan read; refuses
@@ -847,10 +849,23 @@ export async function saveRecords(
     items,
     fields,
     new Map(snapshot.plan.items.map((i) => [i.id, i])),
+    new Set(snapshot.taken),
   );
   const held = new Map((snapshot.layout ?? []).map((d) => [d.path, d.hash]));
   const changed = paged?.pages.filter((p) => p.changed);
-  const primary = paged ? (changed![0] ?? paged.pages[0]!) : undefined;
+  // The edit's own document: a changed page, else one the change removes
+  // (saved empty, then removed with the rest), so no unchanged page is
+  // written again.
+  const removedPage = paged?.remove.find((p) => p !== nativePlanPath);
+  const primary = paged
+    ? (changed![0] ??
+      (removedPage
+        ? {
+            path: removedPage,
+            text: JSON.stringify({ ...fields, items: [] }, null, 2),
+          }
+        : paged.pages[0]!))
+    : undefined;
   const pageEdits = (documents: ArchitectureDocument[]) => {
     if (!paged) return documents;
     const nativeNow = new Set(
@@ -868,6 +883,13 @@ export async function saveRecords(
         (held.has(d.path) || nativeNow.has(d.path)) &&
         held.get(d.path) !== hash(d.text)
       )
+        throw new StaleRevision(
+          "The plan changed while these records were prepared.",
+        );
+    // A page removed since is a lost race too (written again, it would
+    // bring back what the other writer removed).
+    for (const path of held.keys())
+      if (!documents.some((d) => d.path === path))
         throw new StaleRevision(
           "The plan changed while these records were prepared.",
         );
