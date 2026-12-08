@@ -357,6 +357,17 @@ export function storeDocumentHashes(
       : [],
   );
 }
+/** Whether the store retains revision `id`: a checkpoint (or a revision of
+ * an older store) with its documents, none of them read. */
+export function storeHasRevision(store: ArchitectureStore, id: string) {
+  const snapshot = snapshotId(store.db, version(store), id);
+  return (
+    !!snapshot &&
+    !!store.db
+      .prepare("SELECT 1 FROM documents WHERE revision = ? LIMIT 1")
+      .get(snapshot)
+  );
+}
 /** The active revision (or `revision`) has a document at `path` (no
  * document is read). */
 export function storeHasDocument(
@@ -746,7 +757,7 @@ export function searchStorePage(
   offset = 0,
   limit = 100,
 ) {
-  if (!readStoreIndex(store, revision))
+  if (!storeHasRevision(store, revision))
     throw Error("Unknown architecture revision");
   return searchPage(store.db, version(store), revision, query, offset, limit);
 }
