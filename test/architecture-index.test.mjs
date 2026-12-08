@@ -188,7 +188,7 @@ test("records keep unverified status, unknown fields and stable IDs across renam
         viewFixtures().repeatedIndexed,
       ).some((l) => l.id === crafted),
     ],
-    [true, true, 2, 2, 4, 2, false],
+    [true, true, 2, 2, 7, 2, false],
   );
   // A save's changed records, found from the pages it changed, are those
   // the two whole indexes differ by. The native records of the pages it

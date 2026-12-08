@@ -40,6 +40,7 @@ import {
 } from "../architecture/schema.js";
 import {
   entitiesInIndexOrder,
+  namedRevisions,
   planningRecordsFor,
   type PlanningRecords,
 } from "../architecture/plan-entities.js";
@@ -445,7 +446,7 @@ export async function architectureWork(
   signal: AbortSignal = new AbortController().signal,
 ) {
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreViewAsync(store, revision) : undefined;
+    index = store ? await readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
   const history = new Map<
@@ -455,20 +456,7 @@ export async function architectureWork(
   const records = planningRecordsFor(store, index);
   // The earlier revisions each planning record's evidence and links name.
   const plans = new Map<string, string[]>();
-  for (const e of records.each()) {
-    const revisions = [
-      ...new Set([
-        ...(e.planning?.hasEvidence && e.planning.evidenceRevision
-          ? [e.planning.evidenceRevision]
-          : []),
-        ...(e.planning?.linkReviewRevision || e.planning?.originRevision
-          ? [e.planning.linkReviewRevision || e.planning.originRevision!]
-          : []),
-        ...Object.values(e.planning?.linkBaselines ?? {}),
-      ]),
-    ];
-    if (revisions.length) plans.set(e.id, revisions);
-  }
+  for (const e of records.naming()) plans.set(e.id, namedRevisions(e));
   const needed = new Map<string, Set<string>>();
   const provenance = index.documents.some((d) => d.path === sourceRegistryPath)
     ? [readStoreDocument(store, index.id, sourceRegistryPath)]
@@ -697,8 +685,8 @@ export async function compareArchitecture(
   previous: string,
 ) {
   const store = await architectureAccess.open(architecture),
-    a = store ? await readStoreViewAsync(store, current) : undefined,
-    b = store ? await readStoreViewAsync(store, previous) : undefined;
+    a = store ? await readStoreRowsView(store, current) : undefined,
+    b = store ? await readStoreRowsView(store, previous) : undefined;
   if (!a || !b)
     throw new StudioError(404, "Choose two retained architecture revisions");
   const difference = compareRevisions(a, b),
