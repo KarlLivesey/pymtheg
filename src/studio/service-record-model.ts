@@ -228,6 +228,9 @@ export async function recordModel(
     if (e.kind === "uses-type")
       typeUses.set(JSON.stringify([e.from, e.pointer[2], e.targetName]), e.to);
   const unresolved: RecordModel["unresolved"] = [];
+  /** Each placeholder type's name, with why its type is withheld: a value
+   * of one is never compared, even with the same placeholder. */
+  const withheld = new Map<string, string>();
   /** Declarations by name, and the name each type (by entity ID, or a
    * placeholder's key) is declared under: two catalogues' types that share a
    * name are declared apart. */
@@ -246,6 +249,10 @@ export async function recordModel(
     name = allocate(topLevel, base, `${base}_${key}`);
     declaredAs.set(key, name);
     declared.set(name, text(name));
+    return name;
+  };
+  const withhold = (what: string, name: string) => {
+    if (!withheld.has(name)) withheld.set(name, what);
     return name;
   };
   /** A type as the design language names it, declared once when needed. */
@@ -268,10 +275,13 @@ export async function recordModel(
     if (shape.length) {
       const what = `type ${JSON.stringify(raw)}: ${shape.join(", ")} not modelled`;
       unresolved.push({ where, what });
-      return declare(
-        `not-modelled:${where}`,
-        `Unresolved_${where}`,
-        (name) => `${comment(`${what}.`)}\ntype ${name} = {};`,
+      return withhold(
+        what,
+        declare(
+          `not-modelled:${where}`,
+          `Unresolved_${where}`,
+          (name) => `${comment(`${what}.`)}\ntype ${name} = {};`,
+        ),
       );
     }
     const name =
@@ -316,21 +326,25 @@ export async function recordModel(
         ? `type ${name} does not resolve to one definition from ${owner.document}: defined in ${definedIn.join(", ")}`
         : `type ${name} is not defined in any catalogue in this revision`;
       unresolved.push({ where, what });
-      return declare(
-        `unresolved:${name}`,
-        name,
-        (as) => `${comment(`${what}.`)}\ntype ${as} = {};`,
+      return withhold(
+        what,
+        declare(
+          `unresolved:${name}`,
+          name,
+          (as) => `${comment(`${what}.`)}\ntype ${as} = {};`,
+        ),
       );
     }
-    unresolved.push({
-      where,
-      what: `type is not a type name: ${JSON.stringify(raw)}`,
-    });
-    return declare(
-      `not-a-name:${where}`,
-      `Unresolved_${where}`,
-      (name) =>
-        `${comment(`The catalogue's type for ${where} is not a type name.`)}\ntype ${name} = {};`,
+    const what = `type is not a type name: ${JSON.stringify(raw)}`;
+    unresolved.push({ where, what });
+    return withhold(
+      what,
+      declare(
+        `not-a-name:${where}`,
+        `Unresolved_${where}`,
+        (name) =>
+          `${comment(`The catalogue's type for ${where} is not a type name.`)}\ntype ${name} = {};`,
+      ),
     );
   };
   /** A signature's parameters, named in `scope` in argument order (two
@@ -395,15 +409,19 @@ export async function recordModel(
       : { found: false, raw: undefined };
   };
   const ops: string[] = [];
+  /** The op a record calling itself calls. */
+  let selfOp: string | undefined;
   /** Each callee's parameters by entity ID: its op is declared once, however
    * often the record calls it. */
   const opParams = new Map<string, ReturnType<typeof params>>();
   const body: string[] = [];
   /** Earlier callees by catalogue id and name: their result variables, or
    * null when the record calls that callee more than once (ambiguous). */
-  const results = new Map<string, string | null>();
-  const remember = (name: string, variable: string) =>
-    results.set(name, results.has(name) ? null : variable);
+  const results = new Map<string, { as: string; type: string } | null>();
+  const remember = (name: string, value: { as: string; type: string }) =>
+    results.set(name, results.has(name) ? null : value);
+  /** Each op's result type, by callee entity ID. */
+  const opResults = new Map<string, string>();
   // The index reads a record's `edges`, or its `calls` when it has none.
   if (Array.isArray(self.edges) && Array.isArray(self.calls)) {
     const text = `calls ${JSON.stringify(self.calls)}: listed alongside edges; only edges are read`;
@@ -469,21 +487,33 @@ export async function recordModel(
       step.unresolved = text;
       return;
     }
-    const callee = nameFor(target);
+    // A record that calls itself calls an op of its own name: the flow's
+    // name is the flow's.
+    const callee =
+      target.id === entity.id
+        ? (selfOp ??= allocate(topLevel, `${flowName}_op`))
+        : nameFor(target);
     const calleeData = data(target);
     unmodelledFields(calleeData, target.key, `${flowName} step ${n + 1}`);
     let calleeParams = opParams.get(target.id);
     if (!calleeParams) {
       calleeParams = params(calleeData, callee, target);
       opParams.set(target.id, calleeParams);
+      const returns = typeOf(
+        calleeData.returns,
+        `${callee}.returns`,
+        target,
+        "returns",
+      );
+      opResults.set(target.id, returns);
       ops.push(
-        `${comment(`${target.id} (${target.key}) in ${target.document}`)}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
+        `${comment(`${target.id} (${target.key}) in ${target.document}`)}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${returns};`,
       );
     }
     const bindings = object(raw?.bindings) ? raw.bindings : {};
     /** A binding names one flow parameter or one earlier call's result
      * (both looked up together); anything else is withheld. */
-    const bind = (p: { name: string }, bound: unknown) => {
+    const bind = (p: { name: string; type: string }, bound: unknown) => {
       if (!found)
         return `${p.name}: this step's edge in the record cannot be read; its bindings are withheld`;
       if (bound === undefined) return `${p.name}: no binding`;
@@ -495,11 +525,11 @@ export async function recordModel(
         return `${p.name}: ${bound} is ambiguous: both a parameter and an earlier call's result`;
       if (result === null)
         return `${p.name}: ${bound} is called more than once before this step`;
-      return param
-        ? { as: param.as }
-        : result
-          ? { as: result }
-          : `${p.name}: ${bound}`;
+      const value = param ?? result;
+      if (!value) return `${p.name}: ${bound}`;
+      // A withheld type on either side is never compared.
+      const why = withheld.get(p.type) ?? withheld.get(value.type);
+      return why ? `${p.name}: its type is withheld: ${why}` : value;
     };
     const args = calleeParams.map((p) => {
       const bound = bind(p, bindings[p.name]);
@@ -526,8 +556,9 @@ export async function recordModel(
     const line = `  call ${callee}(${args.join(", ")}) as ${variable};`;
     callLines.set(step, { line, args });
     body.push(line);
-    remember(edge.targetName, variable);
-    if (target.key !== edge.targetName) remember(target.key, variable);
+    const value = { as: variable, type: opResults.get(target.id)! };
+    remember(edge.targetName, value);
+    if (target.key !== edge.targetName) remember(target.key, value);
   });
   if (flowResult === "Unit") body.push("  return unit;");
   else {

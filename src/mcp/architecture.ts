@@ -468,7 +468,7 @@ export function registerArchitectureTools(
             ...page,
             next:
               next < page.totalFunctions
-                ? `More functions: offset ${next}. A disagreement names the argument and the checker's message; unresolved is never a pass (read its reasons, or the function's model section).`
+                ? `More functions: read section contracts with revision ${page.revision} and offset ${next}. A disagreement names the argument and the checker's message; unresolved is never a pass (read its reasons, or the function's model section).`
                 : "Every catalogue function with call edges is listed. A disagreement names the argument and the checker's message; unresolved is never a pass.",
           });
         }

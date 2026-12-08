@@ -14,7 +14,7 @@
  * An error in the model outside every bound argument is a disagreement of
  * the function itself. The rules are the language's own type rules; none
  * names a catalogue. */
-import { realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { loadProject } from "../language/project.js";
 import { typecheck } from "../semantic/core.js";
@@ -70,6 +70,13 @@ export interface CatalogueContracts {
 }
 
 const modelFile = "record-model.pym";
+const isLink = (path: string) => {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
 /** At most this many functions are modelled and checked per page. */
 export const contractsPageLimit = 20;
 
@@ -99,7 +106,11 @@ export async function catalogueContracts(
   );
   const entities = new Map(index.entities.map((e) => [e.id, e]));
   const root = realpathSync(architecture.root);
-  const file = join(root, modelFile);
+  // The model is a buffer at a path nothing in the project holds (a file
+  // or link there would be read instead), named record-model.pym in output.
+  let file = join(root, modelFile);
+  for (let n = 2; existsSync(file) || isLink(file); n++)
+    file = join(root, `record-model-${n}.pym`);
   const page = functions.slice(
     offset,
     offset + Math.min(limit, contractsPageLimit),
