@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: MIT
+/**
+ * A revision's view (view.ts) from an index built without the native
+ * plan's records (`indexResident`) and those records read where they are
+ * kept (native-records.ts): each record is the index's projection of it
+ * (`planEntity`, `planEdges`), placed where the index places it, under the
+ * ID a conflict gives it, its edges resolved against every record. So every
+ * answer is the whole index's, without the records held in memory.
+ */
+import { planEdges } from "./model-documents.js";
+import type { ResidentIndex } from "./model.js";
+import {
+  nativeEntity,
+  nativeKey,
+  type NativeRecord,
+  type NativeRecords,
+} from "./native-records.js";
+import type { ArchitectureEdge, ArchitectureEntity } from "./schema.js";
+import { indexView, type ArchitectureView } from "./view.js";
+
+/** Where an entity or edge is in the whole index: a resident one by its
+ * index here, a native one after its document's own (by document, position
+ * and the edge's ordinal). Documents with no edges of their own between
+ * them share a place among the edges. */
+type At = [number, number, number, number];
+const before = (a: At, b: At) =>
+  a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3];
+const inOrder = <T>(placed: { value: T; at: At }[]) =>
+  placed.sort((a, b) => before(a.at, b.at)).map((p) => p.value);
+
+export function overlayView(
+  resident: ResidentIndex,
+  native: NativeRecords,
+): ArchitectureView {
+  const base = indexView(resident.index);
+  const { placement, edgePlacement, renamed } = resident;
+  const order = new Map(native.paths.map((path, i) => [path, i]));
+  const startsAt = (places: ReadonlyMap<string, number>) => {
+    const starts = new Map<number, string[]>();
+    for (const path of native.paths) {
+      const at = places.get(path);
+      if (at === undefined) continue;
+      const list = starts.get(at);
+      if (list) list.push(path);
+      else starts.set(at, [path]);
+    }
+    return starts;
+  };
+  const entityStarts = startsAt(placement),
+    edgeStarts = startsAt(edgePlacement);
+  const entityOf = (r: NativeRecord) => nativeEntity(r, renamed);
+  // A native record's ID is `plan:<its ID>` unless a conflict renamed it.
+  const renamedTo = new Map<string, string[]>();
+  for (const [key, { id }] of renamed) {
+    const list = renamedTo.get(id);
+    if (list) list.push(key);
+    else renamedTo.set(id, [key]);
+  }
+  // The records a conflict gave this ID, and those that declare it (and
+  // kept it); a record may declare another's conflict ID.
+  const nativeWithId = (id: string): NativeRecord[] => {
+    const named = renamedTo.get(id) ?? [];
+    const conflictOf = named.length
+      ? renamed.get(named[0]!)!.conflictOf
+      : undefined;
+    return [
+      ...(conflictOf
+        ? native
+            .withId(conflictOf.slice(5))
+            .filter((r) => named.includes(nativeKey(r)))
+        : []),
+      ...(id.startsWith("plan:")
+        ? native.withId(id.slice(5)).filter((r) => !renamed.has(nativeKey(r)))
+        : []),
+    ];
+  };
+  const has = (id: string) => !!base.entity(id) || !!nativeWithId(id).length;
+  const edgesOf = (r: NativeRecord): ArchitectureEdge[] => {
+    const from = entityOf(r).id;
+    return planEdges(r.item, r.path, r.position).map((e) => ({
+      ...e,
+      from,
+      unresolved: !has(e.to),
+    }));
+  };
+  // Resident entities and edges by their index here.
+  let entityIndex: Map<ArchitectureEntity, number> | undefined;
+  let edgeIndex: Map<ArchitectureEdge, number> | undefined;
+  const residentEntities = (list: readonly ArchitectureEntity[]) => {
+    entityIndex ??= new Map(resident.index.entities.map((e, i) => [e, i]));
+    return list.map((value) => ({
+      value,
+      at: [entityIndex!.get(value)!, 0, 0, 0] as At,
+    }));
+  };
+  const residentEdges = (list: readonly ArchitectureEdge[]) => {
+    edgeIndex ??= new Map(resident.index.edges.map((e, i) => [e, i]));
+    return list.map((value) => ({
+      value,
+      at: [edgeIndex!.get(value)!, 0, 0, 0] as At,
+    }));
+  };
+  const nativeEntities = (list: readonly NativeRecord[]) =>
+    list.map((r) => ({
+      value: entityOf(r),
+      at: [
+        placement.get(r.path)! - 0.5,
+        order.get(r.path)!,
+        r.position,
+        0,
+      ] as At,
+    }));
+  const nativeEdges = (
+    list: readonly { record: NativeRecord; edge: number }[],
+  ) =>
+    list.map(({ record: r, edge }) => ({
+      value: edgesOf(r)[edge]!,
+      at: [
+        edgePlacement.get(r.path)! - 0.5,
+        order.get(r.path)!,
+        r.position,
+        edge,
+      ] as At,
+    }));
+  const withId = (id: string) =>
+    inOrder([
+      ...residentEntities(base.withId(id)),
+      ...nativeEntities(nativeWithId(id)),
+    ]);
+  return {
+    id: base.id,
+    documents: base.documents,
+    warnings: base.warnings,
+    measurements: {
+      ...base.measurements,
+      entities: base.measurements.entities + native.count(),
+      edges: base.measurements.edges + native.edgeCount(),
+      indexVisits: base.measurements.indexVisits + native.visits(),
+    },
+    entity: (id) => withId(id)[0],
+    withId,
+    entities: function* () {
+      const entities = resident.index.entities;
+      for (let i = 0; i <= entities.length; i++) {
+        for (const path of entityStarts.get(i) ?? [])
+          for (const r of native.ofDocument(path)) yield entityOf(r);
+        if (i < entities.length) yield entities[i]!;
+      }
+    },
+    edges: function* () {
+      const edges = resident.index.edges;
+      for (let i = 0; i <= edges.length; i++) {
+        for (const path of edgeStarts.get(i) ?? [])
+          for (const r of native.ofDocument(path)) yield* edgesOf(r);
+        if (i < edges.length) yield edges[i]!;
+      }
+    },
+    edgesFrom: (id) =>
+      inOrder([
+        ...residentEdges(base.edgesFrom(id)),
+        ...nativeEdges(
+          nativeWithId(id).flatMap((record) =>
+            edgesOf(record).map((_, edge) => ({ record, edge })),
+          ),
+        ),
+      ]),
+    edgesInto: (id) =>
+      inOrder([
+        ...residentEdges(base.edgesInto(id)),
+        ...nativeEdges(native.linksInto(id)),
+      ]),
+    byKey: (key) =>
+      inOrder([
+        ...residentEntities(base.byKey(key)),
+        ...nativeEntities(native.withTitle(key)),
+      ]),
+  };
+}

@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   indexArchitecture,
+  indexResident,
   compareArchitecture,
   affectedEntities,
   architectureDetail,
@@ -28,6 +29,9 @@ import {
 import { decodeUtf8 } from "../dist/shared/text.js";
 import { hash } from "../dist/shared/identity.js";
 import { indexView } from "../dist/architecture/view.js";
+import { overlayView } from "../dist/architecture/overlay-view.js";
+import { nativeRecordsOfDocuments } from "../dist/architecture/native-records.js";
+import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
 const json = (path, value) => ({ path, text: JSON.stringify(value) });
@@ -81,6 +85,9 @@ const planRecord = (id, fields = {}) => ({ ...newPlanItem(id), ...fields });
 // The imported R1's ID once its conflict with the native R1 renames it.
 const crafted =
   "plan:R1@" + hash(JSON.stringify(["docs/imported-plan.json", ["items", 0]]));
+// The native R1's ID (at position 1) once an import repeats R1.
+const nativeConflictId =
+  "plan:R1@" + hash(JSON.stringify(["architecture/plan.json", ["items", 1]]));
 const viewFixtures = () => {
   const headings = {
     path: "REQ.md",
@@ -163,6 +170,18 @@ const viewFixtures = () => {
       ]),
       registry("docs/imported-plan.json"),
     ],
+    // A native record declaring the conflict ID the native R1 gets once an
+    // import repeats R1: both answer that ID.
+    declaredMatch: [
+      planDocument("architecture/plan.json", [
+        planRecord(nativeConflictId.slice(5), { title: "Declared match" }),
+        planRecord("R1", { title: "Native R1" }),
+      ]),
+      planDocument("docs/imported-plan.json", [
+        planRecord("R1", { title: "Imported R1" }),
+      ]),
+      registry("docs/imported-plan.json"),
+    ],
     paged: [
       headings,
       reviews,
@@ -210,6 +229,28 @@ test("records keep unverified status, unknown fields and stable IDs across renam
   for (const [name, documents] of Object.entries(viewFixtures())) {
     const index = indexArchitecture(documents);
     assertViewMatchesIndex(indexView(index), index, name);
+    // An index built without the native plan's records, with them read
+    // where they are kept, answers records as the whole index does.
+    const nativePaths = new Set(
+      nativePlanDocuments(
+        documents.map((d) => d.path),
+        () => documents.find((d) => d.path === ".pymtheg-sources.json")?.text,
+      ),
+    );
+    const held = nativeRecordsOfDocuments(documents, nativePaths);
+    const resident = indexResident(documents, held);
+    const overlay = overlayView(resident, held);
+    // The records come from the overlay: the resident index holds none.
+    assert.equal(
+      resident.index.entities.filter(
+        (e) => e.planning && nativePaths.has(e.document),
+      ).length,
+      0,
+      name,
+    );
+    assert.ok(held.count() > 0, name);
+    assertViewMatchesIndex(overlay, index, `${name} (overlay)`);
+    assert.deepEqual(overlay.measurements, index.measurements, name);
     // Readers answer the same from the view as from the index.
     const view = indexView(index);
     const empty = indexArchitecture([{ path: "empty.md", text: "Nothing" }]);
