@@ -31,6 +31,9 @@ const inOrder = <T>(placed: { value: T; at: At }[]) =>
 export function overlayView(
   resident: ResidentIndex,
   native: NativeRecords,
+  /** The revision the view is of, when not the index's own ID, and
+   * whether its native records are the planning rows (view.ts). */
+  as: { id?: string; nativeRows?: true } = {},
 ): ArchitectureView {
   const base = indexView(resident.index);
   const { placement, edgePlacement, renamed } = resident;
@@ -156,15 +159,20 @@ export function overlayView(
       ...residentEntities(base.withId(id)),
       ...nativeEntities(nativeWithId(id)),
     ]);
+  // Counted over every native record: only when asked for.
+  let measurements: ArchitectureView["measurements"] | undefined;
   return {
-    id: base.id,
+    id: as.id ?? base.id,
+    ...(as.nativeRows ? { nativeRows: as.nativeRows } : {}),
     documents: base.documents,
     warnings: base.warnings,
-    measurements: {
-      ...base.measurements,
-      entities: base.measurements.entities + native.count(),
-      edges: base.measurements.edges + native.edgeCount(),
-      indexVisits: base.measurements.indexVisits + native.visits(),
+    get measurements() {
+      return (measurements ??= {
+        ...base.measurements,
+        entities: base.measurements.entities + native.count(),
+        edges: base.measurements.edges + native.edgeCount(),
+        indexVisits: base.measurements.indexVisits + native.visits(),
+      });
     },
     entity: (id) => withId(id)[0],
     withId,
@@ -204,5 +212,50 @@ export function overlayView(
         ...residentEntities(base.byKey(key)),
         ...nativeEntities(native.withTitle(key)),
       ]),
+    inDocument: (path, ids) => {
+      const own = base.inDocument(path, ids);
+      // The native records asked for: those declaring `plan:<ID>` or
+      // renamed to one of `ids`, read by the IDs they declare.
+      const declared = ids && [
+        ...new Set(
+          [...ids].flatMap((id) => [
+            ...(id.startsWith("plan:") ? [id.slice(5)] : []),
+            ...(renamedTo.has(id)
+              ? [renamed.get(renamedTo.get(id)![0]!)!.conflictOf.slice(5)]
+              : []),
+          ]),
+        ),
+      ];
+      const records = !order.has(path)
+        ? []
+        : declared
+          ? native.inDocument(path, declared).filter((r) => ids.has(idOf(r)))
+          : [...native.ofDocument(path)];
+      const lists = edgesOfAll(records);
+      return {
+        entities: inOrder([
+          ...residentEntities(own.entities),
+          ...nativeEntities(records),
+        ]),
+        edges: inOrder([
+          ...residentEdges(own.edges),
+          ...records.flatMap((r, k) =>
+            lists[k]!.map((value, edge) => ({
+              value,
+              at: [
+                edgePlacement.get(r.path)! - 0.5,
+                order.get(r.path)!,
+                r.position,
+                edge,
+              ] as At,
+            })),
+          ),
+        ]),
+      };
+    },
+    present: (ids) => {
+      const has = existing(ids);
+      return new Set(ids.filter(has));
+    },
   };
 }

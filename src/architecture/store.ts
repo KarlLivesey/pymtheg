@@ -662,13 +662,11 @@ export function residentSide(
 ): RecordSide {
   try {
     const resident = indexResident(documents, native, store.residentCache);
-    const view = overlayView(resident, native);
     return {
-      view: {
-        ...view,
+      view: overlayView(resident, native, {
         ...(id ? { id } : {}),
         ...(nativeRows ? { nativeRows } : {}),
-      },
+      }),
       resident,
       native,
     };

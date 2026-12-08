@@ -36,6 +36,19 @@ export interface ArchitectureView {
   edgesInto(id: string): readonly ArchitectureEdge[];
   /** The records whose key (name) is `key`, in index order. */
   byKey(key: string): readonly ArchitectureEntity[];
+  /** One document's records and edges (those whose `document` it is), in
+   * index order, read together: only the records with an ID among `ids`
+   * and the edges from them, when given. */
+  inDocument(
+    path: string,
+    ids?: ReadonlySet<string>,
+  ): {
+    entities: readonly ArchitectureEntity[];
+    edges: readonly ArchitectureEdge[];
+  };
+  /** Which of `ids` some record has (`withId` is not empty), asked
+   * together. */
+  present(ids: readonly string[]): ReadonlySet<string>;
 }
 
 /** A view of a whole index held in memory. Each lookup table is built on
@@ -45,6 +58,8 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
   let byKey: Map<string, ArchitectureEntity[]> | undefined;
   let from: Map<string, ArchitectureEdge[]> | undefined;
   let into: Map<string, ArchitectureEdge[]> | undefined;
+  let entitiesIn: Map<string, ArchitectureEntity[]> | undefined;
+  let edgesIn: Map<string, ArchitectureEdge[]> | undefined;
   const group = <T>(items: readonly T[], keyOf: (item: T) => string) => {
     const map = new Map<string, T[]>();
     for (const item of items) {
@@ -69,6 +84,23 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
     edgesInto: (id) => (into ??= group(index.edges, (e) => e.to)).get(id) ?? [],
     byKey: (key) =>
       (byKey ??= group(index.entities, (e) => e.key)).get(key) ?? [],
+    inDocument: (path, ids) => {
+      const entities =
+          (entitiesIn ??= group(index.entities, (e) => e.document)).get(path) ??
+          [],
+        edges =
+          (edgesIn ??= group(index.edges, (e) => e.document)).get(path) ?? [];
+      return ids
+        ? {
+            entities: entities.filter((e) => ids.has(e.id)),
+            edges: edges.filter((e) => ids.has(e.from)),
+          }
+        : { entities, edges };
+    },
+    present: (ids) => {
+      byId ??= group(index.entities, (e) => e.id);
+      return new Set(ids.filter((id) => byId!.has(id)));
+    },
   };
 }
 

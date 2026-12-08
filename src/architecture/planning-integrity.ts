@@ -86,7 +86,11 @@ export function planningIntegrityRegression(
       return `The ID ${id.slice(5)} is already used by another planning record. Choose a unique ID; the saved plan was preserved.`;
   for (const e of after.entities()) {
     if (!e.id.startsWith("plan:")) continue;
-    const was = all.before.withId(e.id).at(-1);
+    // A record's earlier self, among the records the save can have touched
+    // (every record of its ID is among them), else in the whole design.
+    const was =
+      before.withId(e.id).at(-1) ??
+      (all.before === before ? undefined : all.before.withId(e.id).at(-1));
     const refused =
       (!was || was.status !== e.status || was.kind !== e.kind) &&
       refusedStatus(e.kind, e.status);

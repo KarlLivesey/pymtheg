@@ -100,18 +100,26 @@ export function affectedRecords(
       candidates.add(id).add(conflictOf);
     }
   }
-  for (const id of candidates)
-    if (!head.view.entity(id) !== !next.view.entity(id))
+  const asked = [...candidates];
+  const [had, has] = [head.view.present(asked), next.view.present(asked)];
+  for (const id of asked)
+    if (had.has(id) !== has.has(id))
       for (const side of [head, next])
         for (const e of side.view.edgesInto(id)) touch(e.document, e.from);
+  // Read a document at a time: the pairs of each document together.
+  const byDocument = new Map<string, Set<string>>();
+  for (const [document, id] of units.values()) {
+    const ids = byDocument.get(document);
+    if (ids) ids.add(id);
+    else byDocument.set(document, new Set([id]));
+  }
   const recordsOfUnits = ({ view }: RecordSide): AffectedRecords => {
     const entities: ArchitectureEntity[] = [];
     const edges: ArchitectureEdge[] = [];
-    for (const [document, id] of units.values()) {
-      for (const e of view.withId(id))
-        if (e.document === document) entities.push(e);
-      for (const e of view.edgesFrom(id))
-        if (e.document === document) edges.push(e);
+    for (const [document, ids] of byDocument) {
+      const held = view.inDocument(document, ids);
+      entities.push(...held.entities);
+      edges.push(...held.edges);
     }
     return { entities, edges };
   };
