@@ -4,6 +4,7 @@ import { prepareHeadingIdentities } from "./heading-identities.js";
 import { validateHistory } from "./history.js";
 import { settleIndexCache, threadIndexCache } from "./index-cache.js";
 import { indexArchitecture } from "./model.js";
+import { prepareSave } from "./prepared-save.js";
 import type { ArchitectureWorkerInput } from "./runner.js";
 
 export function architectureWork(input: ArchitectureWorkerInput): unknown {
@@ -18,7 +19,14 @@ export function architectureWork(input: ArchitectureWorkerInput): unknown {
         input.next,
         cache,
       );
-      return { documents, index: indexArchitecture(documents, {}, cache) };
+      const index = indexArchitecture(documents, {}, cache);
+      if (!input.save) return { documents, index };
+      // The head from the kept per-document results: only changed
+      // documents are indexed again.
+      const head = input.current.length
+        ? indexArchitecture(input.current, {}, cache)
+        : null;
+      return { documents, save: prepareSave(head, index) };
     }
     return validateHistory(input.archive);
   } finally {

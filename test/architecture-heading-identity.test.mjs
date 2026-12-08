@@ -11,6 +11,11 @@ import { indexArchitecture } from "../dist/architecture/model.js";
 import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+  readStoreIndex,
+} from "../dist/architecture/store.js";
 
 const doc = (text, path = "REQ.md") => ({ path, text });
 const headings = (docs) =>
@@ -256,8 +261,10 @@ test("Studio keeps a section's links and evidence through anchored renames and e
       "Link",
       signal,
     );
-    const edit = (from, to, label) =>
-      studio.editArchitectureDocument(
+    // The saved revision's index, as a read gives it (the edit returns
+    // only the new revision).
+    const edit = async (from, to, label) => {
+      const saved = await studio.editArchitectureDocument(
         app,
         state.id,
         "REQ.md",
@@ -265,6 +272,13 @@ test("Studio keeps a section's links and evidence through anchored renames and e
         label,
         signal,
       );
+      const store = await openArchitectureStore(root, { readOnly: true });
+      try {
+        return readStoreIndex(store, saved.id);
+      } finally {
+        closeArchitectureStore(store);
+      }
+    };
     const stale = async () =>
       (await studio.architectureWork(app, state.id)).some(
         (i) => i.id === "plan:D1" && i.kind === "stale-evidence",

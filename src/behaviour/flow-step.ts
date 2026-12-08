@@ -17,7 +17,13 @@ import {
   type FlowState,
 } from "./flow-program.js";
 import { domain, someImplementation } from "./flow-domain.js";
-import { channelReady, startThreads, threadSteps } from "./flow-threads.js";
+import {
+  channelKey,
+  channelReady,
+  newChannelKey,
+  startThreads,
+  threadSteps,
+} from "./flow-threads.js";
 import {
   applyProtocolEvent,
   clone,
@@ -130,7 +136,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       if (!channelReady(frame, arm.op, arm.channel)) return [];
       const chosen = clone(next),
         at = chosen.frames.at(-1)!;
-      const channel = at.channels?.[arm.channel];
+      const channel = at.channels?.[channelKey(at.env, arm.channel)];
       if (!channel) throw new FlowUnsupported("Unknown channel " + arm.channel);
       if (arm.op === "recv") at.env[arm.name] = received(channel);
       else if (channel.closed) {
@@ -151,7 +157,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     // is closed: the next value, or the end of the loop once drained.
     const channel =
       stmt.count.kind === "name"
-        ? frame.channels?.[stmt.count.name]
+        ? frame.channels?.[channelKey(frame.env, stmt.count.name)]
         : undefined;
     if (!channel) throw new FlowUnsupported("Receive from an unknown channel");
     if (channel.items.length) {
@@ -482,7 +488,14 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
             ? Number(stmt.expr.args[0].expr.value)
             : 0;
         if (capacity < 1) throw new FlowUnsupported("Invalid channel capacity");
-        (frame.channels ??= {})[stmt.name] = {
+        // Recorded among the locals: a branch's channel is its own.
+        const key = newChannelKey(frame, stmt.name);
+        frame.env[stmt.name] = key;
+        // A branch's channel is the block's to remove at its join.
+        const block = frame.threads && Object.values(frame.threads)[0];
+        if (block && block.active !== null && !block.channels?.includes(key))
+          (block.channels ??= []).push(key);
+        (frame.channels ??= {})[key] = {
           items: [],
           capacity,
           closed: false,
@@ -507,7 +520,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       break;
     case "recv": {
       // Run only when a value is queued or the channel is closed.
-      const channel = frame.channels?.[stmt.channel];
+      const channel = frame.channels?.[channelKey(frame.env, stmt.channel)];
       if (!channel)
         throw new FlowUnsupported("Unknown channel " + stmt.channel);
       frame.env[stmt.name] = received(channel);
@@ -515,7 +528,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     }
     case "send":
     case "close": {
-      const channel = frame.channels?.[stmt.channel];
+      const channel = frame.channels?.[channelKey(frame.env, stmt.channel)];
       if (!channel)
         throw new FlowUnsupported("Unknown channel " + stmt.channel);
       if (channel.closed)

@@ -18,6 +18,13 @@ export function removedRecordsInUse(
   before: ArchitectureIndex,
   after: ArchitectureIndex,
 ): string | null {
+  return recordsInUse(store, removedRecords(before, after));
+}
+/** The planning records (`plan:R1`) `before` has and `after` does not. */
+export function removedRecords(
+  before: ArchitectureIndex,
+  after: ArchitectureIndex,
+): string[] {
   const ids = (index: ArchitectureIndex) =>
     new Set(
       index.entities
@@ -25,7 +32,14 @@ export function removedRecordsInUse(
         .map((e) => e.id),
     );
   const kept = ids(after);
-  const removed = [...ids(before)].filter((id) => !kept.has(id));
+  return [...ids(before)].filter((id) => !kept.has(id));
+}
+/** Why deleting the `removed` records is refused (`removedRecordsInUse`),
+ * or null. */
+export function recordsInUse(
+  store: ArchitectureStore,
+  removed: readonly string[],
+): string | null {
   if (!removed.length) return null;
   const linked = new Set(readLinks(store).map((link) => link.record));
   const open = openVersion(store.db);

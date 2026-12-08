@@ -475,6 +475,27 @@ machine M(clients: Nat = 2) {
       ],
     ],
   );
+  // A queue whose append copies a 133-term x in w guard into each of its
+  // 8 x 133 instances: its model's whole text can be longer than a string
+  // holds, so its identity is hashed part by part.
+  const longDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
+  try {
+    const file = join(longDir, "main.pym");
+    writeFileSync(
+      file,
+      `machine M {
+  state waiting: List<Nat> in 0..7 max 133 = [];
+  event arrive(n in 8) when waiting.count < 133 && !(n in waiting) { waiting = waiting + [n]; }
+  event serve when waiting.count > 0 { waiting = waiting[1..]; }
+  invariant small = waiting.count <= 133;
+}`,
+    );
+    const long = lower(analyseFile(file).ir, "M");
+    assert.equal(long.kind, "supported", long.reasons?.join("; "));
+    assert.match(long.model.hash, /^[0-9a-f]{64}$/);
+  } finally {
+    rmSync(longDir, { recursive: true, force: true });
+  }
   // Composed, another machine's list operations keep their receivers.
   assert.deepEqual(
     explore(
