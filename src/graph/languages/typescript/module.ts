@@ -299,12 +299,17 @@ export function typescriptAnalysis(
         declined("an exception");
       }
       // The full analysis must not grow over what the session kept: let it
-      // go and have it collected first.
+      // go. A declined scoped attempt's programs are reachable from the
+      // cached library files and the last node asked about (C-40), and
+      // through them its host and the kept state.
       const held = !!(scoped.memo ?? scoped.parses ?? scoped.model);
       scoped.memo = undefined;
       scoped.parses = undefined;
       scoped.model = undefined;
-      if (held) context.kept?.release();
+      if (held) {
+        releaseLibraryFiles();
+        forgetAsked();
+      }
       // The full analysis reads the installed declarations afresh.
       if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
       note("full");
@@ -316,6 +321,10 @@ export function typescriptAnalysis(
         files = context.files.filter(readable);
       }
       const model = buildModel();
+      // Collected before the analysis begins, once the model is built: until
+      // then an optimizing compile of the declined attempt's checker code
+      // can still hold its closures, and through them its program (V8).
+      if (held) context.kept?.release();
       const sink = sinkOf();
       // Project groups are independent programs: a full analysis spreads
       // them over worker threads when free memory holds more than one
