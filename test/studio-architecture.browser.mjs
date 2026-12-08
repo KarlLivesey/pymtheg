@@ -127,6 +127,7 @@ try {
     .getByRole("button", { name: /Keep accepted writes \(requirement\)/ })
     .click();
   await form.getByLabel("Location path").fill("src/cart.ts");
+  await form.getByLabel("Built only when all its parts are").check();
   await form.getByLabel("Relationship").selectOption("calls");
   await form
     .getByLabel("Planning record or document")
@@ -145,12 +146,20 @@ try {
   await expect(placed).toContainText("Part of: Keep accepted writes");
   await expect(placed).toContainText("src/cart.ts");
   await expect(page.locator(".architecture-detail")).toContainText("calls");
+  // Saved and read back: the form shows it still requires its parts.
+  await page
+    .getByRole("button", { name: "Edit planning record", exact: true })
+    .click();
+  await expect(
+    form.getByLabel("Built only when all its parts are"),
+  ).toBeChecked();
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await placed.getByRole("button", { name: "Keep accepted writes" }).click();
   await expect(
     page.getByRole("region", { name: "Place in the design" }),
   ).toContainText("Cart store");
   console.log(
-    "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location and a code connection; accessibility passed.",
+    "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; accessibility passed.",
   );
 } finally {
   await browser?.close();
