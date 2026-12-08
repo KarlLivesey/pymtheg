@@ -49,6 +49,7 @@ import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { StudioError } from "./errors.js";
 import { settledByStatus } from "../architecture/plan-progress.js";
 import { planQuestionAnswers } from "../architecture/plan-versions-store.js";
+import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
@@ -478,13 +479,18 @@ export async function architectureWork(
     if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
   }
   // Question answers read today's code: only for the current revision.
-  const answers =
-    index.id === storeActiveRevisionId(store)
-      ? await planQuestionAnswers({
-          root: architecture.root,
-          storedGraph: true,
-        }).catch(() => undefined)
-      : undefined;
+  const current = index.id === storeActiveRevisionId(store);
+  // The plan reads below (answers, linked code, drift) read the store as one
+  // check of the design folder, made here, loaded it: one for the page
+  // rather than one each.
+  if (current) await loadDesignTextForRead(architecture.root);
+  const answers = current
+    ? await planQuestionAnswers({
+        root: architecture.root,
+        storedGraph: true,
+        designLoaded: true,
+      }).catch(() => undefined)
+    : undefined;
   const issues = openArchitectureWork(
     index,
     history,
@@ -507,7 +513,7 @@ export async function architectureWork(
   }
   // Linked code and drift describe today's code: only for the current version.
   if (index.id === storeActiveRevisionId(store))
-    issues.push(...(await codeAttention(architecture.root)));
+    issues.push(...(await codeAttention(architecture.root, current)));
   return issues;
 }
 export async function architectureRecord(

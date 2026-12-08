@@ -17,9 +17,13 @@ const stateWords: Record<string, string> = {
   unverifiable: "its code cannot be checked",
 };
 
-export async function codeAttention(root: string): Promise<WorkIssue[]> {
+export async function codeAttention(
+  root: string,
+  /** The caller loaded the design folder for this answer (CodeLinkOptions). */
+  designLoaded = false,
+): Promise<WorkIssue[]> {
   const issues: WorkIssue[] = [];
-  const links = await checkCodeLinks({ root, noSync: true });
+  const links = await checkCodeLinks({ root, noSync: true, designLoaded });
   for (const r of links.links) {
     const reasons = [
       ...(stateWords[r.state] ? [stateWords[r.state]!] : []),
@@ -35,10 +39,16 @@ export async function codeAttention(root: string): Promise<WorkIssue[]> {
     });
   }
   // Drift needs plan versions; a project without them has none to report.
-  const drift = await planDrift({ root, noSync: true }).catch(() => null);
+  const drift = await planDrift({ root, noSync: true, designLoaded }).catch(
+    () => null,
+  );
   // Records by title (by ID when the record has none), as the graph names them.
   const titles = drift
-    ? await driftTitles(root, [...drift.missing, ...drift.unplanned])
+    ? await driftTitles(
+        root,
+        [...drift.missing, ...drift.unplanned],
+        designLoaded,
+      )
     : {};
   const named = (id: string) => titles[id] ?? id.replace(/^plan:/, "");
   for (const d of drift?.missing ?? [])
