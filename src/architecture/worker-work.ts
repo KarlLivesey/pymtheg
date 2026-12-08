@@ -26,7 +26,7 @@ export function architectureWork(input: ArchitectureWorkerInput): unknown {
       const head = input.current.length
         ? indexArchitecture(input.current, {}, cache)
         : null;
-      return { documents, save: prepareSave(head, index) };
+      return { documents, save: prepareSave(head, index, documents) };
     }
     return validateHistory(input.archive);
   } finally {

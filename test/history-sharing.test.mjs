@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import {
@@ -28,6 +29,8 @@ import { startVersion } from "../dist/architecture/plan-versions-table.js";
 import { branchReview } from "../dist/architecture/branches.js";
 import { validateHistory } from "../dist/architecture/history.js";
 import { indexSchema } from "../dist/architecture/schema.js";
+import { indexArchitecture } from "../dist/architecture/model.js";
+import { DatabaseSync } from "node:sqlite";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { openDatabase, storagePath } from "../dist/storage/local.js";
 import { sharedProjectPath } from "../dist/storage/paths.js";
@@ -91,6 +94,34 @@ const entity = (records, name) =>
       r.hash !== null &&
       JSON.parse(r.key)[1] === `plan:${name}`,
   );
+/** Recorded history with each random ID named for what it is: a record by
+ * its kind, key and how many records it replaced; a checkpoint by its
+ * order. */
+const sameHistory = ({ records, changes }) => {
+  const byId = new Map(records.map((r) => [r.id, r]));
+  const checkpoints = new Map();
+  for (const change of changes)
+    if (change.checkpoint && !checkpoints.has(change.checkpoint))
+      checkpoints.set(change.checkpoint, `checkpoint ${checkpoints.size}`);
+  const named = (text) => checkpoints.get(text) ?? text;
+  const name = (id) => {
+    let depth = 0;
+    for (let r = byId.get(id); r?.previous; r = byId.get(r.previous)) depth++;
+    const r = byId.get(id);
+    return `${r.kind} ${named(r.key)} ${depth}`;
+  };
+  return JSON.stringify({
+    records: records
+      .map((r) => [name(r.id), r.hash, r.previous && name(r.previous)])
+      .sort(),
+    changes: changes.map((c) => ({
+      ...c,
+      id: undefined,
+      checkpoint: named(c.checkpoint),
+      changes: c.changes.map((d) => [name(d.record), d.before, d.after]).sort(),
+    })),
+  });
+};
 const failNextReceipt = (root) => {
   const db = openDatabase(storagePath(root, "planning"));
   db.exec(
@@ -279,15 +310,72 @@ test("record identities survive edits and reopen; removed and re-added records g
     const back = entity(exportStoreRecordedHistory(store).records, "R1");
     assert.notEqual(back.id, requirement.id);
     assert.equal(back.previous, requirement.id);
+    // A store kept open records each save against the records it last
+    // committed; one reopened for every save compares with every row. Both
+    // record the same history, record IDs aside (they are random).
+    const steps = [
+      plan(),
+      plan("Edited"),
+      plan("Edited", false),
+      plan(),
+      plan("x").map((d) => ({
+        ...d,
+        text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [] }),
+      })),
+      plan("Another requirement"),
+    ];
+    const kept = await open("kept", { writer: writer("machine-A") });
+    for (const [i, step] of steps.entries())
+      await saveStoreCheckpoint(kept, `step ${i}`, "local", step);
+    for (const [i, step] of steps.entries()) {
+      const reopened = await open("reopened", { writer: writer("machine-A") });
+      await saveStoreCheckpoint(reopened, `step ${i}`, "local", step);
+      closeArchitectureStore(reopened);
+    }
+    const reader = await open("reopened", { readOnly: true });
+    assert.equal(
+      sameHistory(exportStoreRecordedHistory(kept)),
+      sameHistory(exportStoreRecordedHistory(reader)),
+    );
+    // A writer of an older release saves between two of the kept store's
+    // and leaves the commit's mark as it was: the next save still records
+    // what changed since.
+    const first = await open("older", { writer: writer("machine-A") });
+    await saveStoreCheckpoint(first, "one", "local", design("One"));
+    const recorded = (path) =>
+      exportStoreRecordedHistory(first).records.find(
+        (r) => r.kind === "document" && r.key === path,
+      )?.hash ?? null;
+    const one = recorded("design.md");
+    const mark = first.db.prepare("SELECT * FROM recorded_index").get();
+    const older = await open("older", { writer: writer("machine-B") });
+    await saveStoreCheckpoint(older, "two", "local", [
+      ...design("Two"),
+      { path: "extra.md", text: "# Extra\n" },
+    ]);
+    older.db.exec("DELETE FROM recorded_index");
+    older.db
+      .prepare(
+        `INSERT INTO recorded_index VALUES (${Object.keys(mark)
+          .map(() => "?")
+          .join(",")})`,
+      )
+      .run(...Object.values(mark));
+    await saveStoreCheckpoint(first, "one again", "local", design("One"));
+    assert.deepEqual(
+      [recorded("design.md"), recorded("extra.md")],
+      [one, null],
+    );
     // A large document's kept digest is reused only while its text is the
-    // same: each recorded digest is the one its entity's JSON gives.
+    // same: each recorded digest is the one its entity's JSON gives, in the
+    // index schema's form, whichever way it was saved.
     for (const end of ["x", "y", "y"]) {
       const text = "# Notes\n\n" + "a".repeat(4000) + end;
       await saveStoreCheckpoint(store, "notes " + end, "local", [
         { path: "notes.md", text },
       ]);
       const records = exportStoreRecordedHistory(store).records;
-      for (const e of readStoreIndex(store).entities)
+      for (const e of indexSchema.parse(readStoreIndex(store)).entities)
         assert.equal(
           records.find(
             (r) =>
@@ -328,6 +416,62 @@ test("record identities survive edits and reopen; removed and re-added records g
       assert.ok(stableBefore.some(([key]) => key.includes("heading:")));
       await save("z-note.txt", "Second\n");
       assert.deepEqual(await stable(), stableBefore);
+      // A CLI command loading a changed design folder (as after a pull),
+      // then a Studio save: the other document's digests stay as they were.
+      await writeFile(
+        join(root, ".pymtheg/design/documents/z-note.txt"),
+        "Third\n",
+      );
+      const loaded = spawnSync(
+        process.execPath,
+        [resolve("dist/cli/main.js"), "plan", "versions", "--root", root],
+        { encoding: "utf8" },
+      );
+      assert.equal(loaded.status, 0, loaded.stderr);
+      assert.deepEqual(await stable(), stableBefore);
+      await save("z-note.txt", "Fourth\n");
+      assert.deepEqual(await stable(), stableBefore);
+      // A store recorded by an earlier release holds a raw index's digest
+      // for the heading: its first save adopts the one form once, recording
+      // no change for the heading it does not change.
+      const raw = indexArchitecture([
+        { path: "stable.md", text: "# Stable heading\n\nKept.\n" },
+      ]).entities.find((e) => e.id.startsWith("heading:"));
+      const headingKey = JSON.stringify([raw.document, raw.id]);
+      const rawDigest = createHash("sha256")
+        .update(JSON.stringify(raw))
+        .digest("hex");
+      assert.notEqual(rawDigest, new Map(stableBefore).get(headingKey));
+      const older = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+      );
+      older.prepare("DELETE FROM meta WHERE key = 'recordedDigestForm'").run();
+      older
+        .prepare(
+          "UPDATE shared_record_ids SET hash = ? WHERE kind = 'entity' AND key = ?",
+        )
+        .run(rawDigest, headingKey);
+      older.close();
+      const recorded = async () => {
+        const reader = await open("", { readOnly: true });
+        try {
+          return exportStoreRecordedHistory(reader);
+        } finally {
+          closeArchitectureStore(reader);
+        }
+      };
+      const changesBefore = (await recorded()).changes.length;
+      await save("z-note.txt", "Fifth\n");
+      assert.deepEqual(await stable(), stableBefore);
+      const after = await recorded();
+      const heading = after.records.find((r) => r.key === headingKey).id;
+      assert.deepEqual(
+        after.changes
+          .slice(changesBefore)
+          .flatMap((c) => c.changes)
+          .filter((c) => c.record === heading),
+        [],
+      );
       // Each is the digest of its entity in the schema's form, as main's
       // Studio saves record it.
       const reader = await open("", { readOnly: true });

@@ -12,6 +12,8 @@ import { hash } from "../shared/identity.js";
 import {
   nativePlanDocuments,
   nativePlanPath,
+  pageRecords,
+  planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
 import { planSchema, type PlanItem } from "./schema.js";
@@ -21,14 +23,7 @@ import {
   type ArchitectureStore,
 } from "./store.js";
 
-/** The most records a page holds. */
-export const pageRecords = 1000;
-
-/** The path of page `n` (from 1). */
-export const planPagePath = (n: number) =>
-  `architecture/plan/${String(n).padStart(5, "0")}.json`;
-
-export { nativePlanDocuments };
+export { nativePlanDocuments, pageRecords, planPagePath };
 
 /** The first page after page `last` whose path no other document takes
  * (an imported document may sit at a page path). */

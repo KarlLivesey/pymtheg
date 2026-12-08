@@ -10,12 +10,21 @@ import {
   designText,
   documentText,
   fileName,
+  joinPlans,
+  planFiles,
+  planOrder,
   planTextChanges,
+  splitPlan,
   type DesignContent,
   type DesignText,
 } from "./design-text.js";
 import type { DesignData } from "./history.js";
-import { nativePlanPath, sourceRegistryPath } from "./import-merge.js";
+import {
+  nativePlanDocuments,
+  nativePlanPath,
+  sourceRegistryPath,
+} from "./import-merge.js";
+import { planRowsFresh } from "./plan-rows.js";
 import {
   designBoundary,
   privateConflictText,
@@ -94,13 +103,49 @@ export function fullNext(store: ArchitectureStore): NextText {
   const content = storeDesignContent(store),
     files = designText(content);
   const head = storeActiveRevisionId(store);
+  const hashes = head
+    ? storeDocumentHashes(store, head)
+    : new Map<string, string>();
   return {
     digests: digestsOf(files),
     textOf: (path) => files.get(path)!,
     empty: empty(content),
-    plan:
-      (head && storeDocumentHashes(store, head).get(nativePlanPath)) ?? null,
+    plan: nativePlanKey(nativeOf(store, head, hashes), hashes),
   };
+}
+
+/** The native plan's documents at `head` (plan-pages.ts). */
+function nativeOf(
+  store: ArchitectureStore,
+  head: string | null,
+  hashes: ReadonlyMap<string, string>,
+) {
+  return nativePlanDocuments([...hashes.keys()], () =>
+    head && hashes.has(sourceRegistryPath)
+      ? readStoreDocument(store, head, sourceRegistryPath).text
+      : undefined,
+  );
+}
+
+/** What the folder's plan files were made from (meta `heldPlan`):
+ * `plan.json`'s hash, or the pages' paths and hashes in plan order. */
+function nativePlanKey(
+  native: readonly string[],
+  hashes: ReadonlyMap<string, string>,
+): string | null {
+  if (!native.length) return null;
+  if (native[0] === nativePlanPath) return hashes.get(nativePlanPath) ?? null;
+  return JSON.stringify(native.map((path) => [path, hashes.get(path)]));
+}
+
+/** The pages a plan key names, by path; null for `plan.json`'s key. */
+function heldPages(key: string | undefined) {
+  if (!key?.startsWith("[")) return null;
+  try {
+    return new Map(JSON.parse(key) as [string, string][]);
+  } catch {
+    return null;
+  }
 }
 
 /** From what changed since the folder (path → digest) was last held: a
@@ -135,10 +180,14 @@ export function changedNext(
   const digests = new Map<string, string>();
   // Files left as the folder holds them: their text is made only if asked.
   const kept = new Map<string, () => string>();
-  let planFiles: DesignText | undefined;
-  const plan = () => (planFiles ??= documentText(read(nativePlanPath)));
+  let held: DesignText | undefined;
+  const plan = () => (held ??= documentText(read(nativePlanPath)));
+  // A plan kept in pages is written as one plan (`splitNativePlan`).
+  const native = nativeOf(store, head, hashes);
+  const pages = native[0] === nativePlanPath ? [] : native;
+  const onPage = new Set(pages);
   for (const [path, hash] of hashes) {
-    if (boundary.local.has(path)) continue;
+    if (boundary.local.has(path) || onPage.has(path)) continue;
     const rewritten = boundary.shared(path);
     if (rewritten !== undefined) {
       for (const [name, text] of documentText({ path, text: rewritten }))
@@ -182,6 +231,27 @@ export function changedNext(
     } else
       for (const [name, text] of documentText(read(path))) made.set(name, text);
   }
+  if (pages.length) {
+    const files = pagedPlanFiles(
+      store,
+      pages,
+      hashes,
+      heldPages(heldPlan),
+      folder,
+      (path) => read(path).text,
+    );
+    for (const [path, digest] of folder)
+      if (
+        (path.startsWith("plan/") || onPage.has(path.slice(10))) &&
+        !files.made.has(path) &&
+        !files.gone.has(path) &&
+        files.keep(path)
+      ) {
+        digests.set(path, digest);
+        kept.set(path, () => files.whole().get(path)!);
+      }
+    for (const [name, text] of files.made) made.set(name, text);
+  }
   // Versions, entries and links are made from their rows. History is
   // made only for the recorded changes added or removed since the folder
   // was held; the rest is kept as the folder holds it. When they are not
@@ -223,8 +293,114 @@ export function changedNext(
       !hashes.size &&
       Object.values(rows).every((list) => !list.length) &&
       (changed === null ? !changes.length : !hasDesignHistory(folder)),
-    plan: hashes.get(nativePlanPath) ?? null,
+    plan: nativePlanKey(native, hashes),
   };
+}
+
+/**
+ * The folder files of a native plan kept in pages: one plan's files
+ * (`splitNativePlan`), or each page verbatim when the pages are not split.
+ * When the folder holds the plan's files as made from `held` (the pages
+ * they were made from), only the records of pages changed since are made
+ * again and the order is made from the changed pages' text and the planning
+ * rows; the rest of the folder's plan files are kept (`keep`).
+ */
+function pagedPlanFiles(
+  store: ArchitectureStore,
+  pages: readonly string[],
+  hashes: ReadonlyMap<string, string>,
+  held: ReadonlyMap<string, string> | null,
+  folder: ReadonlyMap<string, string>,
+  text: (path: string) => string,
+) {
+  let all: DesignText | undefined;
+  const whole = () => {
+    if (all) return all;
+    const joined = joinPlans(pages.map((path) => splitPlan(text(path))));
+    return (all = joined
+      ? planFiles(joined)
+      : new Map(pages.map((path) => ["documents/" + path, text(path)])));
+  };
+  const changes =
+    held && folder.has("plan/order")
+      ? pageChanges(store, pages, hashes, held, folder, text)
+      : null;
+  return changes
+    ? { ...changes, whole, keep: (path: string) => path.startsWith("plan/") }
+    : { made: whole(), gone: new Set<string>(), whole, keep: () => false };
+}
+
+/** The plan files a change to some pages makes and removes, or null when
+ * it must be made in full (a page not split, own fields that now differ
+ * between pages, a record ID twice, or an earlier page's text not kept). */
+function pageChanges(
+  store: ArchitectureStore,
+  pages: readonly string[],
+  hashes: ReadonlyMap<string, string>,
+  held: ReadonlyMap<string, string>,
+  folder: ReadonlyMap<string, string>,
+  text: (path: string) => string,
+): { made: DesignText; gone: Set<string> } | null {
+  const changed = pages.filter((path) => held.get(path) !== hashes.get(path));
+  const before = [
+    ...changed.filter((path) => held.has(path)),
+    ...[...held.keys()].filter((path) => !pages.includes(path)),
+  ].map((path) => {
+    const was = storeTextOfHash(store, held.get(path)!);
+    return was === null ? null : splitPlan(was);
+  });
+  const after = new Map(changed.map((path) => [path, splitPlan(text(path))]));
+  const first = after.get(pages[0]!) ?? splitPlan(text(pages[0]!));
+  if (!first || before.some((s) => !s) || [...after.values()].some((s) => !s))
+    return null;
+  const fields = JSON.stringify(first.document);
+  if ([...after.values()].some((s) => JSON.stringify(s!.document) !== fields))
+    return null;
+  const made = planFiles({
+    document: first.document,
+    items: [...after.values()].flatMap((s) => s!.items),
+  });
+  // Unchanged pages keep the fields the folder holds: new fields are
+  // written only when every page changed with them.
+  if (
+    fileDigest(made.get("plan/document.json")!) ===
+    folder.get("plan/document.json")
+  )
+    made.delete("plan/document.json");
+  else if (changed.length !== pages.length) return null;
+  const was = new Map<string, string>();
+  for (const s of before)
+    for (const i of s!.items) was.set(i.id, JSON.stringify(i));
+  const now = new Set<string>();
+  for (const s of after.values())
+    for (const item of s!.items) {
+      now.add(item.id);
+      if (was.get(item.id) === JSON.stringify(item))
+        made.delete(`plan/records/${fileName(item.id)}.json`);
+    }
+  // Every record ID in plan order: a changed page's from its text, the
+  // others' from the planning rows (current after a save) or their text.
+  const fresh = planRowsFresh(store.db);
+  const rows = store.db.prepare(
+    "SELECT id FROM plan_records WHERE document = ? ORDER BY position",
+  );
+  const ids = pages.flatMap((path) =>
+    after.has(path)
+      ? after.get(path)!.items.map((i) => i.id)
+      : fresh
+        ? rows.all(path).map((r) => String(r.id))
+        : (splitPlan(text(path))?.items.map((i) => i.id) ?? []),
+  );
+  if (new Set(ids.map(fileName)).size !== ids.length) return null;
+  const order = planOrder(ids.map((id) => ({ id })));
+  if (fileDigest(order) === folder.get("plan/order")) made.delete("plan/order");
+  else made.set("plan/order", order);
+  const gone = new Set(
+    [...was.keys()]
+      .filter((id) => !now.has(id))
+      .map((id) => `plan/records/${fileName(id)}.json`),
+  );
+  return { made, gone };
 }
 
 type Change = DesignData["changes"][number];

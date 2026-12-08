@@ -14,6 +14,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -1170,11 +1171,21 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         ["architecture/plan/00003.json", 1],
       ],
     );
+    // The design folder keeps a paged plan as one plan, a file per record:
+    // an edit rewrites only its record's file.
+    const folder = join(root, ".pymtheg/design");
+    const inode = async (id) =>
+      (await stat(join(folder, `plan/records/${id}.json`))).ino;
+    const [p0, p998] = [await inode("P0"), await inode("P998")];
     await changePlanVersion({
       ...options,
       action: "plan",
       items: [{ item: "P998", note: "Edited" }],
     });
+    assert.deepEqual(
+      [(await inode("P0")) === p0, (await inode("P998")) === p998],
+      [true, false],
+    );
     const edited = await pages();
     assert.deepEqual(
       [edited[1][1] !== split[1][1], edited[2][1] === split[2][1]],
@@ -1211,6 +1222,122 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     assert.equal(
       (await planItemDetail({ ...options, item: "P0" })).title,
       "Page 0",
+    );
+    const order = (await readFile(join(folder, "plan/order"), "utf8"))
+      .split("\n")
+      .filter(Boolean);
+    assert.deepEqual(
+      [
+        order.length,
+        order.at(-1),
+        existsSync(join(folder, "documents/architecture/plan/00002.json")),
+        existsSync(join(folder, "documents/architecture/plan/00001.json")),
+      ],
+      [1002, "S1", false, true],
+    );
+    // A clone loads the folder into pages again, beside the imported page.
+    const clone = await mkdtemp(join(tmpdir(), "pym-paged-clone-"));
+    try {
+      const local = [".pymtheg/shared", ".pymtheg/rebuildable"].map((p) =>
+        join(root, p),
+      );
+      await cp(root, clone, {
+        recursive: true,
+        filter: (path) => !local.some((p) => path.startsWith(p)),
+      });
+      assert.equal(
+        (await planItemDetail({ root: clone, writer, item: "P998" })).note,
+        "Edited",
+      );
+      const s = await openArchitectureStore(clone, { readOnly: true });
+      try {
+        assert.deepEqual(
+          storeDocumentPaths(s).filter((p) =>
+            p.startsWith("architecture/plan"),
+          ),
+          [
+            "architecture/plan/00001.json",
+            "architecture/plan/00002.json",
+            "architecture/plan/00003.json",
+          ],
+        );
+      } finally {
+        closeArchitectureStore(s);
+      }
+    } finally {
+      await rm(clone, { recursive: true, force: true });
+    }
+    // A private import at a page path stays its own through a reload of
+    // the folder: the pages loaded leave its path to it.
+    const privately = await openArchitectureStore(root, { writer });
+    try {
+      const head = storeActiveRevisionId(privately);
+      const documents = storeDocumentPaths(privately, head).map((path) =>
+        readStoreDocument(privately, head, path),
+      );
+      const registry = sourceRegistry(documents);
+      for (const source of registry.sources)
+        if (source.id === "folder:elsewhere") source.private = true;
+      await saveStoreCheckpoint(privately, "Private import", "test", [
+        ...documents.filter((d) => d.path !== registryDocument(registry).path),
+        registryDocument(registry),
+      ]);
+    } finally {
+      closeArchitectureStore(privately);
+    }
+    // A write publishes the store's design to the folder.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "P2", note: "Published" }],
+    });
+    const p1 = join(folder, "plan/records/P1.json");
+    await writeFile(
+      p1,
+      JSON.stringify(
+        { ...JSON.parse(await readFile(p1, "utf8")), title: "Pulled" },
+        null,
+        2,
+      ) + "\n",
+    );
+    assert.equal(
+      (await planItemDetail({ ...options, item: "P1" })).title,
+      "Pulled",
+    );
+    const reloaded = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const head = storeActiveRevisionId(reloaded);
+      assert.deepEqual(
+        [
+          storeDocumentPaths(reloaded, head).filter((p) =>
+            p.startsWith("architecture/plan"),
+          ),
+          JSON.parse(
+            readStoreDocument(reloaded, head, "architecture/plan/00001.json")
+              .text,
+          ).items.map((i) => i.id),
+        ],
+        [
+          [
+            "architecture/plan/00001.json",
+            "architecture/plan/00002.json",
+            "architecture/plan/00003.json",
+          ],
+          ["I1"],
+        ],
+      );
+    } finally {
+      closeArchitectureStore(reloaded);
+    }
+    // A record ID too long to name its file is refused on pages as in
+    // plan.json, before anything is saved.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "é".repeat(42), title: "Long" }],
+      }),
+      /too long to name a design file/,
     );
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -1956,6 +2083,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           report: { snapshot: { files: [{ file }] } },
           ir: null,
           overlays: [],
+          records: ["plan:R4"],
         });
       closeHistory(runs);
       const archive = join(notes, "history.json");
@@ -1971,8 +2099,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             JSON.parse(exported).verification.runs.map((r) => r.id),
             exported.includes(root),
             loadRun(arrived, "shared-run")?.file,
+            loadRun(arrived, "shared-run")?.records,
           ],
-          [["shared-run"], false, join(fresh, "main.pym")],
+          [["shared-run"], false, join(fresh, "main.pym"), ["plan:R4"]],
         );
       } finally {
         closeHistory(arrived);
