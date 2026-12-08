@@ -190,13 +190,19 @@ export function streamedDigest(
   root: string,
   known: (path: string) => { digest: string; stat: string } | undefined,
   withDigest = true,
+  /** Each file as it is met, with the entry `known` gave for it. */
+  seen?: (
+    path: string,
+    file: FolderFile,
+    entry: { digest: string; stat: string } | undefined,
+  ) => void,
 ): {
   digest: string | undefined;
   blank: boolean;
   files: number;
   known: number;
 } | null {
-  let entry: { digest: string } | undefined;
+  let entry: { digest: string; stat: string } | undefined;
   const files = designFiles(root, (path) => (entry = known(path)), false);
   if (!files) return null;
   let blank = true,
@@ -207,6 +213,7 @@ export function streamedDigest(
       blank &&= blankFile(path, file.digest);
       count++;
       if (entry?.digest === file.digest) same++;
+      seen?.(path, file, entry);
       yield path;
       yield file.digest;
     }

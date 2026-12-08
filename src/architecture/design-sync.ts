@@ -40,9 +40,11 @@ import {
   streamedDigest,
   stateDigest,
   writeManifest,
+  writeManifestChanges,
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
+import { settledKey } from "../shared/file-stat.js";
 import {
   changedNext,
   digestsOfState,
@@ -301,14 +303,25 @@ async function storeExists(root: string) {
 /** The store's design-text marks and folder manifest (a quick read), or
  * null with no store. */
 /**
- * A read's quick check: the folder's digest streamed with each file's
- * manifest entry looked up in the store as it is met, so a large folder
- * costs a walk and no entry per file. "none" or "current" as `loadDesignText`
- * decides them from a scan; undefined when the folder must be loaded.
+ * The quick check: the folder's digest streamed with each file's manifest
+ * entry looked up in the store as it is met, so a large folder costs a walk
+ * and no entry per file. "none" or "current" as `loadDesignText` decides
+ * them from a scan; undefined when the folder must be loaded. A write's
+ * check (`keepFrom`, when its scan started) also gives the stat keys to
+ * keep: each file whose settled key (`settledKey`, the racy window) is not
+ * its manifest row's, with the folder digest the store held.
  */
 async function readCheck(
   root: string,
-): Promise<"none" | "current" | undefined> {
+  keepFrom?: bigint,
+): Promise<{
+  result: "none" | "current" | undefined;
+  /** The manifest was written with the held digest (`manifestOfHeldDigest`). */
+  manifestHeld: boolean;
+  held: string | undefined;
+  keys: Map<string, { digest: string; stat: string }>;
+}> {
+  const keys = new Map<string, { digest: string; stat: string }>();
   let db: ReturnType<typeof openDatabase> | undefined;
   let marks: Map<string, string> | undefined;
   let rows: ReturnType<ReturnType<typeof openDatabase>["prepare"]> | undefined;
@@ -372,21 +385,34 @@ async function readCheck(
           : undefined;
       },
       !manifestHeld,
+      keepFrom === undefined
+        ? undefined
+        : (path, file, entry) => {
+            const stat = settledKey(file.stat, file.modifiedNs, keepFrom);
+            if (stat && entry?.stat !== stat)
+              keys.set(path, { digest: file.digest, stat });
+          },
     );
     cursor?.return?.();
+    const answer = (result: "none" | "current" | undefined) => ({
+      result,
+      manifestHeld,
+      held: marks?.size === 1 ? marks.get(written) : undefined,
+      keys,
+    });
     if (!folder || (folder.blank && marks?.get(written) === undefined))
-      return "none";
+      return answer("none");
     // As `holdsFolder` decides: with the manifest written with the held
     // digest, file by file (every file as the manifest has it, and as many);
     // otherwise by the folder's digest.
     const held = marks?.size === 1 ? marks.get(written) : undefined;
-    if (held === undefined) return undefined;
+    if (held === undefined) return answer(undefined);
     const holds = manifestHeld
       ? folder.known === folder.files &&
         folder.files ===
           (rows ? Number(db!.prepare(manifestCount).get()?.files) : 0)
       : folder.digest === held;
-    return holds ? "current" : undefined;
+    return answer(holds ? "current" : undefined);
   } finally {
     db?.close();
   }
@@ -460,6 +486,44 @@ async function keepStatKeys(
               marks[0]!.value === digest
             )
               writeManifest(db, readManifest(db), next, digest);
+            db.exec("COMMIT");
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+          }
+        });
+      } finally {
+        db.close();
+      }
+    });
+  } catch {
+    // Kept for the next check to try again.
+  }
+}
+
+/** `keepStatKeys` for a check that found the folder the store holds (the
+ * digest `held`) with its manifest: writes the rows of `keys` alone, while
+ * the store still holds that folder. */
+async function keepKeysOf(
+  root: string,
+  held: string,
+  keys: ReadonlyMap<string, { digest: string; stat: string }>,
+) {
+  if (!keys.size) return;
+  try {
+    await withDesignLock(root, async () => {
+      const db = openDatabase(storagePath(root, "planning"));
+      try {
+        await withWriteLock(db, () => {
+          beginImmediate(db);
+          try {
+            const marks = storeMarks(db);
+            if (
+              marks.size === 1 &&
+              marks.get(written) === held &&
+              manifestOfHeldDigest(db)
+            )
+              writeManifestChanges(db, keys, held);
             db.exec("COMMIT");
           } catch (error) {
             db.exec("ROLLBACK");
@@ -561,15 +625,28 @@ export async function loadDesignText(
   // keeps nothing per file (`readCheck`); a write's keeps the stat keys it
   // had to read files for.
   if (!keepKeys) {
-    const quick = await readCheck(root);
+    const quick = (await readCheck(root)).result;
     if (quick) return quick;
   } else {
-    const view = await storeView(root);
     const started = BigInt(Date.now()) * 1_000_000n;
-    const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
-    if (nothingToLoad(quick, view)) return "none";
-    if (holds(view, quick!)) {
-      await keepStatKeys(root, view!, quick!, started);
+    const quick = await readCheck(root, started);
+    if (quick.result === "none") return "none";
+    if (quick.result === "current") {
+      // With the manifest written with the held digest, only the keys that
+      // changed are written, row by row; otherwise (an older release wrote
+      // last) the manifest is made whole again from a scan.
+      if (quick.manifestHeld)
+        await keepKeysOf(root, quick.held!, quick.keys);
+      else {
+        const view = await storeView(root);
+        const state = scanDesignFolder(
+          root,
+          view?.manifest ?? noManifest(),
+          false,
+        );
+        if (state && holds(view, state))
+          await keepStatKeys(root, view!, state, started);
+      }
       return "current";
     }
   }
