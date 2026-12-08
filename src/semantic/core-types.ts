@@ -9,6 +9,9 @@ export type Type =
   | {
       kind: "primitive";
       name: "Int" | "Nat" | "Bool" | "String" | "Unit" | "Duration";
+      /** A ranged Int or Nat alias (`type U32 = Nat in 0..4294967295;`):
+       * its values, and its name for messages. */
+      range?: { min: bigint; max: bigint; name: string };
     }
   | { kind: "nominal"; id: string; args?: Type[] }
   // A type parameter of a generic declaration, seen inside that declaration.

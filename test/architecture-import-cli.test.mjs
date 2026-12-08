@@ -231,6 +231,26 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
         { encoding: "utf8" },
       );
     };
+    // A design with no catalogue has nothing to check: not a pass.
+    const none = spawnSync(
+      process.execPath,
+      [
+        resolve("dist/cli/main.js"),
+        "architecture",
+        "contracts",
+        "--root",
+        copy,
+        "--json",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.deepEqual(
+      [none.status, JSON.parse(none.stdout).error.message],
+      [
+        3,
+        "This design has no imported catalogue function with call edges to check",
+      ],
+    );
     const disagrees = await contracts(
       { label: "String" },
       [{ callee: "api.count", bindings: { n: "label" } }],
@@ -254,7 +274,10 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       { callee: "api.count", bindings: { n: "n" } },
     ]);
     assert.equal(agrees.status, 0, agrees.stdout + agrees.stderr);
-    assert.match(agrees.stdout, /1 arguments agree, 0 disagree, 0 unresolved/);
+    assert.match(
+      agrees.stdout,
+      /1 arguments agree \(--json lists every row\), 0 disagree, 0 unresolved/,
+    );
   }));
 
 test("CLI refresh keeps native plans and needs consent to break their links", () =>
