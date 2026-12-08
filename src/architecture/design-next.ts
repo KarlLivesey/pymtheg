@@ -453,7 +453,7 @@ function touchedDesign(changed: readonly string[]) {
   for (const id of changed)
     if (id.startsWith(rowChange + "version:"))
       versions.add(id.slice(rowChange.length + 8));
-    else if (id.startsWith(rowChange + "link:") && false)
+    else if (id.startsWith(rowChange + "link:"))
       links.add(id.slice(rowChange.length + 5));
   return { versions, links };
 }
