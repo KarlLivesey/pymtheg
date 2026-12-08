@@ -224,7 +224,14 @@ export function captureIndex(
   checkpoint: string,
   time: string,
 ) {
-  commitIndexRecords(history, indexRecords(index), checkpoint, index.id, time);
+  commitIndexRecords(
+    history,
+    indexRecords(index),
+    checkpoint,
+    index.id,
+    time,
+    null,
+  );
 }
 
 /** One recorded-history record: kind, key and digest. */
@@ -270,19 +277,42 @@ export function indexRecords(made: ArchitectureIndex): IndexRecord[] {
   return records;
 }
 
-/** The index records this process last committed to a database, and the
- * token that commit left in it (`recorded_index`). While the database holds
- * that token, its document, entity and link rows hold exactly these
- * records: only `commitIndexRecords` writes those kinds and leaves a new
- * token, `adoptDigestForm` rewrites them and leaves none, and a commit
- * rolled back leaves the token before. The next commit then compares the index with these, not with
- * every row. */
+/** The index records this process last committed to a database, with the
+ * mark that commit left in it (`recorded_index`): a random token, the
+ * sequence of its recorded change and its checkpoint. While the database
+ * holds that mark, the checkpoint a save makes follows that one, and no
+ * later recorded change touches a document, entity or link record, its
+ * rows of those kinds hold exactly these records. A commit by another
+ * process of this release leaves another token; a writer of an older
+ * release, which leaves the mark as it is, makes another checkpoint and
+ * records the records it changes; `adoptDigestForm` removes the mark; a
+ * commit rolled back leaves the mark before. Then the next commit compares
+ * the index with every row, as before. */
 const committedIndex = new WeakMap<
   DatabaseSync,
   { token: string; records: Map<string, IndexRecord> }
 >();
+const indexKinds = new Set(["document", "entity", "link"]);
 const indexToken =
-  "CREATE TABLE IF NOT EXISTS recorded_index (one INTEGER PRIMARY KEY CHECK (one = 1), token TEXT NOT NULL)";
+  "CREATE TABLE IF NOT EXISTS recorded_index (one INTEGER PRIMARY KEY CHECK (one = 1), token TEXT NOT NULL, sequence INTEGER NOT NULL, checkpoint TEXT NOT NULL)";
+
+/** Whether a recorded change after `sequence` changed a document, entity
+ * or link record. */
+function indexChangedSince(db: DatabaseSync, sequence: number) {
+  const kind = db.prepare(
+    "SELECT kind FROM shared_record_ids WHERE id=? UNION ALL SELECT kind FROM shared_record_lineage WHERE id=?",
+  );
+  for (const row of db
+    .prepare("SELECT body FROM recorded_changes WHERE sequence > ?")
+    .iterate(sequence)) {
+    const change = JSON.parse(String(row.body)) as RecordedChange;
+    for (const { record } of change.changes) {
+      const found = kind.get(record, record)?.kind;
+      if (found === undefined || indexKinds.has(String(found))) return true;
+    }
+  }
+  return false;
+}
 /** The mark of a store whose recorded digests are all in the index
  * schema's form (`indexRecords`). */
 export const digestFormMark = "recordedDigestForm";
@@ -343,11 +373,15 @@ export function commitIndexRecords(
   checkpoint: string,
   snapshot: string,
   time: string,
+  /** The checkpoint `checkpoint` follows. */
+  parent: string | null,
 ) {
   const db = history.db;
   db.exec(indexToken);
   const held = committedIndex.get(db),
-    token = db.prepare("SELECT token FROM recorded_index").get()?.token;
+    mark = db
+      .prepare("SELECT token, sequence, checkpoint FROM recorded_index")
+      .get();
   // The first record of each kind and key counts, as `commit` takes them.
   const next = new Map<string, IndexRecord>();
   for (const record of records) {
@@ -355,7 +389,12 @@ export function commitIndexRecords(
     if (!next.has(at)) next.set(at, record);
   }
   const checkpointRecord: IndexRecord = ["checkpoint", checkpoint, snapshot];
-  if (held && held.token === token) {
+  if (
+    held &&
+    mark?.token === held.token &&
+    mark.checkpoint === parent &&
+    !indexChangedSince(db, Number(mark.sequence))
+  ) {
     const changed: IndexRecord[] = [];
     for (const [at, record] of next)
       if (held.records.get(at)?.[2] !== record[2]) changed.push(record);
@@ -365,11 +404,16 @@ export function commitIndexRecords(
     commit(history, [...changed, checkpointRecord], checkpoint, gone, time);
   } else
     commit(history, [...records, checkpointRecord], checkpoint, true, time);
-  const mark = randomUUID();
+  const token = randomUUID(),
+    sequence = Number(
+      db
+        .prepare("SELECT coalesce(max(sequence),0) AS n FROM recorded_changes")
+        .get()!.n,
+    );
   db.prepare(
-    "INSERT INTO recorded_index VALUES (1, ?) ON CONFLICT(one) DO UPDATE SET token=excluded.token",
-  ).run(mark);
-  committedIndex.set(db, { token: mark, records: next });
+    "INSERT INTO recorded_index VALUES (1, ?, ?, ?) ON CONFLICT(one) DO UPDATE SET token=excluded.token, sequence=excluded.sequence, checkpoint=excluded.checkpoint",
+  ).run(token, sequence, checkpoint);
+  committedIndex.set(db, { token, records: next });
 }
 
 function commit(
