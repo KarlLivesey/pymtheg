@@ -377,14 +377,13 @@ async function readCheck(
           "SELECT path, digest, stat FROM design_text_files ORDER BY path",
         );
         all.setReturnArrays(true);
-        const row = db!.prepare(
-          "SELECT 1 FROM design_text_files WHERE path = ?",
+        const unlisted = db!.prepare(
+          "SELECT count(*) AS n FROM json_each(?) AS j WHERE NOT EXISTS (SELECT 1 FROM design_text_files WHERE path = j.value)",
         );
-        row.setReturnArrays(true);
         const check = heldFolderCheck(
           root,
           all.iterate() as Iterable<Row>,
-          (path) => row.get(path) !== undefined,
+          (paths) => Number(unlisted.get(JSON.stringify(paths))?.n) === 0,
           seen,
         );
         folder = check && {

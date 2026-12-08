@@ -236,7 +236,8 @@ export function streamedDigest(
  * or per directory, nor any directory's names sorted: each row's file is
  * looked at by its path, and read only when its stat key is not the row's;
  * the folder's design files are listed a directory a few entries at a time,
- * each name as the directory spells it a row's path (`listed`). The folder
+ * each name as the directory spells it a row's path (`listed`, asked of a
+ * batch of names at a time). The folder
  * holds the manifest's files when every row's file has the row's digest
  * and there are as many files as rows. Null when there is no folder. Throws
  * at a name no row has (a new file, or a name respelled where the old
@@ -247,7 +248,8 @@ export function streamedDigest(
 export function heldFolderCheck(
   root: string,
   rows: Iterable<readonly [string, string, string]>,
-  listed: (path: string) => boolean,
+  /** Whether every one of `paths` is a row's path. */
+  listed: (paths: readonly string[]) => boolean,
   seen?: (
     path: string,
     file: FolderFile,
@@ -264,6 +266,11 @@ export function heldFolderCheck(
   // A folder left to a walk in path order.
   const inOrder = () => Error("Left to a walk in path order");
   let files = 0;
+  const batch: string[] = [];
+  const asked = () => {
+    if (batch.length && !listed(batch)) throw inOrder();
+    batch.length = 0;
+  };
   const count = (directory: string, prefix: string) => {
     const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink()) throw inOrder();
@@ -275,7 +282,8 @@ export function heldFolderCheck(
           count(directory + sep + entry.name, name + "/");
         else if (!entry.isFile()) throw inOrder();
         else if (!designStagingName.test(entry.name) && designPath(name)) {
-          if (!listed(name)) throw inOrder();
+          batch.push(name);
+          if (batch.length >= 1024) asked();
           files++;
         }
       }
@@ -284,6 +292,7 @@ export function heldFolderCheck(
     }
   };
   count(top, "");
+  asked();
   let total = 0,
     blank = true,
     manifestRows = 0,
