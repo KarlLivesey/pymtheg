@@ -83,6 +83,7 @@ import {
 } from "../dist/architecture/design-folder.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
+import { writtenStat } from "../dist/architecture/design-held-save.js";
 import {
   designText,
   designTextHash,
@@ -855,6 +856,23 @@ test("plan versions: built comes from code links; finish needs every item built,
         if (await written(path)) assert.ok(key === "" || key === own, path);
         else assert.equal(key, own, path);
       }
+      // The window is taken when a written file is checked: one checked
+      // within it keeps no key though the manifest is recorded later (a
+      // slow save), so an edit made in the tick of the write is read.
+      const r2 = "plan/records/R2.json",
+        r2Stat = await stat(join(designRoot, r2), { bigint: true }),
+        r2Digest = fileDigest(await readFile(join(designRoot, r2), "utf8"));
+      const checkedAfter = async (ns) =>
+        (await writtenStat(root, r2, r2Digest, r2Stat.mtimeNs + ns)).stat;
+      const racy = await checkedAfter(1_000_000_000n);
+      assert.deepEqual(
+        [
+          racy,
+          settledKey(racy, r2Stat.mtimeNs, r2Stat.mtimeNs + 3_000_000_000n),
+          await checkedAfter(3_000_000_000n),
+        ],
+        ["", "", statKey(r2Stat)],
+      );
     } finally {
       closeArchitectureStore(keyed);
     }
