@@ -135,7 +135,7 @@ const SHAPES = [
       "src/f.ts": 'export function f(): string {\n  return "";\n}\n' + TOUCH,
       // An ES module's free require is read as the loader only under a
       // bundler's assumption: its program has a neutral differential.
-      "src/g.ts":
+      "src/g.js":
         'import { f } from "./f";\nconst m = require("./m");\nf().toUpperCase();\nm.run();\n',
       "src/m.ts": "export function run() {}\n",
     },
