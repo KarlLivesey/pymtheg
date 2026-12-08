@@ -17,8 +17,10 @@ import type { PlanItem } from "./schema.js";
  * and after: the store did not change between (`stateOf`), so every
  * statement read the state the check saw. Undefined when `current()` fails;
  * read again when the store changed between, and undefined when it keeps
- * changing. `current()` is asked again only once the store has changed
- * since it last held. */
+ * changing. Outside a transaction, `current()` is asked again only once the
+ * store has changed since it last held; inside one it is always asked, and
+ * what it answers is not kept: a rollback undoes the writes without moving
+ * the store's state back. */
 export function readWhileCurrent<T>(
   db: Database,
   current: () => boolean,
@@ -26,9 +28,10 @@ export function readWhileCurrent<T>(
 ): { value: T } | undefined {
   for (let attempt = 0; attempt < 3; attempt++) {
     const before = stateOf(db);
-    if (held.get(current) !== before) {
+    const open = db.isTransaction;
+    if (open || held.get(current) !== before) {
       if (!current()) return undefined;
-      held.set(current, before);
+      if (!open) held.set(current, before);
     }
     const value = read();
     if (stateOf(db) === before) return { value };

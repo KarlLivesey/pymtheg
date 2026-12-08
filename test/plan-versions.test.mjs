@@ -937,6 +937,21 @@ test("plan versions: built comes from code links; finish needs every item built,
     } finally {
       closeArchitectureStore(keyed);
     }
+    // A read takes a file whose stat key the manifest holds from the
+    // manifest, unread; a same-size edit with a new modification time is
+    // read, and loaded.
+    assert.equal(await loadDesignText(root), "current");
+    const r2File = join(designRoot, "plan/records/R2.json"),
+      r2Text = await readFile(r2File, "utf8");
+    assert.ok(r2Text.includes("Keyed"));
+    await writeFile(r2File, r2Text.replace("Keyed", "Keyes"));
+    const edited = new Date("2030-01-01T00:00:00Z");
+    await utimes(r2File, edited, edited);
+    assert.equal(await loadDesignText(root, undefined, false), "rebuilt");
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R2" })).note,
+      "Keyes",
+    );
     // Files given new times and inodes but not new text (a checkout, copy or
     // restore): a read leaves the store as it is (it may be a read-only or
     // backup open), and the next write's check keeps their new keys.
