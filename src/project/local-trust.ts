@@ -145,11 +145,18 @@ export async function insideCheckout(
   } catch {
     return false;
   }
+  // A folder not made yet lies where its nearest existing ancestor really
+  // is: that ancestor is resolved (through any symlink) and walked from.
   let dir = folder;
-  try {
-    dir = await realpath(folder);
-  } catch {
-    /* compare what exists of it */
+  for (;;) {
+    try {
+      dir = await realpath(dir);
+      break;
+    } catch {
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
   }
   for (;;) {
     try {

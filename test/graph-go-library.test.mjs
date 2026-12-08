@@ -651,6 +651,10 @@ test("a member of a dependency type is its declaring owner, read from the module
       await symlink(join(checkout, "inside"), join(cache, "linked"));
       process.env.PYMTHEG_CACHE_HOME = join(cache, "linked");
       assert.equal(await dependencyReadsFolder(checkout), undefined);
+      // Also when its last folders are not made yet: the nearest existing
+      // one is inside the checkout.
+      process.env.PYMTHEG_CACHE_HOME = join(cache, "linked", "not", "yet");
+      assert.equal(await dependencyReadsFolder(checkout), undefined);
       process.env.PYMTHEG_CACHE_HOME = previousCache;
       assert.ok(await dependencyReadsFolder(checkout));
     } finally {
