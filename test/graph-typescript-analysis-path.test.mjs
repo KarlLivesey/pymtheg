@@ -11,7 +11,9 @@ import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { languageRegistry } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
-import typescript from "../dist/graph/languages/typescript/index.js";
+import typescript, {
+  injectedExtractionFaults,
+} from "../dist/graph/languages/typescript/index.js";
 import * as graphStore from "../dist/graph/store.js";
 
 test("the index report names the TypeScript analysis path", async () => {
@@ -104,6 +106,50 @@ test("the index report names the TypeScript analysis path", async () => {
     assert.deepEqual(await index(), [
       { module: "typescript", path: "full", declined: ["receiver walk input"] },
     ]);
+    // A failure a sync keeps (#926) stands as stored outside the programs
+    // that load the edited file: a body edit is still scoped. In one of
+    // them, it is not.
+    const sync = async () =>
+      (
+        await executeGraph(
+          { command: "search", root, args: ["f"] },
+          { registry },
+        )
+      ).sync.report?.analysisPaths;
+    await write(
+      "other/tsconfig.json",
+      JSON.stringify({ compilerOptions: { strict: true }, include: ["."] }),
+    );
+    await write("other/crash.ts", "export const crash = 1;\n");
+    await write("src/crash.ts", "export const near = 1;\n");
+    injectedExtractionFaults.add("other/crash.ts");
+    try {
+      await executeGraph({ command: "index", root }, { registry });
+      await write(
+        "src/f.ts",
+        f.replace("  return 'f';", "  void 2;\n  return 'f';") +
+          "export const g = 1;\n",
+      );
+      assert.deepEqual(await sync(), [
+        { module: "typescript", path: "scoped" },
+      ]);
+      injectedExtractionFaults.add("src/crash.ts");
+      await executeGraph({ command: "index", root }, { registry });
+      await write(
+        "src/f.ts",
+        f.replace("  return 'f';", "  void 3;\n  return 'f';") +
+          "export const g = 1;\n",
+      );
+      assert.deepEqual(await sync(), [
+        {
+          module: "typescript",
+          path: "full",
+          declined: ["a loading program loads a result it cannot stand on"],
+        },
+      ]);
+    } finally {
+      injectedExtractionFaults.clear();
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
