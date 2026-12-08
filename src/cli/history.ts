@@ -72,6 +72,7 @@ export async function historyCommand(
         lines = [
           `Exported ${e.checkpoints} checkpoints, ${e.planVersions} plan versions, ${e.codeLinks} code links and ${e.recordedChanges} recorded changes to ${file}.`,
           ...(e.privateSources ? [`Private sources: ${e.privateSources}`] : []),
+          `Verification runs: ${e.verificationRuns}${e.verificationRunsLeftOut ? `; ${e.verificationRunsLeftOut}` : "."}`,
         ];
       } else {
         const i = await history
@@ -82,6 +83,7 @@ export async function historyCommand(
         data = i;
         lines = [
           `Imported ${i.importedRevisions} checkpoints from ${file}: added ${i.design.planVersions} plan versions, ${i.design.codeLinks} code links and ${i.design.recordedChanges} recorded changes.`,
+          `Verification runs: added ${i.verificationRuns.added}, already here ${i.verificationRuns.existing}.`,
           i.keptCurrent
             ? "The current checkpoint stays current."
             : `Current checkpoint: ${String(i.active).slice(0, 12)}.`,

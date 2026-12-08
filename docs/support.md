@@ -191,7 +191,10 @@ label; `design_history` `includePrivate` keeps them and says so (CLI:
 merge). A checkout that keeps `.pymtheg/design/` out of Git hands its design on
 with that archive: commit FILE, and `history import FILE` in a fresh checkout
 gives the same current checkpoint, record IDs, document hashes and design
-files, without the private sources. A path the
+files, without the private sources. The archive also carries the project's
+kept verification runs, readable by their IDs after the import; a run that
+read a private source's file stays on this machine unless private sources
+are included. A path the
 shared design also holds (a teammate's document pulled at the same path) keeps
 the shared text; `doctor`, every plan, link and document write's reply
 (`privateConflicts`) and a banner in Studio's design view name it as a conflict.
