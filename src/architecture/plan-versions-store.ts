@@ -413,7 +413,10 @@ function itemRow(
     ...(entry.state
       ? { entry: entryDigest({ ...entry, state: entry.state }) }
       : {}),
+    // A record that requires its parts is not built by its own code: its
+    // row names the parts it waits on instead.
     ...(state === "planned" &&
+    !record?.requires &&
     baseline &&
     current.length &&
     current.every((l) => baseline[l.id] === l.fingerprint)

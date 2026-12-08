@@ -33,7 +33,10 @@ export function PlanStructureFields({
 }) {
   // Clearing a field removes it: optional record fields are absent, never undefined.
   const set =
-    <K extends "parent" | "location" | "requires">(key: K, value: PlanItem[K] | undefined) =>
+    <K extends "parent" | "location" | "requires">(
+      key: K,
+      value: PlanItem[K] | undefined,
+    ) =>
     (old: PlanItem): PlanItem => {
       const next = { ...old };
       if (value === undefined) delete next[key];
@@ -90,9 +93,7 @@ export function PlanStructureFields({
             type="checkbox"
             checked={item.requires === "parts"}
             onChange={(e) =>
-              onChange(
-                set("requires", e.target.checked ? "parts" : undefined),
-              )
+              onChange(set("requires", e.target.checked ? "parts" : undefined))
             }
           />{" "}
           Built only when all its parts are (its own code links do not count)
