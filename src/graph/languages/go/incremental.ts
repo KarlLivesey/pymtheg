@@ -146,6 +146,17 @@ function mentions(data: unknown, names: ReadonlySet<string>): boolean {
   );
 }
 
+/** Whether facts read a qualified name (`{ q: "pkg", n: "Name" }`). */
+function readsQualifier(data: unknown): boolean {
+  if (!data || typeof data !== "object") return false;
+  if (
+    typeof (data as { q?: unknown }).q === "string" &&
+    (data as { q: string }).q
+  )
+    return true;
+  return Object.values(data).some(readsQualifier);
+}
+
 /** Matches any of the names as a whole Go identifier. */
 function spelling(names: ReadonlySet<string>): RegExp {
   const alternatives = [...names].map((name) =>
@@ -197,9 +208,9 @@ export function affectedFiles(
     // Only ordinary functions changed, or the frame is the same and the
     // change is to named declarations: either way it is a set of names.
     // Imports are file-scoped (a dot import's names too): a frame that
-    // differs only in them changes what the file's own references and
-    // declarations read, so the file is decided again and every name it
-    // declares, before and after, is changed.
+    // differs only in them changes what the file's own references read (the
+    // file is decided again) and what its declarations that read an import
+    // mean (their names change, below).
     const sameFrame =
       before.global === after.global ||
       frame(old.result, oldFact) === frame(file.result, newFact);
@@ -216,11 +227,22 @@ export function affectedFiles(
     const earlier = symbolsByName(old, chosen);
     const later = symbolsByName(file, chosen);
     for (const name of new Set([...earlier.keys(), ...later.keys()]))
-      if (
-        importsOnly ||
-        JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name))
-      )
+      if (JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name)))
         names.add(name);
+    if (importsOnly) {
+      // A dot import puts the imported names in the file block, where any
+      // unqualified name may now be read: every declared name changes.
+      // Any other import binds only its qualifier, so only a declaration
+      // whose facts read a qualified name (`q`) can change meaning.
+      const dots = (fact: FileFact) =>
+        JSON.stringify(
+          fact.imports.filter((i) => i.alias === ".").map((i) => i.path),
+        );
+      const every = dots(oldFact) !== dots(newFact);
+      for (const symbol of [...old.result.symbols, ...file.result.symbols])
+        if (every || readsQualifier(resolutionData(symbol.data)))
+          names.add(symbol.name);
+    }
     changedDirectories.add(directoryOf(file.path));
     edited.add(file.path);
   }
