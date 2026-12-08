@@ -33,7 +33,9 @@ import {
   fileDigest,
   folderDigest,
   holdsDigest,
+  holdsFolder,
   holdsState,
+  manifestOfHeldDigest,
   manifestOf,
   noManifest,
   readManifest,
@@ -227,8 +229,15 @@ export function designFilesState(
       filesRevision: meta(store, writtenRevision) ?? null,
       message: `A design write stopped before all the shared design files under ${designFolder} were written; the store is at revision ${storeRevision}. The next design command finishes writing them.`,
     };
-  const folder = scanDesignFolder(root, readManifest(store.db), false);
-  const outside = !!folder && !holdsState(meta(store, written), folder);
+  const manifest = readManifest(store.db),
+    folder = scanDesignFolder(root, manifest, false);
+  const outside =
+    !!folder &&
+    !holdsFolder(
+      meta(store, written),
+      manifestOfHeldDigest(store.db) ? manifest : null,
+      folder,
+    );
   // A store from before the revision was recorded holds the folder it last
   // wrote unless a write is under way.
   const filesRevision =
@@ -307,6 +316,7 @@ async function storeView(root: string) {
       return {
         marks: new Map(rows.map((r) => [String(r.key), String(r.value)])),
         manifest: readManifest(db),
+        manifestHeld: manifestOfHeldDigest(db),
       };
     } finally {
       db.close();
@@ -378,7 +388,12 @@ async function keepStatKeys(
 
 /** Whether the store's marks say it already holds the folder `state`. */
 const holds = (view: StoreView, state: FolderState) =>
-  view?.marks.size === 1 && holdsState(view.marks.get(written), state);
+  view?.marks.size === 1 &&
+  holdsFolder(
+    view.marks.get(written),
+    view.manifestHeld ? view.manifest : null,
+    state,
+  );
 
 /** A folder with nothing to load: none, or blank (as init leaves it) while
  * this store never wrote a design there. A blank folder the store did

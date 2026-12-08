@@ -107,6 +107,22 @@ const entriesOf = (state: FolderState) =>
 /** The folder's digest from its state. */
 export const stateDigest = (state: FolderState) =>
   folderDigest(entriesOf(state));
+/** Whether a store holding the folder digest `held` holds the folder
+ * `state`. With `manifest`, the store's manifest written with `held`
+ * (`manifestOfHeldDigest`), they are compared file by file, which needs
+ * no hash of every file; otherwise by digest. */
+export function holdsFolder(
+  held: string | undefined,
+  manifest: Manifest | null,
+  state: FolderState,
+) {
+  if (held === undefined) return false;
+  if (!manifest) return holdsState(held, state);
+  if (manifest.size !== state.size) return false;
+  for (const [path, file] of state)
+    if (manifest.get(path)?.digest !== file.digest) return false;
+  return true;
+}
 /** `holdsDigest` of a folder state. */
 export const holdsState = (held: string | undefined, state: FolderState) =>
   holdsDigest(held, entriesOf(state));
