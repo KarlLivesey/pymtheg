@@ -6,11 +6,8 @@ import { dirname, join } from "node:path";
 import { statKey } from "../shared/file-stat.js";
 import { designFolder } from "../storage/layout.js";
 import {
-  changedDigest,
   fileDigest,
   folderDigest,
-  holdsDigest,
-  isFolderDigest,
   manifestOfHeldDigest,
   type FolderFile,
   type Manifest,
@@ -54,11 +51,9 @@ export async function heldSave(
     return null;
   const folder = new Map([...manifest].map(([path, e]) => [path, e.digest]));
   // A manifest written with the digest the store holds is that folder's;
-  // any other (an older release's) is checked against the digest. A store
-  // that kept the digest's older form has it made once from the manifest.
-  if (!manifestOfHeldDigest(store.db) && !holdsDigest(heldDigest, folder))
+  // any other (one an older release wrote) is checked against the digest.
+  if (!manifestOfHeldDigest(store.db) && folderDigest(folder) !== heldDigest)
     return null;
-  const base = isFolderDigest(heldDigest) ? heldDigest : folderDigest(folder);
   // A folder removed as a whole is written again by the full path.
   try {
     if (!(await lstat(join(root, designFolder))).isDirectory()) return null;
@@ -76,10 +71,9 @@ export async function heldSave(
   for (const path of touched)
     if (!(await asHeld(root, path, manifest.get(path), absentDirectories)))
       return null;
-  const digest = changedDigest(
-    base,
-    touched.map((path) => [path, folder.get(path), next.digests.get(path)]),
-  );
+  // Kept in the one form every release computes and compares
+  // (`folderDigest`), so an older release reads this folder correctly.
+  const digest = folderDigest(next.digests);
   if (!touched.length) {
     await holdFolderChanges(store, new Map(), digest, seen, {
       [heldPlan]: next.plan,

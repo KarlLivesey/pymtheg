@@ -53,79 +53,31 @@ export const designPath = (path: string) =>
 /** A file's digest. */
 export const fileDigest = (text: string) => hash(text);
 
-/** One digest of the whole folder: the sum, modulo 2^256, of a hash of
- * each file's path and digest. A sum does not depend on order, so a save
- * changes it by the files it writes or removes (`changedDigest`), without
- * hashing every file again. It detects change between states Pymtheg
- * writes and reads; it is not a security boundary (files can be chosen to
- * give two folders one sum). */
-export const folderDigest = (digests: Iterable<readonly [string, string]>) => {
-  let sum = 0n;
-  for (const [path, digest] of digests) sum += entryValue(path, digest);
-  return asDigest(sum);
-};
-const sumForm = "sum:",
-  modulus = 1n << 256n;
-/** Whether `digest` is a folder digest in this form. */
-export const isFolderDigest = (digest: string) => digest.startsWith(sumForm);
-const entryValue = (path: string, digest: string) =>
-  BigInt("0x" + hashPartsOf([path, digest]));
-const asDigest = (sum: bigint) =>
-  sumForm + (((sum % modulus) + modulus) % modulus).toString(16);
+/** One digest of the whole folder, from each file's path and digest. Every
+ * release computes and compares it in this form. */
+export const folderDigest = (digests: Iterable<readonly [string, string]>) =>
+  hashPartsOf([...digests].sort(([a], [b]) => compareText(a, b)).flat());
 
-/** `digest`, a folder's, after each change: a file's path, its digest
- * before and its digest after (undefined: no file). */
-export function changedDigest(
-  digest: string,
-  changes: Iterable<readonly [string, string | undefined, string | undefined]>,
-) {
-  let sum = BigInt("0x" + digest.slice(sumForm.length));
-  for (const [path, before, after] of changes) {
-    if (before !== undefined) sum -= entryValue(path, before);
-    if (after !== undefined) sum += entryValue(path, after);
-  }
-  return asDigest(sum);
-}
-
-/** Whether `held`, a folder digest a store keeps, is the digest of
- * `digests`: in this form, or in the one stores kept before it (one hash
- * of the sorted entries). */
-export function holdsDigest(
-  held: string | undefined,
-  digests: Iterable<readonly [string, string]>,
-) {
-  if (held === undefined) return false;
-  if (held.startsWith(sumForm)) return folderDigest(digests) === held;
-  return (
-    hashPartsOf([...digests].sort(([a], [b]) => compareText(a, b)).flat()) ===
-    held
-  );
-}
-
-const entriesOf = (state: FolderState) =>
-  [...state].map(([path, file]) => [path, file.digest] as const);
 /** The folder's digest from its state. */
 export const stateDigest = (state: FolderState) =>
-  folderDigest(entriesOf(state));
+  folderDigest([...state].map(([path, file]) => [path, file.digest] as const));
+
 /** Whether a store holding the folder digest `held` holds the folder
  * `state`. With `manifest`, the store's manifest written with `held`
  * (`manifestOfHeldDigest`), they are compared file by file, which needs
- * no hash of every file; otherwise by digest. */
+ * no digest of the whole folder; otherwise by digest. */
 export function holdsFolder(
   held: string | undefined,
   manifest: Manifest | null,
   state: FolderState,
 ) {
   if (held === undefined) return false;
-  if (!manifest) return holdsState(held, state);
+  if (!manifest) return stateDigest(state) === held;
   if (manifest.size !== state.size) return false;
   for (const [path, file] of state)
     if (manifest.get(path)?.digest !== file.digest) return false;
   return true;
 }
-/** `holdsDigest` of a folder state. */
-export const holdsState = (held: string | undefined, state: FolderState) =>
-  holdsDigest(held, entriesOf(state));
 
 /** The folder's files, or null when there is none. Symbolic links are
  * refused, and sizes are checked before any file is read, so an oversized
@@ -230,8 +182,6 @@ export function manifestOf(
 const table =
   "CREATE TABLE IF NOT EXISTS design_text_files (path TEXT PRIMARY KEY, digest TEXT NOT NULL, stat TEXT NOT NULL)";
 
-/** The meta row naming the store's manifest: every manifest write sets a
- * new token in its transaction. */
 /** The meta row naming the folder digest the store's manifest was last
  * written with, in the same transaction. */
 const manifestMark = "design-text-manifest";

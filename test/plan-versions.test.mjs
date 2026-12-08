@@ -89,6 +89,7 @@ import {
   readDesignText,
 } from "../dist/architecture/design-text.js";
 import {
+  loadDesignText,
   saveDesignText,
   storeDesignContent,
 } from "../dist/architecture/design-sync.js";
@@ -750,14 +751,27 @@ test("plan versions: built comes from code links; finish needs every item built,
       closeArchitectureStore(store);
     }
     // A save through another connection (a CLI save while Studio is open)
-    // is seen by one that read the manifest before it, and one that leaves
-    // the manifest's mark as it was (a writer of an older release) has the
-    // next save check the manifest in full.
-    // A store that kept the digest's older form saves, and keeps it in the
-    // new form.
+    // is seen by one that read the manifest before it; one that leaves the
+    // manifest's mark as it was (a writer of an older release) has the next
+    // save check the manifest in full. The digest is kept in the sorted
+    // form every release computes, so an older Studio still running after
+    // an upgrade reads a folder changed outside as changed and loads it;
+    // and a load such a release left part way (its loading mark set, the
+    // store's digest not yet) is finished, not refused or written over.
     const open = await openArchitectureStore(root);
     const mark = (key, value) =>
-      open.db.prepare("UPDATE meta SET value=? WHERE key=?").run(value, key);
+      open.db
+        .prepare(
+          "INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        )
+        .run(key, value);
+    const sortedDigest = (text) =>
+      hashPartsOf(
+        [...text]
+          .map(([p, t]) => [p, fileDigest(t)])
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .flat(),
+      );
     try {
       const before = readManifest(open.db),
         manifestMark = open.db
@@ -771,22 +785,30 @@ test("plan versions: built comes from code links; finish needs every item built,
         });
       await saveR2("Seen");
       mark("design-text-manifest", manifestMark);
-      const seen = readManifest(open.db);
       assert.notEqual(
-        seen.get("plan/records/R2.json").digest,
+        readManifest(open.db).get("plan/records/R2.json").digest,
         before.get("plan/records/R2.json").digest,
       );
-      const sorted = [...seen]
-        .map(([p, e]) => [p, e.digest])
-        .sort(([a], [b]) => (a < b ? -1 : 1));
-      mark("design-text", hashPartsOf(sorted.flat()));
       await saveR2("Seen again");
-      const now = await readDesignText(root);
-      assert.equal(
-        now.get("plan/records/R2.json").includes("Seen again"),
-        true,
+      let now = await readDesignText(root);
+      assert.ok(now.get("plan/records/R2.json").includes("Seen again"));
+      assert.equal(heldDigest(open), sortedDigest(now));
+      const r2 = join(root, ".pymtheg/design/plan/records/R2.json");
+      await writeFile(
+        r2,
+        (await readFile(r2, "utf8")).replace("Seen again", "Edited outside"),
       );
-      assert.equal(heldDigest(open), designTextHash(now));
+      now = await readDesignText(root);
+      mark("design-text", "a store changed since");
+      mark("design-text-loading", sortedDigest(now));
+      assert.equal(await loadDesignText(root), "rebuilt");
+      assert.equal(heldDigest(open), sortedDigest(now));
+      assert.equal(
+        open.db
+          .prepare("SELECT 1 FROM meta WHERE key='design-text-loading'")
+          .get(),
+        undefined,
+      );
     } finally {
       closeArchitectureStore(open);
     }
