@@ -23,6 +23,17 @@ function model(source, scope = {}, byteBudget) {
   }
 }
 test("source assertions expose real branch outcomes", () => {
+  // A ranged input's default domain is within its range.
+  const ranged = model(
+    "type Nonzero = Nat in 1..2; flow main(a: Nonzero) -> Nonzero bound a <= 2 { return a + 0; }",
+  );
+  assert.deepEqual(
+    [
+      ranged.states.some((s) => s.error?.code === "range"),
+      ranged.states.some((s) => s.status === "returned"),
+    ],
+    [false, true],
+  );
   const graph = model(
     "flow main(flag: Bool) -> Unit { if flag { assert true; } else { assert false; } }",
   );
