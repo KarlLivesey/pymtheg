@@ -230,6 +230,19 @@ test("saved versions keep their exact documents, names and order across reopen",
           ),
           `${name}: listed records in index order`,
         );
+        // …and the content listing a comparison walks: each record without
+        // its other hashes and search text.
+        const content = (e) => {
+          const copy = { ...e };
+          for (const field of ["reviewHash", "relationshipHash", "searchText"])
+            delete copy[field];
+          return copy;
+        };
+        assert.deepEqual(
+          [...view.contentListing()].map(content),
+          [...view.entities()].map(content),
+          `${name}: content listing`,
+        );
         // The overview's summary and index, from the rows' view, are the
         // whole index's (its documents in path order, as a fresh read
         // lists them; the save's cached index keeps their saved order).
