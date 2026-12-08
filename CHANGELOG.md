@@ -19,6 +19,7 @@ Designs can now check that a service catalogue's calls agree with the signatures
 - A record not yet built names the parts it waits on, and `requires: "parts"` builds it only from all its parts (#1133, #1137)
 - History archives carry the kept verification runs, without private-source runs or home-folder paths (#1147)
 - Plans past 1,000 records are stored in pages, and a save works in the background worker with less memory (#1127, #1135, #1144)
+- Design folders keep one file per plan record, also for plans past 1,000 records (#1149)
 
 ### Fixes
 
