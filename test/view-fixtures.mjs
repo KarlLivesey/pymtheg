@@ -212,6 +212,16 @@ export const recordEdits = () => {
       first: [base.first[0], r("R6", { title: "Sign in", parent: "plan:R1" })],
     }),
     ...both("page removed", { second: undefined }),
+    // A record whose ID cannot name its design file, on a page the save
+    // leaves alone: the save is refused all the same.
+    [
+      "too long an ID elsewhere",
+      design({ first: [...base.first, r("é".repeat(42), { title: "Long" })] }),
+      design({
+        first: [...base.first, r("é".repeat(42), { title: "Long" })],
+        second: [...base.second, r("R5", { title: "Added" })],
+      }),
+    ],
     // The planning rules a save is checked against: a parent loop and a
     // record linked to itself.
     ...both("parent loop", {

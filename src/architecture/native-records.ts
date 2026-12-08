@@ -33,6 +33,9 @@ export interface NativeRecords {
   inDocument(path: string, ids: readonly string[]): readonly NativeRecord[];
   /** The records whose ID is `id` (`R1`), in document and position order. */
   withId(id: string): readonly NativeRecord[];
+  /** The records whose ID is longer than `bytes` in UTF-8, in document and
+   * position order. */
+  withLongId(bytes: number): readonly NativeRecord[];
   /** How many records have each of `ids` (`R1`), read together; an ID no
    * record has is left out. */
   counts(ids: readonly string[]): ReadonlyMap<string, number>;
@@ -83,6 +86,7 @@ export function mergeNative(
     ofDocument: (path) => holder.get(path)?.ofDocument(path) ?? [],
     inDocument: (path, ids) => holder.get(path)?.inDocument(path, ids) ?? [],
     withId,
+    withLongId: (bytes) => sorted(both((part) => part.withLongId(bytes))),
     counts: (ids) => {
       const found = new Map(unchanged.counts(ids));
       for (const [id, n] of changed.counts(ids))
@@ -189,6 +193,8 @@ export function nativeRecordsOfDocuments(
       return (byPath.get(path) ?? []).filter((r) => only.has(r.item.id));
     },
     withId: (id) => ids.get(id) ?? [],
+    withLongId: (bytes) =>
+      all.filter((r) => Buffer.byteLength(r.item.id) > bytes),
     counts: (wanted) =>
       new Map(
         wanted.flatMap((id) => {

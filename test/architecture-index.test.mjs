@@ -246,7 +246,13 @@ test("records keep unverified status, unknown fields and stable IDs across renam
         after: nextSide.view,
       }),
       removedRecords(was, now).sort(),
-      planRecordNameProblem(now.entities(), next),
+      // As the save reads them: every record whose ID may be too long.
+      planRecordNameProblem(
+        nextSide.native
+          .withLongId(83)
+          .map((r) => ({ id: "plan:" + r.item.id, document: r.path })),
+        next,
+      ),
     ];
     assert.deepEqual(
       checks,
@@ -257,7 +263,7 @@ test("records keep unverified status, unknown fields and stable IDs across renam
       ],
       `${name}: checks`,
     );
-    if (checks[0]) refused.add(name);
+    if (checks[0] || checks[2]) refused.add(name);
     assert.deepEqual(sortedChanges(found), sortedChanges(whole), name);
     // Committed as those changes over the head's records, the store holds
     // and records what a commit of every record does; when another write
@@ -326,9 +332,13 @@ test("records keep unverified status, unknown fields and stable IDs across renam
   }
   // …and the edits break the rules they are there for.
   assert.deepEqual(
-    ["conflict comes", "record ID renamed", "parent loop", "self link"].filter(
-      (name) => !refused.has(name),
-    ),
+    [
+      "conflict comes",
+      "record ID renamed",
+      "parent loop",
+      "self link",
+      "too long an ID elsewhere",
+    ].filter((name) => !refused.has(name)),
     [],
   );
   const doc = catalogue(),

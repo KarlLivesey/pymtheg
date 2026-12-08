@@ -121,7 +121,15 @@ export function prepareSave(
     id: index.snapshotHash ?? index.id,
     documents: view.documents,
     warnings: [...view.warnings],
-    nameProblem: planRecordNameProblem(now.entities(), next),
+    // Every native record's ID must name its design file; a name is at
+    // least as many bytes as the ID and at most three times as many, so
+    // only IDs over 83 bytes can be too long, read from every page at once.
+    nameProblem: planRecordNameProblem(
+      after.native
+        .withLongId(83)
+        .map((r) => ({ id: "plan:" + r.item.id, document: r.path })),
+      next,
+    ),
     // A first save is checked against an empty design, as any later save
     // is against its head: duplicate IDs and the other planning rules hold
     // from the start.
