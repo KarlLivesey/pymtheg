@@ -280,7 +280,7 @@ const rust: LanguageModule = {
       }
     }
     // C-36: an edit the indexer can compare with the previous records is
-    // analysed in scope. In a session that may keep a program, in a worker
+    // analysed in scope. In a session that may keep a program, in a process
     // it keeps with every file's facts (resident.ts): only the changed
     // facts are read.
     const scoped = !toolchain && !!previousFiles?.size && !contextsChanged;

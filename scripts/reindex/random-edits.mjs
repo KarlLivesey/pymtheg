@@ -211,27 +211,52 @@ async function incrementalMcp(metrics) {
     }),
   );
 }
-/** This process's children (the sync process): CPU used, RSS now and its peak (Linux). */
+/**
+ * This process's descendants (the sync process and any process it keeps):
+ * CPU used, RSS now, and the sum of each one's own peak (Linux).
+ */
 function childUsage() {
+  const parents = new Map();
+  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      parents.set(pid, stat.slice(stat.lastIndexOf(")") + 2).split(" "));
+    } catch {
+      // Gone since the listing.
+    }
+  }
+  const mine = new Set([String(process.pid)]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [pid, fields] of parents)
+      if (!mine.has(pid) && mine.has(fields[1])) {
+        mine.add(pid);
+        grew = true;
+      }
+  }
+  mine.delete(String(process.pid));
   let cpuMs = 0,
     rssKiB = 0,
     peakKiB = 0;
-  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
-    let stat;
-    try {
-      stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-    } catch {
-      continue;
-    }
-    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    if (Number(fields[1]) !== process.pid) continue;
-    // utime and stime in clock ticks (100 a second), RSS in pages.
-    cpuMs += (Number(fields[11]) + Number(fields[12])) * 10;
+  for (const pid of mine) {
+    const fields = parents.get(pid);
+    // utime and stime, and those of the children it has reaped (a kept
+    // process that ended), in clock ticks (100 a second); RSS in pages.
+    cpuMs +=
+      (Number(fields[11]) +
+        Number(fields[12]) +
+        Number(fields[13]) +
+        Number(fields[14])) *
+      10;
     rssKiB += Number(fields[21]) * 4;
-    const peak = /VmHWM:\s+(\d+)/.exec(
-      readFileSync(`/proc/${pid}/status`, "utf8"),
-    );
-    peakKiB += Number(peak?.[1] ?? 0);
+    try {
+      const peak = /VmHWM:\s+(\d+)/.exec(
+        readFileSync(`/proc/${pid}/status`, "utf8"),
+      );
+      peakKiB += Number(peak?.[1] ?? 0);
+    } catch {
+      // Gone since the listing.
+    }
   }
   return { cpuMs, rssKiB, peakKiB };
 }

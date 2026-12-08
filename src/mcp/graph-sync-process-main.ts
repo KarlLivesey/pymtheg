@@ -22,7 +22,7 @@ serveGraphRequests({
     ),
     childGroups,
   },
-  // A module may keep its program between syncs (the Rust analysis worker
+  // A module may keep its program between syncs (the Rust analysis process
   // and its decoded facts), up to a sixty-fourth of the machine's memory in
   // stored JSON: 256 MiB on 16 GiB. Kept, it rests at about two to four
   // times that (Vector: 214 MiB of facts, 0.5 to 0.9 GB), so at most about

@@ -87,7 +87,7 @@ test("seeded edits through one production session each equal a cold index", asyn
   });
   try {
     // A session that may keep a program, as the sync child process's: the
-    // Rust analysis keeps its worker and every file's facts (resident.ts).
+    // Rust analysis keeps its process and every file's facts (resident.ts).
     const session = indexSession({ programBytes: 1024 * 1024 });
     // A third element: the edit's model reuses the last scoped model's
     // memo for both the loose import scans and the JS rename.
@@ -121,7 +121,7 @@ test("seeded edits through one production session each equal a cold index", asyn
         "src/m.rs",
         "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    2\n}\n",
       ],
-      // Facts that only move (moved-facts.ts): the kept worker is carried.
+      // Facts that only move (moved-facts.ts): the kept process is carried.
       [
         "src/m.rs",
         "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    5\n}\n",
@@ -136,7 +136,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       ],
     ];
     assert.equal((await index(root, session)).sync.complete, true);
-    // Rust facts the kept worker supplied, edit by edit.
+    // Rust facts the kept process supplied, edit by edit.
     const kept = [];
     const rustFacts = () =>
       graphWork.counts["analyze.rust.residentFactsKept"] ?? 0;

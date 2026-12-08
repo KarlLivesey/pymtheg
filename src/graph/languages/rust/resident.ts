@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: MIT
-// The scoped Rust analysis in a worker an index session keeps from one run
-// to the next (C-45), where the session may keep a program
-// (KeptState.programBytes: the sync child process only). The worker keeps
+// The scoped Rust analysis in a child process an index session keeps from
+// one run to the next (C-45), where the session may keep a program
+// (KeptState.programBytes: the sync child process only). The process keeps
 // the decoded facts of every input file as the run's read gave them
-// (resident-worker.ts); the indexer says which paths changed since that
+// (resident-process.ts); the indexer says which paths changed since that
 // read (AnalysisInput.since), and only their facts are read, sent and
-// decoded. Anything the kept worker cannot confirm runs as before: a worker
-// whose read is not the one the indexer last confirmed is not kept, and
-// one above the session's bound is ended after its run.
-import { Worker } from "node:worker_threads";
+// decoded. Anything it cannot confirm runs as before: a process whose read
+// is not the one the indexer last confirmed is not kept, and one above the
+// session's bound is ended after its run. A process, not a worker thread:
+// a thread that ends leaves its heap pages in this process, where they
+// would add to the next full pass's peak; a process that exits gives its
+// memory back (as the sync process itself does, #1152).
+import { fork, type ChildProcess } from "node:child_process";
 import type { AnalysisInput, FactsSince } from "../../types.js";
 import type { KeptState } from "../../session.js";
 import type { ScopedRequest } from "./index-input.js";
 import type { rustPhases } from "./index-phases.js";
 import { count } from "../../work.js";
+import { GRAPH_HEAP_MB } from "../../worker-heap.js";
 
 type Scoped = ReturnType<typeof rustPhases.analyzeScoped>;
 export interface ResidentRequest {
@@ -21,29 +25,29 @@ export interface ResidentRequest {
   context: ScopedRequest;
   /** Every input path, in path order. */
   paths: readonly string[];
-  /** The worker's kept facts stand for the paths not sent. */
+  /** The process's kept facts stand for the paths not sent. */
   reuse: boolean;
 }
 export type ResidentMessage =
   | { kind: "done"; result: Scoped }
   | { kind: "error"; message: string };
 
-/** A kept worker, the read its facts are from, and their stored bytes. */
+/** A kept process, the read its facts are from, and their stored bytes. */
 interface Resident {
-  worker: Worker;
+  child: ChildProcess;
   token: string | undefined;
   bytes: Map<string, number>;
   /** Paths changed since its facts were read, in runs that did not use it. */
   dirty: Set<string>;
   ended: boolean;
-  /** Settles once the worker has exited and its heap is gone. */
+  /** Settles once the process has exited and its memory is gone. */
   exited: Promise<unknown>;
   [Symbol.dispose](): void;
 }
 
 /**
- * Ends the worker and waits until it has exited: a run that goes on (a
- * full pass, the results' writes) must not hold its heap beside its own.
+ * Ends the process and waits until it has exited: a run that goes on (a
+ * full pass, the results' writes) must not hold its memory beside its own.
  * The session's release, which cannot wait, ends it the same way.
  */
 async function endResident(resident: Resident): Promise<void> {
@@ -54,28 +58,42 @@ async function endResident(resident: Resident): Promise<void> {
 const NAME = "resident-analysis";
 
 function startResident(): Resident {
-  const worker = new Worker(new URL("./resident-worker.js", import.meta.url));
-  // A kept worker never holds its process open.
-  worker.unref();
+  const child = fork(new URL("./resident-process.js", import.meta.url), [], {
+    serialization: "advanced",
+    stdio: ["ignore", "inherit", "inherit", "ipc"],
+    execArgv: [`--max-old-space-size=${GRAPH_HEAP_MB}`],
+  });
+  // Between runs a kept process never holds this one open (runResident
+  // holds the channel while it waits).
+  child.unref();
+  child.channel?.unref();
+  const exited = new Promise<unknown>((resolve) => {
+    child.once("exit", resolve);
+    // A process that never started sends no exit.
+    child.once("error", () => {
+      if (child.pid === undefined) resolve(undefined);
+    });
+  });
   const resident: Resident = {
-    worker,
+    child,
     token: undefined,
     bytes: new Map(),
     dirty: new Set(),
     ended: false,
-    exited: Promise.resolve(),
+    exited,
     [Symbol.dispose]() {
       if (resident.ended) return;
       resident.ended = true;
-      resident.exited = worker.terminate().catch(() => undefined);
+      if (child.exitCode === null && child.signalCode === null)
+        child.kill("SIGKILL");
     },
   };
   return resident;
 }
 
 /**
- * Runs the scoped analysis in the session's kept worker, reading only the
- * facts that changed since its kept read. Keeps the worker for the next
+ * Runs the scoped analysis in the session's kept process, reading only the
+ * facts that changed since its kept read. Keeps the process for the next
  * run when its facts are within the session's bound.
  */
 export async function residentScoped(
@@ -113,7 +131,7 @@ export async function residentScoped(
   }
   for (const file of facts)
     bytes.set(file.path, Buffer.byteLength(file.result));
-  // Until this run's read is confirmed, the worker's facts stand for none.
+  // Until this run's read is confirmed, the process's facts stand for none.
   resident.token = undefined;
   try {
     const result = await runResident(
@@ -124,7 +142,7 @@ export async function residentScoped(
     let total = 0;
     for (const size of bytes.values()) total += size;
     // After a full pass (the scoped analysis fell back) every file's record
-    // is written again, so no kept fact would stand, and the worker holds
+    // is written again, so no kept fact would stand, and the process holds
     // that pass's heap: it is not kept.
     if (!result.scoped) count("analyze.rust.residentAfterFullPass");
     if (result.scoped && total <= kept.programBytes) {
@@ -145,9 +163,9 @@ export async function residentScoped(
 }
 
 /**
- * A run that analyses without the kept worker and holds no other copy of
+ * A run that analyses without the kept process and holds no other copy of
  * the facts (the moved-facts path) keeps it: what this run's read changed
- * is added to what the worker must read again.
+ * is added to what the process must read again.
  */
 export async function carryResident(
   kept: KeptState,
@@ -166,7 +184,7 @@ export async function carryResident(
 }
 
 /**
- * Ends the kept worker before a pass that reads every file anew (a full
+ * Ends the kept process before a pass that reads every file anew (a full
  * pass): keeping it would hold a second copy of the facts at that pass's
  * peak.
  */
@@ -184,13 +202,16 @@ function runResident(
   signal: AbortSignal,
 ): Promise<Scoped> {
   signal.throwIfAborted();
-  const { worker } = resident;
+  const { child } = resident;
+  // Held while a run waits on it, so this process waits for the answer.
+  child.channel?.ref();
   return new Promise<Scoped>((resolve, reject) => {
     const settle = () => {
-      worker.off("message", message);
-      worker.off("error", fail);
-      worker.off("exit", exit);
+      child.off("message", message);
+      child.off("error", fail);
+      child.off("exit", exit);
       signal.removeEventListener("abort", abort);
+      child.channel?.unref();
     };
     const fail = (error: Error) => {
       settle();
@@ -201,23 +222,31 @@ function runResident(
       if (m.kind === "done") resolve(m.result);
       else reject(Error(m.message));
     };
-    const exit = (code: number) => {
+    const exit = (code: number | null, signalName: string | null) => {
       settle();
-      reject(Error(`Rust resident analysis worker exited (${code})`));
+      reject(
+        Error(
+          `Rust resident analysis process exited (${code ?? signalName})`,
+        ),
+      );
     };
     const abort = () => {
       settle();
-      // Busy in synchronous analysis: only ending the worker stops it.
+      // Busy in synchronous analysis: only ending the process stops it.
       resident[Symbol.dispose]();
       reject(Error("Rust analyzeScoped aborted"));
     };
-    worker.on("message", message);
-    worker.on("error", fail);
-    worker.on("exit", exit);
+    child.on("message", message);
+    child.on("error", fail);
+    child.on("exit", exit);
     signal.addEventListener("abort", abort, { once: true });
-    worker.postMessage({ kind: "run", request } satisfies {
-      kind: "run";
-      request: ResidentRequest;
-    });
+    try {
+      child.send({ kind: "run", request } satisfies {
+        kind: "run";
+        request: ResidentRequest;
+      });
+    } catch (error) {
+      fail(error instanceof Error ? error : Error(String(error)));
+    }
   });
 }
