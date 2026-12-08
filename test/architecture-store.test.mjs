@@ -380,6 +380,50 @@ test("saved versions keep their exact documents, names and order across reopen",
         );
         assert.equal([...view.entities()].filter((e) => e.planning).length, 2);
       }
+      // An earlier version that saves a revision without such a plan leaves
+      // the plan's facts (and rows of its own rule): the next writable open
+      // rebuilds the rows without them, and the revision that still holds
+      // the plan, read as a side, shows its records.
+      {
+        const other = await mkdtemp(join(tmpdir(), "pym-facts-"));
+        let earlier = await openArchitectureStore(other);
+        try {
+          const plan = planDocument("architecture/plan.json", [
+            planRecord("R1", { title: "First" }),
+          ]);
+          const escaped = {
+            ...plan,
+            text: plan.text.replace("pymtheg.plan/v1", "pymtheg.plan\\/v1"),
+          };
+          const notes = { path: "notes.md", text: "# Notes\n" };
+          const held = await saveStoreCheckpoint(earlier, "Plan", "local", [
+            notes,
+            escaped,
+          ]);
+          const { hash } = earlier.db
+            .prepare("SELECT hash FROM plan_documents WHERE document = ?")
+            .get(escaped.path);
+          await saveStoreCheckpoint(earlier, "No plan", "local", [notes]);
+          earlier.db
+            .prepare(
+              "INSERT INTO plan_documents VALUES (?, ?, '1', 0) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash",
+            )
+            .run(escaped.path, hash);
+          earlier.db.exec(
+            "UPDATE meta SET value = '4' WHERE key = 'plan_rows_rule'",
+          );
+          closeArchitectureStore(earlier);
+          earlier = await openArchitectureStore(other);
+          const side = await readStoreRevisionView(earlier, held.id);
+          assert.deepEqual(
+            [...side.entities()].filter((e) => e.planning).map((e) => e.id),
+            ["plan:R1"],
+          );
+        } finally {
+          closeArchitectureStore(earlier);
+          await rm(other, { recursive: true, force: true });
+        }
+      }
       // A store whose texts are UTF-16 gives no UTF-8 sizes from them: its
       // documents are read, so their sizes are a whole read's.
       {
