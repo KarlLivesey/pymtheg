@@ -27,6 +27,7 @@ import {
 } from "../dist/architecture/planning-integrity.js";
 import { decodeUtf8 } from "../dist/shared/text.js";
 import { indexView } from "../dist/architecture/view.js";
+import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
 const json = (path, value) => ({ path, text: JSON.stringify(value) });
 const catalogue = (name = "save") =>
@@ -206,6 +207,21 @@ test("records keep unverified status, unknown fields and stable IDs across renam
       ],
       name,
     );
+    const previous =
+      documents.length > 1 ? indexArchitecture(documents.slice(0, -1)) : empty;
+    const asked = (source) => [
+      compareArchitecture(source, indexView(previous)),
+      overviewSummary(source),
+      ...index.entities.flatMap((e) => [
+        affectedEntities(source, e.id),
+        architectureImpact(source, e.id),
+        resolveArchitectureTarget(
+          Array.isArray(source.entities) ? source.entities : source.entities(),
+          e.key,
+        ),
+      ]),
+    ];
+    assert.deepEqual(asked(view), asked(index), name);
   }
   // …and the fixtures hold what they are for.
   const shown = Object.fromEntries(
