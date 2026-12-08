@@ -36,6 +36,9 @@ interface Requirement {
   /** Its assumptions are the result's. */
   subject: Expr;
   codes: { violated: string; unshown: string };
+  /** The executor's violation code a replayed witness must give, when it
+   * differs from `mode` (a range result: `range`, not division's). */
+  replay?: "range";
   /** The definite finding: replayed `inputs`, reached, or if reached. */
   violated: (inputs: string | null, reached: boolean) => string;
   unshown: string;
@@ -134,6 +137,7 @@ function withinRange(
     at: span,
     subject: value,
     codes: { violated: "C016", unshown: "C017" },
+    replay: "range",
     violated: (inputs, reached) =>
       inputs
         ? `${what} leaves ${bounds} for source inputs ${inputs}. This example was replayed through the source executor.`
@@ -256,12 +260,14 @@ export function checkDefined(
   need: Requirement,
   span: Span,
   env: Facts,
+  /** The property's own position, when not `span`'s start. */
+  id: number = span.start,
 ): void {
   const { ir, owner, results, blocked, confirm, invalidSource } = scope;
   const valid = truth(ir, need.condition, env);
   const witness =
     valid !== true && !invalidSource.has(owner.id)
-      ? confirm(owner, env, span, need.condition, need.mode)
+      ? confirm(owner, env, span, need.condition, need.replay ?? need.mode)
       : null;
   const reached = !!witness || !env.has(conditionalPath);
   const diagnostics =
@@ -293,7 +299,7 @@ export function checkDefined(
         : [];
   const undefinedHere = !!witness || valid === false;
   results.push(
-    result(ir, `${owner.id}/${need.property}/${span.start}`, need.mode, {
+    result(ir, `${owner.id}/${need.property}/${id}`, need.mode, {
       outcome:
         undefinedHere && reached
           ? "counterexample"

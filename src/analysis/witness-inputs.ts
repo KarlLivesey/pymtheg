@@ -19,7 +19,7 @@ export function witnessInputs(
   owner: Callable,
   call: Span,
   condition: Expr,
-  mode: "precondition" | "postcondition" | "arithmetic" | "index",
+  mode: "precondition" | "postcondition" | "arithmetic" | "index" | "range",
 ) {
   type Fact = {
     inputs: Set<string>;
@@ -331,7 +331,7 @@ export function witnessInputs(
         if (mode === "postcondition" && s.kind === "return") target(f);
         // A division or list position: the statement whose expression holds it.
         if (
-          (mode === "arithmetic" || mode === "index") &&
+          (mode === "arithmetic" || mode === "index" || mode === "range") &&
           e.span.file === call.file &&
           e.span.start <= call.start &&
           call.end <= e.span.end

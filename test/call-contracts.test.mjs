@@ -235,15 +235,16 @@ test("guarded calls stay established and definite violations retain their existi
       // An operation is named by its right operand.
       [String(width.indexOf("4294967295 - b") + 13), "established", ""],
       [String(width.indexOf("a + b") + 4), "established", ""],
-      [String(width.indexOf("a - b") + 4), "inconclusive", "C017"],
+      [String(width.indexOf("a - b") + 4), "counterexample", "C016"],
       [String(width.indexOf("let v: U32 = n + n")), "established", ""],
       [String(width.indexOf("let v: U32 = n;")), "inconclusive", "C017"],
     ],
   );
-  // The product's hint is a guard the facts prove, and a negative dividend
-  // divides as the executor truncates.
+  // The product's hint is a guard the facts prove (a rule is not replayed,
+  // so its product stays unshown), and a negative dividend divides as the
+  // executor truncates.
   const factors = check(
-    "type U8 = Nat in 0..255; type I8 = Int in -128..127; flow loose(a: U8, b: U8) -> U8 { return a * b; } flow bounded(a: U8, b: U8) -> U8 { if a <= 15 && b <= 15 { return a * b; } return a; } flow signed(a: I8) -> I8 { if a < 0 { return a / 2; } return a; }",
+    "type U8 = Nat in 0..255; type I8 = Int in -128..127; rule loose(a: U8, b: U8) -> U8 = a * b; flow bounded(a: U8, b: U8) -> U8 { if a <= 15 && b <= 15 { return a * b; } return a; } flow signed(a: I8) -> I8 { if a < 0 { return a / 2; } return a; }",
   ).report;
   assert.deepEqual(
     [
@@ -256,6 +257,24 @@ test("guarded calls stay established and definite violations retain their existi
       "The result of * is not shown to stay within U8's range 0..255. Add a guard, for example if a <= 15 && b <= 15.",
       ["inconclusive", "established", "established"],
     ],
+  );
+  // Running a ranged result or conversion that leaves its range fails
+  // there, and that replay makes the obligation a counterexample (C016).
+  const overflow = check(
+    "type U8 = Nat in 0..255; flow add(a: U8, b: U8) -> U8 { return a + b; } flow convert(n: Nat) -> U8 { let v: U8 = n; return v; }",
+  );
+  const run = (flow, inputs) =>
+    trialSchema.parse(tryFlow(overflow.ir, flow, inputs)).violation?.code;
+  assert.deepEqual(
+    [
+      run("add", { a: "255", b: "1" }),
+      run("add", { a: "254", b: "1" }),
+      run("convert", { n: "256" }),
+      overflow.report.results
+        .filter((r) => r.propertyId.includes("add/range/"))
+        .map((r) => [r.outcome, r.diagnostics.map((d) => d.code).join()]),
+    ],
+    ["range", undefined, "range", [["counterexample", "C016"]]],
   );
   // A relation from a guard lapses in a later loop that reassigns its value.
   const looped = check(
