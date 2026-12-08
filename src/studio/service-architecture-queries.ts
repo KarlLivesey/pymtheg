@@ -39,10 +39,8 @@ import {
   type ArchitectureIndex,
 } from "../architecture/schema.js";
 import {
-  entitiesInIndexOrder,
   namedRevisions,
   planningRecordsFor,
-  type PlanningRecords,
 } from "../architecture/plan-entities.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
@@ -146,19 +144,15 @@ function overviewRevisions(
 /** The planning records of `index` that link to a source contract, in
  * index order, each with its plan item. A plan document is read only when
  * one of its records has such a link. */
-function* sourceLinkedPlans(
-  store: ArchitectureStore,
-  index: ArchitectureView,
-  records: PlanningRecords,
-) {
+function* sourceLinkedPlans(store: ArchitectureStore, index: ArchitectureView) {
+  // Only the edges to a source and the records they come from are made.
   const linked = new Set<string>();
-  for (const e of index.edges())
-    if (e.to.startsWith("source:") && e.from.startsWith("plan:"))
-      linked.add(e.from);
+  for (const e of index.edgesWithTargetPrefix("source:"))
+    if (e.from.startsWith("plan:")) linked.add(e.from);
   if (!linked.size) return;
   const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
-  for (const entity of entitiesInIndexOrder(index, records)) {
-    if (!entity.planning || !linked.has(entity.id)) continue;
+  for (const entity of index.entitiesWithIds(linked)) {
+    if (!entity.planning) continue;
     let document = documents.get(entity.document);
     if (!document) {
       document = planSchema.parse(
@@ -390,7 +384,7 @@ export async function candidatePlanImpact(
   const plans: Parameters<typeof sourcePlanningIssues>[0] = [];
   let outside = 0,
     visited = 0;
-  for (const { entity, record } of sourceLinkedPlans(store, index, records)) {
+  for (const { entity, record } of sourceLinkedPlans(store, index)) {
     if (++visited % 64 === 0) {
       await yieldToCoordinator();
       signal.throwIfAborted();
@@ -504,7 +498,7 @@ export async function architectureWork(
   );
   const native = authoredDocuments(index, provenance, records);
   const sourcePlans = [];
-  for (const { entity, record } of sourceLinkedPlans(store, index, records))
+  for (const { entity, record } of sourceLinkedPlans(store, index))
     sourcePlans.push({
       entity,
       record,

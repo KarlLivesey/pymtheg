@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { revisionView } from "../dist/studio/service-revision-index.js";
 
 const signal = new AbortController().signal;
 async function project(files, run) {
@@ -72,6 +73,17 @@ test("source changes, deletions and parse failures each ask for the right attent
       assert.deepEqual(
         await studio.architectureWork(service, revision, signal),
         [],
+      );
+      // The work page finds the records linked to a source by their edges
+      // to one (`edgesWithTargetPrefix`, from the rows' view): the edges
+      // `edges()` holds to a source, in its order.
+      const { view } = await revisionView(service.architecture, revision);
+      assert.ok(view.nativeRows);
+      const toSources = view.edgesWithTargetPrefix("source:");
+      assert.ok(toSources.length);
+      assert.deepEqual(
+        toSources,
+        [...view.edges()].filter((e) => e.to.startsWith("source:")),
       );
 
       await writeFile(
