@@ -72,8 +72,10 @@ test("seeded edits through one production session each equal a cold index", asyn
     "p/p.go": "package p\n\nfunc P() int { return 1 }\n",
     "q/q.go":
       'package q\n\nimport "example.com/m/p"\n\nfunc Q() int { return p.P() }\n',
-    "Cargo.toml": '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n',
-    "src/lib.rs": "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b()\n}\n",
+    "Cargo.toml":
+      '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n',
+    "src/lib.rs":
+      "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b()\n}\n",
     "src/m.rs": "pub fn b() -> u32 {\n    1\n}\nfn e() -> u32 {\n    2\n}\n",
     "src/n.rs": "pub fn n() -> u32 {\n    4\n}\n",
   });
@@ -94,9 +96,18 @@ test("seeded edits through one production session each equal a cold index", asyn
         'import { a, c } from "./a";\n\nexport const b = a() + c;\n',
       ],
       // Each adds or removes a call: an analysis in scope, not moved facts.
-      ["src/lib.rs", "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b() + m::b()\n}\n"],
-      ["src/m.rs", "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    2\n}\n"],
-      ["src/lib.rs", "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b()\n}\n"],
+      [
+        "src/lib.rs",
+        "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b() + m::b()\n}\n",
+      ],
+      [
+        "src/m.rs",
+        "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    2\n}\n",
+      ],
+      [
+        "src/lib.rs",
+        "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b()\n}\n",
+      ],
       [
         "src/m.rs",
         "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    2\n}\npub fn c() -> u32 {\n    3\n}\n",
@@ -111,8 +122,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       const before = rustFacts();
       write(path, text);
       assert.equal((await index(root, session)).sync.complete, true);
-      if (path.endsWith(".rs"))
-        kept.push(rustFacts() - before);
+      if (path.endsWith(".rs")) kept.push(rustFacts() - before);
       assert.deepEqual(
         await differencesFromCold(base, root, production),
         [],

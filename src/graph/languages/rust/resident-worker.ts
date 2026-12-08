@@ -37,13 +37,16 @@ function run({ context, paths, reuse }: ResidentRequest) {
   });
 }
 
-parentPort!.on("message", (message: { kind: "run"; request: ResidentRequest }) => {
-  void ready
-    .then(() => send({ kind: "done", result: run(message.request) }))
-    .catch((error: unknown) =>
-      send({
-        kind: "error",
-        message: error instanceof Error ? error.message : String(error),
-      }),
-    );
-});
+parentPort!.on(
+  "message",
+  (message: { kind: "run"; request: ResidentRequest }) => {
+    void ready
+      .then(() => send({ kind: "done", result: run(message.request) }))
+      .catch((error: unknown) =>
+        send({
+          kind: "error",
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
+  },
+);
