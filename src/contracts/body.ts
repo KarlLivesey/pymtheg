@@ -991,8 +991,12 @@ export function lowerBody(
           };
         let each: Extract<ContractStatement, { kind: "parallel" }>["each"];
         if (s.each) {
+          // A count's index is a plain Nat, as the checker binds it.
           const t = typeOf(s.each.count),
-            element = t?.kind === "list" ? t.element : t,
+            element: Type | undefined =
+              t?.kind === "list"
+                ? t.element
+                : { kind: "primitive", name: "Nat" },
             source = expr(s.each.count);
           bind(s.each.name, element);
           each = {
@@ -1162,7 +1166,9 @@ export function lowerBody(
             body: block(s.body),
           };
         }
-        const element = t?.kind === "list" ? t.element : t;
+        // A count's index is a plain Nat, as the checker binds it.
+        const element: Type | undefined =
+          t?.kind === "list" ? t.element : { kind: "primitive", name: "Nat" };
         bind(s.name, element);
         return {
           kind: "for",

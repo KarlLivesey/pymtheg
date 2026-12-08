@@ -487,7 +487,9 @@ flow widen(start: Result<Unit, Narrow>) -> Result<Unit, Wide> {
   match r { Ok(v) => { return Ok(unit); } Lost => { r = Late; propagate r; } Late => { propagate r; } }
 }
 type U8 = Nat in 0..255;
+type Positive = Nat in 1..255;
 flow addU8(a: U8, b: U8) -> U8 { return a + b; }
+flow firstIndex(n: Positive) -> Nat { for i in n { let v: Positive = i; return v; } return n; }
 flow cb() -> Unit { call ca(); return unit; }
 flow ca() -> Unit { call cc(); call pause(); return unit; }
 flow cc() -> Unit { call cb(); return unit; }`,
@@ -517,6 +519,11 @@ flow cc() -> Unit { call cb(); return unit; }`,
         })(),
       ],
       [255n, "The result of + is 256, outside 0..255"],
+    );
+    // A counted loop's index is a plain Nat: converting it is checked.
+    assert.throws(
+      () => generated.firstIndex(1n),
+      /The value converted to Positive is 0, outside 1\.\.255/,
     );
     // Propagating a value assigned in a match arm passes the new value on,
     // and the generated module type-checks strictly.
