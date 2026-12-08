@@ -262,7 +262,8 @@ export async function planLevel(
         const link = item.links.find((l) => l.path === level.path);
         const node = link?.identity ?? "@file";
         const entry = (result.nodes[node] ??= { items: 0, built: 0, list: [] });
-        entry.items++;
+        // A disabled (optional) entry is listed, never counted.
+        if (item.state !== "disabled") entry.items++;
         if (item.state === "built") entry.built++;
         tag(node, item);
       }
@@ -288,7 +289,8 @@ export async function planLevel(
             built: 0,
             list: [],
           });
-          entry.items++;
+          // A disabled (optional) entry is listed, never counted.
+          if (item.state !== "disabled") entry.items++;
           if (item.state === "built") entry.built++;
           tag(node, item);
           break;
