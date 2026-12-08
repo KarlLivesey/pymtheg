@@ -312,9 +312,12 @@ export function nativeRecordsOfRows(
     },
     withTargetPrefix: (prefix) => {
       const glob = prefix.replace(/[*?[]/g, (c) => `[${c}]`) + "*";
-      return withTarget
-        .all(glob, glob)
-        .map(rowOf)
+      // A prefix SQLite would store otherwise (a lone surrogate) is matched
+      // against every record, read a document at a time.
+      const candidates = jsonReadable(prefix)
+        ? withTarget.all(glob, glob).map(rowOf)
+        : paths.flatMap((path) => ofDocument.all(path).map(rowOf));
+      return candidates
         .filter((r) =>
           planEdges(r.item, r.path, r.position).some((e) =>
             e.to.startsWith(prefix),

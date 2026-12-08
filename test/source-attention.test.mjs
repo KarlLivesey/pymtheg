@@ -137,6 +137,69 @@ test("source changes, deletions and parse failures each ask for the right attent
       ).id;
       const after = await studio.architectureWork(service, revision, signal);
       assert.ok(!after.some((w) => w.id === "plan:P1"), JSON.stringify(after));
+
+      // Lone surrogates, which SQLite stores as U+FFFD, read as a whole
+      // read reads them: a prefix ending in one (a link's target starting
+      // with an emoji), and two record IDs that differ only in one.
+      await writeFile(
+        join(root, "\u{1F600}.pym"),
+        "flow smile() -> Bool { return true; }",
+      );
+      revision = (
+        await studio.savePlanItem(
+          service,
+          revision,
+          item("S1", [
+            { kind: "depends-on", target: "source:\u{1F600}.pym#smile" },
+          ]),
+          "Add S1",
+          signal,
+        )
+      ).id;
+      // Two IDs a planning save refuses as one: added by a document edit.
+      const { path, text } = await studio.architectureDocument(
+        service,
+        revision,
+        (await studio.architectureRecord(service, revision, "plan:S1")).entity
+          .document,
+      );
+      const plan = JSON.parse(text);
+      for (const id of ["R\uD800", "R\uD801"])
+        plan.items.push(
+          item(id, [{ kind: "depends-on", target: "source:quiet.pym#quiet" }]),
+        );
+      revision = (
+        await studio.editArchitectureDocument(
+          service,
+          revision,
+          path,
+          JSON.stringify(plan, null, 2) + "\n",
+          "Add surrogate IDs",
+          signal,
+        )
+      ).id;
+      const { view: later } = await revisionView(
+        service.architecture,
+        revision,
+      );
+      for (const prefix of ["source:\uD83D", "source:"])
+        assert.deepEqual(
+          later.edgesWithTargetPrefix(prefix),
+          [...later.edges()].filter((e) => e.to.startsWith(prefix)),
+          prefix,
+        );
+      await writeFile(
+        join(root, "quiet.pym"),
+        "flow quiet() -> Bool { return false; }",
+      );
+      // Each of the two records asks for its own review, once.
+      const surrogates = (
+        await studio.architectureWork(service, revision, signal)
+      ).filter(
+        (w) => w.target === "source:quiet.pym#quiet" && w.id !== "plan:P6",
+      );
+      assert.equal(surrogates.length, 2, JSON.stringify(surrogates));
+      assert.equal(new Set(surrogates.map((w) => w.id)).size, 2);
     },
   ));
 
