@@ -524,6 +524,12 @@ function* chunks<T>(entries: Iterable<T>, size: number): Generator<T[]> {
   if (run.length) yield run;
 }
 
+/** One entry of `state` counted in `counts`. */
+const count = (counts: ProgressCounts, state: EntryProgressState) => {
+  if (state !== "disabled") counts.total++;
+  counts[state]++;
+};
+
 /** One pass over the chosen version's entries: progress, groups, the items
  * still to build and one page of rows. Memory is one page plus the groups. */
 function statusFrom(
@@ -559,7 +565,7 @@ function statusFrom(
     const linksOf = (id: string) => near.links.get(id) ?? code.linksOf(id);
     const judge = progressContext(
       {
-        record: (id) => near.records.record(id),
+        record: (id) => near.records.progressFacts(id),
         satisfiersOf: (id) => near.records.satisfiersOf(id),
         partsOf: (id) => near.records.partsOf(id),
       },
@@ -584,12 +590,10 @@ function statusFrom(
         digest.add(entry);
         const links = near.links.get(entry.item)!;
         const state = judge.state(entry.item);
-        const counts = groups.get(entry.group) ?? emptyCounts();
-        for (const c of [progress, counts]) {
-          if (state !== "disabled") c.total++;
-          c[state]++;
-        }
-        groups.set(entry.group, counts);
+        let counts = groups.get(entry.group);
+        if (!counts) groups.set(entry.group, (counts = emptyCounts()));
+        count(progress, state);
+        count(counts, state);
         const left = state === "planned" || state === "unverified";
         if (left && toBuild.length < listedToBuild) toBuild.push(entry.item);
         if (page.toBuildOnly && !left) continue;

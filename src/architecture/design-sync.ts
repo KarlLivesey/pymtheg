@@ -374,15 +374,22 @@ async function readCheck(
     if (manifestHeld && rows)
       try {
         const all = db!.prepare(
-          "SELECT path, digest, stat FROM design_text_files ORDER BY path",
+          "SELECT path, stat FROM design_text_files ORDER BY path",
         );
         all.setReturnArrays(true);
+        const digest = db!.prepare(
+          "SELECT digest FROM design_text_files WHERE path = ?",
+        );
         const unlisted = db!.prepare(
           "SELECT count(*) AS n FROM json_each(?) AS j WHERE NOT EXISTS (SELECT 1 FROM design_text_files WHERE path = j.value)",
         );
         const check = heldFolderCheck(
           root,
-          all.iterate() as Iterable<Row>,
+          all.iterate() as Iterable<[string, string]>,
+          (path) => {
+            const row = digest.get(path);
+            return row && String(row.digest);
+          },
           (paths) => Number(unlisted.get(JSON.stringify(paths))?.n) === 0,
           seen,
         );
