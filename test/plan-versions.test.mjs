@@ -85,6 +85,7 @@ import {
   storeDesignContent,
 } from "../dist/architecture/design-sync.js";
 
+import { startStudio } from "../dist/studio/server.js";
 import {
   closeHistory,
   loadRun,
@@ -1975,6 +1976,66 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         );
       } finally {
         closeHistory(arrived);
+      }
+      // Studio's export, and its preview and commit, carry them the same way.
+      const viaStudio = join(notes, "fresh-studio");
+      await mkdir(viaStudio);
+      // An initialised checkout keeps its runs (Studio does not initialise).
+      assert.equal(
+        (await pym(viaStudio, "init", ".", "--format", "json")).code,
+        0,
+      );
+      const over = async (at, ...requests) => {
+        const app = await startStudio({ path: at });
+        try {
+          const bodies = [];
+          for (const [path, data] of requests) {
+            const response = await fetch(new URL("/api/" + path, app.url), {
+              method: data === undefined ? "GET" : "POST",
+              headers: {
+                Authorization: "Bearer " + app.token,
+                ...(data === undefined
+                  ? {}
+                  : { "Content-Type": "application/json" }),
+              },
+              ...(data === undefined
+                ? {}
+                : {
+                    body: JSON.stringify(
+                      typeof data === "function" ? data(bodies) : data,
+                    ),
+                  }),
+            });
+            const body = await response.json();
+            assert.equal(response.status, 200, JSON.stringify(body));
+            bodies.push(body);
+          }
+          return bodies;
+        } finally {
+          await app.close();
+        }
+      };
+      const [fromStudio] = await over(root, ["architecture/history"]);
+      await over(
+        viaStudio,
+        ["architecture/history-preview", JSON.parse(exported)],
+        [
+          "architecture/history-commit",
+          ([preview]) => ({ token: preview.token }),
+        ],
+      );
+      const studioRuns = runHistory(viaStudio);
+      try {
+        assert.deepEqual(
+          [
+            fromStudio.verification.runs.map((r) => r.id),
+            JSON.stringify(fromStudio).includes(root),
+            loadRun(studioRuns, "shared-run")?.file,
+          ],
+          [["shared-run"], false, join(viaStudio, "main.pym")],
+        );
+      } finally {
+        closeHistory(studioRuns);
       }
       // The always-private document is in no revision of the export (the
       // flipped one was shared in earlier revisions, as their history).

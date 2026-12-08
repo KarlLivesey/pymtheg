@@ -17,6 +17,7 @@ import { removedRecordsInUse } from "../architecture/planning-integrity.js";
 import type { validateHistory } from "../architecture/history.js";
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { historyInWorker } from "../architecture/runner.js";
+import { importRuns } from "../mcp/run-history.js";
 import { prepareDesign } from "./prepare-design.js";
 import {
   importSourceSchema,
@@ -399,7 +400,13 @@ export async function commitArchitectureHistory(
         owned,
       );
       imports.preparedHistory = null;
-      return result;
+      return {
+        ...result,
+        verificationRuns: importRuns(
+          imports.root,
+          prepared.archive.verification?.runs ?? [],
+        ),
+      };
     },
   );
 }
@@ -421,7 +428,14 @@ export async function importArchitectureHistory(
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
       const archive = await historyInWorker(raw, owned);
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      return commitStoreHistory(store, archive, undefined, owned);
+      // Kept verification runs merge as the design does, by every importer.
+      return {
+        ...(await commitStoreHistory(store, archive, undefined, owned)),
+        verificationRuns: importRuns(
+          imports.root,
+          archive.verification?.runs ?? [],
+        ),
+      };
     },
   );
 }

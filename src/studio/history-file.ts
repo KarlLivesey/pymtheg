@@ -15,8 +15,7 @@ import {
   sourceRegistryPath,
 } from "../architecture/import-merge.js";
 import { importLocation } from "../architecture/import-locations.js";
-import { verificationSchema } from "../architecture/history.js";
-import { exportRuns, importRuns } from "../mcp/run-history.js";
+import { exportRuns } from "../mcp/run-history.js";
 import { externalSourceLabel } from "../storage/paths.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
 import * as studio from "./service.js";
@@ -29,24 +28,16 @@ export async function exportHistoryFile(
   shown: string,
   includePrivate: boolean,
 ) {
-  const { archive, omittedPrivate } =
-    await studio.exportArchitectureHistoryReport(service, { includePrivate });
-  // Kept verification runs go with the design: a run whose inputs come from
-  // a private source follows the same rule as that source's documents.
-  const places = await privatePlaces(service);
-  const runs = exportRuns(service.root, {
+  const report = await studio.exportArchitectureHistoryReport(service, {
     includePrivate,
-    home: homedir(),
-    isPrivate: (file) =>
-      places.some((place) => file === place || file.startsWith(place + sep)),
   });
-  const text = JSON.stringify(
-    runs.runs.length
-      ? { ...archive, verification: { runs: runs.runs } }
-      : archive,
-    null,
-    2,
+  const omittedPrivate = report.omittedPrivate;
+  const { archive, runs } = await withVerificationRuns(
+    service,
+    report.archive,
+    includePrivate,
   );
+  const text = JSON.stringify(archive, null, 2);
   await writeFile(file, text, { flag: "wx" }).catch((error) => {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     throw Object.assign(Error(`${shown} already exists; choose a new file.`), {
@@ -60,12 +51,8 @@ export async function exportHistoryFile(
     planVersions: archive.design.planVersions.length,
     codeLinks: archive.design.codeLinks.length,
     recordedChanges: archive.design.changes.length,
-    verificationRuns: runs.runs.length,
-    ...(runs.omittedPrivate || runs.omittedLocal
-      ? {
-          verificationRunsLeftOut: `${runs.omittedPrivate + runs.omittedLocal} run${runs.omittedPrivate + runs.omittedLocal === 1 ? "" : "s"} stay on this machine: ${runs.omittedPrivate} read import sources marked private, ${runs.omittedLocal} name paths outside the project.`,
-        }
-      : {}),
+    verificationRuns: runs.kept,
+    ...(runs.leftOut ? { verificationRunsLeftOut: runs.leftOut } : {}),
     ...(includePrivate
       ? {
           privateSources:
@@ -115,14 +102,61 @@ export async function importHistoryFile(
       { code: "invalid-input" },
     );
   }
-  const merged = await studio.importArchitectureHistory(service, raw, signal);
-  const verification = verificationSchema
-    .optional()
-    .parse((raw as { verification?: unknown }).verification);
   return {
     file: shown,
-    ...merged,
-    verificationRuns: importRuns(service.root, verification?.runs ?? []),
+    ...(await studio.importArchitectureHistory(service, raw, signal)),
+  };
+}
+
+/**
+ * `archive` with the project's kept verification runs, as every history
+ * export (file, MCP, Studio) writes it. A run whose inputs come from a
+ * private source follows that source's documents (left out unless
+ * `includePrivate`); one that would still name a path of this machine stays
+ * here; and the newest runs are kept only while the archive stays within the
+ * import limit. `leftOut` says how many stay here, and why.
+ */
+export async function withVerificationRuns<T extends object>(
+  service: studio.StudioService,
+  archive: T,
+  includePrivate: boolean,
+) {
+  const places = await privatePlaces(service);
+  const found = exportRuns(service.root, {
+    includePrivate,
+    home: homedir(),
+    isPrivate: (file) =>
+      places.some((place) => file === place || file.startsWith(place + sep)),
+  });
+  // Newest first, while they fit (each run's own text, and its place in the
+  // indented archive); an older run is left out once one does not.
+  let room =
+    architectureLimits.archiveBytes -
+    Buffer.byteLength(JSON.stringify(archive, null, 2)) -
+    64 * 1024;
+  const kept: typeof found.runs = [];
+  for (const run of [...found.runs].reverse()) {
+    const size = Buffer.byteLength(JSON.stringify(run, null, 2)) + 64;
+    if (
+      size > room ||
+      Buffer.byteLength(run.body) > architectureLimits.documentBytes
+    )
+      break;
+    room -= size;
+    kept.unshift(run);
+  }
+  const tooLarge = found.runs.length - kept.length,
+    total = found.omittedPrivate + found.omittedLocal + tooLarge;
+  return {
+    archive: kept.length
+      ? { ...archive, verification: { runs: kept } }
+      : archive,
+    runs: {
+      kept: kept.length,
+      leftOut: total
+        ? `${total} run${total === 1 ? " stays" : "s stay"} on this machine: ${found.omittedPrivate} read import sources marked private, ${found.omittedLocal} name paths outside the project, ${tooLarge} older one${tooLarge === 1 ? "" : "s"} would not fit within the archive limit.`
+        : null,
+    },
   };
 }
 
