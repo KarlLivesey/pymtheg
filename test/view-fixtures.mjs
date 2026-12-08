@@ -212,6 +212,30 @@ export const recordEdits = () => {
       first: [base.first[0], r("R6", { title: "Sign in", parent: "plan:R1" })],
     }),
     ...both("page removed", { second: undefined }),
+    // A record whose ID cannot name its design file, on a page the save
+    // leaves alone: the save is refused all the same.
+    [
+      "too long an ID elsewhere",
+      design({ first: [...base.first, r("é".repeat(42), { title: "Long" })] }),
+      design({
+        first: [...base.first, r("é".repeat(42), { title: "Long" })],
+        second: [...base.second, r("R5", { title: "Added" })],
+      }),
+    ],
+    // The planning rules a save is checked against: a parent loop and a
+    // record linked to itself.
+    ...both("parent loop", {
+      first: [{ ...base.first[0], parent: "plan:R2" }, base.first[1]],
+    }),
+    ...both("self link", {
+      second: [
+        {
+          ...base.second[0],
+          links: [{ kind: "depends-on", target: "plan:R3" }],
+        },
+        base.second[1],
+      ],
+    }),
   ];
 };
 // Record changes (`recordChanges`) in an order that compares.
@@ -238,6 +262,45 @@ export const assertViewMatchesIndex = (view, index, name) => {
   assert.deepEqual([...view.edges()], index.edges, name);
   assert.deepEqual(view.documents, index.documents, name);
   assert.deepEqual(view.warnings, index.warnings, name);
+  for (const { path } of index.documents)
+    assert.deepEqual(
+      view.inDocument(path),
+      {
+        entities: index.entities.filter((e) => e.document === path),
+        edges: index.edges.filter((e) => e.document === path),
+      },
+      `${name}: records of ${path}`,
+    );
+  // …and only those of some IDs: every other record's.
+  for (const { path } of index.documents) {
+    const ids = new Set(
+      index.entities
+        .filter((e, i) => e.document === path && i % 2)
+        .map((e) => e.id),
+    );
+    assert.deepEqual(
+      view.inDocument(path, ids),
+      {
+        entities: index.entities.filter(
+          (e) => e.document === path && ids.has(e.id),
+        ),
+        edges: index.edges.filter(
+          (e) => e.document === path && ids.has(e.from),
+        ),
+      },
+      `${name}: records of ${path} with some IDs`,
+    );
+  }
+  const asked = [
+    ...index.entities.map((e) => e.id),
+    ...index.edges.map((e) => e.to),
+    "plan:Absent",
+  ];
+  assert.deepEqual(
+    view.present(asked),
+    new Set(asked.filter((id) => index.entities.some((e) => e.id === id))),
+    `${name}: present`,
+  );
   for (const e of index.entities) {
     assert.deepEqual(
       view.entity(e.id),

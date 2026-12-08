@@ -196,6 +196,8 @@ export async function editArchitectureDocument(
         ? documents
         : withNativeDocuments(documents, [path]);
     const prepared = await prepareDesignSave(
+      store,
+      head?.id ?? null,
       headPaths.map((path) => read!(path)),
       nextDocuments,
       owned,

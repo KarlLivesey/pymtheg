@@ -70,11 +70,11 @@ export function fileNameProblem(id: string, what: string, suffix = "") {
  * (`plan/records/<ID>.json`), or null. The native plan is `plan.json` or
  * its pages among `documents` (plan-pages.ts). */
 export function planRecordNameProblem(
-  entities: readonly {
+  entities: Iterable<{
     id: string;
     conflictOf?: string | undefined;
     document: string;
-  }[],
+  }>,
   documents: readonly ArchitectureDocument[],
 ): string | null {
   const native = new Set(

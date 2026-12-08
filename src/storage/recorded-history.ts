@@ -308,32 +308,40 @@ export function recordsOf(
   edges: readonly ArchitectureIndex["edges"][number][],
   used = new Map<string, { large: string[]; digest: string }>(),
 ): IndexRecords {
-  const index = {
-    documents,
-    entities: indexSchema.shape.entities.parse(entities),
-    edges: indexSchema.shape.edges.parse(edges),
-  };
   const records: IndexRecords = [];
-  for (const d of index.documents) records.push("document", d.path, d.hash);
-  for (const entity of index.entities)
-    records.push(
-      "entity",
-      JSON.stringify([entity.document, entity.id]),
-      indexDigest(entity, used),
-    );
+  for (const record of eachRecord(documents, entities, edges, used))
+    records.push(...record);
+  return records;
+}
+
+/** `recordsOf`, a record at a time: an index's entities and edges read as
+ * they come (a view's, streamed), none held. */
+export function* eachRecord(
+  documents: ArchitectureIndex["documents"],
+  entities: Iterable<ArchitectureIndex["entities"][number]>,
+  edges: Iterable<ArchitectureIndex["edges"][number]>,
+  used = new Map<string, { large: string[]; digest: string }>(),
+): Generator<IndexRecord> {
+  for (const d of documents) yield ["document", d.path, d.hash];
+  const entity = indexSchema.shape.entities.element,
+    edge = indexSchema.shape.edges.element;
+  for (const read of entities) {
+    const e = entity.parse(read);
+    yield ["entity", JSON.stringify([e.document, e.id]), indexDigest(e, used)];
+  }
   const duplicates = new Map<string, number>();
-  for (const edge of index.edges) {
+  for (const read of edges) {
+    const e = edge.parse(read);
     const key = JSON.stringify([
-      edge.document,
-      edge.from,
-      edge.to || edge.targetName,
-      edge.kind,
+      e.document,
+      e.from,
+      e.to || e.targetName,
+      e.kind,
     ]);
     const ordinal = duplicates.get(key) ?? 0;
     duplicates.set(key, ordinal + 1);
-    records.push("link", JSON.stringify([key, ordinal]), digest(edge));
+    yield ["link", JSON.stringify([key, ordinal]), digest(e)];
   }
-  return records;
 }
 
 /** What committing `next` after `head` (each `indexRecords`) changes: the
@@ -461,14 +469,14 @@ export function commitIndexRecords(
 export function commitIndexChanges(
   history: RecordedHistory,
   changes: { changed: IndexRecords; gone: readonly [string, string][] },
-  head: string,
+  head: string | null,
   all: () => Iterable<IndexRecord>,
   paths: readonly string[],
   checkpoint: string,
   snapshot: string,
   time: string,
 ) {
-  const delta = holdsRecordsOf(history.db, head);
+  const delta = head !== null && holdsRecordsOf(history.db, head);
   function* values(): Generator<readonly [string, string, string | null]> {
     if (delta) {
       yield* triples(changes.changed);

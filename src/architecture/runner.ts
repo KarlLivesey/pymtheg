@@ -3,7 +3,6 @@ import { z } from "zod";
 import { documentSchema } from "./schema.js";
 import { maxStoredDocuments, documentCountsWithinLimits } from "./limits.js";
 import { historySchema } from "./history.js";
-import { preparedSaveSchema } from "./prepared-save.js";
 import { Worker } from "node:worker_threads";
 import { architectureWork } from "./worker-work.js";
 import {
@@ -56,8 +55,9 @@ export function prepareAndIndexInWorker(
       .strict(),
   );
 }
-/** The next design prepared and its save made ready over the head
- * `current` (prepared-save.ts), without its index. */
+/** The next design prepared over the head `current` (its heading
+ * identities given), without its index: the save is indexed and checked
+ * where it is saved (prepared-save.ts). */
 export function prepareSaveInWorker(
   current: ArchitectureDocument[],
   next: ArchitectureDocument[],
@@ -73,7 +73,6 @@ export function prepareSaveInWorker(
           .min(1)
           .max(maxStoredDocuments)
           .refine(documentCountsWithinLimits),
-        save: preparedSaveSchema,
       })
       .strict(),
   );

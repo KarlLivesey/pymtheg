@@ -28,8 +28,14 @@ export interface NativeRecords {
   readonly paths: readonly string[];
   /** One document's records, in position order. */
   ofDocument(path: string): Iterable<NativeRecord>;
+  /** One document's records whose ID is among `ids` (`R1`), in position
+   * order. */
+  inDocument(path: string, ids: readonly string[]): readonly NativeRecord[];
   /** The records whose ID is `id` (`R1`), in document and position order. */
   withId(id: string): readonly NativeRecord[];
+  /** The records whose ID is longer than `bytes` in UTF-8, in document and
+   * position order. */
+  withLongId(bytes: number): readonly NativeRecord[];
   /** How many records have each of `ids` (`R1`), read together; an ID no
    * record has is left out. */
   counts(ids: readonly string[]): ReadonlyMap<string, number>;
@@ -78,7 +84,9 @@ export function mergeNative(
   return {
     paths: paths.filter((path) => holder.has(path)),
     ofDocument: (path) => holder.get(path)?.ofDocument(path) ?? [],
+    inDocument: (path, ids) => holder.get(path)?.inDocument(path, ids) ?? [],
     withId,
+    withLongId: (bytes) => sorted(both((part) => part.withLongId(bytes))),
     counts: (ids) => {
       const found = new Map(unchanged.counts(ids));
       for (const [id, n] of changed.counts(ids))
@@ -87,12 +95,15 @@ export function mergeNative(
     },
     withTitle: (title) => sorted(both((part) => part.withTitle(title))),
     repeated: () => {
-      const candidates = new Set([
-        ...unchanged.repeated(),
-        ...changed.repeated(),
-        ...(changed.ids?.() ?? []),
-      ]);
-      return [...candidates].filter((id) => withId(id).length > 1);
+      const candidates = [
+        ...new Set([
+          ...unchanged.repeated(),
+          ...changed.repeated(),
+          ...(changed.ids?.() ?? []),
+        ]),
+      ];
+      const [a, b] = [unchanged.counts(candidates), changed.counts(candidates)];
+      return candidates.filter((id) => (a.get(id) ?? 0) + (b.get(id) ?? 0) > 1);
     },
     owners: () => new Set([...unchanged.owners(), ...changed.owners()]),
     count: () => unchanged.count() + changed.count(),
@@ -177,7 +188,13 @@ export function nativeRecordsOfDocuments(
   return {
     paths: [...byPath.keys()],
     ofDocument: (path) => byPath.get(path) ?? [],
+    inDocument: (path, wanted) => {
+      const only = new Set(wanted);
+      return (byPath.get(path) ?? []).filter((r) => only.has(r.item.id));
+    },
     withId: (id) => ids.get(id) ?? [],
+    withLongId: (bytes) =>
+      all.filter((r) => Buffer.byteLength(r.item.id) > bytes),
     counts: (wanted) =>
       new Map(
         wanted.flatMap((id) => {

@@ -41,6 +41,12 @@ import { indexInWorker } from "./runner.js";
 import type { PreparedSave } from "./prepared-save.js";
 import { indexView, type ArchitectureView } from "./view.js";
 import { overlayView } from "./overlay-view.js";
+import type { RecordSide } from "./record-changes.js";
+import {
+  newIndexCache,
+  settleIndexCache,
+  type IndexCache,
+} from "./index-cache.js";
 import {
   nativeRecordsOfDocuments,
   type NativeRecords,
@@ -137,7 +143,10 @@ export interface ArchitectureStore {
   readonly cache: Map<string, ArchitectureIndex>;
   /** Views of the active revision with its native records read from the
    * rows (`readStoreView`), by checkpoint. */
-  readonly views: Map<string, ArchitectureView>;
+  readonly views: Map<string, RecordSide>;
+  /** Per-document index results of the documents other than the native
+   * plan's (`indexResident`), kept between this thread's builds. */
+  readonly residentCache: IndexCache;
 }
 function createStore(
   db: Database,
@@ -159,6 +168,7 @@ function createStore(
     readTasks: new Set(),
     cache,
     views: new Map(),
+    residentCache: newIndexCache(),
   };
 }
 export async function openArchitectureStore(
@@ -598,43 +608,116 @@ function rowsView(
   store: ArchitectureStore,
   id?: string,
 ): ArchitectureView | null | undefined {
+  const side = rowsSide(store, id);
+  return side && side.view;
+}
+/** `rowsView` with what it is made of (record-changes.ts). */
+function rowsSide(
+  store: ArchitectureStore,
+  id?: string,
+): RecordSide | null | undefined {
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
-  const rowsAt = () =>
-    planRowsFresh(store.db) &&
-    snapshotId(store.db, version(store), activeRevisionId(store.db) ?? "") ===
-      record.snapshot;
-  if (!rowsAt()) return undefined;
+  if (!rowsAt(store, record.snapshot)) return undefined;
   const kept = store.views.get(record.chosen);
   if (kept) return kept;
   // The rows' revision checked as an index read checks it.
   if (!storeHasRevision(store, record.chosen)) return null;
   const documents = snapshotDocuments(store, record);
-  const paths = nativePlanDocuments(
+  const native = storeNativeRecords(
+    store,
+    record.chosen,
+    nativeDocumentsOf(documents),
+  );
+  const side = residentSide(store, documents, native, record.chosen, true);
+  store.views.set(record.chosen, side);
+  while (store.views.size > 2)
+    store.views.delete(store.views.keys().next().value!);
+  return side;
+}
+/** The rows reflect snapshot `snapshot`: it is the active revision's and
+ * they are current. */
+const rowsAt = (store: ArchitectureStore, snapshot: string) =>
+  planRowsFresh(store.db) &&
+  snapshotId(store.db, version(store), activeRevisionId(store.db) ?? "") ===
+    snapshot;
+/** The native plan's documents among `documents` (plan-pages.ts). */
+export function nativeDocumentsOf(
+  documents: readonly ArchitectureDocument[],
+): string[] {
+  return nativePlanDocuments(
     documents.map((d) => d.path),
     () => documents.find((d) => d.path === sourceRegistryPath)?.text,
   );
-  const rows = nativeRecordsOfRows(store.db, paths);
+}
+/** A revision's side made from its documents and its native records:
+ * the documents other than the native plan's indexed (with the store's
+ * kept per-document results), the native records read where they are. */
+export function residentSide(
+  store: ArchitectureStore,
+  documents: ArchitectureDocument[],
+  native: NativeRecords,
+  id?: string,
+  nativeRows?: true,
+): RecordSide {
+  try {
+    const resident = indexResident(documents, native, store.residentCache);
+    return {
+      view: overlayView(resident, native, {
+        ...(id ? { id } : {}),
+        ...(nativeRows ? { nativeRows } : {}),
+      }),
+      resident,
+      native,
+    };
+  } finally {
+    settleIndexCache(store.residentCache);
+  }
+}
+/** The records of the native documents `paths` of revision `id` (pages it
+ * holds): read from the rows while they reflect it (`whileCurrent`), else
+ * from its documents. */
+export function storeNativeRecords(
+  store: ArchitectureStore,
+  id: string,
+  paths: readonly string[],
+): NativeRecords {
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) throw Error(`Architecture revision ${id} not found`);
   let own: NativeRecords | undefined;
-  const native = whileCurrent(
+  return whileCurrent(
     store.db,
-    rowsAt,
-    rows,
+    () => rowsAt(store, record.snapshot),
+    nativeRecordsOfRows(store.db, paths),
     () =>
       (own ??= nativeRecordsOfDocuments(
         snapshotDocuments(store, record),
         new Set(paths),
       )),
   );
-  const view: ArchitectureView = {
-    ...overlayView(indexResident(documents, native), native),
-    id: record.chosen,
-    nativeRows: true,
+}
+/** Revision `id`'s side as a save compares with it (record-changes.ts),
+ * with its snapshot: from the rows while they are current, else from its
+ * documents, in path order either way. Null without such a revision. */
+export function storeRecordSide(
+  store: ArchitectureStore,
+  id: string,
+): { side: RecordSide; snapshot: string } | null {
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) return null;
+  const rows = rowsSide(store, id);
+  if (rows === null) return null;
+  if (rows) return { side: rows, snapshot: record.snapshot };
+  if (!storeHasRevision(store, record.chosen)) return null;
+  const documents = snapshotDocuments(store, record);
+  const native = nativeRecordsOfDocuments(
+    documents,
+    new Set(nativeDocumentsOf(documents)),
+  );
+  return {
+    side: residentSide(store, documents, native, record.chosen),
+    snapshot: record.snapshot,
   };
-  store.views.set(record.chosen, view);
-  while (store.views.size > 2)
-    store.views.delete(store.views.keys().next().value!);
-  return view;
 }
 export async function readStoreIndexAsync(
   store: ArchitectureStore,

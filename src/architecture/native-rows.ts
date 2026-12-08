@@ -88,6 +88,16 @@ export function whileCurrent(
         () => rows.counts(ids),
         () => own().counts(ids),
       ),
+    withLongId: (bytes) =>
+      read(
+        () => rows.withLongId(bytes),
+        () => own().withLongId(bytes),
+      ),
+    inDocument: (path, ids) =>
+      read(
+        () => rows.inDocument(path, ids),
+        () => own().inDocument(path, ids),
+      ),
     withTitle: (title) =>
       read(
         () => rows.withTitle(title),
@@ -143,9 +153,13 @@ export function nativeRecordsOfRows(
     db.prepare(
       `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE ${where} AND ${native} ORDER BY document, position`,
     );
+  const byLength = select("length(CAST(id AS BLOB)) > ?");
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
     byParent = select("parent = ?");
+  const inDocument = db.prepare(
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY position`,
+  );
   const ofDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
@@ -162,6 +176,9 @@ export function nativeRecordsOfRows(
       for (const r of ofDocument.iterate(path)) yield rowOf(r);
     },
     withId: (id) => byId.all(id).map(rowOf),
+    withLongId: (bytes) => byLength.all(bytes).map(rowOf),
+    inDocument: (path, ids) =>
+      ids.length ? inDocument.all(path, JSON.stringify(ids)).map(rowOf) : [],
     counts: (ids) =>
       new Map(
         ids.length

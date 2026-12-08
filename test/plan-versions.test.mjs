@@ -41,7 +41,6 @@ import {
 } from "../dist/architecture/plan-versions-store.js";
 import { removePlanRecord } from "../dist/architecture/plan-remove.js";
 import { staleConflict } from "../dist/architecture/plan-versions.js";
-import { preparedSaveSchema } from "../dist/architecture/prepared-save.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
 import { progressContext } from "../dist/architecture/plan-progress.js";
 import {
@@ -3078,11 +3077,6 @@ test("planning records are rows that follow the active revision, filled for an o
         (await planItemDetail({ ...options, item: "D1" })).note,
       ],
       ["First", "Kept"],
-    );
-    // A save's history records are refused with a hole among them.
-    assert.equal(
-      preparedSaveSchema.shape.records.safeParse(Array(3)).success,
-      false,
     );
   } finally {
     await rm(root, { recursive: true, force: true });

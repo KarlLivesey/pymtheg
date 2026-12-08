@@ -56,13 +56,22 @@ export function recordsInUse(
   if (!used.length) return null;
   return `This edit would delete planning records still in use: ${used.slice(0, 5).join("; ")}${used.length > 5 ? "; …" : ""}. Remove their code links and mark them dropped in the open version first. The saved plan was preserved.`;
 }
-/** Imported conflicts remain inspectable; native editing may not introduce new ones. */
+/** Imported conflicts remain inspectable; native editing may not introduce
+ * new ones. `before` and `after` may hold only the records a save can have
+ * touched (record-changes.ts): `whole` then gives both designs, whose
+ * records the checks look up (a record's parents, the names a refusal
+ * shows). Refused or not, the answer is the one the whole designs give; a
+ * refusal may then name another record of the same problem. */
 export function planningIntegrityRegression(
   beforeSource: Source,
   afterSource: Source,
+  whole?: { before: Source; after: Source },
 ): string | null {
   const before = asView(beforeSource),
     after = asView(afterSource);
+  const all = whole
+    ? { before: asView(whole.before), after: asView(whole.after) }
+    : { before, after };
   const count = (view: ArchitectureView) => {
     const result = new Map<string, number>();
     for (const entity of view.entities()) {
@@ -77,14 +86,19 @@ export function planningIntegrityRegression(
       return `The ID ${id.slice(5)} is already used by another planning record. Choose a unique ID; the saved plan was preserved.`;
   for (const e of after.entities()) {
     if (!e.id.startsWith("plan:")) continue;
-    const was = before.withId(e.id).at(-1);
+    // A record's earlier self, among the records the save can have touched
+    // (every record of its ID is among them), else in the whole design.
+    const was =
+      before.withId(e.id).at(-1) ??
+      (all.before === before ? undefined : all.before.withId(e.id).at(-1));
     const refused =
       (!was || was.status !== e.status || was.kind !== e.kind) &&
       refusedStatus(e.kind, e.status);
     if (refused) return `${refused} The saved plan was preserved.`;
   }
-  const looped = partOfLoops(after).filter(
-    (id) => !partOfLoops(before).includes(id),
+  const loopedBefore = partOfLoops(before, all.before);
+  const looped = partOfLoops(after, all.after).filter(
+    (id) => !loopedBefore.includes(id),
   );
   if (looped.length)
     return `The record ${looped[0]!.slice(5)} would be part of itself through its parent. Choose a parent that is not the record or one of its parts; the saved plan was preserved.`;
@@ -112,7 +126,7 @@ export function planningIntegrityRegression(
       broken.push(e);
   if (!broken.length) return null;
   // The last of an ID listed more than once, as a map of the index keeps.
-  const entities = { get: (id: string) => before.withId(id).at(-1) };
+  const entities = { get: (id: string) => all.before.withId(id).at(-1) };
   const targets = [...new Set(broken.map((e) => e.targetName))];
   const consumers = [...new Set(broken.map((e) => e.from))].map(
     (id) => `${entities.get(id)?.name ?? id} (${id.replace(/^plan:/, "")})`,
@@ -125,21 +139,38 @@ export function planningIntegrityRegression(
     )}. Restore removed targets or update these records' links before saving. For an intended rename, first add an explicit {#stable-id} anchor to the original heading, then rename it. The saved plan was preserved.`;
 }
 
-/** Planning records whose chain of parents comes back to themselves. */
-function partOfLoops(view: ArchitectureView): string[] {
+/** Planning records of `view` whose chain of parents (in `whole`, the
+ * design `view` may hold some records of) comes back to themselves. */
+function partOfLoops(
+  view: ArchitectureView,
+  whole: ArchitectureView = view,
+): string[] {
+  const isParent = (edge: ArchitectureIndex["edges"][number]) =>
+    edge.kind === "part-of" && edge.from.startsWith("plan:");
   const parent = new Map<string, string>();
   for (const edge of view.edges())
-    if (edge.kind === "part-of" && edge.from.startsWith("plan:"))
-      parent.set(edge.from, edge.to);
-  return parentLoops(parent);
+    if (isParent(edge)) parent.set(edge.from, edge.to);
+  return parentLoops(
+    parent,
+    whole === view
+      ? undefined
+      : (id) =>
+          parent.has(id)
+            ? parent.get(id)
+            : whole.edgesFrom(id).filter(isParent).at(-1)?.to,
+  );
 }
 
-/** The records (keys of `parent`) whose chain of parents reaches them again. */
-export function parentLoops(parent: ReadonlyMap<string, string>): string[] {
+/** The records (keys of `parent`) whose chain of parents reaches them
+ * again; `up` gives a record's parent (by default, from `parent`). */
+export function parentLoops(
+  parent: ReadonlyMap<string, string>,
+  up: (id: string) => string | undefined = (id) => parent.get(id),
+): string[] {
   const looped: string[] = [];
   for (const start of parent.keys()) {
     const seen = new Set<string>();
-    for (let at = parent.get(start); at && !seen.has(at); at = parent.get(at)) {
+    for (let at = up(start); at && !seen.has(at); at = up(at)) {
       if (at === start) {
         looped.push(start);
         break;
