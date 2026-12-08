@@ -373,9 +373,10 @@ export function readDocument(
 }
 
 /** `readDocument`'s refusals without building the text, for a UTF-8
- * database: a chunked text is hashed chunk by chunk. Any other text, and
- * one that does not hash as stored, is read as `readDocument` reads it, so
- * the answer is the read's. */
+ * database: a chunked text is hashed chunk by chunk. Any other text (one
+ * stored whole, or not as a chunked text should be), and one that does not
+ * hash as stored, is read as `readDocument` reads it, so any refusal is the
+ * read's own. */
 export function checkDocumentUtf8(
   db: Database,
   version: number,
