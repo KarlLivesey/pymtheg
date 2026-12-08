@@ -1,5 +1,14 @@
 # Changes
 
+## 0.6.3
+
+Studio's work page and plan status after a CLI change use much less memory on large designs.
+
+### Fixes
+
+- Studio's work page reads only the linked records of earlier versions instead of whole earlier versions: at 100,000 records it peaks at about 300 MiB instead of 1 GB, and loads faster (#1204)
+- Plan status after a change makes far less short-lived data, so a CLI `plan add` at 100,000 records peaks at about 250 MiB instead of 272 MiB and runs faster (#1201)
+
 ## 0.6.2
 
 Large designs save with less memory again: a one-record Studio save in a 100,000-record design now peaks at about 190 MiB, close to what it takes at 20,000 records.
