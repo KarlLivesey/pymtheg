@@ -224,7 +224,17 @@ export function captureIndex(
   checkpoint: string,
   time: string,
 ) {
-  const records: [string, string, string][] = index.documents.map((d) => [
+  commitIndexRecords(history, indexRecords(index), checkpoint, index.id, time);
+}
+
+/** One recorded-history record: kind, key and digest. */
+export type IndexRecord = [string, string, string];
+
+/** The records recorded history keeps of an index: each document, entity
+ * and link with its digest. Made where the index is (the architecture worker
+ * for a save), so only these records travel. */
+export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
+  const records: IndexRecord[] = index.documents.map((d) => [
     "document",
     d.path,
     d.hash,
@@ -249,7 +259,20 @@ export function captureIndex(
     records.push(["link", JSON.stringify([key, ordinal]), digest(edge)]);
   }
   keptDigests = used;
-  records.push(["checkpoint", checkpoint, index.id]);
+  return records;
+}
+
+/** Records checkpoint `checkpoint` of snapshot `snapshot` as holding
+ * `records` (`indexRecords`, which it takes): what it no longer holds is
+ * recorded gone. */
+export function commitIndexRecords(
+  history: RecordedHistory,
+  records: IndexRecord[],
+  checkpoint: string,
+  snapshot: string,
+  time: string,
+) {
+  records.push(["checkpoint", checkpoint, snapshot]);
   commit(history, records, checkpoint, true, time);
 }
 

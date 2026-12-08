@@ -7,9 +7,11 @@ import { hash } from "../shared/identity.js";
 import { sharedProjectPath, sharedSourceLabel } from "../storage/paths.js";
 import {
   recordedNow,
-  captureIndex,
+  commitIndexRecords,
+  indexRecords,
   type RecordedHistory,
 } from "../storage/recorded-history.js";
+import type { PreparedSave } from "./prepared-save.js";
 import { documentSetHash } from "./history.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
 import { blobCost, blobText, chunkedStorage, putBlob } from "./store-blobs.js";
@@ -60,19 +62,118 @@ export function saveCheckpoint(
   expectedRevision?: string | null,
   options: CheckpointOptions = {},
 ) {
+  const supplied = prepared ?? indexArchitecture(documents);
+  const index = { ...supplied, id: supplied.snapshotHash ?? supplied.id };
+  delete index.snapshotHash;
+  const saved = writeCheckpoint(
+    db,
+    recorded,
+    version,
+    projectRoot,
+    label,
+    source,
+    documents,
+    {
+      id: index.id,
+      documents: index.documents,
+      record: (checkpoint, snapshot, time) =>
+        commitIndexRecords(
+          recorded,
+          indexRecords(index),
+          checkpoint,
+          snapshot,
+          time,
+        ),
+    },
+    expectedRevision,
+    options,
+  );
+  index.id = saved.snapshot;
+  return present(
+    saved.checkpoint,
+    saved.snapshot,
+    index,
+    documentSetHash(index.documents),
+  );
+}
+
+/** `saveCheckpoint` for a save prepared in the architecture worker
+ * (prepared-save.ts): no index is held or cached; a read indexes the new
+ * checkpoint again. Returns its ID, documents and index warnings. */
+export function savePreparedCheckpoint(
+  db: Database,
+  recorded: RecordedHistory,
+  version: number,
+  projectRoot: string,
+  label: string,
+  source: string,
+  documents: ArchitectureDocument[],
+  prepared: PreparedSave,
+  expectedRevision?: string | null,
+  options: CheckpointOptions = {},
+) {
+  const saved = writeCheckpoint(
+    db,
+    recorded,
+    version,
+    projectRoot,
+    label,
+    source,
+    documents,
+    {
+      id: prepared.id,
+      documents: prepared.documents,
+      record: (checkpoint, snapshot, time) =>
+        commitIndexRecords(
+          recorded,
+          prepared.records,
+          checkpoint,
+          snapshot,
+          time,
+        ),
+    },
+    expectedRevision,
+    options,
+  );
+  return {
+    id: saved.checkpoint,
+    documents: prepared.documents,
+    warnings: prepared.warnings,
+  };
+}
+
+/** A checkpoint's snapshot as a save writes it: its identity, its
+ * documents' hashes, and how recorded history takes it in. */
+interface SnapshotToSave {
+  id: string;
+  documents: readonly { path: string; hash: string }[];
+  record: (checkpoint: string, snapshot: string, time: string) => void;
+}
+
+/** Writes the checkpoint; returns its ID (the active one when an unchanged
+ * document set is skipped) and its snapshot's. */
+function writeCheckpoint(
+  db: Database,
+  recorded: RecordedHistory,
+  version: number,
+  projectRoot: string,
+  label: string,
+  source: string,
+  documents: ArchitectureDocument[],
+  saved: SnapshotToSave,
+  expectedRevision?: string | null,
+  options: CheckpointOptions = {},
+): { checkpoint: string; snapshot: string } {
   if (!label.trim() || label.length > 160)
     throw Error("Choose a revision name of 1–160 characters");
   source = sharedSourceLabel(projectRoot, source);
   for (const document of documents)
     if (sharedProjectPath(projectRoot, document.path) !== document.path)
       throw Error("Use project-relative shared document paths");
-  const supplied = prepared ?? indexArchitecture(documents);
-  let snapshotId = supplied.snapshotHash ?? supplied.id;
-  const index = { ...supplied, id: snapshotId };
-  delete index.snapshotHash;
+  let snapshotId = saved.id;
   // The source documents are authoritative. Persist a tiny rebuild marker,
   // not another multi-megabyte derived projection for every small edit.
-  const hashes = new Map(index.documents.map((d) => [d.path, d.hash]));
+  const hashes = new Map(saved.documents.map((d) => [d.path, d.hash]));
   beginImmediate(db);
   try {
     const active =
@@ -91,25 +192,18 @@ export function saveCheckpoint(
           .prepare("SELECT path,hash FROM documents WHERE revision=?")
           .all(current)
           .map((d) => ({ path: String(d.path), hash: String(d.hash) }));
-        if (documentSetHash(previous) === documentSetHash(index.documents)) {
+        if (documentSetHash(previous) === documentSetHash(saved.documents))
           snapshotId = current;
-          index.id = current;
-        }
       }
       if (options.skipUnchanged && current === snapshotId) {
         db.exec("COMMIT");
-        return present(
-          active,
-          snapshotId,
-          index,
-          documentSetHash(index.documents),
-        );
+        return { checkpoint: active, snapshot: snapshotId };
       }
     }
     const projectionMarker = JSON.stringify({
       indexVersion: 0,
       id: snapshotId,
-      contentHash: documentSetHash(index.documents),
+      contentHash: documentSetHash(saved.documents),
     });
     const existing = db
       .prepare("SELECT id FROM revisions WHERE id=?")
@@ -173,9 +267,9 @@ export function saveCheckpoint(
       id,
     );
     options.inTransaction?.(db, recorded, id);
-    captureIndex(recorded, index, id, created);
+    saved.record(id, snapshotId, created);
     db.exec("COMMIT");
-    return present(id, snapshotId, index, documentSetHash(index.documents));
+    return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;

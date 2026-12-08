@@ -4,7 +4,10 @@
 // committed design folder.
 import { planRecordNameProblem } from "../architecture/design-text.js";
 import type { ArchitectureDocument } from "../architecture/schema.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import {
+  prepareAndIndexInWorker,
+  prepareSaveInWorker,
+} from "../architecture/runner.js";
 import { StudioError } from "./errors.js";
 
 /** The documents at `paths`, in their order, with `edited` in place of the
@@ -30,5 +33,18 @@ export async function prepareDesign(
   const prepared = await prepareAndIndexInWorker(current, next, signal);
   const problem = planRecordNameProblem(prepared.index.entities);
   if (problem) throw new StudioError(400, problem);
+  return prepared;
+}
+
+/** `prepareDesign` for a save checked and recorded where it is indexed
+ * (prepared-save.ts): its index stays in the architecture worker. */
+export async function prepareDesignSave(
+  current: ArchitectureDocument[],
+  next: ArchitectureDocument[],
+  signal: AbortSignal,
+) {
+  const prepared = await prepareSaveInWorker(current, next, signal);
+  if (prepared.save.nameProblem)
+    throw new StudioError(400, prepared.save.nameProblem);
   return prepared;
 }

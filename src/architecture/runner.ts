@@ -3,6 +3,7 @@ import { z } from "zod";
 import { documentSchema } from "./schema.js";
 import { maxStoredDocuments, documentCountsWithinLimits } from "./limits.js";
 import { historySchema } from "./history.js";
+import { preparedSaveSchema } from "./prepared-save.js";
 import { Worker } from "node:worker_threads";
 import { architectureWork } from "./worker-work.js";
 import {
@@ -21,6 +22,8 @@ export type ArchitectureWorkerInput =
       kind: "prepare";
       current: ArchitectureDocument[];
       next: ArchitectureDocument[];
+      /** Answer with the prepared save (prepared-save.ts), not the index. */
+      save?: true;
     }
   | { archive: unknown };
 /** Messages posted back by the architecture worker thread. */
@@ -49,6 +52,28 @@ export function prepareAndIndexInWorker(
           .max(maxStoredDocuments)
           .refine(documentCountsWithinLimits),
         index: indexSchema,
+      })
+      .strict(),
+  );
+}
+/** The next design prepared and its save made ready over the head
+ * `current` (prepared-save.ts), without its index. */
+export function prepareSaveInWorker(
+  current: ArchitectureDocument[],
+  next: ArchitectureDocument[],
+  signal: AbortSignal,
+) {
+  return runArchitectureWorker(
+    { kind: "prepare", current, next, save: true },
+    signal,
+    z
+      .object({
+        documents: z
+          .array(documentSchema)
+          .min(1)
+          .max(maxStoredDocuments)
+          .refine(documentCountsWithinLimits),
+        save: preparedSaveSchema,
       })
       .strict(),
   );

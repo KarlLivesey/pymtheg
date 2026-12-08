@@ -255,8 +255,8 @@ test("tagged outcomes and nested calls share source semantics", () => {
   );
   // Shared frame state keeps the interleaving. A call between a retry's
   // attempt and its test changes the outcome the test reads; a branch owning
-  // a resource may be cancelled while another branch's helper runs; two
-  // allocations of one channel name replace each other.
+  // a resource may be cancelled while another branch's helper runs. Two
+  // branches' channels of one name are each their own.
   const retried = model(
     "type E = Busy; flow acquire() -> Result<Unit, E> { return Busy; } op heartbeat() -> Unit; flow main() -> Unit { parallel { branch { let mut attempts = 0; retry 2 on Busy { attempts = attempts + 1; call acquire() as r; match r { Ok(v) => { } Busy => { } } } assert attempts == 2; } branch { call heartbeat(); } } return unit; }",
   ).states;
@@ -266,9 +266,27 @@ test("tagged outcomes and nested calls share source semantics", () => {
   ).states;
   assert.ok(owning.some((s) => s.error?.code === "resource"));
   const reopened = model(
-    "flow main() -> Unit { parallel { branch { let q: Channel<Nat> = channel(1); send q(1); recv q as x; } branch { let q: Channel<Nat> = channel(1); } } return unit; }",
+    "flow main() -> Unit { parallel { branch { let q: Channel<Nat> = channel(1); send q(1); recv q as x; assert x == Some(1); } branch { let q: Channel<Nat> = channel(1); send q(2); recv q as y; assert y == Some(2); } } return unit; }",
   );
-  assert.ok(reopened.blocked?.length);
+  assert.deepEqual(
+    [
+      reopened.blocked ?? [],
+      reopened.states.filter((s) => s.error).map((s) => s.error.code),
+      reopened.states.some((s) => s.status === "returned"),
+    ],
+    [[], [], true],
+  );
+  // A branch's string local naming an enclosing channel removes nothing.
+  const labelled = model(
+    'flow main() -> Unit { let q: Channel<Nat> = channel(1); parallel { branch { send q(1); } branch { let label = "q"; assert label == "q"; } } parallel { branch { recv q as got; assert got == Some(1); } branch { assert true; } } return unit; }',
+  );
+  assert.deepEqual(
+    [
+      labelled.states.filter((s) => s.error).map((s) => s.error.code),
+      labelled.states.some((s) => s.status === "returned"),
+    ],
+    [[], true],
+  );
   // A protocol machine's enum and record state are read as written: the
   // only answer after the submit is the one its finish event enables.
   const desk = (check) =>
