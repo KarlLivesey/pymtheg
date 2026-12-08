@@ -2,7 +2,7 @@
 /** Additive shared identities and immutable change receipts. No archive migration or sync. */
 import { randomUUID, createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { ArchitectureIndex } from "../architecture/schema.js";
+import { indexSchema, type ArchitectureIndex } from "../architecture/schema.js";
 export interface Origin {
   machine: string;
   actor: string;
@@ -232,8 +232,16 @@ export type IndexRecord = [string, string, string];
 
 /** The records recorded history keeps of an index: each document, entity
  * and link with its digest. Made where the index is (the architecture worker
- * for a save), so only these records travel. */
-export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
+ * for a save), so only these records travel. Every save path digests one
+ * form, the index schema's: an index as indexing made it (a design folder
+ * loaded by a command) and one read back or prepared (Studio) give an
+ * unchanged entity the same digest. */
+export function indexRecords(made: ArchitectureIndex): IndexRecord[] {
+  const index = {
+    documents: made.documents,
+    entities: indexSchema.shape.entities.parse(made.entities),
+    edges: indexSchema.shape.edges.parse(made.edges),
+  };
   const records: IndexRecord[] = index.documents.map((d) => [
     "document",
     d.path,
@@ -265,14 +273,66 @@ export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
 /** The index records this process last committed to a database, and the
  * token that commit left in it (`recorded_index`). While the database holds
  * that token, its document, entity and link rows hold exactly these
- * records: only `commitIndexRecords` writes those kinds, and a commit by
- * any other writer, or one rolled back, leaves another token or the one
- * before. The next commit then compares the index with these, not with
+ * records: only `commitIndexRecords` writes those kinds and leaves a new
+ * token, `adoptDigestForm` rewrites them and leaves none, and a commit
+ * rolled back leaves the token before. The next commit then compares the index with these, not with
  * every row. */
 const committedIndex = new WeakMap<
   DatabaseSync,
   { token: string; records: Map<string, IndexRecord> }
 >();
+const indexToken =
+  "CREATE TABLE IF NOT EXISTS recorded_index (one INTEGER PRIMARY KEY CHECK (one = 1), token TEXT NOT NULL)";
+/** The mark of a store whose recorded digests are all in the index
+ * schema's form (`indexRecords`). */
+export const digestFormMark = "recordedDigestForm";
+const digestForm = "index-schema";
+
+/** Whether the store's recorded digests are known to be in the one form. */
+export function digestFormCurrent(db: DatabaseSync): boolean {
+  return (
+    db.prepare("SELECT value FROM meta WHERE key = ?").get(digestFormMark)
+      ?.value === digestForm
+  );
+}
+
+/** Once per store: a store written before every save path digested the
+ * index schema's form holds other digests for some unchanged records.
+ * Rewrites the stored digest of each record `head` holds (`indexRecords` of
+ * the head index) in that form, recording no change, and sets the mark.
+ * Skipped when the head moved since `head` was read (`headId`): the next
+ * save tries again. */
+export function adoptDigestForm(
+  db: DatabaseSync,
+  head: ArchitectureIndex | null,
+  headId: string | null,
+  activeRevision: () => string | null,
+): void {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (digestFormCurrent(db) || activeRevision() !== headId) {
+      db.exec("ROLLBACK");
+      return;
+    }
+    if (head) {
+      const update = db.prepare(
+        "UPDATE shared_record_ids SET hash = ? WHERE kind = ? AND key = ? AND hash IS NOT NULL",
+      );
+      for (const [kind, key, hash] of indexRecords(head))
+        if (kind === "entity" || kind === "link") update.run(hash, kind, key);
+    }
+    db.prepare(
+      "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    ).run(digestFormMark, digestForm);
+    // Rows changed outside `commitIndexRecords`: its next commit is full.
+    db.exec(indexToken);
+    db.exec("DELETE FROM recorded_index");
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
 
 /** Records checkpoint `checkpoint` of snapshot `snapshot` as holding
  * `records` (`indexRecords`, which it takes): what it no longer holds is
@@ -285,9 +345,7 @@ export function commitIndexRecords(
   time: string,
 ) {
   const db = history.db;
-  db.exec(
-    "CREATE TABLE IF NOT EXISTS recorded_index (one INTEGER PRIMARY KEY CHECK (one = 1), token TEXT NOT NULL)",
-  );
+  db.exec(indexToken);
   const held = committedIndex.get(db),
     token = db.prepare("SELECT token FROM recorded_index").get()?.token;
   // The first record of each kind and key counts, as `commit` takes them.

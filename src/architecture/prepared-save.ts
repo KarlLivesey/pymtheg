@@ -56,12 +56,6 @@ export function prepareSave(
       after,
     ),
     removed: before ? removedRecords(before, after) : [],
-    // Digested in the schema's form, as an index read back from the worker
-    // is: an unchanged entity keeps the digest it was recorded with.
-    records: indexRecords({
-      ...after,
-      entities: indexSchema.shape.entities.parse(after.entities),
-      edges: indexSchema.shape.edges.parse(after.edges),
-    }),
+    records: indexRecords(after),
   };
 }

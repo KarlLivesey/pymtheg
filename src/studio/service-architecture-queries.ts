@@ -290,6 +290,23 @@ export async function branchWithdrawalHistory(
   if (!store) throw new StudioError(404, "No architecture is available");
   return storeWithdrawalHistory(store, id, offset, limit);
 }
+/** The current design's planning records that link to one of `targets`:
+ * the source IDs (`source:<file>#<name>`) of what a run verified. */
+export async function verifiedRecords(
+  architecture: ArchitectureAccess,
+  targets: readonly string[],
+): Promise<string[]> {
+  if (!targets.length) return [];
+  const store = await architectureAccess.open(architecture),
+    index = store ? await readStoreIndexAsync(store) : undefined;
+  if (!index) return [];
+  const verified = new Set(targets),
+    found = new Set<string>();
+  for (const edge of index.edges)
+    if (edge.from.startsWith("plan:") && verified.has(edge.to))
+      found.add(edge.from);
+  return [...found].sort();
+}
 export async function candidatePlanImpact(
   architecture: ArchitectureAccess,
   catalogue: SourceCatalogue,

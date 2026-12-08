@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import {
@@ -28,6 +29,8 @@ import { startVersion } from "../dist/architecture/plan-versions-table.js";
 import { branchReview } from "../dist/architecture/branches.js";
 import { validateHistory } from "../dist/architecture/history.js";
 import { indexSchema } from "../dist/architecture/schema.js";
+import { indexArchitecture } from "../dist/architecture/model.js";
+import { DatabaseSync } from "node:sqlite";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { openDatabase, storagePath } from "../dist/storage/local.js";
 import { sharedProjectPath } from "../dist/storage/paths.js";
@@ -335,14 +338,15 @@ test("record identities survive edits and reopen; removed and re-added records g
       sameHistory(exportStoreRecordedHistory(reader)),
     );
     // A large document's kept digest is reused only while its text is the
-    // same: each recorded digest is the one its entity's JSON gives.
+    // same: each recorded digest is the one its entity's JSON gives, in the
+    // index schema's form, whichever way it was saved.
     for (const end of ["x", "y", "y"]) {
       const text = "# Notes\n\n" + "a".repeat(4000) + end;
       await saveStoreCheckpoint(store, "notes " + end, "local", [
         { path: "notes.md", text },
       ]);
       const records = exportStoreRecordedHistory(store).records;
-      for (const e of readStoreIndex(store).entities)
+      for (const e of indexSchema.parse(readStoreIndex(store)).entities)
         assert.equal(
           records.find(
             (r) =>
@@ -383,6 +387,62 @@ test("record identities survive edits and reopen; removed and re-added records g
       assert.ok(stableBefore.some(([key]) => key.includes("heading:")));
       await save("z-note.txt", "Second\n");
       assert.deepEqual(await stable(), stableBefore);
+      // A CLI command loading a changed design folder (as after a pull),
+      // then a Studio save: the other document's digests stay as they were.
+      await writeFile(
+        join(root, ".pymtheg/design/documents/z-note.txt"),
+        "Third\n",
+      );
+      const loaded = spawnSync(
+        process.execPath,
+        [resolve("dist/cli/main.js"), "plan", "versions", "--root", root],
+        { encoding: "utf8" },
+      );
+      assert.equal(loaded.status, 0, loaded.stderr);
+      assert.deepEqual(await stable(), stableBefore);
+      await save("z-note.txt", "Fourth\n");
+      assert.deepEqual(await stable(), stableBefore);
+      // A store recorded by an earlier release holds a raw index's digest
+      // for the heading: its first save adopts the one form once, recording
+      // no change for the heading it does not change.
+      const raw = indexArchitecture([
+        { path: "stable.md", text: "# Stable heading\n\nKept.\n" },
+      ]).entities.find((e) => e.id.startsWith("heading:"));
+      const headingKey = JSON.stringify([raw.document, raw.id]);
+      const rawDigest = createHash("sha256")
+        .update(JSON.stringify(raw))
+        .digest("hex");
+      assert.notEqual(rawDigest, new Map(stableBefore).get(headingKey));
+      const older = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+      );
+      older.prepare("DELETE FROM meta WHERE key = 'recordedDigestForm'").run();
+      older
+        .prepare(
+          "UPDATE shared_record_ids SET hash = ? WHERE kind = 'entity' AND key = ?",
+        )
+        .run(rawDigest, headingKey);
+      older.close();
+      const recorded = async () => {
+        const reader = await open("", { readOnly: true });
+        try {
+          return exportStoreRecordedHistory(reader);
+        } finally {
+          closeArchitectureStore(reader);
+        }
+      };
+      const changesBefore = (await recorded()).changes.length;
+      await save("z-note.txt", "Fifth\n");
+      assert.deepEqual(await stable(), stableBefore);
+      const after = await recorded();
+      const heading = after.records.find((r) => r.key === headingKey).id;
+      assert.deepEqual(
+        after.changes
+          .slice(changesBefore)
+          .flatMap((c) => c.changes)
+          .filter((c) => c.record === heading),
+        [],
+      );
       // Each is the digest of its entity in the schema's form, as main's
       // Studio saves record it.
       const reader = await open("", { readOnly: true });
