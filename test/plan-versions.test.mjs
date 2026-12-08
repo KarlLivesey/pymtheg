@@ -20,6 +20,7 @@ import {
   codeLinkHistory,
   createCodeLink,
   createRequirement,
+  removeCodeLink,
 } from "../dist/architecture/code-links.js";
 import {
   changePlanVersion,
@@ -291,7 +292,35 @@ test("plan versions: built comes from code links; finish needs every item built,
       ],
       [false, "accepted"],
     );
-    for (const id of ["F9", "A9", "C9"])
+    // requires parts (set from the CLI): a direct code link no longer builds
+    // C9; it waits on its live parts, never the disabled F9. Cleared, the
+    // link builds it again.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "P9", title: "Clause", kind: "function", parent: "C9" }],
+    });
+    const requires = (value) =>
+      pym(root, "plan", "add", "C9", "--requires", value);
+    assert.equal((await requires("parts")).code, 0);
+    const ownLink = await createCodeLink({
+      ...options,
+      record: "C9",
+      selector: "start",
+    });
+    const c9 = async () =>
+      (await planVersionStatus(options)).version.items.find(
+        (i) => i.item === "C9",
+      );
+    const strict = await c9();
+    assert.deepEqual(
+      [strict.state, strict.requires, strict.missingParts?.map((p) => p.item)],
+      ["planned", "parts", ["P9"]],
+    );
+    assert.equal((await requires("none")).code, 0);
+    assert.equal((await c9()).state, "built");
+    await removeCodeLink({ ...options, link: ownLink.link.id });
+    for (const id of ["F9", "P9", "A9", "C9"])
       assert.equal((await pym(root, "plan", "remove", id)).code, 0, id);
     await createCodeLink({ ...options, record: "R1", selector: "start" });
     // A code item's status is read from its code (R1 is a function); a
