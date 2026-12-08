@@ -25,20 +25,15 @@ import {
   nativePlanPath,
 } from "../architecture/import-merge.js";
 import { headingRegistryPath } from "../architecture/headings.js";
-import {
-  planningIntegrityRegression,
-  removedRecordsInUse,
-} from "../architecture/planning-integrity.js";
-import { documentsWith, prepareDesign } from "./prepare-design.js";
+import { recordsInUse } from "../architecture/planning-integrity.js";
+import { documentsWith, prepareDesignSave } from "./prepare-design.js";
 import {
   documentPathProblem,
   documentSchema,
   planItemSchema,
   planSchema,
-  type ArchitectureEntity,
   type PlanItem,
 } from "../architecture/schema.js";
-import { nextRecordId } from "../architecture/planning.js";
 import { newRecordDocument } from "../architecture/plan-pages.js";
 import { StudioError } from "./errors.js";
 import type { StudioFile } from "./protocol.js";
@@ -48,12 +43,42 @@ import * as architectureAccess from "./service-architecture-access.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
 import {
   readStoreDocument,
+  saveStorePreparedCheckpoint,
+  storeActiveRevisionId,
   storeDocumentReader,
-  readStoreIndexAsync,
-  readStoreViewAsync,
-  saveStoreCheckpoint,
+  storeHasRevision,
+  storeRecordSide,
 } from "../architecture/store.js";
+import type { RecordSide } from "../architecture/record-changes.js";
 import type { ArchitectureView } from "../architecture/view.js";
+
+/** Which of a batch of record IDs (`R1`) a record of `side` declares: a
+ * native record (the rows' counts), or another record with that ID or a
+ * conflict claiming it. Asked together, then each by its ID. */
+function takenIds(side: RecordSide) {
+  const resident = new Set<string>();
+  for (const e of side.resident.index.entities) {
+    resident.add(e.id);
+    if (e.conflictOf) resident.add(e.conflictOf);
+  }
+  return (ids: readonly string[]) => {
+    const counts = side.native.counts(ids);
+    return (id: string) => counts.has(id) || resident.has("plan:" + id);
+  };
+}
+
+/** The first free readable ID (R1, R2, …, as `nextRecordId` chooses it),
+ * asked of the records a thousand IDs at a time. */
+function firstFreeId(
+  taken: (ids: readonly string[]) => (id: string) => boolean,
+): string {
+  for (let from = 1; ; from += 1000) {
+    const ids = Array.from({ length: 1000 }, (_, i) => `R${from + i}`);
+    const has = taken(ids);
+    const free = ids.find((id) => !has(id));
+    if (free) return free;
+  }
+}
 
 function withoutId(raw: unknown) {
   const rest = { ...(raw as Record<string, unknown>) };
@@ -92,30 +117,20 @@ export async function savePlanItem(
   );
   async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
-      head = await readStoreViewAsync(store);
-    // The records of an ID: those that have it, and the conflicting
-    // definitions that claim it.
-    const defining = (logical: string) => {
-      const found: ArchitectureEntity[] = [];
-      for (const e of head?.entities() ?? [])
-        if (e.id === logical || e.conflictOf === logical) found.push(e);
-      return found;
-    };
+      headId = storeActiveRevisionId(store) ?? null,
+      // The head's records: the plan's from the rows while they are
+      // current, the rest from its other documents (store.ts).
+      side = headId ? storeRecordSide(store, headId)?.side : undefined,
+      head = side?.view ?? null;
+    const taken = side ? takenIds(side) : () => () => false;
     // Chosen again on each attempt: a rebased save sees the newer head.
-    if (fresh) {
-      const taken = new Set<string>();
-      for (const e of head?.entities() ?? []) {
-        taken.add(e.id);
-        if (e.conflictOf) taken.add(e.conflictOf);
-      }
-      item.id = nextRecordId((id) => taken.has("plan:" + id));
-    }
+    if (fresh) item.id = firstFreeId(taken);
     // Read once when the edit began from the head (the usual case).
     const base = !revision
       ? null
-      : revision === head?.id
+      : revision === headId
         ? head
-        : await readStoreViewAsync(store, revision);
+        : (storeRecordSide(store, revision)?.side.view ?? null);
     // A new record goes where the plan store would put it: `plan.json`, or
     // the last page of a paged plan (plan-pages.ts).
     const path =
@@ -123,13 +138,14 @@ export async function savePlanItem(
         (head ? newRecordDocument(store, head.id) : nativePlanPath),
       originalId = target?.originalId ?? item.id;
     const logicalId = "plan:" + item.id;
-    const existingIds = defining(logicalId);
-    if (!target && existingIds.length)
+    // A record has the ID, or conflicting definitions claim it.
+    const existing = taken([item.id])(item.id);
+    if (!target && existing)
       throw new ArchitectureConflict(
         `The record ID ${item.id} already exists. Open that record to edit it, or choose another ID for this new record.`,
       );
     if (target && item.id !== originalId) {
-      if (existingIds.length)
+      if (existing)
         throw new ArchitectureConflict(
           `The record ID ${item.id} is already used in this architecture. Choose a unique ID.`,
         );
@@ -357,7 +373,7 @@ export async function savePlanItem(
     }
     if (
       item.evidenceRevision &&
-      !(await readStoreIndexAsync(store, item.evidenceRevision))
+      !storeHasRevision(store, item.evidenceRevision)
     )
       throw new StudioError(
         400,
@@ -368,10 +384,7 @@ export async function savePlanItem(
     const newlyReviewed =
       !!item.linkReviewRevision &&
       item.linkReviewRevision !== now?.linkReviewRevision;
-    if (
-      newlyReviewed &&
-      !(await readStoreIndexAsync(store, item.linkReviewRevision))
-    )
+    if (newlyReviewed && !storeHasRevision(store, item.linkReviewRevision!))
       throw new StudioError(
         409,
         "This link review names a revision this architecture does not have. Refresh the record and review the displayed linked targets again; the draft was preserved.",
@@ -447,20 +460,19 @@ export async function savePlanItem(
     const next = nativePaths.length
       ? withNativeDocuments(documents, nativePaths)
       : documents;
-    const prepared = await prepareDesign(
+    // Prepared from views of the head and the next design (prepared-save.ts):
+    // a first record is checked against an empty design, as later saves are
+    // against their head.
+    const prepared = await prepareDesignSave(
+      store,
+      headId,
       (head?.documents ?? []).map((d) => read!(d.path)),
       next,
       owned,
     );
-    // A first record is checked against an empty design, as later saves
-    // are against their head.
-    const regression = head
-      ? (planningIntegrityRegression(head, prepared.index) ??
-        removedRecordsInUse(store, head, prepared.index))
-      : planningIntegrityRegression(
-          { ...prepared.index, entities: [], edges: [] },
-          prepared.index,
-        );
+    const regression =
+      prepared.save.regression ??
+      (head ? recordsInUse(store, prepared.save.removed) : null);
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");
@@ -479,17 +491,27 @@ export async function savePlanItem(
         owned.throwIfAborted();
       }
     }
-    const saved = await saveStoreCheckpoint(
+    const saved = await saveStorePreparedCheckpoint(
       store,
       label,
       "Edited planning record",
       prepared.documents,
-      prepared.index,
-      head?.id ?? null,
+      prepared.save,
+      headId,
       {},
       owned,
     );
-    // The saved record's ID, assigned here when the record came without one.
-    return Object.assign(saved, { record: item.id });
+    // The saved record's ID, assigned here when the record came without one,
+    // the document it is in, and its ID in the saved revision (a conflict's
+    // when another record claims the same ID), read from that document.
+    const entity = storeRecordSide(store, saved.id)
+      ?.side.view.inDocument(path)
+      .entities.find((e) => e.id === logicalId || e.conflictOf === logicalId);
+    return {
+      id: saved.id,
+      record: item.id,
+      document: path,
+      entity: entity?.id,
+    };
   }
 }

@@ -42,6 +42,9 @@ async function inRoot(run) {
     await rm(root, { recursive: true, force: true });
   }
 }
+// A saved revision's whole index: a save answers with its ID only.
+const indexAt = async (app, revision) =>
+  (await studioService.architectureOverview(app, revision)).index;
 const planText = async (app, revision) =>
   (await studioService.architectureDocument(app, revision, planPath)).text;
 
@@ -219,7 +222,11 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       signal,
       target("R1"),
     );
-    assert.ok(renamed.edges.some((e) => e.to === "plan:R1" && !e.unresolved));
+    assert.ok(
+      (await indexAt(app, renamed.id)).edges.some(
+        (e) => e.to === "plan:R1" && !e.unresolved,
+      ),
+    );
     // Another spelling of a document path, and a version name too long for
     // a design folder, are refused before anything is saved.
     await assert.rejects(
@@ -336,9 +343,10 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
       signal,
       recovered.target,
     );
+    const mergedIndex = await indexAt(app, merged.id);
     assert.deepEqual(
       ["plan:R1", "plan:R2"].map(
-        (id) => merged.entities.find((e) => e.id === id).name,
+        (id) => mergedIndex.entities.find((e) => e.id === id).name,
       ),
       ["Recovered draft", "Unrelated"],
     );
@@ -441,7 +449,7 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
       target("R1", 0),
     );
     assert.deepEqual(
-      restored.entities
+      (await indexAt(app, restored.id)).entities
         .filter((e) => e.id.startsWith("plan:"))
         .map((e) => e.name),
       ["Restore"],
@@ -586,9 +594,11 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       [{ path: "notes/copied-plan.json", text: await planText(app, state.id) }],
       signal,
     );
-    const conflicts = () =>
-      state.entities.filter((e) => e.conflictOf === "plan:REQ-1").length;
-    assert.equal(conflicts(), 2);
+    const conflicts = async () =>
+      (await indexAt(app, state.id)).entities.filter(
+        (e) => e.conflictOf === "plan:REQ-1",
+      ).length;
+    assert.equal(await conflicts(), 2);
     state = await studioService.savePlanItem(
       app,
       state.id,
@@ -596,8 +606,12 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       "Unrelated",
       signal,
     );
-    assert.equal(conflicts(), 2);
-    assert.ok(state.entities.some((e) => e.id === "plan:REQ-9"));
+    assert.equal(await conflicts(), 2);
+    assert.ok(
+      (await indexAt(app, state.id)).entities.some(
+        (e) => e.id === "plan:REQ-9",
+      ),
+    );
     // The record picker's pages, as main answered them on this design:
     // every record, the native plan's, those with their own identity, and
     // a search.
@@ -671,10 +685,11 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       signal,
       { document: "notes/copied-plan.json", originalId: "REQ-1" },
     );
-    assert.equal(conflicts(), 0);
+    assert.equal(await conflicts(), 0);
+    const fixedIndex = await indexAt(app, state.id);
     assert.ok(
       ["plan:REQ-1", "plan:REQ-2"].every((id) =>
-        state.entities.some((e) => e.id === id),
+        fixedIndex.entities.some((e) => e.id === id),
       ),
     );
 
@@ -731,6 +746,42 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
         (await studioService.architectureDocument(app, fixed.id, file)).text,
       ).items[1].id,
       "REQ-3",
+    );
+    // A new record sent without an ID gets the first one no record has or
+    // a conflict claims, as the whole index names them: R1 is claimed by
+    // two conflicting definitions only, R2 by an imported record.
+    state = await studioService.importArchitecture(
+      app,
+      "Readable IDs",
+      [
+        {
+          path: "notes/ids.json",
+          text: JSON.stringify({
+            schema: "pymtheg.plan/v1",
+            items: [item("R1", "One"), item("R1", "Again"), item("R2", "Two")],
+          }),
+        },
+      ],
+      signal,
+    );
+    const claimed = new Set(
+      (await indexAt(app, state.id)).entities.flatMap((e) => [
+        e.id,
+        e.conflictOf,
+      ]),
+    );
+    let next = 1;
+    while (claimed.has("plan:R" + next)) next++;
+    const added = await studioService.savePlanItem(
+      app,
+      state.id,
+      { ...item("R0", "Fresh"), id: "" },
+      "Fresh",
+      signal,
+    );
+    assert.deepEqual(
+      [added.record, added.entity, next],
+      ["R" + next, "plan:R" + next, 3],
     );
     // Saves reused each unchanged document's kept index result: the head
     // index equals a fresh full index of the same documents.
