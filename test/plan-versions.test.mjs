@@ -15,6 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -1258,6 +1259,75 @@ test("plan versions: built comes from code links; finish needs every item built,
       await writeFile(file, "outside\n");
       assert.equal(await saveDesignText(direct), "changed-outside");
       assert.equal(await readFile(file, "utf8"), "outside\n");
+      // Written over, as the store holds it, for what follows.
+      await saveDesignText(direct, true);
+      // A save that removes one record file and writes another, with the
+      // file it removes edited outside while it checks the other: the edit
+      // is kept and the save refused, as an edit to a written file is.
+      const now = storeActiveRevisionId(direct);
+      const docs = storeDocumentPaths(direct, now).map((path) =>
+        readStoreDocument(direct, now, path),
+      );
+      const planDoc = docs.find((d) => d.path === "architecture/plan.json");
+      const items = JSON.parse(planDoc.text).items;
+      const ids = items.map((i) => i.id).sort();
+      const [first, last] = [ids[0], ids.at(-1)];
+      const plan = JSON.parse(planDoc.text);
+      plan.items = items
+        .filter((i) => i.id !== first)
+        .map((i) => (i.id === last ? { ...i, title: i.title + " again" } : i));
+      await saveStoreCheckpoint(
+        direct,
+        "Race",
+        "local",
+        docs.map((d) =>
+          d === planDoc ? { ...d, text: JSON.stringify(plan, null, 2) } : d,
+        ),
+      );
+      const records = join(root, ".pymtheg/design/plan/records");
+      const removedFile = join(records, `${first}.json`),
+        checkedFile = join(records, `${last}.json`);
+      const fsp = createRequire(import.meta.url)("node:fs/promises");
+      const lstat = fsp.lstat;
+      let edited = false;
+      fsp.lstat = async (path, ...rest) => {
+        if (!edited && String(path) === checkedFile) {
+          edited = true;
+          const record = JSON.parse(await readFile(removedFile, "utf8"));
+          await writeFile(
+            removedFile,
+            JSON.stringify({ ...record, title: "Outside edit" }, null, 2),
+          );
+        }
+        return lstat(path, ...rest);
+      };
+      syncBuiltinESMExports();
+      try {
+        assert.equal(await saveDesignText(direct), "changed-outside");
+      } finally {
+        fsp.lstat = lstat;
+        syncBuiltinESMExports();
+      }
+      assert.ok(edited);
+      assert.match(await readFile(removedFile, "utf8"), /Outside edit/);
+      // Documents named past U+FFFF beside ones just below it (the store
+      // orders paths by bytes, the folder check by code units), one with a
+      // fenced conflict-marker example: the folder as written is current.
+      await saveDesignText(direct, true);
+      const head = storeActiveRevisionId(direct);
+      const documents = storeDocumentPaths(direct, head).map((path) =>
+        readStoreDocument(direct, head, path),
+      );
+      await saveStoreCheckpoint(direct, "Astral", "local", [
+        ...documents,
+        {
+          path: "notes/\u{10000}.md",
+          text: "# One\n\n```\n<<<<<<< ours\n=======\n>>>>>>> theirs\n```\n",
+        },
+        { path: "notes/\uE000.md", text: "# Two\n" },
+      ]);
+      await saveDesignText(direct);
+      assert.equal(await loadDesignText(root), "current");
     } finally {
       closeArchitectureStore(direct);
     }

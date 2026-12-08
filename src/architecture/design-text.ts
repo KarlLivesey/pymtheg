@@ -614,6 +614,10 @@ export async function writeDesignChanges(
   keys: () => Iterable<string>,
   /** No folder is held: every key is compared. */
   whole = false,
+  /** Each removed file again as the caller checked it, just before it is
+   * removed; false (changed since) stops the write with `ChangedOutside`
+   * before anything is written. */
+  removable?: (path: string) => Promise<boolean>,
 ): Promise<string[]> {
   const top = join(root, designFolder);
   // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
@@ -632,6 +636,14 @@ export async function writeDesignChanges(
         );
       targets.set(file, path);
     }
+  // Removed first, each checked again just before (a deletion is the one
+  // change that cannot keep an edit made meanwhile). A removed key spelling
+  // a file about to be written ("a//b.md" beside "a/b.md") is not deleted.
+  for (const path of removed) {
+    if (targets.has(join(top, path))) continue;
+    if (removable && !(await removable(path))) throw new ChangedOutside();
+    await unlink(join(top, path));
+  }
   // Each directory made once, then each file staged and renamed into
   // place, a few at a time. A failure stops further writes and is thrown
   // once the writes already started have ended.
@@ -656,9 +668,8 @@ export async function writeDesignChanges(
     Array.from({ length: Math.min(writesAtOnce, written.length) }, writer),
   );
   if (failed) throw failed.error;
-  // A removed key spelling a file just written ("a//b.md" after "a/b.md")
-  // must not delete it.
-  for (const path of removed)
-    if (!targets.has(join(top, path))) await unlink(join(top, path));
   return [...written];
 }
+
+/** A file to remove changed outside since the save checked it. */
+export class ChangedOutside extends Error {}

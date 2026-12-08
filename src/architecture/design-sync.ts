@@ -359,6 +359,7 @@ async function readCheck(
     // folder's digest is made only when the manifest does not decide.
     type Row = [string, string, string];
     let folderOf: string | undefined;
+    let one: ReturnType<ReturnType<typeof openDatabase>["prepare"]> | undefined;
     let cursor: Iterator<Row> | undefined;
     let row: Row | undefined;
     const advance = () => {
@@ -369,6 +370,17 @@ async function readCheck(
       root,
       (path) => {
         if (!rows) return undefined;
+        // A path with a character past U+FFFF sorts apart in the store's
+        // order (by bytes) and the walk's (by code units): looked up by
+        // itself, the cursor left where it is.
+        if (/[\uD800-\uDFFF]/.test(path)) {
+          const exact = (one ??= db!.prepare(
+            "SELECT digest, stat FROM design_text_files WHERE path = ?",
+          )).get(path);
+          return exact
+            ? { digest: String(exact.digest), stat: String(exact.stat) }
+            : undefined;
+        }
         const at = path.slice(0, path.lastIndexOf("/") + 1);
         if (at !== folderOf) {
           cursor?.return?.();

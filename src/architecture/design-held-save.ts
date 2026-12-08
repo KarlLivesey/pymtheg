@@ -26,7 +26,7 @@ import {
   written,
 } from "./design-marks.js";
 import { changedNext } from "./design-next.js";
-import { writeDesignChanges } from "./design-text.js";
+import { ChangedOutside, writeDesignChanges } from "./design-text.js";
 import type { ArchitectureStore } from "./store.js";
 
 /**
@@ -121,14 +121,16 @@ async function fromManifest(
   const entry = store.db.prepare(
     "SELECT digest, stat FROM design_text_files WHERE path = ?",
   );
-  const absentDirectories = new Map<string, boolean>();
-  for (const path of touched.keys()) {
+  const heldEntry = (path: string) => {
     const row = entry.get(path);
-    const held = row
+    return row
       ? { digest: String(row.digest), stat: String(row.stat) }
       : undefined;
-    if (!(await asHeld(root, path, held, absentDirectories))) return null;
-  }
+  };
+  const absentDirectories = new Map<string, boolean>();
+  for (const path of touched.keys())
+    if (!(await asHeld(root, path, heldEntry(path), absentDirectories)))
+      return null;
   if (!touched.size) {
     await holdFolderChanges(store, new Map(), digest, seen, {
       [heldPlan]: next.plan,
@@ -142,15 +144,27 @@ async function fromManifest(
   const removed = [...touched].flatMap(([path, now]) =>
     now === null ? [path] : [],
   );
-  await writeDesignChanges(
-    root,
-    written,
-    removed,
-    (path) => next.made.get(path)!,
-    function* () {
-      for (const [path] of nextFolder()) yield path;
-    },
-  );
+  // Files removed first, each checked again just before: one changed
+  // meanwhile stops the save before anything is written, its writing mark
+  // cleared, so the full path finds the change rather than finishing the
+  // write over it.
+  try {
+    await writeDesignChanges(
+      root,
+      written,
+      removed,
+      (path) => next.made.get(path)!,
+      function* () {
+        for (const [path] of nextFolder()) yield path;
+      },
+      false,
+      (path) => asHeld(root, path, heldEntry(path), new Map<string, boolean>()),
+    );
+  } catch (error) {
+    if (!(error instanceof ChangedOutside)) throw error;
+    await setMeta(store, { [writing]: null });
+    return null;
+  }
   // Each written file's stat key, so a later check need not read it again;
   // kept only when the file still holds what was written, and (manifestOf)
   // once its modification is older than the racy window, so an edit made in
