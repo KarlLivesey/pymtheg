@@ -6,7 +6,7 @@
  * active one when they are current (`planRowsFresh`); each answer is the one
  * reading that revision's documents gives.
  */
-import type { DatabaseSync as Database } from "node:sqlite";
+import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
 import { planEdges, planVisits } from "./model-documents.js";
 import type { NativeRecord, NativeRecords } from "./native-records.js";
 import { nativeSql } from "./import-merge.js";
@@ -14,23 +14,47 @@ import { exactBody } from "./plan-rows.js";
 import type { PlanItem } from "./schema.js";
 
 /** What `read()` reads from `db` while `current()` holds, checked before
- * and after: no commit came between (SQLite's `data_version`, which another
- * connection's commit moves), so every statement read the state the check
- * saw. Undefined when `current()` fails; read again when a commit came
- * between, and undefined when commits keep coming. */
+ * and after: the store did not change between (`stateOf`), so every
+ * statement read the state the check saw. Undefined when `current()` fails;
+ * read again when the store changed between, and undefined when it keeps
+ * changing. Outside a transaction, `current()` is asked again only once the
+ * store has changed since it last held; inside one it is always asked, and
+ * what it answers is not kept: a rollback undoes the writes without moving
+ * the store's state back. */
 export function readWhileCurrent<T>(
   db: Database,
   current: () => boolean,
   read: () => T,
 ): { value: T } | undefined {
-  const version = db.prepare("PRAGMA data_version");
   for (let attempt = 0; attempt < 3; attempt++) {
-    const before = version.get()!.data_version;
-    if (!current()) return undefined;
+    const before = stateOf(db);
+    const open = db.isTransaction;
+    if (open || held.get(current) !== before) {
+      if (!current()) return undefined;
+      if (!open) held.set(current, before);
+    }
     const value = read();
-    if (version.get()!.data_version === before) return { value };
+    if (stateOf(db) === before) return { value };
   }
   return undefined;
+}
+/** The state of `db` each check last held in. */
+const held = new WeakMap<() => boolean, string>();
+const states = new WeakMap<Database, StatementSync>();
+/** Where `db` stands: SQLite's `data_version` (moved by another
+ * connection's commit) and this connection's `total_changes()` (moved by
+ * its own writes). Equal values mean nothing was written between. */
+function stateOf(db: Database): string {
+  let statement = states.get(db);
+  if (!statement)
+    states.set(
+      db,
+      (statement = db.prepare(
+        "SELECT (SELECT data_version FROM pragma_data_version) AS version, total_changes() AS changes",
+      )),
+    );
+  const row = statement.get()!;
+  return `${String(row.version)} ${String(row.changes)}`;
 }
 
 /** `rows` (read from `db`) while `current()` says they still reflect their
@@ -58,6 +82,11 @@ export function whileCurrent(
       read(
         () => rows.withId(id),
         () => own().withId(id),
+      ),
+    counts: (ids) =>
+      read(
+        () => rows.counts(ids),
+        () => own().counts(ids),
       ),
     withTitle: (title) =>
       read(
@@ -124,12 +153,23 @@ export function nativeRecordsOfRows(
     `SELECT l.ordinal, r.document, r.position, ${exactBody("r")} AS body FROM plan_record_links AS l JOIN plan_records AS r ON r.document = l.document AND r.position = l.position WHERE l.target = ? AND ${nativeSql(paths, "l.document")}`,
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
+  const counts = db.prepare(
+    `SELECT id, count(*) AS n FROM plan_records WHERE id IN (SELECT value FROM json_each(?)) AND ${native} GROUP BY id`,
+  );
   return {
     paths,
     ofDocument: function* (path) {
       for (const r of ofDocument.iterate(path)) yield rowOf(r);
     },
     withId: (id) => byId.all(id).map(rowOf),
+    counts: (ids) =>
+      new Map(
+        ids.length
+          ? counts
+              .all(JSON.stringify(ids))
+              .map((r) => [String(r.id), Number(r.n)] as const)
+          : [],
+      ),
     withTitle: (title) => byTitle.all(title).map(rowOf),
     repeated: () =>
       db

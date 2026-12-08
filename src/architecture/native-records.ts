@@ -30,6 +30,9 @@ export interface NativeRecords {
   ofDocument(path: string): Iterable<NativeRecord>;
   /** The records whose ID is `id` (`R1`), in document and position order. */
   withId(id: string): readonly NativeRecord[];
+  /** How many records have each of `ids` (`R1`), read together; an ID no
+   * record has is left out. */
+  counts(ids: readonly string[]): ReadonlyMap<string, number>;
   /** The records whose title is `title`, in document and position order. */
   withTitle(title: string): readonly NativeRecord[];
   /** IDs more than one native record has. */
@@ -76,6 +79,12 @@ export function mergeNative(
     paths: paths.filter((path) => holder.has(path)),
     ofDocument: (path) => holder.get(path)?.ofDocument(path) ?? [],
     withId,
+    counts: (ids) => {
+      const found = new Map(unchanged.counts(ids));
+      for (const [id, n] of changed.counts(ids))
+        found.set(id, (found.get(id) ?? 0) + n);
+      return found;
+    },
     withTitle: (title) => sorted(both((part) => part.withTitle(title))),
     repeated: () => {
       const candidates = new Set([
@@ -169,6 +178,13 @@ export function nativeRecordsOfDocuments(
     paths: [...byPath.keys()],
     ofDocument: (path) => byPath.get(path) ?? [],
     withId: (id) => ids.get(id) ?? [],
+    counts: (wanted) =>
+      new Map(
+        wanted.flatMap((id) => {
+          const n = ids.get(id)?.length;
+          return n ? [[id, n] as const] : [];
+        }),
+      ),
     withTitle: (title) => titles.get(title) ?? [],
     repeated: () =>
       [...ids].filter(([, list]) => list.length > 1).map(([id]) => id),

@@ -50,24 +50,15 @@ import {
   readStoreDocument,
   storeDocumentReader,
   readStoreIndexAsync,
+  readStoreViewAsync,
   saveStoreCheckpoint,
-  type ArchitectureStore,
 } from "../architecture/store.js";
-import { indexView, type ArchitectureView } from "../architecture/view.js";
+import type { ArchitectureView } from "../architecture/view.js";
 
 function withoutId(raw: unknown) {
   const rest = { ...(raw as Record<string, unknown>) };
   delete rest.id;
   return rest;
-}
-
-/** Revision `id`'s whole index as a view (the active revision's when left
- * out): a save checks its head and base in whole passes (the planning
- * rules, every ID taken), which a view reading native records from the
- * rows (`readStoreViewAsync`) would answer a record at a time. */
-async function wholeView(store: ArchitectureStore, id?: string) {
-  const index = await readStoreIndexAsync(store, id);
-  return index && indexView(index);
 }
 
 export async function savePlanItem(
@@ -101,7 +92,7 @@ export async function savePlanItem(
   );
   async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
-      head = await wholeView(store);
+      head = await readStoreViewAsync(store);
     // The records of an ID: those that have it, and the conflicting
     // definitions that claim it.
     const defining = (logical: string) => {
@@ -124,7 +115,7 @@ export async function savePlanItem(
       ? null
       : revision === head?.id
         ? head
-        : await wholeView(store, revision);
+        : await readStoreViewAsync(store, revision);
     // A new record goes where the plan store would put it: `plan.json`, or
     // the last page of a paged plan (plan-pages.ts).
     const path =
