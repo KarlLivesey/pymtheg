@@ -155,15 +155,17 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       resetGraphWork();
       assert.equal((await index()).sync.complete, true, name);
       // A body edit changes no declaration's resolution data: the session
-      // keeps the implements decisions (checked against a remake under the
-      // tests, C-56).
+      // keeps the implements decisions, and the key hashes only the edited
+      // file again, once per build (each kept value checked against a remake
+      // under the tests, C-56).
       if (step === 0)
         assert.deepEqual(
           [
             graphWork.counts["go.implementsMade"] ?? 0,
             (graphWork.counts["go.implementsReused"] ?? 0) > 0,
+            graphWork.counts["go.implementsKeyParts"],
           ],
-          [0, true],
+          [0, true, 2],
           name,
         );
       const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));
