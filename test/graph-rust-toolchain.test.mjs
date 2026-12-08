@@ -446,7 +446,7 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
       const dump = await index(project, root, {
         environment: environment(tools),
       });
-      assert.equal(dump.state.state, "partial");
+      assert.equal(dump.state.state, "partial", dump.state.reason);
       assert.match(dump.state.reason, reason);
       assert.equal(dump.state.upgradedLinks, 0);
       assert.equal(
