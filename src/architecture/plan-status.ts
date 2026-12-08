@@ -32,6 +32,12 @@ export const codeKinds: ReadonlySet<string> = new Set<PlanKind>([
  * components once their parts are built. */
 export const statusFromCode = (kind: string) =>
   codeKinds.has(kind) || kind === "component" || kind === "question";
+/** The kinds `codeItemStatuses` gives a status for. */
+export const statusKinds: ReadonlySet<string> = new Set([
+  ...codeKinds,
+  "question",
+  "component",
+]);
 /** Statuses a code item keeps itself; the rest are progress claims. */
 export const keptCodeStatuses: ReadonlySet<string> = new Set([
   "proposed",

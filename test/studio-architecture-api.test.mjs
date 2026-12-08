@@ -18,10 +18,14 @@ import {
   closeArchitectureStore,
   openArchitectureStore,
   saveStoreCheckpoint,
+  storeActiveRevisionId,
   storeCodeLinkRows,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import { planningRecordsReader } from "../dist/architecture/plan-entities.js";
+import { planRecordsReader } from "../dist/architecture/plan-records-read.js";
+import { statusKinds } from "../dist/architecture/plan-status.js";
+import { storeNativePlan } from "../dist/architecture/plan-pages.js";
 import { createRequirement } from "../dist/architecture/code-links.js";
 import { withDesignLock } from "../dist/architecture/design-lock.js";
 
@@ -618,6 +622,27 @@ test("a planning record shows its requirement links to code and their state afte
       ],
       [{}, "built"],
     );
+    // The statuses are read from the records of the kinds given one, which
+    // the rows give by kind: the same records, in the same order, as every
+    // record's filtered.
+    const reading = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const records = planRecordsReader(
+        reading.db,
+        () => {
+          throw Error("The rows are current");
+        },
+        storeNativePlan(reading, storeActiveRevisionId(reading)),
+      );
+      const ofKinds = [...records.ofKinds(statusKinds)];
+      assert.deepEqual(
+        ofKinds,
+        [...records.all()].filter((item) => statusKinds.has(item.kind)),
+      );
+      assert.ok(ofKinds.some((item) => item.id === "F1"));
+    } finally {
+      closeArchitectureStore(reading);
+    }
     assert.equal((await linkOfR1()).recordChanged, false);
     // A link recorded before then holds the record's full hash, status
     // included: it is not marked either.
