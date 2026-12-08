@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { until } from "./until.mjs";
 import * as graphStore from "../dist/graph/store.js";
@@ -807,7 +808,7 @@ test("a planning record shows its requirement links to code and their state afte
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>
   withStudio(
-    async ({ ok }) => {
+    async ({ ok, root }) => {
       const overview = await ok("architecture");
       assert.equal(overview.revisions.length, 100);
       assert.equal(overview.revisionTotal, 101);
@@ -818,6 +819,32 @@ test("the overview lists the newest revisions and pages older ones from the stor
         older.items.map((r) => r.label),
         ["r0"],
       );
+      // Reads of a revision whose view Studio keeps (its plan from the
+      // rows) still answer it after another writer saves a new revision
+      // and Studio reopens its reader.
+      const shown = overview.index.id;
+      const reads = () =>
+        Promise.all(
+          [
+            `architecture/records-page?revision=${shown}&limit=100`,
+            `architecture/records?revision=${shown}&scope=plan`,
+            `architecture/entities?revision=${shown}&id=plan%3AP1`,
+            `architecture/resolve?revision=${shown}&target=plan%3AP1`,
+          ].map((path) => ok(path)),
+        );
+      const before = await reads();
+      const writer = await openArchitectureStore(root);
+      try {
+        await saveStoreCheckpoint(writer, "elsewhere", "test", [
+          { path: "notes.md", text: "saved elsewhere\n" },
+        ]);
+      } finally {
+        await closeArchitectureStore(writer);
+      }
+      assert.notEqual((await ok("architecture")).activeRevision, shown);
+      assert.deepEqual(await reads(), before);
+      assert.equal(before[0].revision, shown);
+      assert.ok(before[0].items.some((r) => r.id === "plan:P1"));
     },
     async (root) => {
       await initializeWorkspace(root, "Many revisions", {
@@ -828,9 +855,23 @@ test("the overview lists the newest revisions and pages older ones from the stor
         for (let i = 0; i <= 100; i++)
           await saveStoreCheckpoint(store, "r" + i, "test", [
             { path: "notes.md", text: "version " + i + "\n" },
+            ...(i === 100
+              ? [
+                  {
+                    path: "architecture/plan.json",
+                    text: JSON.stringify({
+                      schema: "pymtheg.plan/v1",
+                      items: [{ ...newPlanItem("P1"), title: "Kept" }],
+                    }),
+                  },
+                ]
+              : []),
           ]);
       } finally {
         await closeArchitectureStore(store);
       }
+      const db = new DatabaseSync(storagePath(root, "planning"));
+      db.exec("PRAGMA journal_mode=WAL");
+      db.close();
     },
   ));
