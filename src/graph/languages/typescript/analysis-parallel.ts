@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
-// A full analysis with its project groups spread over worker threads.
+// A full analysis with its project groups spread over worker processes.
 // Groups are independent programs, so wall time approaches the slowest group
 // instead of the sum. Each worker builds the same model from the snapshot
-// (analysis-worker.ts); the coordinator keeps the serial analysis's state
+// (analysis-worker.ts, a child process: analysis-children.ts) and analyses
+// the groups it is handed, under a heap cap; a group whose worker ends is
+// retried alone. The coordinator keeps the serial analysis's state
 // (`openAnalysis`) and applies each group's events as the serial loop would:
 // - a valid, untied result is emitted as soon as it arrives, ordered by its
 //   group's index then its place in the group, so nothing waits on a slow
@@ -15,7 +17,6 @@
 // merged before the results are finished.
 import { cpus, freemem } from "node:os";
 import { GRAPH_HEAP_MB as ANALYSIS_HEAP_MB } from "../../worker-heap.js";
-import { Worker } from "node:worker_threads";
 import type { AnalyzedFile, ContextFile } from "../../types.js";
 import type { DependencyInputs } from "../../dependency-inputs.js";
 import { groupName } from "./analysis-common.js";
@@ -24,8 +25,10 @@ import {
   type ResultSink,
   type RunInputs,
 } from "./analysis-run.js";
-// Types only: the worker module runs only in a worker thread.
+import { startAnalysisChild, type AnalysisChild } from "./analysis-children.js";
+// Types only: the worker module runs only in a worker process.
 import type {
+  CoordinatorMessage,
   GroupEvent,
   WorkerInput,
   WorkerMessage,
@@ -35,14 +38,16 @@ import type { SyntaxFailure } from "./project-syntax.js";
 
 const MIB = 1024 * 1024;
 /**
- * The most worker threads a parallel analysis may start: never more than
+ * The most worker processes a parallel analysis may start: never more than
  * the CPUs or the groups. 1 runs the analysis in this thread, as before.
  * How many run is decided as they go (`runAnalysisInWorkers`): half of the
  * memory free at the start, over the largest heap a worker has reported,
  * so a laptop runs few and a server many, and neither swaps.
  */
 export function analysisWorkers(groups: number, files: number): number {
-  if (testOutOfMemoryGroup() !== undefined) return Math.min(2, groups);
+  const test = testHooks();
+  if (test.outOfMemoryGroup !== undefined || test.hang)
+    return Math.min(2, groups);
   // Each worker builds the model again: worth it only for a larger project.
   if (groups < MIN_GROUPS || files < MIN_FILES) return 1;
   // Room for at least two workers of the smallest size seen.
@@ -58,23 +63,46 @@ export function analysisWorkers(groups: number, files: number): number {
 }
 const FILES_PER_WORKER = 250;
 /**
- * Tests only: a project group that runs out of memory in a capped worker
- * (`WorkerInput.outOfMemoryGroup`), with two workers capped at the least
- * heap a worker may have: the retry alone is shown without a large project.
+ * Tests only, each with two workers: a project group that runs out of
+ * memory in a worker capped at the least heap a worker may have
+ * (`WorkerInput.outOfMemoryGroup`), so the retry alone is shown without a
+ * large project; and one whose worker never answers, having said its pid
+ * on a socket (`WorkerInput.hang`), so a cancel is shown to end it.
  */
-const testOutOfMemoryGroup = () =>
-  process.env.PYMTHEG_TEST === "1"
-    ? process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP
-    : undefined;
+function testHooks(): Pick<WorkerInput, "outOfMemoryGroup" | "hang"> {
+  if (process.env.PYMTHEG_TEST !== "1") return {};
+  const group = process.env.PYMTHEG_TEST_TS_HANG_GROUP,
+    socket = process.env.PYMTHEG_TEST_TS_HANG_SOCKET;
+  const outOfMemoryGroup = process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP;
+  return {
+    ...(outOfMemoryGroup ? { outOfMemoryGroup } : {}),
+    ...(group && socket ? { hang: { group, socket } } : {}),
+  };
+}
 /** The smallest heap a worker was measured to need (a small project's model and program). */
 const MIN_WORKER_BYTES = 512 * MIB;
 const MIN_GROUPS = 4;
 const MIN_FILES = 500;
 /** Room above the largest measured heap for each worker. */
 const HEADROOM = 1.25;
-/** The places in the workers' shared counter (`WorkerInput.counter`). */
-export const NEXT_GROUP = 0;
-export const ALLOWED_WORKERS = 1;
+/** A worker process as the coordinator follows it. */
+interface Running {
+  child: AnalysisChild;
+  /** Its place among the workers started: past `allowed`, it stops. */
+  readonly id: number;
+  /** The one group it analyses alone (a retried group), and whether it
+   * was handed it. */
+  readonly only: number | undefined;
+  given: boolean;
+  /** Its heap, in MiB. */
+  readonly limit: number;
+  /** The group it is analysing, if any. */
+  group: number | undefined;
+  /** Whether it has built its model. */
+  ready: boolean;
+  /** Its memory, as it last said. */
+  rss: number;
+}
 /** Room for every event of one group within its order key. */
 const EVENTS_PER_GROUP = 2 ** 21;
 
@@ -96,7 +124,7 @@ export async function runAnalysisInWorkers(
    * asked for. Results emitted on arrival are not kept here, so a slow
    * early group never holds back the later groups' results in memory.
    */
-  const held = new Map<
+  const pending = new Map<
     number,
     {
       readonly name: string;
@@ -107,8 +135,12 @@ export async function runAnalysisInWorkers(
   >();
   let next = 0;
   const applyInOrder = () => {
-    for (let message = held.get(next); message; message = held.get(next)) {
-      held.delete(next);
+    for (
+      let message = pending.get(next);
+      message;
+      message = pending.get(next)
+    ) {
+      pending.delete(next);
       const group = groups[next]!;
       if (groupName(group) !== message.name)
         throw Error(
@@ -129,69 +161,69 @@ export async function runAnalysisInWorkers(
     !!sink &&
     event.deliver[1].status !== "failed" &&
     !model.ties.has(event.deliver[0]);
-  const counter = new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT);
-  const shared = new Int32Array(counter);
-  Atomics.store(shared, ALLOWED_WORKERS, workers);
-  const workerInput: Omit<
-    WorkerInput,
-    "id" | "slot" | "only" | "outOfMemoryGroup"
-  > = {
+  const workerInput: WorkerInput = {
     // A stored result is not an input of a full analysis.
     files: inputs.files.map((file) => ({ ...file, result: undefined! })),
     contexts: [...contexts],
     root: dependencies?.paths.root,
-    counter,
     renamed: {
       fresh: model.fresh,
       renames: model.renames,
       renameErrors: model.renameErrors,
     },
   };
-  const threads: Worker[] = [];
+  const test = testHooks();
+  /** Every worker started, by its place (`id`). */
+  const children: Running[] = [];
+  /** Workers not yet exited. */
+  const running = new Set<Running>();
   const stop = () => {
-    for (const thread of threads) void thread.terminate();
+    for (const worker of running) worker.child.kill();
   };
   /** Half of the memory free at the start: the rest is for everything else. */
   const budget = freemem() / 2;
-  /** The process's memory before any worker: what workers add is theirs. */
-  const rssBefore = process.memoryUsage().rss;
-  const outOfMemoryGroup = testOutOfMemoryGroup();
   /**
    * Each worker's heap: its share of the budget, but at least twice the
    * model's (this thread built the same model: its heap in use is that and
    * more) and at most the full heap. A group that needs more than its
    * worker's share is retried alone with the full heap once the other
-   * workers have finished (`proceed`), so the workers' heaps together stay
-   * within the budget whatever groups run at once.
+   * workers have finished (`proceed`), so the workers together stay within
+   * the budget whatever groups run at once.
    */
   const least = Math.ceil((2 * process.memoryUsage().heapUsed) / MIB);
   let cap = Math.min(
     ANALYSIS_HEAP_MB,
-    outOfMemoryGroup !== undefined
+    test.outOfMemoryGroup !== undefined
       ? least
       : Math.max(least, Math.floor(budget / workers / MIB)),
   );
-  /** Groups whose worker ran out of memory under the cap, to retry alone. */
+  /** The next group to hand out, and how many workers may take groups: a
+   * worker whose place is not below it is told to stop. */
+  let nextGroup = 0;
+  let allowed = workers;
+  /** Groups whose worker ended on them, to retry alone. */
   const retry: number[] = [];
   /** Groups whose results have arrived. */
   const arrived = new Set<number>();
-  /** Workers that ran out of memory under the cap: their exit is no failure. */
-  const lost = new Set<Worker>();
   /** The largest heap a worker has reported after a group. */
   let peak = 0;
   /** The largest heap of a built model, before any program. */
   let model0 = 0;
+  /** What the running workers hold, as each last said. */
+  const inUse = () => {
+    let total = 0;
+    for (const worker of running) total += worker.rss;
+    return total;
+  };
   /**
    * Workers this analysis may run: the budget over each worker's need, the
    * largest measured heap with headroom (until a group is measured, twice
    * the model's heap).
    */
   const wanted = () => {
-    // What the workers cost the process, each: its isolate, code and
-    // native memory too, which a worker's own heap figure leaves out.
-    const perWorker = threads.length
-      ? Math.max(0, process.memoryUsage().rss - rssBefore) / threads.length
-      : 0;
+    // What a worker costs, each: its heap, code and native memory too,
+    // which a worker's own heap figure leaves out.
+    const perWorker = running.size ? inUse() / running.size : 0;
     // Until a group is measured, at least twice the model's heap: a
     // worker's programs come on top of its model.
     const need = Math.max(peak, perWorker, peak ? 0 : model0 * 2) * HEADROOM;
@@ -200,8 +232,6 @@ export async function runAnalysisInWorkers(
       : Math.max(1, Math.min(workers, Math.floor(budget / need)));
   };
 
-  /** Workers not yet exited. */
-  const running = new Set<Worker>();
   let settle: { resolve: () => void; reject: (error: Error) => void };
   const finished = new Promise<void>((resolve, reject) => {
     settle = { resolve, reject };
@@ -215,10 +245,7 @@ export async function runAnalysisInWorkers(
   };
   /** What a worker added to its syntax failures and dependency inputs,
    * sent with each group and when it finishes. */
-  const merge = (
-    added: Extract<WorkerMessage, { kind: "done" }>["added"],
-    refreshed = false,
-  ) => {
+  const merge = (added: Extract<WorkerMessage, { kind: "done" }>["added"]) => {
     for (const [path, failure] of added.syntaxFailures)
       if (!model.syntaxFailures.has(path))
         model.syntaxFailures.set(path, failure as SyntaxFailure);
@@ -230,7 +257,7 @@ export async function runAnalysisInWorkers(
     for (const [path, entry] of added.entries)
       if (!dependencies.entries.has(path))
         dependencies.entries.set(path, entry as never);
-    if (refreshed) dependencies.refreshed = true;
+    if (added.refreshed) dependencies.refreshed = true;
   };
   /** Workers that have not yet built their model: their cost is not yet seen. */
   let starting = 0;
@@ -240,23 +267,22 @@ export async function runAnalysisInWorkers(
    * a 0.3 GiB model, a 4.9 GiB group), so a cost measured before every
    * running worker has finished a group says too little to add workers on.
    */
-  const unmeasured = new Set<Worker>();
+  const unmeasured = new Set<Running>();
   /** The worker asked to stop and not yet exited, if any. */
-  let stopping: Worker | undefined;
+  let stopping: Running | undefined;
   /**
    * Past the budget (a later group needing more than the earlier ones
    * measured), the most recently started worker still running takes no
    * further group, one at a time, each once the one before has exited and
-   * freed its heap; the first worker always runs on. No worker is added
+   * freed its memory; the first worker always runs on. No worker is added
    * after that.
    */
   const shrink = () => {
-    if (stopping || process.memoryUsage().rss - rssBefore <= budget) return;
-    const allowed = Atomics.load(shared, ALLOWED_WORKERS);
-    for (let id = Math.min(allowed, threads.length) - 1; id > 0; id--)
-      if (running.has(threads[id]!)) {
-        stopping = threads[id];
-        Atomics.store(shared, ALLOWED_WORKERS, id);
+    if (stopping || inUse() <= budget) return;
+    for (let id = Math.min(allowed, children.length) - 1; id > 0; id--)
+      if (running.has(children[id]!)) {
+        stopping = children[id];
+        allowed = id;
         return;
       }
   };
@@ -275,121 +301,162 @@ export async function runAnalysisInWorkers(
       !failed &&
       // A group message queued before a cancellation starts no worker.
       !signal?.aborted &&
-      threads.length < target &&
-      threads.length < Atomics.load(shared, ALLOWED_WORKERS) &&
-      Atomics.load(shared, NEXT_GROUP) < groups.length
+      children.length < target &&
+      children.length < allowed &&
+      nextGroup < groups.length
     )
       spawn();
   };
-  /**
-   * Starts a worker: one taking groups from the counter, under the cap, or
-   * (`only`) one analysing a single retried group alone, with the full heap.
-   * `id` replaces the worker's place (a worker started after every other
-   * ran out of memory takes the first place, which is never asked to stop).
-   */
-  const spawn = ({ only, id }: { only?: number; id?: number } = {}) => {
-    const slot = new Int32Array(
-      new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT),
-    );
-    const limit = only === undefined ? cap : ANALYSIS_HEAP_MB;
-    let ready = false;
-    const thread = new Worker(
-      new URL("./analysis-worker.js", import.meta.url),
-      {
-        workerData: {
-          ...workerInput,
-          id: id ?? threads.length,
-          slot: slot.buffer,
-          ...(only !== undefined ? { only } : {}),
-          ...(outOfMemoryGroup !== undefined && limit < ANALYSIS_HEAP_MB
-            ? { outOfMemoryGroup }
-            : {}),
-        } satisfies WorkerInput,
-        resourceLimits: { maxOldGenerationSizeMb: limit },
-      },
-    );
-    threads.push(thread);
-    running.add(thread);
-    unmeasured.add(thread);
-    starting++;
-    thread.on("message", (message: WorkerMessage) => {
-      try {
-        if (message.kind === "done")
-          return merge(message.added, message.refreshed);
-        if (message.kind === "ready") {
-          model0 = Math.max(model0, message.heap);
-          ready = true;
-          starting--;
-          // Its cost is seen once it has finished a group (`grow`).
-          grow();
-          return;
-        }
-        peak = Math.max(peak, message.heap);
-        unmeasured.delete(thread);
-        arrived.add(message.index);
-        merge(message.added);
-        {
-          const rest: [number, GroupEvent][] = [];
-          message.events.forEach((event, at) => {
-            if (emitsAtOnce(event) && "deliver" in event)
-              run.deliver(
-                ...event.deliver,
-                message.index * EVENTS_PER_GROUP + at,
-              );
-            else rest.push([at, event]);
-          });
-          held.set(message.index, {
-            name: message.name,
-            events: rest,
-            loaded: message.loaded,
-            asked: message.asked,
-          });
-          applyInOrder();
-          // A group's measured peak decides whether another worker fits,
-          // or whether one must stop.
-          shrink();
-          grow();
-        }
-      } catch (error) {
-        fail(error instanceof Error ? error : Error(String(error)));
-      }
-    });
-    thread.on("error", (error: Error) => {
-      // Out of memory under the cap: the group it was on is retried alone.
-      if (
-        (error as NodeJS.ErrnoException).code === "ERR_WORKER_OUT_OF_MEMORY" &&
-        limit < ANALYSIS_HEAP_MB
-      ) {
-        lost.add(thread);
-        if (!ready) starting--;
-        const index = Atomics.load(slot, 0) - 1;
-        if (index >= 0) retry.push(index);
-        // Before any group: the model alone needs more than the cap.
-        else cap = ANALYSIS_HEAP_MB;
-        return;
-      }
-      fail(error);
-    });
-    thread.on("exit", (code) => {
-      running.delete(thread);
-      unmeasured.delete(thread);
-      if (stopping === thread) stopping = undefined;
-      if (code !== 0 && !lost.has(thread))
-        fail(Error(`A TypeScript analysis worker exited with code ${code}`));
-      else if (running.size === 0) proceed();
-      else grow();
-    });
+  /** Hands a worker its next group, or tells it to stop: a worker past the
+   * ones allowed, a retried group's worker once it is done, or none left. */
+  const assign = (worker: Running) => {
+    if (worker.group !== undefined) return;
+    if (worker.only !== undefined && !worker.given) {
+      worker.given = true;
+      worker.group = worker.only;
+    } else if (
+      worker.only === undefined &&
+      !failed &&
+      !signal?.aborted &&
+      worker.id < allowed &&
+      nextGroup < groups.length
+    )
+      worker.group = nextGroup++;
+    else return worker.child.send({ kind: "stop" });
+    worker.child.send({ kind: "group", index: worker.group });
   };
   /**
-   * With no worker running: groups the counter still holds (every worker
-   * that took them ran out of memory) go to a new worker; then each group
-   * retried, alone, one at a time, unless its results arrived after all;
-   * then the analysis is done.
+   * Starts a worker: one taking groups as they are handed out, under the
+   * cap, or (`only`) one analysing a single retried group alone, with the
+   * full heap. `id` replaces the worker's place (one started after every
+   * other ended takes the first place, which is never asked to stop).
+   */
+  const spawn = ({ only, id }: { only?: number; id?: number } = {}) => {
+    const limit = only === undefined ? cap : ANALYSIS_HEAP_MB;
+    const worker: Running = {
+      id: id ?? children.length,
+      only,
+      given: false,
+      limit,
+      group: undefined,
+      ready: false,
+      rss: 0,
+      child: undefined!,
+    };
+    worker.child = startAnalysisChild(workerInput.root ?? "", limit, {
+      message: (message) => receive(worker, message as WorkerMessage),
+      exit: (code, signal) => ended(worker, code, signal),
+    });
+    children.push(worker);
+    running.add(worker);
+    unmeasured.add(worker);
+    starting++;
+    worker.child.send({
+      kind: "input",
+      input: {
+        ...workerInput,
+        ...(test.outOfMemoryGroup !== undefined && limit < ANALYSIS_HEAP_MB
+          ? { outOfMemoryGroup: test.outOfMemoryGroup }
+          : {}),
+        ...(test.hang ? { hang: test.hang } : {}),
+      },
+    } satisfies CoordinatorMessage);
+  };
+  const receive = (worker: Running, message: WorkerMessage) => {
+    try {
+      if (message.kind === "done") return merge(message.added);
+      worker.rss = message.rss;
+      if (message.kind === "ready") {
+        model0 = Math.max(model0, message.heap);
+        worker.ready = true;
+        starting--;
+        assign(worker);
+        // Its cost is seen once it has finished a group (`grow`).
+        grow();
+        return;
+      }
+      if (message.index !== worker.group)
+        throw Error(
+          `A TypeScript analysis worker answered for group ${message.index}, not the group it was given`,
+        );
+      worker.group = undefined;
+      peak = Math.max(peak, message.heap);
+      unmeasured.delete(worker);
+      arrived.add(message.index);
+      merge(message.added);
+      const rest: [number, GroupEvent][] = [];
+      message.events.forEach((event, at) => {
+        if (emitsAtOnce(event) && "deliver" in event)
+          run.deliver(...event.deliver, message.index * EVENTS_PER_GROUP + at);
+        else rest.push([at, event]);
+      });
+      pending.set(message.index, {
+        name: message.name,
+        events: rest,
+        loaded: message.loaded,
+        asked: message.asked,
+      });
+      applyInOrder();
+      // A group's measured peak decides whether another worker fits, or
+      // whether one must stop.
+      shrink();
+      grow();
+      assign(worker);
+    } catch (error) {
+      fail(error instanceof Error ? error : Error(String(error)));
+    }
+  };
+  /**
+   * A worker has ended. One that ended on a group, however it ended (its
+   * heap, a signal, a crash), has that group retried alone with the full
+   * heap; one that ended so with the full heap fails the analysis. One that
+   * ended before its model was built under the cap leaves later workers the
+   * full heap.
+   */
+  const ended = (
+    worker: Running,
+    code: number | null,
+    signalName: NodeJS.Signals | null,
+  ) => {
+    running.delete(worker);
+    unmeasured.delete(worker);
+    if (stopping === worker) stopping = undefined;
+    if (!worker.ready) starting--;
+    if (failed || signal?.aborted) {
+      if (running.size === 0) proceed();
+      return;
+    }
+    const how = code !== null ? `code ${code}` : `signal ${signalName}`;
+    if (worker.group !== undefined) {
+      if (worker.limit >= ANALYSIS_HEAP_MB)
+        return fail(
+          Error(
+            `A TypeScript analysis worker ended (${how}) analysing ${groupName(groups[worker.group]!)}`,
+          ),
+        );
+      retry.push(worker.group);
+    } else if (!worker.ready && code !== 0) {
+      if (worker.limit >= ANALYSIS_HEAP_MB)
+        return fail(
+          Error(
+            `A TypeScript analysis worker ended (${how}) building its model`,
+          ),
+        );
+      cap = ANALYSIS_HEAP_MB;
+    }
+    if (running.size === 0) proceed();
+    else grow();
+  };
+  /**
+   * With no worker running: groups not yet handed out (every worker that
+   * took groups ended) go to a new worker; then each group retried, alone,
+   * one at a time, unless its results arrived after all; then the analysis
+   * is done. A cancelled analysis ends here.
    */
   const proceed = () => {
     if (failed) return;
-    if (Atomics.load(shared, NEXT_GROUP) < groups.length)
-      return spawn({ id: 0 });
+    if (signal?.aborted) return settle.resolve();
+    if (nextGroup < groups.length) return spawn({ id: 0 });
     while (retry.length && arrived.has(retry[0]!)) retry.shift();
     if (retry.length) return spawn({ only: retry.shift()! });
     settle.resolve();
