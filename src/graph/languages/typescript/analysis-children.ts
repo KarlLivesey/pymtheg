@@ -59,18 +59,24 @@ export function startAnalysisChild(
   const end = (code: number | null, signal: NodeJS.Signals | null) => {
     if (ended) return;
     ended = true;
-    if (pid !== undefined) forgetChildGroup(slot, pid);
     on.exit(code, signal);
   };
   child.on("message", on.message);
-  child.once("exit", end);
+  // Its group is gone once the process is; it has ended once its channel
+  // is closed too, so every message it sent has been received first.
+  child.once("exit", () => {
+    if (pid !== undefined) forgetChildGroup(slot, pid);
+  });
+  child.once("close", end);
   // A child that never started sends no exit of its own.
   child.on("error", () => {
     if (pid === undefined) end(1, null);
   });
   return {
+    // Nothing is handed to a child that has exited: it would never answer.
     send: (message) => {
-      if (child.connected) child.send(message as never);
+      if (child.connected && child.exitCode === null && !child.signalCode)
+        child.send(message as never);
     },
     kill,
   };

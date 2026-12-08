@@ -33,6 +33,8 @@ export interface WorkerInput {
   /** Tests only: the group this worker never answers, having said its pid
    * on `socket`, so a cancel is shown to end it. */
   readonly hang?: { readonly group: string; readonly socket: string };
+  /** Tests only: the group on which this worker is killed. */
+  readonly crashGroup?: string;
 }
 
 /** What the coordinator sends: the input, then a group at a time, then
@@ -42,8 +44,9 @@ export type CoordinatorMessage =
   | { readonly kind: "group"; readonly index: number }
   | { readonly kind: "stop" };
 
-/** Entries a worker has added to its syntax failures and dependency
- * inputs since it last sent them, and whether it refreshed them. */
+/** Entries a worker has added to its syntax failures, and added to or
+ * changed in its dependency inputs, since it last sent them, and whether it
+ * refreshed them. */
 interface Added {
   readonly syntaxFailures: [string, unknown][];
   readonly used: [string, unknown][];
@@ -93,6 +96,8 @@ function serve(input: WorkerInput): void {
     input.root === undefined
       ? undefined
       : createDependencyInputs(input.root, "typescript");
+  if (dependencies)
+    dependencies.changed = { entries: new Set(), used: new Set() };
   const model = projectModel(
     input.files,
     input.contexts,
@@ -129,21 +134,31 @@ function serve(input: WorkerInput): void {
     const memory = process.memoryUsage();
     return memory.heapTotal + memory.external;
   };
-  /** How many entries of each map were sent already (they only grow). */
-  const sent = { syntaxFailures: 0, used: 0, entries: 0 };
-  const since = <V>(map: ReadonlyMap<string, V>, key: keyof typeof sent) => {
-    const added: [string, V][] = [];
-    if (map.size !== sent[key]) {
-      let at = 0;
-      for (const entry of map) if (at++ >= sent[key]) added.push(entry);
-      sent[key] = map.size;
-    }
+  /** How many syntax failures were sent already (each is set once). */
+  let failuresSent = 0;
+  const newFailures = () => {
+    const added: [string, unknown][] = [];
+    if (model.syntaxFailures.size === failuresSent) return added;
+    let at = 0;
+    for (const entry of model.syntaxFailures)
+      if (at++ >= failuresSent) added.push(entry);
+    failuresSent = model.syntaxFailures.size;
     return added;
   };
+  /** The current values of the keys of `map` in `keys`, which it empties. */
+  const taken = <V>(map: ReadonlyMap<string, V>, keys: Set<string>) => {
+    const values = [...keys].map((key): [string, V] => [key, map.get(key)!]);
+    keys.clear();
+    return values;
+  };
   const added = (): Added => ({
-    syntaxFailures: since(model.syntaxFailures, "syntaxFailures"),
-    used: dependencies ? since(dependencies.used, "used") : [],
-    entries: dependencies ? since(dependencies.entries, "entries") : [],
+    syntaxFailures: newFailures(),
+    used: dependencies
+      ? taken(dependencies.used, dependencies.changed!.used)
+      : [],
+    entries: dependencies
+      ? taken(dependencies.entries, dependencies.changed!.entries)
+      : [],
     refreshed: dependencies?.refreshed ?? false,
   });
   let largest = heapNow();
@@ -167,6 +182,8 @@ function serve(input: WorkerInput): void {
       return;
     }
     if (groupName(group) === input.outOfMemoryGroup) exhaust();
+    if (groupName(group) === input.crashGroup)
+      process.kill(process.pid, "SIGKILL");
     analyzeGroup(run, group);
     largest = Math.max(largest, heapNow());
     send({

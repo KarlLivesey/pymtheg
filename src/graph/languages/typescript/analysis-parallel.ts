@@ -18,8 +18,13 @@
 import { cpus, freemem } from "node:os";
 import { GRAPH_HEAP_MB as ANALYSIS_HEAP_MB } from "../../worker-heap.js";
 import type { AnalyzedFile, ContextFile } from "../../types.js";
-import type { DependencyInputs } from "../../dependency-inputs.js";
+import {
+  mergeDependencyInputs,
+  type DependencyInputs,
+  type UsedInput,
+} from "../../dependency-inputs.js";
 import { groupName } from "./analysis-common.js";
+import { operationalFailure } from "./analysis-results.js";
 import {
   openAnalysis,
   type ResultSink,
@@ -46,7 +51,7 @@ const MIB = 1024 * 1024;
  */
 export function analysisWorkers(groups: number, files: number): number {
   const test = testHooks();
-  if (test.outOfMemoryGroup !== undefined || test.hang)
+  if (test.outOfMemoryGroup !== undefined || test.hang || test.crash)
     return Math.min(2, groups);
   // Each worker builds the model again: worth it only for a larger project.
   if (groups < MIN_GROUPS || files < MIN_FILES) return 1;
@@ -66,17 +71,30 @@ const FILES_PER_WORKER = 250;
  * Tests only, each with two workers: a project group that runs out of
  * memory in a worker capped at the least heap a worker may have
  * (`WorkerInput.outOfMemoryGroup`), so the retry alone is shown without a
- * large project; and one whose worker never answers, having said its pid
- * on a socket (`WorkerInput.hang`), so a cancel is shown to end it.
+ * large project; one whose worker, with the full heap, is killed on it
+ * (`WorkerInput.crash`), also alone if asked; and one whose worker never
+ * answers, having said its pid on a socket (`WorkerInput.hang`), so a
+ * cancel is shown to end it.
  */
-function testHooks(): Pick<WorkerInput, "outOfMemoryGroup" | "hang"> {
+function testHooks(): Pick<WorkerInput, "outOfMemoryGroup" | "hang"> & {
+  crash?: { group: string; alone: boolean };
+} {
   if (process.env.PYMTHEG_TEST !== "1") return {};
   const group = process.env.PYMTHEG_TEST_TS_HANG_GROUP,
     socket = process.env.PYMTHEG_TEST_TS_HANG_SOCKET;
   const outOfMemoryGroup = process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP;
+  const crash = process.env.PYMTHEG_TEST_TS_CRASH_GROUP;
   return {
     ...(outOfMemoryGroup ? { outOfMemoryGroup } : {}),
     ...(group && socket ? { hang: { group, socket } } : {}),
+    ...(crash
+      ? {
+          crash: {
+            group: crash,
+            alone: process.env.PYMTHEG_TEST_TS_CRASH_ALONE === "1",
+          },
+        }
+      : {}),
   };
 }
 /** The smallest heap a worker was measured to need (a small project's model and program). */
@@ -195,7 +213,9 @@ export async function runAnalysisInWorkers(
     ANALYSIS_HEAP_MB,
     test.outOfMemoryGroup !== undefined
       ? least
-      : Math.max(least, Math.floor(budget / workers / MIB)),
+      : test.crash
+        ? ANALYSIS_HEAP_MB
+        : Math.max(least, Math.floor(budget / workers / MIB)),
   );
   /** The next group to hand out, and how many workers may take groups: a
    * worker whose place is not below it is told to stop. */
@@ -250,13 +270,12 @@ export async function runAnalysisInWorkers(
       if (!model.syntaxFailures.has(path))
         model.syntaxFailures.set(path, failure as SyntaxFailure);
     if (!dependencies) return;
-    for (const [key, value] of added.used)
-      if (!dependencies.used.has(key))
-        dependencies.used.set(key, value as never);
     // Every installed path a worker probed is an input of the run.
-    for (const [path, entry] of added.entries)
-      if (!dependencies.entries.has(path))
-        dependencies.entries.set(path, entry as never);
+    mergeDependencyInputs(
+      dependencies,
+      added.entries as [string, ContextFile][],
+      added.used as [string, UsedInput][],
+    );
     if (added.refreshed) dependencies.refreshed = true;
   };
   /** Workers that have not yet built their model: their cost is not yet seen. */
@@ -359,6 +378,9 @@ export async function runAnalysisInWorkers(
           ? { outOfMemoryGroup: test.outOfMemoryGroup }
           : {}),
         ...(test.hang ? { hang: test.hang } : {}),
+        ...(test.crash && (only === undefined || test.crash.alone)
+          ? { crashGroup: test.crash.group }
+          : {}),
       },
     } satisfies CoordinatorMessage);
   };
@@ -380,6 +402,9 @@ export async function runAnalysisInWorkers(
           `A TypeScript analysis worker answered for group ${message.index}, not the group it was given`,
         );
       worker.group = undefined;
+      // A group retried after its result was sent after all is applied
+      // once (a worker's results are all read before it counts as ended).
+      if (arrived.has(message.index)) return assign(worker);
       peak = Math.max(peak, message.heap);
       unmeasured.delete(worker);
       arrived.add(message.index);
@@ -407,11 +432,31 @@ export async function runAnalysisInWorkers(
     }
   };
   /**
+   * A group whose worker ended alone on it, with the full heap, fails alone:
+   * its files are recorded as failed for now (the next run tries them
+   * again), in group order; every other group keeps its results.
+   */
+  const failGroup = (index: number, message: string) => {
+    const group = groups[index]!;
+    arrived.add(index);
+    pending.set(index, {
+      name: groupName(group),
+      events: group.roots.map((root, at) => [
+        at,
+        { deliver: [root.slice(1), operationalFailure(message)] },
+      ]),
+      loaded: undefined,
+      asked: undefined,
+    });
+    applyInOrder();
+  };
+  /**
    * A worker has ended. One that ended on a group, however it ended (its
-   * heap, a signal, a crash), has that group retried alone with the full
-   * heap; one that ended so with the full heap fails the analysis. One that
-   * ended before its model was built under the cap leaves later workers the
-   * full heap.
+   * heap, a signal, a crash) and whatever its heap, has that group retried
+   * alone with the full heap; a group that ends its worker alone too fails
+   * alone (`failGroup`). One that ended before its model was built under
+   * the cap leaves later workers the full heap; with the full heap, it
+   * fails the analysis.
    */
   const ended = (
     worker: Running,
@@ -428,13 +473,16 @@ export async function runAnalysisInWorkers(
     }
     const how = code !== null ? `code ${code}` : `signal ${signalName}`;
     if (worker.group !== undefined) {
-      if (worker.limit >= ANALYSIS_HEAP_MB)
-        return fail(
-          Error(
-            `A TypeScript analysis worker ended (${how}) analysing ${groupName(groups[worker.group]!)}`,
-          ),
-        );
-      retry.push(worker.group);
+      if (worker.only === undefined) retry.push(worker.group);
+      else
+        try {
+          failGroup(
+            worker.group,
+            `The TypeScript analysis of ${groupName(groups[worker.group]!)} ended its worker (${how}), alone with the full heap`,
+          );
+        } catch (error) {
+          return fail(error instanceof Error ? error : Error(String(error)));
+        }
     } else if (!worker.ready && code !== 0) {
       if (worker.limit >= ANALYSIS_HEAP_MB)
         return fail(

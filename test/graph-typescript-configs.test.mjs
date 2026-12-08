@@ -261,23 +261,69 @@ test("several tsconfig projects in one repository each resolve by their own sett
   // Spread over workers capped at a small heap, the worker analysing one
   // project runs out of memory: that project is retried alone with the
   // full heap, and every row is as the analysis in one thread gives it.
+  // Two projects only probe an installed declaration (noResolve) before a
+  // later one reads it: it is stored with its hash, as in one thread.
+  const withInstalled = {
+    ...severalProjects,
+    "node_modules/dep/package.json": '{"name":"dep","types":"index.d.ts"}',
+    "node_modules/dep/index.d.ts": "export declare function dep(): void;\n",
+    ...Object.fromEntries(
+      ["0", "1", "c"].flatMap((name) => [
+        [
+          `packages/${name}/tsconfig.json`,
+          JSON.stringify({
+            compilerOptions: { noResolve: name !== "c" },
+            include: ["src"],
+          }),
+        ],
+        [`packages/${name}/src/use.ts`, 'import { dep } from "dep";\ndep();\n'],
+      ]),
+    ),
+  };
   const rows = (graph) =>
     [
       graphStore.files(graph.store),
       graphStore.findSymbols(graph.store, {}),
       graphStore.links(graph.store),
+      // Stamps name each run's own files; the bytes read must agree.
+      graphStore
+        .contexts(graph.store)
+        .map(({ path, hash, status, text }) => ({ path, hash, status, text })),
     ].map((list) => list.map((row) => JSON.stringify(row)).sort());
   let inOneThread;
-  await project(severalProjects, async (graph) => {
+  await project(withInstalled, async (graph) => {
     inOneThread = rows(graph);
   });
   process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP = "packages/a/tsconfig.json";
   try {
-    await project(severalProjects, async (graph) => {
+    await project(withInstalled, async (graph) => {
       assert.deepEqual(rows(graph), inOneThread);
     });
   } finally {
     delete process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP;
+  }
+  // A worker with the full heap killed on that project: it is retried
+  // alone, the same. Killed alone too, only that project's files fail (for
+  // now); every other row stays.
+  process.env.PYMTHEG_TEST_TS_CRASH_GROUP = "packages/a/tsconfig.json";
+  try {
+    await project(withInstalled, async (graph) => {
+      assert.deepEqual(rows(graph), inOneThread);
+    });
+    process.env.PYMTHEG_TEST_TS_CRASH_ALONE = "1";
+    await project(withInstalled, async (graph) => {
+      const others = (lists) =>
+        lists.map((list) => list.filter((row) => !row.includes("packages/a/")));
+      assert.deepEqual(others(rows(graph)), others(inOneThread));
+      for (const path of ["packages/a/src/dep.ts", "packages/a/src/main.ts"])
+        assert.match(
+          graphStore.getFile(graph.store, path).result.diagnostics[0].message,
+          /packages\/a\/tsconfig\.json ended its worker \(signal SIGKILL\)/,
+        );
+    });
+  } finally {
+    delete process.env.PYMTHEG_TEST_TS_CRASH_GROUP;
+    delete process.env.PYMTHEG_TEST_TS_CRASH_ALONE;
   }
 });
 
