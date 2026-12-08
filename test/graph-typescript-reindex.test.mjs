@@ -33,7 +33,6 @@ const SHAPES = [
   {
     name: "an inferred return type changed by a body edit",
     file: "src/f.ts",
-    bodyScoped: false,
     files: {
       "src/f.ts":
         "class A {\n  a() {}\n}\nclass B {\n  b() {}\n}\nexport function make(x: A | B) {\n  if (x instanceof A) return x;\n  throw 0;\n}\n" +
@@ -48,7 +47,6 @@ const SHAPES = [
   {
     name: "declaration merging",
     file: "src/f.ts",
-    bodyScoped: false,
     files: {
       "src/f.ts":
         "export function f() {}\nexport namespace f {\n  export const x = { a() {} };\n}\n" +

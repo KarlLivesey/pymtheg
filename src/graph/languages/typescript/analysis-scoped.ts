@@ -447,11 +447,12 @@ export function scopedAnalysis(
   if (
     scope.broken ||
     owners.some((owner) => !scope.sessions.has(owner)) ||
-    analysed.length !== 1 + walkers.size ||
     !item ||
     !complete(item.result)
   )
     return declined("edited file's own analysis");
+  if (analysed.length !== 1 + walkers.size)
+    return declined("a walker's analysis");
   // The files whose walks read the edited file, extracted again: each
   // complete, in the programs that own it as before.
   const walked: AnalyzedFile[] = [];

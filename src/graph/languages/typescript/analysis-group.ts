@@ -13,7 +13,6 @@ import type {
 import type { libraryReader } from "./library.js";
 import {
   fromVirtual,
-  toVirtual,
   type ProjectGroup,
   type ProjectModel,
 } from "./project.js";
@@ -265,6 +264,8 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       exhaustedSessions.has(normal) ||
       assumedTexts.size
     ) {
+      if (process.env.PYM_SCOPE_DEBUG)
+        console.error("SCOPE-BROKEN", groupName(group), JSON.stringify({ drops: normal.drops, rebuilds: normal.rebuilds, unseen: [...unseen].filter((a) => !quiet(a)).slice(0, 5), taint: unseen.size > 0 && !scope.sameSyntax() && !taintFinished(normal.checker), exhausted: exhaustedSessions.has(normal), assumed: assumedTexts.size }));
       scope.broken = true;
       return;
     }
