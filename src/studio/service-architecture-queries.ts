@@ -658,8 +658,9 @@ export async function compareArchitecture(
   if (!a || !b)
     throw new StudioError(404, "Choose two retained architecture revisions");
   const difference = compareRevisions(a, b),
-    old = { get: (id: string) => b.entity(id) },
-    now = { get: (id: string) => a.entity(id) };
+    // The last of an ID listed more than once, as a map of the index keeps.
+    old = { get: (id: string) => b.withId(id).at(-1) },
+    now = { get: (id: string) => a.withId(id).at(-1) };
   const documentCache = new Map<string, ArchitectureDocument>();
   const document = (revision: string, path: string) => {
     const key = revision + "/" + path;

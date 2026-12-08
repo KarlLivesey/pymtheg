@@ -281,7 +281,8 @@ export function compareArchitecture(
     removed: string[] = [],
     renamed: { id: string; before: string; after: string }[] = [];
   for (const e of current.entities()) {
-    const was = previous.entity(e.id);
+    // The last of an ID listed more than once, as a map of the index keeps.
+    const was = previous.withId(e.id).at(-1);
     if (e.kind !== "document") {
       if (!was) added.push(e.id);
       else if (was.contentHash !== e.contentHash) changed.push(e.id);
