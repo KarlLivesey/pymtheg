@@ -210,56 +210,75 @@ test("a config extending an external package is reported as a limitation on its 
   );
 });
 
+const severalProjects = {
+  "tsconfig.json": JSON.stringify({
+    files: [],
+    references: [{ path: "./packages/a" }, { path: "./packages/b" }],
+  }),
+  "packages/a/tsconfig.json": JSON.stringify({
+    compilerOptions: {
+      composite: true,
+      baseUrl: ".",
+      paths: { "#dep": ["src/dep.ts"] },
+    },
+    include: ["src"],
+  }),
+  "packages/b/tsconfig.json": JSON.stringify({
+    compilerOptions: {
+      composite: true,
+      baseUrl: ".",
+      paths: { "#dep": ["lib/dep.ts"] },
+    },
+    include: ["src", "lib"],
+  }),
+  "packages/a/src/dep.ts": "export function dep() {}\n",
+  "packages/a/src/main.ts": 'import { dep } from "#dep";\ndep();\n',
+  "packages/b/lib/dep.ts": "export function dep() {}\n",
+  "packages/b/src/main.ts": 'import { dep } from "#dep";\ndep();\n',
+};
 test("several tsconfig projects in one repository each resolve by their own settings", async () => {
-  await project(
-    {
-      "tsconfig.json": JSON.stringify({
-        files: [],
-        references: [{ path: "./packages/a" }, { path: "./packages/b" }],
-      }),
-      "packages/a/tsconfig.json": JSON.stringify({
-        compilerOptions: {
-          composite: true,
-          baseUrl: ".",
-          paths: { "#dep": ["src/dep.ts"] },
-        },
-        include: ["src"],
-      }),
-      "packages/b/tsconfig.json": JSON.stringify({
-        compilerOptions: {
-          composite: true,
-          baseUrl: ".",
-          paths: { "#dep": ["lib/dep.ts"] },
-        },
-        include: ["src", "lib"],
-      }),
-      "packages/a/src/dep.ts": "export function dep() {}\n",
-      "packages/a/src/main.ts": 'import { dep } from "#dep";\ndep();\n',
-      "packages/b/lib/dep.ts": "export function dep() {}\n",
-      "packages/b/src/main.ts": 'import { dep } from "#dep";\ndep();\n',
-    },
-    async (graph, report) => {
-      clean(report);
-      assert.equal(
-        graph.target(graph.link("packages/a/src/main.ts", "dep", "calls")),
-        "packages/a/src/dep.ts#dep",
-      );
-      assert.equal(
-        graph.target(graph.link("packages/b/src/main.ts", "dep", "calls")),
-        "packages/b/lib/dep.ts#dep",
-      );
-      assert.equal(
-        graphStore.getFile(graph.store, "packages/a/src/main.ts").result.data
-          .project,
-        "packages/a/tsconfig.json",
-      );
-      assert.equal(
-        graphStore.getFile(graph.store, "packages/b/src/main.ts").result.data
-          .project,
-        "packages/b/tsconfig.json",
-      );
-    },
-  );
+  await project(severalProjects, async (graph, report) => {
+    clean(report);
+    assert.equal(
+      graph.target(graph.link("packages/a/src/main.ts", "dep", "calls")),
+      "packages/a/src/dep.ts#dep",
+    );
+    assert.equal(
+      graph.target(graph.link("packages/b/src/main.ts", "dep", "calls")),
+      "packages/b/lib/dep.ts#dep",
+    );
+    assert.equal(
+      graphStore.getFile(graph.store, "packages/a/src/main.ts").result.data
+        .project,
+      "packages/a/tsconfig.json",
+    );
+    assert.equal(
+      graphStore.getFile(graph.store, "packages/b/src/main.ts").result.data
+        .project,
+      "packages/b/tsconfig.json",
+    );
+  });
+  // Spread over workers capped at a small heap, the worker analysing one
+  // project runs out of memory: that project is retried alone with the
+  // full heap, and every row is as the analysis in one thread gives it.
+  const rows = (graph) =>
+    [
+      graphStore.files(graph.store),
+      graphStore.findSymbols(graph.store, {}),
+      graphStore.links(graph.store),
+    ].map((list) => list.map((row) => JSON.stringify(row)).sort());
+  let inOneThread;
+  await project(severalProjects, async (graph) => {
+    inOneThread = rows(graph);
+  });
+  process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP = "packages/a/tsconfig.json";
+  try {
+    await project(severalProjects, async (graph) => {
+      assert.deepEqual(rows(graph), inOneThread);
+    });
+  } finally {
+    delete process.env.PYMTHEG_TEST_TS_OUT_OF_MEMORY_GROUP;
+  }
 });
 
 test("unreadable sources are reported failed and never cleaned by analysis", async () => {

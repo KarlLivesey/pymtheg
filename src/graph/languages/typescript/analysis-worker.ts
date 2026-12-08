@@ -35,6 +35,26 @@ export interface WorkerInput {
   readonly id: number;
   /** The coordinator's renames of these files, so no worker renames again. */
   readonly renamed: ProjectRenames;
+  /**
+   * Shared with the coordinator alone: the group this worker is analysing,
+   * plus one (0 for none), so a group whose worker runs out of memory is
+   * known and retried.
+   */
+  readonly slot: SharedArrayBuffer;
+  /** The one group this worker analyses, alone, instead of taking groups
+   * from the counter: a group retried after running out of memory. */
+  readonly only?: number;
+  /** Tests only: the group that runs out of memory in this (capped)
+   * worker, so the retry is shown without a large project. */
+  readonly outOfMemoryGroup?: string;
+}
+
+/** Entries a worker has added to its syntax failures and dependency
+ * inputs since it last sent them. */
+interface Added {
+  readonly syntaxFailures: [string, unknown][];
+  readonly used: [string, unknown][];
+  readonly entries: [string, unknown][];
 }
 
 /** One event of a group, in the order the serial loop would see it. */
@@ -57,12 +77,13 @@ export type WorkerMessage =
       readonly events: GroupEvent[];
       readonly loaded: string[] | undefined;
       readonly asked: string[] | undefined;
+      /** What the group added: sent with it, so a worker that stops loses
+       * only the group it was on. */
+      readonly added: Added;
     }
   | {
       readonly kind: "done";
-      readonly syntaxFailures: [string, unknown][];
-      readonly used: [string, unknown][];
-      readonly entries: [string, unknown][];
+      readonly added: Added;
       readonly refreshed: boolean;
     };
 
@@ -113,13 +134,39 @@ parentPort!.postMessage({
   heap: largest,
 } satisfies WorkerMessage);
 const counter = new Int32Array(input.counter);
-for (;;) {
-  // Asked to stop (memory near the budget): the group stays for another.
-  if (input.id >= Atomics.load(counter, ALLOWED_WORKERS)) break;
-  const index = Atomics.add(counter, NEXT_GROUP, 1);
-  if (index >= model.groups.length) break;
+const slot = new Int32Array(input.slot);
+/** How many entries of each map were sent already (they only grow). */
+const sent = { syntaxFailures: 0, used: 0, entries: 0 };
+const since = <V>(map: ReadonlyMap<string, V>, key: keyof typeof sent) => {
+  const added: [string, V][] = [];
+  if (map.size !== sent[key]) {
+    let at = 0;
+    for (const entry of map) if (at++ >= sent[key]) added.push(entry);
+    sent[key] = map.size;
+  }
+  return added;
+};
+const added = (): Added => ({
+  syntaxFailures: since(model.syntaxFailures, "syntaxFailures"),
+  used: dependencies ? since(dependencies.used, "used") : [],
+  entries: dependencies ? since(dependencies.entries, "entries") : [],
+});
+for (let taken = false; ; ) {
+  let index: number;
+  if (input.only !== undefined) {
+    if (taken) break;
+    taken = true;
+    index = input.only;
+  } else {
+    // Asked to stop (memory near the budget): the group stays for another.
+    if (input.id >= Atomics.load(counter, ALLOWED_WORKERS)) break;
+    index = Atomics.add(counter, NEXT_GROUP, 1);
+    if (index >= model.groups.length) break;
+  }
+  Atomics.store(slot, 0, index + 1);
   const group = model.groups[index]!;
   events = [];
+  if (groupName(group) === input.outOfMemoryGroup) exhaust();
   analyzeGroup(run, group);
   largest = Math.max(largest, heapNow());
   const message: WorkerMessage = {
@@ -130,16 +177,23 @@ for (;;) {
     events,
     loaded: loadedBy.has(group) ? [...loadedBy.get(group)!] : undefined,
     asked: askedBy.has(group) ? [...askedBy.get(group)!] : undefined,
+    added: added(),
   };
   loadedBy.delete(group);
   askedBy.delete(group);
   parentPort!.postMessage(message);
+  Atomics.store(slot, 0, 0);
 }
 releaseLibraryFiles();
 parentPort!.postMessage({
   kind: "done",
-  syntaxFailures: [...model.syntaxFailures],
-  used: dependencies ? [...dependencies.used] : [],
-  entries: dependencies ? [...dependencies.entries] : [],
+  added: added(),
   refreshed: dependencies?.refreshed ?? false,
 } satisfies WorkerMessage);
+
+/** Tests only (`outOfMemoryGroup`): holds ever more memory until the heap
+ * limit ends this worker. */
+function exhaust(): never {
+  const held: number[][] = [];
+  for (;;) held.push(new Array<number>(1 << 20).fill(held.length));
+}
