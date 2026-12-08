@@ -24,10 +24,10 @@ serveGraphRequests({
   },
   // A module may keep its program between syncs (the Rust analysis process
   // and its decoded facts), up to a sixty-fourth of the machine's memory in
-  // stored JSON: 256 MiB on 16 GiB. Kept, it rests at about two to four
-  // times that (Vector: 214 MiB of facts, 0.5 to 0.9 GB), so at most about
-  // a sixteenth of memory. Above it nothing is kept and each sync runs as
-  // before. This process ends when idle, and its memory with it.
+  // stored JSON: 256 MiB on 16 GiB. Kept, it rests at three to six times
+  // that (Vector: 214 MiB of facts, 0.6 to 1.2 GB), so at most about a
+  // tenth of memory. Above it nothing is kept and each sync runs as before.
+  // This process ends when idle, and its memory with it.
   programBytes: Math.floor(totalmem() / 64),
   port: {
     on: (listener) => process.on("message", listener),
