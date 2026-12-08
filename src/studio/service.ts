@@ -20,6 +20,7 @@ import type {
   ArchitectureDocument,
   ArchitectureIndex,
 } from "../architecture/schema.js";
+import type { ArchitectureView } from "../architecture/view.js";
 import type { ProjectView } from "./protocol.js";
 import type { CheckpointOptions } from "../architecture/store-content.js";
 import { StudioError } from "./errors.js";
@@ -163,6 +164,12 @@ export async function architecturePrivateConflicts(service: StudioService) {
   return queries.architecturePrivateConflicts(service.architecture);
 }
 
+export async function architectureView(
+  service: StudioService,
+  revision?: string,
+) {
+  return queries.architectureView(service.architecture, revision);
+}
 export async function architectureOverview(
   service: StudioService,
   revision?: string,
@@ -172,7 +179,7 @@ export async function architectureOverview(
 
 export async function architecturePlanningRecords(
   service: StudioService,
-  index: ArchitectureIndex,
+  index: ArchitectureIndex | ArchitectureView,
 ) {
   return queries.architecturePlanningRecords(service.architecture, index);
 }

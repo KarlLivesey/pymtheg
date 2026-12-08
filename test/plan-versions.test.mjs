@@ -94,6 +94,11 @@ import {
   storeDesignContent,
 } from "../dist/architecture/design-sync.js";
 
+import {
+  scanDesignFolder,
+  stateDigest,
+  streamedDigest,
+} from "../dist/architecture/design-folder.js";
 import { startStudio } from "../dist/studio/server.js";
 import {
   closeHistory,
@@ -1419,6 +1424,35 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         items: [{ item: "é".repeat(42), title: "Long" }],
       }),
       /too long to name a design file/,
+    );
+    // One judge reads the whole version: a satisfies chain far longer than
+    // a chunk of entries (each record satisfies the next) is judged once
+    // along its length, not again from its start in each chunk.
+    const chain = 12000;
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: Array.from({ length: chain }, (_, i) => ({
+        item: "S" + i,
+        title: "Step " + i,
+        ...(i + 1 < chain
+          ? { connections: [{ kind: "satisfies", to: "S" + (i + 1) }] }
+          : {}),
+      })),
+    });
+    const chained = await planVersionStatus({ ...options, limit: 1 });
+    assert.equal(chained.version.itemsTotal >= 10001 + chain, true);
+    // A read checks the design folder file by file, in the order of the
+    // paths (a folder's name sorts as the name and "/"), keeping no entry
+    // per file: its digest is the one a whole scan gives, here with a
+    // folder whose name a file's name extends.
+    const documents = join(root, ".pymtheg/design/documents");
+    await mkdir(join(documents, "a"), { recursive: true });
+    await writeFile(join(documents, "a/x.md"), "x");
+    await writeFile(join(documents, "a-b.md"), "y");
+    assert.equal(
+      streamedDigest(root, () => undefined).digest,
+      stateDigest(scanDesignFolder(root, new Map(), false)),
     );
   } finally {
     await rm(root, { recursive: true, force: true });
