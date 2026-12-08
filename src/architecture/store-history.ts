@@ -322,6 +322,10 @@ export function commitValidatedHistory(
       throw Error(
         "History import exceeds the retained-content quota; existing history was preserved.",
       );
+    // The checkpoints this project lacked: what the import adds.
+    const added = archive.revisions.filter(
+      (checkpoint) => !knownCheckpoint.get(checkpoint.id),
+    ).length;
     const putSnapshot = db.prepare(
         "INSERT OR IGNORE INTO revisions VALUES(?,?,?,?,?)",
       ),
@@ -403,7 +407,7 @@ export function commitValidatedHistory(
       ).run(JSON.stringify(archive.draft));
     db.exec("COMMIT");
     return {
-      importedRevisions: archive.revisions.length,
+      importedRevisions: added,
       active: current ?? archive.active,
       keptCurrent: !!current,
       recoveryDraftRetained: !!archive.draft,

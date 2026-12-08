@@ -17,7 +17,10 @@ import {
   requirementsFor,
   unlinkedWork,
 } from "../dist/architecture/code-links.js";
-import { planVersionStatus } from "../dist/architecture/plan-versions-store.js";
+import {
+  plannedAtPath,
+  planVersionStatus,
+} from "../dist/architecture/plan-versions-store.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
@@ -480,6 +483,22 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M9: "missing: No symbol",
       M10: "proposed function handle",
     });
+    // Rows an earlier version wrote hold a root location as written (".")
+    // under an older rule: read from the plan until rebuilt, so the overlay
+    // finds the record placed at the root either way.
+    const { DatabaseSync } = await import("node:sqlite");
+    const old = new DatabaseSync(
+      join(root, ".pymtheg", "shared", "architecture.sqlite"),
+    );
+    old.exec(
+      "UPDATE plan_records SET location='.' WHERE location=''; UPDATE meta SET value='2' WHERE key='plan_rows_rule'",
+    );
+    old.close();
+    assert.ok(
+      (
+        await plannedAtPath({ ...options, path: ".", exact: true, limit: 50 })
+      ).items.some((i) => i.item === "M8"),
+    );
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
       0,

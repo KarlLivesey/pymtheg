@@ -67,13 +67,18 @@ export function planRowIndexesCurrent(db: Database): boolean {
     .get();
 }
 
-/** The rows reflect the active revision's plan documents. */
+/** The rows reflect the active revision's plan documents, written under
+ * this version's projection rule (`rowsRule`): rows an earlier version wrote
+ * (a location stored as written, ".", not as its key) are read from the
+ * documents until the next writable open rebuilds them. */
 export function planRowsFresh(db: Database): boolean {
   if (!hasRows(db)) return false;
-  const rows = db
-    .prepare("SELECT value FROM meta WHERE key = 'plan_rows'")
-    .get()?.value;
-  return rows === (activeSnapshot(db) ?? "");
+  const read = (key: string) =>
+    db.prepare("SELECT value FROM meta WHERE key = ?").get(key)?.value;
+  return (
+    read("plan_rows") === (activeSnapshot(db) ?? "") &&
+    read("plan_rows_rule") === rowsRule
+  );
 }
 
 /** The projection rule the rows were written with; rows written under
