@@ -6,7 +6,14 @@ import { indexArchitecture } from "../dist/architecture/model.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
 
-const json = (path, value) => ({ path, text: JSON.stringify(value) });
+// Numbers JavaScript cannot hold exactly, written as their literals (the
+// index keeps them as `$exactNumber` records): a decimal, and an integer
+// past 2^53 that a double would round.
+const exact = { estimateHours: 1.5, size: "@big@" };
+const json = (path, value) => ({
+  path,
+  text: JSON.stringify(value).replaceAll('"@big@"', "9007199254740993"),
+});
 // Designs the architecture view is checked on (view.ts): a full index and
 // the view of it give the same records, edges and lookups. They cover what
 // the index derives from native plan records: their links (resolved,
@@ -57,7 +64,12 @@ export const viewFixtures = () => {
         { kind: "supports", target: heading },
       ],
     }),
-    planRecord("R2", { title: "Sign in", owner: "auth", parent: "plan:R1" }),
+    planRecord("R2", {
+      title: "Sign in",
+      owner: "auth",
+      parent: "plan:R1",
+      ...exact,
+    }),
     planRecord("R3", {
       title: "Shared title",
       owner: "data",
@@ -141,6 +153,7 @@ export const recordEdits = () => {
     first: [
       r("R1", {
         title: "Login works",
+        ...exact,
         links: [
           { kind: "satisfies", target: "plan:R2" },
           { kind: "depends-on", target: "plan:R7" },
@@ -200,6 +213,24 @@ export const recordEdits = () => {
     }),
     ...both("page removed", { second: undefined }),
   ];
+};
+// Record changes (`recordChanges`) in an order that compares.
+export const sortedChanges = ({ changed, gone }) => ({
+  changed: [...Array(changed.length / 3).keys()]
+    .map((i) => changed.slice(3 * i, 3 * i + 3).join("\n"))
+    .sort(),
+  gone: gone.map((g) => g.join("\n")).sort(),
+});
+// The documents of a save's edit that changed: edited, added or removed.
+export const changedPaths = (head, next) => {
+  const text = (documents) => new Map(documents.map((d) => [d.path, d.text]));
+  const before = text(head),
+    after = text(next);
+  return new Set(
+    [...before.keys(), ...after.keys()].filter(
+      (p) => before.get(p) !== after.get(p),
+    ),
+  );
 };
 // What a view answers, against the same questions asked of the index.
 export const assertViewMatchesIndex = (view, index, name) => {

@@ -28,10 +28,26 @@ import {
 import { indexArchitecture } from "../dist/architecture/model.js";
 import {
   assertViewMatchesIndex,
+  changedPaths,
   planDocument,
   planRecord,
+  recordEdits,
+  sortedChanges,
   viewFixtures,
 } from "./view-fixtures.mjs";
+import { indexResident } from "../dist/architecture/model.js";
+import { overlayView } from "../dist/architecture/overlay-view.js";
+import {
+  mergeNative,
+  nativeRecordsOfDocuments,
+} from "../dist/architecture/native-records.js";
+import { nativeRecordsOfRows } from "../dist/architecture/native-rows.js";
+import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
+import { indexRecordChanges } from "../dist/architecture/record-changes.js";
+import {
+  indexRecords,
+  recordChanges,
+} from "../dist/storage/recorded-history.js";
 import { planningRecordsFor } from "../dist/architecture/plan-entities.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
@@ -143,6 +159,56 @@ test("saved versions keep their exact documents, names and order across reopen",
       }
       for (const [name, view, index] of views.slice(0, -1))
         assertViewMatchesIndex(view, index, `${name} (kept)`);
+      // A save's changed records, with the native records of the pages it
+      // left alone read from the rows, are those the whole indexes differ by.
+      const inPathOrder = (documents) =>
+        [...documents].sort((x, y) => (x.path < y.path ? -1 : 1));
+      const nativeOf = (documents) =>
+        nativePlanDocuments(
+          documents.map((d) => d.path),
+          () => documents.find((d) => d.path === ".pymtheg-sources.json")?.text,
+        );
+      const sideOf = (documents, native) => {
+        const resident = indexResident(documents, native);
+        return { view: overlayView(resident, native), resident, native };
+      };
+      for (const [name, edited, saved] of recordEdits()) {
+        await saveStoreCheckpoint(store, name, "local", edited);
+        const [head, next] = [edited, saved].map(inPathOrder);
+        const changed = changedPaths(head, next);
+        const nextNative = nativeOf(next);
+        const nextSide = sideOf(
+          next,
+          mergeNative(
+            nativeRecordsOfRows(
+              store.db,
+              nextNative.filter((p) => !changed.has(p)),
+            ),
+            nativeRecordsOfDocuments(
+              next,
+              new Set(nextNative.filter((p) => changed.has(p))),
+            ),
+            next.map((d) => d.path),
+          ),
+        );
+        assertViewMatchesIndex(nextSide.view, indexArchitecture(next), name);
+        assert.deepEqual(
+          sortedChanges(
+            indexRecordChanges(
+              sideOf(head, nativeRecordsOfRows(store.db, nativeOf(head))),
+              nextSide,
+              changed,
+            ),
+          ),
+          sortedChanges(
+            recordChanges(
+              indexRecords(indexArchitecture(head)),
+              indexRecords(indexArchitecture(next)),
+            ),
+          ),
+          `${name} (rows)`,
+        );
+      }
       // Another process commits after a read checked that the rows hold its
       // revision, before the rows are read: the view and a planning reader
       // still answer their own revision.

@@ -30,8 +30,10 @@ import { decodeUtf8 } from "../dist/shared/text.js";
 import { indexView } from "../dist/architecture/view.js";
 import {
   assertViewMatchesIndex,
+  changedPaths,
   crafted,
   recordEdits,
+  sortedChanges,
   viewFixtures,
 } from "./view-fixtures.mjs";
 import { overlayView } from "../dist/architecture/overlay-view.js";
@@ -207,21 +209,8 @@ test("records keep unverified status, unknown fields and stable IDs across renam
     const resident = indexResident(documents, native);
     return { view: overlayView(resident, native), resident, native };
   };
-  const sorted = ({ changed, gone }) => ({
-    changed: [...Array(changed.length / 3).keys()]
-      .map((i) => changed.slice(3 * i, 3 * i + 3).join("\n"))
-      .sort(),
-    gone: gone.map((g) => g.join("\n")).sort(),
-  });
   for (const [name, head, next] of recordEdits()) {
-    const text = (documents) => new Map(documents.map((d) => [d.path, d.text]));
-    const before = text(head),
-      after = text(next);
-    const changed = new Set(
-      [...before.keys(), ...after.keys()].filter(
-        (p) => before.get(p) !== after.get(p),
-      ),
-    );
+    const changed = changedPaths(head, next);
     const [headSide, nextSide] = [side(head, changed), side(next, changed)];
     assertViewMatchesIndex(nextSide.view, indexArchitecture(next), name);
     const [headRecords, nextRecords] = [head, next].map((d) =>
@@ -230,7 +219,7 @@ test("records keep unverified status, unknown fields and stable IDs across renam
     const whole = recordChanges(headRecords, nextRecords);
     assert.ok(whole.changed.length + whole.gone.length > 0, name);
     const found = indexRecordChanges(headSide, nextSide, changed);
-    assert.deepEqual(sorted(found), sorted(whole), name);
+    assert.deepEqual(sortedChanges(found), sortedChanges(whole), name);
     // Committed as those changes over the head's records, the store holds
     // and records what a commit of every record does; when another write
     // touched the head's records since, every record is committed.

@@ -10,6 +10,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { planEdges, planVisits } from "./model-documents.js";
 import type { NativeRecord, NativeRecords } from "./native-records.js";
 import { nativeSql } from "./import-merge.js";
+import { exactBody } from "./plan-rows.js";
 import type { PlanItem } from "./schema.js";
 
 /** What `read()` reads from `db` while `current()` holds, checked before
@@ -111,16 +112,16 @@ export function nativeRecordsOfRows(
   });
   const select = (where: string) =>
     db.prepare(
-      `SELECT document, position, body FROM plan_records WHERE ${where} AND ${native} ORDER BY document, position`,
+      `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE ${where} AND ${native} ORDER BY document, position`,
     );
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
     byParent = select("parent = ?");
   const ofDocument = db.prepare(
-    "SELECT document, position, body FROM plan_records WHERE document = ? ORDER BY position",
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
   const linksInto = db.prepare(
-    `SELECT l.ordinal, r.document, r.position, r.body FROM plan_record_links AS l JOIN plan_records AS r ON r.document = l.document AND r.position = l.position WHERE l.target = ? AND ${nativeSql(paths, "l.document")}`,
+    `SELECT l.ordinal, r.document, r.position, ${exactBody("r")} AS body FROM plan_record_links AS l JOIN plan_records AS r ON r.document = l.document AND r.position = l.position WHERE l.target = ? AND ${nativeSql(paths, "l.document")}`,
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
   return {
@@ -156,7 +157,9 @@ export function nativeRecordsOfRows(
     visits: () => {
       let visits = 0;
       for (const r of db
-        .prepare(`SELECT body FROM plan_records WHERE ${native}`)
+        .prepare(
+          `SELECT ${exactBody("plan_records")} AS body FROM plan_records WHERE ${native}`,
+        )
         .iterate())
         visits += planVisits(JSON.parse(String(r.body)) as PlanItem);
       return visits;

@@ -13,6 +13,7 @@
  * before any refresh). */
 import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
+import { parseArchitectureJson } from "./json.js";
 import { planPathKey, planSchema, type PlanItem } from "./schema.js";
 
 const marker = '"pymtheg.plan/v1"';
@@ -45,7 +46,20 @@ function ensureTables(db: Database) {
       "CREATE TABLE IF NOT EXISTS plan_record_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT NOT NULL, document TEXT NOT NULL, id TEXT NOT NULL, change TEXT NOT NULL, body TEXT);" +
       "CREATE INDEX IF NOT EXISTS plan_record_history_id ON plan_record_history (id, seq);",
   );
+  if (!hasExactColumn(db))
+    db.exec("ALTER TABLE plan_records ADD COLUMN exact TEXT");
 }
+/** Each record's body as the index reads it (`parseArchitectureJson`: a
+ * number JavaScript cannot hold exactly kept as its literal), where that
+ * differs from `body`. */
+const hasExactColumn = (db: Database) =>
+  db
+    .prepare("SELECT 1 FROM pragma_table_info('plan_records') WHERE name = ?")
+    .get("exact") !== undefined;
+/** A record's body as the index reads it, in SQL over `plan_records` as
+ * `table`. */
+export const exactBody = (table: string) =>
+  `COALESCE(${table}.exact, ${table}.body)`;
 
 /** The snapshot of the active revision, which rows are keyed to. */
 function activeSnapshot(db: Database): string | null {
@@ -60,11 +74,13 @@ function activeSnapshot(db: Database): string | null {
 /** Every row index this version expects exists (a store made by an earlier
  * version gets the missing ones on its next writable open). */
 export function planRowIndexesCurrent(db: Database): boolean {
-  return !!db
-    .prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_record_history_id'",
-    )
-    .get();
+  return (
+    !!db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_record_history_id'",
+      )
+      .get() && hasExactColumn(db)
+  );
 }
 
 /** The rows reflect the active revision's plan documents, written under
@@ -83,20 +99,37 @@ export function planRowsFresh(db: Database): boolean {
 
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
-const rowsRule = "3";
+const rowsRule = "4";
 
 /** The planning records of one document, or none when it is not a plan
  * that parses: the same rule as the index (`indexPlan`). */
 export function planItemsOf(text: string): PlanItem[] {
-  if (!text.includes(marker)) return [];
-  let raw: unknown;
+  return planItemForms(text).items;
+}
+
+/** `planItemsOf`, with each record as the index reads it
+ * (`parseArchitectureJson`) when that differs: a number JavaScript cannot
+ * hold exactly (a decimal, an integer past 2^53) kept as its literal. */
+function planItemForms(text: string): {
+  items: PlanItem[];
+  exact: PlanItem[] | null;
+} {
+  const none = { items: [], exact: null };
+  if (!text.includes(marker)) return none;
+  let raw: unknown, read: ReturnType<typeof parseArchitectureJson>;
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ""));
+    read = parseArchitectureJson(text);
   } catch {
-    return [];
+    return none;
   }
-  const plan = planSchema.safeParse(raw);
-  return plan.success ? plan.data.items : [];
+  const plan = planSchema.safeParse(raw),
+    exact = planSchema.safeParse(read.value);
+  if (!plan.success || !exact.success) return none;
+  return {
+    items: plan.data.items,
+    exact: read.exactNumbers ? exact.data.items : null,
+  };
 }
 
 /** The rows brought to revision `snapshot`, whose documents are `now` (path
@@ -125,13 +158,13 @@ function applyPlanRows(
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();
   const record = db.prepare(
-    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   const link = db.prepare(
     "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
   );
   const bodies = db.prepare(
-    "SELECT position, id, body FROM plan_records WHERE document = ? ORDER BY position",
+    "SELECT position, id, body, exact FROM plan_records WHERE document = ? ORDER BY position",
   );
   const addHistory = db.prepare(
     "INSERT INTO plan_record_history (checkpoint, document, id, change, body) VALUES (?, ?, ?, ?, ?)",
@@ -148,10 +181,17 @@ function applyPlanRows(
   for (const path of new Set([...before.keys(), ...now.keys()])) {
     if (!path.toLowerCase().endsWith(".json")) continue;
     if (now.has(path) && before.get(path) === now.get(path)) continue;
-    const items = now.has(path) ? planItemsOf(text(path)) : [];
-    // What the rows hold for the document now, by position.
+    const { items, exact } = now.has(path)
+      ? planItemForms(text(path))
+      : { items: [], exact: null };
+    // What the rows hold for the document now, by position: both bodies.
     const rows = bodies.all(path);
-    const held = new Map(rows.map((r) => [Number(r.position), String(r.body)]));
+    const held = new Map(
+      rows.map((r) => [
+        Number(r.position),
+        JSON.stringify([String(r.body), r.exact ?? null]),
+      ]),
+    );
     if (recording)
       recordChanges(
         rows.map((r) => ({ id: String(r.id), body: String(r.body) })),
@@ -161,9 +201,11 @@ function applyPlanRows(
       );
     items.forEach((item, position) => {
       const body = JSON.stringify(item);
+      const exactText = exact ? JSON.stringify(exact[position]) : body;
+      const exactBody = exactText === body ? null : exactText;
       const old = held.get(position);
       held.delete(position);
-      if (old === body) return;
+      if (old === JSON.stringify([body, exactBody])) return;
       if (old !== undefined) {
         removeRecord.run(path, position);
         removeLinks.run(path, position);
@@ -181,6 +223,7 @@ function applyPlanRows(
         typeof extra.parent === "string" ? extra.parent : null,
         typeof location.path === "string" ? planPathKey(location.path) : null,
         body,
+        exactBody,
       );
       item.links.forEach((l, ordinal) =>
         link.run(path, position, ordinal, "plan:" + item.id, l.kind, l.target),
