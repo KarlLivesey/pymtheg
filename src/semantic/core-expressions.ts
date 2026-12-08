@@ -41,6 +41,8 @@ import { stringCall } from "./core-strings.js";
  * implementation; a receiver of an implementing type calls `Type.m`
  * directly. Undefined when the name is not a method call; null when the
  * receiver has no such operation (reported). */
+/** The range of a ranged Int or Nat alias's value, if `t` is one. */
+const rangeOf = (t: Type) => (t.kind === "primitive" ? t.range : undefined);
 function methodTarget(
   ctx: CheckContext,
   name: string,
@@ -820,6 +822,14 @@ export function expression(
       if (e.op === "<<" || e.op === ">>") {
         expect(ctx, a, primitive("Nat"), e.left.span);
         expect(ctx, b, primitive("Nat"), e.right.span);
+        const ranged = rangeOf(a) ?? rangeOf(b);
+        if (ranged)
+          add(
+            ctx,
+            "T002",
+            `${ranged.name} values are not shifted; convert with a typed let, for example let n: Nat = x;`,
+            e.span,
+          );
         t = primitive("Nat");
         break;
       }
@@ -883,7 +893,37 @@ export function expression(
                     ? "Nat"
                     : "Int",
             );
-      if (!bool && !cmp && !guardedNat) {
+      // Arithmetic on a ranged value stays in its range (a checked
+      // obligation): the other operand has the same range or is a literal.
+      const ra = rangeOf(a),
+        rb = rangeOf(b);
+      if (!bool && !cmp && (ra || rb)) {
+        const literal = (x: Expr) =>
+          x.kind === "literal" && typeof x.value === "bigint";
+        const kept =
+          ra && rb
+            ? ra.min === rb.min && ra.max === rb.max
+              ? a
+              : undefined
+            : ra
+              ? literal(e.right)
+                ? a
+                : undefined
+              : literal(e.left)
+                ? b
+                : undefined;
+        if (kept) t = kept;
+        else {
+          const name = (ra ?? rb)!.name;
+          add(
+            ctx,
+            "T002",
+            `${name} values combine only with ${name} values or literals; convert with a typed let, for example let v: ${name} = x;`,
+            e.span,
+          );
+        }
+      }
+      if (!bool && !cmp && !guardedNat && !ra && !rb) {
         const origin =
           e.op === "-"
             ? typeKey(a) === "Nat"

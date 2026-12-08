@@ -348,7 +348,31 @@ export function resolveAlias(
   ctx.aliasesInProgress.add(d.id);
   const r = resolve(ctx, alias, d);
   ctx.aliasesInProgress.delete(d.id);
-  return r;
+  return d.range && rangeProblem(r, d.range) === undefined
+    ? {
+        ...(r as Extract<Type, { kind: "primitive" }>),
+        range: { min: d.range.min, max: d.range.max, name: d.name },
+      }
+    : r;
+}
+/** Why `range` cannot narrow `target`, or undefined: a range narrows Int
+ * or Nat, from its lowest value to its highest, never below 0 for Nat. */
+export function rangeProblem(
+  target: Type,
+  range: { min: bigint; max: bigint },
+): string | undefined {
+  if (target.kind === "error") return "";
+  if (
+    target.kind !== "primitive" ||
+    (target.name !== "Int" && target.name !== "Nat") ||
+    target.range
+  )
+    return "A range narrows Int or Nat, for example type U32 = Nat in 0..4294967295;";
+  if (range.min > range.max)
+    return "A range runs from its lowest value to its highest";
+  if (target.name === "Nat" && range.min < 0n)
+    return "A Nat range starts at 0 or above";
+  return undefined;
 }
 export const containsResource = (ctx: CheckContext, t: Type): boolean =>
   t.kind === "nominal"

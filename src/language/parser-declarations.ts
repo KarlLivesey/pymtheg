@@ -122,12 +122,26 @@ export function declaration(c: Cursor, file: string): Decl {
             peek(c),
             `${alias.name} is a type, so it cannot be a union variant. Name each variant and carry the type as its payload, for example Text(String) | Count(Nat)`,
           );
+        let range: { min: bigint; max: bigint; span: Span } | undefined;
+        if (eat(c, "in")) {
+          const from = peek(c).span;
+          const integer = (): bigint => {
+            const negative = eat(c, "-"),
+              t = take(c);
+            if (t.kind !== "int") throw new ParseError(t, "Expected integer");
+            return BigInt(t.text) * (negative ? -1n : 1n);
+          };
+          const min = integer();
+          need(c, "..");
+          range = { min, max: integer(), span: span(c, from) };
+        }
         need(c, ";");
         return {
           ...base,
           kind: "type",
           ...generic,
           alias,
+          ...(range ? { range } : {}),
           fields: null,
           variants: [],
           span: span(c, start.span),
