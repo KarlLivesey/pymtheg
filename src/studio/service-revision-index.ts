@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-/** One revision's index for Studio's paged reads (the record browser, record
- * pickers, entity lookups and the overview summary), kept per Studio: a
- * revision never changes, so the last one read is never stale and a page
- * reads no store until another revision is asked. Callers only read it. */
+/** One revision's records (its view, view.ts) for Studio's paged reads (the
+ * record browser, record pickers, entity lookups and the overview summary),
+ * kept per Studio: a revision never changes, so the last one read is never
+ * stale and a page reads no store until another revision is asked. Callers
+ * only read it. */
 import type {
   ArchitectureEntity,
   ArchitectureIndex,
@@ -11,15 +12,21 @@ import type {
 import { resolveArchitectureTarget } from "../architecture/planning.js";
 import {
   readStoreIndexAsync,
+  readStoreViewAsync,
   storeActiveRevisionId,
 } from "../architecture/store.js";
+import {
+  asView,
+  indexView,
+  type ArchitectureView,
+} from "../architecture/view.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 
 const kept = new WeakMap<
   ArchitectureAccess,
-  { revision: string; index: ArchitectureIndex }
+  { revision: string; view: ArchitectureView }
 >();
 
 /** Keeps an index another read already produced (the overview's), so the
@@ -28,12 +35,12 @@ export function rememberIndex(
   access: ArchitectureAccess,
   index: ArchitectureIndex,
 ) {
-  kept.set(access, { revision: index.id, index });
+  kept.set(access, { revision: index.id, view: indexView(index) });
 }
 
-/** The index of `revision` (the active one when empty), or null when the
+/** The view of `revision` (the active one when empty), or null when the
  * project has no architecture; a missing revision is a 404. */
-export async function revisionIndex(
+export async function revisionView(
   access: ArchitectureAccess,
   revision?: string,
 ) {
@@ -41,26 +48,47 @@ export async function revisionIndex(
   if (!store) return null;
   const id = revision || storeActiveRevisionId(store) || "";
   const known = kept.get(access);
-  if (known && known.revision === id) return { store, index: known.index };
-  const index = await readStoreIndexAsync(store, id || undefined);
+  if (known && known.revision === id) return { store, view: known.view };
+  const view = await readStoreViewAsync(store, id || undefined);
+  if (!view) {
+    if (revision) throw new StudioError(404, "Architecture revision not found");
+    return null;
+  }
+  kept.set(access, { revision: view.id, view });
+  return { store, view };
+}
+
+/** The whole index of `revision`, for an answer that sends it whole; null
+ * as `revisionView`. */
+export async function revisionIndex(
+  access: ArchitectureAccess,
+  revision?: string,
+) {
+  const store = await architectureAccess.open(access);
+  if (!store) return null;
+  const index = await readStoreIndexAsync(store, revision || undefined);
   if (!index) {
     if (revision) throw new StudioError(404, "Architecture revision not found");
     return null;
   }
-  kept.set(access, { revision: index.id, index });
   return { store, index };
 }
 
 /** What the overview shows without the records themselves: counts, the
  * documents that hold planning records, and the first imported sections. */
-export function overviewSummary(index: ArchitectureIndex): OverviewSummary {
+export function overviewSummary(
+  source: ArchitectureIndex | ArchitectureView,
+): OverviewSummary {
+  const view = asView(source);
   const kinds: Record<string, number> = {};
   const planningKinds: Record<string, number> = {};
   const planningDocuments = new Set<string>();
   const conflicts = new Set<string>();
   const first: Pick<ArchitectureEntity, "id" | "name" | "key">[] = [];
-  let headings = 0;
-  for (const e of index.entities) {
+  let headings = 0,
+    entityCount = 0;
+  for (const e of view.entities()) {
+    entityCount++;
     if (e.planning) planningDocuments.add(e.document);
     if (e.conflictOf) conflicts.add(e.conflictOf);
     if (e.kind !== "owner") kinds[e.kind] = (kinds[e.kind] ?? 0) + 1;
@@ -71,21 +99,22 @@ export function overviewSummary(index: ArchitectureIndex): OverviewSummary {
       headings++;
     }
   }
-  let designDocumentCount = 0;
-  for (const e of index.entities)
+  let designDocumentCount = 0,
+    partialBindings = 0;
+  for (const e of view.entities())
     if (e.kind === "document" && !planningDocuments.has(e.document))
       designDocumentCount++;
+  for (const e of view.edges())
+    if (e.binding === "missing" || e.binding === "partial") partialBindings++;
   return {
     kinds,
     planningKinds,
     planningDocuments: [...planningDocuments],
     designDocumentCount,
     conflictCount: conflicts.size,
-    partialBindings: index.edges.filter(
-      (e) => e.binding === "missing" || e.binding === "partial",
-    ).length,
+    partialBindings,
     headings: { total: headings, first },
-    entityCount: index.entities.length,
+    entityCount,
   };
 }
 
@@ -98,16 +127,16 @@ export async function entitiesById(
 ) {
   if (ids.length > 200)
     throw new StudioError(400, "Ask for at most 200 records at a time");
-  const read = await revisionIndex(access, revision);
+  const read = await revisionView(access, revision);
   if (!read) throw new StudioError(404, "No architecture is available");
   const wanted = new Set(ids);
-  return {
-    revision: read.index.id,
-    entities: read.index.entities.filter(
-      (e) => wanted.has(e.id) || (!!e.conflictOf && wanted.has(e.conflictOf)),
-    ),
-    edges: read.index.edges.filter((e) => wanted.has(e.from)),
-  };
+  const entities: ArchitectureEntity[] = [],
+    edges: ArchitectureIndex["edges"] = [];
+  for (const e of read.view.entities())
+    if (wanted.has(e.id) || (!!e.conflictOf && wanted.has(e.conflictOf)))
+      entities.push(e);
+  for (const e of read.view.edges()) if (wanted.has(e.from)) edges.push(e);
+  return { revision: read.view.id, entities, edges };
 }
 
 /** A typed link target resolved as the planning form resolves it: an exact
@@ -117,7 +146,7 @@ export async function resolveTarget(
   revision: string,
   target: string,
 ) {
-  const read = await revisionIndex(access, revision);
+  const read = await revisionView(access, revision);
   if (!read) throw new StudioError(404, "No architecture is available");
-  return resolveArchitectureTarget(read.index.entities, target);
+  return resolveArchitectureTarget(read.view.entities(), target);
 }

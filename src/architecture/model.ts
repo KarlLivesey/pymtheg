@@ -29,6 +29,7 @@ import { addDocument, visitBudgetError } from "./model-fragment.js";
 import { textHash, type IndexCache } from "./index-cache.js";
 import { indexCallEdges, indexForeignEntities } from "./model-catalogue.js";
 import { indexTypeReferences } from "./model-type-references.js";
+import { asView, type ArchitectureView } from "./view.js";
 export * from "./schema.js";
 /** Preserves every original document. The index is navigation, not semantic verification. */
 export function indexArchitecture(
@@ -253,19 +254,14 @@ export function architectureDetail(
   return value;
 }
 export function affectedEntities(
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
   id: string,
 ): string[] {
-  const incoming = new Map<string, string[]>();
-  for (const e of index.edges) {
-    const list = incoming.get(e.to) ?? [];
-    list.push(e.from);
-    incoming.set(e.to, list);
-  }
+  const view = asView(source);
   const seen = new Set<string>([id]),
     queue = [id];
   for (let i = 0; i < queue.length; i++)
-    for (const from of incoming.get(queue[i]!) ?? [])
+    for (const { from } of view.edgesInto(queue[i]!))
       if (!seen.has(from)) {
         seen.add(from);
         queue.push(from);
@@ -273,29 +269,34 @@ export function affectedEntities(
   return queue.slice(1);
 }
 export function compareArchitecture(
-  current: ArchitectureIndex,
-  previous: ArchitectureIndex,
+  currentSource: ArchitectureIndex | ArchitectureView,
+  previousSource: ArchitectureIndex | ArchitectureView,
 ) {
-  const old = new Map(previous.entities.map((e) => [e.id, e])),
-    now = new Map(current.entities.map((e) => [e.id, e])),
+  const current = asView(currentSource),
+    previous = asView(previousSource),
     oldDocuments = new Map(previous.documents.map((d) => [d.path, d.hash])),
     currentDocuments = new Set(current.documents.map((d) => d.path));
+  const changed: string[] = [],
+    added: string[] = [],
+    removed: string[] = [],
+    renamed: { id: string; before: string; after: string }[] = [];
+  for (const e of current.entities()) {
+    // The last of an ID listed more than once, as a map of the index keeps.
+    const was = previous.withId(e.id).at(-1);
+    if (e.kind !== "document") {
+      if (!was) added.push(e.id);
+      else if (was.contentHash !== e.contentHash) changed.push(e.id);
+    }
+    if (was && was.key !== e.key)
+      renamed.push({ id: e.id, before: was.key, after: e.key });
+  }
+  for (const e of previous.entities())
+    if (e.kind !== "document" && !current.entity(e.id)) removed.push(e.id);
   return {
-    changed: current.entities
-      .filter((e) => e.kind !== "document")
-      .filter(
-        (e) => old.has(e.id) && old.get(e.id)!.contentHash !== e.contentHash,
-      )
-      .map((e) => e.id),
-    added: current.entities
-      .filter((e) => e.kind !== "document" && !old.has(e.id))
-      .map((e) => e.id),
-    removed: previous.entities
-      .filter((e) => e.kind !== "document" && !now.has(e.id))
-      .map((e) => e.id),
-    renamed: current.entities
-      .filter((e) => old.has(e.id) && old.get(e.id)!.key !== e.key)
-      .map((e) => ({ id: e.id, before: old.get(e.id)!.key, after: e.key })),
+    changed,
+    added,
+    removed,
+    renamed,
     removedDocuments: previous.documents
       .filter((d) => !currentDocuments.has(d.path))
       .map((d) => d.path),
@@ -305,14 +306,20 @@ export function compareArchitecture(
   };
 }
 
-export function architectureImpact(index: ArchitectureIndex, id: string) {
-  const affected = affectedEntities(index, id),
-    byId = new Map(index.entities.map((e) => [e.id, e]));
+export function architectureImpact(
+  source: ArchitectureIndex | ArchitectureView,
+  id: string,
+) {
+  const view = asView(source);
+  const affected = affectedEntities(view, id);
   const direct = new Set(
-    index.edges.filter((e) => e.to === id && e.from !== id).map((e) => e.from),
+    view
+      .edgesInto(id)
+      .filter((e) => e.from !== id)
+      .map((e) => e.from),
   );
   const planning = affected.filter((key) =>
-    byId.get(key)?.id.startsWith("plan:"),
+    view.entity(key)?.id.startsWith("plan:"),
   );
   const planningSet = new Set(planning);
   return {
