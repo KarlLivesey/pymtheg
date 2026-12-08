@@ -24,6 +24,8 @@ import type { KeptParses } from "./project-parses.js";
 const MODEL_MEMO = "project-model-memo";
 /** The kept state name of the last scoped run's parsed files. */
 const KEPT_PARSES = "scoped-parses";
+/** Above this estimate (ModelMemo.bytes) the memo is not kept. */
+export const MODEL_MEMO_BYTES = 64 * 1024 * 1024;
 import { receiverStatistics } from "./receiver-arms.js";
 import {
   MODULE_VERSION,
@@ -168,35 +170,36 @@ export function typescriptAnalysis(
           ];
         }
       }
-      // Per-file results of the last model (renames, import scans) are kept
-      // between runs and reused where their inputs are the same (ModelMemo).
-      let memo = context.kept?.get(MODEL_MEMO, MODULE_VERSION) as
-        | ModelMemo
-        | undefined;
-      // The parsed files of the last scoped run (KeptParses): taken, so
-      // that only this analysis holds them; a full one lets them go first.
-      const scopedParses: {
-        kept: KeptParses | undefined;
+      // Per-file results of the last scoped model (renames, import scans)
+      // are kept between runs and reused where their inputs are the same
+      // (ModelMemo). Taken, so only this analysis holds them: a scoped
+      // model reuses them and records its own, kept if it succeeds; a full
+      // analysis lets them go before it builds anything.
+      // The parsed files of the last scoped run (KeptParses) likewise.
+      const scoped: {
+        memo: ModelMemo | undefined;
+        parses: KeptParses | undefined;
         model: ProjectModel | undefined;
       } = {
-        kept: context.kept?.take(KEPT_PARSES, MODULE_VERSION) as
+        memo: context.kept?.take(MODEL_MEMO, MODULE_VERSION) as
+          | ModelMemo
+          | undefined,
+        parses: context.kept?.take(KEPT_PARSES, MODULE_VERSION) as
           | KeptParses
           | undefined,
         model: undefined,
       };
-      const buildModel = (scoped = false) => {
+      const buildModel = (inScope = false) => {
         const model = projectModel(
           files,
           context.contextFiles,
           context.dependencyInputs,
           hooks.programCharacters,
           undefined,
-          memo,
-          scoped && context.kept ? { kept: scopedParses.kept } : undefined,
+          inScope && context.kept ? { previous: scoped.memo } : undefined,
+          inScope && context.kept ? { kept: scoped.parses } : undefined,
         );
-        if (scoped) scopedParses.model = model;
-        memo = model.memo;
-        context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
+        if (inScope) scoped.model = model;
         return model;
       };
       /**
@@ -270,7 +273,7 @@ export function typescriptAnalysis(
         };
         const candidate = scopedCandidate(attempt);
         if (candidate) {
-          const scoped = candidate.retriedOnly
+          const result = candidate.retriedOnly
             ? retriedOnly(attempt, candidate.retried)
             : scopedAnalysis(
                 attempt,
@@ -282,18 +285,22 @@ export function typescriptAnalysis(
                 candidate.outside,
                 candidate.walkers,
               );
-          if (scoped) {
+          if (result) {
             note(candidate.retriedOnly ? "reused" : "scoped");
-            const next = scopedParses.model?.keptParses();
-            if (next) context.kept?.set(KEPT_PARSES, MODULE_VERSION, next);
-            return scoped;
+            const memo = scoped.model?.memo;
+            if (memo && memo.bytes <= MODEL_MEMO_BYTES)
+              context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
+            const parses = scoped.model?.keptParses();
+            if (parses) context.kept?.set(KEPT_PARSES, MODULE_VERSION, parses);
+            return result;
           }
         }
       } catch {
         declined("an exception");
       }
-      scopedParses.kept = undefined;
-      scopedParses.model = undefined;
+      scoped.memo = undefined;
+      scoped.parses = undefined;
+      scoped.model = undefined;
       // The full analysis reads the installed declarations afresh.
       if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
       note("full");

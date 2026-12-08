@@ -84,10 +84,16 @@ export function keptParses(shared: SharedParses): KeptParses | undefined {
       counted.add(file);
       characters += text.length;
     }
-  const bytes = characters * KEPT_PARSE_BYTES_PER_CHARACTER;
-  return bytes <= KEPT_PARSE_BYTES
-    ? { files: shared.recorded, bytes }
-    : undefined;
+  let bytes = characters * KEPT_PARSE_BYTES_PER_CHARACTER;
+  if (bytes > KEPT_PARSE_BYTES) return undefined;
+  // Keys are copied: one built from a compiler path may share memory with
+  // a text nothing else keeps. Each counts two bytes a character.
+  const files = new Map<string, Parsed>();
+  for (const [key, parsed] of shared.recorded) {
+    files.set(JSON.parse(JSON.stringify(key)) as string, parsed);
+    bytes += 64 + 2 * key.length;
+  }
+  return bytes <= KEPT_PARSE_BYTES ? { files, bytes } : undefined;
 }
 
 /** The compiler's internal option list and key (TypeScript 5.9). */
