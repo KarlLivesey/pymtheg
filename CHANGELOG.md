@@ -1,5 +1,28 @@
 # Changes
 
+## 0.6.1
+
+Large designs save in a fraction of the memory and time, idle auto-sync gives its memory back, and one-file edits re-index much faster in big Rust and TypeScript projects. The first save after upgrading records every history record once, so it takes a little longer.
+
+### New
+
+- A verification run names the planning records linked to what it verified, and the link travels in history archives (#1151)
+- An idle auto-sync daemon gives its memory back after a sync, about 330 MiB down to 90 MiB (#1152)
+
+### Fixes
+
+- A one-record save in a 100,000-record design peaks at about 300 MiB instead of 1.4 to 1.8 GiB, in Studio and the CLI (#1154, #1156, #1159, #1160, #1162, #1165, #1166, #1167, #1169, #1170, #1178, #1179, #1185, #1188, #1194, #1196)
+- Saves on large designs only rewrite the design files, rows and version entries that changed (#1155, #1158, #1164, #1172, #1187, #1192)
+- Studio's summary, record pages, work page and compare read large designs with less memory (#1176, #1177, #1181, #1182, #1184)
+- Reading plan status on a large design keeps memory near flat (#1161, #1175, #1198)
+- Saving from the CLI, MCP and Studio in turn no longer records history changes that didn't happen (#1153)
+- A plan record's fields are written in one order everywhere, so design files don't change for nothing (#1193)
+- A design file edited in the same instant it is checked is no longer missed (#1168)
+- Rust: a one-file edit in a crate whose modules import themselves re-indexes in about 40 s instead of minutes (#1171)
+- TypeScript: one-file edits in large projects re-index several times faster (#1173, #1180, #1186, #1191)
+- Auto-sync removes notices left by processes that have gone (#1157)
+- The Windows installer with `-Force` waits until nothing is using the install (#1163)
+
 ## 0.6.0
 
 Designs can now check that a service catalogue's calls agree with the signatures they call, use integer types with a range, keep bounded lists in machines, and plan requirements that need several parts together.
