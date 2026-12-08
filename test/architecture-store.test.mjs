@@ -154,7 +154,7 @@ test("saved versions keep their exact documents, names and order across reopen",
       const views = [];
       for (const [name, documents] of Object.entries(viewFixtures())) {
         await saveStoreCheckpoint(store, name, "local", documents);
-        const view = readStoreRowsView(store);
+        const view = await readStoreRowsView(store);
         // The revision's whole index, read back as the store reads it: its
         // documents in path order.
         const index = indexArchitecture(
@@ -384,14 +384,14 @@ test("saved versions keep their exact documents, names and order across reopen",
         return statement;
       };
       try {
-        const held = readStoreRowsView(store);
+        const held = await readStoreRowsView(store);
         const planning = planningRecordsFor(store, held);
         assert.equal(planning.get("plan:R1").name, "Before");
         between = saveAfter;
         assert.equal(held.entity("plan:R1").name, "Before");
         assert.equal(between, undefined, "the commit came between");
         assert.equal(planning.get("plan:R1").name, "Before");
-        assert.equal(readStoreRowsView(store).entity("plan:R1").name, "After");
+        assert.equal((await readStoreRowsView(store)).entity("plan:R1").name, "After");
       } finally {
         delete store.db.prepare;
       }
@@ -399,7 +399,7 @@ test("saved versions keep their exact documents, names and order across reopen",
       // it is in progress and again once that save rolls back, answers its
       // own revision both times.
       await saveStoreCheckpoint(store, "Before", "local", plan("Before"));
-      const kept = readStoreRowsView(store);
+      const kept = await readStoreRowsView(store);
       assert.equal(kept.entity("plan:R1").name, "Before");
       const other = await openArchitectureStore(root);
       await saveStoreCheckpoint(other, "Second", "local", plan("Second"));

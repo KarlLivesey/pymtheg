@@ -587,16 +587,16 @@ export async function readStoreViewAsync(
   const index = await readStoreIndexAsync(store, id);
   return index && indexView(index);
 }
-/** `readStoreView` with the native plan's records read from the rows while
- * they reflect revision `id` (the active one), so none is held whole: each
- * lookup reads the rows, and a whole pass a page at a time. Any other
+/** `readStoreViewAsync` with the native plan's records read from the rows
+ * while they reflect revision `id` (the active one), so none is held whole:
+ * each lookup reads the rows, and a whole pass a page at a time. Any other
  * revision, or rows that are behind, is read from its whole index. */
-export function readStoreRowsView(
+export async function readStoreRowsView(
   store: ArchitectureStore,
   id?: string,
-): ArchitectureView | null {
+): Promise<ArchitectureView | null> {
   const view = rowsView(store, id);
-  return view !== undefined ? view : readStoreView(store, id);
+  return view !== undefined ? view : readStoreViewAsync(store, id);
 }
 /** The view of the active revision while the rows are current: its
  * documents other than the native plan's indexed (`indexResident`) and the

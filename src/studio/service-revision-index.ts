@@ -51,7 +51,7 @@ export async function revisionView(
   if (known && known.revision === id) return { store, view: known.view };
   // The active revision's native records from the rows while they are
   // current (no read holds them all); any other revision's index whole.
-  const view = readStoreRowsView(store, id || undefined);
+  const view = await readStoreRowsView(store, id || undefined);
   if (!view) {
     if (revision) throw new StudioError(404, "Architecture revision not found");
     return null;

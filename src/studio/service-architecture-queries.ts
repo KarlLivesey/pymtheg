@@ -496,7 +496,7 @@ export async function architectureRecord(
   const store = await architectureAccess.open(architecture),
     // The rows' view of the active revision while they are current: the
     // record, its document and the edges near it are read, not every record.
-    index = store ? readStoreRowsView(store, revision) : undefined;
+    index = store ? await readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
   const entity = index.entity(id);
