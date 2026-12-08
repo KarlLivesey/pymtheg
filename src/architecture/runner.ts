@@ -23,6 +23,9 @@ export type ArchitectureWorkerInput =
       next: ArchitectureDocument[];
       /** Answer with the prepared save (prepared-save.ts), not the index. */
       save?: true;
+      /** The heading IDs the next design's plans link to, found by the
+       * caller (`prepareHeadingIdentities`). */
+      linked?: string[];
     }
   | { archive: unknown };
 /** Messages posted back by the architecture worker thread. */
@@ -62,9 +65,16 @@ export function prepareSaveInWorker(
   current: ArchitectureDocument[],
   next: ArchitectureDocument[],
   signal: AbortSignal,
+  linked?: string[],
 ) {
   return runArchitectureWorker(
-    { kind: "prepare", current, next, save: true },
+    {
+      kind: "prepare",
+      current,
+      next,
+      save: true,
+      ...(linked ? { linked } : {}),
+    },
     signal,
     z
       .object({

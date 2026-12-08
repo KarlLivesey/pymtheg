@@ -55,7 +55,11 @@ import {
   triples,
 } from "../dist/storage/recorded-history.js";
 import { planningRecordsFor } from "../dist/architecture/plan-entities.js";
-import { prepareSave } from "../dist/architecture/prepared-save.js";
+import {
+  linkedHeadings,
+  prepareSave,
+} from "../dist/architecture/prepared-save.js";
+import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
 import {
   planningIntegrityRegression,
   removedRecords,
@@ -277,6 +281,47 @@ test("saved versions keep their exact documents, names and order across reopen",
           heldRecords(),
           recordsOfDesign(next),
           `${name} (recorded)`,
+        );
+      }
+      // Heading identities prepared from the documents other than the
+      // native plan's, with the headings the plans link to found apart, are
+      // those preparing every document gives: a linked heading moved to a
+      // new document beside other text, a move candidate the plan links.
+      for (const fixture of ["plan", "paged"]) {
+        const head = inPathOrder(viewFixtures()[fixture]);
+        await saveStoreCheckpoint(store, fixture, "local", head);
+        const active = storeActiveRevisionId(store);
+        const next = inPathOrder([
+          ...head.filter((d) => d.path !== "REQ.md"),
+          {
+            path: "docs/REQ2.md",
+            text: "# Requirements, again\n\n## Login\n\nUsers sign in.\n",
+          },
+        ]);
+        const plans = new Set([...nativeOf(head), ...nativeOf(next)]);
+        const others = (documents) =>
+          documents.filter((d) => !plans.has(d.path));
+        const linked = linkedHeadings(store, active, head, next);
+        assert.ok(linked.length, fixture);
+        const split = prepareHeadingIdentities(
+          others(head),
+          others(next),
+          undefined,
+          new Set(linked),
+        );
+        const registry = split.find(
+          (d) => d.path === ".pymtheg-heading-identities.json",
+        );
+        assert.match(registry.text, /"linked": true/, fixture);
+        assert.deepEqual(
+          [
+            ...next.filter(
+              (d) => d.path !== ".pymtheg-heading-identities.json",
+            ),
+            ...(registry ? [registry] : []),
+          ],
+          prepareHeadingIdentities(head, next),
+          `${fixture}: heading identities`,
         );
       }
       // A revision saved with its documents out of path order (a note, then

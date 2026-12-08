@@ -41,6 +41,11 @@ import {
   type ArchitectureStore,
 } from "./store.js";
 import { indexView } from "./view.js";
+import { headingRegistryPath } from "./headings.js";
+import { nativeSql } from "./import-merge.js";
+import { planRowsFresh } from "./plan-rows.js";
+import { planSchema } from "./schema.js";
+import { storeActiveRevisionId } from "./store.js";
 
 export interface PreparedSave {
   /** The next snapshot's identity (its index's `snapshotHash` or ID). */
@@ -165,4 +170,69 @@ export function prepareSave(
         time,
       ),
   };
+}
+
+/** The heading IDs of the revision `head` (its headings, and those its
+ * heading registry names as move candidates) that a planning record of
+ * `next` links to: what preparing heading identities asks of the plans
+ * (`prepareHeadingIdentities`), found without reading every plan. The plans
+ * `next` holds unchanged from `current` are asked of the rows while they
+ * reflect `head`; the others are read. */
+export function linkedHeadings(
+  store: ArchitectureStore,
+  head: string | null,
+  current: readonly ArchitectureDocument[],
+  next: readonly ArchitectureDocument[],
+): string[] {
+  const ids = new Set<string>();
+  const side = head === null ? null : storeRecordSide(store, head);
+  for (const e of side?.side.resident.index.entities ?? [])
+    if (e.kind === "heading") ids.add(e.id);
+  const registry = current.find((d) => d.path === headingRegistryPath);
+  try {
+    const read = registry
+      ? (JSON.parse(registry.text) as { moveCandidates?: { fromId: string }[] })
+      : {};
+    for (const candidate of read.moveCandidates ?? [])
+      ids.add(candidate.fromId);
+  } catch {
+    /* An unreadable registry is reported where it is read. */
+  }
+  if (!ids.size) return [];
+  const before = new Map(current.map((d) => [d.path, d.text]));
+  const rows =
+    head !== null &&
+    storeActiveRevisionId(store) === head &&
+    planRowsFresh(store.db);
+  const plan = (d: ArchitectureDocument) =>
+    d.path.endsWith(".json") && d.text.includes('"pymtheg.plan/v1"');
+  const kept = rows
+    ? next.filter((d) => plan(d) && before.get(d.path) === d.text)
+    : [];
+  const linked = new Set<string>();
+  if (kept.length)
+    for (const r of store.db
+      .prepare(
+        `SELECT DISTINCT target FROM plan_record_links WHERE target IN (SELECT value FROM json_each(?)) AND ${nativeSql(
+          kept.map((d) => d.path),
+          "document",
+        )}`,
+      )
+      .all(JSON.stringify([...ids])))
+      linked.add(String(r.target));
+  const read = new Set(kept);
+  // As the heading prepare reads a plan.
+  for (const d of next) {
+    if (!plan(d) || read.has(d)) continue;
+    try {
+      const parsed = planSchema.safeParse(JSON.parse(d.text));
+      if (parsed.success)
+        for (const item of parsed.data.items)
+          for (const link of item.links)
+            if (ids.has(link.target)) linked.add(link.target);
+    } catch {
+      /* Invalid planning data is reported by the indexer. */
+    }
+  }
+  return [...linked];
 }
