@@ -193,7 +193,11 @@ test("records keep unverified status, unknown fields and stable IDs across renam
         documents,
         new Set(nativePaths.filter((p) => keep === changed.has(p))),
       );
-    const native = mergeNative({ ...part(false), ids: undefined }, part(true), paths);
+    const native = mergeNative(
+      { ...part(false), ids: undefined },
+      part(true),
+      paths,
+    );
     const resident = indexResident(documents, native);
     return { view: overlayView(resident, native), resident, native };
   };
