@@ -289,8 +289,13 @@ export const rustPhases = {
       const crate = roots.get(f.path);
       const key = JSON.stringify([
         projectId,
-        crate &&
-          [crate.name, crate.kind, crate.edition, crate.manifest, crate.workspace],
+        crate && [
+          crate.name,
+          crate.kind,
+          crate.edition,
+          crate.manifest,
+          crate.workspace,
+        ],
       ]);
       let entry = perFile.get(f.result);
       if (entry?.key !== key) {
