@@ -85,7 +85,8 @@ import {
   type CheckpointOptions,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
-import { blobText } from "./store-blobs.js";
+import { blobText, chunkedStorage } from "./store-blobs.js";
+import { storedDocument } from "./stored-document.js";
 import { sharedDesign } from "./design-local.js";
 import {
   planFactsCurrent,
@@ -677,7 +678,9 @@ function rowsSide(
   if (kept) return kept;
   // The rows' revision checked as an index read checks it.
   if (!storeHasRevision(store, record.chosen)) return null;
-  const documents = snapshotDocuments(store, record);
+  // Its documents by hash and size: the plan's pages, whose records the
+  // rows give, are not read.
+  const documents = storedSnapshotDocuments(store, record);
   const native = storeNativeRecords(
     store,
     record.chosen,
@@ -820,6 +823,31 @@ function snapshotDocuments(
     .prepare("SELECT path FROM documents WHERE revision=? ORDER BY path")
     .all(record.snapshot)
     .map((d) => readStoreDocument(store, record.chosen, String(d.path)));
+}
+/** `snapshotDocuments` as stored documents (stored-document.ts): each one's
+ * hash and size read from the store (a chunked text's size summed from its
+ * chunks, whole lines), its text read only when asked. A document whose
+ * size cannot be read so (a store that keeps texts in its documents, or a
+ * text not stored as it should be) is read. */
+function storedSnapshotDocuments(
+  store: ArchitectureStore,
+  record: { chosen: string; snapshot: string },
+): ArchitectureDocument[] {
+  const v = version(store);
+  if (v === 1) return snapshotDocuments(store, record);
+  const parts = chunkedStorage(v) ? "b.parts" : "NULL";
+  const read = (path: string) =>
+    readStoreDocument(store, record.chosen, path).text;
+  return store.db
+    .prepare(
+      `SELECT d.path, d.hash, CASE WHEN b.hash IS NULL THEN NULL WHEN ${parts} IS NULL THEN length(CAST(b.text AS BLOB)) ELSE (SELECT CASE WHEN count(c.hash) = json_array_length(${parts}) THEN sum(length(CAST(c.text AS BLOB))) END FROM json_each(${parts}) AS j LEFT JOIN blob_chunks AS c ON c.hash = j.value) END AS bytes FROM documents AS d LEFT JOIN blobs AS b ON b.hash = d.hash WHERE d.revision = ? ORDER BY d.path`,
+    )
+    .all(record.snapshot)
+    .map((r) =>
+      typeof r.bytes === "number"
+        ? storedDocument(String(r.path), String(r.hash), r.bytes, read)
+        : readStoreDocument(store, record.chosen, String(r.path)),
+    );
 }
 export async function closeStoreReadWorkers(store: ArchitectureStore) {
   store.readAbort.abort();

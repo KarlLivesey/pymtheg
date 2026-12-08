@@ -282,6 +282,25 @@ test("saved versions keep their exact documents, names and order across reopen",
           "4",
         );
       }
+      // A large text is stored in chunks: the rows' view takes its size in
+      // UTF-8 bytes from them, unread, as reading it gives.
+      await saveStoreCheckpoint(store, "Large", "local", [
+        {
+          path: "large.md",
+          text:
+            "# Große Überschrift\n" + "Zeile äöü — 😀 mit Text\n".repeat(5000),
+        },
+        planDocument("architecture/plan.json", [planRecord("R1")]),
+      ]);
+      {
+        const view = await readStoreRowsView(store);
+        const whole = readStoreIndex(store);
+        assert.equal(view.nativeRows, true);
+        assert.deepEqual(
+          [view.documents, view.measurements],
+          [whole.documents, whole.measurements],
+        );
+      }
       // A save's changed records, with the native records of the pages it
       // left alone read from the rows, are those the whole indexes differ by.
       const inPathOrder = (documents) =>
