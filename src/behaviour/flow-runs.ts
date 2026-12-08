@@ -44,7 +44,7 @@ export function callRuns(
     const held = heldOut(edge.state, depth),
       key = edge.operation + "\0" + valueKey(held.state);
     let ends = runs.get(key);
-    if (!ends) {
+    if (ends === undefined) {
       ends = runEnds(
         plan,
         { ...edge, state: held.state },
@@ -52,9 +52,15 @@ export function callRuns(
         successors,
         stuck,
       );
+      // A call that parks (a protocol call waiting in an outer call-only
+      // parallel block) takes the block's frame with it, out of reach of
+      // `restore`: such a call is not summarised, but stepped as before.
+      if (ends.some((end) => end.state.frames.length < depth)) ends = null;
       runs.set(key, ends);
     }
-    return ends.map((end) => ({ ...end, state: held.restore(end.state) }));
+    return ends
+      ? ends.map((end) => ({ ...end, state: held.restore(end.state) }))
+      : [edge];
   });
 }
 

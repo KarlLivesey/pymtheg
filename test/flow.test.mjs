@@ -172,6 +172,14 @@ test("tagged outcomes and nested calls share source semantics", () => {
     ],
     [false, true],
   );
+  // A call that parks at a protocol call in an outer call-only parallel
+  // block is stepped, not summarised: its block's other branch still finds
+  // its assertion.
+  assert.ok(
+    model(
+      "machine Desk { state n: Nat in 0..2 = 0; event go when n < 2 { n = n + 1; } invariant ok = n <= 2; } op ask() -> Unit effects(remote.S) protocol Desk { submit go; outcome unit when true; }; flow helper() -> Unit effects(remote.S) { call ask(); return unit; } flow worker() -> Unit effects(remote.S) { let q: Channel<Nat> = channel(1); parallel { branch { call helper(); send q(1); } branch { recv q as got; assert got == Some(2); } } return unit; } flow noop() -> Unit { return unit; } flow main() -> Unit effects(remote.S) { parallel { call worker(); call noop(); } return unit; }",
+    ).states.some((s) => s.error?.code === "assertion"),
+  );
   // A send on a closed, full channel is a violation, not a wait; an
   // evaluation error in one branch fails only that branch's step, so the
   // other branch's assertion is still found.
