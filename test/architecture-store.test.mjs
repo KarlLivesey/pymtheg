@@ -62,7 +62,7 @@ import {
 } from "../dist/storage/recorded-history.js";
 import {
   entitiesInIndexOrder,
-  listingInIndexOrder,
+  searchListingInIndexOrder,
   namedRevisions,
   planningRecordsFor,
 } from "../dist/architecture/plan-entities.js";
@@ -224,11 +224,34 @@ test("saved versions keep their exact documents, names and order across reopen",
           return copy;
         };
         assert.deepEqual(
-          [...listingInIndexOrder(view, planning)].map(listed),
+          [...searchListingInIndexOrder(view, planning)].map(listed),
           [...entitiesInIndexOrder(index, planningRecordsFor(null, index))].map(
             listed,
           ),
           `${name}: listed records in index order`,
+        );
+        // …and the content listing a comparison walks: each record without
+        // its other hashes and search text.
+        const content = (e) => {
+          const copy = { ...e };
+          for (const field of ["reviewHash", "relationshipHash", "searchText"])
+            delete copy[field];
+          return copy;
+        };
+        assert.deepEqual(
+          [...view.contentListing()].map(content),
+          [...view.entities()].map(content),
+          `${name}: content listing`,
+        );
+        // …and the records of some IDs (every third, duplicates kept), in
+        // index order, as the work page reads an earlier revision's targets.
+        const some = new Set(
+          [...view.entities()].filter((_, i) => i % 3 === 0).map((e) => e.id),
+        );
+        assert.deepEqual(
+          [...view.entitiesWithIds(some)],
+          [...view.entities()].filter((e) => some.has(e.id)),
+          `${name}: records of some IDs`,
         );
         // The overview's summary and index, from the rows' view, are the
         // whole index's (its documents in path order, as a fresh read
@@ -308,7 +331,7 @@ test("saved versions keep their exact documents, names and order across reopen",
           store.db
             .prepare("SELECT value FROM meta WHERE key = 'plan_rows_rule'")
             .get().value,
-          "4",
+          "5",
         );
       }
       // A large text is stored in chunks: the rows' view takes its size in
@@ -329,6 +352,77 @@ test("saved versions keep their exact documents, names and order across reopen",
           [view.documents, view.measurements],
           [whole.documents, whole.measurements],
         );
+      }
+      // A plan whose schema value is spelled with an escape (`\/`) has rows:
+      // its rows' view answers as the whole index of its documents does.
+      {
+        const plan = planDocument("architecture/plan.json", [
+          planRecord("R1", { title: "First" }),
+          planRecord("R2", { title: "Second", parent: "plan:R1" }),
+        ]);
+        const documents = [
+          { path: "notes.md", text: "# Notes\n" },
+          {
+            ...plan,
+            text: plan.text.replace("pymtheg.plan/v1", "pymtheg.plan\\/v1"),
+          },
+        ];
+        assert.ok(documents[1].text.includes("pymtheg.plan\\/v1"));
+        await saveStoreCheckpoint(store, "Escaped schema", "local", documents);
+        const view = await readStoreRowsView(store);
+        assert.equal(view.nativeRows, true);
+        assertViewMatchesIndex(
+          view,
+          indexArchitecture(
+            [...documents].sort((x, y) => (x.path < y.path ? -1 : 1)),
+          ),
+          "escaped schema (rows)",
+        );
+        assert.equal([...view.entities()].filter((e) => e.planning).length, 2);
+      }
+      // An earlier version that saves a revision without such a plan leaves
+      // the plan's facts (and rows of its own rule): the next writable open
+      // rebuilds the rows without them, and the revision that still holds
+      // the plan, read as a side, shows its records.
+      {
+        const other = await mkdtemp(join(tmpdir(), "pym-facts-"));
+        let earlier = await openArchitectureStore(other);
+        try {
+          const plan = planDocument("architecture/plan.json", [
+            planRecord("R1", { title: "First" }),
+          ]);
+          const escaped = {
+            ...plan,
+            text: plan.text.replace("pymtheg.plan/v1", "pymtheg.plan\\/v1"),
+          };
+          const notes = { path: "notes.md", text: "# Notes\n" };
+          const held = await saveStoreCheckpoint(earlier, "Plan", "local", [
+            notes,
+            escaped,
+          ]);
+          const { hash } = earlier.db
+            .prepare("SELECT hash FROM plan_documents WHERE document = ?")
+            .get(escaped.path);
+          await saveStoreCheckpoint(earlier, "No plan", "local", [notes]);
+          earlier.db
+            .prepare(
+              "INSERT INTO plan_documents VALUES (?, ?, '1', 0) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash",
+            )
+            .run(escaped.path, hash);
+          earlier.db.exec(
+            "UPDATE meta SET value = '4' WHERE key = 'plan_rows_rule'",
+          );
+          closeArchitectureStore(earlier);
+          earlier = await openArchitectureStore(other);
+          const side = await readStoreRevisionView(earlier, held.id);
+          assert.deepEqual(
+            [...side.entities()].filter((e) => e.planning).map((e) => e.id),
+            ["plan:R1"],
+          );
+        } finally {
+          closeArchitectureStore(earlier);
+          await rm(other, { recursive: true, force: true });
+        }
       }
       // A store whose texts are UTF-16 gives no UTF-8 sizes from them: its
       // documents are read, so their sizes are a whole read's.
@@ -1022,6 +1116,20 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       "Reviewed",
       signal,
     );
+    // A revision's records page read while it is the head (from its rows)
+    // is the one read of it once it is not (a side made from its stored
+    // documents, nothing indexed whole).
+    const recordsOfReviewed = () =>
+      studio.architectureRecordsPage(
+        app,
+        reviewed.id,
+        {},
+        {
+          offset: 0,
+          limit: 100,
+        },
+      );
+    const asHead = await recordsOfReviewed();
     const named = await studio.nameArchitectureVersion(
       app,
       reviewed.id,
@@ -1033,6 +1141,7 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       named.snapshotHash,
       (await studio.architectureOverview(app, reviewed.id)).index.snapshotHash,
     );
+    assert.deepEqual(await recordsOfReviewed(), asHead);
     const diff = await studio.compareArchitecture(app, named.id, reviewed.id);
     assert.deepEqual([diff.changed, diff.added, diff.removed], [[], [], []]);
     assert.ok(

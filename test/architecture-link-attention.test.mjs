@@ -4,10 +4,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { loadDesignTextForRead } from "../dist/architecture/design-sync.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -61,7 +63,7 @@ const summary = (issues) =>
   issues.map((i) => [i.kind, i.linkReview, i.target]).sort();
 
 test("reviewed and newly added links are tracked separately, and any real change is reported", () =>
-  withService(async ({ save, record, issues }) => {
+  withService(async ({ app, root, save, record, issues }) => {
     let rev = await save("", item("a", "Alpha"));
     rev = await save(rev, item("c", "Gamma"));
     rev = await save(rev, item("y", "Why", ["plan:a"]));
@@ -105,6 +107,30 @@ test("reviewed and newly added links are tracked separately, and any real change
       "plan:y": droppedAt,
       "plan:c": added,
     });
+
+    // The head's work page checks the design folder once for its plan reads
+    // (answers, linked code, drift), as one read does: each check looks at
+    // the folder's top directory.
+    const fs = createRequire(import.meta.url)("node:fs");
+    const { lstatSync } = fs;
+    let looks = 0;
+    fs.lstatSync = (path, ...rest) => {
+      if (String(path).replaceAll("\\", "/").endsWith("/.pymtheg/design"))
+        looks++;
+      return lstatSync(path, ...rest);
+    };
+    syncBuiltinESMExports();
+    try {
+      await loadDesignTextForRead(root);
+      const once = looks;
+      looks = 0;
+      await studio.architectureWork(app, rev);
+      assert.ok(once > 0);
+      assert.equal(looks, once);
+    } finally {
+      fs.lstatSync = lstatSync;
+      syncBuiltinESMExports();
+    }
   }));
 
 test("a link to a locally kept fork reports upstream changes until reviewed, across restart", () =>

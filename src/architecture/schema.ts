@@ -628,6 +628,12 @@ export function linkComparisonBase(
     };
   return { revision: undefined, state: "none", label: "earlier version" };
 }
+/** Whether `text` may be a plan, a fast test before the parse that
+ * decides: a plan's schema value written with no escape is the literal
+ * `"pymtheg.plan/v1"`, and a text with any escape (`\/`, `\u…`) may spell
+ * it otherwise. It never refuses a plan. */
+export const mayBePlan = (text: string) =>
+  text.includes('"pymtheg.plan/v1"') || text.includes("\\");
 export const planSchema = z
   .object({
     schema: z.literal("pymtheg.plan/v1"),
