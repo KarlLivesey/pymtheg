@@ -779,6 +779,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       items: [{ item: "T2", renameFrom: "T1" }],
     });
     await removePlanRecord({ ...options, item: "T2" });
+    // A record renamed and kept: the ID it left is added to it, and the
+    // store's text and the folder's file give its fields in one order.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "T3", title: "Kept" }],
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "T4", renameFrom: "T3" }],
+    });
     // Every write left the committed design text whole: a file per record,
     // version, link and change, reading back exactly as the store holds it.
     const text = await readDesignText(root);
