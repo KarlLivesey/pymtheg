@@ -2,7 +2,12 @@
 /** Additive shared identities and immutable change receipts. No archive migration or sync. */
 import { randomUUID, createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { indexSchema, type ArchitectureIndex } from "../architecture/schema.js";
+import {
+  architectureIndexVersion,
+  indexSchema,
+  type ArchitectureIndex,
+} from "../architecture/schema.js";
+import { packageVersion } from "../shared/package-version.js";
 export interface Origin {
   machine: string;
   actor: string;
@@ -77,7 +82,48 @@ export function initializeRecordedHistory(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS shared_record_lineage(id TEXT PRIMARY KEY,kind TEXT NOT NULL,key TEXT NOT NULL,previous TEXT);
     CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS recorded_changes_sequence ON recorded_changes(sequence);`);
+  // Any write to the index records but a commit of them (which sets the
+  // mark again after) clears the mark: so do writers that never knew of it.
+  for (const [event, row] of [
+    ["INSERT", "new.kind"],
+    ["UPDATE", "old.kind IN ('document','entity','link') OR new.kind"],
+    ["DELETE", "old.kind"],
+  ] as const)
+    db.exec(
+      `CREATE TRIGGER IF NOT EXISTS index_records_${event.toLowerCase()} AFTER ${event} ON shared_record_ids WHEN ${row} IN ('document','entity','link') BEGIN DELETE FROM meta WHERE key='${indexRecordsMark}'; END;`,
+    );
 }
+/** Beside the index records (document, entity and link), the snapshot
+ * whose records they are, as this version indexes it with its documents in
+ * the order a stored revision reads them (by path): its records then follow
+ * from the snapshot alone, as the head a save compares with gives them.
+ * Each commit of records indexed in that order sets it, any other commit of
+ * them removes it, and any other write to them clears it
+ * (`initializeRecordedHistory`'s triggers). */
+const indexRecordsMark = "index_records";
+const recordsOfSnapshot = (snapshot: string) =>
+  JSON.stringify([snapshot, architectureIndexVersion, packageVersion]);
+function markIndexRecords(
+  db: DatabaseSync,
+  snapshot: string,
+  paths: Iterable<string>,
+) {
+  let last: Buffer | undefined;
+  let stored = true;
+  for (const path of paths) {
+    const bytes = Buffer.from(path);
+    if (last && Buffer.compare(last, bytes) >= 0) stored = false;
+    last = bytes;
+  }
+  if (stored)
+    db.prepare(
+      "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    ).run(indexRecordsMark, recordsOfSnapshot(snapshot));
+  else db.prepare("DELETE FROM meta WHERE key = ?").run(indexRecordsMark);
+}
+const holdsRecordsOf = (db: DatabaseSync, snapshot: string) =>
+  db.prepare("SELECT value FROM meta WHERE key = ?").get(indexRecordsMark)
+    ?.value === recordsOfSnapshot(snapshot);
 export function recordedHistoryBytes(db: DatabaseSync): number {
   if (
     !db
@@ -234,7 +280,7 @@ export type IndexRecords = string[];
 /** One of them: kind, key and digest. */
 export type IndexRecord = [string, string, string];
 /** Each record of a flat array, in turn. */
-function* triples(records: IndexRecords): Generator<IndexRecord> {
+export function* triples(records: IndexRecords): Generator<IndexRecord> {
   for (let i = 0; i < records.length; i += 3)
     yield [records[i]!, records[i + 1]!, records[i + 2]!];
 }
@@ -399,6 +445,39 @@ export function commitIndexRecords(
     yield ["checkpoint", checkpoint, snapshot];
   }
   commit(history, values(), checkpoint, true, time);
+  function* paths() {
+    for (const [kind, path] of triples(records))
+      if (kind === "document") yield path;
+  }
+  markIndexRecords(history.db, snapshot, paths());
+}
+
+/** `commitIndexRecords` for a save that knows what it changes over the
+ * snapshot `head` (`recordChanges` of the head's records, its documents by
+ * path): only those records are written while the store holds `head`'s
+ * records; otherwise every record `all()` gives is (as `commitIndexRecords`
+ * writes them). The change recorded is the same. `paths` are the next
+ * snapshot's documents in the order its records were made. */
+export function commitIndexChanges(
+  history: RecordedHistory,
+  changes: { changed: IndexRecords; gone: readonly [string, string][] },
+  head: string,
+  all: () => Iterable<IndexRecord>,
+  paths: readonly string[],
+  checkpoint: string,
+  snapshot: string,
+  time: string,
+) {
+  const delta = holdsRecordsOf(history.db, head);
+  function* values(): Generator<readonly [string, string, string | null]> {
+    if (delta) {
+      yield* triples(changes.changed);
+      for (const [kind, key] of changes.gone) yield [kind, key, null];
+    } else yield* all();
+    yield ["checkpoint", checkpoint, snapshot];
+  }
+  commit(history, values(), checkpoint, !delta, time);
+  markIndexRecords(history.db, snapshot, paths);
 }
 
 function commit(

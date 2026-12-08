@@ -43,9 +43,15 @@ import {
 } from "../dist/architecture/native-records.js";
 import { indexRecordChanges } from "../dist/architecture/record-changes.js";
 import {
+  commitIndexChanges,
+  commitIndexRecords,
+  createRecordedHistory,
   indexRecords,
+  initializeRecordedHistory,
   recordChanges,
+  triples,
 } from "../dist/storage/recorded-history.js";
+import { DatabaseSync } from "node:sqlite";
 import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
@@ -203,20 +209,85 @@ test("records keep unverified status, unknown fields and stable IDs across renam
     const resident = indexResident(documents, native);
     return { view: overlayView(resident, native), resident, native };
   };
-  for (const [name, head, next] of recordEdits()) {
+  // Each design's documents in the order a stored revision reads them.
+  const inPathOrder = (documents) =>
+    [...documents].sort((x, y) => (x.path < y.path ? -1 : 1));
+  for (const [name, ...edit] of recordEdits()) {
+    const [head, next] = edit.map(inPathOrder);
     const changed = changedPaths(head, next);
     const [headSide, nextSide] = [side(head, changed), side(next, changed)];
     assertViewMatchesIndex(nextSide.view, indexArchitecture(next), name);
-    const whole = recordChanges(
-      indexRecords(indexArchitecture(head)),
-      indexRecords(indexArchitecture(next)),
+    const [headRecords, nextRecords] = [head, next].map((d) =>
+      indexRecords(indexArchitecture(d)),
     );
+    const whole = recordChanges(headRecords, nextRecords);
     assert.ok(whole.changed.length + whole.gone.length > 0, name);
-    assert.deepEqual(
-      sortedChanges(indexRecordChanges(headSide, nextSide, changed)),
-      sortedChanges(whole),
-      name,
-    );
+    const found = indexRecordChanges(headSide, nextSide, changed);
+    assert.deepEqual(sortedChanges(found), sortedChanges(whole), name);
+    // Committed as those changes over the head's records, the store holds
+    // and records what a commit of every record does; when another write
+    // touched the head's records since, every record is committed.
+    const commitNext = (touched) => {
+      const db = new DatabaseSync(":memory:");
+      db.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+      initializeRecordedHistory(db);
+      const history = createRecordedHistory(
+        db,
+        {
+          origin: { machine: "m", actor: "a", author: "x" },
+          now: () => "2026-12-08T00:00:00.000Z",
+        },
+        () => {},
+      );
+      const inTransaction = (write) => {
+        db.exec("BEGIN");
+        write();
+        db.exec("COMMIT");
+      };
+      const time = "2026-12-08T00:00:00.000Z";
+      inTransaction(() =>
+        commitIndexRecords(history, headRecords, "c1", "s1", time),
+      );
+      if (touched) db.exec("UPDATE shared_record_ids SET hash = hash");
+      let full = false;
+      inTransaction(() =>
+        touched === undefined
+          ? commitIndexRecords(history, nextRecords, "c2", "s2", time)
+          : commitIndexChanges(
+              history,
+              found,
+              "s1",
+              () => ((full = true), triples(nextRecords)),
+              next.map((d) => d.path),
+              "c2",
+              "s2",
+              time,
+            ),
+      );
+      const named = new Map(
+        db
+          .prepare("SELECT id, kind, key, hash FROM shared_record_ids")
+          .all()
+          .map((r) => [r.id, `${r.kind} ${r.key} ${r.hash}`]),
+      );
+      const last = db
+        .prepare("SELECT body FROM recorded_changes ORDER BY sequence DESC")
+        .get();
+      return {
+        full,
+        held: [...named.values()].sort(),
+        recorded: JSON.parse(last.body)
+          .changes.map((c) => `${named.get(c.record)} ${c.before} ${c.after}`)
+          .sort(),
+      };
+    };
+    const expected = commitNext(undefined);
+    for (const touched of [false, true])
+      assert.deepEqual(
+        commitNext(touched),
+        { ...expected, full: touched },
+        `${name}: committed as changes${touched ? " after another write" : ""}`,
+      );
   }
   const doc = catalogue(),
     before = indexArchitecture([doc, { path: "removed.md", text: "Gone" }]);
