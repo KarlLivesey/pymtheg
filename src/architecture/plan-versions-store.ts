@@ -87,12 +87,13 @@ import {
   versionShape,
   type PlanReading,
 } from "./plan-version-shape.js";
-import { planRowsFresh, recordHistory } from "./plan-rows.js";
+import { exactBody, planRowsFresh, recordHistory } from "./plan-rows.js";
 import {
   nativeSql,
   pageText,
   planPagesFor,
   readNativePlan,
+  readNativePlanPart,
   storeNativePlan,
   type PlanLayout,
 } from "./plan-pages.js";
@@ -118,6 +119,15 @@ export interface PlanSnapshot {
   layout?: PlanLayout;
   /** Other documents at page paths, which new pages skip. */
   taken?: string[];
+  /** Read in part (`planToChange` with `pagesFor`): `plan.items` are the
+   * records of the pages read, in plan order. A record's position in the
+   * whole plan, by its position there (one past them for records added
+   * after them). */
+  positionOf?: (index: number) => number;
+  /** Read in part: the parents of records outside the pages read that a
+   * record read reaches through its parents (`plan:ID` to `plan:ID`), so a
+   * change's parent loops are found as in the whole plan. */
+  parentsOutside?: ReadonlyMap<string, string>;
 }
 export type { PlanReading };
 
@@ -133,12 +143,16 @@ const readNativePlanPaths = (store: ArchitectureStore) => {
  * separately, a record at a time (`plan-code.ts`). */
 function readPlanDocument(
   store: ArchitectureStore | null,
+  /** Only these of the native plan's pages (`readNativePlanPart`). */
+  pages?: (documents: readonly string[]) => ReadonlySet<string>,
 ): PlanSnapshot | null {
   const revision = store ? storeActiveRevisionId(store) : null;
   if (!store || !revision) return null;
   let native: ReturnType<typeof readNativePlan>;
   try {
-    native = readNativePlan(store, revision);
+    native = pages
+      ? readNativePlanPart(store, revision, pages)
+      : readNativePlan(store, revision);
   } catch (error) {
     throw new PlanVersionError("invalid-input", (error as Error).message);
   }
@@ -769,12 +783,96 @@ export interface ImportedRecord {
   position: number;
 }
 
+/** The native plan's pages a change reads (`documents`, its paths): those
+ * holding a record `named` (every definition), or one whose text names a
+ * record `renamed` away (a link, parent or baseline), from the rows. */
+function touchedPages(
+  store: ArchitectureStore,
+  documents: readonly string[],
+  named: readonly string[],
+  renamed: readonly string[],
+): Set<string> {
+  const native = nativeSql(documents, "document");
+  const holding = store.db.prepare(
+    `SELECT DISTINCT document FROM plan_records WHERE id = ? AND ${native}`,
+  );
+  const naming = store.db.prepare(
+    `SELECT DISTINCT document FROM plan_records WHERE ${native} AND instr(${exactBody("plan_records")}, ?) > 0`,
+  );
+  const pages = new Set<string>();
+  for (const id of new Set(named.map(bare)))
+    for (const r of holding.all(id)) pages.add(String(r.document));
+  for (const id of new Set(renamed.map(bare)))
+    for (const r of naming.all(JSON.stringify("plan:" + id)))
+      pages.add(String(r.document));
+  return pages;
+}
+
+/** A plan read in part (`readPlanDocument` with pages), with where its
+ * records sit in the whole plan and the parents its records reach outside
+ * it, from the rows. */
+function partOfPlan(
+  store: ArchitectureStore,
+  read: PlanSnapshot,
+): PlanSnapshot {
+  const layout = read.layout ?? [];
+  const native = nativeSql(
+    layout.map((d) => d.path),
+    "document",
+  );
+  const sizes = new Map(
+    store.db
+      .prepare(
+        `SELECT document, count(*) AS n FROM plan_records WHERE ${native} GROUP BY document`,
+      )
+      .all()
+      .map((r) => [String(r.document), Number(r.n)] as const),
+  );
+  // Each page read: where its records start in the part and in the whole.
+  const spans: { at: number; whole: number; length: number }[] = [];
+  let at = 0,
+    whole = 0;
+  for (const d of layout) {
+    const length = d.ids?.length ?? sizes.get(d.path) ?? 0;
+    if (d.ids) {
+      spans.push({ at, whole, length });
+      at += length;
+    }
+    whole += length;
+  }
+  const positionOf = (index: number) => {
+    const span = spans.find((s) => index >= s.at && index < s.at + s.length);
+    return span ? span.whole + index - span.at : whole + index - at;
+  };
+  // Parents outside the part: the last definition with one, as a map of
+  // the whole plan's parents keeps it.
+  const parentOf = store.db.prepare(
+    `SELECT parent FROM plan_records WHERE id = ? AND ${native} AND parent IS NOT NULL AND parent <> '' ORDER BY document DESC, position DESC LIMIT 1`,
+  );
+  const held = new Set(read.plan.items.map((i) => "plan:" + i.id));
+  const parentsOutside = new Map<string, string>();
+  const pending = read.plan.items.flatMap((i) => (i.parent ? [i.parent] : []));
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (held.has(id) || parentsOutside.has(id) || !id.startsWith("plan:"))
+      continue;
+    const parent = parentOf.get(id.slice(5))?.parent;
+    if (typeof parent !== "string") continue;
+    parentsOutside.set(id, parent);
+    pending.push(parent);
+  }
+  return { ...read, positionOf, parentsOutside };
+}
+
 /** The head plan to change, and for the IDs `named` that it does not hold,
  * the imported plan documents that define each (`elsewhere`) and the record
  * where exactly one does (`imported`). */
 export async function planToChange(
   input: RecordWriteInput,
   named: readonly string[] = [],
+  /** Read only the pages the change touches (`touchedPages`): those
+   * holding a record `named`, or one that names a record `renamed` away. */
+  part?: { renamed: readonly string[] },
 ) {
   const root = await projectRoot(input.root);
   const elsewhere = new Map<string, string[]>();
@@ -784,7 +882,15 @@ export async function planToChange(
     false,
     input.writer,
     (store): PlanSnapshot => {
-      const snapshot = readPlanDocument(store) ?? {
+      const pages =
+        part && store && planRowsFresh(store.db)
+          ? (documents: readonly string[]) =>
+              touchedPages(store, documents, named, part.renamed)
+          : undefined;
+      const read = readPlanDocument(store, pages);
+      const snapshot = (store && read?.layout?.some((d) => !d.ids)
+        ? partOfPlan(store, read)
+        : read) ?? {
         revision: (store && storeActiveRevisionId(store)) ?? "",
         plan: { schema: "pymtheg.plan/v1", items: [] },
       };
@@ -1056,6 +1162,8 @@ async function recordCode(
   next: readonly PlanItem[],
   items: readonly { item: string; code?: string[] | undefined }[],
   imported: ReadonlyMap<string, ImportedRecord> = new Map(),
+  /** A record's position in the whole plan when `next` is part of it. */
+  positionOf: (index: number) => number = (index) => index,
 ) {
   const pairs = items.flatMap((i) => {
     if (!i.code) return [];
@@ -1064,7 +1172,7 @@ async function recordCode(
     const there = position < 0 ? imported.get(i.item) : undefined;
     const record =
       position >= 0
-        ? planEntity(next[position]!, nativePlanPath, position)
+        ? planEntity(next[position]!, nativePlanPath, positionOf(position))
         : there && planEntity(there.item, there.document, there.position);
     return record ? i.code.map((selector) => ({ record, selector })) : [];
   });
@@ -1233,7 +1341,9 @@ async function applyPlanVersionChange(
         i.item,
         ...(i.connections ?? []).map((c) => c.to),
         ...(typeof i.parent === "string" ? [i.parent] : []),
+        ...(i.renameFrom ? [i.renameFrom] : []),
       ]),
+      { renamed: items.flatMap((i) => (i.renameFrom ? [i.renameFrom] : [])) },
     );
     const touched = touchedRecords(snapshot.plan.items, items);
     if (first && JSON.stringify(touched) !== JSON.stringify(first))
@@ -1248,8 +1358,16 @@ async function applyPlanVersionChange(
       items,
       snapshot.revision,
       (id) => elsewhere.get(id) ?? [],
+      snapshot.parentsOutside,
     );
-    coded = await recordCode(input, root, next, items, imported);
+    coded = await recordCode(
+      input,
+      root,
+      next,
+      items,
+      imported,
+      snapshot.positionOf,
+    );
     if (!sameRecords(next, snapshot.plan.items)) {
       const links = await linksNow(
         input,

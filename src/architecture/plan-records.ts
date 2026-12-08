@@ -136,6 +136,9 @@ export function planRecords(
   /** The imported plan documents defining an ID the native plan does not
    * (`PlanRecords.definedIn` without the native plan); none by default. */
   elsewhere: (id: string) => readonly string[] = () => [],
+  /** When `items` are part of the plan: the parents of records outside
+   * them that its records reach (`plan:ID` to `plan:ID`). */
+  parentsOutside: ReadonlyMap<string, string> = new Map(),
 ): PlanItem[] {
   // Only the records this change edits are copied: a plan of many records
   // is not copied whole for each change.
@@ -261,12 +264,14 @@ export function planRecords(
       `Connections or parents name no planning record ${[...new Set(unknown)].join(", ")}. Plan that record in the same call, or create it first.`,
       [...new Set(unknown)],
     );
-  const looped = parentLoops(
-    new Map(
-      next.flatMap((i) =>
-        i.parent ? [["plan:" + i.id, i.parent] as const] : [],
-      ),
+  const parents = new Map(
+    next.flatMap((i) =>
+      i.parent ? [["plan:" + i.id, i.parent] as const] : [],
     ),
+  );
+  const looped = parentLoops(
+    parents,
+    (id) => parents.get(id) ?? parentsOutside.get(id),
   );
   if (looped.length)
     throw new PlanVersionError(
