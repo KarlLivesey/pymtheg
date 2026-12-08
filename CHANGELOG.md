@@ -1,5 +1,30 @@
 # Changes
 
+## 0.6.5
+
+One-file edits re-index much faster in Go, Rust and TypeScript projects, large TypeScript projects use less memory, and big designs open, compare and save quickly in Studio and the CLI.
+
+After upgrading, each project re-indexes all its languages once, and each design store rebuilds its planning rows once on its first save (about 5 s at 100,000 records).
+
+### New
+
+- Go: changing only a file's imports re-checks only the declarations that use them, not the whole project: an import edit in a widely used cli/cli file takes about 11 s instead of 40 s (#1222)
+- Go: in a running session a body edit reuses the interface decisions, so it answers in about 1.5 s on cli/cli and 2 s on golang/tools instead of 2.5 s and 3.5 s (#1228)
+- Go: parsed dependency files are kept in your cache folder between runs, making cold indexes 5–9 s faster; old entries are cleared after a week unused (#1223, #1226)
+- Go: finding import targets and interface implementations is faster, about a second off every full index of cli/cli (#1224, #1225)
+- Rust: in a running session the analysis keeps its facts between edits, so a one-file edit uses about 25% less CPU (#1189, #1227)
+- TypeScript: in a running session the files parsed for one edit are reused for the next, making later edits 10–20% faster (#1202)
+- TypeScript: analysis runs in separate capped processes, so a large project peaks lower on a 16 GB machine (about 7 GB instead of 9 GB on the TypeScript compiler) and finishes sooner on big machines (#1219)
+
+### Fixes
+
+- The CLI applies a record edit without reading every design document first (#1209)
+- Studio's compare page reads each revision on its own: 3.4 s and 200 MiB instead of 8.9 s and 960 MiB at 100,000 records (#1212, #1213)
+- Studio's work page checks the design folder once and reads only what it shows: about 7 s instead of 15 s at 100,000 records (#1214, #1216)
+- Studio's overview, earlier revision summaries and source comparisons read only what they show (#1215, #1217, #1218)
+- A plan document is recognised by its content, not the spelling of its file name (#1220)
+- Plan progress no longer fails on very long chains of linked records (#1221)
+
 ## 0.6.4
 
 Studio saves stay flat as designs grow, and the record picker, summary and records page are two to three times faster on large designs.
