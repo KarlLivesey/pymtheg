@@ -241,9 +241,13 @@ test("saved versions keep their exact documents, names and order across reopen",
             first.set(kind + key, `${kind} ${key} ${digest}`);
         return [...first.values()].sort();
       };
-      for (const [name, edited, saved] of recordEdits()) {
+      for (const [at, [name, edited, saved]] of recordEdits().entries()) {
         const [head, next] = [edited, saved].map(inPathOrder);
         await saveStoreCheckpoint(store, `${name} head`, "local", head);
+        // Every other save finds the store not holding the head's records
+        // (another write since), and commits every record.
+        if (at % 2)
+          store.db.exec("DELETE FROM meta WHERE key = 'index_records'");
         const active = storeActiveRevisionId(store);
         const prepared = prepareSave(store, active, saved);
         const [before, after] = [head, next].map((d) => indexArchitecture(d));

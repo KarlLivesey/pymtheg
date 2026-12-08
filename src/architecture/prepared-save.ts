@@ -15,6 +15,8 @@ import {
   type RecordedHistory,
 } from "../storage/recorded-history.js";
 import { hash } from "../shared/identity.js";
+import { nativeRecordsOfRows } from "./native-rows.js";
+import { overlayView } from "./overlay-view.js";
 import { planRecordNameProblem } from "./design-text.js";
 import {
   mergeNative,
@@ -143,7 +145,20 @@ export function prepareSave(
         history,
         changes,
         before?.snapshot ?? null,
-        () => eachRecord(view.documents, view.entities(), view.edges()),
+        // Every record, when the store does not hold the head's: read in
+        // the save's transaction, where the rows already hold the next
+        // design, a page at a time.
+        () => {
+          const written = overlayView(
+            after.resident,
+            nativeRecordsOfRows(history.db, after.native.paths),
+          );
+          return eachRecord(
+            written.documents,
+            written.entities(),
+            written.edges(),
+          );
+        },
         view.documents.map((d) => d.path),
         checkpoint,
         snapshot,
