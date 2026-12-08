@@ -35,10 +35,7 @@ import {
   planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
-import {
-  canonicalPlanItem,
-  type ArchitectureDocument,
-} from "./schema.js";
+import { canonicalPlanItem, type ArchitectureDocument } from "./schema.js";
 
 /** Relative path in the design folder → file text. */
 export type DesignText = Map<string, string>;
