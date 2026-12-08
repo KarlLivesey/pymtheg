@@ -152,6 +152,9 @@ export interface RecordModel {
   unresolved: { where: string; what: string }[];
   /** Each call edge of the record, in step order, as the model expresses it. */
   steps: ModelStep[];
+  /** The record's result type, and why no step is known to produce it
+   * (absent for Unit). */
+  returns: { type: string; unresolved?: string };
 }
 /** One call edge of the modelled record. */
 export interface ModelStep {
@@ -167,6 +170,14 @@ export interface ModelStep {
   arguments: {
     parameter: string;
     bound: string | null;
+    /** The parameter's type and the bound value's, as the model names
+     * them, and where the value comes from: a parameter of the record or
+     * an earlier step's result. */
+    type?: string;
+    value?: {
+      type: string;
+      from: { parameter: string } | { step: number };
+    };
     span?: { start: number; end: number };
     reason?: string;
   }[];
@@ -189,6 +200,9 @@ export interface ModelContext {
   typeUses: Map<string, string>;
   /** Each document's parsed JSON (null when it is not JSON). */
   parsed: Map<string, unknown>;
+  /** The catalogue functions with call edges, once the contracts section
+   * has listed them. */
+  callers?: ArchitectureEntity[];
 }
 
 /** The last context read from each store: a revision's content never
@@ -208,15 +222,19 @@ export async function modelContext(
   const calls = new Map<string, ArchitectureIndex["edges"]>(),
     typesByKey = new Map<string, ArchitectureEntity[]>(),
     typeUses = new Map<string, string>();
+  const add = <T>(map: Map<string, T[]>, key: string, item: T) => {
+    const list = map.get(key);
+    if (list) list.push(item);
+    else map.set(key, [item]);
+  };
   for (const e of index.edges)
     if (e.pointer[2] === "edges" || e.pointer[2] === "calls")
-      calls.set(e.from, [...(calls.get(e.from) ?? []), e]);
+      add(calls, e.from, e);
     else if (e.kind === "uses-type")
       typeUses.set(JSON.stringify([e.from, e.pointer[2], e.targetName]), e.to);
   for (const edges of calls.values()) edges.sort((a, b) => a.order - b.order);
   for (const e of index.entities)
-    if (e.kind === "type")
-      typesByKey.set(e.key, [...(typesByKey.get(e.key) ?? []), e]);
+    if (e.kind === "type") add(typesByKey, e.key, e);
   const context: ModelContext = {
     store,
     index,
@@ -471,8 +489,9 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
   const body: string[] = [];
   /** Earlier callees by catalogue id and name: their result variables, or
    * null when the record calls that callee more than once (ambiguous). */
-  const results = new Map<string, { as: string; type: string } | null>();
-  const remember = (name: string, value: { as: string; type: string }) =>
+  type Value = { as: string; type: string; step: number };
+  const results = new Map<string, Value | null>();
+  const remember = (name: string, value: Value) =>
     results.set(name, results.has(name) ? null : value);
   /** Each op's result type, by callee entity ID. */
   const opResults = new Map<string, string>();
@@ -579,7 +598,11 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
         return `${p.name}: ${bound} is ambiguous: both a parameter and an earlier call's result`;
       if (result === null)
         return `${p.name}: ${bound} is called more than once before this step`;
-      const value = param ?? result;
+      const value = param
+        ? { as: param.as, type: param.type, from: { parameter: param.name } }
+        : result
+          ? { as: result.as, type: result.type, from: { step: result.step } }
+          : undefined;
       if (!value) return `${p.name}: ${bound}`;
       // A withheld type on either side is never compared.
       const why = withheld.get(p.type) ?? withheld.get(value.type);
@@ -591,6 +614,8 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
         step.arguments.push({
           parameter: p.name,
           bound: bindings[p.name] as string,
+          type: p.type,
+          value: { type: bound.type, from: bound.from },
         });
         return bound.as;
       }
@@ -610,13 +635,19 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
     const line = `  call ${callee}(${args.join(", ")}) as ${variable};`;
     callLines.set(step, { line, args });
     body.push(line);
-    const value = { as: variable, type: opResults.get(target.id)! };
+    const value = {
+      as: variable,
+      type: opResults.get(target.id)!,
+      step: n + 1,
+    };
     remember(edge.targetName, value);
     if (target.key !== edge.targetName) remember(target.key, value);
   });
+  const returns: RecordModel["returns"] = { type: flowResult };
   if (flowResult === "Unit") body.push("  return unit;");
   else {
     const text = `${flowName} returns ${String(self.returns)}: the catalogue does not say which step produces it`;
+    returns.unresolved = text;
     unresolved.push({ where: `${flowName}.returns`, what: text });
     body.push(`  return unknown ${quoted(text)};`);
   }
@@ -654,5 +685,6 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
     records,
     unresolved,
     steps,
+    returns,
   };
 }

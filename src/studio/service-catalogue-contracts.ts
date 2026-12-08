@@ -19,21 +19,39 @@ import { join } from "node:path";
 import { loadProject } from "../language/project.js";
 import { typecheck } from "../semantic/core.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
-import { modelContext, recordModelIn } from "./service-record-model.js";
+import { storeBranchOf } from "../architecture/store.js";
+import {
+  modelContext,
+  recordModelIn,
+  type ModelStep,
+} from "./service-record-model.js";
 
 export type Agreement = "agrees" | "disagrees" | "unresolved";
 
-/** One argument of one call edge. */
+/** One role of one call edge: an argument, the call itself when no
+ * argument can be checked (no callee, not a call), or the function's own
+ * result (step 0). */
 export interface ContractRow {
   /** The calling function's and the callee's record IDs (the callee's is
    * `unresolved:<name>` when no record defines it). */
   from: string;
   to: string;
   step: number;
+  role: "argument" | "call" | "result";
+  /** The edge's kind as the catalogue gives it (`call` unless it says). */
+  kind: string;
+  /** A call the catalogue does not name statically: an edge of another
+   * kind, or a callee written as an expression. Always unresolved. */
+  dynamic?: true;
   /** The callee's parameter, or a binding's name for no parameter. */
   parameter: string;
   /** The caller's value bound to it, if any. */
   bound?: string;
+  /** The parameter's type, and the bound value's type and source (a
+   * parameter of the caller or an earlier step's result), as the model
+   * names them; for a result row, the result's type. */
+  type?: string;
+  value?: ModelStep["arguments"][number]["value"];
   agreement: Agreement;
   /** The checker's messages (disagrees) or why it is unresolved. */
   reasons: string[];
@@ -44,8 +62,10 @@ export interface FunctionContracts {
   id: string;
   key: string;
   document: string;
-  /** The caller's and each callee's content hashes, as checked. */
+  /** The caller's and each callee's content hashes, and the digest of the
+   * caller's document, as checked. */
   contentHash: string;
+  documentHash: string;
   callees: Record<string, string>;
   rows: ContractRow[];
   /** Errors in the model on no bound argument: the function disagrees. */
@@ -57,6 +77,9 @@ export interface FunctionContracts {
 
 export interface CatalogueContracts {
   revision: string;
+  /** The separate branch the revision is the tip of, or null on the
+   * current version's line. */
+  branch: { id: string; label: string; reviewed: boolean } | null;
   /** Catalogue functions with call edges, in index order. */
   totalFunctions: number;
   offset: number;
@@ -64,7 +87,13 @@ export interface CatalogueContracts {
   /** Rows on this page by agreement; a function with errors counts as one
    * disagreement. */
   counts: Record<Agreement, number>;
+  /** Dynamic rows on this page (counted as unresolved too). */
+  dynamic: number;
 }
+
+/** A callee written as a name or path (`svc.load`, `crate::run`, `x.y-z`);
+ * anything else is an expression the catalogue evaluates at run time. */
+const namePath = /^[\w$]+(?:(?:\.|::|-)[\w$]+)*$/;
 
 const modelFile = "record-model.pym";
 const isLink = (path: string) => {
@@ -88,13 +117,13 @@ export async function catalogueContracts(
   const { index, entities } = context;
   // Only an imported catalogue's functions (`["functions", i]`), as the
   // model takes them.
-  const functions = index.entities.filter(
+  const functions = (context.callers ??= index.entities.filter(
     (e) =>
       context.calls.has(e.id) &&
       e.kind === "function" &&
       e.pointer.length === 2 &&
       e.pointer[0] === "functions",
-  );
+  ));
   const root = realpathSync(architecture.root);
   // The model is a buffer at a path nothing in the project holds (a file
   // or link there would be read instead), named record-model.pym in output.
@@ -110,7 +139,10 @@ export async function catalogueContracts(
     disagrees: 0,
     unresolved: 0,
   };
+  let dynamic = 0;
   const checked: FunctionContracts[] = [];
+  const documentHashes = new Map(index.documents.map((d) => [d.path, d.hash]));
+  const branch = storeBranchOf(context.store, index.id);
   for (const entity of page) {
     const model = recordModelIn(context, entity.id);
     const ir = typecheck(
@@ -126,11 +158,20 @@ export async function catalogueContracts(
     const claimed = new Set<(typeof errors)[number]>();
     const rows: ContractRow[] = [];
     for (const step of model.steps) {
+      const edge = {
+        from: entity.id,
+        to: step.to,
+        step: step.step,
+        kind: step.kind,
+      };
       if (step.unresolved) {
+        const dynamic =
+          step.kind !== "call" ||
+          (step.to.startsWith("unresolved:") && !namePath.test(step.callee));
         rows.push({
-          from: entity.id,
-          to: step.to,
-          step: step.step,
+          ...edge,
+          role: "call",
+          ...(dynamic ? { dynamic } : {}),
           parameter: "",
           agreement: "unresolved",
           reasons: [step.unresolved],
@@ -139,11 +180,12 @@ export async function catalogueContracts(
       }
       for (const arg of step.arguments) {
         const row: ContractRow = {
-          from: entity.id,
-          to: step.to,
-          step: step.step,
+          ...edge,
+          role: "argument",
           parameter: arg.parameter,
           ...(arg.bound !== null ? { bound: arg.bound } : {}),
+          ...(arg.type ? { type: arg.type } : {}),
+          ...(arg.value ? { value: arg.value } : {}),
           agreement: "unresolved",
           reasons: arg.reason ? [arg.reason] : [],
         };
@@ -159,8 +201,24 @@ export async function catalogueContracts(
         rows.push(row);
       }
     }
+    // The function's own result, when no step is known to produce it.
+    if (model.returns.unresolved)
+      rows.push({
+        from: entity.id,
+        to: entity.id,
+        step: 0,
+        role: "result",
+        kind: "result",
+        parameter: "",
+        type: model.returns.type,
+        agreement: "unresolved",
+        reasons: [model.returns.unresolved],
+      });
     const elsewhere = errors.filter((d) => !claimed.has(d)).map(said);
-    for (const row of rows) counts[row.agreement]++;
+    for (const row of rows) {
+      counts[row.agreement]++;
+      if (row.dynamic) dynamic++;
+    }
     if (elsewhere.length) counts.disagrees++;
     const reasons = new Set(
       rows.flatMap((r) => (r.agreement === "unresolved" ? r.reasons : [])),
@@ -170,6 +228,7 @@ export async function catalogueContracts(
       key: entity.key,
       document: entity.document,
       contentHash: entity.contentHash,
+      documentHash: documentHashes.get(entity.document) ?? "",
       callees: Object.fromEntries(
         model.steps.flatMap((s) => {
           const callee = entities.get(s.to);
@@ -183,9 +242,15 @@ export async function catalogueContracts(
   }
   return {
     revision: index.id,
+    branch: branch && {
+      id: branch.id,
+      label: branch.label,
+      reviewed: branch.reviewed,
+    },
     totalFunctions: functions.length,
     offset,
     functions: checked,
     counts,
+    dynamic,
   };
 }
