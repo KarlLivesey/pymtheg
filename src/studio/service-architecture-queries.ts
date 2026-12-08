@@ -178,9 +178,18 @@ export async function architectureHead(architecture: ArchitectureAccess) {
  * await, since a changed snapshot reopens the reader. */
 export async function architecturePlanningRecords(
   architecture: ArchitectureAccess,
-  index: ArchitectureIndex,
+  index: ArchitectureIndex | ArchitectureView,
 ) {
   return planningRecordsFor(await architectureAccess.open(architecture), index);
+}
+/** The view of `revision` (the active one by default), or null when there
+ * is no such revision or no architecture. */
+export async function architectureView(
+  architecture: ArchitectureAccess,
+  revision?: string,
+) {
+  const store = await architectureAccess.open(architecture);
+  return store ? readStoreViewAsync(store, revision) : null;
 }
 export async function architectureOverview(
   architecture: ArchitectureAccess,

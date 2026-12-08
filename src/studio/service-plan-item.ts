@@ -35,6 +35,7 @@ import {
   documentSchema,
   planItemSchema,
   planSchema,
+  type ArchitectureEntity,
   type PlanItem,
 } from "../architecture/schema.js";
 import { nextRecordId } from "../architecture/planning.js";
@@ -49,8 +50,10 @@ import {
   readStoreDocument,
   storeDocumentReader,
   readStoreIndexAsync,
+  readStoreViewAsync,
   saveStoreCheckpoint,
 } from "../architecture/store.js";
+import type { ArchitectureView } from "../architecture/view.js";
 
 function withoutId(raw: unknown) {
   const rest = { ...(raw as Record<string, unknown>) };
@@ -89,20 +92,30 @@ export async function savePlanItem(
   );
   async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
-      head = await readStoreIndexAsync(store);
+      head = await readStoreViewAsync(store);
+    // The records of an ID: those that have it, and the conflicting
+    // definitions that claim it.
+    const defining = (logical: string) => {
+      const found: ArchitectureEntity[] = [];
+      for (const e of head?.entities() ?? [])
+        if (e.id === logical || e.conflictOf === logical) found.push(e);
+      return found;
+    };
     // Chosen again on each attempt: a rebased save sees the newer head.
-    if (fresh)
-      item.id = nextRecordId((id) =>
-        (head?.entities ?? []).some(
-          (e) => e.id === "plan:" + id || e.conflictOf === "plan:" + id,
-        ),
-      );
+    if (fresh) {
+      const taken = new Set<string>();
+      for (const e of head?.entities() ?? []) {
+        taken.add(e.id);
+        if (e.conflictOf) taken.add(e.conflictOf);
+      }
+      item.id = nextRecordId((id) => taken.has("plan:" + id));
+    }
     // Read once when the edit began from the head (the usual case).
     const base = !revision
       ? null
       : revision === head?.id
         ? head
-        : await readStoreIndexAsync(store, revision);
+        : await readStoreViewAsync(store, revision);
     // A new record goes where the plan store would put it: `plan.json`, or
     // the last page of a paged plan (plan-pages.ts).
     const path =
@@ -110,10 +123,7 @@ export async function savePlanItem(
         (head ? newRecordDocument(store, head.id) : nativePlanPath),
       originalId = target?.originalId ?? item.id;
     const logicalId = "plan:" + item.id;
-    const existingIds =
-      head?.entities.filter(
-        (entity) => entity.id === logicalId || entity.conflictOf === logicalId,
-      ) ?? [];
+    const existingIds = defining(logicalId);
     if (!target && existingIds.length)
       throw new ArchitectureConflict(
         `The record ID ${item.id} already exists. Open that record to edit it, or choose another ID for this new record.`,
@@ -124,9 +134,9 @@ export async function savePlanItem(
           `The record ID ${item.id} is already used in this architecture. Choose a unique ID.`,
         );
       const inbound =
-        head?.edges.filter(
-          (edge) => edge.to === "plan:" + originalId && !edge.unresolved,
-        ) ?? [];
+        head
+          ?.edgesInto("plan:" + originalId)
+          .filter((edge) => !edge.unresolved) ?? [];
       if (inbound.length)
         throw new ArchitectureConflict(
           `This stable ID has ${inbound.length} incoming link${inbound.length === 1 ? "" : "s"}. Change the title instead, or update those links before changing the ID.`,
@@ -141,9 +151,7 @@ export async function savePlanItem(
       );
     if (revision && !base)
       throw new StudioError(404, "Architecture revision not found");
-    const readPlan = (
-      index: import("../architecture/schema.js").ArchitectureIndex | null,
-    ) =>
+    const readPlan = (index: ArchitectureView | null) =>
       index?.documents.some((d) => d.path === path)
         ? planSchema.parse(
             JSON.parse(readStoreDocument(store, index.id, path).text),
@@ -339,7 +347,7 @@ export async function savePlanItem(
       if (
         !unchanged &&
         link.target !== "plan:" + item.id &&
-        !head?.entities.some((e) => e.id === link.target) &&
+        !head?.entity(link.target) &&
         !captured?.entries.some((e) => e.id === link.target)
       )
         throw new StudioError(
@@ -390,8 +398,7 @@ export async function savePlanItem(
         else if (coveredBefore.has(linked)) continue;
         // The base revision is used only when it contains the target, so a
         // later change can always be compared; never a silent gap.
-        else if (base?.entities.some((e) => e.id === linked))
-          linkBaselines[linked] = revision;
+        else if (base?.entity(linked)) linkBaselines[linked] = revision;
         else if (!revision && head) linkBaselines[linked] = head.id;
         else if (!previousTargets.has(linked))
           throw new StudioError(

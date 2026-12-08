@@ -8,7 +8,8 @@ import { readStoreDocument } from "../architecture/store.js";
 import { versionEntries } from "../architecture/plan-versions-table.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
-import { revisionIndex } from "./service-revision-index.js";
+import { revisionView } from "./service-revision-index.js";
+import type { ArchitectureView } from "../architecture/view.js";
 
 export interface PickerRecord {
   id: string;
@@ -42,35 +43,39 @@ export interface PickerQuery {
 }
 
 async function recordsOf(access: ArchitectureAccess, revision?: string) {
-  const read = await revisionIndex(access, revision);
+  const read = await revisionView(access, revision);
   if (!read)
     return {
       store: null,
-      records: [] as Listed[],
+      records: [] as Iterable<Listed>,
       native: new Set<string>(),
     };
   // The native plan's documents at this revision (plan-pages.ts).
-  const paths = read.index.documents.map((d) => d.path);
+  const paths = read.view.documents.map((d) => d.path);
   const native = new Set(
     nativePlanDocuments(paths, () =>
       read.store && paths.includes(sourceRegistryPath)
-        ? readStoreDocument(read.store, read.index.id, sourceRegistryPath).text
+        ? readStoreDocument(read.store, read.view.id, sourceRegistryPath).text
         : undefined,
     ),
   );
-  const records = read.index.entities
-    .filter((e) => e.kind !== "owner" && !e.id.startsWith("source:"))
-    .map((e) => ({
-      id: e.id,
-      name: e.name,
-      kind: e.kind,
-      status: e.status,
-      owner: e.owner,
-      document: e.document,
-      text: `${e.id} ${e.name} ${e.summary}`.toLowerCase(),
-      conflict: !!e.conflictOf,
-    }));
-  return { store: read.store, records, native };
+  return { store: read.store, records: listed(read.view), native };
+}
+
+/** The records a picker may offer, read one at a time from the view. */
+function* listed(view: ArchitectureView): Generator<Listed> {
+  for (const e of view.entities())
+    if (e.kind !== "owner" && !e.id.startsWith("source:"))
+      yield {
+        id: e.id,
+        name: e.name,
+        kind: e.kind,
+        status: e.status,
+        owner: e.owner,
+        document: e.document,
+        text: `${e.id} ${e.name} ${e.summary}`.toLowerCase(),
+        conflict: !!e.conflictOf,
+      };
 }
 
 /** One page of matching records, in the revision's order, and how many match. */

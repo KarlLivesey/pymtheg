@@ -17,6 +17,7 @@ export interface ArchitectureView {
   readonly id: string;
   readonly documents: ArchitectureIndex["documents"];
   readonly warnings: readonly string[];
+  readonly measurements: ArchitectureIndex["measurements"];
   /** The record with this ID (the first, as the index lists them). */
   entity(id: string): ArchitectureEntity | undefined;
   /** Every record with this ID, in index order: an ID the index lists more
@@ -55,6 +56,7 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
     id: index.id,
     documents: index.documents,
     warnings: index.warnings,
+    measurements: index.measurements,
     entity: (id) => (byId ??= group(index.entities, (e) => e.id)).get(id)?.[0],
     withId: (id) => (byId ??= group(index.entities, (e) => e.id)).get(id) ?? [],
     entities: () => index.entities,

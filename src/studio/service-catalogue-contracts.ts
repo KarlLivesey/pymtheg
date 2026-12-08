@@ -117,13 +117,18 @@ export async function catalogueContracts(
   const { index, entities } = context;
   // Only an imported catalogue's functions (`["functions", i]`), as the
   // model takes them.
-  const functions = (context.callers ??= index.entities.filter(
-    (e) =>
-      context.calls.has(e.id) &&
-      e.kind === "function" &&
-      e.pointer.length === 2 &&
-      e.pointer[0] === "functions",
-  ));
+  if (!context.callers) {
+    context.callers = [];
+    for (const e of index.entities())
+      if (
+        context.calls.has(e.id) &&
+        e.kind === "function" &&
+        e.pointer.length === 2 &&
+        e.pointer[0] === "functions"
+      )
+        context.callers.push(e);
+  }
+  const functions = context.callers;
   const root = realpathSync(architecture.root);
   // The model is a buffer at a path nothing in the project holds (a file
   // or link there would be read instead), named record-model.pym in output.
