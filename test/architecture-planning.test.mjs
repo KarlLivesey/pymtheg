@@ -515,17 +515,24 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
     );
     await studioService.close(before);
     const after = studio();
-    assert.equal(
-      (await studioService.architectureDraft(after, "tabR")).draft.item.title,
-      "Reloaded",
-    );
+    const reread = await studioService.architectureDraft(after, "tabR");
+    assert.equal(reread.draft.item.title, "Reloaded");
     assert.equal(
       (await studioService.architectureDraft(after, "tabS")).draft,
       null,
     );
+    // A tab that read the draft as left behind before the claim (loading
+    // at the same time) cannot take it: the claim moved its version on.
+    await assert.rejects(
+      studioService.saveArchitectureDraft(after, 0, null, "tabS2", {
+        tab: "tabR",
+        version: reloaded.version,
+      }),
+      /changed in another session/,
+    );
     const resaved = await studioService.saveArchitectureDraft(
       after,
-      reloaded.version,
+      reread.version,
       tabDraft("Reloaded again"),
       "tabR",
     );

@@ -632,7 +632,14 @@ export async function architectureDraft(service: StudioService, key?: string) {
       true,
       false,
     );
-    if (store) await claimStoreDraft(store, key, service.draftWriter);
+    // The claim moves the version on (a tab's take-over planned on the
+    // read before it is refused); taken by another tab meanwhile, it is
+    // read again.
+    const claimed =
+      store &&
+      (await claimStoreDraft(store, key, service.draftWriter, found.version));
+    if (claimed === null) return architectureDraft(service, key);
+    if (claimed) return { ...view, version: claimed };
   }
   const writer = left && "writer" in left ? left.writer : undefined;
   if (!key || !left || (writer && writerRuns(writer))) return view;

@@ -719,9 +719,12 @@ export async function claimStoreDraft(
   store: ArchitectureStore,
   key: string,
   writer: DraftWriter,
+  version: number,
 ) {
   writable(store);
-  return withWriteLock(store.db, () => claimDraft(store.db, key, writer));
+  return withWriteLock(store.db, () =>
+    claimDraft(store.db, key, writer, version),
+  );
 }
 export async function saveStoreDraft(
   store: ArchitectureStore,

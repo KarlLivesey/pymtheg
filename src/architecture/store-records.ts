@@ -77,14 +77,31 @@ function otherDraftAt(db: Database, tab: string) {
 
 /** Records `writer` as the Studio keeping session `key`'s draft (a tab
  * reloaded after its Studio restarted), its draft and version unchanged. */
-export function claimDraft(db: Database, key: string, writer: DraftWriter) {
+export function claimDraft(
+  db: Database,
+  key: string,
+  writer: DraftWriter,
+  /** The version the session read: the claim moves it on, so another
+   * session's take-over planned on that read is refused. */
+  version: number,
+): number | null {
   beginImmediate(db);
   try {
+    const claimed = db
+      .prepare(
+        "UPDATE authoring_draft SET version=version+1 WHERE key=? AND version=? AND json IS NOT NULL AND json<>'null'",
+      )
+      .run(key, version).changes;
+    if (!claimed) {
+      db.exec("COMMIT");
+      return null;
+    }
     db.exec(writerTable);
     db.prepare(
       "INSERT INTO authoring_draft_writer VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET pid=excluded.pid,instance=excluded.instance",
     ).run(key, writer.pid, writer.instance);
     db.exec("COMMIT");
+    return version + 1;
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
