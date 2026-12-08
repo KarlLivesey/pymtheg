@@ -936,6 +936,17 @@ function storedSnapshotDocuments(
         : readStoreDocument(store, record.chosen, String(r.path)),
     );
 }
+/** Revision `id`'s documents as stored documents (`storedSnapshotDocuments`),
+ * in path order: each text read when asked and not kept. Null without the
+ * revision. */
+export function storeStoredDocuments(
+  store: ArchitectureStore,
+  id: string,
+): ArchitectureDocument[] | null {
+  const record = indexRecord(store.db, version(store), id);
+  if (!record || !storeHasRevision(store, record.chosen)) return null;
+  return storedSnapshotDocuments(store, record);
+}
 export async function closeStoreReadWorkers(store: ArchitectureStore) {
   store.readAbort.abort();
   await Promise.allSettled([...store.readTasks]);

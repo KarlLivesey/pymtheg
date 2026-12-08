@@ -40,6 +40,8 @@ import * as architectureAccess from "./service-architecture-access.js";
 import {
   readStoreDocument,
   storeDocumentReader,
+  storeStoredDocuments,
+  checkStoredDocuments,
   readStoreIndexAsync,
   reviewStoreBranch,
   saveStoreCheckpoint,
@@ -182,7 +184,17 @@ export async function editArchitectureDocument(
         );
       }
     }
-    const edited = documentsWith(headPaths, (path) => read!(path), {
+    // The head's documents as the save takes them: each text read only if
+    // the save asks for it, and not kept (an unchanged plan page is not
+    // read); the edited one's own checks above read it whole.
+    const stored = new Map(
+      (head ? (storeStoredDocuments(store, head.id) ?? []) : []).map((d) => [
+        d.path,
+        d,
+      ]),
+    );
+    const listed = (path: string) => stored.get(path) ?? read!(path);
+    const edited = documentsWith(headPaths, listed, {
       path,
       text,
     });
@@ -198,7 +210,7 @@ export async function editArchitectureDocument(
     const prepared = await prepareDesignSave(
       store,
       head?.id ?? null,
-      headPaths.map((path) => read!(path)),
+      headPaths.map(listed),
       nextDocuments,
       owned,
     );
@@ -206,6 +218,9 @@ export async function editArchitectureDocument(
       throw new ArchitectureConflict(prepared.save.regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");
+    // The head's documents were taken unread: each is checked before the
+    // save writes, as reading it would.
+    if (head) checkStoredDocuments(store, head.id);
     return saveStorePreparedCheckpoint(
       store,
       label,

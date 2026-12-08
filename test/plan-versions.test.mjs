@@ -1856,6 +1856,48 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         closeArchitectureStore(s);
       }
     };
+    // A change over a head one of whose untouched pages no longer holds the
+    // text its hash names is refused, nothing saved, as reading it would be.
+    {
+      const [kept, edited] = [
+        (await recordOf("S100")).path,
+        (await recordOf("S11000")).path,
+      ];
+      assert.notEqual(kept, edited);
+      const s = await openArchitectureStore(root, { writer });
+      const head = storeActiveRevisionId(s);
+      const held = s.db
+        .prepare(
+          "SELECT hash FROM documents WHERE revision = (SELECT snapshot FROM checkpoints WHERE id = ?) AND path = ?",
+        )
+        .get(head, kept).hash;
+      const parts = s.db
+        .prepare("SELECT parts FROM blobs WHERE hash = ?")
+        .get(held)?.parts;
+      // The text, or its first chunk, one character longer (and back).
+      const [table, key] = parts
+        ? ["blob_chunks", JSON.parse(parts)[0]]
+        : ["blobs", held];
+      const alter = (sql) =>
+        s.db
+          .prepare(`UPDATE ${table} SET text = ${sql} WHERE hash = ?`)
+          .run(key);
+      alter("text || ' '");
+      try {
+        await assert.rejects(
+          changePlanVersion({
+            ...options,
+            action: "plan",
+            items: [{ item: "S11000", note: "Over a corrupt page" }],
+          }),
+          /Stored architecture document is corrupt/,
+        );
+        assert.equal(storeActiveRevisionId(s), head);
+      } finally {
+        alter("substr(text, 1, length(text) - 1)");
+        closeArchitectureStore(s);
+      }
+    }
     const beforeEdit = await pages();
     await changePlanVersion({
       ...options,
