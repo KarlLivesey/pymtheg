@@ -17,7 +17,7 @@ import {
 import { staleAttempts } from "./import-merge.js";
 import { PlanVersionError, staleConflict } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
-import { readStoreIndex } from "./store.js";
+import { readStoreView } from "./store.js";
 import { activeCodeLinkCount } from "./store-records.js";
 
 export type RemovePlanRecordInput = CodeLinkOptions &
@@ -86,9 +86,9 @@ async function removeOnce(
       .map((i) => "plan:" + i.id),
   );
   await withStore(root, false, input.writer, (store) => {
-    for (const edge of (store && readStoreIndex(store)?.edges) ?? [])
-      if (edge.to === id && !edge.unresolved && edge.from !== id)
-        users.add(edge.from);
+    const view = store && readStoreView(store);
+    for (const edge of view ? view.edgesInto(id) : [])
+      if (!edge.unresolved && edge.from !== id) users.add(edge.from);
   });
   if (users.size)
     throw new PlanVersionError(

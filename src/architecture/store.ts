@@ -39,6 +39,7 @@ import {
 } from "./history.js";
 import { indexInWorker } from "./runner.js";
 import type { PreparedSave } from "./prepared-save.js";
+import { indexView, type ArchitectureView } from "./view.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { hash } from "../shared/identity.js";
 import {
@@ -534,6 +535,23 @@ export function readStoreIndex(
     index,
     raw.contentHash,
   );
+}
+/** Revision `id`'s records as readers ask for them (view.ts); the active
+ * revision when `id` is left out; null when the store has no such revision. */
+export function readStoreView(
+  store: ArchitectureStore,
+  id?: string,
+): ArchitectureView | null {
+  const index = readStoreIndex(store, id);
+  return index && indexView(index);
+}
+/** `readStoreView`, indexing in the architecture worker when needed. */
+export async function readStoreViewAsync(
+  store: ArchitectureStore,
+  id?: string,
+): Promise<ArchitectureView | null> {
+  const index = await readStoreIndexAsync(store, id);
+  return index && indexView(index);
 }
 export async function readStoreIndexAsync(
   store: ArchitectureStore,

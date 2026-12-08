@@ -68,3 +68,11 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
       (byKey ??= group(index.entities, (e) => e.key)).get(key) ?? [],
   };
 }
+
+/** A reader's source as a view: a view as it is, an index viewed whole. */
+export const asView = (
+  source: ArchitectureIndex | ArchitectureView,
+): ArchitectureView =>
+  typeof (source as ArchitectureView).entity === "function"
+    ? (source as ArchitectureView)
+    : indexView(source as ArchitectureIndex);

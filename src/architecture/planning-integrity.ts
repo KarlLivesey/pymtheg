@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { ArchitectureIndex } from "./schema.js";
+import { asView, type ArchitectureView } from "./view.js";
 import { refusedStatus } from "./plan-status.js";
 import { readLinks } from "./code-links-store.js";
 import { openVersion, versionEntry } from "./plan-versions-table.js";
@@ -13,24 +14,23 @@ const liveEntry = new Set(["planned", "built"]);
  * link would point at nothing and the version would count a record that no
  * longer exists.
  */
+type Source = ArchitectureIndex | ArchitectureView;
+
 export function removedRecordsInUse(
   store: ArchitectureStore,
-  before: ArchitectureIndex,
-  after: ArchitectureIndex,
+  before: Source,
+  after: Source,
 ): string | null {
   return recordsInUse(store, removedRecords(before, after));
 }
 /** The planning records (`plan:R1`) `before` has and `after` does not. */
-export function removedRecords(
-  before: ArchitectureIndex,
-  after: ArchitectureIndex,
-): string[] {
-  const ids = (index: ArchitectureIndex) =>
-    new Set(
-      index.entities
-        .filter((e) => e.id.startsWith("plan:") && !e.conflictOf)
-        .map((e) => e.id),
-    );
+export function removedRecords(before: Source, after: Source): string[] {
+  const ids = (source: Source) => {
+    const found = new Set<string>();
+    for (const e of asView(source).entities())
+      if (e.id.startsWith("plan:") && !e.conflictOf) found.add(e.id);
+    return found;
+  };
   const kept = ids(after);
   return [...ids(before)].filter((id) => !kept.has(id));
 }
@@ -58,12 +58,14 @@ export function recordsInUse(
 }
 /** Imported conflicts remain inspectable; native editing may not introduce new ones. */
 export function planningIntegrityRegression(
-  before: ArchitectureIndex,
-  after: ArchitectureIndex,
+  beforeSource: Source,
+  afterSource: Source,
 ): string | null {
-  const count = (index: ArchitectureIndex) => {
+  const before = asView(beforeSource),
+    after = asView(afterSource);
+  const count = (view: ArchitectureView) => {
     const result = new Map<string, number>();
-    for (const entity of index.entities) {
+    for (const entity of view.entities()) {
       const id = entity.conflictOf ?? entity.id;
       if (id.startsWith("plan:")) result.set(id, (result.get(id) ?? 0) + 1);
     }
@@ -73,10 +75,9 @@ export function planningIntegrityRegression(
   for (const [id, total] of count(after))
     if (total > 1 && total > (old.get(id) ?? 0))
       return `The ID ${id.slice(5)} is already used by another planning record. Choose a unique ID; the saved plan was preserved.`;
-  const previous = new Map(before.entities.map((e) => [e.id, e]));
-  for (const e of after.entities) {
+  for (const e of after.entities()) {
     if (!e.id.startsWith("plan:")) continue;
-    const was = previous.get(e.id);
+    const was = before.entity(e.id);
     const refused =
       (!was || was.status !== e.status || was.kind !== e.kind) &&
       refusedStatus(e.kind, e.status);
@@ -91,25 +92,26 @@ export function planningIntegrityRegression(
     JSON.stringify([edge.from, edge.kind, edge.to]);
   // A record connected to itself (its parent is checked above): a new one
   // is refused; one already in an imported plan stays visible.
-  const self = (index: ArchitectureIndex) =>
-    index.edges.filter(
-      (e) =>
-        e.from.startsWith("plan:") && e.from === e.to && e.kind !== "part-of",
-    );
+  const self = (view: ArchitectureView) => {
+    const found: ArchitectureIndex["edges"] = [];
+    for (const e of view.edges())
+      if (e.from.startsWith("plan:") && e.from === e.to && e.kind !== "part-of")
+        found.push(e);
+    return found;
+  };
   const selfBefore = new Set(self(before).map(key));
   const selfNew = self(after).find((e) => !selfBefore.has(key(e)));
   if (selfNew)
     return `The record ${selfNew.from.slice(5)} would have a ${selfNew.kind} connection to itself. Connect it to another record; the saved plan was preserved.`;
-  const existing = new Set(
-    before.edges
-      .filter((e) => e.from.startsWith("plan:") && e.unresolved)
-      .map(key),
-  );
-  const broken = after.edges.filter(
-    (e) => e.from.startsWith("plan:") && e.unresolved && !existing.has(key(e)),
-  );
+  const existing = new Set<string>();
+  for (const e of before.edges())
+    if (e.from.startsWith("plan:") && e.unresolved) existing.add(key(e));
+  const broken: ArchitectureIndex["edges"] = [];
+  for (const e of after.edges())
+    if (e.from.startsWith("plan:") && e.unresolved && !existing.has(key(e)))
+      broken.push(e);
   if (!broken.length) return null;
-  const entities = new Map(before.entities.map((e) => [e.id, e]));
+  const entities = { get: (id: string) => before.entity(id) };
   const targets = [...new Set(broken.map((e) => e.targetName))];
   const consumers = [...new Set(broken.map((e) => e.from))].map(
     (id) => `${entities.get(id)?.name ?? id} (${id.replace(/^plan:/, "")})`,
@@ -123,9 +125,9 @@ export function planningIntegrityRegression(
 }
 
 /** Planning records whose chain of parents comes back to themselves. */
-function partOfLoops(index: ArchitectureIndex): string[] {
+function partOfLoops(view: ArchitectureView): string[] {
   const parent = new Map<string, string>();
-  for (const edge of index.edges)
+  for (const edge of view.edges())
     if (edge.kind === "part-of" && edge.from.startsWith("plan:"))
       parent.set(edge.from, edge.to);
   return parentLoops(parent);

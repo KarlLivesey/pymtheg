@@ -17,9 +17,14 @@ import {
 import { architectureHeadings } from "../dist/architecture/headings.js";
 import { fieldChanges, changedText } from "../dist/architecture/diff.js";
 import {
+  newlyBrokenAuthoredLinks,
   openArchitectureWork,
   projectEvidenceSnapshot,
 } from "../dist/architecture/work.js";
+import {
+  planningIntegrityRegression,
+  removedRecords,
+} from "../dist/architecture/planning-integrity.js";
 import { decodeUtf8 } from "../dist/shared/text.js";
 import { indexView } from "../dist/architecture/view.js";
 
@@ -180,6 +185,27 @@ test("records keep unverified status, unknown fields and stable IDs across renam
   for (const [name, documents] of Object.entries(viewFixtures())) {
     const index = indexArchitecture(documents);
     assertViewMatchesIndex(indexView(index), index, name);
+    // Readers answer the same from the view as from the index.
+    const view = indexView(index);
+    const empty = indexArchitecture([{ path: "empty.md", text: "Nothing" }]);
+    const targets = new Set([...index.entities].map((e) => e.id));
+    assert.deepEqual(
+      [
+        openArchitectureWork(view, new Map(), documents),
+        projectEvidenceSnapshot(view, targets),
+        newlyBrokenAuthoredLinks(empty, view, documents),
+        planningIntegrityRegression(empty, view),
+        removedRecords(view, empty),
+      ],
+      [
+        openArchitectureWork(index, new Map(), documents),
+        projectEvidenceSnapshot(index, targets),
+        newlyBrokenAuthoredLinks(empty, index, documents),
+        planningIntegrityRegression(empty, index),
+        removedRecords(index, empty),
+      ],
+      name,
+    );
   }
   // …and the fixtures hold what they are for.
   const shown = Object.fromEntries(
