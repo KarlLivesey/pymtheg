@@ -359,15 +359,19 @@ function namedBy(
   interfaces: readonly { methods: Map<string, InterfaceMethod> }[],
   names: ReadonlySet<string>,
 ): number[] {
-  const found = new Set<number>();
+  // Each interface is judged once, whether it is taken or not.
+  const seen = new Set<number>();
+  const found: number[] = [];
   for (const name of names)
-    for (const index of byName.get(name) ?? [])
+    for (const index of byName.get(name) ?? []) {
+      if (seen.has(index)) continue;
+      seen.add(index);
       if (
-        !found.has(index) &&
         [...interfaces[index]!.methods.values()].every((m) => names.has(m.name))
       )
-        found.add(index);
-  return [...found].sort((a, b) => a - b);
+        found.push(index);
+    }
+  return found.sort((a, b) => a - b);
 }
 
 /** This run's dispatch sets and `implements` links from the decisions. */

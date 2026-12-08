@@ -90,10 +90,15 @@ export function directoryOfImport(
   const own = moduleOf(layout, importerDirectory);
   if (!own) return { directories: [], outside: true, providers: [] };
   let memo = destinationsMemo.get(layout);
-  if (!memo) destinationsMemo.set(layout, (memo = new Map()));
+  if (!memo)
+    destinationsMemo.set(
+      layout,
+      (memo = new Map<string, ImportDestinations>()),
+    );
   const key = `${own.directory}\u0000${importPath}`;
   let found = memo.get(key);
-  if (!found) memo.set(key, (found = importDestinations(layout, own, importPath)));
+  if (!found)
+    memo.set(key, (found = importDestinations(layout, own, importPath)));
   return found;
 }
 
