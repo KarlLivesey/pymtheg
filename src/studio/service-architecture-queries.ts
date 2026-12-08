@@ -687,9 +687,11 @@ export async function compareArchitecture(
   current: string,
   previous: string,
 ) {
+  // Each revision as a side of it (the active one's from the rows): no
+  // whole index of an earlier revision is made or kept.
   const store = await architectureAccess.open(architecture),
-    a = store ? await readStoreRowsView(store, current) : undefined,
-    b = store ? await readStoreRowsView(store, previous) : undefined;
+    a = store ? await readStoreRevisionView(store, current) : undefined,
+    b = store ? await readStoreRevisionView(store, previous) : undefined;
   if (!a || !b)
     throw new StudioError(404, "Choose two retained architecture revisions");
   const difference = compareRevisions(a, b),

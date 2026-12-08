@@ -17,6 +17,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndex,
+  readStoreRevisionView,
   readStoreRowsView,
   adoptStoreDraft,
   saveStoreCheckpoint,
@@ -257,6 +258,19 @@ test("saved versions keep their exact documents, names and order across reopen",
           ],
           `${name}: work and compare`,
         );
+        // Studio compares with the revision before read as a side of it
+        // (`readStoreRevisionView`), as with its whole index.
+        if (views.length) {
+          const side = await readStoreRevisionView(store, views.at(-1)[1].id);
+          assert.deepEqual(
+            [compareArchitecture(view, side), compareArchitecture(side, view)],
+            [
+              compareArchitecture(index, previous),
+              compareArchitecture(previous, index),
+            ],
+            `${name}: compare with the revision before as a side`,
+          );
+        }
         views.push([name, view, index]);
       }
       for (const [name, view, index] of views.slice(0, -1))
