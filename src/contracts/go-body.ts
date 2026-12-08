@@ -128,6 +128,16 @@ export const goHelpers = {
     "    return &value",
     "}",
   ],
+  // A ranged integer (`type U8 = Nat in 0..255;`) panics before any later
+  // step when it leaves its range.
+  pymthegInRange: [
+    "func pymthegInRange(value *big.Int, min string, max string, what string) *big.Int {",
+    "    if value.Cmp(pymthegBig(min)) < 0 || value.Cmp(pymthegBig(max)) > 0 {",
+    '        panic(what + " is " + value.String() + ", outside " + min + ".." + max)',
+    "    }",
+    "    return value",
+    "}",
+  ],
   pymthegBig: [
     "func pymthegBig(digits string) *big.Int {",
     "    value, _ := new(big.Int).SetString(digits, 10)",
@@ -249,6 +259,10 @@ function integer(f: Frame, value: string): string {
 
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
+    case "inRange":
+      f.scope.helpers.add("pymthegInRange");
+      f.scope.helpers.add("pymthegBig");
+      return `pymthegInRange(${expression(f, e.value)}, ${JSON.stringify(e.min)}, ${JSON.stringify(e.max)}, ${JSON.stringify(e.what)})`;
     case "literal":
       return e.value === null ? "struct{}{}" : JSON.stringify(e.value);
     case "integer":
