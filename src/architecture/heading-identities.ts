@@ -127,6 +127,10 @@ export function prepareHeadingIdentities(
   current: readonly ArchitectureDocument[],
   next: readonly ArchitectureDocument[],
   cache?: IndexCache,
+  /** The heading IDs a planning record of the next design links to, when
+   * found elsewhere (prepared-save.ts `linkedHeadings`); else read from the
+   * plans among `next`. */
+  linked?: ReadonlySet<string>,
 ): ArchitectureDocument[] {
   const previous = identifiedHeadings(current, cache);
   const oldRegistry = readRegistry(current),
@@ -181,8 +185,8 @@ export function prepareHeadingIdentities(
         }
   const uncertainIds = new Set<string>(),
     moveWarnings: string[] = [];
-  const linkedTargets = new Set<string>();
-  for (const document of next) {
+  const linkedTargets = new Set<string>(linked);
+  for (const document of linked ? [] : next) {
     if (
       !document.path.endsWith(".json") ||
       !document.text.includes('"pymtheg.plan/v1"')

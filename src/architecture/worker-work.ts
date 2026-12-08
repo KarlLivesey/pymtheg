@@ -17,6 +17,7 @@ export function architectureWork(input: ArchitectureWorkerInput): unknown {
         input.current,
         input.next,
         cache,
+        input.linked && new Set(input.linked),
       );
       // A save is indexed and checked where it is saved (prepared-save.ts).
       if (input.save) return { documents };

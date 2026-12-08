@@ -29,7 +29,7 @@ import { addDocument, visitBudgetError } from "./model-fragment.js";
 import { textHash, type IndexCache } from "./index-cache.js";
 import { indexCallEdges, indexForeignEntities } from "./model-catalogue.js";
 import { indexTypeReferences } from "./model-type-references.js";
-import { asView, type ArchitectureView } from "./view.js";
+import { asView, chunks, type ArchitectureView } from "./view.js";
 import {
   nativeEntity,
   nativeKey,
@@ -137,6 +137,7 @@ function buildIndex(
       maxVisits,
       cache,
       held.has(d.path),
+      held.has(d.path) ? native!.planFacts(d.path) : undefined,
     );
     if (held.has(d.path)) {
       placement.set(d.path, entities.length);
@@ -410,18 +411,26 @@ export function compareArchitecture(
     added: string[] = [],
     removed: string[] = [],
     renamed: { id: string; before: string; after: string }[] = [];
-  for (const e of current.entities()) {
-    // The last of an ID listed more than once, as a map of the index keeps.
-    const was = previous.withId(e.id).at(-1);
-    if (e.kind !== "document") {
-      if (!was) added.push(e.id);
-      else if (was.contentHash !== e.contentHash) changed.push(e.id);
+  // A chunk of records at a time, each looked up in the other revision
+  // together.
+  for (const chunk of chunks(current.entities())) {
+    const before = previous.withIdMany(chunk.map((e) => e.id));
+    for (const e of chunk) {
+      // The last of an ID listed more than once, as a map of the index keeps.
+      const was = before.get(e.id)!.at(-1);
+      if (e.kind !== "document") {
+        if (!was) added.push(e.id);
+        else if (was.contentHash !== e.contentHash) changed.push(e.id);
+      }
+      if (was && was.key !== e.key)
+        renamed.push({ id: e.id, before: was.key, after: e.key });
     }
-    if (was && was.key !== e.key)
-      renamed.push({ id: e.id, before: was.key, after: e.key });
   }
-  for (const e of previous.entities())
-    if (e.kind !== "document" && !current.entity(e.id)) removed.push(e.id);
+  for (const chunk of chunks(previous.entities())) {
+    const kept = current.present(chunk.map((e) => e.id));
+    for (const e of chunk)
+      if (e.kind !== "document" && !kept.has(e.id)) removed.push(e.id);
+  }
   return {
     changed,
     added,

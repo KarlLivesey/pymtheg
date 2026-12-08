@@ -88,6 +88,7 @@ import { commitValidatedHistory, exportHistory } from "./store-history.js";
 import { blobText } from "./store-blobs.js";
 import { sharedDesign } from "./design-local.js";
 import {
+  planFactsCurrent,
   planRowIndexesCurrent,
   planRowsFresh,
   refreshPlanRows,
@@ -354,7 +355,12 @@ async function refreshStorePlanRowsLocked(
   store: ArchitectureStore,
   signal?: AbortSignal,
 ) {
-  if (planRowsFresh(store.db) && planRowIndexesCurrent(store.db)) return;
+  if (
+    planRowsFresh(store.db) &&
+    planRowIndexesCurrent(store.db) &&
+    planFactsCurrent(store.db)
+  )
+    return;
   await withWriteLock(store.db, () => refreshStorePlanRows(store), signal);
 }
 /** Brings the planning-record rows up to the active revision (plan-rows.ts). */

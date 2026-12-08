@@ -15,6 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -80,7 +81,8 @@ import {
   fileDigest,
   readManifest,
 } from "../dist/architecture/design-folder.js";
-import { changedNext, fullNext } from "../dist/architecture/design-next.js";
+import { changedNextText, fullNext } from "../dist/architecture/design-next.js";
+import { mapDigests } from "../dist/architecture/design-folder.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
 import { writtenStat } from "../dist/architecture/design-held-save.js";
@@ -798,9 +800,9 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.deepEqual(text, designText(held));
       // What the changes since the folder was held make is what a full
       // remake makes.
-      const made = changedNext(
+      const made = changedNextText(
         store,
-        new Map([...text].map(([p, t]) => [p, fileDigest(t)])),
+        mapDigests(new Map([...text].map(([p, t]) => [p, fileDigest(t)]))),
         store.db
           .prepare("SELECT value FROM meta WHERE key='design-text-plan'")
           .get()?.value,
@@ -1257,6 +1259,75 @@ test("plan versions: built comes from code links; finish needs every item built,
       await writeFile(file, "outside\n");
       assert.equal(await saveDesignText(direct), "changed-outside");
       assert.equal(await readFile(file, "utf8"), "outside\n");
+      // Written over, as the store holds it, for what follows.
+      await saveDesignText(direct, true);
+      // A save that removes one record file and writes another, with the
+      // file it removes edited outside while it checks the other: the edit
+      // is kept and the save refused, as an edit to a written file is.
+      const now = storeActiveRevisionId(direct);
+      const docs = storeDocumentPaths(direct, now).map((path) =>
+        readStoreDocument(direct, now, path),
+      );
+      const planDoc = docs.find((d) => d.path === "architecture/plan.json");
+      const items = JSON.parse(planDoc.text).items;
+      const ids = items.map((i) => i.id).sort();
+      const [first, last] = [ids[0], ids.at(-1)];
+      const plan = JSON.parse(planDoc.text);
+      plan.items = items
+        .filter((i) => i.id !== first)
+        .map((i) => (i.id === last ? { ...i, title: i.title + " again" } : i));
+      await saveStoreCheckpoint(
+        direct,
+        "Race",
+        "local",
+        docs.map((d) =>
+          d === planDoc ? { ...d, text: JSON.stringify(plan, null, 2) } : d,
+        ),
+      );
+      const records = join(root, ".pymtheg/design/plan/records");
+      const removedFile = join(records, `${first}.json`),
+        checkedFile = join(records, `${last}.json`);
+      const fsp = createRequire(import.meta.url)("node:fs/promises");
+      const lstat = fsp.lstat;
+      let edited = false;
+      fsp.lstat = async (path, ...rest) => {
+        if (!edited && String(path) === checkedFile) {
+          edited = true;
+          const record = JSON.parse(await readFile(removedFile, "utf8"));
+          await writeFile(
+            removedFile,
+            JSON.stringify({ ...record, title: "Outside edit" }, null, 2),
+          );
+        }
+        return lstat(path, ...rest);
+      };
+      syncBuiltinESMExports();
+      try {
+        assert.equal(await saveDesignText(direct), "changed-outside");
+      } finally {
+        fsp.lstat = lstat;
+        syncBuiltinESMExports();
+      }
+      assert.ok(edited);
+      assert.match(await readFile(removedFile, "utf8"), /Outside edit/);
+      // Documents named past U+FFFF beside ones just below it (the store
+      // orders paths by bytes, the folder check by code units), one with a
+      // fenced conflict-marker example: the folder as written is current.
+      await saveDesignText(direct, true);
+      const head = storeActiveRevisionId(direct);
+      const documents = storeDocumentPaths(direct, head).map((path) =>
+        readStoreDocument(direct, head, path),
+      );
+      await saveStoreCheckpoint(direct, "Astral", "local", [
+        ...documents,
+        {
+          path: "notes/\u{10000}.md",
+          text: "# One\n\n```\n<<<<<<< ours\n=======\n>>>>>>> theirs\n```\n",
+        },
+        { path: "notes/\uE000.md", text: "# Two\n" },
+      ]);
+      await saveDesignText(direct);
+      assert.equal(await loadDesignText(root), "current");
     } finally {
       closeArchitectureStore(direct);
     }
@@ -1567,6 +1638,136 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     });
     const chained = await planVersionStatus({ ...options, limit: 1 });
     assert.equal(chained.version.itemsTotal >= 10001 + chain, true);
+    // A change reads only the pages it touches: records on pages it names
+    // nothing on are left unread and as they were, a parent loop through
+    // them is still refused, and a rename reaches records on other pages.
+    const recordOf = async (id) => {
+      const s = await openArchitectureStore(root, { readOnly: true });
+      try {
+        const head = storeActiveRevisionId(s);
+        for (const path of storeDocumentPaths(s, head))
+          if (path.startsWith("architecture/plan/"))
+            for (const item of JSON.parse(readStoreDocument(s, head, path).text)
+              .items)
+              if (item.id === id) return { ...item, path };
+      } finally {
+        closeArchitectureStore(s);
+      }
+    };
+    const beforeEdit = await pages();
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "S5000", note: "Middle" },
+        { item: "N1", title: "New", parent: "S5000" },
+        { item: "S100", parent: "S6000" },
+        { item: "S6000", parent: "S11000" },
+      ],
+    });
+    const afterEdit = await pages();
+    const touched = new Set(
+      await Promise.all(
+        ["S5000", "N1", "S100", "S6000"].map(
+          async (id) => (await recordOf(id)).path,
+        ),
+      ),
+    );
+    assert.deepEqual(
+      afterEdit.filter(([path]) => !touched.has(path)),
+      beforeEdit.filter(([path]) => !touched.has(path)),
+    );
+    assert.deepEqual(
+      [
+        (await recordOf("S5000")).detail,
+        (await recordOf("N1")).parent,
+        afterEdit.length,
+      ],
+      ["Middle", "plan:S5000", beforeEdit.length],
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "S11000", parent: "S100" }],
+      }),
+      (error) =>
+        /part of itself/.test(error.message) &&
+        assert.deepEqual(error.items, ["S100", "S6000", "S11000"]) ===
+          undefined,
+    );
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "S5000b", renameFrom: "S5000" }],
+    });
+    assert.deepEqual(
+      [
+        (await recordOf("N1")).parent,
+        (await recordOf("S4999")).links.map((l) => l.target),
+        (await recordOf("S5000")) === undefined,
+      ],
+      ["plan:S5000b", ["plan:S5000b"], true],
+    );
+    // A page the rows could not read as a plan (its schema spelt with an
+    // escaped slash, the same JSON) is read with the whole plan, so its
+    // records are found; a page that is not a valid plan refuses a change
+    // elsewhere, as reading the whole plan does.
+    const rewritePage = async (path, edit) => {
+      const s = await openArchitectureStore(root, { writer });
+      try {
+        const head = storeActiveRevisionId(s);
+        const documents = storeDocumentPaths(s, head).map((p) =>
+          readStoreDocument(s, head, p),
+        );
+        await saveStoreCheckpoint(
+          s,
+          "Page rewritten",
+          "test",
+          documents.map((d) =>
+            d.path === path ? { path, text: edit(d.text) } : d,
+          ),
+        );
+      } finally {
+        closeArchitectureStore(s);
+      }
+    };
+    await rewritePage((await recordOf("S3000")).path, (text) =>
+      text.replace('"pymtheg.plan/v1"', '"pymtheg.plan\\/v1"'),
+    );
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "S3000", note: "Escaped page" }],
+    });
+    assert.equal((await recordOf("S3000")).detail, "Escaped page");
+    // A store an earlier version wrote keeps no page facts: the plan is
+    // read whole.
+    {
+      const { DatabaseSync } = await import("node:sqlite");
+      const db = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+      );
+      db.exec("DROP TABLE plan_documents");
+      db.close();
+    }
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "S3001", note: "No facts" }],
+    });
+    assert.equal((await recordOf("S3001")).detail, "No facts");
+    await rewritePage((await recordOf("S8000")).path, (text) =>
+      text.replace('"items": [', '"items": [{ "id": 5 },'),
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "S100", note: "Refused" }],
+      }),
+      /not a supported plan document/,
+    );
     // A read checks the design folder file by file, in the order of the
     // paths (a folder's name sorts as the name and "/"), keeping no entry
     // per file: its digest is the one a whole scan gives, here with a

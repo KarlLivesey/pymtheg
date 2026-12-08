@@ -10,7 +10,7 @@ import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
 import { planEdges, planVisits } from "./model-documents.js";
 import type { NativeRecord, NativeRecords } from "./native-records.js";
 import { nativeSql } from "./import-merge.js";
-import { exactBody } from "./plan-rows.js";
+import { exactBody, factsRule, jsonReadable } from "./plan-rows.js";
 import type { PlanItem } from "./schema.js";
 
 /** What `read()` reads from `db` while `current()` holds, checked before
@@ -83,6 +83,11 @@ export function whileCurrent(
         () => rows.withId(id),
         () => own().withId(id),
       ),
+    withIds: (ids) =>
+      read(
+        () => rows.withIds(ids),
+        () => own().withIds(ids),
+      ),
     counts: (ids) =>
       read(
         () => rows.counts(ids),
@@ -92,6 +97,11 @@ export function whileCurrent(
       read(
         () => rows.withLongId(bytes),
         () => own().withLongId(bytes),
+      ),
+    planFacts: (path) =>
+      read(
+        () => rows.planFacts(path),
+        () => own().planFacts(path),
       ),
     inDocument: (path, ids) =>
       read(
@@ -154,11 +164,23 @@ export function nativeRecordsOfRows(
       `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE ${where} AND ${native} ORDER BY document, position`,
     );
   const byLength = select("length(CAST(id AS BLOB)) > ?");
+  // Facts kept under another rule are not this version's: none.
+  const facts = db.prepare(
+    "SELECT hash, exact_numbers FROM plan_documents WHERE document = ? AND rule = ?",
+  );
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
     byParent = select("parent = ?");
   const inDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY position`,
+  );
+  // Driven by the IDs asked (`CROSS JOIN`), each found by the ID index; the
+  // native documents only filter (`+`), so one ID is not looked up once
+  // per page.
+  const asked = "(SELECT DISTINCT value FROM json_each(?)) AS asked",
+    nativeOnly = nativeSql(paths, "+plan_records.document");
+  const byIds = db.prepare(
+    `SELECT plan_records.id, document, position, ${exactBody("plan_records")} AS body FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${nativeOnly} ORDER BY document, position`,
   );
   const ofDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
@@ -168,7 +190,13 @@ export function nativeRecordsOfRows(
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
   const counts = db.prepare(
-    `SELECT id, count(*) AS n FROM plan_records WHERE id IN (SELECT value FROM json_each(?)) AND ${native} GROUP BY id`,
+    `SELECT plan_records.id, count(*) AS n FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${nativeOnly} GROUP BY plan_records.id`,
+  );
+  const countOne = db.prepare(
+    `SELECT count(*) AS n FROM plan_records WHERE id = ? AND ${native}`,
+  );
+  const inDocumentOne = db.prepare(
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND id = ? ORDER BY position`,
   );
   return {
     paths,
@@ -176,17 +204,57 @@ export function nativeRecordsOfRows(
       for (const r of ofDocument.iterate(path)) yield rowOf(r);
     },
     withId: (id) => byId.all(id).map(rowOf),
+    withIds: (ids) => {
+      const found = new Map<string, NativeRecord[]>();
+      const readable = ids.filter(jsonReadable);
+      if (readable.length)
+        for (const r of byIds.all(JSON.stringify(readable))) {
+          const list = found.get(String(r.id));
+          if (list) list.push(rowOf(r));
+          else found.set(String(r.id), [rowOf(r)]);
+        }
+      for (const id of ids)
+        if (!jsonReadable(id)) {
+          const list = byId.all(id).map(rowOf);
+          if (list.length) found.set(id, list);
+        }
+      return found;
+    },
+    planFacts: (path) => {
+      const row = facts.get(path, factsRule);
+      return row
+        ? { hash: String(row.hash), exactNumbers: Number(row.exact_numbers) }
+        : undefined;
+    },
     withLongId: (bytes) => byLength.all(bytes).map(rowOf),
-    inDocument: (path, ids) =>
-      ids.length ? inDocument.all(path, JSON.stringify(ids)).map(rowOf) : [],
-    counts: (ids) =>
-      new Map(
-        ids.length
+    inDocument: (path, ids) => {
+      const readable = ids.filter(jsonReadable);
+      const rows = [
+        ...(readable.length
+          ? inDocument.all(path, JSON.stringify(readable))
+          : []),
+        ...[...new Set(ids.filter((id) => !jsonReadable(id)))].flatMap((id) =>
+          inDocumentOne.all(path, id),
+        ),
+      ];
+      return rows.map(rowOf).sort((a, b) => a.position - b.position);
+    },
+    counts: (ids) => {
+      const readable = ids.filter(jsonReadable);
+      const found = new Map(
+        readable.length
           ? counts
-              .all(JSON.stringify(ids))
+              .all(JSON.stringify(readable))
               .map((r) => [String(r.id), Number(r.n)] as const)
           : [],
-      ),
+      );
+      for (const id of ids)
+        if (!jsonReadable(id)) {
+          const n = Number(countOne.get(id)?.n ?? 0);
+          if (n) found.set(id, n);
+        }
+      return found;
+    },
     withTitle: (title) => byTitle.all(title).map(rowOf),
     repeated: () =>
       db

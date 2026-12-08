@@ -76,6 +76,27 @@ export const viewFixtures = () => {
       links: [{ kind: "depends-on", target: "plan:R9" }],
     }),
     planRecord("R4", { title: "Shared title", owner: "data" }),
+    // Records naming earlier revisions, and one whose fields for them are
+    // present but empty.
+    planRecord("R5", {
+      title: "Reviewed",
+      evidence: "Checked by hand",
+      evidenceRevision: "rev-evidence",
+      linkReviewRevision: "rev-review",
+    }),
+    planRecord("R6", {
+      title: "Fields empty",
+      evidenceRevision: "rev-without-evidence",
+      originRevision: "",
+      linkReviewRevision: "",
+      linkBaselines: {},
+    }),
+    planRecord("R7", {
+      title: "Linked later",
+      originRevision: "rev-origin",
+      links: [{ kind: "depends-on", target: "plan:R1" }],
+      linkBaselines: { "plan:R1": "rev-baseline" },
+    }),
   ];
   const reviews = json("contracts/reviews.json", {
     functions: [],
@@ -139,6 +160,27 @@ export const viewFixtures = () => {
       reviews,
       planDocument("architecture/plan/00001.json", native.slice(0, 2)),
       planDocument("architecture/plan/00002.json", native.slice(2)),
+    ],
+    // An ID holding a lone surrogate (stored escaped), then the same record
+    // retitled: readers that ask about many IDs together find it as one
+    // asked alone does.
+    surrogate: [
+      planDocument("architecture/plan.json", [
+        planRecord("R\uD800", { title: "Before" }),
+        planRecord("R1", {
+          title: "Links to it",
+          links: [{ kind: "depends-on", target: "plan:R\uD800" }],
+        }),
+      ]),
+    ],
+    surrogateRetitled: [
+      planDocument("architecture/plan.json", [
+        planRecord("R\uD800", { title: "After" }),
+        planRecord("R1", {
+          title: "Links to it",
+          links: [{ kind: "depends-on", target: "plan:R\uD800" }],
+        }),
+      ]),
     ],
   };
 };
@@ -327,4 +369,14 @@ export const assertViewMatchesIndex = (view, index, name) => {
       `${name}: records named ${e.key}`,
     );
   }
+  // …and the same asked of every ID together.
+  const ids = [...new Set(asked)];
+  assert.deepEqual(
+    [view.withIdMany(ids), view.edgesFromMany(ids)],
+    [
+      new Map(ids.map((id) => [id, view.withId(id)])),
+      new Map(ids.map((id) => [id, view.edgesFrom(id)])),
+    ],
+    `${name}: many IDs together`,
+  );
 };

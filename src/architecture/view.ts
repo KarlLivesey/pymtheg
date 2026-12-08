@@ -26,6 +26,10 @@ export interface ArchitectureView {
   /** Every record with this ID, in index order: an ID the index lists more
    * than once (one crafted to equal a conflict's renamed ID) has several. */
   withId(id: string): readonly ArchitectureEntity[];
+  /** `withId` of each of `ids`, read together. */
+  withIdMany(
+    ids: readonly string[],
+  ): ReadonlyMap<string, readonly ArchitectureEntity[]>;
   /** Every record, in index order. */
   entities(): Iterable<ArchitectureEntity>;
   /** Every record but the native plan's (all planning records), in index
@@ -36,6 +40,10 @@ export interface ArchitectureView {
   edges(): Iterable<ArchitectureEdge>;
   /** The edges from this record, in index order. */
   edgesFrom(id: string): readonly ArchitectureEdge[];
+  /** `edgesFrom` of each of `ids`, read together. */
+  edgesFromMany(
+    ids: readonly string[],
+  ): ReadonlyMap<string, readonly ArchitectureEdge[]>;
   /** The edges to this record, in index order. */
   edgesInto(id: string): readonly ArchitectureEdge[];
   /** The records whose key (name) is `key`, in index order. */
@@ -81,10 +89,18 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
     measurements: index.measurements,
     entity: (id) => (byId ??= group(index.entities, (e) => e.id)).get(id)?.[0],
     withId: (id) => (byId ??= group(index.entities, (e) => e.id)).get(id) ?? [],
+    withIdMany: (ids) => {
+      byId ??= group(index.entities, (e) => e.id);
+      return new Map(ids.map((id) => [id, byId!.get(id) ?? []]));
+    },
     entities: () => index.entities,
     edges: () => index.edges,
     edgesFrom: (id) =>
       (from ??= group(index.edges, (e) => e.from)).get(id) ?? [],
+    edgesFromMany: (ids) => {
+      from ??= group(index.edges, (e) => e.from);
+      return new Map(ids.map((id) => [id, from!.get(id) ?? []]));
+    },
     edgesInto: (id) => (into ??= group(index.edges, (e) => e.to)).get(id) ?? [],
     byKey: (key) =>
       (byKey ??= group(index.entities, (e) => e.key)).get(key) ?? [],
@@ -115,3 +131,20 @@ export const asView = (
   typeof (source as ArchitectureView).entity === "function"
     ? (source as ArchitectureView)
     : indexView(source as ArchitectureIndex);
+
+/** The items of `items` that `keep` holds, a chunk at a time: a reader
+ * asks a view about a chunk of records together (`withIdMany`,
+ * `edgesFromMany`) rather than one at a time. */
+export function* chunks<T>(
+  items: Iterable<T>,
+  keep: (item: T) => boolean = () => true,
+  size = 256,
+): Generator<T[]> {
+  let chunk: T[] = [];
+  for (const item of items)
+    if (keep(item) && chunk.push(item) === size) {
+      yield chunk;
+      chunk = [];
+    }
+  if (chunk.length) yield chunk;
+}
