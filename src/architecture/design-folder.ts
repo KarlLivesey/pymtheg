@@ -181,32 +181,39 @@ function* walkFolder(
   yield* walk(top, "");
 }
 
-/** The folder's digest, as `stateDigest` of its scan gives it, whether
- * it is blank (`blankState`), how many files it holds and how many of them
- * `known` gives with the same digest (for `holdsFolder`'s file-by-file
- * comparison), from its files one at a time: nothing is kept per file.
- * Null when there is no folder. */
+/** The folder's digest, as `stateDigest` of its scan gives it (only when
+ * `withDigest`), whether it is blank (`blankState`), how many files it
+ * holds and how many of them `known` gives with the same digest (for
+ * `holdsFolder`'s file-by-file comparison), from its files one at a time:
+ * nothing is kept per file. Null when there is no folder. */
 export function streamedDigest(
   root: string,
   known: (path: string) => { digest: string; stat: string } | undefined,
-): { digest: string; blank: boolean; files: number; known: number } | null {
+  withDigest = true,
+): {
+  digest: string | undefined;
+  blank: boolean;
+  files: number;
+  known: number;
+} | null {
   let entry: { digest: string } | undefined;
   const files = designFiles(root, (path) => (entry = known(path)), false);
   if (!files) return null;
   let blank = true,
     count = 0,
     same = 0;
-  const digest = hashPartsOf(
-    (function* () {
-      for (const [path, file] of files) {
-        blank &&= blankFile(path, file.digest);
-        count++;
-        if (entry?.digest === file.digest) same++;
-        yield path;
-        yield file.digest;
-      }
-    })(),
-  );
+  const parts = (function* () {
+    for (const [path, file] of files) {
+      blank &&= blankFile(path, file.digest);
+      count++;
+      if (entry?.digest === file.digest) same++;
+      yield path;
+      yield file.digest;
+    }
+  })();
+  let digest: string | undefined;
+  if (withDigest) digest = hashPartsOf(parts);
+  else for (const part of parts) void part;
   return { digest, blank, files: count, known: same };
 }
 
