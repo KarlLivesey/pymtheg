@@ -15,10 +15,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { deserialize } from "node:v8";
 import { dependencyReadsFolder } from "../dist/graph/languages/go/dependency-cache.js";
+import { pruneHooks } from "../dist/graph/cache-prune.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
@@ -657,6 +658,47 @@ test("a member of a dependency type is its declaring owner, read from the module
       assert.equal(await dependencyReadsFolder(checkout), undefined);
       process.env.PYMTHEG_CACHE_HOME = previousCache;
       assert.ok(await dependencyReadsFolder(checkout));
+      // Pruning, two days on: another build's folder and a dead writer's
+      // interrupted write go; a live writer's and the kept reads stay.
+      const namespace = join(previousCache, "go-dependency-files");
+      const current = (await readdir(namespace)).find(
+        (name) => !name.startsWith("."),
+      );
+      const old = join(namespace, "0".repeat(24), "aa");
+      await mkdir(old, { recursive: true });
+      await writeFile(join(old, "entry"), "");
+      const dead = join(namespace, current, "aa", "x.4194305000.0.tmp");
+      const live = join(namespace, current, "aa", `y.${process.pid}.0.tmp`);
+      await mkdir(dirname(dead), { recursive: true });
+      await writeFile(dead, "");
+      await writeFile(live, "");
+      const before = kept.length;
+      const later = Date.now() + 2 * 24 * 60 * 60 * 1000;
+      pruneHooks.now = () => later;
+      pruneHooks.forget();
+      try {
+        assert.ok(await dependencyReadsFolder(checkout));
+      } finally {
+        pruneHooks.now = () => Date.now();
+      }
+      assert.deepEqual(
+        (await readdir(namespace)).filter((name) => !name.startsWith(".")),
+        [current],
+      );
+      await assert.rejects(readFile(dead));
+      await readFile(live);
+      const entries = (
+        await readdir(join(namespace, current), {
+          recursive: true,
+          withFileTypes: true,
+        })
+      ).filter(
+        (entry) =>
+          entry.isFile() &&
+          !entry.name.endsWith(".tmp") &&
+          entry.name !== ".used",
+      );
+      assert.equal(entries.length, before);
     } finally {
       process.env.PYMTHEG_CACHE_HOME = previousCache;
       await rm(checkout, { recursive: true, force: true });
