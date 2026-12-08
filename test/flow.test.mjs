@@ -160,6 +160,40 @@ test("tagged outcomes and nested calls share source semantics", () => {
       (s) => s.error?.code === "channel",
     ),
   );
+  // A send on a closed, full channel is a violation, not a wait; an
+  // evaluation error in one branch fails only that branch's step, so the
+  // other branch's assertion is still found.
+  const codes = (source, scope) =>
+    new Set(model(source, scope).states.map((s) => s.error?.code));
+  assert.deepEqual(
+    [
+      codes(
+        "flow main() -> Unit { let q: Channel<Nat> = channel(1); parallel { branch { send q(1); close q; } branch { send q(2); } } return unit; }",
+      ).has("channel"),
+      codes(
+        "flow main(xs: List<Nat>) -> Unit bound xs <= 1 { parallel { branch { let first = xs[0]; } branch { assert false; } } return unit; }",
+        { inputs: { xs: [[]] } },
+      ).has("assertion"),
+    ],
+    [true, true],
+  );
+  // A failing local step ends only its branch: the others keep taking
+  // their local steps alone, and both violations are found well within
+  // the default state limit.
+  const four = model(
+    "flow main(xs: List<Nat>) -> Unit bound xs <= 1 { parallel { branch { let first = xs[0]; } branch { for i in 5 { let n = i; } } branch { for i in 5 { let n = i; } } branch { for i in 5 { let n = i; } assert false; } } return unit; }",
+    { inputs: { xs: [[]] } },
+  ).states;
+  assert.deepEqual(
+    [
+      ["index", "assertion"].every((code) =>
+        four.some((s) => s.error?.code === code),
+      ),
+      four.length < 200,
+    ],
+    [true, true],
+    String(four.length),
+  );
   // recv gives Some(value), then None once the channel is closed and
   // drained; select runs one arm that can go on, every choice explored.
   const chosen = model(
