@@ -1956,6 +1956,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           report: { snapshot: { files: [{ file }] } },
           ir: null,
           overlays: [],
+          records: ["plan:R4"],
         });
       closeHistory(runs);
       const archive = join(notes, "history.json");
@@ -1971,8 +1972,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             JSON.parse(exported).verification.runs.map((r) => r.id),
             exported.includes(root),
             loadRun(arrived, "shared-run")?.file,
+            loadRun(arrived, "shared-run")?.records,
           ],
-          [["shared-run"], false, join(fresh, "main.pym")],
+          [["shared-run"], false, join(fresh, "main.pym"), ["plan:R4"]],
         );
       } finally {
         closeHistory(arrived);
