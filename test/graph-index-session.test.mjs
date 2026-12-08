@@ -61,8 +61,12 @@ async function differencesFromCold(base, root, registry) {
 const index = (root, session) =>
   executeGraph({ command: "index", root }, { session });
 
-test("seeded edits through one production session each equal a cold index", async () => {
+test("seeded edits through one production session each equal a cold index", async (t) => {
   const production = await discoverLanguages();
+  // Every Rust analysis also checks that setup reads only the surface
+  // (setup-surface.ts); a difference fails it, and the sync with it.
+  process.env.PYMTHEG_RUST_SETUP_CHECK = "1";
+  t.after(() => delete process.env.PYMTHEG_RUST_SETUP_CHECK);
   const { base, root, write } = tree({
     "package.json": JSON.stringify({ name: "fixture", private: true }),
     "tsconfig.json": JSON.stringify({

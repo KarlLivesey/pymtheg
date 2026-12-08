@@ -16,7 +16,7 @@ import { linkOrder, symbolOrder } from "./order.js";
  * data and the `imports`, `contains`, `macros` and `modules` links. Any other
  * kind, including one added later, counts as part of the surface.
  */
-const FILE_LOCAL_LINKS = new Set([
+export const FILE_LOCAL_LINKS: ReadonlySet<string> = new Set([
   "calls",
   "values",
   "types",

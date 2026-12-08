@@ -13,6 +13,7 @@ import { fileFacts } from "../../identity.js";
 import { guard } from "../../kept-input.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
 import { resolveRustTwice } from "./resolve-twice.js";
+import { setupSurfaceDifferences } from "./setup-surface.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { decisionDigest, rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
@@ -420,6 +421,14 @@ export const rustPhases = {
           outside.set(facts[i]!.links[j]!, resolvedData(link.data)),
         );
       });
+    if (process.env.PYMTHEG_RUST_SETUP_CHECK) {
+      // The test suite's and the fuzzer's guard (setup-surface.ts).
+      const differing = setupSurfaceDifferences(args);
+      if (differing.length)
+        throw Error(
+          `Rust setup reads more than the surface: ${differing.join(", ")}`,
+        );
+    }
     const twice = handOver ? resolveRustTwice(args, outside) : undefined;
     const resolutions = twice ? twice.analysis : resolveRust(...args);
     for (let i = 0; i < updated.length; i++) {

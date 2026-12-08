@@ -407,6 +407,8 @@ export async function fuzz({
     {};
   const { graphWork, resetGraphWork } = await import(url("graph/work.js"));
   const sessions = await import(url("graph/session.js"));
+  // Every Rust analysis here also checks that setup reads only the surface.
+  process.env.PYMTHEG_RUST_SETUP_CHECK = "1";
   const registry = await discoverLanguages();
   const r = rng(seed);
   const base = mkdtempSync(join(baseArg ?? tmpdir(), "c36-fuzz-"));
@@ -459,12 +461,16 @@ export async function fuzz({
     try {
       resetGraphWork();
       if (run) sessions.confirmRun(run, completed ?? null);
-      await indexProject(root, registry, graphStore.graphStorage(store), {
+      const report = await indexProject(root, registry, graphStore.graphStorage(store), {
         excludeDirectories: [".pymtheg"],
         ...(run
           ? { kept: (module) => sessions.runKept(run, module.id, module.version) }
           : {}),
       });
+      // An analysis error is a mismatch: among them the setup guard's
+      // (setup-surface.ts), which every index here runs.
+      for (const error of report.analysisErrors)
+        mismatches.push({ seed, edit: "analysis error", error: error.message });
       if (run) sessions.completeRun(run, (completed = `run-${counts.edits}`));
       counts.residentFactsKept +=
         graphWork.counts["analyze.rust.residentFactsKept"] ?? 0;
