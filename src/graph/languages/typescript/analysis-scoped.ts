@@ -325,6 +325,21 @@ export function scopedCandidate(attempt: ScopedAttempt):
     receiverSurface(path, previous.text) !== receiverSurface(path, current.text)
       ? readers
       : undefined;
+  // A walker whose extraction read the program's object producers or a
+  // shared dependence budget cannot be extracted alone (as the edited
+  // file cannot, above): decided from its stored result, before any run.
+  if (
+    walkers &&
+    files.some((file) => {
+      if (!walkers.has(file.path)) return false;
+      const data = JSON.stringify(file.result.data);
+      return (
+        data.includes('"objectProducers":true') ||
+        data.includes('"sharedDependenceBudget":true')
+      );
+    })
+  )
+    return declined("receiver walk input");
   return {
     path,
     previous,
@@ -442,6 +457,28 @@ export function scopedAnalysis(
     loaders.some((group) => !group)
   )
     return declined("loading programs unknown");
+  // A walker in a program that loads a file renamed for the compiler (a
+  // free require or module read as the loader) is extracted with the
+  // neutral differential (analysis-group.ts), which a scoped analysis
+  // does not run: known from the stored programs, before any run.
+  if (walkers.size) {
+    const renaming = new Set(
+      files.flatMap((file) =>
+        model.renames.get(file.path)?.assumed.length
+          ? ((file.result.data as { loadedBy?: string[] } | undefined)
+              ?.loadedBy ?? [])
+          : [],
+      ),
+    );
+    if (
+      model.groups.some(
+        (group) =>
+          renaming.has(groupName(group)) &&
+          group.roots.some((root) => walkers.has(root.slice(1))),
+      )
+    )
+      return declined("receiver walk input");
+  }
   const scope: Scope = {
     path,
     also: walkers,
@@ -482,7 +519,10 @@ export function scopedAnalysis(
     const before = files.find((file) => file.path === walker)?.result;
     if (!again || !before || !complete(again.result))
       return declined("a walker's analysis");
-    const data = before.data as { loadedBy: string[]; failedFilesDigest?: string };
+    const data = before.data as {
+      loadedBy: string[];
+      failedFilesDigest?: string;
+    };
     walked.push({
       path: walker,
       result: {
