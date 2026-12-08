@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -269,7 +270,22 @@ test("a live inventory fed change notices captures what a full walk does", async
     // starting never writes over the count the first one's sync reads.
     const switched = process.env.PYMTHEG_AUTO_SYNC;
     process.env.PYMTHEG_AUTO_SYNC = "1";
+    // A sync that starts removes the files of owners that have gone (here a
+    // process that has exited) and keeps a live owner's.
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+    const owned = (owner) =>
+      join(project, `.pymtheg/rebuildable/graph-sync-notices.${owner}.x`);
+    write(project, `.pymtheg/rebuildable/graph-sync-notices.${gone}.x`, "1");
+    write(
+      project,
+      `.pymtheg/rebuildable/graph-sync-notices.${process.pid}.x`,
+      "1",
+    );
     const first = await startProjectSync(project);
+    assert.deepEqual(
+      [existsSync(owned(gone)), existsSync(owned(process.pid))],
+      [false, true],
+    );
     let second;
     try {
       noticeChange(first.autoSync.inventory, "a.ts");

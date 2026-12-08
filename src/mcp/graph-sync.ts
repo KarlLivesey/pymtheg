@@ -7,7 +7,9 @@
  * syncs, so a sync never holds up the process's queries.
  */
 import type { GraphProgress } from "../graph/commands.js";
-import { appendFileSync, rmSync } from "node:fs";
+import { appendFileSync, readdirSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { isProcessId } from "../backends/child-groups.js";
 import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { agentLimits } from "./limits.js";
@@ -239,12 +241,47 @@ export async function startProjectSync(
   } catch {
     // No folder: nothing is written, and nothing reads as current.
   }
+  sweepOwnedFiles(root);
   writeNotices(
     autoSync.inventory.noticesFile,
     Atomics.load(autoSync.inventory.counter, 0),
   );
   return { autoSync, jobs };
 }
+
+/**
+ * Removes the notice and group files whose owner has gone: a process that
+ * ended without stopping its sync (killed, crashed) leaves its own behind.
+ * A file whose owner pid is live, or cannot be told, is kept; the groups a
+ * gone owner's file lists are not killed, as their pids may name other
+ * processes by now.
+ */
+function sweepOwnedFiles(root: string): void {
+  const names = ["graphSyncNotices", "graphSyncGroups"] as const;
+  const prefixes = names.map((item) => basename(storagePath(root, item)) + ".");
+  const folder = dirname(storagePath(root, names[0]));
+  let entries: string[];
+  try {
+    entries = readdirSync(folder);
+  } catch {
+    return;
+  }
+  for (const name of entries) {
+    const prefix = prefixes.find((p) => name.startsWith(p));
+    const owner = prefix && Number(name.slice(prefix.length).split(".")[0]);
+    if (owner && isProcessId(owner) && !processLive(owner))
+      rmSync(join(folder, name), { force: true });
+  }
+}
+const processLive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // Live, but another user's.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
 
 export async function stopProjectSync(sync: ProjectSync): Promise<void> {
   stopAutoSync(sync.autoSync);
