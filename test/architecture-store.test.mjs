@@ -391,7 +391,10 @@ test("saved versions keep their exact documents, names and order across reopen",
         assert.equal(held.entity("plan:R1").name, "Before");
         assert.equal(between, undefined, "the commit came between");
         assert.equal(planning.get("plan:R1").name, "Before");
-        assert.equal((await readStoreRowsView(store)).entity("plan:R1").name, "After");
+        assert.equal(
+          (await readStoreRowsView(store)).entity("plan:R1").name,
+          "After",
+        );
       } finally {
         delete store.db.prepare;
       }
