@@ -93,10 +93,18 @@ export function entryDigest(
 /** Every entry of a version as shown, in order: a finish made from that page
  * sends it back and is refused when any entry changed since. */
 export function entriesDigest(entries: Iterable<PlanVersionEntry>) {
+  const digest = entriesDigester();
+  for (const entry of entries) digest.add(entry);
+  return digest.value();
+}
+/** `entriesDigest` made an entry at a time, beside another pass over them. */
+export function entriesDigester() {
   const digest = createHash("sha256");
-  for (const entry of entries)
-    digest.update(JSON.stringify([entry.item, entryDigest(entry)]) + "\n");
-  return digest.digest("hex").slice(0, 16);
+  return {
+    add: (entry: PlanVersionEntry) =>
+      digest.update(JSON.stringify([entry.item, entryDigest(entry)]) + "\n"),
+    value: () => digest.digest("hex").slice(0, 16),
+  };
 }
 
 /** Hash of a link's recorded fingerprint, so a later refresh is noticed. */

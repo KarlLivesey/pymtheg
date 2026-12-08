@@ -54,7 +54,7 @@ import {
   type PlanRecordInput,
 } from "./plan-records.js";
 import {
-  entriesDigest,
+  entriesDigester,
   entryDigest,
   planVersionsSchema,
   PlanVersionError,
@@ -571,6 +571,8 @@ function statusFrom(
     const toBuild: string[] = [];
     const items: PlanVersionItem[] = [];
     let matching = 0;
+    // The entries' digest made in the same pass.
+    const digest = entriesDigester();
     for (const chunk of chunks(table.versionEntries(db, chosen.id), 256)) {
       const ids = chunk.map((entry) => entry.item);
       near = {
@@ -579,6 +581,7 @@ function statusFrom(
         entries: new Map(chunk.map((entry) => [entry.item, entry])),
       };
       for (const entry of chunk) {
+        digest.add(entry);
         const links = near.links.get(entry.item)!;
         const state = judge.state(entry.item);
         const counts = groups.get(entry.group) ?? emptyCounts();
@@ -650,7 +653,7 @@ function statusFrom(
         : { items: [], total: 0 };
     version = {
       ...chosen,
-      entriesDigest: entriesDigest(table.versionEntries(db, chosen.id)),
+      entriesDigest: digest.value(),
       progress,
       groups: [...groups]
         .slice(0, listedGroups)
