@@ -144,7 +144,10 @@ test("seeded edits through one production session each equal a cold index", asyn
     const over = () => graphWork.counts["analyze.rust.residentOverBound"] ?? 0;
     assert.equal((await index(root, bounded)).sync.complete, true);
     const before = over();
-    write("src/lib.rs", "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::c()\n}\n");
+    write(
+      "src/lib.rs",
+      "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::c()\n}\n",
+    );
     assert.equal((await index(root, bounded)).sync.complete, true);
     assert.equal(over() - before, 1);
     assert.deepEqual(await differencesFromCold(base, root, production), []);
