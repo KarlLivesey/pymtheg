@@ -227,9 +227,7 @@ function runResident(
     const exit = (code: number | null, signalName: string | null) => {
       settle();
       reject(
-        Error(
-          `Rust resident analysis process exited (${code ?? signalName})`,
-        ),
+        Error(`Rust resident analysis process exited (${code ?? signalName})`),
       );
     };
     const abort = () => {
