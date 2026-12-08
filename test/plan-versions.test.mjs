@@ -41,6 +41,7 @@ import {
 } from "../dist/architecture/plan-versions-store.js";
 import { removePlanRecord } from "../dist/architecture/plan-remove.js";
 import { staleConflict } from "../dist/architecture/plan-versions.js";
+import { preparedSaveSchema } from "../dist/architecture/prepared-save.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
 import { progressContext } from "../dist/architecture/plan-progress.js";
 import {
@@ -2800,6 +2801,49 @@ test("planning records are rows that follow the active revision, filled for an o
     }
     await removePlanRecord({ ...options, item: "Q1" });
     assert.deepEqual([...(await pageHashes()).keys()], []);
+    // A plan repeating an ID: renaming the first definition leaves the
+    // other under the ID, in the same change.
+    const twice = await openArchitectureStore(root, { writer });
+    try {
+      const head = storeActiveRevisionId(twice);
+      await saveStoreCheckpoint(twice, "Repeated ID", "test", [
+        ...storeDocumentPaths(twice, head).map((path) =>
+          readStoreDocument(twice, head, path),
+        ),
+        {
+          path: "architecture/plan.json",
+          text: JSON.stringify({
+            schema: "pymtheg.plan/v1",
+            items: ["First", "Second"].map((title) => ({
+              ...newPlanItem("D1"),
+              title,
+            })),
+          }),
+        },
+      ]);
+    } finally {
+      closeArchitectureStore(twice);
+    }
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "D2", renameFrom: "D1" },
+        { item: "D1", note: "Kept" },
+      ],
+    });
+    assert.deepEqual(
+      [
+        (await planItemDetail({ ...options, item: "D2" })).title,
+        (await planItemDetail({ ...options, item: "D1" })).note,
+      ],
+      ["First", "Kept"],
+    );
+    // A save's history records are refused with a hole among them.
+    assert.equal(
+      preparedSaveSchema.shape.records.safeParse(Array(3)).success,
+      false,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

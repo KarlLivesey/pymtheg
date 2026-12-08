@@ -31,7 +31,15 @@ export const preparedSaveSchema = z
     regression: z.string().nullable(),
     /** Planning records the head has and the next design does not. */
     removed: z.array(z.string()),
-    records: z.array(z.tuple([z.string(), z.string(), z.string()])),
+    /** Recorded-history records, flat (`indexRecords`): checked for their
+     * shape, not parsed one by one. */
+    records: z.custom<string[]>((value) => {
+      if (!Array.isArray(value) || value.length % 3) return false;
+      // By index: a hole is refused (`every` would skip it).
+      for (let i = 0; i < value.length; i++)
+        if (typeof value[i] !== "string") return false;
+      return true;
+    }, "Recorded-history records are kind, key and digest strings"),
   })
   .strict();
 export type PreparedSave = z.infer<typeof preparedSaveSchema>;
