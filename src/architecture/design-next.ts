@@ -507,7 +507,9 @@ function touchedDesign(changed: readonly string[]) {
     else if (id.startsWith(rowChange + "link:"))
       links.add(id.slice(rowChange.length + 5));
     else if (id.startsWith(entryChange))
-      entries.push(JSON.parse(id.slice(entryChange.length)) as [string, string]);
+      entries.push(
+        JSON.parse(id.slice(entryChange.length)) as [string, string],
+      );
   return { versions, links, entries };
 }
 
@@ -559,7 +561,11 @@ const entryChange = "row:entry:";
 const entryTriggers = ["INSERT", "UPDATE", "DELETE"]
   .map((event) => {
     const rows = (
-      event === "INSERT" ? ["NEW"] : event === "DELETE" ? ["OLD"] : ["NEW", "OLD"]
+      event === "INSERT"
+        ? ["NEW"]
+        : event === "DELETE"
+          ? ["OLD"]
+          : ["NEW", "OLD"]
     ).map((row) => {
       const id = `'${entryChange}' || json_array(${row}.version, ${row}.item)`;
       return `INSERT INTO design_text_changes SELECT ${id} WHERE NOT EXISTS (SELECT 1 FROM design_text_changes WHERE id = ${id});`;
