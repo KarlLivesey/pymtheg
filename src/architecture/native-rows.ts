@@ -164,10 +164,20 @@ export function nativeRecordsOfRows(
       `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE ${where} AND ${native} ORDER BY document, position`,
     );
   const byLength = select("length(CAST(id AS BLOB)) > ?");
-  // Facts kept under another rule are not this version's: none.
-  const facts = db.prepare(
-    "SELECT hash, exact_numbers FROM plan_documents WHERE document = ? AND rule = ?",
-  );
+  // Facts kept under another rule are not this version's: none. A store an
+  // earlier version wrote, opened only to read, has no table for them yet:
+  // none either.
+  let facts: StatementSync | null | undefined;
+  const factsOf = (path: string) => {
+    facts ??= db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_documents'")
+      .get()
+      ? db.prepare(
+          "SELECT hash, exact_numbers FROM plan_documents WHERE document = ? AND rule = ?",
+        )
+      : null;
+    return facts?.get(path, factsRule);
+  };
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
     byParent = select("parent = ?");
@@ -221,7 +231,7 @@ export function nativeRecordsOfRows(
       return found;
     },
     planFacts: (path) => {
-      const row = facts.get(path, factsRule);
+      const row = factsOf(path);
       return row
         ? { hash: String(row.hash), exactNumbers: Number(row.exact_numbers) }
         : undefined;
