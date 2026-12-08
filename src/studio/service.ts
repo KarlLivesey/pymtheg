@@ -279,6 +279,15 @@ export async function withdrawArchitectureReview(
   );
 }
 
+/** The planning records linked to what a run verified (its files, or its
+ * entry in them). */
+export async function verifiedRecords(
+  service: StudioService,
+  files: string[],
+  entry: string | undefined,
+) {
+  return queries.verifiedRecords(service.architecture, files, entry);
+}
 export async function candidatePlanImpact(
   service: StudioService,
   catalogue: SourceCatalogue,

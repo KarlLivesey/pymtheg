@@ -181,6 +181,17 @@ test("agent checks report affected plans against the proposed source and preserv
       checkScope: "entry",
       buffers: { "main.pym": source.replace("count: Nat", "count: String") },
     });
+    // A run names the planning records linked to what it verified: a check
+    // the records on its files, a verification those on its entry.
+    const other = await call(client, "explore_behaviour", {
+      file: "other.pym",
+      entry: "other",
+      method: "verify",
+    });
+    assert.deepEqual(
+      [changed.verifiedRecords, other.verifiedRecords],
+      [["plan:A"], ["plan:B"]],
+    );
     assert.equal(changed.planImpact.affectedPlanCount, 1);
     assert.equal(changed.planImpact.outsideScopePlanCount, 1);
     assert.equal(changed.planImpact.items[0].planId, "plan:A");

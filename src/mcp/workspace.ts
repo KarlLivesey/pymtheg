@@ -72,6 +72,9 @@ export interface AgentRun {
   analysed?: { kind: string; checkScope?: AgentRequest["checkScope"] };
   planImpact?: Awaited<ReturnType<typeof studio.candidatePlanImpact>> | null;
   planImpactError?: string;
+  /** The planning records linked to what the run verified: its entry, or
+   * the files a check read. */
+  records?: string[];
 }
 export interface AgentRequest {
   file: string;
@@ -489,6 +492,16 @@ async function execute(
       run.planImpactError =
         "Planning impact is unavailable because this run did not retain a source catalogue.";
   }
+  if (!signal.aborted)
+    try {
+      run.records = await studio.verifiedRecords(
+        workspace.access,
+        report.snapshot.files.map((f) => relative(workspace.root, f.file)),
+        kind === "check" ? undefined : request.entry,
+      );
+    } catch {
+      // Without a readable design the run links to no records.
+    }
   if (signal.aborted) report.session.state = "Cancelled";
   saveRun(workspace.history, run);
   remember(workspace, run);
@@ -619,6 +632,7 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
         }
       : null,
     usedUnsavedBuffers: run.overlays.map((p) => relative(workspace.root, p)),
+    verifiedRecords: run.records ?? [],
     planImpact: run.planImpact
       ? {
           ...run.planImpact,

@@ -56,6 +56,9 @@ read_run. Full findings stay immutable there. `results.unresolvedClaims` names
 the first five unresolved claims and why. Check scope defaults to entry/imports
 and related callers; `entry`/`project` are explicit
 alternatives. Buffers can check unsaved/new files without writing disk.
+Each run's reply names `verifiedRecords`: the planning records linked to what
+it verified (the declarations of the files a check read, or a simulation's or
+verification's entry), kept with the run.
 
 ```js
 // verified-mcp
