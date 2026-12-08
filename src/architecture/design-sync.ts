@@ -18,6 +18,7 @@
 import { lstat } from "node:fs/promises";
 import { withLocalDesign } from "./design-local.js";
 import { storagePath, openDatabase } from "../storage/local.js";
+import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import {
   designText,
@@ -306,6 +307,61 @@ async function storeView(root: string) {
 }
 type StoreView = Awaited<ReturnType<typeof storeView>>;
 
+/**
+ * Keeps the stat keys a check had to read files to confirm. A clone,
+ * checkout, copy or restore gives every file a new inode and times but not
+ * new text, so without this every later check and write reads every design
+ * file again. Written only while the store still holds exactly this folder,
+ * under the design lock; best effort (a read-only store keeps reading).
+ */
+async function keepStatKeys(
+  root: string,
+  view: NonNullable<StoreView>,
+  state: FolderState,
+  /** When the scan started: a file modified within the racy window before
+   * it (an edit in the tick it was read) keeps no key. */
+  started: bigint,
+) {
+  const next = manifestOf(state, started);
+  if (
+    ![...next].some(
+      ([path, entry]) =>
+        entry.stat && view.manifest.get(path)?.stat !== entry.stat,
+    )
+  )
+    return;
+  const digest = stateDigest(state);
+  try {
+    await withDesignLock(root, async () => {
+      const db = openDatabase(storagePath(root, "planning"));
+      try {
+        await withWriteLock(db, () => {
+          beginImmediate(db);
+          try {
+            const marks = db
+              .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?,?)")
+              .all(written, dirty, loading, writing);
+            if (
+              marks.length === 1 &&
+              marks[0]!.key === written &&
+              marks[0]!.value === digest
+            )
+              writeManifest(db, readManifest(db), next);
+            db.exec("COMMIT");
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+          }
+        });
+      } finally {
+        db.close();
+      }
+    });
+  } catch {
+    // Kept for the next check to try again.
+  }
+}
+
 /** Whether the store's marks say it already holds `digest`. */
 const holds = (view: StoreView, digest: string) =>
   view?.marks.get(written) === digest && view.marks.size === 1;
@@ -377,14 +433,21 @@ export function checkDesignText(root: string): number {
 export async function loadDesignText(
   root: string,
   writer?: HistoryWriter,
+  /** Keep stat keys the check had to read files for: a write's check only,
+   * so a read never writes to the store (a read-only or backup open). */
+  keepKeys = true,
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
   // The quick check needs no lock and reads only the files changed since
   // the store's manifest: the store says it holds this folder and no write
   // or load is under way. Otherwise look again under the lock.
   const view = await storeView(root);
+  const started = BigInt(Date.now()) * 1_000_000n;
   const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
   if (nothingToLoad(quick, view)) return "none";
-  if (holds(view, stateDigest(quick!))) return "current";
+  if (holds(view, stateDigest(quick!))) {
+    if (keepKeys) await keepStatKeys(root, view!, quick!, started);
+    return "current";
+  }
   return withDesignLock(root, async () => {
     const state = scanDesignFolder(root, noManifest(), true);
     // No folder, or the folder as init leaves it: nothing to load (a store
@@ -416,14 +479,14 @@ export function loadDesignTextForRead(
   root: string,
   writer?: HistoryWriter,
 ): Promise<LoadResult> {
-  if (holdsDesignLock(root)) return loadDesignText(root, writer);
+  if (holdsDesignLock(root)) return loadDesignText(root, writer, false);
   let checks = readChecks.get(root);
   if (!checks)
     readChecks.set(root, (checks = { writer, running: null, queued: null }));
-  else if (checks.writer !== writer) return loadDesignText(root, writer);
+  else if (checks.writer !== writer) return loadDesignText(root, writer, false);
   const state = checks;
   const run = () => {
-    const check = loadDesignText(root, writer);
+    const check = loadDesignText(root, writer, false);
     state.running = check;
     const ended = () => {
       if (state.running === check) state.running = null;

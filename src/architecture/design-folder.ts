@@ -77,14 +77,16 @@ export function scanDesignFolder(
   let total = 0;
   // Synchronous calls: a walk of thousands of files costs a few
   // milliseconds instead of a thread-pool round trip per file.
-  const walk = (directory: string) => {
+  // Each entry's path and folder-relative name are made from its parent's,
+  // not by path arithmetic per file (a large plan is tens of thousands).
+  const walk = (directory: string, prefix: string) => {
     const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink())
       throw Error(`${relative(root, directory)} must be a real directory`);
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      const path = join(directory, entry.name),
-        name = relative(top, path).split(sep).join("/");
-      if (entry.isDirectory()) walk(path);
+      const path = directory + sep + entry.name,
+        name = prefix + entry.name;
+      if (entry.isDirectory()) walk(path, name + "/");
       // Only the writer's own staging files are skipped, never a document.
       else if (designStagingName.test(entry.name) || !designPath(name))
         continue;
@@ -121,7 +123,7 @@ export function scanDesignFolder(
       }
     }
   };
-  walk(top);
+  walk(top, "");
   return files;
 }
 
@@ -137,8 +139,12 @@ export const blankState = (state: FolderState) =>
 
 /** The manifest to keep for `state`, recorded now: an entry modified within
  * `racyNs` of now keeps no stat, so it is read again at the next check. */
-export function manifestOf(state: FolderState): Manifest {
-  const now = BigInt(Date.now()) * 1_000_000n;
+export function manifestOf(
+  state: FolderState,
+  /** When the files were read (a scan's start): one modified within the
+   * racy window before it keeps no key. */
+  now: bigint = BigInt(Date.now()) * 1_000_000n,
+): Manifest {
   return new Map(
     [...state].map(([path, file]) => [
       path,
