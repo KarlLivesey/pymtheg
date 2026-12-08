@@ -397,8 +397,10 @@ export function authoredDocuments(
       ...sourceRegistry(documents).nativeDocuments,
       nativePlanPath,
       // A plan kept in pages (plan-pages.ts) is authored as its one document is.
+      // The revision's paths come from the index: a caller may pass only
+      // the registry document.
       ...nativePlanDocuments(
-        documents.map((d) => d.path),
+        [...new Set([...index.documents, ...documents].map((d) => d.path))],
         () => documents.find((d) => d.path === sourceRegistryPath)?.text,
       ),
     ]);

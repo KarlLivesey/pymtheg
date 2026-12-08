@@ -46,6 +46,8 @@ interface Item {
   /** Not built yet: the parts (clauses) it still waits on. */
   missingParts?: { item: string; title: string; state: string }[];
   missingPartsTotal?: number;
+  /** Only all its live parts build it. */
+  requires?: "parts";
 }
 interface Status {
   revision: string;
@@ -380,6 +382,10 @@ export function PlanVersionsPanel({
                         {(i.missingPartsTotal ?? 0) > i.missingParts.length
                           ? `, … (${i.missingPartsTotal})`
                           : ""}
+                      </div>
+                    ) : i.requires && i.state === "planned" ? (
+                      <div className="muted">
+                        Built only by its parts, and it has no live part
                       </div>
                     ) : null}
                   </td>

@@ -12,6 +12,7 @@ import {
   rustMachine,
   RustUnsupported,
   SLEEP,
+  rustRangeHelper,
   rustSleepHelper,
   rustChannelHelper,
   rustChannelNames,
@@ -35,13 +36,13 @@ import {
   type Emission,
 } from "./scaffold.js";
 const rustReserved = new Set(
-  "PymthegContracts bool std num_bigint _ as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while abstract become box do final macro override priv typeof unsized virtual yield try".split(
+  "PymthegContracts pymtheg_in_range bool std num_bigint _ as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while abstract become box do final macro override priv typeof unsized virtual yield try".split(
     " ",
   ),
 );
 const goReserved = new Set(
   [
-    "PymthegContracts panic big _ break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var Result ResultOk ResultErr",
+    "PymthegContracts pymthegInRange panic big _ break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var Result ResultOk ResultErr",
     // Predeclared identifiers: a parameter or local of the same name would
     // shadow the builtin that generated bodies call.
     "any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr true false iota nil append cap clear close complex copy delete imag len make max min new print println real recover",
@@ -659,6 +660,7 @@ export function emitRust(
       );
     }
   if (scope.usage.sleep) lines.push(...rustSleepHelper, "");
+  if (scope.usage.range) lines.push(...rustRangeHelper, "");
   if (scope.usage.channel) lines.push(...rustChannelHelper, "");
   const bigints = integers || scope.usage.bigint;
   if (bigints && !integers)

@@ -19,14 +19,15 @@
  *    as `unknown "…"` (a type as a placeholder), which the checker reports as an
  *    unknown decision, and is listed in `unresolved`. Nothing is guessed.
  * The source names the record it came from; it is returned, never saved. */
-import { architectureDetail } from "../architecture/model.js";
+import { parseArchitectureJson } from "../architecture/json.js";
 import type {
-  ArchitectureDocument,
   ArchitectureEntity,
+  ArchitectureIndex,
 } from "../architecture/schema.js";
 import {
   readStoreDocument,
   readStoreIndexAsync,
+  type ArchitectureStore,
 } from "../architecture/store.js";
 import { StudioError } from "./errors.js";
 import { builtinTypeNames, primitiveTypeNames } from "../semantic/core.js";
@@ -171,16 +172,77 @@ export interface ModelStep {
   }[];
 }
 
+/** What every model of one revision reads, read once: the index, its
+ * records by ID, call edges by caller, types by name, the `uses-type`
+ * resolutions and each catalogue document parsed once. Models of many
+ * records (the contracts section's page) share one. */
+export interface ModelContext {
+  store: ArchitectureStore;
+  index: ArchitectureIndex;
+  entities: Map<string, ArchitectureEntity>;
+  /** Each record's own call list (`edges` or `calls`), in step order. */
+  calls: Map<string, ArchitectureIndex["edges"]>;
+  typesByKey: Map<string, ArchitectureEntity[]>;
+  /** The type each signature names, as the index resolved it in the
+   * document of the record that owns the signature: its `uses-type` edges,
+   * by owner, field (`args` or `returns`) and name. */
+  typeUses: Map<string, string>;
+  /** Each document's parsed JSON (null when it is not JSON). */
+  parsed: Map<string, unknown>;
+}
+
+/** The last context read from each store: a revision's content never
+ * changes, so the next page of the same revision reads none of it again. */
+const lastContext = new WeakMap<ArchitectureStore, ModelContext>();
+
+export async function modelContext(
+  architecture: ArchitectureAccess,
+  revision: string,
+): Promise<ModelContext> {
+  const store = await architectureAccess.open(architecture);
+  const last = store && lastContext.get(store);
+  if (last && last.index.id === revision) return last;
+  const index = store ? await readStoreIndexAsync(store, revision) : undefined;
+  if (!store || !index)
+    throw new StudioError(404, "Architecture revision not found");
+  const calls = new Map<string, ArchitectureIndex["edges"]>(),
+    typesByKey = new Map<string, ArchitectureEntity[]>(),
+    typeUses = new Map<string, string>();
+  for (const e of index.edges)
+    if (e.pointer[2] === "edges" || e.pointer[2] === "calls")
+      calls.set(e.from, [...(calls.get(e.from) ?? []), e]);
+    else if (e.kind === "uses-type")
+      typeUses.set(JSON.stringify([e.from, e.pointer[2], e.targetName]), e.to);
+  for (const edges of calls.values()) edges.sort((a, b) => a.order - b.order);
+  for (const e of index.entities)
+    if (e.kind === "type")
+      typesByKey.set(e.key, [...(typesByKey.get(e.key) ?? []), e]);
+  const context: ModelContext = {
+    store,
+    index,
+    entities: new Map(index.entities.map((e) => [e.id, e])),
+    calls,
+    typesByKey,
+    typeUses,
+    parsed: new Map(),
+  };
+  lastContext.set(store, context);
+  return context;
+}
+
 export async function recordModel(
   architecture: ArchitectureAccess,
   revision: string,
   id: string,
 ): Promise<RecordModel> {
-  const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreIndexAsync(store, revision) : undefined;
-  if (!store || !index)
-    throw new StudioError(404, "Architecture revision not found");
-  const entity = index.entities.find((e) => e.id === id);
+  return recordModelIn(await modelContext(architecture, revision), id);
+}
+
+/** One record's model, from a revision's context. */
+export function recordModelIn(context: ModelContext, id: string): RecordModel {
+  const { store, index, entities, typeUses } = context,
+    revision = index.id;
+  const entity = entities.get(id);
   if (!entity) throw new StudioError(404, "Architecture record not found");
   // Only an imported catalogue's function: the index records one at
   // `["functions", i]` of its document (model-catalogue.ts). Source contracts
@@ -209,24 +271,24 @@ export async function recordModel(
           : ` It is a ${entity.kind} record in ${entity.document}.`),
     );
   }
-  const documents = new Map<string, ArchitectureDocument>();
   const data = (e: ArchitectureEntity): Record<string, unknown> => {
-    let document = documents.get(e.document);
-    if (!document) {
-      document = readStoreDocument(store, revision, e.document);
-      documents.set(e.document, document);
+    let value = context.parsed.get(e.document);
+    if (value === undefined) {
+      const document = readStoreDocument(store, revision, e.document);
+      value = document.path.toLowerCase().endsWith(".json")
+        ? parseArchitectureJson(document.text).value
+        : null;
+      context.parsed.set(e.document, value);
     }
-    const value = architectureDetail(document, e.pointer);
+    for (const part of e.pointer)
+      value =
+        Array.isArray(value) && typeof part === "number"
+          ? value[part]
+          : object(value) && Object.hasOwn(value, part)
+            ? value[part]
+            : undefined;
     return object(value) ? value : {};
   };
-  const entities = new Map(index.entities.map((e) => [e.id, e]));
-  /** The type each signature names, as the index resolved it in the
-   * document of the record that owns the signature: its `uses-type` edges,
-   * by owner, field (`args` or `returns`) and name. */
-  const typeUses = new Map<string, string>();
-  for (const e of index.edges)
-    if (e.kind === "uses-type")
-      typeUses.set(JSON.stringify([e.from, e.pointer[2], e.targetName]), e.to);
   const unresolved: RecordModel["unresolved"] = [];
   /** Each placeholder type's name, with why its type is withheld: a value
    * of one is never compared, even with the same placeholder. */
@@ -307,14 +369,12 @@ export async function recordModel(
     const definedIn =
       name === undefined
         ? []
-        : index.entities
+        : (context.typesByKey.get(name) ?? [])
             .filter(
               (e) =>
-                e.kind === "type" &&
-                e.key === name &&
                 // A built-in's name is a catalogue type only in its own
                 // document (model-type-references.ts).
-                (!builtin.has(name) || e.document === owner.document),
+                !builtin.has(name) || e.document === owner.document,
             )
             .map((e) => e.document)
             .sort();
@@ -387,13 +447,7 @@ export async function recordModel(
   );
   // The steps: the record's own call list (`edges` or `calls`), not the
   // type references its arguments and result make.
-  const edges = index.edges
-    .filter(
-      (e) =>
-        e.from === entity.id &&
-        (e.pointer[2] === "edges" || e.pointer[2] === "calls"),
-    )
-    .sort((a, b) => a.order - b.order);
+  const edges = context.calls.get(entity.id) ?? [];
   const rawEdges: unknown[] = Array.isArray(self.edges)
     ? (self.edges as unknown[])
     : [];

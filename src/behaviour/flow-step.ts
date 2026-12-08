@@ -3,7 +3,12 @@
 import type { Expr } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult, variants } from "../semantic/core.js";
-import { expressionValue, fieldValue, type Value } from "./values.js";
+import {
+  expressionValue,
+  fieldValue,
+  outOfRange,
+  type Value,
+} from "./values.js";
 import {
   FlowUnsupported,
   unrunStatements,
@@ -485,6 +490,17 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         return [edge(next, "channel")];
       }
       frame.env[stmt.name] = value(stmt.expr);
+      // A typed let's conversion to a ranged type fails when it does not fit.
+      if (stmt.type) {
+        const type = plan.ir.types.get(nodeKey(stmt.type.span));
+        if (type?.kind === "primitive" && type.range)
+          outOfRange(
+            frame.env[stmt.name]!,
+            type.range,
+            `The value converted to ${type.range.name}`,
+            stmt.span,
+          );
+      }
       break;
     case "assign":
       frame.env[stmt.name] = value(stmt.expr);

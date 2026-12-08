@@ -21,6 +21,15 @@ import type { ContractType } from "./document.js";
 
 /** Helper functions a body may need, emitted once per file. */
 export const typeScriptHelpers = {
+  // A ranged integer (`type U8 = Nat in 0..255;`) fails before any later
+  // step when it leaves its range.
+  pymthegInRange: [
+    "function pymthegInRange(value: bigint, min: bigint, max: bigint, what: string): bigint {",
+    "  if (value < min || value > max)",
+    "    throw new RangeError(`${what} is ${value}, outside ${min}..${max}`);",
+    "  return value;",
+    "}",
+  ],
   pymthegEqual: [
     "function pymthegEqual(a: unknown, b: unknown): boolean {",
     "  if (a === b) return true;",
@@ -194,6 +203,9 @@ const objectKey = (name: string) =>
 
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
+    case "inRange":
+      f.scope.helpers.add("pymthegInRange");
+      return `pymthegInRange(${expression(f, e.value)}, ${e.min}n, ${e.max}n, ${JSON.stringify(e.what)})`;
     case "literal":
       return e.value === null ? "undefined" : JSON.stringify(e.value);
     case "integer":
