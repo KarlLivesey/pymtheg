@@ -6,6 +6,7 @@ import {
   documentCountsWithinLimits,
 } from "./limits.js";
 import { z } from "zod";
+import { sortedJson } from "../shared/order.js";
 import { sourceSelectionSchema } from "../shared/source-contracts.js";
 /** A project-relative folder or file path, with "/" separators. */
 const projectPath = (message: string) =>
@@ -582,6 +583,18 @@ export const planItemSchema = z
   })
   .passthrough();
 export type PlanItem = z.infer<typeof planItemSchema>;
+
+/** A record in the plan-item schema's key order, the order every writer of
+ * a plan gives it (the store's plan text and the design folder's record
+ * files alike), so its text changes only when the record does, however a
+ * change added its fields. A record the schema would change keeps its own
+ * order. */
+export function canonicalPlanItem<T extends { id: string }>(item: T): T {
+  const parsed = planItemSchema.safeParse(item);
+  return parsed.success && sortedJson(parsed.data) === sortedJson(item)
+    ? (parsed.data as unknown as T)
+    : item;
+}
 /** Which earlier revision a document link is compared with, and what it truthfully is. */
 export function linkComparisonBase(
   item: Pick<

@@ -35,7 +35,11 @@ import {
   planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
-import { planItemSchema, type ArchitectureDocument } from "./schema.js";
+import {
+  canonicalPlanItem,
+  planItemSchema,
+  type ArchitectureDocument,
+} from "./schema.js";
 
 /** Relative path in the design folder → file text. */
 export type DesignText = Map<string, string>;
@@ -247,16 +251,6 @@ export function designDataText(design: DesignData): DesignText {
   for (const change of design.changes)
     files.set(`history/${fileName(change.id)}.json`, line(change));
   return files;
-}
-
-/** A record in the plan-item schema's key order, the order Pymtheg's own
- * writes give it, so a record file changes only when the record does. A
- * record the schema would change keeps its own order. */
-function canonicalPlanItem(item: { id: string }) {
-  const parsed = planItemSchema.safeParse(item);
-  return parsed.success && sortedJson(parsed.data) === sortedJson(item)
-    ? parsed.data
-    : item;
 }
 
 export function splitPlan(text: string): SplitPlan | null {

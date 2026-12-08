@@ -34,7 +34,7 @@ import {
   planSchema,
   type PlanItem,
 } from "../architecture/schema.js";
-import { newRecordDocument } from "../architecture/plan-pages.js";
+import { newRecordDocument, pageText } from "../architecture/plan-pages.js";
 import { StudioError } from "./errors.js";
 import type { StudioFile } from "./protocol.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -436,7 +436,7 @@ export async function savePlanItem(
       documentsWith(
         (head?.documents ?? []).map((d) => d.path),
         (path) => read!(path),
-        { path, text: JSON.stringify(current, null, 2) },
+        { path, text: pageText(current, current.items) },
       ),
       target && item.id !== originalId
         ? [{ from: originalId, to: item.id }]
