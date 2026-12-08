@@ -12,6 +12,7 @@ import * as graphStore from "../dist/graph/store.js";
 import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
@@ -61,7 +62,7 @@ const visible = (bundle) =>
   bundle.documents.filter((d) => !d.path.startsWith(".pymtheg"));
 
 test("imported records, documents, versions, search and plans round-trip through the API", () =>
-  withStudio(async ({ call, ok }) => {
+  withStudio(async ({ call, ok, root }) => {
     const doc = {
       path: "catalogue.json",
       text: JSON.stringify({
@@ -211,6 +212,28 @@ test("imported records, documents, versions, search and plans round-trip through
     });
     assert.equal(refused.status, 400);
     assert.match(refused.body.error, /identity/);
+    // A new record saved into a paged plan (over 1,000 records) is answered
+    // with its ID from the page it went to.
+    await changePlanVersion({
+      root,
+      writer: {
+        origin: { machine: "m", actor: "a", author: "A" },
+        now: () => "2026-12-08T00:00:00.000Z",
+      },
+      action: "start",
+      id: "v1",
+      items: Array.from({ length: 1001 }, (_, i) => ({
+        item: "P" + i,
+        title: "Paged " + i,
+      })),
+    });
+    const paged = await ok("architecture/plan", {
+      revision: (await ok("architecture")).index.id,
+      label: "On a page",
+      item: { ...newPlanItem(""), title: "On a page" },
+      answer: "saved",
+    });
+    assert.equal(paged.record, "plan:R1");
   }));
 
 test("invalid requests, missing content and busy stores return actionable errors", () =>

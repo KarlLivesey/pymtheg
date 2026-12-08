@@ -762,7 +762,10 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       signal,
     );
     assert.notEqual(named.id, reviewed.id);
-    assert.equal(named.snapshotHash, reviewed.snapshotHash);
+    assert.equal(
+      named.snapshotHash,
+      (await studio.architectureOverview(app, reviewed.id)).index.snapshotHash,
+    );
     const diff = await studio.compareArchitecture(app, named.id, reviewed.id);
     assert.deepEqual([diff.changed, diff.added, diff.removed], [[], [], []]);
     assert.ok(
