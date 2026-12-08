@@ -28,7 +28,7 @@ import * as sourceCatalogues from "./service-source-catalogue.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import {
   readStoreDocument,
-  readStoreIndexAsync,
+  readStoreRevisionView,
 } from "../architecture/store.js";
 
 export async function sourceContractDetail(
@@ -82,14 +82,16 @@ export async function sourceContractDetail(
     !!expectations && Object.hasOwn(expectations, options.id);
   let recorded: SourceCatalogue | undefined;
   if (revision) {
+    // Only whether the revision holds the catalogue: its documents as a
+    // side lists them, nothing indexed.
     const store = await architectureAccess.open(architecture);
-    const index = store
-      ? await readStoreIndexAsync(store, revision)
+    const view = store
+      ? await readStoreRevisionView(store, revision)
       : undefined;
-    if (index?.documents.some((d) => d.path === sourceContractsPath))
+    if (view?.documents.some((d) => d.path === sourceContractsPath))
       recorded = sourceCatalogueSchema.parse(
         JSON.parse(
-          readStoreDocument(store!, index.id, sourceContractsPath).text,
+          readStoreDocument(store!, view.id, sourceContractsPath).text,
         ),
       );
   }
