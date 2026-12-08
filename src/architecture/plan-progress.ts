@@ -60,6 +60,9 @@ export interface ProgressContext {
    * up through `satisfies` or parts are remembered, so streaming a version's
    * entries keeps no per-entry state. */
   state: (item: string) => EntryProgressState;
+  /** The parts the built rule counts for an item judged through its parts
+   * (none when its own state settles it): what "waits on" may list. */
+  countedParts: (item: string) => readonly string[];
 }
 
 /** What one item's progress rests on: a state of its own, or the items that
@@ -220,6 +223,10 @@ export function progressContext(
       // it again, as another item's satisfier or part, reads only its basis.
       memo.delete(item);
       return result;
+    },
+    countedParts: (item) => {
+      const found = basis(item);
+      return "state" in found ? [] : found.parts;
     },
   };
 }
