@@ -78,7 +78,11 @@ import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
-import { versionShape, type PlanReading } from "./plan-version-shape.js";
+import {
+  planItemsAt,
+  versionShape,
+  type PlanReading,
+} from "./plan-version-shape.js";
 import { planRowsFresh, recordHistory } from "./plan-rows.js";
 import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
@@ -163,13 +167,14 @@ export async function withPlan<T>(
         ))
     )
       throw new PlanVersionError("no-plan", noPlan(!!store));
-    let items: readonly PlanItem[] | undefined;
+    const revision = storeActiveRevisionId(store) ?? "";
     const plan: PlanReading = {
-      revision: storeActiveRevisionId(store) ?? "",
-      records: planRecordsReader(
-        store.db,
-        () => (items ??= readPlanDocument(store)?.plan.items ?? []),
-      ),
+      revision,
+      records: planRecordsReader(store.db, () => {
+        // Checked as the head plan is read elsewhere (refused when invalid).
+        readPlanDocument(store);
+        return planItemsAt(store, revision);
+      }),
     };
     // A write takes the store's write lock after the graph sync, waiting
     // for another writer without a deadline, and writes in that transaction.
