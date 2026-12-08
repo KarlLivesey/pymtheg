@@ -8,7 +8,7 @@
  */
 import type { GraphProgress } from "../graph/commands.js";
 import { appendFileSync, rmSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { ownedFile, sweepOwnedFiles } from "./sync-owned-files.js";
 import { setTimeout as pause } from "node:timers/promises";
 import { agentLimits } from "./limits.js";
 import { freemem } from "node:os";
@@ -233,12 +233,18 @@ export async function startProjectSync(
   // file. One it cannot read makes every capture read as not current.
   // Its own file, named for this owner: another session's auto-sync on the
   // same project counts its own notices and never writes this one.
-  autoSync.inventory.noticesFile = `${storagePath(root, "graphSyncNotices")}.${process.pid}.${randomUUID()}`;
+  autoSync.inventory.noticesFile = ownedFile(
+    storagePath(root, "graphSyncNotices"),
+  );
   try {
     storagePath(root, "graphSyncNotices", true);
   } catch {
     // No folder: nothing is written, and nothing reads as current.
   }
+  sweepOwnedFiles([
+    storagePath(root, "graphSyncNotices"),
+    storagePath(root, "graphSyncGroups"),
+  ]);
   writeNotices(
     autoSync.inventory.noticesFile,
     Atomics.load(autoSync.inventory.counter, 0),
