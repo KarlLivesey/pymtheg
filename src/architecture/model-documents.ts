@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { errorMessage } from "../shared/error-message.js";
+import { knownDocument } from "./stored-document.js";
 import { sourceCatalogueSchema } from "../shared/source-contracts.js";
 import {
   architectureMarkdown,
@@ -37,7 +38,7 @@ export function indexDocumentText(
     owner: "documents",
     status: "retained-unverified",
     summary: "Complete retained document",
-    contentHash: hash(d.text),
+    contentHash: knownDocument(d)?.hash ?? hash(d.text),
     document: d.path,
     pointer: [],
     identity: "name-derived",

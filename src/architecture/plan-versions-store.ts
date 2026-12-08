@@ -1140,7 +1140,7 @@ export async function saveRecords(
       service,
       snapshot.revision,
       primary?.path ?? nativePlanPath,
-      primary?.text ?? JSON.stringify({ ...snapshot.plan, items }, null, 2),
+      primary?.text ?? pageText(snapshot.plan, items),
       label,
       input.signal ?? new AbortController().signal,
       false,

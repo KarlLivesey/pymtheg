@@ -779,6 +779,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       items: [{ item: "T2", renameFrom: "T1" }],
     });
     await removePlanRecord({ ...options, item: "T2" });
+    // A record renamed and kept: the ID it left is added to it, and the
+    // store's text and the folder's file give its fields in one order.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "T3", title: "Kept" }],
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "T4", renameFrom: "T3" }],
+    });
     // A version of many entries, its entries changed one at a time (each
     // save makes only the entry files that changed): one changed, one
     // added, one removed (dropped, then its record removed). The version is
