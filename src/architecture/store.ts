@@ -358,15 +358,20 @@ export function storeDocumentHashes(
   );
 }
 /** Whether the store retains revision `id`: a checkpoint (or a revision of
- * an older store) with its documents, none of them read. */
+ * an older store) with its documents, none of them read. Its document rows
+ * are checked against the identity its save recorded, as a read of its
+ * index checks them: a missing or changed row is refused. */
 export function storeHasRevision(store: ArchitectureStore, id: string) {
-  const snapshot = snapshotId(store.db, version(store), id);
-  return (
-    !!snapshot &&
-    !!store.db
-      .prepare("SELECT 1 FROM documents WHERE revision = ? LIMIT 1")
-      .get(snapshot)
-  );
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) return false;
+  const rows = store.db
+    .prepare("SELECT path, hash FROM documents WHERE revision = ?")
+    .all(record.snapshot)
+    .map((r) => ({ path: String(r.path), hash: String(r.hash) }));
+  const { contentHash } = JSON.parse(record.json) as StoredIndexRecord;
+  if (contentHash !== undefined && documentSetHash(rows) !== contentHash)
+    throw Error("Stored architecture document identity mismatch");
+  return rows.length > 0;
 }
 /** The active revision (or `revision`) has a document at `path` (no
  * document is read). */
