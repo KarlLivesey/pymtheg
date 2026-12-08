@@ -4,7 +4,7 @@
  * one record at a time so the browser never needs every record. Planning
  * records come from the store's rows (`planningRecordsFor`). */
 import {
-  listingInIndexOrder,
+  searchListingInIndexOrder,
   planningRecordsFor,
 } from "../architecture/plan-entities.js";
 import type { SearchListing } from "../architecture/plan-entity.js";
@@ -126,7 +126,7 @@ export async function architectureRecordsPage(
 }
 
 /** A revision's records in index order (a planning record without its
- * hashes, `listingInIndexOrder`), its planning records read from the
+ * hashes, `searchListingInIndexOrder`), its planning records read from the
  * rows (`planningRecordsFor`) a document at a time as they are asked for,
  * so a page holds one document's records, not every record: the view's own
  * planning records when it holds them, else the rows (a rows view's are
@@ -137,5 +137,5 @@ async function orderedRecords(
   view: ArchitectureView,
 ) {
   const store = await architectureAccess.open(architecture);
-  return listingInIndexOrder(view, planningRecordsFor(store, view));
+  return searchListingInIndexOrder(view, planningRecordsFor(store, view));
 }

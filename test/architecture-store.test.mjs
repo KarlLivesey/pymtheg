@@ -62,7 +62,7 @@ import {
 } from "../dist/storage/recorded-history.js";
 import {
   entitiesInIndexOrder,
-  listingInIndexOrder,
+  searchListingInIndexOrder,
   namedRevisions,
   planningRecordsFor,
 } from "../dist/architecture/plan-entities.js";
@@ -224,7 +224,7 @@ test("saved versions keep their exact documents, names and order across reopen",
           return copy;
         };
         assert.deepEqual(
-          [...listingInIndexOrder(view, planning)].map(listed),
+          [...searchListingInIndexOrder(view, planning)].map(listed),
           [...entitiesInIndexOrder(index, planningRecordsFor(null, index))].map(
             listed,
           ),
