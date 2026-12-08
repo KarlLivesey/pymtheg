@@ -373,15 +373,28 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
     );
     // Duration state counts time in clock steps (machine-time.ts).
     const duration = typeKey(type) === "Duration";
-    if (!value && !duration && type.kind !== "error")
+    // A list of Bool, Int, Nat or enum values, at most `max` long.
+    const element =
+      type.kind === "list" ? machineValue(ctx.ir, type.element, true) : null;
+    if (!value && !duration && !element && type.kind !== "error")
       add(
         ctx,
         "B001",
-        "Machine state is Bool, Int, Nat, Duration, an enum type or a record of those. For a fixed number of values use indexed state, for example busy[workers]",
+        "Machine state is Bool, Int, Nat, Duration, an enum type, a record of those or a List of Bool, Int, Nat or an enum. For a fixed number of values use indexed state, for example busy[workers]",
         s.span,
       );
+    if (element && !s.length)
+      add(
+        ctx,
+        "B001",
+        `List state needs a maximum length, for example state ${s.name}: List<Nat> in 0..3 max 4 = [];`,
+        s.span,
+      );
+    if (s.length && !element)
+      add(ctx, "B001", "Only List state takes a maximum length", s.length.span);
     if (
       (value?.kind === "number" ||
+        element?.kind === "number" ||
         duration ||
         (value?.kind === "record" &&
           value.fields.some((f) => f.value.kind === "number"))) &&
@@ -543,8 +556,11 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
           primitive("Nat"),
           u.index.span,
         );
+      // Indexed state is assigned one element; List state a whole list.
       const elementType =
-        target?.type.kind === "list" ? target.type.element : target?.type;
+        target?.type.kind === "list" && !state?.length
+          ? target.type.element
+          : target?.type;
       const t = withFloors(ctx, [e.guard], () =>
         expression(ctx, u.expr, eventEnv, d, elementType),
       );

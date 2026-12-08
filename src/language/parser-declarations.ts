@@ -360,6 +360,13 @@ export function declaration(c: Cursor, file: string): Decl {
             max = bound(b) * (neg ? -1n : 1n);
             maxSpan = { ...b.span, start: maxStart };
           }
+          let length: { max: bigint; span: Span } | undefined;
+          if (eat(c, "max")) {
+            const most = take(c);
+            if (most.kind !== "int")
+              throw new ParseError(most, "Expected integer");
+            length = { max: BigInt(most.text), span: most.span };
+          }
           need(c, "=");
           const init = expr(c);
           need(c, ";");
@@ -371,6 +378,7 @@ export function declaration(c: Cursor, file: string): Decl {
             max,
             ...(minSpan ? { minSpan } : {}),
             ...(maxSpan ? { maxSpan } : {}),
+            ...(length ? { length } : {}),
             init,
             span: span(c, t.span),
           });
