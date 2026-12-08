@@ -82,6 +82,8 @@ import {
   readManifest,
 } from "../dist/architecture/design-folder.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
+import { settledKey, statKey } from "../dist/shared/file-stat.js";
+import { writtenStat } from "../dist/architecture/design-held-save.js";
 import {
   designText,
   designTextHash,
@@ -818,8 +820,11 @@ test("plan versions: built comes from code links; finish needs every item built,
       closeArchitectureStore(open);
     }
     // A save keeps the stat key of each design file older than the racy
-    // window, so later checks need not read it again; a file it has just
-    // written keeps none, so an edit made in the same clock tick is read.
+    // window, so later checks need not read it again; a key recorded within
+    // the window of a file's modification is not kept, so an edit made in
+    // the same clock tick is read (`settledKey`). Whether a file the save
+    // wrote is past the window when the save records it depends on how long
+    // the save took, so a written file keeps no key or its own.
     const designRoot = join(root, ".pymtheg/design");
     const earlier = new Date("2020-01-01T00:00:00Z");
     for (const path of text.keys())
@@ -829,21 +834,45 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R2", note: "Keyed" }],
     });
+    assert.deepEqual(
+      [
+        settledKey("key", 5_000_000_000n, 6_000_000_000n),
+        settledKey("key", 3_000_000_000n, 6_000_000_000n),
+      ],
+      ["", "key"],
+    );
     const keyed = await openArchitectureStore(root, { readOnly: true });
     try {
       const rows = keyed.db
         .prepare("SELECT path, stat FROM design_text_files")
         .all();
-      assert.ok(
-        rows.some((r) => r.path === "plan/records/R2.json" && r.stat === ""),
-      );
-      // Unkeyed exactly when the save just wrote it.
-      for (const { path, stat: key } of rows)
-        assert.equal(
-          (await stat(join(designRoot, path))).mtimeMs > earlier.getTime(),
-          key === "",
-          path,
+      const written = async (path) =>
+        (await stat(join(designRoot, path))).mtimeMs > earlier.getTime();
+      assert.ok(await written("plan/records/R2.json"));
+      for (const { path, stat: key } of rows) {
+        const own = statKey(
+          await stat(join(designRoot, path), { bigint: true }),
         );
+        if (await written(path)) assert.ok(key === "" || key === own, path);
+        else assert.equal(key, own, path);
+      }
+      // The window is taken when a written file is checked: one checked
+      // within it keeps no key though the manifest is recorded later (a
+      // slow save), so an edit made in the tick of the write is read.
+      const r2 = "plan/records/R2.json",
+        r2Stat = await stat(join(designRoot, r2), { bigint: true }),
+        r2Digest = fileDigest(await readFile(join(designRoot, r2), "utf8"));
+      const checkedAfter = async (ns) =>
+        (await writtenStat(root, r2, r2Digest, r2Stat.mtimeNs + ns)).stat;
+      const racy = await checkedAfter(1_000_000_000n);
+      assert.deepEqual(
+        [
+          racy,
+          settledKey(racy, r2Stat.mtimeNs, r2Stat.mtimeNs + 3_000_000_000n),
+          await checkedAfter(3_000_000_000n),
+        ],
+        ["", "", statKey(r2Stat)],
+      );
     } finally {
       closeArchitectureStore(keyed);
     }
