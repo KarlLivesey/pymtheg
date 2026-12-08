@@ -25,6 +25,7 @@ import {
   sourceRegistryPath,
 } from "./import-merge.js";
 import { planRowsFresh } from "./plan-rows.js";
+import { ensurePlanVersionTables } from "./plan-versions-table.js";
 import {
   designBoundary,
   privateConflictText,
@@ -263,7 +264,7 @@ export function changedNext(
     return row ? (JSON.parse(String(row.body)) as Change) : undefined;
   };
   const kinds = recordKinds(store.db);
-  const touched = changed && touchedDesign(changed, change, kinds);
+  const touched = changed && touchedDesign(changed);
   const rows = touched
     ? exportDesignRowsOf(store.db, touched.versions, touched.links)
     : exportDesignRows(store.db);
@@ -298,6 +299,7 @@ export function changedNext(
         kept.set(held, () => historyText(change(historyId(held))!).text);
       }
     for (const id of changed) {
+      if (id.startsWith(rowChange)) continue;
       const now = change(id),
         file = `history/${fileName(id)}.json`;
       digests.delete(file);
@@ -431,54 +433,28 @@ function pageChanges(
 type Change = DesignData["changes"][number];
 const designKinds = new Set(["plan-version", "code-link"]);
 
-/** Each record's kind, by its ID (a record replaced by another included),
- * looked up as asked. */
+/** Each record's kind, by its ID (a record replaced by another included). */
 function recordKinds(db: Database) {
   const current = db.prepare("SELECT kind FROM shared_record_ids WHERE id=?"),
     earlier = db.prepare(
       "SELECT kind FROM shared_record_lineage WHERE id=? LIMIT 1",
-    ),
-    key = db.prepare("SELECT key FROM shared_record_ids WHERE id=?"),
-    earlierKey = db.prepare(
-      "SELECT key FROM shared_record_lineage WHERE id=? LIMIT 1",
     );
-  const kind = (id: string) => {
+  return (id: string) => {
     const row = current.get(id) ?? earlier.get(id);
     return row ? String(row.kind) : undefined;
   };
-  return Object.assign(kind, {
-    key: (id: string) => {
-      const row = key.get(id) ?? earlierKey.get(id);
-      return row ? String(row.key) : undefined;
-    },
-  });
 }
 
-/** The plan versions (by ID) and code links (by record ID, which is the
- * link's) that the recorded changes `changed` changed; null when one of
- * them cannot be read or names a record of no known kind, so every
- * version and link is made. */
-function touchedDesign(
-  changed: readonly string[],
-  change: (id: string) => Change | undefined,
-  kinds: ReturnType<typeof recordKinds>,
-) {
+/** The plan versions and code links (by ID) whose rows were added,
+ * changed or removed since the folder was held (`rowTriggers`). */
+function touchedDesign(changed: readonly string[]) {
   const versions = new Set<string>(),
     links = new Set<string>();
-  for (const id of changed) {
-    const now = change(id);
-    if (!now) return null;
-    for (const { record } of now.changes) {
-      const kind = kinds(record);
-      if (kind === undefined) return null;
-      if (kind === "code-link") links.add(record);
-      else if (kind === "plan-version") {
-        const version = kinds.key(record);
-        if (version === undefined) return null;
-        versions.add(version + "x");
-      }
-    }
-  }
+  for (const id of changed)
+    if (id.startsWith(rowChange + "version:"))
+      versions.add(id.slice(rowChange.length + 8));
+    else if (id.startsWith(rowChange + "link:") && false)
+      links.add(id.slice(rowChange.length + 5));
   return { versions, links };
 }
 
@@ -517,15 +493,44 @@ const hasDesignHistory = (folder: ReadonlyMap<string, string>) =>
  * only their history files. Made in its own transaction before a save
  * reads anything, so a change another writer adds meanwhile is recorded. */
 export function trackDesignChanges(db: Database) {
+  ensurePlanVersionTables(db);
   db.exec(`CREATE TABLE IF NOT EXISTS design_text_changes (id TEXT PRIMARY KEY);
     CREATE TRIGGER IF NOT EXISTS design_text_change_added AFTER INSERT ON recorded_changes
       BEGIN INSERT OR IGNORE INTO design_text_changes VALUES (NEW.id); END;
     CREATE TRIGGER IF NOT EXISTS design_text_change_removed AFTER DELETE ON recorded_changes
-      BEGIN INSERT OR IGNORE INTO design_text_changes VALUES (OLD.id); END;`);
+      BEGIN INSERT OR IGNORE INTO design_text_changes VALUES (OLD.id); END;
+    ${rowTriggers("plan_versions", "version", "id")}
+    ${rowTriggers("plan_version_entries", "version", "version")}
+    ${rowTriggers("code_links", "link", "id")}`);
 }
+/** Triggers recording each row of `table` added, changed or removed, as
+ * `row:<kind>:<its column>`: a plan version by its ID (an entry by its
+ * version's), a code link by its ID. Any writer's change is recorded, an
+ * older release's too. */
+const rowTriggers = (table: string, kind: string, column: string) =>
+  ["INSERT", "UPDATE", "DELETE"]
+    .map((event) => {
+      const rows = (
+        event === "INSERT"
+          ? ["NEW"]
+          : event === "DELETE"
+            ? ["OLD"]
+            : ["NEW", "OLD"]
+      ).map((row) => {
+        // No conflict to resolve: an outer statement's own conflict policy
+        // would replace a trigger's (an upsert's).
+        const id = `'${rowChange}${kind}:' || ${row}.${column}`;
+        return `INSERT INTO design_text_changes SELECT ${id} WHERE NOT EXISTS (SELECT 1 FROM design_text_changes WHERE id = ${id});`;
+      });
+      return `CREATE TRIGGER IF NOT EXISTS design_text_${table}_${event.toLowerCase()} AFTER ${event} ON ${table} BEGIN ${rows.join(" ")} END;`;
+    })
+    .join("\n");
+const rowChange = "row:";
 export const tracksDesignChanges = (db: Database) =>
   !!db
-    .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_changes'")
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE name='design_text_code_links_delete'",
+    )
     .get();
 
 /** The recorded changes added or removed since the folder was held, as

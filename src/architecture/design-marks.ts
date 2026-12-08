@@ -17,8 +17,12 @@ import {
 import { forgetDesignChanges, tracksDesignChanges } from "./design-next.js";
 import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
+/** The `tracked` mark of a folder held while design rows were tracked too
+ * ("1" was recorded changes alone: a folder so held is made whole once). */
+export const trackedForm = "2";
 export const written = heldDigestMark,
-  /** Set when the folder was held with its recorded changes tracked. */
+  /** Set (to `trackedForm`) when the folder was held with its recorded
+   * changes and design rows tracked. */
   tracked = "design-text-tracked",
   /** The native plan's hash when the folder was last held by a save. */
   heldPlan = "design-text-plan",
@@ -121,7 +125,7 @@ function hold(
       [written]: digest,
       [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
-      [tracked]: tracksDesignChanges(store.db) ? "1" : null,
+      [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
       ...also,
     },
     () => {
