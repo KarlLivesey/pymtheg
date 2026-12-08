@@ -164,8 +164,34 @@ test("a link reports target changes since it was added until the plan reviews it
       "Notes",
       signal,
     );
+    // A plan page the planning rows leave out (its schema written with an
+    // escaped slash): an earlier revision holding it, though the active
+    // revision holds it too, is read from its text, not the empty rows.
+    // (The active revision's own view is the rows', left as it is here.)
+    const { text: plan } = await studio.architectureDocument(
+      app,
+      notes.id,
+      planPath,
+    );
+    const escaped = await studio.editArchitectureDocument(
+      app,
+      notes.id,
+      planPath,
+      plan.replace("pymtheg.plan/v1", "pymtheg.plan\\/v1"),
+      "Escaped",
+      signal,
+    );
+    const later = await studio.editArchitectureDocument(
+      app,
+      escaped.id,
+      "architecture/notes.md",
+      "# Notes\n\nMore.\n",
+      "Notes again",
+      signal,
+    );
     const store = await app.architecture.architectureStore;
-    for (const id of [r1, r2, r4, rev, notes.id]) {
+    assert.equal(later.id, await studio.architectureHead(app));
+    for (const id of [r1, r2, r4, rev, notes.id, escaped.id]) {
       const side = await readStoreRevisionView(store, id),
         whole = await readStoreViewAsync(store, id);
       assert.equal(side.id, whole.id);

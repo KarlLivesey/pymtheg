@@ -91,6 +91,8 @@ import { blobText, chunkedStorage } from "./store-blobs.js";
 import { documentHash, storedDocument } from "./stored-document.js";
 import { sharedDesign } from "./design-local.js";
 import {
+  factsRule,
+  hasPlanFacts,
   planFactsCurrent,
   planRowIndexesCurrent,
   planRowsFresh,
@@ -780,8 +782,9 @@ export function storeRecordSide(
   };
 }
 /** The native records of a revision other than the rows' (its stored
- * `documents`): a page the active revision holds with the same text is
- * read from the rows while they reflect the active revision, each other
+ * `documents`): a page the rows hold, read as a plan at the same text (its
+ * facts, `plan_documents`, are of that hash under the current rule), is
+ * read from the rows while they reflect the active revision; each other
  * page from its own text. A revision near the active one parses only the
  * pages changed since. */
 function revisionNativeRecords(
@@ -791,12 +794,14 @@ function revisionNativeRecords(
   const paths = nativeDocumentsOf(documents);
   const active = activeRevisionId(store.db);
   const record = active ? indexRecord(store.db, version(store), active) : null;
+  // A page the rows left out (not read as a plan) has no facts: its text
+  // is read, as a whole read reads it.
   const held = new Map<string, string>();
-  if (record && rowsAt(store, record.snapshot))
+  if (record && rowsAt(store, record.snapshot) && hasPlanFacts(store.db))
     for (const row of store.db
-      .prepare("SELECT path, hash FROM documents WHERE revision = ?")
-      .all(record.snapshot))
-      held.set(String(row.path), String(row.hash));
+      .prepare("SELECT document, hash FROM plan_documents WHERE rule = ?")
+      .all(factsRule))
+      held.set(String(row.document), String(row.hash));
   const hashes = new Map(
     documents.map((d) => [d.path, documentHash(undefined, d)]),
   );
