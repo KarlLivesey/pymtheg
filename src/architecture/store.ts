@@ -18,7 +18,9 @@ import {
   type BranchState,
 } from "./store-revisions.js";
 import {
+  adoptDigestForm,
   createRecordedHistory,
+  digestFormCurrent,
   exportRecordedHistory,
   type RecordedHistory,
   type HistoryWriter,
@@ -226,6 +228,14 @@ export function storeContentStorage(
 ) {
   return contentStorage(store.db, version(store), documents);
 }
+/** Before a save: recorded digests in the one form (`adoptDigestForm`),
+ * so the save records only what it changes. */
+async function currentDigestForm(store: ArchitectureStore) {
+  if (digestFormCurrent(store.db)) return;
+  const headId = activeRevisionId(store.db);
+  const head = headId ? await readStoreIndexAsync(store, headId) : null;
+  adoptDigestForm(store.db, head, headId, () => activeRevisionId(store.db));
+}
 export async function saveStoreCheckpoint(
   store: ArchitectureStore,
   label: string,
@@ -237,6 +247,7 @@ export async function saveStoreCheckpoint(
   signal?: AbortSignal,
 ) {
   writable(store);
+  await currentDigestForm(store);
   const saved = await withWriteLock(
     store.db,
     () =>
@@ -272,6 +283,7 @@ export async function saveStorePreparedCheckpoint(
   signal?: AbortSignal,
 ) {
   writable(store);
+  await currentDigestForm(store);
   const saved = await withWriteLock(
     store.db,
     () =>

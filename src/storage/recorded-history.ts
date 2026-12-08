@@ -2,7 +2,7 @@
 /** Additive shared identities and immutable change receipts. No archive migration or sync. */
 import { randomUUID, createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { ArchitectureIndex } from "../architecture/schema.js";
+import { indexSchema, type ArchitectureIndex } from "../architecture/schema.js";
 export interface Origin {
   machine: string;
   actor: string;
@@ -232,8 +232,16 @@ export type IndexRecord = [string, string, string];
 
 /** The records recorded history keeps of an index: each document, entity
  * and link with its digest. Made where the index is (the architecture worker
- * for a save), so only these records travel. */
-export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
+ * for a save), so only these records travel. Every save path digests one
+ * form, the index schema's: an index as indexing made it (a design folder
+ * loaded by a command) and one read back or prepared (Studio) give an
+ * unchanged entity the same digest. */
+export function indexRecords(made: ArchitectureIndex): IndexRecord[] {
+  const index = {
+    documents: made.documents,
+    entities: indexSchema.shape.entities.parse(made.entities),
+    edges: indexSchema.shape.edges.parse(made.edges),
+  };
   const records: IndexRecord[] = index.documents.map((d) => [
     "document",
     d.path,
@@ -260,6 +268,54 @@ export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
   }
   keptDigests = used;
   return records;
+}
+
+/** The mark of a store whose recorded digests are all in the index
+ * schema's form (`indexRecords`). */
+export const digestFormMark = "recordedDigestForm";
+const digestForm = "index-schema";
+
+/** Whether the store's recorded digests are known to be in the one form. */
+export function digestFormCurrent(db: DatabaseSync): boolean {
+  return (
+    db.prepare("SELECT value FROM meta WHERE key = ?").get(digestFormMark)
+      ?.value === digestForm
+  );
+}
+
+/** Once per store: a store written before every save path digested the
+ * index schema's form holds other digests for some unchanged records.
+ * Rewrites the stored digest of each record `head` holds (`indexRecords` of
+ * the head index) in that form, recording no change, and sets the mark.
+ * Skipped when the head moved since `head` was read (`headId`): the next
+ * save tries again. */
+export function adoptDigestForm(
+  db: DatabaseSync,
+  head: ArchitectureIndex | null,
+  headId: string | null,
+  activeRevision: () => string | null,
+): void {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    if (digestFormCurrent(db) || activeRevision() !== headId) {
+      db.exec("ROLLBACK");
+      return;
+    }
+    if (head) {
+      const update = db.prepare(
+        "UPDATE shared_record_ids SET hash = ? WHERE kind = ? AND key = ? AND hash IS NOT NULL",
+      );
+      for (const [kind, key, hash] of indexRecords(head))
+        if (kind === "entity" || kind === "link") update.run(hash, kind, key);
+    }
+    db.prepare(
+      "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    ).run(digestFormMark, digestForm);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 /** Records checkpoint `checkpoint` of snapshot `snapshot` as holding
