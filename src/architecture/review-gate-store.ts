@@ -36,7 +36,7 @@ import {
 import type { ArchitectureDocument } from "./schema.js";
 import {
   readStoreDocument,
-  readStoreIndex,
+  readStoreView,
   storeActiveRevisionId,
   storeDocumentHashes,
   type ArchitectureStore,
@@ -55,7 +55,7 @@ function headReview(store: ArchitectureStore) {
   // `pymtheg.plan/v1` document), as the design indexes them.
   const owners = new Map<string, string>();
   if (revision)
-    for (const entity of readStoreIndex(store, revision)?.entities ?? [])
+    for (const entity of readStoreView(store, revision)?.entities() ?? [])
       if (
         entity.id.startsWith("plan:") &&
         !entity.conflictOf &&

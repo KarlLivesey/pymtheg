@@ -39,11 +39,23 @@ import {
 } from "./history.js";
 import { indexInWorker } from "./runner.js";
 import type { PreparedSave } from "./prepared-save.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { indexView, type ArchitectureView } from "./view.js";
+import { overlayView } from "./overlay-view.js";
+import {
+  nativeRecordsOfDocuments,
+  type NativeRecords,
+} from "./native-records.js";
+import { nativeRecordsOfRows, whileCurrent } from "./native-rows.js";
+import {
+  ArchitectureConflict,
+  nativePlanDocuments,
+  sourceRegistryPath,
+} from "./import-merge.js";
 import { hash } from "../shared/identity.js";
 import {
   architectureIndexVersion,
   indexArchitecture,
+  indexResident,
   indexSchema,
   type ArchitectureDocument,
   type ArchitectureIndex,
@@ -123,6 +135,9 @@ export interface ArchitectureStore {
   readonly readAbort: AbortController;
   readonly readTasks: Set<Promise<ArchitectureIndex | null>>;
   readonly cache: Map<string, ArchitectureIndex>;
+  /** Views of the active revision with its native records read from the
+   * rows (`readStoreView`), by checkpoint. */
+  readonly views: Map<string, ArchitectureView>;
 }
 function createStore(
   db: Database,
@@ -143,6 +158,7 @@ function createStore(
     readAbort: new AbortController(),
     readTasks: new Set(),
     cache,
+    views: new Map(),
   };
 }
 export async function openArchitectureStore(
@@ -539,6 +555,75 @@ export function readStoreIndex(
     index,
     raw.contentHash,
   );
+}
+/** Revision `id`'s records as readers ask for them (view.ts); the active
+ * revision when `id` is left out; null when the store has no such revision. */
+export function readStoreView(
+  store: ArchitectureStore,
+  id?: string,
+): ArchitectureView | null {
+  const view = rowsView(store, id);
+  if (view !== undefined) return view;
+  const index = readStoreIndex(store, id);
+  return index && indexView(index);
+}
+/** `readStoreView`, indexing in the architecture worker when needed. */
+export async function readStoreViewAsync(
+  store: ArchitectureStore,
+  id?: string,
+): Promise<ArchitectureView | null> {
+  const view = rowsView(store, id);
+  if (view !== undefined) return view;
+  const index = await readStoreIndexAsync(store, id);
+  return index && indexView(index);
+}
+/** The view of the active revision while the rows are current: its
+ * documents other than the native plan's indexed (`indexResident`) and the
+ * native records read from the rows (overlay-view.ts), so no read holds
+ * them all. Undefined for any other revision, or when the rows are behind:
+ * its index is read whole. A view kept after the rows moved on to another
+ * revision reads its native records from its own documents instead. */
+function rowsView(
+  store: ArchitectureStore,
+  id?: string,
+): ArchitectureView | null | undefined {
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) return null;
+  const rowsAt = () =>
+    planRowsFresh(store.db) &&
+    snapshotId(store.db, version(store), activeRevisionId(store.db) ?? "") ===
+      record.snapshot;
+  if (!rowsAt()) return undefined;
+  const kept = store.views.get(record.chosen);
+  if (kept) return kept;
+  // The rows' revision checked as an index read checks it.
+  if (!storeHasRevision(store, record.chosen)) return null;
+  const documents = snapshotDocuments(store, record);
+  const paths = nativePlanDocuments(
+    documents.map((d) => d.path),
+    () => documents.find((d) => d.path === sourceRegistryPath)?.text,
+  );
+  const rows = nativeRecordsOfRows(store.db, paths);
+  let own: NativeRecords | undefined;
+  const native = whileCurrent(
+    store.db,
+    rowsAt,
+    rows,
+    () =>
+      (own ??= nativeRecordsOfDocuments(
+        snapshotDocuments(store, record),
+        new Set(paths),
+      )),
+  );
+  const view: ArchitectureView = {
+    ...overlayView(indexResident(documents, native), native),
+    id: record.chosen,
+    nativeRows: true,
+  };
+  store.views.set(record.chosen, view);
+  while (store.views.size > 2)
+    store.views.delete(store.views.keys().next().value!);
+  return view;
 }
 export async function readStoreIndexAsync(
   store: ArchitectureStore,

@@ -10,17 +10,19 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { planEntity } from "./plan-entity.js";
-import { planRowsFresh } from "./plan-rows.js";
+import { exactBody, planRowsFresh } from "./plan-rows.js";
+import { readWhileCurrent } from "./native-rows.js";
 import type {
   ArchitectureEntity,
   ArchitectureIndex,
   PlanItem,
 } from "./schema.js";
 import {
-  readStoreIndex,
+  readStoreView,
   storeActiveRevisionId,
   type ArchitectureStore,
 } from "./store.js";
+import { asView, type ArchitectureView } from "./view.js";
 
 export interface PlanningRecords {
   /** A record by its entity ID (`plan:R1`, or `plan:R1@…` for a conflict). */
@@ -57,13 +59,13 @@ function fromRows(db: Database): PlanningRecords {
     return entity;
   };
   const byId = db.prepare(
-    "SELECT document, position, body FROM plan_records WHERE id = ? ORDER BY document, position",
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE id = ? ORDER BY document, position`,
   );
   const byTitle = db.prepare(
-    "SELECT document, position, body FROM plan_records WHERE title = ? ORDER BY document, position",
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE title = ? ORDER BY document, position`,
   );
   const inDocument = db.prepare(
-    "SELECT document, position, body FROM plan_records WHERE document = ? ORDER BY position",
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
   return {
     documents: () =>
@@ -74,27 +76,31 @@ function fromRows(db: Database): PlanningRecords {
     ofDocument: function* (path) {
       for (const row of inDocument.iterate(path)) yield toEntity(row);
     },
+    // A record's own ID may hold `@` (`R1@v2`); a conflict's adds the
+    // last one.
     get: (id) => {
       const bare = id.replace(/^plan:/, "");
-      const at = bare.indexOf("@");
-      const rows = byId.all(at < 0 ? bare : bare.slice(0, at)).map(toEntity);
-      return rows.find((e) => e.id === id);
+      const at = bare.lastIndexOf("@");
+      const named = (key: string) =>
+        byId
+          .all(key)
+          .map(toEntity)
+          .find((e) => e.id === id);
+      return named(bare) ?? (at < 0 ? undefined : named(bare.slice(0, at)));
     },
     byTitle: (title) => byTitle.all(title).map(toEntity),
     each: function* (kinds) {
       const sql = kinds?.size
-        ? `SELECT document, position, body FROM plan_records WHERE kind IN (${[...kinds].map(() => "?").join(", ")}) ORDER BY document, position`
-        : "SELECT document, position, body FROM plan_records ORDER BY document, position";
+        ? `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE kind IN (${[...kinds].map(() => "?").join(", ")}) ORDER BY document, position`
+        : `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records ORDER BY document, position`;
       for (const row of db.prepare(sql).iterate(...(kinds ? [...kinds] : [])))
         yield toEntity(row);
     },
   };
 }
 
-function fromEntities(
-  entities: readonly ArchitectureEntity[],
-): PlanningRecords {
-  const planning = entities.filter((e) => e.planning);
+function fromEntities(entities: Iterable<ArchitectureEntity>): PlanningRecords {
+  const planning = [...entities].filter((e) => e.planning);
   let byId: Map<string, ArchitectureEntity> | undefined;
   return {
     documents: () => [...new Set(planning.map((e) => e.document))].sort(),
@@ -119,7 +125,7 @@ export function planningRecordsReader(
 ): PlanningRecords {
   if (!store) return fromEntities([]);
   if (planRowsFresh(store.db)) return fromRows(store.db);
-  return fromEntities(readStoreIndex(store)?.entities ?? []);
+  return fromEntities(readStoreView(store)?.entities() ?? []);
 }
 
 // The index lists each document's own entities (the document, its headings
@@ -139,14 +145,15 @@ const afterDocuments = new Set([
  * taken from `records`, where the index places them. The answer is the same
  * whether or not the index still holds planning records. */
 export function* entitiesInIndexOrder(
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
   records: PlanningRecords,
 ): Generator<ArchitectureEntity> {
-  const order = new Map(index.documents.map((d, i) => [d.path, i]));
+  const view = asView(source);
+  const order = new Map(view.documents.map((d, i) => [d.path, i]));
   const at = (path: string) => order.get(path) ?? Infinity;
   const plans = records.documents().sort((a, b) => at(a) - at(b));
   let next = 0;
-  for (const entity of index.entities) {
+  for (const entity of view.entities()) {
     if (entity.planning) continue;
     const before = afterDocuments.has(entity.kind)
       ? Infinity
@@ -163,13 +170,55 @@ export function* entitiesInIndexOrder(
  * is the active revision and they are current. */
 export function planningRecordsFor(
   store: ArchitectureStore | null,
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
 ): PlanningRecords {
-  if (index.entities.some((e) => e.planning))
-    return fromEntities(index.entities);
-  return store &&
-    storeActiveRevisionId(store) === index.id &&
-    planRowsFresh(store.db)
-    ? planningRecordsReader(store)
-    : fromEntities(index.entities);
+  const view = asView(source);
+  const rowsCurrent = () =>
+    !!store &&
+    storeActiveRevisionId(store) === view.id &&
+    planRowsFresh(store.db);
+  const own = () => fromEntities(view.entities());
+  // A view reading its native records from the rows: the rows answer.
+  if (view.nativeRows && rowsCurrent())
+    return rowsWhileCurrent(store!.db, rowsCurrent, own);
+  for (const e of view.entities()) if (e.planning) return own();
+  return rowsCurrent() ? rowsWhileCurrent(store!.db, rowsCurrent, own) : own();
+}
+
+/** The rows' planning records while `current()` says they reflect the
+ * revision asked for, each answer read whole while that holds
+ * (`readWhileCurrent`); else those `own()` reads from the revision itself. */
+function rowsWhileCurrent(
+  db: Database,
+  current: () => boolean,
+  own: () => PlanningRecords,
+): PlanningRecords {
+  // The reader is kept once it has answered for the revision: what it
+  // reads once (the repeated IDs) is that revision's.
+  let rows: PlanningRecords | undefined;
+  let fallback: PlanningRecords | undefined;
+  const read = <T>(ask: (r: PlanningRecords) => T): T => {
+    const found = readWhileCurrent(db, current, () => {
+      const reader = rows ?? fromRows(db);
+      return { reader, value: ask(reader) };
+    });
+    if (found) {
+      rows = found.value.reader;
+      return found.value.value;
+    }
+    return ask((fallback ??= own()));
+  };
+  const page = (path: string) => read((r) => [...r.ofDocument(path)]);
+  return {
+    get: (id) => read((r) => r.get(id)),
+    byTitle: (title) => read((r) => r.byTitle(title)),
+    documents: () => read((r) => r.documents()),
+    ofDocument: page,
+    // A document at a time, each read whole while the rows hold.
+    each: function* (kinds) {
+      for (const path of read((r) => r.documents()))
+        for (const e of page(path))
+          if (!kinds?.size || kinds.has(e.kind)) yield e;
+    },
+  };
 }

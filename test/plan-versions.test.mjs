@@ -78,15 +78,29 @@ import {
   planRowsFresh,
 } from "../dist/architecture/plan-rows.js";
 import {
+  fileDigest,
+  readManifest,
+} from "../dist/architecture/design-folder.js";
+import { hashPartsOf } from "../dist/shared/identity.js";
+import { settledKey, statKey } from "../dist/shared/file-stat.js";
+import { writtenStat } from "../dist/architecture/design-held-save.js";
+import {
   designText,
+  designTextHash,
   parseDesignText,
   readDesignText,
 } from "../dist/architecture/design-text.js";
 import {
+  loadDesignText,
   saveDesignText,
   storeDesignContent,
 } from "../dist/architecture/design-sync.js";
 
+import {
+  scanDesignFolder,
+  stateDigest,
+  streamedDigest,
+} from "../dist/architecture/design-folder.js";
 import { startStudio } from "../dist/studio/server.js";
 import {
   closeHistory,
@@ -107,6 +121,10 @@ import {
 // once: the file takes as long as its slowest test, not their sum.
 const cases = [];
 const test = (...args) => cases.push(args);
+/** The folder digest a store holds. */
+const heldDigest = (store) =>
+  store.db.prepare("SELECT value FROM meta WHERE key='design-text'").get()
+    .value;
 
 test("plan versions: built comes from code links; finish needs every item built, dropped or carried", async () => {
   const root = await project();
@@ -727,14 +745,86 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       assert.deepEqual(parseDesignText(text), held);
       // Byte for byte what a full rewrite of the store's design gives,
-      // though each write wrote only the files it changed.
+      // though each write wrote only the files it changed; and the digest
+      // and manifest each write changed by its files alone are the whole
+      // folder's.
       assert.deepEqual(text, designText(held));
+      assert.equal(heldDigest(store), designTextHash(text));
+      assert.deepEqual(
+        new Map([...readManifest(store.db)].map(([p, e]) => [p, e.digest])),
+        new Map([...text].map(([p, t]) => [p, fileDigest(t)])),
+      );
     } finally {
       closeArchitectureStore(store);
     }
+    // A save through another connection (a CLI save while Studio is open)
+    // is seen by one that read the manifest before it; one that leaves the
+    // manifest's mark as it was (a writer of an older release) has the next
+    // save check the manifest in full. The digest is kept in the sorted
+    // form every release computes, so an older Studio still running after
+    // an upgrade reads a folder changed outside as changed and loads it;
+    // and a load such a release left part way (its loading mark set, the
+    // store's digest not yet) is finished, not refused or written over.
+    const open = await openArchitectureStore(root);
+    const mark = (key, value) =>
+      open.db
+        .prepare(
+          "INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        )
+        .run(key, value);
+    const sortedDigest = (text) =>
+      hashPartsOf(
+        [...text]
+          .map(([p, t]) => [p, fileDigest(t)])
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .flat(),
+      );
+    try {
+      const before = readManifest(open.db),
+        manifestMark = open.db
+          .prepare("SELECT value FROM meta WHERE key='design-text-manifest'")
+          .get().value;
+      const saveR2 = (note) =>
+        changePlanVersion({
+          ...options,
+          action: "plan",
+          items: [{ item: "R2", note }],
+        });
+      await saveR2("Seen");
+      mark("design-text-manifest", manifestMark);
+      assert.notEqual(
+        readManifest(open.db).get("plan/records/R2.json").digest,
+        before.get("plan/records/R2.json").digest,
+      );
+      await saveR2("Seen again");
+      let now = await readDesignText(root);
+      assert.ok(now.get("plan/records/R2.json").includes("Seen again"));
+      assert.equal(heldDigest(open), sortedDigest(now));
+      const r2 = join(root, ".pymtheg/design/plan/records/R2.json");
+      await writeFile(
+        r2,
+        (await readFile(r2, "utf8")).replace("Seen again", "Edited outside"),
+      );
+      now = await readDesignText(root);
+      mark("design-text", "a store changed since");
+      mark("design-text-loading", sortedDigest(now));
+      assert.equal(await loadDesignText(root), "rebuilt");
+      assert.equal(heldDigest(open), sortedDigest(now));
+      assert.equal(
+        open.db
+          .prepare("SELECT 1 FROM meta WHERE key='design-text-loading'")
+          .get(),
+        undefined,
+      );
+    } finally {
+      closeArchitectureStore(open);
+    }
     // A save keeps the stat key of each design file older than the racy
-    // window, so later checks need not read it again; a file it has just
-    // written keeps none, so an edit made in the same clock tick is read.
+    // window, so later checks need not read it again; a key recorded within
+    // the window of a file's modification is not kept, so an edit made in
+    // the same clock tick is read (`settledKey`). Whether a file the save
+    // wrote is past the window when the save records it depends on how long
+    // the save took, so a written file keeps no key or its own.
     const designRoot = join(root, ".pymtheg/design");
     const earlier = new Date("2020-01-01T00:00:00Z");
     for (const path of text.keys())
@@ -744,21 +834,45 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R2", note: "Keyed" }],
     });
+    assert.deepEqual(
+      [
+        settledKey("key", 5_000_000_000n, 6_000_000_000n),
+        settledKey("key", 3_000_000_000n, 6_000_000_000n),
+      ],
+      ["", "key"],
+    );
     const keyed = await openArchitectureStore(root, { readOnly: true });
     try {
       const rows = keyed.db
         .prepare("SELECT path, stat FROM design_text_files")
         .all();
-      assert.ok(
-        rows.some((r) => r.path === "plan/records/R2.json" && r.stat === ""),
-      );
-      // Unkeyed exactly when the save just wrote it.
-      for (const { path, stat: key } of rows)
-        assert.equal(
-          (await stat(join(designRoot, path))).mtimeMs > earlier.getTime(),
-          key === "",
-          path,
+      const written = async (path) =>
+        (await stat(join(designRoot, path))).mtimeMs > earlier.getTime();
+      assert.ok(await written("plan/records/R2.json"));
+      for (const { path, stat: key } of rows) {
+        const own = statKey(
+          await stat(join(designRoot, path), { bigint: true }),
         );
+        if (await written(path)) assert.ok(key === "" || key === own, path);
+        else assert.equal(key, own, path);
+      }
+      // The window is taken when a written file is checked: one checked
+      // within it keeps no key though the manifest is recorded later (a
+      // slow save), so an edit made in the tick of the write is read.
+      const r2 = "plan/records/R2.json",
+        r2Stat = await stat(join(designRoot, r2), { bigint: true }),
+        r2Digest = fileDigest(await readFile(join(designRoot, r2), "utf8"));
+      const checkedAfter = async (ns) =>
+        (await writtenStat(root, r2, r2Digest, r2Stat.mtimeNs + ns)).stat;
+      const racy = await checkedAfter(1_000_000_000n);
+      assert.deepEqual(
+        [
+          racy,
+          settledKey(racy, r2Stat.mtimeNs, r2Stat.mtimeNs + 3_000_000_000n),
+          await checkedAfter(3_000_000_000n),
+        ],
+        ["", "", statKey(r2Stat)],
+      );
     } finally {
       closeArchitectureStore(keyed);
     }
@@ -1339,6 +1453,35 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         items: [{ item: "é".repeat(42), title: "Long" }],
       }),
       /too long to name a design file/,
+    );
+    // One judge reads the whole version: a satisfies chain far longer than
+    // a chunk of entries (each record satisfies the next) is judged once
+    // along its length, not again from its start in each chunk.
+    const chain = 12000;
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: Array.from({ length: chain }, (_, i) => ({
+        item: "S" + i,
+        title: "Step " + i,
+        ...(i + 1 < chain
+          ? { connections: [{ kind: "satisfies", to: "S" + (i + 1) }] }
+          : {}),
+      })),
+    });
+    const chained = await planVersionStatus({ ...options, limit: 1 });
+    assert.equal(chained.version.itemsTotal >= 10001 + chain, true);
+    // A read checks the design folder file by file, in the order of the
+    // paths (a folder's name sorts as the name and "/"), keeping no entry
+    // per file: its digest is the one a whole scan gives, here with a
+    // folder whose name a file's name extends.
+    const documents = join(root, ".pymtheg/design/documents");
+    await mkdir(join(documents, "a"), { recursive: true });
+    await writeFile(join(documents, "a/x.md"), "x");
+    await writeFile(join(documents, "a-b.md"), "y");
+    assert.equal(
+      streamedDigest(root, () => undefined).digest,
+      stateDigest(scanDesignFolder(root, new Map(), false)),
     );
   } finally {
     await rm(root, { recursive: true, force: true });

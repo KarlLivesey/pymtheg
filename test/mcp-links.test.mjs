@@ -122,6 +122,11 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     assert.equal(replanned.error, undefined, JSON.stringify(replanned));
     // The revision says where it was made.
     const summary = await call("read_architecture", { section: "summary" });
+    // An empty revision means the active one, as leaving it out does.
+    assert.deepEqual(
+      await call("read_architecture", { section: "summary", revision: "" }),
+      summary,
+    );
     assert.equal(summary.revisions[0].source, "Saved over MCP (plan_versions)");
     // remove deletes a record nothing depends on, as the CLI does.
     const removed = await call("plan_versions", {

@@ -29,6 +29,13 @@ import { addDocument, visitBudgetError } from "./model-fragment.js";
 import { textHash, type IndexCache } from "./index-cache.js";
 import { indexCallEdges, indexForeignEntities } from "./model-catalogue.js";
 import { indexTypeReferences } from "./model-type-references.js";
+import { asView, type ArchitectureView } from "./view.js";
+import {
+  nativeEntity,
+  nativeKey,
+  type NativeRecords,
+} from "./native-records.js";
+import { planEntity } from "./plan-entity.js";
 export * from "./schema.js";
 /** Preserves every original document. The index is navigation, not semantic verification. */
 export function indexArchitecture(
@@ -37,6 +44,36 @@ export function indexArchitecture(
   /** Per-document results kept from earlier indexing (`index-cache.ts`). */
   cache?: IndexCache,
 ): ArchitectureIndex {
+  return buildIndex(input, limits, cache).index;
+}
+
+/** An index built without the native records `native` holds, and where
+ * they belong in it: each held document's place in its entities (its
+ * records follow its own), and the IDs a conflict gives some of them
+ * (`${path}\0${position}`). Everything else in the index is as
+ * `indexArchitecture` makes it with them (overlay-view.ts). */
+export interface ResidentIndex {
+  index: ArchitectureIndex;
+  placement: Map<string, number>;
+  /** Each held document's place in the edges: its records' edges follow
+   * the edges of the documents before it. */
+  edgePlacement: Map<string, number>;
+  renamed: Map<string, { id: string; conflictOf: string }>;
+}
+export function indexResident(
+  input: ArchitectureDocument[],
+  native: NativeRecords,
+  cache?: IndexCache,
+): ResidentIndex {
+  return buildIndex(input, {}, cache, native);
+}
+
+function buildIndex(
+  input: ArchitectureDocument[],
+  limits: { maxVisits?: number },
+  cache: IndexCache | undefined,
+  native?: NativeRecords,
+): ResidentIndex {
   const docs = z
       .array(documentSchema)
       .min(1)
@@ -87,6 +124,11 @@ export function indexArchitecture(
   warnings.push(...headingIndex.warnings);
   // Each document is indexed on its own (or its kept result reused) and
   // added in document order.
+  const held = new Set(native?.paths),
+    placement = new Map<string, number>(),
+    pendingAt = new Map<string, number>(),
+    edgePlacement = new Map<string, number>(),
+    renamed = new Map<string, { id: string; conflictOf: string }>();
   for (const d of docs) {
     indexVisits += addDocument(
       build,
@@ -94,9 +136,15 @@ export function indexArchitecture(
       headingIndex.headings.get(d.path) ?? [],
       maxVisits,
       cache,
+      held.has(d.path),
     );
+    if (held.has(d.path)) {
+      placement.set(d.path, entities.length);
+      pendingAt.set(d.path, build.pendingEdges.length);
+    }
     if (indexVisits > maxVisits) throw visitBudgetError(maxVisits);
   }
+  if (native) for (const owner of native.owners()) build.owners.add(owner);
   indexForeignEntities(build);
   for (const owner of [...build.owners].sort())
     addEntity(build, {
@@ -112,10 +160,23 @@ export function indexArchitecture(
       pointer: [],
       identity: "name-derived",
     });
-  separateConflicts(build);
+  if (native) separateWithNative(build, native, placement, renamed);
+  else separateConflicts(build);
   findRevisionFamilies(build);
   const ids = new Set(entities.map((e) => e.id));
-  resolveForeignLinks(build);
+  // A native record's ID, under the ID a conflict gave it.
+  const renamedIds = new Set([...renamed.values()].map((r) => r.id));
+  const has = (id: string) =>
+    ids.has(id) ||
+    (!!native &&
+      (renamedIds.has(id) ||
+        (id.startsWith("plan:") &&
+          native.withId(id.slice(5)).some((r) => !renamed.has(nativeKey(r))))));
+  resolveForeignLinks(build, (key) =>
+    native ? native.withTitle(key).map((r) => nativeEntity(r, renamed)) : [],
+  );
+  for (const [path, at] of pendingAt)
+    edgePlacement.set(path, edges.length + at);
   for (const { owner, edge } of build.pendingEdges)
     edges.push({ ...edge, from: owner.id });
   // A name defined once per document resolves within each document.
@@ -141,12 +202,12 @@ export function indexArchitecture(
     warnings.push(
       "Documents retained; no supported catalogue or structured planning records were found.",
     );
-  for (const edge of edges) edge.unresolved = !ids.has(edge.to);
+  for (const edge of edges) edge.unresolved = !has(edge.to);
   warnings.push(
     "Retained architecture records are claims; importing them does not prove the claims or that code implements them.",
   );
   const id = documentSetHash(documents);
-  return {
+  const index: ArchitectureIndex = {
     schema: "pymtheg.architecture/v1",
     indexVersion: architectureIndexVersion,
     id,
@@ -162,36 +223,105 @@ export function indexArchitecture(
       indexVisits,
     },
   };
+  return { index, placement, edgePlacement, renamed };
 }
 /** Keep every definition of a duplicated identity visible under a distinct id. */
 function separateConflicts(build: ArchitectureBuild): void {
-  // Catalogue revisions may keep their stable IDs: one definition per
-  // catalogue is a revision, not a conflict (planning records stay strict).
-  const catalogues = new Set(build.catalogues.map((c) => c.path));
-  for (const [id, bucket] of build.buckets) {
-    if (bucket.length < 2) continue;
-    for (const entity of bucket) {
-      entity.conflictOf = id;
-      entity.id =
-        id + "@" + hash(JSON.stringify([entity.document, entity.pointer]));
+  const catalogues = cataloguePaths(build);
+  for (const [id, bucket] of build.buckets)
+    separateBucket(build, catalogues, id, bucket);
+}
+/** `separateConflicts` with the native records `native` holds among the
+ * definitions, where the full index would list them: a bucket's members
+ * and the buckets themselves in the order the index adds them. A native
+ * record's conflict ID is kept in `renamed`. */
+function separateWithNative(
+  build: ArchitectureBuild,
+  native: NativeRecords,
+  placement: ReadonlyMap<string, number>,
+  renamed: Map<string, { id: string; conflictOf: string }>,
+): void {
+  type Member = { entity: ArchitectureEntity; at: [number, number] };
+  const index = new Map(build.entities.map((e, i) => [e, i]));
+  const before = (a: Member["at"], b: Member["at"]) =>
+    a[0] - b[0] || a[1] - b[1];
+  const definitions = new Map<string, Member[]>();
+  for (const [id, bucket] of build.buckets)
+    definitions.set(
+      id,
+      bucket.map((entity) => ({ entity, at: [index.get(entity)!, 0] })),
+    );
+  const natives = new Map<ArchitectureEntity, string>();
+  const addNative = (id: string) => {
+    const members = definitions.get("plan:" + id) ?? [];
+    if (members.some((m) => natives.has(m.entity))) return;
+    for (const r of native.withId(id)) {
+      const entity = planEntity(r.item, r.path, r.position);
+      natives.set(entity, nativeKey(r));
+      // After the held document's own entities, in position order.
+      members.push({ entity, at: [placement.get(r.path)! - 0.5, r.position] });
     }
-    if (
-      onePerDocument(bucket) &&
-      bucket.every((entity) => catalogues.has(entity.document))
-    )
-      build.sharedAcrossDocuments.add(id);
-    else
-      build.warnings.push(
-        `Conflicting identity ${id}: all ${bucket.length} definitions remain visible. References to this identity are unresolved until the conflict is resolved.`,
-      );
+    definitions.set(
+      "plan:" + id,
+      members.sort((a, b) => before(a.at, b.at)),
+    );
+  };
+  for (const id of definitions.keys())
+    if (id.startsWith("plan:") && native.withId(id.slice(5)).length)
+      addNative(id.slice(5));
+  for (const id of native.repeated()) addNative(id);
+  const ordered = [...definitions]
+    .filter(([, members]) => members.length > 1)
+    .sort(([, a], [, b]) => before(a[0]!.at, b[0]!.at));
+  const catalogues = cataloguePaths(build);
+  for (const [id, members] of ordered) {
+    const bucket = members.map((m) => m.entity);
+    separateBucket(build, catalogues, id, bucket);
+    for (const entity of bucket) {
+      const at = natives.get(entity);
+      if (at)
+        renamed.set(at, { id: entity.id, conflictOf: entity.conflictOf! });
+    }
   }
 }
+/** Each definition of an identity defined more than once, under a distinct
+ * ID, with a warning (or noted as one catalogue's revisions). */
+function separateBucket(
+  build: ArchitectureBuild,
+  catalogues: ReadonlySet<string>,
+  id: string,
+  bucket: readonly ArchitectureEntity[],
+): void {
+  if (bucket.length < 2) return;
+  for (const entity of bucket) {
+    entity.conflictOf = id;
+    entity.id =
+      id + "@" + hash(JSON.stringify([entity.document, entity.pointer]));
+  }
+  if (
+    onePerDocument(bucket) &&
+    bucket.every((entity) => catalogues.has(entity.document))
+  )
+    build.sharedAcrossDocuments.add(id);
+  else
+    build.warnings.push(
+      `Conflicting identity ${id}: all ${bucket.length} definitions remain visible. References to this identity are unresolved until the conflict is resolved.`,
+    );
+}
+/** Catalogue revisions may keep their stable IDs: one definition per
+ * catalogue is a revision, not a conflict (planning records stay strict). */
+const cataloguePaths = (build: ArchitectureBuild) =>
+  new Set(build.catalogues.map((c) => c.path));
 /** Foreign links resolve to one unconflicted definition of the kind the link
  * needs (a route's callee, a command's `invokes` and an evaluator: a
  * function), or of any kind when it names none (a review's targets: two
  * definitions of the name, whatever their kinds, are ambiguous); with none,
  * unresolved. No link resolves to its owner. */
-function resolveForeignLinks(build: ArchitectureBuild): void {
+function resolveForeignLinks(
+  build: ArchitectureBuild,
+  /** Records named `key` that the build does not hold (native-records.ts). */
+  heldElsewhere: (key: string) => ArchitectureEntity[] = () => [],
+): void {
   const namedEntities = new Map<string, ArchitectureEntity[]>();
   for (const entity of build.entities) {
     const group = namedEntities.get(entity.key) ?? [];
@@ -209,6 +339,7 @@ function resolveForeignLinks(build: ArchitectureBuild): void {
             [
               ...(build.functions.get(link.target) ?? []),
               ...(namedEntities.get(link.target) ?? []),
+              ...heldElsewhere(link.target),
             ]
     )?.filter((entity) => entity !== link.owner);
     const target = chooseDefinition(
@@ -253,19 +384,14 @@ export function architectureDetail(
   return value;
 }
 export function affectedEntities(
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
   id: string,
 ): string[] {
-  const incoming = new Map<string, string[]>();
-  for (const e of index.edges) {
-    const list = incoming.get(e.to) ?? [];
-    list.push(e.from);
-    incoming.set(e.to, list);
-  }
+  const view = asView(source);
   const seen = new Set<string>([id]),
     queue = [id];
   for (let i = 0; i < queue.length; i++)
-    for (const from of incoming.get(queue[i]!) ?? [])
+    for (const { from } of view.edgesInto(queue[i]!))
       if (!seen.has(from)) {
         seen.add(from);
         queue.push(from);
@@ -273,29 +399,34 @@ export function affectedEntities(
   return queue.slice(1);
 }
 export function compareArchitecture(
-  current: ArchitectureIndex,
-  previous: ArchitectureIndex,
+  currentSource: ArchitectureIndex | ArchitectureView,
+  previousSource: ArchitectureIndex | ArchitectureView,
 ) {
-  const old = new Map(previous.entities.map((e) => [e.id, e])),
-    now = new Map(current.entities.map((e) => [e.id, e])),
+  const current = asView(currentSource),
+    previous = asView(previousSource),
     oldDocuments = new Map(previous.documents.map((d) => [d.path, d.hash])),
     currentDocuments = new Set(current.documents.map((d) => d.path));
+  const changed: string[] = [],
+    added: string[] = [],
+    removed: string[] = [],
+    renamed: { id: string; before: string; after: string }[] = [];
+  for (const e of current.entities()) {
+    // The last of an ID listed more than once, as a map of the index keeps.
+    const was = previous.withId(e.id).at(-1);
+    if (e.kind !== "document") {
+      if (!was) added.push(e.id);
+      else if (was.contentHash !== e.contentHash) changed.push(e.id);
+    }
+    if (was && was.key !== e.key)
+      renamed.push({ id: e.id, before: was.key, after: e.key });
+  }
+  for (const e of previous.entities())
+    if (e.kind !== "document" && !current.entity(e.id)) removed.push(e.id);
   return {
-    changed: current.entities
-      .filter((e) => e.kind !== "document")
-      .filter(
-        (e) => old.has(e.id) && old.get(e.id)!.contentHash !== e.contentHash,
-      )
-      .map((e) => e.id),
-    added: current.entities
-      .filter((e) => e.kind !== "document" && !old.has(e.id))
-      .map((e) => e.id),
-    removed: previous.entities
-      .filter((e) => e.kind !== "document" && !now.has(e.id))
-      .map((e) => e.id),
-    renamed: current.entities
-      .filter((e) => old.has(e.id) && old.get(e.id)!.key !== e.key)
-      .map((e) => ({ id: e.id, before: old.get(e.id)!.key, after: e.key })),
+    changed,
+    added,
+    removed,
+    renamed,
     removedDocuments: previous.documents
       .filter((d) => !currentDocuments.has(d.path))
       .map((d) => d.path),
@@ -305,14 +436,20 @@ export function compareArchitecture(
   };
 }
 
-export function architectureImpact(index: ArchitectureIndex, id: string) {
-  const affected = affectedEntities(index, id),
-    byId = new Map(index.entities.map((e) => [e.id, e]));
+export function architectureImpact(
+  source: ArchitectureIndex | ArchitectureView,
+  id: string,
+) {
+  const view = asView(source);
+  const affected = affectedEntities(view, id);
   const direct = new Set(
-    index.edges.filter((e) => e.to === id && e.from !== id).map((e) => e.from),
+    view
+      .edgesInto(id)
+      .filter((e) => e.from !== id)
+      .map((e) => e.from),
   );
   const planning = affected.filter((key) =>
-    byId.get(key)?.id.startsWith("plan:"),
+    view.entity(key)?.id.startsWith("plan:"),
   );
   const planningSet = new Set(planning);
   return {

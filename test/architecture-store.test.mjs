@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   closeArchitectureStore,
   exportStoreBundle,
@@ -17,6 +17,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndex,
+  readStoreView,
   adoptStoreDraft,
   saveStoreCheckpoint,
   saveStoreDraft,
@@ -25,6 +26,33 @@ import {
   storeStorageStats,
 } from "../dist/architecture/store.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
+import {
+  assertViewMatchesIndex,
+  changedPaths,
+  planDocument,
+  planRecord,
+  recordEdits,
+  sortedChanges,
+  viewFixtures,
+} from "./view-fixtures.mjs";
+import { indexResident } from "../dist/architecture/model.js";
+import { overlayView } from "../dist/architecture/overlay-view.js";
+import {
+  mergeNative,
+  nativeRecordsOfDocuments,
+} from "../dist/architecture/native-records.js";
+import { nativeRecordsOfRows } from "../dist/architecture/native-rows.js";
+import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
+import { indexRecordChanges } from "../dist/architecture/record-changes.js";
+import {
+  commitIndexChanges,
+  commitIndexRecords,
+  createRecordedHistory,
+  indexRecords,
+  recordChanges,
+  triples,
+} from "../dist/storage/recorded-history.js";
+import { planningRecordsFor } from "../dist/architecture/plan-entities.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
@@ -109,6 +137,192 @@ test("saved versions keep their exact documents, names and order across reopen",
       );
       assert.equal(readStoreDocument(store, b.id, "d.md").text, "Accepted");
       assert.equal(exportStoreBundle(store, a.id).documents.length, 2);
+      // The active revision's view reads its native plan records from the
+      // rows, and answers as the whole index of its documents does; one
+      // kept after the rows moved on still answers its own revision.
+      const views = [];
+      for (const [name, documents] of Object.entries(viewFixtures())) {
+        await saveStoreCheckpoint(store, name, "local", documents);
+        const view = readStoreView(store);
+        // The revision's whole index, read back as the store reads it: its
+        // documents in path order.
+        const index = indexArchitecture(
+          [...documents].sort((x, y) => (x.path < y.path ? -1 : 1)),
+        );
+        assert.equal(view.nativeRows, true, name);
+        assertViewMatchesIndex(view, index, `${name} (rows)`);
+        assert.deepEqual(view.measurements, index.measurements, name);
+        const planning = planningRecordsFor(store, view);
+        for (const e of index.entities.filter((x) => x.planning))
+          assert.deepEqual(
+            planning.get(e.id),
+            index.entities.find((x) => x.id === e.id),
+            `${name}: planning record ${e.id}`,
+          );
+        views.push([name, view, index]);
+      }
+      for (const [name, view, index] of views.slice(0, -1))
+        assertViewMatchesIndex(view, index, `${name} (kept)`);
+      // A save's changed records, with the native records of the pages it
+      // left alone read from the rows, are those the whole indexes differ by.
+      const inPathOrder = (documents) =>
+        [...documents].sort((x, y) => (x.path < y.path ? -1 : 1));
+      const nativeOf = (documents) =>
+        nativePlanDocuments(
+          documents.map((d) => d.path),
+          () => documents.find((d) => d.path === ".pymtheg-sources.json")?.text,
+        );
+      const sideOf = (documents, native) => {
+        const resident = indexResident(documents, native);
+        return { view: overlayView(resident, native), resident, native };
+      };
+      for (const [name, edited, saved] of recordEdits()) {
+        await saveStoreCheckpoint(store, name, "local", edited);
+        const [head, next] = [edited, saved].map(inPathOrder);
+        const changed = changedPaths(head, next);
+        const nextNative = nativeOf(next);
+        const nextSide = sideOf(
+          next,
+          mergeNative(
+            nativeRecordsOfRows(
+              store.db,
+              nextNative.filter((p) => !changed.has(p)),
+            ),
+            nativeRecordsOfDocuments(
+              next,
+              new Set(nextNative.filter((p) => changed.has(p))),
+            ),
+            next.map((d) => d.path),
+          ),
+        );
+        assertViewMatchesIndex(nextSide.view, indexArchitecture(next), name);
+        assert.deepEqual(
+          sortedChanges(
+            indexRecordChanges(
+              sideOf(head, nativeRecordsOfRows(store.db, nativeOf(head))),
+              nextSide,
+              changed,
+            ),
+          ),
+          sortedChanges(
+            recordChanges(
+              indexRecords(indexArchitecture(head)),
+              indexRecords(indexArchitecture(next)),
+            ),
+          ),
+          `${name} (rows)`,
+        );
+      }
+      // A revision saved with its documents out of path order (a note, then
+      // two catalogues naming owners) holds records that order placed; a
+      // later save compares with the head read back by path, so it commits
+      // every record rather than changes over records the store lacks.
+      const catalogueOf = (path, owner) => ({
+        path,
+        text: JSON.stringify({
+          types: { [owner]: { number: 1, owner } },
+          functions: [],
+        }),
+      });
+      const design = (note) => [
+        { path: "notes.md", text: note },
+        catalogueOf("z.json", "zed"),
+        catalogueOf("a.json", "ay"),
+      ];
+      await saveStoreCheckpoint(store, "Imports", "local", design("Notes"));
+      const [headRecords, nextRecords] = ["Notes", "Edited notes"].map((note) =>
+        indexRecords(indexArchitecture(inPathOrder(design(note)))),
+      );
+      const { snapshot } = store.db
+        .prepare(
+          "SELECT snapshot FROM checkpoints WHERE id = (SELECT value FROM meta WHERE key = 'active')",
+        )
+        .get();
+      const committed = (delta) => {
+        const copy = join(root, `delta-${delta}.sqlite`);
+        store.db.exec(`VACUUM INTO '${copy}'`);
+        const db = new DatabaseSync(copy);
+        const history = createRecordedHistory(
+          db,
+          {
+            origin: { machine: "m", actor: "a", author: "x" },
+            now: () => "2026-12-08T00:00:00.000Z",
+          },
+          () => {},
+        );
+        const time = "2026-12-08T00:00:00.000Z";
+        db.exec("BEGIN");
+        if (delta)
+          commitIndexChanges(
+            history,
+            recordChanges(headRecords, nextRecords),
+            snapshot,
+            () => triples(nextRecords),
+            inPathOrder(design("")).map((d) => d.path),
+            "next",
+            "next",
+            time,
+          );
+        else commitIndexRecords(history, nextRecords, "next", "next", time);
+        db.exec("COMMIT");
+        const held = db
+          .prepare(
+            "SELECT kind, key, hash FROM shared_record_ids WHERE kind IN ('document','entity','link') AND hash IS NOT NULL ORDER BY kind, key",
+          )
+          .all();
+        db.close();
+        return held;
+      };
+      assert.deepEqual(committed(true), committed(false));
+      // Another process commits after a read checked that the rows hold its
+      // revision, before the rows are read: the view and a planning reader
+      // still answer their own revision.
+      const plan = (title) => [
+        planDocument("architecture/plan.json", [planRecord("R1", { title })]),
+      ];
+      await saveStoreCheckpoint(store, "Before", "local", plan("Before"));
+      const saveAfter = () => {
+        const child = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `const s=await import(process.argv[1]);const store=await s.openArchitectureStore(process.argv[2]);await s.saveStoreCheckpoint(store,"After","local",JSON.parse(process.argv[3]));s.closeArchitectureStore(store);`,
+            new URL("../dist/architecture/store.js", import.meta.url).href,
+            root,
+            JSON.stringify(plan("After")),
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(child.status, 0, child.stderr);
+      };
+      // The commit, at the boundary before the rows' first lookup by ID.
+      let between;
+      const prepare = store.db.prepare;
+      store.db.prepare = function (sql) {
+        const statement = prepare.call(this, sql);
+        if (!/FROM plan_records WHERE id = \?/.test(sql)) return statement;
+        const all = statement.all;
+        statement.all = (...args) => {
+          const commit = between;
+          between = undefined;
+          commit?.();
+          return all.apply(statement, args);
+        };
+        return statement;
+      };
+      try {
+        const held = readStoreView(store);
+        const planning = planningRecordsFor(store, held);
+        assert.equal(planning.get("plan:R1").name, "Before");
+        between = saveAfter;
+        assert.equal(held.entity("plan:R1").name, "Before");
+        assert.equal(between, undefined, "the commit came between");
+        assert.equal(planning.get("plan:R1").name, "Before");
+        assert.equal(readStoreView(store).entity("plan:R1").name, "After");
+      } finally {
+        delete store.db.prepare;
+      }
     } finally {
       closeArchitectureStore(store);
     }
