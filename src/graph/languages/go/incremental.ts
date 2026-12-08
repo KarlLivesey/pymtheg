@@ -146,15 +146,17 @@ function mentions(data: unknown, names: ReadonlySet<string>): boolean {
   );
 }
 
-/** Whether facts read a qualified name (`{ q: "pkg", n: "Name" }`). */
-function readsQualifier(data: unknown): boolean {
+/** Whether facts may read an import's name: a qualified type or value
+ * (`{ q: "pkg", n: "Name" }`), or a selector on a plain name
+ * (`{ k: "sel", x: { k: "name" } }`, as `var E = io.EOF` is described),
+ * which may be a package's. */
+function readsImport(data: unknown): boolean {
   if (!data || typeof data !== "object") return false;
-  if (
-    typeof (data as { q?: unknown }).q === "string" &&
-    (data as { q: string }).q
-  )
+  const { q, k, x } = data as { q?: unknown; k?: unknown; x?: unknown };
+  if (typeof q === "string" && q) return true;
+  if (k === "sel" && (x as { k?: unknown } | undefined)?.k === "name")
     return true;
-  return Object.values(data).some(readsQualifier);
+  return Object.values(data).some(readsImport);
 }
 
 /** Matches any of the names as a whole Go identifier. */
@@ -233,14 +235,14 @@ export function affectedFiles(
       // A dot import puts the imported names in the file block, where any
       // unqualified name may now be read: every declared name changes.
       // Any other import binds only its qualifier, so only a declaration
-      // whose facts read a qualified name (`q`) can change meaning.
+      // whose facts may read one (`readsImport`) can change meaning.
       const dots = (fact: FileFact) =>
         JSON.stringify(
           fact.imports.filter((i) => i.alias === ".").map((i) => i.path),
         );
       const every = dots(oldFact) !== dots(newFact);
       for (const symbol of [...old.result.symbols, ...file.result.symbols])
-        if (every || readsQualifier(resolutionData(symbol.data)))
+        if (every || readsImport(resolutionData(symbol.data)))
           names.add(symbol.name);
     }
     changedDirectories.add(directoryOf(file.path));
@@ -326,11 +328,13 @@ export function affectedFiles(
   // directory (package scope and predeclared shadowing), and by a file
   // elsewhere only where that file spells the name: any declaration whose
   // facts mention it has joined the names above.
-  const spells = spelling(names);
+  // No changed name: nothing elsewhere reads the change (an empty
+  // alternation would match every file).
+  const spells = names.size ? spelling(names) : undefined;
   for (const file of files)
     if (
       changedDirectories.has(directoryOf(file.path)) ||
-      spells.test(file.text)
+      spells?.test(file.text)
     )
       dirty.add(file.path);
   return dirty;

@@ -38,6 +38,13 @@ const files = {
     'package imp\n\nimport ext "strings"\n\ntype S struct{ ext.Builder }\n\ntype I interface{ String() string }\n',
   // The same package as box/box.go: a dot import there does not reach here.
   "box/other.go": "package box\n\nfunc Other() any { return Dot{} }\n",
+  // A var described by a selector on its import's name (no qualifier
+  // field), read from a package that spells neither its package nor its
+  // directory.
+  "lib/c.go":
+    'package q\n\nimport strings "strings"\n\nvar B = strings.NewReader("")\n',
+  "use/u.go":
+    'package use\n\nimport qq "example.com/m/lib"\n\nfunc G() int { return qq.B.Len() }\n',
   "loc/loc.go":
     "package loc\n\nfunc Closure() int {\n\tf := func(x int) int { return x }\n\treturn f(1)\n}\n",
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
@@ -67,6 +74,10 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     [
       "an import's path changes",
       () => edit("imp/i.go", '"strings"', '"bytes"'),
+    ],
+    [
+      "a selector's import changes package",
+      () => edit("lib/c.go", 'strings "strings"', 'strings   "bytes"'),
     ],
     [
       "a dot import is added",
