@@ -698,13 +698,17 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
     // entity without the hashes and search text, a conflict renamed alike.
     const { view } = await revisionView(app.architecture);
     assert.ok(view.nativeRows);
-    const listed = ({
-      contentHash,
-      reviewHash,
-      relationshipHash,
-      searchText,
-      ...rest
-    }) => rest;
+    const listed = (e) => {
+      const copy = { ...e };
+      for (const field of [
+        "contentHash",
+        "reviewHash",
+        "relationshipHash",
+        "searchText",
+      ])
+        delete copy[field];
+      return copy;
+    };
     assert.deepEqual(
       [...view.listing()].map(listed),
       [...view.entities()].map(listed),
