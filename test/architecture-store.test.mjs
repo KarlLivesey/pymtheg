@@ -61,6 +61,7 @@ import {
 } from "../dist/storage/recorded-history.js";
 import {
   entitiesInIndexOrder,
+  namedRevisions,
   planningRecordsFor,
 } from "../dist/architecture/plan-entities.js";
 import { prepareSave } from "../dist/architecture/prepared-save.js";
@@ -175,6 +176,23 @@ test("saved versions keep their exact documents, names and order across reopen",
             planning.get(e.id),
             index.entities.find((x) => x.id === e.id),
             `${name}: planning record ${e.id}`,
+          );
+        // The records naming earlier revisions, read from the rows' few
+        // that could, name what the whole pass finds.
+        const named = (records) =>
+          [...records]
+            .map((e) => [e.id, namedRevisions(e)])
+            .filter(([, revisions]) => revisions.length);
+        for (const records of [planning, planningRecordsFor(null, index)])
+          assert.deepEqual(
+            named(records.naming()),
+            named(records.each()),
+            `${name}: records naming revisions`,
+          );
+        if (name === "plan")
+          assert.deepEqual(
+            named(planning.each()).map(([id]) => id),
+            ["plan:R5", "plan:R7"],
           );
         // …and many of them read together, from the rows and the index.
         const asked = [

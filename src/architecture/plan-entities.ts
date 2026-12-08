@@ -36,11 +36,29 @@ export interface PlanningRecords {
   /** Every planning record, in document and position order, optionally only
    * of these kinds. */
   each(kinds?: ReadonlySet<string>): Iterable<ArchitectureEntity>;
+  /** The planning records that name a revision (`namedRevisions`), in
+   * `each`'s order. */
+  naming(): Iterable<ArchitectureEntity>;
   /** The documents that hold planning records, in path order. */
   documents(): string[];
   /** One document's planning records, in position order. */
   ofDocument(path: string): Iterable<ArchitectureEntity>;
 }
+
+/** The earlier revisions a planning record names: its evidence's (when it
+ * has evidence), the one its links were reviewed or made against, and each
+ * link's baseline. */
+export const namedRevisions = (e: ArchitectureEntity): string[] => [
+  ...new Set([
+    ...(e.planning?.hasEvidence && e.planning.evidenceRevision
+      ? [e.planning.evidenceRevision]
+      : []),
+    ...(e.planning?.linkReviewRevision || e.planning?.originRevision
+      ? [e.planning.linkReviewRevision || e.planning.originRevision!]
+      : []),
+    ...Object.values(e.planning?.linkBaselines ?? {}),
+  ]),
+];
 
 function fromRows(db: Database): PlanningRecords {
   // IDs defined more than once (rare), read once for the reader.
@@ -126,6 +144,20 @@ function fromRows(db: Database): PlanningRecords {
       for (const row of db.prepare(sql).iterate(...(kinds ? [...kinds] : [])))
         yield toEntity(row);
     },
+    // Only the rows whose record could name one: a field naming a revision
+    // that is not empty (or a body this cannot read), checked exactly once
+    // read.
+    naming: function* () {
+      const body = exactBody("plan_records");
+      for (const row of db
+        .prepare(
+          `SELECT document, position, ${body} AS body FROM plan_records WHERE NOT json_valid(${body}) OR json_extract(${body}, '$.evidenceRevision') <> '' OR json_extract(${body}, '$.linkReviewRevision') <> '' OR json_extract(${body}, '$.originRevision') <> '' OR json_type(${body}, '$.linkBaselines') = 'object' ORDER BY document, position`,
+        )
+        .iterate()) {
+        const entity = toEntity(row);
+        if (namedRevisions(entity).length) yield entity;
+      }
+    },
   };
 }
 
@@ -147,6 +179,7 @@ function fromEntities(entities: Iterable<ArchitectureEntity>): PlanningRecords {
     byTitle: (title) => planning.filter((e) => e.key === title),
     each: (kinds) =>
       kinds?.size ? planning.filter((e) => kinds.has(e.kind)) : planning,
+    naming: () => planning.filter((e) => namedRevisions(e).length),
   };
 }
 
@@ -249,6 +282,7 @@ function rowsWhileCurrent(
     byTitle: (title) => read((r) => r.byTitle(title)),
     documents: () => read((r) => r.documents()),
     ofDocument: page,
+    naming: () => read((r) => [...r.naming()]),
     // A document at a time, each read whole while the rows hold.
     each: function* (kinds) {
       for (const path of read((r) => r.documents()))

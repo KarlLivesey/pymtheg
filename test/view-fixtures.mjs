@@ -76,6 +76,27 @@ export const viewFixtures = () => {
       links: [{ kind: "depends-on", target: "plan:R9" }],
     }),
     planRecord("R4", { title: "Shared title", owner: "data" }),
+    // Records naming earlier revisions, and one whose fields for them are
+    // present but empty.
+    planRecord("R5", {
+      title: "Reviewed",
+      evidence: "Checked by hand",
+      evidenceRevision: "rev-evidence",
+      linkReviewRevision: "rev-review",
+    }),
+    planRecord("R6", {
+      title: "Fields empty",
+      evidenceRevision: "rev-without-evidence",
+      originRevision: "",
+      linkReviewRevision: "",
+      linkBaselines: {},
+    }),
+    planRecord("R7", {
+      title: "Linked later",
+      originRevision: "rev-origin",
+      links: [{ kind: "depends-on", target: "plan:R1" }],
+      linkBaselines: { "plan:R1": "rev-baseline" },
+    }),
   ];
   const reviews = json("contracts/reviews.json", {
     functions: [],
