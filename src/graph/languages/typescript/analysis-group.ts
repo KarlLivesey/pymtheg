@@ -249,7 +249,9 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     [...projectedEntries.values()].some((entry) => entry.assumed);
   if (scope) {
     // Anything that makes this project's answers depend on the files
-    // extracted with it, or on a second program: no scoped result.
+    // extracted with it: no scoped result. (The differential programs
+    // below run for the scoped files as for any; the edited file's
+    // surface is compared in them, analysis-scoped.ts.)
     scope.sessions.set(group, normal);
     if (
       normal.drops ||
@@ -326,14 +328,19 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       ),
     });
   };
+  // Each differential extraction's receiver walks read files as the
+  // normal one's do: their reads are the file's too (withPlainReads), so a
+  // scoped re-index finds every walker of an edited file.
   if (assumedTexts.size) {
     const withoutBundler = differential(assumedTexts, false);
-    analysed = analysed.map(([path, result]) => [
-      path,
-      result.status === "failed"
-        ? result
-        : labelled(result, differing(result, withoutBundler(path))),
-    ]);
+    analysed = analysed.map(([path, result]) => {
+      if (result.status === "failed") return [path, result];
+      const neutral = withoutBundler(path);
+      return [
+        path,
+        withPlainReads(labelled(result, differing(result, neutral)), neutral),
+      ];
+    });
   }
   if (workspaceAssumed && dependents?.size !== 0) {
     const withoutWorkspace = differential(new Map(), true);
@@ -352,13 +359,18 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     ]);
     if (assumedTexts.size) {
       const withoutEither = differential(assumedTexts, true);
-      plain = plain.map(([path, result]) => [
-        path,
-        result.status === "failed" ||
-        (dependents !== undefined && !dependents.has(path))
-          ? result
-          : labelled(result, differing(result, withoutEither(path))),
-      ]);
+      plain = plain.map(([path, result]) => {
+        if (
+          result.status === "failed" ||
+          (dependents !== undefined && !dependents.has(path))
+        )
+          return [path, result];
+        const neutral = withoutEither(path);
+        return [
+          path,
+          withPlainReads(labelled(result, differing(result, neutral)), neutral),
+        ];
+      });
     }
     analysed = analysed.map(([path, result], index) => [
       path,

@@ -145,6 +145,43 @@ const SHAPES = [
 
 for (const shape of SHAPES) shapeTest(shape);
 
+// A receiver walk in the bundler-neutral program (analysis-group.ts) reads
+// files as the normal one does: consumer.ts's walk there reads editor.ts,
+// so an edit of editor.ts's body re-extracts consumer.ts (C-41), and its
+// link's bundler assumption follows the edit as in a cold index.
+test("TypeScript re-index equals cold: a receiver walk read only in the bundler-neutral program", () =>
+  equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/lib.ts":
+        "const a = { run() { return 1; } };\nconst b = { run() { return 2; }, extra: 1 };\nexport const state = { inner: Math.random() ? a : b };\n",
+      "src/loader.js":
+        'export {};\nconst loaded = require("./lib");\nvoid loaded;\n',
+      "src/write.ts":
+        "export function write(value: any) {\n  value.inner = undefined;\n}\n",
+      "src/consumer.ts": 'import { state } from "./lib";\nstate.inner.run();\n',
+      "src/editor.ts":
+        'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void 0;\n}\n',
+    },
+    [
+      {
+        name: "a call passing the receiver",
+        edit: {
+          "src/editor.ts":
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  sink(state);\n}\n',
+        },
+      },
+      {
+        name: "the call removed again",
+        edit: {
+          "src/editor.ts":
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void 0;\n}\n',
+        },
+      },
+    ],
+    typescriptModule(),
+  ));
+
 test("TypeScript re-index equals cold: a file of two tied projects", async () => {
   const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
   // Hono's layout: a solution config references a build and a spec config,
