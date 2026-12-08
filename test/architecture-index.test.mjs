@@ -326,12 +326,9 @@ test("records keep unverified status, unknown fields and stable IDs across renam
   }
   // …and the edits break the rules they are there for.
   assert.deepEqual(
-    [
-      "conflict comes",
-      "record ID renamed",
-      "parent loop",
-      "self link",
-    ].filter((name) => !refused.has(name)),
+    ["conflict comes", "record ID renamed", "parent loop", "self link"].filter(
+      (name) => !refused.has(name),
+    ),
     [],
   );
   const doc = catalogue(),

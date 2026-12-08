@@ -53,8 +53,16 @@ export function indexRecordChanges(
   affected = affectedRecords(head, next, changed),
 ): { changed: IndexRecords; gone: [string, string][] } {
   return recordChanges(
-    recordsOf(head.view.documents, affected.before.entities, affected.before.edges),
-    recordsOf(next.view.documents, affected.after.entities, affected.after.edges),
+    recordsOf(
+      head.view.documents,
+      affected.before.entities,
+      affected.before.edges,
+    ),
+    recordsOf(
+      next.view.documents,
+      affected.after.entities,
+      affected.after.edges,
+    ),
   );
 }
 

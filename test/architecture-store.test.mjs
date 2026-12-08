@@ -237,7 +237,8 @@ test("saved versions keep their exact documents, names and order across reopen",
         for (const [kind, key, digest] of triples(
           indexRecords(indexArchitecture(documents)),
         ))
-          if (!first.has(kind + key)) first.set(kind + key, `${kind} ${key} ${digest}`);
+          if (!first.has(kind + key))
+            first.set(kind + key, `${kind} ${key} ${digest}`);
         return [...first.values()].sort();
       };
       for (const [name, edited, saved] of recordEdits()) {

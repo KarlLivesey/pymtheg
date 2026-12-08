@@ -327,11 +327,7 @@ export function* eachRecord(
     edge = indexSchema.shape.edges.element;
   for (const read of entities) {
     const e = entity.parse(read);
-    yield [
-      "entity",
-      JSON.stringify([e.document, e.id]),
-      indexDigest(e, used),
-    ];
+    yield ["entity", JSON.stringify([e.document, e.id]), indexDigest(e, used)];
   }
   const duplicates = new Map<string, number>();
   for (const read of edges) {
