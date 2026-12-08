@@ -167,23 +167,30 @@ export function typescriptAnalysis(
           ];
         }
       }
-      // Per-file results of the last model (renames, import scans) are kept
-      // between runs and reused where their inputs are the same (ModelMemo).
-      let memo = context.kept?.get(MODEL_MEMO, MODULE_VERSION) as
-        | ModelMemo
-        | undefined;
-      const buildModel = () => {
+      // Per-file results of the last scoped model (renames, import scans)
+      // are kept between runs and reused where their inputs are the same
+      // (ModelMemo). Taken, so only this analysis holds them: a scoped
+      // model reuses them and records its own, kept if it succeeds; a full
+      // analysis lets them go before it builds anything.
+      const scoped: {
+        memo: ModelMemo | undefined;
+        model: ProjectModel | undefined;
+      } = {
+        memo: context.kept?.take(MODEL_MEMO, MODULE_VERSION) as
+          | ModelMemo
+          | undefined,
+        model: undefined,
+      };
+      const buildModel = (inScope = false) => {
         const model = projectModel(
           files,
           context.contextFiles,
           context.dependencyInputs,
           hooks.programCharacters,
           undefined,
-          memo,
+          inScope && context.kept ? { previous: scoped.memo } : undefined,
         );
-        memo = model.memo;
-        if (memo.bytes <= MODEL_MEMO_BYTES)
-          context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
+        if (inScope) scoped.model = model;
         return model;
       };
       /**
@@ -252,12 +259,12 @@ export function typescriptAnalysis(
           firstIndex,
           declined,
           quiet,
-          buildModel,
+          buildModel: () => buildModel(true),
           run,
         };
         const candidate = scopedCandidate(attempt);
         if (candidate) {
-          const scoped = candidate.retriedOnly
+          const result = candidate.retriedOnly
             ? retriedOnly(attempt, candidate.retried)
             : scopedAnalysis(
                 attempt,
@@ -269,14 +276,19 @@ export function typescriptAnalysis(
                 candidate.outside,
                 candidate.walkers,
               );
-          if (scoped) {
+          if (result) {
             note(candidate.retriedOnly ? "reused" : "scoped");
-            return scoped;
+            const memo = scoped.model?.memo;
+            if (memo && memo.bytes <= MODEL_MEMO_BYTES)
+              context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
+            return result;
           }
         }
       } catch {
         declined("an exception");
       }
+      scoped.memo = undefined;
+      scoped.model = undefined;
       // The full analysis reads the installed declarations afresh.
       if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
       note("full");
