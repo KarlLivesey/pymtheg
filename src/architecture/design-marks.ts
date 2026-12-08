@@ -2,11 +2,14 @@
 /** The marks a store keeps in its meta table about the design folder
  * (design-sync.ts): the digest of the text it last wrote or loaded, whether
  * a write is under way, and the manifest of the folder it holds. */
+import { settledKey } from "../shared/file-stat.js";
 import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import {
   manifestOf,
   stateDigest,
   writeManifest,
+  writeManifestChanges,
+  type FolderFile,
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
@@ -73,17 +76,59 @@ export function holdFolder(
   seen: readonly string[],
   also: Record<string, string | null> = {},
 ) {
+  return hold(store, stateDigest(state), seen, also, () =>
+    writeManifest(store.db, previous, manifestOf(state)),
+  );
+}
+
+/** `holdFolder` for a folder that differs from the one held (`previous`)
+ * only in `changes`: each changed path's file, or null when it has none
+ * now. `digest` is the folder's digest. */
+export function holdFolderChanges(
+  store: ArchitectureStore,
+  previous: Manifest,
+  changes: ReadonlyMap<string, FolderFile | null>,
+  digest: string,
+  seen: readonly string[],
+  also: Record<string, string | null> = {},
+) {
+  const now = BigInt(Date.now()) * 1_000_000n;
+  const entries = new Map(
+    [...changes].map(([path, file]) => [
+      path,
+      file && {
+        digest: file.digest,
+        stat: settledKey(file.stat, file.modifiedNs, now),
+      },
+    ]),
+  );
+  const next = new Map(previous);
+  for (const [path, entry] of entries)
+    if (entry) next.set(path, entry);
+    else next.delete(path);
+  return hold(store, digest, seen, also, () =>
+    writeManifestChanges(store.db, next, entries),
+  );
+}
+
+function hold(
+  store: ArchitectureStore,
+  digest: string,
+  seen: readonly string[],
+  also: Record<string, string | null>,
+  manifest: () => void,
+) {
   return setMeta(
     store,
     {
-      [written]: stateDigest(state),
+      [written]: digest,
       [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [tracked]: tracksDesignChanges(store.db) ? "1" : null,
       ...also,
     },
     () => {
-      writeManifest(store.db, previous, manifestOf(state));
+      manifest();
       forgetDesignChanges(store.db, seen);
     },
   );

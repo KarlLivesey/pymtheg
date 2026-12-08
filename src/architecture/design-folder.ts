@@ -8,6 +8,7 @@
  * A file changed within the same clock tick as its manifest entry was
  * recorded keeps no stat (shared/file-stat.ts): it is read and digested at
  * every check until a later save records it again. */
+import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
@@ -32,8 +33,13 @@ export interface FolderFile {
 }
 /** Relative path in the design folder → file. */
 export type FolderState = Map<string, FolderFile>;
-/** Relative path → digest and stat key, as the store keeps it. */
-export type Manifest = Map<string, { digest: string; stat: string }>;
+/** A file's digest and stat key, as the store keeps it. */
+export interface ManifestEntry {
+  digest: string;
+  stat: string;
+}
+/** Relative path → entry. */
+export type Manifest = Map<string, ManifestEntry>;
 
 /** A manifest knowing no file: every file is read. */
 export const noManifest = (): Manifest => new Map();
@@ -48,13 +54,65 @@ export const designPath = (path: string) =>
 /** A file's digest. */
 export const fileDigest = (text: string) => hash(text);
 
-/** One digest of the whole folder, from each file's path and digest. */
-export const folderDigest = (digests: Iterable<readonly [string, string]>) =>
-  hashPartsOf([...digests].sort(([a], [b]) => compareText(a, b)).flat());
+/** One digest of the whole folder: the sum, modulo 2^256, of a hash of
+ * each file's path and digest. A sum does not depend on order, so a save
+ * changes it by the files it writes or removes (`changedDigest`), without
+ * hashing every file again. It detects change between states Pymtheg
+ * writes and reads; it is not a security boundary (files can be chosen to
+ * give two folders one sum). */
+export const folderDigest = (digests: Iterable<readonly [string, string]>) => {
+  let sum = 0n;
+  for (const [path, digest] of digests) sum += entryValue(path, digest);
+  return asDigest(sum);
+};
+const sumForm = "sum:",
+  modulus = 1n << 256n;
+/** Whether `digest` is a folder digest in this form. */
+export const isFolderDigest = (digest: string) => digest.startsWith(sumForm);
+const entryValue = (path: string, digest: string) =>
+  BigInt("0x" + hashPartsOf([path, digest]));
+const asDigest = (sum: bigint) =>
+  sumForm + (((sum % modulus) + modulus) % modulus).toString(16);
 
+/** `digest`, a folder's, after each change: a file's path, its digest
+ * before and its digest after (undefined: no file). */
+export function changedDigest(
+  digest: string,
+  changes: Iterable<
+    readonly [string, string | undefined, string | undefined]
+  >,
+) {
+  let sum = BigInt("0x" + digest.slice(sumForm.length));
+  for (const [path, before, after] of changes) {
+    if (before !== undefined) sum -= entryValue(path, before);
+    if (after !== undefined) sum += entryValue(path, after);
+  }
+  return asDigest(sum);
+}
+
+/** Whether `held`, a folder digest a store keeps, is the digest of
+ * `digests`: in this form, or in the one stores kept before it (one hash
+ * of the sorted entries). */
+export function holdsDigest(
+  held: string | undefined,
+  digests: Iterable<readonly [string, string]>,
+) {
+  if (held === undefined) return false;
+  if (held.startsWith(sumForm)) return folderDigest(digests) === held;
+  return (
+    hashPartsOf([...digests].sort(([a], [b]) => compareText(a, b)).flat()) ===
+    held
+  );
+}
+
+const entriesOf = (state: FolderState) =>
+  [...state].map(([path, file]) => [path, file.digest] as const);
 /** The folder's digest from its state. */
 export const stateDigest = (state: FolderState) =>
-  folderDigest([...state].map(([path, file]) => [path, file.digest] as const));
+  folderDigest(entriesOf(state));
+/** `holdsDigest` of a folder state. */
+export const holdsState = (held: string | undefined, state: FolderState) =>
+  holdsDigest(held, entriesOf(state));
 
 /** The folder's files, or null when there is none. Symbolic links are
  * refused, and sizes are checked before any file is read, so an oversized
@@ -159,15 +217,39 @@ export function manifestOf(
 const table =
   "CREATE TABLE IF NOT EXISTS design_text_files (path TEXT PRIMARY KEY, digest TEXT NOT NULL, stat TEXT NOT NULL)";
 
-/** The store's manifest of the folder; empty when it keeps none. */
+/** The meta row naming the store's manifest: every manifest write sets a
+ * new token in its transaction. */
+const manifestToken = "design-text-manifest";
+/** The manifest each database last read or wrote here, with its token:
+ * the store still holds it while its meta row holds that token. A write by
+ * another connection or process sets another; one rolled back leaves the
+ * token before, which this one does not hold. */
+const heldManifests = new WeakMap<
+  Database,
+  { token: string; manifest: Manifest; wrote: boolean }
+>();
+const tokenOf = (db: Database) => {
+  const value = db
+    .prepare("SELECT value FROM meta WHERE key=?")
+    .get(manifestToken)?.value;
+  return typeof value === "string" ? value : undefined;
+};
+
+/** The store's manifest of the folder; empty when it keeps none. Read from
+ * the store unless this database last read or wrote the one it holds. The
+ * map is shared: callers do not change it. */
 export function readManifest(db: Database): Manifest {
+  const token = tokenOf(db),
+    held = heldManifests.get(db);
+  if (held && token !== undefined && held.token === token)
+    return held.manifest;
   if (
     !db
       .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_files'")
       .get()
   )
     return new Map();
-  return new Map(
+  const manifest: Manifest = new Map(
     db
       .prepare("SELECT path, digest, stat FROM design_text_files")
       .all()
@@ -175,6 +257,21 @@ export function readManifest(db: Database): Manifest {
         String(row.path),
         { digest: String(row.digest), stat: String(row.stat) },
       ]),
+  );
+  if (token !== undefined)
+    heldManifests.set(db, { token, manifest, wrote: false });
+  return manifest;
+}
+
+/** Whether `manifest` is the one the store holds and this database wrote
+ * it: then it is the folder the store's digest was written with, in the
+ * same transaction (every manifest write sets the digest with it). */
+export function wroteManifest(db: Database, manifest: Manifest) {
+  const held = heldManifests.get(db);
+  return (
+    held?.wrote === true &&
+    held.manifest === manifest &&
+    held.token === tokenOf(db)
   );
 }
 
@@ -186,17 +283,36 @@ export function writeManifest(
   previous: Manifest,
   next: Manifest,
 ) {
+  const changes = new Map<string, ManifestEntry | null>();
+  for (const [path, entry] of next) {
+    const held = previous.get(path);
+    if (held?.digest !== entry.digest || held.stat !== entry.stat)
+      changes.set(path, entry);
+  }
+  for (const path of previous.keys()) if (!next.has(path)) changes.set(path, null);
+  writeManifestChanges(db, next, changes);
+}
+
+/** Changes the store's manifest to `next` by `changes`: each path's entry,
+ * or null when it has none now. Run inside the caller's transaction. */
+export function writeManifestChanges(
+  db: Database,
+  next: Manifest,
+  changes: ReadonlyMap<string, ManifestEntry | null>,
+) {
   db.exec(table);
   const put = db.prepare(
     "INSERT INTO design_text_files VALUES (?,?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest, stat=excluded.stat",
   );
   const drop = db.prepare("DELETE FROM design_text_files WHERE path=?");
-  for (const [path, entry] of next) {
-    const held = previous.get(path);
-    if (held?.digest !== entry.digest || held.stat !== entry.stat)
-      put.run(path, entry.digest, entry.stat);
-  }
-  for (const path of previous.keys()) if (!next.has(path)) drop.run(path);
+  for (const [path, entry] of changes)
+    if (entry) put.run(path, entry.digest, entry.stat);
+    else drop.run(path);
+  const token = randomUUID();
+  db.prepare(
+    "INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+  ).run(manifestToken, token);
+  heldManifests.set(db, { token, manifest: next, wrote: true });
 }
 
 /** The folder's texts (every file read), or null when there is none. */

@@ -30,7 +30,10 @@ import {
 } from "./design-text.js";
 import {
   blankState,
+  fileDigest,
   folderDigest,
+  holdsDigest,
+  holdsState,
   manifestOf,
   noManifest,
   readManifest,
@@ -86,6 +89,10 @@ export { markDesignWrite } from "./design-marks.js";
 const texts = (state: FolderState): DesignText =>
   new Map([...state].map(([path, file]) => [path, file.text!]));
 
+/** Each file's digest in a design text. */
+const digestsOfText = (text: DesignText) =>
+  [...text].map(([path, file]) => [path, fileDigest(file)] as const);
+
 /** The folder's digest as stores before per-file digests kept it: written
  * by such a store, it is this store's own text. */
 const wholeTextDigest = (text: DesignText) =>
@@ -118,7 +125,7 @@ async function save(store: ArchitectureStore, force: boolean) {
   let folder = scanDesignFolder(root, manifest, false);
   // The folder this store last wrote or loaded: only what changed since is
   // read and made. Any other folder is compared with the whole design.
-  const known = !!folder && stateDigest(folder) === meta(store, written);
+  const known = !!folder && holdsState(meta(store, written), folder);
   const next = known
     ? changedNext(
         store,
@@ -151,7 +158,7 @@ async function save(store: ArchitectureStore, force: boolean) {
       if (
         !force &&
         stateDigest(folder) !== digest &&
-        stateDigest(folder) !== meta(store, written) &&
+        !holdsState(meta(store, written), folder) &&
         wholeTextDigest(current) !== meta(store, written) &&
         !blankState(folder) &&
         meta(store, writing) === undefined
@@ -221,7 +228,7 @@ export function designFilesState(
       message: `A design write stopped before all the shared design files under ${designFolder} were written; the store is at revision ${storeRevision}. The next design command finishes writing them.`,
     };
   const folder = scanDesignFolder(root, readManifest(store.db), false);
-  const outside = !!folder && stateDigest(folder) !== meta(store, written);
+  const outside = !!folder && !holdsState(meta(store, written), folder);
   // A store from before the revision was recorded holds the folder it last
   // wrote unless a write is under way.
   const filesRevision =
@@ -333,7 +340,6 @@ async function keepStatKeys(
     )
   )
     return;
-  const digest = stateDigest(state);
   try {
     await withDesignLock(root, async () => {
       const db = openDatabase(storagePath(root, "planning"));
@@ -347,7 +353,7 @@ async function keepStatKeys(
             if (
               marks.length === 1 &&
               marks[0]!.key === written &&
-              marks[0]!.value === digest
+              holdsState(String(marks[0]!.value), state)
             )
               writeManifest(db, readManifest(db), next);
             db.exec("COMMIT");
@@ -365,9 +371,9 @@ async function keepStatKeys(
   }
 }
 
-/** Whether the store's marks say it already holds `digest`. */
-const holds = (view: StoreView, digest: string) =>
-  view?.marks.get(written) === digest && view.marks.size === 1;
+/** Whether the store's marks say it already holds the folder `state`. */
+const holds = (view: StoreView, state: FolderState) =>
+  view?.marks.size === 1 && holdsState(view.marks.get(written), state);
 
 /** A folder with nothing to load: none, or blank (as init leaves it) while
  * this store never wrote a design there. A blank folder the store did
@@ -447,7 +453,7 @@ export async function loadDesignText(
   const started = BigInt(Date.now()) * 1_000_000n;
   const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
   if (nothingToLoad(quick, view)) return "none";
-  if (holds(view, stateDigest(quick!))) {
+  if (holds(view, quick!)) {
     if (keepKeys) await keepStatKeys(root, view!, quick!, started);
     return "current";
   }
@@ -534,7 +540,7 @@ async function loadUnderLock(
     }
   }
   refuseUnloadable(text);
-  if (holds(view, digest)) return "current";
+  if (holds(view, state)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
     return await reconcile(store, state, text, digest);
@@ -559,7 +565,8 @@ async function reconcile(
   const last = meta(store, written);
   if (meta(store, loading) !== digest) {
     const held = storeDesignContent(store),
-      heldDigest = designTextHash(designText(held));
+      heldText = designText(held),
+      heldDigest = designTextHash(heldText);
     if (heldDigest === digest) {
       await holdFolder(store, manifest, state, seen, {
         [loading]: null,
@@ -570,8 +577,12 @@ async function reconcile(
     const storeChanged =
       last === undefined
         ? !empty(held)
-        : heldDigest !== last && wholeTextDigest(designText(held)) !== last;
-    if (storeChanged && (digest === last || wholeTextDigest(text) === last)) {
+        : !holdsDigest(last, digestsOfText(heldText)) &&
+          wholeTextDigest(heldText) !== last;
+    if (
+      storeChanged &&
+      (holdsState(last, state) || wholeTextDigest(text) === last)
+    ) {
       await saveDesignText(store);
       return "written" as const;
     }
