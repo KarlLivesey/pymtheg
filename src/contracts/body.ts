@@ -1002,8 +1002,20 @@ export function lowerBody(
           ...(s.mutable ? { mutable: true as const } : {}),
         };
       }
-      case "assign":
+      case "assign": {
+        // A new value: a variant without a payload is known from here on
+        // (`r = Late`); what a match arm knew of any other value is not.
+        const t = typeOf(s.expr);
+        if (
+          s.expr.kind === "name" &&
+          !locals.has(s.expr.name) &&
+          t &&
+          variants(ir, t).get(s.expr.name) === null
+        )
+          known.set(s.name, { tag: s.expr.name, binding: null });
+        else known.delete(s.name);
         return { kind: "assign", name: s.name, value: expr(s.expr) };
+      }
       case "invoke": {
         const target = info(s)?.target,
           callee = target ? ir.symbols.get(target) : undefined;

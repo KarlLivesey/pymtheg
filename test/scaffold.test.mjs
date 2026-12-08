@@ -481,6 +481,11 @@ flow pause() -> Unit {
   retry 2 on Busy backoff 1s { call busy() as r; match r { Ok(v) => { return unit; } Busy => { } } }
   return unit;
 }
+type Narrow = Lost | Late; type Wide = Lost | Late | Gone;
+flow widen(start: Result<Unit, Narrow>) -> Result<Unit, Wide> {
+  let mut r = start;
+  match r { Ok(v) => { return Ok(unit); } Lost => { r = Late; propagate r; } Late => { propagate r; } }
+}
 flow cb() -> Unit { call ca(); return unit; }
 flow ca() -> Unit { call cc(); call pause(); return unit; }
 flow cc() -> Unit { call cb(); return unit; }`,
@@ -497,6 +502,24 @@ flow cc() -> Unit { call cb(); return unit; }`,
       "data:text/javascript;base64," + Buffer.from(js).toString("base64")
     );
     assert.throws(() => generated.enabled(), /Not implemented/);
+    // Propagating a value assigned in a match arm passes the new value on,
+    // and the generated module type-checks strictly.
+    assert.equal(generated.widen({ tag: "Lost" }).tag, "Late");
+    const typed = join(root, "generated.ts");
+    await writeFile(typed, source);
+    const program = ts.createProgram([typed], {
+      strict: true,
+      noEmit: true,
+      skipLibCheck: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+    });
+    assert.deepEqual(
+      ts
+        .getPreEmitDiagnostics(program)
+        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n")),
+      [],
+    );
     assert.throws(() => generated.finish(), /Not implemented/);
     // Retries wait their backoff (1s, 2s, 2s) and `within` stops further
     // attempts, on a controlled clock: nothing here really sleeps.
