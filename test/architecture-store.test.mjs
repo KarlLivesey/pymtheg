@@ -61,6 +61,7 @@ import {
 } from "../dist/storage/recorded-history.js";
 import {
   entitiesInIndexOrder,
+  listingInIndexOrder,
   namedRevisions,
   planningRecordsFor,
 } from "../dist/architecture/plan-entities.js";
@@ -213,6 +214,20 @@ test("saved versions keep their exact documents, names and order across reopen",
           [...entitiesInIndexOrder(view, planning)],
           [...entitiesInIndexOrder(index, planningRecordsFor(null, index))],
           `${name}: records in index order`,
+        );
+        // …each a listing (no hashes) as the records page reads it.
+        const listed = (e) => {
+          const copy = { ...e };
+          for (const field of ["contentHash", "reviewHash", "relationshipHash"])
+            delete copy[field];
+          return copy;
+        };
+        assert.deepEqual(
+          [...listingInIndexOrder(view, planning)].map(listed),
+          [...entitiesInIndexOrder(index, planningRecordsFor(null, index))].map(
+            listed,
+          ),
+          `${name}: listed records in index order`,
         );
         // The overview's summary and index, from the rows' view, are the
         // whole index's (its documents in path order, as a fresh read
