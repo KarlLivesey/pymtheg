@@ -28,6 +28,7 @@ import {
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { graphWork } from "../dist/graph/work.js";
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
 function tree(files) {
@@ -71,9 +72,15 @@ test("seeded edits through one production session each equal a cold index", asyn
     "p/p.go": "package p\n\nfunc P() int { return 1 }\n",
     "q/q.go":
       'package q\n\nimport "example.com/m/p"\n\nfunc Q() int { return p.P() }\n',
+    "Cargo.toml": '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n',
+    "src/lib.rs": "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b()\n}\n",
+    "src/m.rs": "pub fn b() -> u32 {\n    1\n}\nfn e() -> u32 {\n    2\n}\n",
+    "src/n.rs": "pub fn n() -> u32 {\n    4\n}\n",
   });
   try {
-    const session = indexSession();
+    // A session that may keep a program, as the sync child process's: the
+    // Rust analysis keeps its worker and every file's facts (resident.ts).
+    const session = indexSession({ programBytes: 1024 * 1024 });
     const edits = [
       ["src/a.ts", "export function a(): number {\n  return 2;\n}\n"],
       [
@@ -86,17 +93,37 @@ test("seeded edits through one production session each equal a cold index", asyn
         "src/b.ts",
         'import { a, c } from "./a";\n\nexport const b = a() + c;\n',
       ],
+      // Each adds or removes a call: an analysis in scope, not moved facts.
+      ["src/lib.rs", "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b() + m::b()\n}\n"],
+      ["src/m.rs", "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    2\n}\n"],
+      ["src/lib.rs", "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b()\n}\n"],
+      [
+        "src/m.rs",
+        "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    2\n}\npub fn c() -> u32 {\n    3\n}\n",
+      ],
     ];
     assert.equal((await index(root, session)).sync.complete, true);
+    // Rust facts the kept worker supplied, edit by edit.
+    const kept = [];
+    const rustFacts = () =>
+      graphWork.counts["analyze.rust.residentFactsKept"] ?? 0;
     for (const [path, text] of edits) {
+      const before = rustFacts();
       write(path, text);
       assert.equal((await index(root, session)).sync.complete, true);
+      if (path.endsWith(".rs"))
+        kept.push(rustFacts() - before);
       assert.deepEqual(
         await differencesFromCold(base, root, production),
         [],
         `after editing ${path}`,
       );
     }
+    // The first scoped edit reads every Rust file and keeps their facts; each
+    // later one reads only what changed since (the edited file, and the one
+    // the previous run wrote), so the unedited src/n.rs is kept.
+    assert.deepEqual(kept, [0, 1, 1, 1]);
+    dropSession(session);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

@@ -14,6 +14,8 @@ import { parseRust } from "./parse.js";
 import { parseInWorkers } from "../../parse-pool.js";
 import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
+import { residentScoped } from "./resident.js";
+import type { KeptState } from "../../session.js";
 import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
 import {
   cargoInputs,
@@ -199,6 +201,7 @@ const rust: LanguageModule = {
     refreshDependencies,
     dependencyInputs,
     emit,
+    kept,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
@@ -274,8 +277,20 @@ const rust: LanguageModule = {
         };
       }
     }
+    // C-36: an edit the indexer can compare with the previous records is
+    // analysed in scope. In a session that may keep a program, in a worker
+    // it keeps with every file's facts (resident.ts): only the changed
+    // facts are read.
+    const scoped = !toolchain && !!previousFiles?.size && !contextsChanged;
+    const since = input?.since;
+    const resident =
+      scoped && input && since && kept?.programBytes !== undefined
+        ? { kept: kept as KeptState & { programBytes: number }, input, since }
+        : undefined;
     const facts =
-      input && !toolchain ? await input.readFacts(input.paths) : undefined;
+      input && !toolchain && !resident
+        ? await input.readFacts(input.paths)
+        : undefined;
     const context: RustAnalysisInput = {
       ...(facts ? { facts } : {}),
       projectId,
@@ -348,7 +363,7 @@ const rust: LanguageModule = {
     // the full pass. So does the toolchain route (C-27, C-43): its answers
     // come from a full rust-analyzer run of the snapshot.
     count("analyze.rust.previousFiles", previousFiles?.size ?? 0);
-    if (!toolchain && previousFiles?.size && !contextsChanged) {
+    if (scoped) {
       const request = {
         ...context,
         scope: [...previousFiles.keys()],
@@ -356,12 +371,20 @@ const rust: LanguageModule = {
           ({ path, module, result }) => ({ path, module, result }),
         ),
       };
-      const output = signal
-        ? await runRustPhase(
-            { phase: "analyzeScoped", context: request },
+      const output = resident
+        ? await residentScoped(
+            resident.kept,
+            projectId,
+            { ...resident.input, since: resident.since },
+            request,
             signal,
           )
-        : rustPhases.analyzeScoped(request);
+        : signal
+          ? await runRustPhase(
+              { phase: "analyzeScoped", context: request },
+              signal,
+            )
+          : rustPhases.analyzeScoped(request);
       count("analyze.rust.lookupCuts", output.cuts);
       if (output.scoped) {
         count("analyze.rust.scopedFiles", output.scope.length);

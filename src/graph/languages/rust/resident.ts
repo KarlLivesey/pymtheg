@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: MIT
+// The scoped Rust analysis in a worker an index session keeps from one run
+// to the next (C-45), where the session may keep a program
+// (KeptState.programBytes: the sync child process only). The worker keeps
+// the decoded facts of every input file as the run's read gave them
+// (resident-worker.ts); the indexer says which paths changed since that
+// read (AnalysisInput.since), and only their facts are read, sent and
+// decoded. Anything the kept worker cannot confirm runs as before: a worker
+// whose read is not the one the indexer last confirmed is not kept, and
+// one above the session's bound is ended after its run.
+import { Worker } from "node:worker_threads";
+import type { AnalysisInput, FactsSince } from "../../types.js";
+import type { KeptState } from "../../session.js";
+import type { ScopedRequest } from "./index-input.js";
+import type { rustPhases } from "./index-phases.js";
+import { count } from "../../work.js";
+
+type Scoped = ReturnType<typeof rustPhases.analyzeScoped>;
+export interface ResidentRequest {
+  /** The request, with the facts of the changed paths only. */
+  context: ScopedRequest;
+  /** Every input path, in path order. */
+  paths: readonly string[];
+  /** The worker's kept facts stand for the paths not sent. */
+  reuse: boolean;
+}
+export type ResidentMessage =
+  | { kind: "done"; result: Scoped }
+  | { kind: "error"; message: string };
+
+/** A kept worker, the read its facts are from, and their stored bytes. */
+interface Resident {
+  worker: Worker;
+  token: string | undefined;
+  bytes: Map<string, number>;
+  ended: boolean;
+  [Symbol.dispose](): void;
+}
+
+const NAME = "resident-analysis";
+
+function startResident(): Resident {
+  const worker = new Worker(new URL("./resident-worker.js", import.meta.url));
+  // A kept worker never holds its process open.
+  worker.unref();
+  const resident: Resident = {
+    worker,
+    token: undefined,
+    bytes: new Map(),
+    ended: false,
+    [Symbol.dispose]() {
+      if (resident.ended) return;
+      resident.ended = true;
+      void worker.terminate();
+    },
+  };
+  return resident;
+}
+
+/**
+ * Runs the scoped analysis in the session's kept worker, reading only the
+ * facts that changed since its kept read. Keeps the worker for the next
+ * run when its facts are within the session's bound.
+ */
+export async function residentScoped(
+  kept: KeptState & { programBytes: number },
+  key: string,
+  input: AnalysisInput & { since: FactsSince },
+  request: Omit<ScopedRequest, "facts">,
+  signal: AbortSignal = new AbortController().signal,
+): Promise<Scoped> {
+  const since = input.since;
+  const previous = kept.get(NAME, key) as Resident | undefined;
+  const resident =
+    previous && !previous.ended && previous.token === since.previous
+      ? previous
+      : startResident();
+  if (previous && previous !== resident) previous[Symbol.dispose]();
+  const reuse = resident.token !== undefined;
+  const wanted = reuse
+    ? input.paths.filter(
+        (path) => since.changed.has(path) || !resident.bytes.has(path),
+      )
+    : input.paths;
+  count("analyze.rust.residentFactsRead", wanted.length);
+  count("analyze.rust.residentFactsKept", input.paths.length - wanted.length);
+  const facts = await input.readFacts(wanted);
+  const bytes = new Map<string, number>();
+  for (const path of input.paths) {
+    const old = resident.bytes.get(path);
+    if (old !== undefined) bytes.set(path, old);
+  }
+  for (const file of facts)
+    bytes.set(file.path, Buffer.byteLength(file.result));
+  // Until this run's read is confirmed, the worker's facts stand for none.
+  resident.token = undefined;
+  try {
+    const result = await runResident(
+      resident,
+      { context: { ...request, facts }, paths: input.paths, reuse },
+      signal,
+    );
+    let total = 0;
+    for (const size of bytes.values()) total += size;
+    if (total <= kept.programBytes) {
+      resident.token = since.token;
+      resident.bytes = bytes;
+      kept.set(NAME, key, resident);
+    } else {
+      count("analyze.rust.residentOverBound");
+      resident[Symbol.dispose]();
+    }
+    return result;
+  } catch (error) {
+    resident[Symbol.dispose]();
+    signal.throwIfAborted();
+    throw error;
+  }
+}
+
+function runResident(
+  resident: Resident,
+  request: ResidentRequest,
+  signal: AbortSignal,
+): Promise<Scoped> {
+  signal.throwIfAborted();
+  const { worker } = resident;
+  return new Promise<Scoped>((resolve, reject) => {
+    const settle = () => {
+      worker.off("message", message);
+      worker.off("error", fail);
+      worker.off("exit", exit);
+      signal.removeEventListener("abort", abort);
+    };
+    const fail = (error: Error) => {
+      settle();
+      reject(error);
+    };
+    const message = (m: ResidentMessage) => {
+      settle();
+      if (m.kind === "done") resolve(m.result);
+      else reject(Error(m.message));
+    };
+    const exit = (code: number) => {
+      settle();
+      reject(Error(`Rust resident analysis worker exited (${code})`));
+    };
+    const abort = () => {
+      settle();
+      // Busy in synchronous analysis: only ending the worker stops it.
+      resident[Symbol.dispose]();
+      reject(Error("Rust analyzeScoped aborted"));
+    };
+    worker.on("message", message);
+    worker.on("error", fail);
+    worker.on("exit", exit);
+    signal.addEventListener("abort", abort, { once: true });
+    worker.postMessage({ kind: "run", request } satisfies {
+      kind: "run";
+      request: ResidentRequest;
+    });
+  });
+}

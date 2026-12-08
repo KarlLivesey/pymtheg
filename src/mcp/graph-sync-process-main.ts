@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The graph worker run as a child process (graph-sync-process.ts).
 import "../shared/quiet-warnings.js";
+import { totalmem } from "node:os";
 import { jobChildGroups, mirrorChildGroups } from "../backends/child-groups.js";
 import { controlLength } from "./graph-control.js";
 import { serveGraphRequests } from "./graph-worker.js";
@@ -21,6 +22,12 @@ serveGraphRequests({
     ),
     childGroups,
   },
+  // A module may keep its program between syncs (the Rust analysis worker
+  // and its decoded facts), up to a thirty-second of the machine's memory
+  // in stored JSON: 512 MiB on 16 GiB. Above it nothing is kept and each
+  // sync runs as a cold one would. This process ends when idle, and its
+  // memory with it.
+  programBytes: Math.floor(totalmem() / 32),
   port: {
     on: (listener) => process.on("message", listener),
     post: (message) => process.send!(message),
