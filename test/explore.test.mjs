@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { constants } from "node:buffer";
 import { analyseFile } from "../dist/analysis/index.js";
 import { lower, replay } from "../dist/behaviour/model.js";
 import { canonicalState, explore, sample } from "../dist/behaviour/explore.js";
@@ -477,8 +476,8 @@ machine M(clients: Nat = 2) {
     ],
   );
   // A queue whose append copies a 133-term x in w guard into each of its
-  // 8 x 133 instances lowers to a model longer than a string holds: refused,
-  // naming that length, where max 132 is checked.
+  // 8 x 133 instances: its model's whole text can be longer than a string
+  // holds, so its identity is hashed part by part.
   const longDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {
     const file = join(longDir, "main.pym");
@@ -492,11 +491,8 @@ machine M(clients: Nat = 2) {
 }`,
     );
     const long = lower(analyseFile(file).ir, "M");
-    assert.equal(long.kind, "unsupported");
-    assert.match(
-      long.reasons[0],
-      new RegExp(`longer than ${constants.MAX_STRING_LENGTH} characters`),
-    );
+    assert.equal(long.kind, "supported", long.reasons?.join("; "));
+    assert.match(long.model.hash, /^[0-9a-f]{64}$/);
   } finally {
     rmSync(longDir, { recursive: true, force: true });
   }

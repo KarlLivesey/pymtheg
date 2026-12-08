@@ -214,10 +214,7 @@ A machine `List` of Bool, Int, Nat or enum values declares its most elements:
 is read as `waiting.count` and `x in waiting`, and changed only by
 `waiting = waiting + [x];` and `waiting = waiting[1..];`. Checking covers every
 list up to that length, and checks that an append is not reached when it is
-full or a removal when it is empty. Larger lists are not checked. An `x in w`
-guard on an append is copied into each of its instances; a machine whose
-checked model would be longer than the longest string Node holds is refused,
-naming that length.
+full or a removal when it is empty. Larger lists are not checked.
 
 A machine with `clock 5min;` counts time in whole clock steps (a duration
 that is not a whole number of steps is refused). Time passes by an implicit
