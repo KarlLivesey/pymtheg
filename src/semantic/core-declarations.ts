@@ -556,8 +556,11 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
           primitive("Nat"),
           u.index.span,
         );
+      // Indexed state is assigned one element; List state a whole list.
       const elementType =
-        target?.type.kind === "list" ? target.type.element : target?.type;
+        target?.type.kind === "list" && !state?.length
+          ? target.type.element
+          : target?.type;
       const t = withFloors(ctx, [e.guard], () =>
         expression(ctx, u.expr, eventEnv, d, elementType),
       );

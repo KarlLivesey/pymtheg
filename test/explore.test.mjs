@@ -446,6 +446,35 @@ machine M(clients: Nat = 2) {
       ["widths[i] != 0 (place)", "violated"],
     ],
   );
+  // A List state of at most N elements: append, remove-first and
+  // membership, each change checked against the bound where it is reached.
+  const queue = (guards) =>
+    explore(
+      fixture(`machine M {
+  state waiting: List<Nat> in 0..1 max 2 = [];
+  event arrive(n in 2) when ${guards[0]} { waiting = waiting + [n]; }
+  event serve when ${guards[1]} { waiting = waiting[1..]; }
+  invariant full = waiting.count < 2 || (0 in waiting && 1 in waiting);
+}`).model,
+    ).properties.map((p) => [p.property, p.verdict]);
+  assert.deepEqual(
+    [
+      queue(["waiting.count < 2 && !(n in waiting)", "waiting.count > 0"]),
+      queue(["true", "true"]),
+    ],
+    [
+      [
+        ["full", "passed"],
+        ["waiting not empty (serve)", "passed"],
+        ["waiting within max 2 (arrive)", "passed"],
+      ],
+      [
+        ["full", "violated"],
+        ["waiting not empty (serve)", "violated"],
+        ["waiting within max 2 (arrive)", "violated"],
+      ],
+    ],
+  );
   // An enum-valued if in an update is one atomic update per branch.
   const release = (extra) =>
     explore(

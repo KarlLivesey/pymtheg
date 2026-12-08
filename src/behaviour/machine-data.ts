@@ -13,13 +13,17 @@ import {
 import { ExpansionError, expandMachine } from "./machine-expand.js";
 import { composeMachine } from "./machine-compose.js";
 import { timeMachine } from "./machine-time.js";
+import { listMachine } from "./machine-lists.js";
 type State = Machine["states"][number];
 /** The scalar machine the engines check for a source machine: composed
- * with the machines it reaches, indices expanded, data lowered, then time
- * counted in clock steps. */
+ * with the machines it reaches, lists lowered to slots, indices expanded,
+ * data lowered, then time counted in clock steps. */
 export function checkedMachine(ir: ProjectIR, source: Machine): Machine {
   return timeMachine(
-    lowerMachineData(ir, expandMachine(composeMachine(ir, source))),
+    lowerMachineData(
+      ir,
+      expandMachine(listMachine(ir, composeMachine(ir, source))),
+    ),
   );
 }
 export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {

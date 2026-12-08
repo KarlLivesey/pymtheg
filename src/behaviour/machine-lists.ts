@@ -177,7 +177,11 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
       obligations.push({
         name: `${label} (${ev.name})`,
         ...(ev.params?.length ? { params: ev.params } : {}),
-        expr: binary("||", { kind: "unary", op: "!", expr: guard, span: guard.span }, holds),
+        expr: binary(
+          "||",
+          { kind: "unary", op: "!", expr: guard, span: guard.span },
+          holds,
+        ),
         span: holds.span,
       });
     for (const u of ev.updates) {
@@ -204,7 +208,10 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
       ) {
         // Append: written at the slot the length names.
         const item = read(e.right.items[0]!);
-        reached(binary("<", count, lit(list.most, span)), `${u.name} within max ${list.most}`);
+        reached(
+          binary("<", count, lit(list.most, span)),
+          `${u.name} within max ${list.most}`,
+        );
         ways = ways.flatMap((w) =>
           Array.from({ length: Number(list.most) }, (_, i) => {
             const k = BigInt(i);
@@ -234,7 +241,9 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
             ...u,
             name: slot(u.name, k),
             expr:
-              k + 1n < list.most ? name(slot(u.name, k + 1n), span) : list.empty,
+              k + 1n < list.most
+                ? name(slot(u.name, k + 1n), span)
+                : list.empty,
           });
         shifted.push({
           ...u,
