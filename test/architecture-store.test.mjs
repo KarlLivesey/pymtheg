@@ -17,7 +17,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndex,
-  readStoreView,
+  readStoreRowsView,
   adoptStoreDraft,
   saveStoreCheckpoint,
   saveStoreDraft,
@@ -143,7 +143,7 @@ test("saved versions keep their exact documents, names and order across reopen",
       const views = [];
       for (const [name, documents] of Object.entries(viewFixtures())) {
         await saveStoreCheckpoint(store, name, "local", documents);
-        const view = readStoreView(store);
+        const view = readStoreRowsView(store);
         // The revision's whole index, read back as the store reads it: its
         // documents in path order.
         const index = indexArchitecture(
@@ -312,14 +312,14 @@ test("saved versions keep their exact documents, names and order across reopen",
         return statement;
       };
       try {
-        const held = readStoreView(store);
+        const held = readStoreRowsView(store);
         const planning = planningRecordsFor(store, held);
         assert.equal(planning.get("plan:R1").name, "Before");
         between = saveAfter;
         assert.equal(held.entity("plan:R1").name, "Before");
         assert.equal(between, undefined, "the commit came between");
         assert.equal(planning.get("plan:R1").name, "Before");
-        assert.equal(readStoreView(store).entity("plan:R1").name, "After");
+        assert.equal(readStoreRowsView(store).entity("plan:R1").name, "After");
       } finally {
         delete store.db.prepare;
       }
