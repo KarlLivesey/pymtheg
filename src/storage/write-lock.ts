@@ -101,22 +101,43 @@ export async function takeWriteLock(
 }
 
 /**
- * Runs the synchronous `write` (one transaction begun by `beginImmediate`)
- * once the write lock is taken (`takeWriteLock`). A write that ends without
- * using the transaction (it refused its input first) leaves none open.
+ * Runs the synchronous `write` (one transaction begun by `beginImmediate`
+ * and committed) once the write lock is taken (`takeWriteLock`). A write
+ * that ends without using the transaction (it refused its input first)
+ * leaves none open. A write that changed rows without taking the
+ * transaction, or took it and left it open, is refused, never kept or
+ * silently rolled back: nothing of it is saved, and it fails loudly.
  */
 export async function withWriteLock<T>(
   db: DatabaseSync,
   write: () => T,
   signal?: AbortSignal,
 ): Promise<T> {
+  // Inside a caller's transaction the transaction is the caller's.
+  const outer = db.isTransaction;
   await takeWriteLock(db, signal);
+  const before = changes(db);
+  let result: T;
   try {
-    return write();
-  } finally {
+    result = write();
+  } catch (error) {
     releaseWriteLock(db);
+    throw error;
   }
+  const untaken = begun.has(db);
+  releaseWriteLock(db);
+  const refused = untaken ? changes(db) !== before : !outer && db.isTransaction;
+  if (refused) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw Error(
+      "A store write under the write lock did not commit its own transaction (beginImmediate … COMMIT); nothing of it was saved.",
+    );
+  }
+  return result;
 }
+/** The rows this connection has changed so far. */
+const changes = (db: DatabaseSync) =>
+  Number(db.prepare("SELECT total_changes() AS n").get()!.n);
 
 /** Ends a transaction `takeWriteLock` began that no write used. */
 export function releaseWriteLock(db: DatabaseSync): void {

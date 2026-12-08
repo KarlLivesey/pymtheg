@@ -43,7 +43,11 @@ import * as studioWorkspace from "./service-workspace.js";
 import * as studioRunner from "./service-runs.js";
 import * as projectFiles from "./service-files.js";
 import * as studioRecovery from "./service-recovery.js";
-import { adoptStoreDraft, saveStoreDraft } from "../architecture/store.js";
+import {
+  adoptStoreDraft,
+  claimStoreDraft,
+  saveStoreDraft,
+} from "../architecture/store.js";
 export { StudioError };
 export * from "./service-workspace.js";
 export interface StudioService extends StudioWorkspace {
@@ -620,9 +624,39 @@ function writerRuns(writer: { pid: number; instance: string }) {
  * the first opening tab's own, to restore or discard.
  */
 export async function architectureDraft(service: StudioService, key?: string) {
-  const found = await queries.architectureDraft(service.architecture, key);
+  // A stopped Studio's draft is offered before a live one: it is the one a
+  // fresh tab takes as its own.
+  const found = await queries.architectureDraft(
+    service.architecture,
+    key,
+    (writer) => !writer || !writerRuns(writer),
+  );
   const left = "elsewhere" in found ? found.elsewhere : undefined;
   const view = offer(found);
+  // A tab reading its own draft after its Studio restarted (a reload on the
+  // same address) keeps it: this Studio is its writer from now on, so a
+  // second tab never takes it as left behind.
+  const own = "ownWriter" in found ? found.ownWriter : undefined;
+  if (
+    key &&
+    found.draft &&
+    own !== undefined &&
+    own?.instance !== service.draftWriter.instance
+  ) {
+    const store = await architectureAccess.open(
+      service.architecture,
+      true,
+      false,
+    );
+    // The claim moves the version on (a tab's take-over planned on the
+    // read before it is refused); taken by another tab meanwhile, it is
+    // read again.
+    const claimed =
+      store &&
+      (await claimStoreDraft(store, key, service.draftWriter, found.version));
+    if (claimed === null) return architectureDraft(service, key);
+    if (claimed) return { ...view, version: claimed };
+  }
   const writer = left && "writer" in left ? left.writer : undefined;
   if (!key || !left || (writer && writerRuns(writer))) return view;
   try {
@@ -641,10 +675,11 @@ function offer(found: Awaited<ReturnType<typeof queries.architectureDraft>>) {
   const left = "elsewhere" in found ? found.elsewhere : undefined;
   return left
     ? {
-        ...found,
+        version: found.version,
+        draft: found.draft,
         elsewhere: { tab: left.tab, version: left.version, draft: left.draft },
       }
-    : found;
+    : { version: found.version, draft: found.draft };
 }
 
 /** Saves a tab's recovery draft (`key`), or, with `adopt`, takes over the
