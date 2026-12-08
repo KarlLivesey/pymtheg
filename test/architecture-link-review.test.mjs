@@ -11,6 +11,10 @@ import { newPlanItem } from "../dist/architecture/planning.js";
 import { openArchitectureWork } from "../dist/architecture/work.js";
 import { linkComparisonBase } from "../dist/architecture/schema.js";
 import * as studio from "../dist/studio/service.js";
+import {
+  readStoreRevisionView,
+  readStoreViewAsync,
+} from "../dist/architecture/store.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -147,6 +151,28 @@ test("a link reports target changes since it was added until the plan reviews it
       ["retitled-target", "reviewed", "plan:dec-a"],
     ]);
     assert.match(after[0].message, /since this plan reviewed it/);
+
+    // The work page reads each earlier revision as a side of it: what the
+    // revision's whole index shows, with the pages changed since parsed
+    // (the plan here) and the others read from the rows (the plan of the
+    // revision before a Markdown edit).
+    const notes = await studio.editArchitectureDocument(
+      app,
+      rev,
+      "architecture/notes.md",
+      "# Notes\n",
+      "Notes",
+      signal,
+    );
+    const store = await app.architecture.architectureStore;
+    for (const id of [r1, r2, r4, rev, notes.id]) {
+      const side = await readStoreRevisionView(store, id),
+        whole = await readStoreViewAsync(store, id);
+      assert.equal(side.id, whole.id);
+      assert.deepEqual(side.documents, whole.documents, id);
+      assert.deepEqual([...side.entities()], [...whole.entities()], id);
+      assert.deepEqual([...side.edges()], [...whole.edges()], id);
+    }
   }));
 
 test("link baselines and reviews must name a retained version that holds the target", () =>

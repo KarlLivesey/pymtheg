@@ -61,6 +61,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndexAsync,
+  readStoreRevisionView,
   readStoreRowsView,
   readStoreViewAsync,
   searchStorePage,
@@ -470,8 +471,10 @@ export async function architectureWork(
       for (const fork of forks.get(edge.to) ?? [])
         if (fork.target) needed.get(revision)!.add(fork.target);
     }
+  // Each earlier revision as a side of it: only the target records are
+  // kept, and nothing of the revision whole.
   for (const [id, targets] of needed) {
-    const previous = await readStoreViewAsync(store, id);
+    const previous = await readStoreRevisionView(store, id);
     if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
   }
   // Question answers read today's code: only for the current revision.

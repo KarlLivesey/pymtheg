@@ -48,6 +48,7 @@ import {
   type IndexCache,
 } from "./index-cache.js";
 import {
+  mergeNative,
   nativeRecordsOfDocuments,
   type NativeRecords,
 } from "./native-records.js";
@@ -87,7 +88,7 @@ import {
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
 import { blobText, chunkedStorage } from "./store-blobs.js";
-import { storedDocument } from "./stored-document.js";
+import { documentHash, storedDocument } from "./stored-document.js";
 import { sharedDesign } from "./design-local.js";
 import {
   planFactsCurrent,
@@ -767,15 +768,71 @@ export function storeRecordSide(
   if (rows === null) return null;
   if (rows) return { side: rows, snapshot: record.snapshot };
   if (!storeHasRevision(store, record.chosen)) return null;
-  const documents = snapshotDocuments(store, record);
-  const native = nativeRecordsOfDocuments(
-    documents,
-    new Set(nativeDocumentsOf(documents)),
-  );
+  const documents = storedSnapshotDocuments(store, record);
   return {
-    side: residentSide(store, documents, native, record.chosen),
+    side: residentSide(
+      store,
+      documents,
+      revisionNativeRecords(store, documents),
+      record.chosen,
+    ),
     snapshot: record.snapshot,
   };
+}
+/** The native records of a revision other than the rows' (its stored
+ * `documents`): a page the active revision holds with the same text is
+ * read from the rows while they reflect the active revision, each other
+ * page from its own text. A revision near the active one parses only the
+ * pages changed since. */
+function revisionNativeRecords(
+  store: ArchitectureStore,
+  documents: readonly ArchitectureDocument[],
+): NativeRecords {
+  const paths = nativeDocumentsOf(documents);
+  const active = activeRevisionId(store.db);
+  const record = active ? indexRecord(store.db, version(store), active) : null;
+  const held = new Map<string, string>();
+  if (record && rowsAt(store, record.snapshot))
+    for (const row of store.db
+      .prepare("SELECT path, hash FROM documents WHERE revision = ?")
+      .all(record.snapshot))
+      held.set(String(row.path), String(row.hash));
+  const hashes = new Map(
+    documents.map((d) => [d.path, documentHash(undefined, d)]),
+  );
+  const same = paths.filter((path) => held.get(path) === hashes.get(path));
+  const changed = new Set(
+    paths.filter((path) => held.get(path) !== hashes.get(path)),
+  );
+  if (!same.length) return nativeRecordsOfDocuments(documents, changed);
+  return mergeNative(
+    storeNativeRecords(store, active!, same),
+    nativeRecordsOfDocuments(documents, changed),
+    documents.map((d) => d.path),
+  );
+}
+/** Revision `id`'s view for a reader of a few of its records
+ * (`projectEvidenceSnapshot`): its side (`storeRecordSide`), so no whole
+ * index of it is made or kept. A revision whose stored documents are none,
+ * or not those its save recorded, is read whole as `readStoreViewAsync`
+ * reads it (empty, or with its identity warning). */
+export async function readStoreRevisionView(
+  store: ArchitectureStore,
+  id: string,
+): Promise<ArchitectureView | null> {
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) return null;
+  const rows = store.db
+    .prepare("SELECT path, hash FROM documents WHERE revision = ?")
+    .all(record.snapshot)
+    .map((r) => ({ path: String(r.path), hash: String(r.hash) }));
+  const { contentHash } = JSON.parse(record.json) as StoredIndexRecord;
+  if (
+    !rows.length ||
+    (contentHash !== undefined && documentSetHash(rows) !== contentHash)
+  )
+    return readStoreViewAsync(store, id);
+  return storeRecordSide(store, id)?.side.view ?? null;
 }
 export async function readStoreIndexAsync(
   store: ArchitectureStore,
