@@ -89,7 +89,9 @@ export function overviewSummary(
   const documentRecords: string[] = [];
   let headings = 0,
     entityCount = 0;
-  for (const e of view.entities()) {
+  // Each record's listing: the counts read nothing a record's hashes or
+  // search text hold, so a native record's are not made.
+  for (const e of view.listing()) {
     entityCount++;
     if (e.planning) planningDocuments.add(e.document);
     if (e.conflictOf) conflicts.add(e.conflictOf);
