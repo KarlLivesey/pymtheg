@@ -58,7 +58,7 @@ export const cleanComment = (s: string) =>
     .replaceAll("\r", "")
     .replace(/[\n\u0085\u2028\u2029]/g, " ");
 const tsReserved = new Set(
-  "string boolean bigint number symbol object any unknown never undefined Error Promise BigInt Number Array Object eval arguments await yield pymthegEqual pymthegOpen pymthegAt pymthegSlice PymthegChannel pymthegChannel pymthegChanged pymthegReady pymthegWait pymthegPut pymthegTake pymthegClose pymthegSend pymthegRecv RangeError break case catch continue debugger do else finally for if in instanceof switch throw try typeof while with private protected public package implements default class function delete new return var let const export import extends interface type enum static super this void null true false Result ReadonlyArray Parameters PymthegContracts PymthegSameInputs PymthegExactInputs PymthegImplementation".split(
+  "string boolean bigint number symbol object any unknown never undefined Error Promise BigInt Number Array Object eval arguments await yield pymthegEqual pymthegOpen pymthegAt pymthegSlice PymthegChannel pymthegChannel pymthegChanged pymthegReady pymthegWait pymthegPut pymthegTake pymthegClose pymthegSend pymthegRecv pymthegInRange RangeError break case catch continue debugger do else finally for if in instanceof switch throw try typeof while with private protected public package implements default class function delete new return var let const export import extends interface type enum static super this void null true false Result ReadonlyArray Parameters PymthegContracts PymthegSameInputs PymthegExactInputs PymthegImplementation".split(
     " ",
   ),
 );

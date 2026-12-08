@@ -50,7 +50,12 @@ export interface RustScope {
   reserved: ReadonlySet<string>;
   /** Set when emitted code uses num-bigint, the async backoff sleep or
    * channels. */
-  usage: { bigint: boolean; sleep?: boolean; channel?: boolean };
+  usage: {
+    bigint: boolean;
+    sleep?: boolean;
+    channel?: boolean;
+    range?: boolean;
+  };
 }
 export class RustUnsupported extends Error {}
 
@@ -80,6 +85,17 @@ const BIG = "num_bigint::BigInt";
 export const SLEEP = "pymtheg_sleep";
 /** An async sleep that assumes no runtime: a helper thread wakes the task
  * once the duration has passed. Emitted once when an async body backs off. */
+/** A ranged integer (`type U8 = Nat in 0..255;`) panics before any later
+ * step when it leaves its range; any integer the body holds converts. */
+export const rustRangeHelper = [
+  "fn pymtheg_in_range<T: Clone + Into<num_bigint::BigInt>>(value: T, min: &str, max: &str, what: &str) -> T {",
+  "    let v: num_bigint::BigInt = value.clone().into();",
+  "    if v < min.parse::<num_bigint::BigInt>().unwrap() || v > max.parse::<num_bigint::BigInt>().unwrap() {",
+  '        panic!("{} is {}, outside {}..{}", what, v, min, max);',
+  "    }",
+  "    value",
+  "}",
+];
 export const rustSleepHelper = [
   "/// Waits for `duration` without assuming an async runtime: a helper thread",
   "/// wakes the task when the time has passed.",
@@ -378,6 +394,10 @@ function quantifier(
 }
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
+    case "inRange":
+      f.scope.usage.range = true;
+      f.scope.usage.bigint = true;
+      return `pymtheg_in_range(${expression(f, e.value)}, ${rustString(e.min)}, ${rustString(e.max)}, ${rustString(e.what)})`;
     case "literal":
       return e.value === null
         ? "()"
