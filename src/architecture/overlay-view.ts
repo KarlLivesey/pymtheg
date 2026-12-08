@@ -90,9 +90,9 @@ export function overlayView(
         if (i < entities.length) yield entities[i]!;
       }
     },
-    edges: base.edges,
-    edgesFrom: base.edgesFrom,
-    edgesInto: base.edgesInto,
+    edges: () => base.edges(),
+    edgesFrom: (id) => base.edgesFrom(id),
+    edgesInto: (id) => base.edgesInto(id),
     byKey: (key) =>
       inOrder([
         ...residentPlaced(base.byKey(key)),

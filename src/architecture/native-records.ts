@@ -44,9 +44,10 @@ export function nativeRecordsOfDocuments(
   const byPath = new Map<string, NativeRecord[]>();
   for (const d of documents) {
     if (!paths.has(d.path)) continue;
+    // Read as the index reads a JSON document (model-fragment.ts).
     let raw: unknown;
     try {
-      raw = JSON.parse(d.text.replace(/^﻿/, ""));
+      raw = parseArchitectureJson(d.text).value;
     } catch {
       continue;
     }

@@ -70,8 +70,7 @@ function documentFragment(
     else if (record(raw) && raw.schema === "pymtheg.plan/v1") {
       if (!heldElsewhere || !planSchema.safeParse(raw).success)
         indexPlan(build, d.path, raw);
-    }
-    else indexCatalogue(build, d.path, raw);
+    } else indexCatalogue(build, d.path, raw);
   }
   const { visit, ...collections } = build;
   void visit;

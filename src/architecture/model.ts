@@ -219,7 +219,8 @@ function separateWithNative(
 ): void {
   type Member = { entity: ArchitectureEntity; at: [number, number] };
   const index = new Map(build.entities.map((e, i) => [e, i]));
-  const before = (a: Member["at"], b: Member["at"]) => a[0] - b[0] || a[1] - b[1];
+  const before = (a: Member["at"], b: Member["at"]) =>
+    a[0] - b[0] || a[1] - b[1];
   const definitions = new Map<string, Member[]>();
   for (const [id, bucket] of build.buckets)
     definitions.set(
@@ -236,7 +237,10 @@ function separateWithNative(
       // After the held document's own entities, in position order.
       members.push({ entity, at: [placement.get(r.path)! - 0.5, r.position] });
     }
-    definitions.set("plan:" + id, members.sort((a, b) => before(a.at, b.at)));
+    definitions.set(
+      "plan:" + id,
+      members.sort((a, b) => before(a.at, b.at)),
+    );
   };
   for (const id of definitions.keys())
     if (id.startsWith("plan:") && native.withId(id.slice(5)).length)
@@ -251,7 +255,8 @@ function separateWithNative(
     separateBucket(build, catalogues, id, bucket);
     for (const entity of bucket) {
       const at = natives.get(entity);
-      if (at) renamed.set(at, { id: entity.id, conflictOf: entity.conflictOf! });
+      if (at)
+        renamed.set(at, { id: entity.id, conflictOf: entity.conflictOf! });
     }
   }
 }
