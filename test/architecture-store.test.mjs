@@ -786,6 +786,8 @@ test("read-only browsing of an outdated database changes no bytes or permissions
     db.prepare("UPDATE revisions SET index_json=?").run(
       JSON.stringify({ ...index, indexVersion: 3 }),
     );
+    // Written before plan documents' facts were kept.
+    db.exec("DROP TABLE plan_documents");
     db.close();
     await chmod(database(root), 0o444);
     await chmod(join(root, ".pymtheg/shared"), 0o555);
@@ -793,6 +795,7 @@ test("read-only browsing of an outdated database changes no bytes or permissions
       mode = (await stat(database(root))).mode;
     store = await openArchitectureStore(root, { readOnly: true });
     assert.equal(readStoreIndex(store).indexVersion, architectureIndexVersion);
+    assert.equal((await readStoreRowsView(store)).id, index.id);
     assert.equal(searchStore(store, index.id, "retained").length, 1);
     await assert.rejects(
       () => saveStoreCheckpoint(store, "Write", "bad", docs),

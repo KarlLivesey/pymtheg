@@ -16,7 +16,11 @@ import {
   releaseLibraryFiles,
   syntaxFailure,
   toVirtual,
+  type ModelMemo,
 } from "./project.js";
+
+/** The kept state name of the project model's per-file memo. */
+const MODEL_MEMO = "project-model-memo";
 import { receiverStatistics } from "./receiver-arms.js";
 import {
   MODULE_VERSION,
@@ -161,13 +165,24 @@ export function typescriptAnalysis(
           ];
         }
       }
-      const buildModel = () =>
-        projectModel(
+      // Per-file results of the last model (renames, import scans) are kept
+      // between runs and reused where their inputs are the same (ModelMemo).
+      let memo = context.kept?.get(MODEL_MEMO, MODULE_VERSION) as
+        | ModelMemo
+        | undefined;
+      const buildModel = () => {
+        const model = projectModel(
           files,
           context.contextFiles,
           context.dependencyInputs,
           hooks.programCharacters,
+          undefined,
+          memo,
         );
+        memo = model.memo;
+        context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
+        return model;
+      };
       /**
        * A failed file (its own syntax errors) that declares no global name
        * and that stored links name only as the specifier of an import with
