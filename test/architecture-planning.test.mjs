@@ -612,6 +612,32 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
         (e) => e.id === "plan:REQ-9",
       ),
     );
+    // The ID a conflict gave the native definition is taken too: neither a
+    // new record nor a rename may use it.
+    const generated = (await indexAt(app, state.id)).entities
+      .find((e) => e.conflictOf === "plan:REQ-1" && e.document === planPath)
+      .id.slice(5);
+    await assert.rejects(
+      studioService.savePlanItem(
+        app,
+        state.id,
+        item(generated, "Clash"),
+        "Clash",
+        signal,
+      ),
+      /already exists/,
+    );
+    await assert.rejects(
+      studioService.savePlanItem(
+        app,
+        state.id,
+        item(generated, "Unrelated"),
+        "Rename",
+        signal,
+        { document: planPath, originalId: "REQ-9" },
+      ),
+      /already used in this architecture/,
+    );
     // The record picker's pages, as main answered them on this design:
     // every record, the native plan's, those with their own identity, and
     // a search.

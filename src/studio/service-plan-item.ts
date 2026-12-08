@@ -52,14 +52,19 @@ import {
 import type { RecordSide } from "../architecture/record-changes.js";
 import type { ArchitectureView } from "../architecture/view.js";
 
-/** Which of a batch of record IDs (`R1`) a record of `side` declares: a
- * native record (the rows' counts), or another record with that ID or a
- * conflict claiming it. Asked together, then each by its ID. */
+/** Which of a batch of record IDs (`R1`) a record of `side` has: one a
+ * native record declares (the rows' counts), another record's, an ID a
+ * conflict gave a record (`R1@…`), or one a conflict claims. Asked
+ * together, then each by its ID. */
 function takenIds(side: RecordSide) {
   const resident = new Set<string>();
   for (const e of side.resident.index.entities) {
     resident.add(e.id);
     if (e.conflictOf) resident.add(e.conflictOf);
+  }
+  for (const { id, conflictOf } of side.resident.renamed.values()) {
+    resident.add(id);
+    resident.add(conflictOf);
   }
   return (ids: readonly string[]) => {
     const counts = side.native.counts(ids);
