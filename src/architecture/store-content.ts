@@ -417,15 +417,18 @@ export function searchPage(
   );
   const matches = db
     .prepare(
-      `SELECT path,${source === "documents" ? "text" : "blobs.hash AS hash,text"} FROM ${source} ${where} ORDER BY path LIMIT ? OFFSET ?`,
+      `SELECT path,${source === "documents" ? "text,hash" : "blobs.hash AS hash,text"} FROM ${source} ${where} ORDER BY path LIMIT ? OFFSET ?`,
     )
     .all(...args, limit, offset)
     .map((row) => {
       const text =
-          chunked && String(row.text) === ""
-            ? (blobText(db, version, String(row.hash)) ?? "")
-            : String(row.text),
-        at = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
+        chunked && String(row.text) === ""
+          ? (blobText(db, version, String(row.hash)) ?? "")
+          : String(row.text);
+      // A match's text is what its snippet shows: checked as a read is.
+      if (hash(text) !== row.hash)
+        throw Error("Stored architecture document is corrupt");
+      const at = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
       return {
         path: String(row.path),
         snippet:

@@ -65,6 +65,9 @@ import {
   storeBranchOf,
   storeBranchPage,
   storeChildCount,
+  storeDocumentPaths,
+  storeHasDocument,
+  storeHasRevision,
   storeRevisionsById,
   storeReviewHistory,
   storeRevisionPage,
@@ -276,7 +279,7 @@ export async function branchReviewHistory(
 ) {
   const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture is available");
-  if (!(await readStoreIndexAsync(store, checkpoint)))
+  if (!storeHasRevision(store, checkpoint))
     throw new StudioError(404, "Architecture revision not found");
   return storeReviewHistory(store, checkpoint, offset, limit);
 }
@@ -536,9 +539,9 @@ export async function architectureDocument(
 ) {
   const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture has been imported");
-  const index = await readStoreIndexAsync(store, revision);
-  if (!index) throw new StudioError(404, "Architecture revision not found");
-  if (!index.documents.some((d) => d.path === path))
+  if (!storeHasRevision(store, revision))
+    throw new StudioError(404, "Architecture revision not found");
+  if (!storeHasDocument(store, path, revision))
     throw new StudioError(404, "Architecture document not found");
   return readStoreDocument(store, revision, path);
 }
@@ -550,12 +553,12 @@ export async function architectureAttachments(
 ) {
   const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture has been imported");
-  const index = await readStoreIndexAsync(store, revision);
-  if (!index) throw new StudioError(404, "Architecture revision not found");
+  if (!storeHasRevision(store, revision))
+    throw new StudioError(404, "Architecture revision not found");
   const attachments = revisionAttachments(
-    index.documents
-      .filter((d) => d.path.startsWith(".pymtheg-imports/"))
-      .map((d) => readStoreDocument(store, revision, d.path)),
+    storeDocumentPaths(store, revision)
+      .filter((path) => path.startsWith(".pymtheg-imports/"))
+      .map((path) => readStoreDocument(store, revision, path)),
   );
   const listed = [];
   for (const attachment of attachments) {
@@ -610,7 +613,7 @@ export async function searchArchitecturePage(
     );
   if (query.length > 256)
     throw new StudioError(400, "Search must be at most 256 characters");
-  if (!(await readStoreIndexAsync(store, revision)))
+  if (!storeHasRevision(store, revision))
     throw new StudioError(404, "Architecture revision not found");
   return searchStorePage(store, revision, query, offset, limit);
 }
@@ -643,7 +646,7 @@ export async function exportArchitecture(
 ) {
   const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture imported");
-  if (!(await readStoreIndexAsync(store, revision)))
+  if (!storeHasRevision(store, revision))
     throw new StudioError(404, "Architecture revision not found");
   return exportStoreBundle(store, revision);
 }

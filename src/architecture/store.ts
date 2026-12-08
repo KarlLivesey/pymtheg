@@ -39,6 +39,7 @@ import {
 } from "./history.js";
 import { indexInWorker } from "./runner.js";
 import type { PreparedSave } from "./prepared-save.js";
+import { indexView, type ArchitectureView } from "./view.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { hash } from "../shared/identity.js";
 import {
@@ -357,6 +358,22 @@ export function storeDocumentHashes(
       : [],
   );
 }
+/** Whether the store retains revision `id`: a checkpoint (or a revision of
+ * an older store) with its documents, none of them read. Its document rows
+ * are checked against the identity its save recorded, as a read of its
+ * index checks them: a missing or changed row is refused. */
+export function storeHasRevision(store: ArchitectureStore, id: string) {
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) return false;
+  const rows = store.db
+    .prepare("SELECT path, hash FROM documents WHERE revision = ?")
+    .all(record.snapshot)
+    .map((r) => ({ path: String(r.path), hash: String(r.hash) }));
+  const { contentHash } = JSON.parse(record.json) as StoredIndexRecord;
+  if (contentHash !== undefined && documentSetHash(rows) !== contentHash)
+    throw Error("Stored architecture document identity mismatch");
+  return rows.length > 0;
+}
 /** The active revision (or `revision`) has a document at `path` (no
  * document is read). */
 export function storeHasDocument(
@@ -523,6 +540,23 @@ export function readStoreIndex(
     index,
     raw.contentHash,
   );
+}
+/** Revision `id`'s records as readers ask for them (view.ts); the active
+ * revision when `id` is left out; null when the store has no such revision. */
+export function readStoreView(
+  store: ArchitectureStore,
+  id?: string,
+): ArchitectureView | null {
+  const index = readStoreIndex(store, id);
+  return index && indexView(index);
+}
+/** `readStoreView`, indexing in the architecture worker when needed. */
+export async function readStoreViewAsync(
+  store: ArchitectureStore,
+  id?: string,
+): Promise<ArchitectureView | null> {
+  const index = await readStoreIndexAsync(store, id);
+  return index && indexView(index);
 }
 export async function readStoreIndexAsync(
   store: ArchitectureStore,
@@ -746,7 +780,7 @@ export function searchStorePage(
   offset = 0,
   limit = 100,
 ) {
-  if (!readStoreIndex(store, revision))
+  if (!storeHasRevision(store, revision))
     throw Error("Unknown architecture revision");
   return searchPage(store.db, version(store), revision, query, offset, limit);
 }
