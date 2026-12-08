@@ -17,6 +17,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndex,
+  readStoreView,
   adoptStoreDraft,
   saveStoreCheckpoint,
   saveStoreDraft,
@@ -25,6 +26,7 @@ import {
   storeStorageStats,
 } from "../dist/architecture/store.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
+import { assertViewMatchesIndex, viewFixtures } from "./view-fixtures.mjs";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
@@ -109,6 +111,25 @@ test("saved versions keep their exact documents, names and order across reopen",
       );
       assert.equal(readStoreDocument(store, b.id, "d.md").text, "Accepted");
       assert.equal(exportStoreBundle(store, a.id).documents.length, 2);
+      // The active revision's view reads its native plan records from the
+      // rows, and answers as the whole index of its documents does; one
+      // kept after the rows moved on still answers its own revision.
+      const views = [];
+      for (const [name, documents] of Object.entries(viewFixtures())) {
+        await saveStoreCheckpoint(store, name, "local", documents);
+        const view = readStoreView(store);
+        // The revision's whole index, read back as the store reads it: its
+        // documents in path order.
+        const index = indexArchitecture(
+          [...documents].sort((x, y) => (x.path < y.path ? -1 : 1)),
+        );
+        assert.equal(view.nativeRows, true, name);
+        assertViewMatchesIndex(view, index, `${name} (rows)`);
+        assert.deepEqual(view.measurements, index.measurements, name);
+        views.push([name, view, index]);
+      }
+      for (const [name, view, index] of views.slice(0, -1))
+        assertViewMatchesIndex(view, index, `${name} (kept)`);
     } finally {
       closeArchitectureStore(store);
     }
