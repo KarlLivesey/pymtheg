@@ -69,6 +69,7 @@ import {
   codeItemStatuses,
   questionAnswers,
   statusFromCode,
+  statusKinds,
   type CodeItemStatus,
 } from "./plan-status.js";
 import {
@@ -1478,7 +1479,12 @@ export async function planCodeStatuses(
   return withPlan(input, false, (_store, snapshot, code) => ({
     revision: snapshot.revision,
     statuses: Object.fromEntries(
-      codeItemStatuses(snapshot.records, code.linksOf, snapshot.records.all()),
+      codeItemStatuses(
+        snapshot.records,
+        code.linksOf,
+        // Only the kinds a status is given for: on rows, read by kind.
+        snapshot.records.ofKinds(statusKinds),
+      ),
     ),
   }));
 }
