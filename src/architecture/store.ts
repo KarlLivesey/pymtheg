@@ -920,14 +920,15 @@ function storedSnapshotDocuments(
 ): ArchitectureDocument[] {
   const v = version(store);
   // Sizes are read in UTF-8 bytes from the stored text (`CAST … AS BLOB`),
-  // which gives the database's own encoding.
+  // which gives the database's own encoding. A chunk list that is not a JSON array
+  // gives no size: the document is read, and refused as a read refuses it.
   if (v === 1 || !utf8(store)) return snapshotDocuments(store, record);
   const parts = chunkedStorage(v) ? "b.parts" : "NULL";
   const read = (path: string) =>
     readStoreDocument(store, record.chosen, path).text;
   return store.db
     .prepare(
-      `SELECT d.path, d.hash, CASE WHEN b.hash IS NULL THEN NULL WHEN ${parts} IS NULL THEN length(CAST(b.text AS BLOB)) ELSE (SELECT CASE WHEN count(c.hash) = json_array_length(${parts}) THEN sum(length(CAST(c.text AS BLOB))) END FROM json_each(${parts}) AS j LEFT JOIN blob_chunks AS c ON c.hash = j.value) END AS bytes FROM documents AS d LEFT JOIN blobs AS b ON b.hash = d.hash WHERE d.revision = ? ORDER BY d.path`,
+      `SELECT d.path, d.hash, CASE WHEN b.hash IS NULL THEN NULL WHEN ${parts} IS NULL THEN length(CAST(b.text AS BLOB)) WHEN NOT json_valid(${parts}) THEN NULL WHEN json_type(${parts}) <> 'array' THEN NULL ELSE (SELECT CASE WHEN count(c.hash) = json_array_length(${parts}) THEN sum(length(CAST(c.text AS BLOB))) END FROM json_each(${parts}) AS j LEFT JOIN blob_chunks AS c ON c.hash = j.value) END AS bytes FROM documents AS d LEFT JOIN blobs AS b ON b.hash = d.hash WHERE d.revision = ? ORDER BY d.path`,
     )
     .all(record.snapshot)
     .map((r) =>

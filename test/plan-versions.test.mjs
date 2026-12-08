@@ -1893,6 +1893,38 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
           /Stored architecture document is corrupt/,
         );
         assert.equal(storeActiveRevisionId(s), head);
+        // So is one whose stored chunk list is not JSON, refused as a read
+        // of it is.
+        alter("substr(text, 1, length(text) - 1)");
+        const setParts = s.db.prepare(
+          "UPDATE blobs SET parts = ? WHERE hash = ?",
+        );
+        // A document edit of another page, as Studio or MCP makes it.
+        const page = JSON.parse(readStoreDocument(s, head, edited).text);
+        page.items[0].title += " (edited)";
+        // The folder current first, so the edit reads the head's documents
+        // as a save does, not as a load of the folder does.
+        assert.notEqual(await loadDesignText(root), undefined);
+        setParts.run("[", held);
+        const app = studio.createStudioService(root);
+        try {
+          await assert.rejects(
+            studio.editArchitectureDocument(
+              app,
+              head,
+              edited,
+              JSON.stringify(page, null, 2),
+              "Over a corrupt page",
+              new AbortController().signal,
+            ),
+            /Unexpected end of JSON input/,
+          );
+          assert.equal(storeActiveRevisionId(s), head);
+        } finally {
+          await studio.close(app);
+          setParts.run(parts ?? null, held);
+        }
+        alter("text || ' '");
       } finally {
         alter("substr(text, 1, length(text) - 1)");
         closeArchitectureStore(s);
