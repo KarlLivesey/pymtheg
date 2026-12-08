@@ -162,6 +162,19 @@ export class RustResolver {
 
   readonly activeMacroImports: GraphLink[] = [];
 
+  /**
+   * The imports being expanded by their own path (resolveUse), innermost
+   * last, each with the length of the caller's path appended to its written
+   * one. A written segment of an import's path is never resolved through
+   * the import itself (resolve-in-scope.ts).
+   */
+  readonly ownPaths: { link: GraphLink; suffix: number }[] = [];
+
+  /** The lowest `ownPaths` index whose import was left out of a lookup's
+   * candidates since the current find began (Infinity for none): an answer
+   * that depends on an import its lookup did not start is not kept. */
+  exclusionFloor = Infinity;
+
   readonly importExpansions = new Map<string, number[]>();
 
   /** Scope-read traces of stored lazy answers, per cache, by the same key. */

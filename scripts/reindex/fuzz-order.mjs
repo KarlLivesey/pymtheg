@@ -534,7 +534,7 @@ export async function fuzz({
             });
         }
       } finally {
-        incremental.close();
+        graphStore.close(incremental);
       }
     }
   } finally {
