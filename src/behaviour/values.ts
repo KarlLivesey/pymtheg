@@ -35,9 +35,28 @@ export function fieldValue(
         : undefined;
   return at;
 }
+/** Throws a `range` violation when `value` is outside `range`. */
+export function outOfRange(
+  value: Value,
+  range: { min: bigint; max: bigint; name: string },
+  what: string,
+  span: import("../shared/identity.js").Span,
+): void {
+  if (typeof value === "bigint" && (value < range.min || value > range.max))
+    throw new EvaluationViolation(
+      "range",
+      `${what} is ${value}, outside ${range.name}'s range ${range.min}..${range.max}`,
+      span,
+    );
+}
 export class EvaluationViolation extends Error {
   constructor(
-    readonly code: "precondition" | "postcondition" | "arithmetic" | "index",
+    readonly code:
+      | "precondition"
+      | "postcondition"
+      | "arithmetic"
+      | "index"
+      | "range",
     message: string,
     readonly span: import("../shared/identity.js").Span,
   ) {
@@ -176,12 +195,19 @@ export function expressionValue(
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
         return (valueKey(a) === valueKey(b)) === (e.op === "==");
       if (!scalar(a) || !scalar(b)) throw Error("Invalid binary values");
+      let result: Value;
       try {
-        return binary(e.op, a, b);
+        result = binary(e.op, a, b);
       } catch (error) {
         if (!(error instanceof DivisionByZero)) throw error;
         throw new EvaluationViolation("arithmetic", error.message, e.span);
       }
+      // A ranged result (`type U32 = Nat in 0..4294967295;`) fails before
+      // any later step when it leaves its range.
+      const type = ir.info.get(nodeKey(e.span))?.type;
+      if (type?.kind === "primitive" && type.range)
+        outOfRange(result, type.range, `The result of ${e.op}`, e.span);
+      return result;
     }
     case "if": {
       const test = expressionValue(ir, e.test, env, depth + 1);
