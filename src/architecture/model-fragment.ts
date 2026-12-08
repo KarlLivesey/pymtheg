@@ -7,7 +7,8 @@
  * indexing every document in turn gives. */
 import type { ArchitectureHeading } from "./headings.js";
 import { hashParts } from "../shared/identity.js";
-import { remember, textHash, type IndexCache } from "./index-cache.js";
+import { remember, type IndexCache } from "./index-cache.js";
+import { documentHash } from "./stored-document.js";
 import { parseArchitectureJson } from "./json.js";
 import {
   newArchitectureBuild,
@@ -157,12 +158,12 @@ export function addDocument(
   const key = hashParts(
     "fragment",
     d.path,
-    textHash(cache, d.text),
+    documentHash(cache, d),
     JSON.stringify(headings),
     heldElsewhere ? "held elsewhere" : "",
   );
   const read =
-    planRead && planRead.hash === textHash(cache, d.text)
+    planRead && planRead.hash === documentHash(cache, d)
       ? planRead
       : undefined;
   const kept = remember(cache, key, () =>

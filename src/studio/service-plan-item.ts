@@ -4,6 +4,7 @@
 // capture, records server-owned source and link baselines, and refuses a
 // planning-integrity regression.
 import { renameInGates } from "../architecture/review-gate.js";
+import { storedDocument } from "../architecture/stored-document.js";
 import { hash, json } from "../shared/identity.js";
 import {
   sourceContractsPath,
@@ -430,12 +431,23 @@ export async function savePlanItem(
     if (position < 0) current.items.push(item);
     else current.items[position] = item;
     const read = head ? storeDocumentReader(store, head.id) : null;
+    // The head's documents as the save takes them, each read only if the
+    // save asks for its text: its hash and size are the head view's, so an
+    // unchanged plan page is not read.
+    const listed = new Map(head?.documents.map((d) => [d.path, d]));
+    const stored = (at: string) =>
+      storedDocument(
+        at,
+        listed.get(at)!.hash,
+        listed.get(at)!.bytes,
+        (p) => read!(p).text,
+      );
     // A renamed record's review gates follow it in the same checkpoint, as
     // a rename over MCP or the CLI carries them.
     const documents = renameInGates(
       documentsWith(
         (head?.documents ?? []).map((d) => d.path),
-        (path) => read!(path),
+        stored,
         { path, text: JSON.stringify(current, null, 2) },
       ),
       target && item.id !== originalId
@@ -471,7 +483,7 @@ export async function savePlanItem(
     const prepared = await prepareDesignSave(
       store,
       headId,
-      (head?.documents ?? []).map((d) => read!(d.path)),
+      (head?.documents ?? []).map((d) => stored(d.path)),
       next,
       owned,
     );

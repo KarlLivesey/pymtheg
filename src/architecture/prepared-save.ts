@@ -9,12 +9,12 @@
  * indexed with its documents by path, the order a stored revision is read
  * in, so what it records is what a later read of it gives.
  */
+import { documentHash } from "./stored-document.js";
 import {
   commitIndexChanges,
   eachRecord,
   type RecordedHistory,
 } from "../storage/recorded-history.js";
-import { hash } from "../shared/identity.js";
 import { nativeRecordsOfRows } from "./native-rows.js";
 import { overlayView } from "./overlay-view.js";
 import { planRecordNameProblem } from "./design-text.js";
@@ -86,7 +86,9 @@ export function prepareSave(
     before?.side.view.documents.map((d) => [d.path, d.hash]) ?? [],
   );
   const changed = new Set(
-    next.filter((d) => held.get(d.path) !== hash(d.text)).map((d) => d.path),
+    next
+      .filter((d) => held.get(d.path) !== documentHash(undefined, d))
+      .map((d) => d.path),
   );
   const paths = new Set(next.map((d) => d.path));
   for (const path of held.keys()) if (!paths.has(path)) changed.add(path);
@@ -199,15 +201,25 @@ export function linkedHeadings(
     /* An unreadable registry is reported where it is read. */
   }
   if (!ids.size) return [];
-  const before = new Map(current.map((d) => [d.path, d.text]));
+  const before = new Map(current.map((d) => [d.path, d]));
   const rows =
     head !== null &&
     storeActiveRevisionId(store) === head &&
     planRowsFresh(store.db);
   const plan = (d: ArchitectureDocument) =>
     d.path.endsWith(".json") && d.text.includes('"pymtheg.plan/v1"');
+  // The JSON documents the save leaves as they were, compared by hash so
+  // an unchanged one is not read: the rows hold the links of those that
+  // are plans (only a plan's text gives rows).
   const kept = rows
-    ? next.filter((d) => plan(d) && before.get(d.path) === d.text)
+    ? next.filter((d) => {
+        const was = before.get(d.path);
+        return (
+          d.path.endsWith(".json") &&
+          !!was &&
+          documentHash(undefined, was) === documentHash(undefined, d)
+        );
+      })
     : [];
   const linked = new Set<string>();
   if (kept.length)
