@@ -458,8 +458,10 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
       const again = await index(project, root, {
         environment: environment(tools),
       });
+      // The state first: a rare CI failure saw `cached` missing, which only
+      // a state other than partial or used leaves out.
+      assert.equal(again.state.state, "partial", JSON.stringify(again.state));
       assert.equal(again.state.cached, false);
-      assert.equal(again.state.state, "partial");
     });
   }
 });
@@ -581,6 +583,8 @@ test("a module behind a non-default feature: off by default its links name the f
       environment: environment(tools),
       toolchainDirectory: "off",
     });
+    // The state first, as above: a rare loaded run saw featureGated missing.
+    assert.equal(off.state.state, "used", JSON.stringify(off.state));
     assert.deepEqual(off.state.featureGated, {
       files: 1,
       setting: "graph.rustAllFeatures",
