@@ -273,6 +273,32 @@ export function overlayView(
         if (i < edges.length) yield edges[i]!;
       }
     },
+    edgesWithTargetPrefix: (prefix) => {
+      const records = native.withTargetPrefix(prefix);
+      const lists = edgesOfAll(records);
+      return inOrder([
+        ...residentEdges(
+          resident.index.edges.filter((e) => e.to.startsWith(prefix)),
+        ),
+        ...records.flatMap((r, k) =>
+          lists[k]!.flatMap((value, edge) =>
+            value.to.startsWith(prefix)
+              ? [
+                  {
+                    value,
+                    at: [
+                      edgePlacement.get(r.path)! - 0.5,
+                      order.get(r.path)!,
+                      r.position,
+                      edge,
+                    ] as At,
+                  },
+                ]
+              : [],
+          ),
+        ),
+      ]);
+    },
     edgesFrom: (id) => edgesFromMany([id]).get(id)!,
     edgesFromMany,
     edgesInto: (id) =>

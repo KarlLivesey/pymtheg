@@ -68,6 +68,9 @@ export interface NativeRecords {
   /** The records with an edge to `target` (a link or their parent), each
    * with that edge's ordinal among the record's edges. */
   linksInto(target: string): readonly { record: NativeRecord; edge: number }[];
+  /** The records with an edge (a link or their parent) whose target starts
+   * with `prefix`, in document and position order. */
+  withTargetPrefix(prefix: string): readonly NativeRecord[];
   /** Every record ID, when this holds few records (a save's changed pages);
    * absent for the rows. */
   ids?(): Iterable<string>;
@@ -134,6 +137,8 @@ export function mergeNative(
     count: () => unchanged.count() + changed.count(),
     edgeCount: () => unchanged.edgeCount() + changed.edgeCount(),
     visits: () => unchanged.visits() + changed.visits(),
+    withTargetPrefix: (prefix) =>
+      sorted(both((part) => part.withTargetPrefix(prefix))),
     linksInto: (target) =>
       both((part) => part.linksInto(target)).sort(
         (a, b) =>
@@ -264,6 +269,12 @@ export function nativeRecordsOfDocuments(
     edgeCount: () => edgeCount,
     visits: () => visits,
     linksInto: (target) => into.get(target) ?? [],
+    withTargetPrefix: (prefix) =>
+      all.filter((r) =>
+        planEdges(r.item, r.path, r.position).some((e) =>
+          e.to.startsWith(prefix),
+        ),
+      ),
     ids: () => ids.keys(),
   };
 }

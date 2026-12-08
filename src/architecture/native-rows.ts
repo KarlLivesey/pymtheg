@@ -143,6 +143,11 @@ export function whileCurrent(
         () => rows.linksInto(target),
         () => own().linksInto(target),
       ),
+    withTargetPrefix: (prefix) =>
+      read(
+        () => rows.withTargetPrefix(prefix),
+        () => own().withTargetPrefix(prefix),
+      ),
   };
 }
 
@@ -197,6 +202,12 @@ export function nativeRecordsOfRows(
   );
   const linksInto = db.prepare(
     `SELECT l.ordinal, r.document, r.position, ${exactBody("r")} AS body FROM plan_record_links AS l JOIN plan_records AS r ON r.document = l.document AND r.position = l.position WHERE l.target = ? AND ${nativeSql(paths, "l.document")}`,
+  );
+  // The records with a link or parent whose target starts with a prefix,
+  // found by the target indexes (`GLOB` with the prefix's special
+  // characters bracketed), checked exactly once read.
+  const withTarget = db.prepare(
+    `SELECT r.document, r.position, ${exactBody("r")} AS body FROM plan_records AS r WHERE ${nativeSql(paths, "r.document")} AND ((r.document, r.position) IN (SELECT l.document, l.position FROM plan_record_links AS l WHERE l.target GLOB ?) OR r.parent GLOB ?)`,
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
   const counts = db.prepare(
@@ -298,6 +309,24 @@ export function nativeRecordsOfRows(
         .iterate())
         visits += planVisits(JSON.parse(String(r.body)) as PlanItem);
       return visits;
+    },
+    withTargetPrefix: (prefix) => {
+      const glob = prefix.replace(/[*?[]/g, (c) => `[${c}]`) + "*";
+      // A prefix SQLite would store otherwise (a lone surrogate) is matched
+      // against every record, read a document at a time.
+      const candidates = jsonReadable(prefix)
+        ? withTarget.all(glob, glob).map(rowOf)
+        : paths.flatMap((path) => ofDocument.all(path).map(rowOf));
+      return candidates
+        .filter((r) =>
+          planEdges(r.item, r.path, r.position).some((e) =>
+            e.to.startsWith(prefix),
+          ),
+        )
+        .sort(
+          (a, b) =>
+            order.get(a.path)! - order.get(b.path)! || a.position - b.position,
+        );
     },
     linksInto: (target) => {
       const found = [
