@@ -94,7 +94,7 @@ export function projectRoutes(root: string) {
               409,
               "Review the broken planning links and explicitly accept them before importing.",
             );
-          const current = await studio.architectureOverview(service);
+          const active = await studio.architectureHead(service);
           const saved = await studio.commitPreparedArchitectureImport(
             service,
             prepared.token,
@@ -108,10 +108,10 @@ export function projectRoutes(root: string) {
                 ...prepared.result.documentation,
                 previewToken: undefined,
                 status:
-                  saved.id === current.activeRevision
+                  saved.id === active
                     ? "unchanged"
                     : "imported",
-                committed: saved.id !== current.activeRevision,
+                committed: saved.id !== active,
                 revision: saved.id,
               },
             }),

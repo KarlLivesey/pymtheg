@@ -43,7 +43,8 @@ export async function previewProjectDocumentation(
   };
   const service = options.service ?? studio.createStudioService(root);
   try {
-    const current = await studio.architectureOverview(service);
+    // Its sources and active revision: the summary, not every record.
+    const current = await studio.architectureOverview(service, undefined, true);
     const source = {
       id: "project-docs:" + workspace.id,
       label: workspace.name + " documentation",
