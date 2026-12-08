@@ -4,6 +4,7 @@
 // reverted and re-indexed again. After every revert the store must equal the
 // cold store row for row (a free equality check of the incremental path).
 // Each index runs in a fresh process (index-once.mjs), as the CLI does.
+//   (a Go pin may also give `signature` and `import` edits: cases.json)
 //   node scripts/reindex/measure.mjs <dist> <scratch> <repo id> <out dir> [--profile edit,...] [--cold-store FILE | --store-dir DIR] [--edits edit,...] [--seed-checkpoint]
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
@@ -118,6 +119,27 @@ const edits = {
     return original.slice(0, end) + pin.body + original.slice(end);
   })(),
   export: original + pin.export,
+  // Go pins: a signature edit and an import edit, when the pin gives them.
+  ...(pin.signature
+    ? {
+        signature: (() => {
+          const { from, to } = pin.signature;
+          if (original.split(from).length !== 2)
+            throw Error(`${id}: signature must occur once`);
+          return original.replace(from, to);
+        })(),
+      }
+    : {}),
+  ...(pin.import
+    ? {
+        import: (() => {
+          const clause = /^package [^\n]*\n/m.exec(original);
+          if (!clause) throw Error(`${id}: no package clause`);
+          const end = clause.index + clause[0].length;
+          return original.slice(0, end) + pin.import + original.slice(end);
+        })(),
+      }
+    : {}),
 };
 const equality = {};
 for (const [edit, text] of Object.entries(edits)) {

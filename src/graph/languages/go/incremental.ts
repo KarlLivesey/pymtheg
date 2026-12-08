@@ -96,7 +96,12 @@ function symbolsByName(
  * positions: parse status, package, imports, build facts and embedding
  * (each embed named by its owner's identity rather than its position).
  */
-function frame(result: ParseResult, fact: FileFact): string {
+function frame(
+  result: ParseResult,
+  fact: FileFact,
+  /** Without the imports: a frame that differs only in them (`affectedFiles`). */
+  withImports = true,
+): string {
   const owners = new Map(result.symbols.map((symbol) => [symbol.key, symbol]));
   const embeds = result.links
     .filter((link) => link.kind === "embeds")
@@ -109,7 +114,9 @@ function frame(result: ParseResult, fact: FileFact): string {
   return JSON.stringify([
     result.status,
     fact.package,
-    fact.imports,
+    // Importing "C" makes the file cgo-constrained (constraints.ts): a
+    // change to that is a change to the build facts, not only an import.
+    withImports ? fact.imports : fact.imports.some((item) => item.path === "C"),
     fact.build,
     fact.goos,
     fact.goarch,
@@ -139,6 +146,19 @@ function mentions(data: unknown, names: ReadonlySet<string>): boolean {
     typeof data === "object" &&
     Object.values(data).some((value) => mentions(value, names))
   );
+}
+
+/** Whether facts may read an import's name: a qualified type or value
+ * (`{ q: "pkg", n: "Name" }`), or a selector on a plain name
+ * (`{ k: "sel", x: { k: "name" } }`, as `var E = io.EOF` is described),
+ * which may be a package's. */
+function readsImport(data: unknown): boolean {
+  if (!data || typeof data !== "object") return false;
+  const { q, k, x } = data as { q?: unknown; k?: unknown; x?: unknown };
+  if (typeof q === "string" && q) return true;
+  if (k === "sel" && (x as { k?: unknown } | undefined)?.k === "name")
+    return true;
+  return Object.values(data).some(readsImport);
 }
 
 /** Matches any of the names as a whole Go identifier. */
@@ -191,10 +211,20 @@ export function affectedFiles(
       continue;
     // Only ordinary functions changed, or the frame is the same and the
     // change is to named declarations: either way it is a set of names.
+    // Imports are file-scoped (a dot import's names too): a frame that
+    // differs only in them changes what the file's own references read (the
+    // file is decided again) and what its declarations that read an import
+    // mean (their names change, below).
+    const sameFrame =
+      before.global === after.global ||
+      frame(old.result, oldFact) === frame(file.result, newFact);
+    const importsOnly =
+      !sameFrame &&
+      frame(old.result, oldFact, false) === frame(file.result, newFact, false);
     const chosen =
       before.global === after.global
         ? ordinaryFunction
-        : frame(old.result, oldFact) === frame(file.result, newFact)
+        : sameFrame || importsOnly
           ? () => true
           : undefined;
     if (!chosen) return;
@@ -203,6 +233,31 @@ export function affectedFiles(
     for (const name of new Set([...earlier.keys(), ...later.keys()]))
       if (JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name)))
         names.add(name);
+    if (importsOnly) {
+      // A dot import puts the imported names in the file block, where any
+      // unqualified name may now be read: every declared name changes.
+      // Any other import binds only its qualifier, so only a declaration
+      // whose facts may read one (`readsImport`) can change meaning.
+      const dots = (fact: FileFact) =>
+        JSON.stringify(
+          fact.imports.filter((i) => i.alias === ".").map((i) => i.path),
+        );
+      const every = dots(oldFact) !== dots(newFact);
+      // An embed is read by other files without naming its owner (method
+      // sets, through `embedsBySource`): one that may read an import, or any
+      // embed when the dot imports change, takes the full pass, as an
+      // embedding of a changed name does below.
+      for (const result of [old.result, file.result])
+        for (const link of result.links)
+          if (
+            link.kind === "embeds" &&
+            (every || readsImport(embedFacts(link.data)))
+          )
+            return;
+      for (const symbol of [...old.result.symbols, ...file.result.symbols])
+        if (every || readsImport(resolutionData(symbol.data)))
+          names.add(symbol.name);
+    }
     changedDirectories.add(directoryOf(file.path));
     edited.add(file.path);
   }
@@ -286,11 +341,13 @@ export function affectedFiles(
   // directory (package scope and predeclared shadowing), and by a file
   // elsewhere only where that file spells the name: any declaration whose
   // facts mention it has joined the names above.
-  const spells = spelling(names);
+  // No changed name: nothing elsewhere reads the change (an empty
+  // alternation would match every file).
+  const spells = names.size ? spelling(names) : undefined;
   for (const file of files)
     if (
       changedDirectories.has(directoryOf(file.path)) ||
-      spells.test(file.text)
+      spells?.test(file.text)
     )
       dirty.add(file.path);
   return dirty;
