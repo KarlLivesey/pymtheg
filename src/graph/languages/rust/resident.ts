@@ -36,7 +36,19 @@ interface Resident {
   /** Paths changed since its facts were read, in runs that did not use it. */
   dirty: Set<string>;
   ended: boolean;
+  /** Settles once the worker has exited and its heap is gone. */
+  exited: Promise<unknown>;
   [Symbol.dispose](): void;
+}
+
+/**
+ * Ends the worker and waits until it has exited: a run that goes on (a
+ * full pass, the results' writes) must not hold its heap beside its own.
+ * The session's release, which cannot wait, ends it the same way.
+ */
+async function endResident(resident: Resident): Promise<void> {
+  resident[Symbol.dispose]();
+  await resident.exited;
 }
 
 const NAME = "resident-analysis";
@@ -51,10 +63,11 @@ function startResident(): Resident {
     bytes: new Map(),
     dirty: new Set(),
     ended: false,
+    exited: Promise.resolve(),
     [Symbol.dispose]() {
       if (resident.ended) return;
       resident.ended = true;
-      void worker.terminate();
+      resident.exited = worker.terminate().catch(() => undefined);
     },
   };
   return resident;
@@ -76,11 +89,11 @@ export async function residentScoped(
   // Taken (KeptState.take): from here the session holds no reference to
   // it; this run sets it again or ends it.
   const previous = kept.take(NAME, key) as Resident | undefined;
-  const resident =
-    previous && !previous.ended && previous.token === since.previous
-      ? previous
-      : startResident();
-  if (previous && previous !== resident) previous[Symbol.dispose]();
+  const reusable =
+    previous && !previous.ended && previous.token === since.previous;
+  // One that cannot be used has exited before another starts.
+  if (previous && !reusable) await endResident(previous);
+  const resident = reusable ? previous : startResident();
   const reuse = resident.token !== undefined;
   const wanted = reuse
     ? input.paths.filter(
@@ -121,11 +134,11 @@ export async function residentScoped(
       kept.set(NAME, key, resident);
     } else {
       if (result.scoped) count("analyze.rust.residentOverBound");
-      resident[Symbol.dispose]();
+      await endResident(resident);
     }
     return result;
   } catch (error) {
-    resident[Symbol.dispose]();
+    await endResident(resident);
     signal.throwIfAborted();
     throw error;
   }
@@ -136,15 +149,15 @@ export async function residentScoped(
  * the facts (the moved-facts path) keeps it: what this run's read changed
  * is added to what the worker must read again.
  */
-export function carryResident(
+export async function carryResident(
   kept: KeptState,
   key: string,
   since: FactsSince,
-): void {
+): Promise<void> {
   const resident = kept.take(NAME, key) as Resident | undefined;
   if (!resident) return;
   if (resident.ended || resident.token !== since.previous) {
-    resident[Symbol.dispose]();
+    await endResident(resident);
     return;
   }
   for (const path of since.changed) resident.dirty.add(path);
@@ -157,8 +170,12 @@ export function carryResident(
  * pass): keeping it would hold a second copy of the facts at that pass's
  * peak.
  */
-export function dropResident(kept: KeptState | undefined, key: string): void {
-  (kept?.take(NAME, key) as Resident | undefined)?.[Symbol.dispose]();
+export async function dropResident(
+  kept: KeptState | undefined,
+  key: string,
+): Promise<void> {
+  const resident = kept?.take(NAME, key) as Resident | undefined;
+  if (resident) await endResident(resident);
 }
 
 function runResident(
