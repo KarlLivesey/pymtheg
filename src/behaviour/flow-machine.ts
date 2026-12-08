@@ -75,6 +75,7 @@ const invariantNames: Record<string, string> = {
   execution: "executionSafe",
   arithmetic: "arithmeticDefined",
   index: "indexesInRange",
+  range: "valuesInRange",
   progress: "flowCanComplete",
 };
 export function graphMachine(

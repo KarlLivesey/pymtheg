@@ -27,7 +27,8 @@ export function contractWitnessSearch(ir: ProjectIR) {
       | "precondition"
       | "postcondition"
       | "arithmetic"
-      | "index" = "precondition",
+      | "index"
+      | "range" = "precondition",
   ) => {
     if (owner.kind !== "flow") return null;
     let remainingSteps = 64000;
@@ -169,7 +170,7 @@ export function contractWitnessSearch(ir: ProjectIR) {
         seen.error?.code === mode &&
         (mode === "postcondition"
           ? same(seen.error.span, condition.span)
-          : mode === "arithmetic" || mode === "index"
+          : mode === "arithmetic" || mode === "index" || mode === "range"
             ? same(seen.error.span, call)
             : same(seen.error.span, call) &&
               same(seen.error.condition, condition.span))
@@ -177,7 +178,7 @@ export function contractWitnessSearch(ir: ProjectIR) {
             kind:
               mode === "precondition"
                 ? "source-call-counterexample"
-                : mode === "arithmetic" || mode === "index"
+                : mode === "arithmetic" || mode === "index" || mode === "range"
                   ? `source-${mode}-counterexample`
                   : "source-return-counterexample",
             entry: owner.id,
