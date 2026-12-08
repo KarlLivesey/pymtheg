@@ -824,6 +824,25 @@ function snapshotDocuments(
     .all(record.snapshot)
     .map((d) => readStoreDocument(store, record.chosen, String(d.path)));
 }
+/** Whether the store keeps its texts in UTF-8 (`PRAGMA encoding`). */
+const encodings = new WeakMap<Database, boolean>();
+const utf8 = (store: ArchitectureStore) => {
+  let known = encodings.get(store.db);
+  if (known === undefined)
+    encodings.set(
+      store.db,
+      (known = store.db.prepare("PRAGMA encoding").get()?.encoding === "UTF-8"),
+    );
+  return known;
+};
+/** Reads every document of revision `id` once, one at a time, keeping
+ * none: a text not stored as its hash says is refused now (as any read of
+ * it is). A save whose head documents it did not read (stored documents)
+ * checks them so before it writes anything. */
+export function checkStoredDocuments(store: ArchitectureStore, id: string) {
+  for (const path of storeDocumentPaths(store, id))
+    readStoreDocument(store, id, path);
+}
 /** `snapshotDocuments` as stored documents (stored-document.ts): each one's
  * hash and size read from the store (a chunked text's size summed from its
  * chunks, whole lines), its text read only when asked. A document whose
@@ -834,7 +853,9 @@ function storedSnapshotDocuments(
   record: { chosen: string; snapshot: string },
 ): ArchitectureDocument[] {
   const v = version(store);
-  if (v === 1) return snapshotDocuments(store, record);
+  // Sizes are read in UTF-8 bytes from the stored text (`CAST … AS BLOB`),
+  // which gives the database's own encoding.
+  if (v === 1 || !utf8(store)) return snapshotDocuments(store, record);
   const parts = chunkedStorage(v) ? "b.parts" : "NULL";
   const read = (path: string) =>
     readStoreDocument(store, record.chosen, path).text;

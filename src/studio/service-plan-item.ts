@@ -49,6 +49,7 @@ import {
   storeDocumentReader,
   storeHasRevision,
   storeRecordSide,
+  checkStoredDocuments,
 } from "../architecture/store.js";
 import type { RecordSide } from "../architecture/record-changes.js";
 import type { ArchitectureView } from "../architecture/view.js";
@@ -508,6 +509,9 @@ export async function savePlanItem(
         owned.throwIfAborted();
       }
     }
+    // The head's documents were taken unread: each is checked before the
+    // save writes, as reading it would (the folder write reads some later).
+    if (headId) checkStoredDocuments(store, headId);
     const saved = await saveStorePreparedCheckpoint(
       store,
       label,
