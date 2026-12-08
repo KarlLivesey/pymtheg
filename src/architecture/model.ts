@@ -26,7 +26,8 @@ import {
   type ArchitectureBuild,
 } from "./model-build.js";
 import { addDocument, visitBudgetError } from "./model-fragment.js";
-import { textHash, type IndexCache } from "./index-cache.js";
+import { type IndexCache } from "./index-cache.js";
+import { documentHash, knownDocument } from "./stored-document.js";
 import { indexCallEdges, indexForeignEntities } from "./model-catalogue.js";
 import { indexTypeReferences } from "./model-type-references.js";
 import { asView, chunks, type ArchitectureView } from "./view.js";
@@ -74,7 +75,9 @@ function buildIndex(
   cache: IndexCache | undefined,
   native?: NativeRecords,
 ): ResidentIndex {
-  const docs = z
+  // A stored document whose hash and size are known is checked by its
+  // path alone: its text, valid when stored, is read only if asked.
+  const checked = z
       .array(documentSchema)
       .min(1)
       .max(maxStoredDocuments)
@@ -82,7 +85,10 @@ function buildIndex(
         documentCountsWithinLimits,
         "A snapshot supports 4,096 architecture documents and 10,000 observed-code parts.",
       )
-      .parse(input),
+      .parse(
+        input.map((d) => (knownDocument(d) ? { path: d.path, text: "" } : d)),
+      ),
+    docs = input.map((d, i) => knownDocument(d) ?? checked[i]!),
     paths = new Set<string>();
   let indexVisits = 0;
   if (
@@ -95,13 +101,11 @@ function buildIndex(
   const documents = docs.map((d) => {
     if (paths.has(d.path)) throw Error("Duplicate document path " + d.path);
     paths.add(d.path);
-    if (Buffer.byteLength(d.text) > architectureLimits.documentBytes)
+    const known = knownDocument(d);
+    const bytes = known?.bytes ?? Buffer.byteLength(d.text);
+    if (bytes > architectureLimits.documentBytes)
       throw Error(d.path + " exceeds the 16 MiB document limit");
-    return {
-      path: d.path,
-      hash: textHash(cache, d.text),
-      bytes: Buffer.byteLength(d.text),
-    };
+    return { path: d.path, hash: documentHash(cache, d), bytes };
   });
   const total = documents.reduce((n, d) => n + d.bytes, 0);
   if (total > architectureLimits.snapshotBytes)

@@ -367,12 +367,13 @@ export function writePlanRowsInSave(
 ): void {
   const existed = hasRows(db);
   ensureTables(db);
-  const texts = new Map(documents.map((d) => [d.path, d.text]));
+  // A document's text is read only when its rows change.
+  const byPath = new Map(documents.map((d) => [d.path, d]));
   applyPlanRows(
     db,
     snapshot,
     new Map(documents.map((d) => [d.path, hashOf(d.path)])),
-    (path) => texts.get(path) ?? "",
+    (path) => byPath.get(path)?.text ?? "",
     existed,
     checkpoint,
   );
