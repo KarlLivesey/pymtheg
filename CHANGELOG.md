@@ -1,5 +1,16 @@
 # Changes
 
+## 0.6.4
+
+Studio saves stay flat as designs grow, and the record picker, summary and records page are two to three times faster on large designs.
+
+### Fixes
+
+- A one-record Studio save in a 100,000-record design peaks at about the same memory as in a 20,000-record one (about 175 MiB) (#1205)
+- The record picker searches a 100,000-record design in under a second instead of about 2.6 s (#1207)
+- Studio's summary opens a 100,000-record design in about 2 s instead of 3.7 s (#1208)
+- Studio's records page lists a 100,000-record design in about 1 s instead of 2.9 s (#1210)
+
 ## 0.6.3
 
 Studio's work page and plan status after a CLI change use much less memory on large designs.

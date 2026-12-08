@@ -12,6 +12,7 @@ import type { ResidentIndex } from "./model.js";
 import {
   nativeEntity,
   nativeKey,
+  nativeListing,
   type NativeRecord,
   type NativeRecords,
 } from "./native-records.js";
@@ -52,6 +53,16 @@ export function overlayView(
   const entityStarts = startsAt(placement),
     edgeStarts = startsAt(edgePlacement);
   const entityOf = (r: NativeRecord) => nativeEntity(r, renamed);
+  // Every record in index order: the resident ones as the index holds
+  // them, each native document's records, made by `make`, where it is.
+  function* placed<T>(make: (r: NativeRecord) => T) {
+    const entities = resident.index.entities;
+    for (let i = 0; i <= entities.length; i++) {
+      for (const path of entityStarts.get(i) ?? [])
+        for (const r of native.ofDocument(path)) yield make(r);
+      if (i < entities.length) yield entities[i]!;
+    }
+  }
   // A native record's ID is `plan:<its ID>` unless a conflict renamed it.
   const renamedTo = new Map<string, string[]>();
   for (const [key, { id }] of renamed) {
@@ -230,14 +241,8 @@ export function overlayView(
     entity: (id) => withId(id)[0],
     withId,
     withIdMany,
-    entities: function* () {
-      const entities = resident.index.entities;
-      for (let i = 0; i <= entities.length; i++) {
-        for (const path of entityStarts.get(i) ?? [])
-          for (const r of native.ofDocument(path)) yield entityOf(r);
-        if (i < entities.length) yield entities[i]!;
-      }
-    },
+    entities: () => placed(entityOf),
+    listing: () => placed((r) => nativeListing(r, renamed)),
     residentEntities: () => resident.index.entities,
     edges: function* () {
       const edges = resident.index.edges;

@@ -62,9 +62,10 @@ async function recordsOf(access: ArchitectureAccess, revision?: string) {
   return { store: read.store, records: listed(read.view), native };
 }
 
-/** The records a picker may offer, read one at a time from the view. */
+/** The records a picker may offer, read one at a time from the view, a
+ * planning record without its hashes (`listing`). */
 function* listed(view: ArchitectureView): Generator<Listed> {
-  for (const e of view.entities())
+  for (const e of view.listing())
     if (e.kind !== "owner" && !e.id.startsWith("source:"))
       yield {
         id: e.id,
