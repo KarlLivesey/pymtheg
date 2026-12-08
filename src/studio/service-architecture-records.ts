@@ -7,13 +7,11 @@ import {
   entitiesInIndexOrder,
   planningRecordsFor,
 } from "../architecture/plan-entities.js";
-import type {
-  ArchitectureEntity,
-  ArchitectureIndex,
-} from "../architecture/schema.js";
+import type { ArchitectureEntity } from "../architecture/schema.js";
+import type { ArchitectureView } from "../architecture/view.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
-import { revisionIndex } from "./service-revision-index.js";
+import { revisionView } from "./service-revision-index.js";
 
 export interface RecordFilters {
   owner?: string | undefined;
@@ -113,15 +111,15 @@ export async function architectureRecordsPage(
   codeStatuses: Record<string, string>,
   filters: RecordFilters,
 ): Promise<RecordsPage | null> {
-  const read = await revisionIndex(architecture, revision);
+  const read = await revisionView(architecture, revision);
   if (!read) return null;
-  const index = read.index;
+  const view = read.view;
   const shown = (e: ArchitectureEntity) =>
     (e.id.startsWith("plan:") ? codeStatuses[e.id.slice(5)] : undefined) ??
     e.status;
   return recordsPage(
-    index.id,
-    await orderedRecords(architecture, index),
+    view.id,
+    await orderedRecords(architecture, view),
     shown,
     filters,
   );
@@ -136,16 +134,22 @@ const ordered = new WeakMap<
 >();
 async function orderedRecords(
   architecture: ArchitectureAccess,
-  index: ArchitectureIndex,
+  view: ArchitectureView,
 ) {
   const kept = ordered.get(architecture);
-  if (kept?.revision === index.id) return kept.entities;
-  // The index's own planning records when it holds them; else the rows,
+  if (kept?.revision === view.id) return kept.entities;
+  // The view's own planning records when it holds them; else the rows,
   // read straight after the await (a changed snapshot reopens the reader).
-  const records = index.entities.some((e) => e.planning)
-    ? planningRecordsFor(null, index)
-    : planningRecordsFor(await architectureAccess.open(architecture), index);
-  const entities = [...entitiesInIndexOrder(index, records)];
-  ordered.set(architecture, { revision: index.id, entities });
+  let holds = false;
+  for (const e of view.entities())
+    if (e.planning) {
+      holds = true;
+      break;
+    }
+  const records = holds
+    ? planningRecordsFor(null, view)
+    : planningRecordsFor(await architectureAccess.open(architecture), view);
+  const entities = [...entitiesInIndexOrder(view, records)];
+  ordered.set(architecture, { revision: view.id, entities });
   return entities;
 }

@@ -13,7 +13,7 @@
 // after the cancel grace: it may be waiting on a write lock in synchronous
 // code, where no signal handler runs.
 import { fork } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { ownedFile } from "./sync-owned-files.js";
 import { EventEmitter } from "node:events";
 import type { Worker } from "node:worker_threads";
 import { GRAPH_HEAP_MB } from "../graph/worker-heap.js";
@@ -43,7 +43,7 @@ export function launchSyncProcess(
   options: SyncProcessOptions,
 ): JobWorker {
   // Its own file: no other sync process lists its groups there.
-  const groupsFile = `${storagePath(root, "graphSyncGroups")}.${process.pid}.${randomUUID()}`;
+  const groupsFile = ownedFile(storagePath(root, "graphSyncGroups"));
   const child = fork(
     new URL("./graph-sync-process-main.js", import.meta.url),
     [groupsFile],

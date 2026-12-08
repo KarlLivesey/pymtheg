@@ -52,12 +52,14 @@ import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
+import type { ArchitectureView } from "../architecture/view.js";
 import {
   exportStoreBundle,
   exportStoreHistoryReport,
   readStoreDocument,
   readStoreDraft,
   readStoreIndexAsync,
+  readStoreViewAsync,
   searchStorePage,
   storeActiveRevisionId,
   storeBranchCounts,
@@ -140,14 +142,13 @@ function overviewRevisions(
  * one of its records has such a link. */
 function* sourceLinkedPlans(
   store: ArchitectureStore,
-  index: ArchitectureIndex,
+  index: ArchitectureView,
   records: PlanningRecords,
 ) {
-  const linked = new Set(
-    index.edges
-      .filter((e) => e.to.startsWith("source:") && e.from.startsWith("plan:"))
-      .map((e) => e.from),
-  );
+  const linked = new Set<string>();
+  for (const e of index.edges())
+    if (e.to.startsWith("source:") && e.from.startsWith("plan:"))
+      linked.add(e.from);
   if (!linked.size) return;
   const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
   for (const entity of entitiesInIndexOrder(index, records)) {
@@ -301,11 +302,11 @@ export async function verifiedRecords(
 ): Promise<string[]> {
   if (!targets.length) return [];
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreIndexAsync(store) : undefined;
+    index = store ? await readStoreViewAsync(store) : undefined;
   if (!index) return [];
   const verified = new Set(targets),
     found = new Set<string>();
-  for (const edge of index.edges)
+  for (const edge of index.edges())
     if (edge.from.startsWith("plan:") && verified.has(edge.to))
       found.add(edge.from);
   return [...found].sort();
@@ -317,7 +318,7 @@ export async function candidatePlanImpact(
   signal: AbortSignal,
 ) {
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreIndexAsync(store) : undefined;
+    index = store ? await readStoreViewAsync(store) : undefined;
   const empty = {
     architectureRevision: index?.id ?? null,
     scopedPlanCount: 0,
@@ -402,7 +403,7 @@ export async function architectureWork(
   signal: AbortSignal = new AbortController().signal,
 ) {
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreIndexAsync(store, revision) : undefined;
+    index = store ? await readStoreViewAsync(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
   const history = new Map<
@@ -433,14 +434,14 @@ export async function architectureWork(
   const forks = forkReviewTargets(index, provenance);
   for (const revisions of plans.values())
     for (const revision of revisions) needed.set(revision, new Set());
-  for (const edge of index.edges)
+  for (const edge of index.edges())
     for (const revision of plans.get(edge.from) ?? []) {
       needed.get(revision)!.add(edge.to);
       for (const fork of forks.get(edge.to) ?? [])
         if (fork.target) needed.get(revision)!.add(fork.target);
     }
   for (const [id, targets] of needed) {
-    const previous = await readStoreIndexAsync(store, id);
+    const previous = await readStoreViewAsync(store, id);
     if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
   }
   // Question answers read today's code: only for the current revision.
@@ -482,10 +483,10 @@ export async function architectureRecord(
   id: string,
 ) {
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreIndexAsync(store, revision) : undefined;
+    index = store ? await readStoreViewAsync(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
-  const entity = index.entities.find((e) => e.id === id);
+  const entity = index.entity(id);
   if (!entity) throw new StudioError(404, "Architecture record not found");
   const document = readStoreDocument(store, revision, entity.document);
   // A question's answers, by the rule its status reads: in the current
@@ -493,17 +494,12 @@ export async function architectureRecord(
   // included); in an older one, where code is not read, the satisfiers
   // their status settles (an accepted decision).
   const byStatus = () =>
-    index.edges
+    index
+      .edgesInto(id)
       .filter(
         (e) =>
-          e.to === id &&
           e.kind === "satisfies" &&
-          settledByStatus(
-            index.entities.find((x) => x.id === e.from) ?? {
-              kind: "",
-              status: "",
-            },
-          ),
+          settledByStatus(index.entity(e.from) ?? { kind: "", status: "" }),
       )
       .map((e) => e.from);
   const answeredBy =
@@ -526,9 +522,10 @@ export async function architectureRecord(
     impact: architectureImpact(index, id),
     /** Relationships out of the record, and the records that are its parts:
      * the overview Studio reads carries no relationships. */
-    edges: index.edges.filter((e) => e.from === id),
-    parts: index.edges
-      .filter((e) => e.kind === "part-of" && e.to === id)
+    edges: index.edgesFrom(id),
+    parts: index
+      .edgesInto(id)
+      .filter((e) => e.kind === "part-of")
       .map((e) => e.from),
   };
 }
@@ -656,13 +653,14 @@ export async function compareArchitecture(
   previous: string,
 ) {
   const store = await architectureAccess.open(architecture),
-    a = store ? await readStoreIndexAsync(store, current) : undefined,
-    b = store ? await readStoreIndexAsync(store, previous) : undefined;
+    a = store ? await readStoreViewAsync(store, current) : undefined,
+    b = store ? await readStoreViewAsync(store, previous) : undefined;
   if (!a || !b)
     throw new StudioError(404, "Choose two retained architecture revisions");
   const difference = compareRevisions(a, b),
-    old = new Map(b.entities.map((e) => [e.id, e])),
-    now = new Map(a.entities.map((e) => [e.id, e]));
+    // The last of an ID listed more than once, as a map of the index keeps.
+    old = { get: (id: string) => b.withId(id).at(-1) },
+    now = { get: (id: string) => a.withId(id).at(-1) };
   const documentCache = new Map<string, ArchitectureDocument>();
   const document = (revision: string, path: string) => {
     const key = revision + "/" + path;
