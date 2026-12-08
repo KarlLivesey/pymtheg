@@ -206,13 +206,22 @@ export function nativePlanText(
 export function designDataText(design: DesignData): DesignText {
   const files: DesignText = new Map();
   const records = new Map(design.records.map((r) => [r.id, r]));
+  // One file per entry, and a header without the record's digest (it is
+  // the last recorded change's), so adding different items merges cleanly.
+  // An entry's file is its own: it is made without its version's.
   for (const version of design.planVersions) {
     const record = design.records.find(
       (r) => r.kind === "plan-version" && r.key === version.id,
     );
-    const entries = design.planVersionEntries
-      .filter((e) => e.version === version.id)
-      .map((e) => ({
+    files.set(
+      `versions/${fileName(version.id)}/version.json`,
+      pretty({ ...version, ...(record ? { record: record.id } : {}) }),
+    );
+  }
+  for (const e of design.planVersionEntries)
+    files.set(
+      `versions/${fileName(e.version)}/entries/${fileName(e.item)}.json`,
+      line({
         item: e.item,
         position: e.position,
         group: e.group,
@@ -220,17 +229,8 @@ export function designDataText(design: DesignData): DesignText {
         reason: e.reason,
         baseline: parseJson(e.baseline),
         links: parseJson(e.links),
-      }));
-    // One file per entry, and a header without the record's digest (it is
-    // the last recorded change's), so adding different items merges cleanly.
-    const folder = `versions/${fileName(version.id)}`;
-    files.set(
-      `${folder}/version.json`,
-      pretty({ ...version, ...(record ? { record: record.id } : {}) }),
+      }),
     );
-    for (const entry of entries)
-      files.set(`${folder}/entries/${fileName(entry.item)}.json`, line(entry));
-  }
   for (const link of design.codeLinks) {
     const previous = records.get(link.id)?.previous;
     files.set(

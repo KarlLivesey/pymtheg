@@ -791,6 +791,100 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "T4", renameFrom: "T3" }],
     });
+    // A version of many entries, its entries changed one at a time (each
+    // save makes only the entry files that changed): one changed, one
+    // added, one removed (dropped, then its record removed). The version is
+    // finished below, its rest carried.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: Array.from({ length: 300 }, (_, i) => ({
+        item: `M${i}`,
+        title: `Many ${i}`,
+      })),
+    });
+    await changePlanVersion({
+      ...options,
+      action: "drop",
+      item: "M7",
+      reason: "Not needed",
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "M300", title: "One more" }],
+    });
+    await changePlanVersion({
+      ...options,
+      action: "drop",
+      item: "M8",
+      reason: "Gone",
+    });
+    await removePlanRecord({ ...options, item: "M8" });
+    // The folder, after a save, as a full rewrite of the store gives it.
+    const asFullRewrite = async (label) => {
+      const now = await openArchitectureStore(root, { readOnly: true });
+      try {
+        assert.deepEqual(
+          await readDesignText(root),
+          designText(storeDesignContent(now)),
+          label,
+        );
+      } finally {
+        closeArchitectureStore(now);
+      }
+    };
+    // An entry whose record is called "version", beside its version's own
+    // file: only that file is the version's.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "version", title: "Called version" }],
+    });
+    await changePlanVersion({
+      ...options,
+      action: "drop",
+      item: "M12",
+      reason: "Not now",
+    });
+    await asFullRewrite("an entry called version");
+    // A version renamed (its row alone; its entries keep the old ID) and
+    // back: the files under the name it left go with it.
+    for (const [from, to] of [
+      ["v2", "v2-renamed"],
+      ["v2-renamed", "v2"],
+    ]) {
+      const renaming = await openArchitectureStore(root, { writer });
+      try {
+        renaming.db
+          .prepare("UPDATE plan_versions SET id = ? WHERE id = ?")
+          .run(to, from);
+        await saveDesignText(renaming);
+      } finally {
+        closeArchitectureStore(renaming);
+      }
+      await asFullRewrite(`version ${from} renamed ${to}`);
+    }
+    // A folder held while entries were tracked only by their version (an
+    // earlier release's form "2"): an entry changed then, its change not
+    // recorded one by one, is made with every other at the next save.
+    {
+      const older = await openArchitectureStore(root, { writer });
+      try {
+        older.db.exec(
+          "UPDATE plan_version_entries SET reason = 'Older' WHERE version = 'v3' AND item = 'M11'",
+        );
+        older.db.exec(
+          "DELETE FROM design_text_changes WHERE id LIKE 'row:entry:%'",
+        );
+        older.db.exec(
+          "UPDATE meta SET value = '2' WHERE key = 'design-text-tracked'",
+        );
+        assert.equal(await saveDesignText(older), "written");
+      } finally {
+        closeArchitectureStore(older);
+      }
+    }
     // Every write left the committed design text whole: a file per record,
     // version, link and change, reading back exactly as the store holds it.
     const text = await readDesignText(root);
@@ -1153,6 +1247,19 @@ test("plan versions: built comes from code links; finish needs every item built,
       "Next round",
     );
     assert.equal(rested.code, 0, rested.stdout + rested.stderr);
+    // The finish changed every entry of a version of hundreds, a save of
+    // their files alone: the folder is still a full rewrite's.
+    {
+      const finished = await openArchitectureStore(root, { readOnly: true });
+      try {
+        assert.deepEqual(
+          await readDesignText(root),
+          designText(storeDesignContent(finished)),
+        );
+      } finally {
+        closeArchitectureStore(finished);
+      }
+    }
     const v3 = (await planVersionStatus({ ...options, version: "v3" })).version;
     assert.equal(v3.status, "finished");
     assert.ok(
