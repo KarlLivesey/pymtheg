@@ -56,12 +56,19 @@ export function overlayView(
   const entityOf = (r: NativeRecord) => nativeEntity(r, renamed);
   // Every record in index order: the resident ones as the index holds
   // them, each native document's records, made by `make`, where it is.
-  function* placed<T>(make: (r: NativeRecord) => T) {
+  // With `keep`, only the records whose ID it keeps (a native record's ID
+  // read before it is made).
+  function* placed<T>(
+    make: (r: NativeRecord) => T,
+    keep?: (id: string) => boolean,
+  ) {
     const entities = resident.index.entities;
     for (let i = 0; i <= entities.length; i++) {
       for (const path of entityStarts.get(i) ?? [])
-        for (const r of native.ofDocument(path)) yield make(r);
-      if (i < entities.length) yield entities[i]!;
+        for (const r of native.ofDocument(path))
+          if (!keep || keep(idOf(r))) yield make(r);
+      if (i < entities.length && (!keep || keep(entities[i]!.id)))
+        yield entities[i]!;
     }
   }
   // A native record's ID is `plan:<its ID>` unless a conflict renamed it.
@@ -252,6 +259,7 @@ export function overlayView(
     withId,
     withIdMany,
     entities: () => placed(entityOf),
+    entitiesWithIds: (ids) => placed(entityOf, (id) => ids.has(id)),
     listing: () => placed((r) => nativeListing(r, renamed)),
     contentListing: () => placed(contentOf),
     contentWithIdMany: (ids) => withIdManyOf(ids, contentOf),
