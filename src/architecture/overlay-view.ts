@@ -10,6 +10,7 @@
 import { planEdges } from "./model-documents.js";
 import type { ResidentIndex } from "./model.js";
 import {
+  nativeContentListing,
   nativeEntity,
   nativeKey,
   nativeListing,
@@ -163,9 +164,12 @@ export function overlayView(
       at: [edgeIndex!.get(value)!, 0, 0, 0] as At,
     }));
   };
-  const nativeEntities = (list: readonly NativeRecord[]) =>
+  const nativeEntities = <T = ArchitectureEntity>(
+    list: readonly NativeRecord[],
+    make: (r: NativeRecord) => T = entityOf as (r: NativeRecord) => T,
+  ) =>
     list.map((r) => ({
-      value: entityOf(r),
+      value: make(r),
       at: [
         placement.get(r.path)! - 0.5,
         order.get(r.path)!,
@@ -186,18 +190,24 @@ export function overlayView(
         edge,
       ] as At,
     }));
-  const withIdMany = (ids: readonly string[]) => {
+  // The records of each of `ids`, a native one made by `make`.
+  const withIdManyOf = <T>(
+    ids: readonly string[],
+    make: (r: NativeRecord) => T,
+  ) => {
     const natives = nativeWithIds(ids);
     return new Map(
       ids.map((id) => [
         id,
-        inOrder([
+        inOrder<T | ArchitectureEntity>([
           ...residentEntities(base.withId(id)),
-          ...nativeEntities(natives.get(id)!),
+          ...nativeEntities(natives.get(id)!, make),
         ]),
       ]),
     );
   };
+  const withIdMany = (ids: readonly string[]) => withIdManyOf(ids, entityOf);
+  const contentOf = (r: NativeRecord) => nativeContentListing(r, renamed);
   const withId = (id: string) => withIdMany([id]).get(id)!;
   // The native records' edges read together: their targets resolved in
   // one pass (`edgesOfAll`).
@@ -243,6 +253,8 @@ export function overlayView(
     withIdMany,
     entities: () => placed(entityOf),
     listing: () => placed((r) => nativeListing(r, renamed)),
+    contentListing: () => placed(contentOf),
+    contentWithIdMany: (ids) => withIdManyOf(ids, contentOf),
     residentEntities: () => resident.index.entities,
     edges: function* () {
       const edges = resident.index.edges;

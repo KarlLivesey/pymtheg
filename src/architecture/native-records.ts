@@ -9,7 +9,13 @@
 import { parseArchitectureJson } from "./json.js";
 import { hash } from "../shared/identity.js";
 import { planEdges, planVisits } from "./model-documents.js";
-import { planEntity, planListing, type PlanListing } from "./plan-entity.js";
+import {
+  planContentListing,
+  planEntity,
+  planListing,
+  type PlanContentListing,
+  type PlanListing,
+} from "./plan-entity.js";
 import {
   planSchema,
   type ArchitectureEntity,
@@ -154,6 +160,16 @@ export function nativeListing(
   renamed: ReadonlyMap<string, { id: string; conflictOf: string }>,
 ): PlanListing {
   const listing = planListing(r.item, r.path, r.position);
+  const conflict = renamed.get(nativeKey(r));
+  return conflict ? { ...listing, ...conflict } : listing;
+}
+/** `nativeEntity` with only its content hash besides its listing
+ * (`planContentListing`). */
+export function nativeContentListing(
+  r: NativeRecord,
+  renamed: ReadonlyMap<string, { id: string; conflictOf: string }>,
+): PlanContentListing {
+  const listing = planContentListing(r.item, r.path, r.position);
   const conflict = renamed.get(nativeKey(r));
   return conflict ? { ...listing, ...conflict } : listing;
 }
