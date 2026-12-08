@@ -41,6 +41,33 @@ import {
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Namespace, Place } from "./resolve-types.js";
 
+/**
+ * Whether `l` is left out of a lookup's candidates: an import is never
+ * resolved through itself (rustc resolves a use path without its own
+ * binding), so while its own path is expanded (the innermost of `ownPaths`
+ * and of `activeMacroImports`) it is no candidate for a written segment of
+ * that path: one whose remaining path (`rest`) is at least the caller's
+ * appended part. The caller's part may follow it again. A lookup that could
+ * meet this is keyed by it (resolve-find.ts, `ownPathHere`); an answer
+ * that met it for an import its lookup did not start is not kept.
+ */
+export function excludedHere(
+  st: RustResolver,
+  l: GraphLink,
+  rest: number,
+): boolean {
+  const own = st.ownPaths.at(-1);
+  if (
+    !own ||
+    own.link !== l ||
+    st.activeMacroImports.at(-1) !== l ||
+    rest < own.suffix
+  )
+    return false;
+  st.exclusionFloor = Math.min(st.exclusionFloor, st.ownPaths.length - 1);
+  return true;
+}
+
 export function inScope(
   st: RustResolver,
   name: string,
@@ -285,11 +312,7 @@ export function inScope(
     fallbackOnly ? [] : (uses?.explicit.get(name) ?? [])
   ).filter(
     (l) =>
-      // An import is never resolved through itself (rustc resolves a use
-      // path without its own binding): the import being expanded is no
-      // candidate for a name of its own path. Lookups in its file are keyed
-      // by it (resolve-find.ts, expandingHere).
-      l !== st.activeMacroImports.at(-1) &&
+      !excludedHere(st, l, rest.length) &&
       (!st.libraryLookup || !st.activeMacroImports.includes(l)) &&
       possible(st, [
         ...(loc.conditions ?? []),
@@ -370,6 +393,7 @@ export function inScope(
     st.importExpansions.set(expansionKey, suffixes);
     try {
       st.activeMacroImports.push(l);
+      st.ownPaths.push({ link: l, suffix: suffix.length });
       const resolved = findUsePath(
         st,
         [l.targetName, ...suffix].join("::"),
@@ -400,6 +424,7 @@ export function inScope(
         : resolved;
     } finally {
       if (lookup) lookup.expansion = previousExpansion;
+      st.ownPaths.pop();
       st.activeMacroImports.pop();
       suffixes.pop();
       if (!suffixes.length) st.importExpansions.delete(expansionKey);

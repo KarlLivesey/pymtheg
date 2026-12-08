@@ -12,12 +12,20 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import { rustDecisionOrder } from "../dist/graph/languages/rust/resolve.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const crate = (name, deps = "") =>
   `[package]\nname="${name}"\nedition="2021"\nversion="0.1.0"\n${deps}`;
 
-async function index(files) {
+/** Indexes `files`; `reversed` runs the first decision loop backwards. */
+async function index(files, reversed = false) {
+  let permuted = 0;
+  if (reversed)
+    rustDecisionOrder.permute = (count) => {
+      permuted++;
+      return Array.from({ length: count }, (_, i) => count - 1 - i);
+    };
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-c24-"));
   const store = openSqliteGraphStore(":memory:", "c24");
   try {
@@ -33,8 +41,10 @@ async function index(files) {
     const symbols = new Map(
       graphStore.findSymbols(store).map((s) => [s.id, s]),
     );
+    if (reversed) assert.ok(permuted, "the decision loop ran reversed");
     return { links: graphStore.links(store), symbols };
   } finally {
+    rustDecisionOrder.permute = undefined;
     graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
@@ -216,4 +226,48 @@ test("a glob re-export never makes an item more visible than it is", async () =>
     await typeTargets("glob-retry", retry, "src/serve/server.rs", "AppServer"),
     ["src/serve/runner.rs#AppServer", "src/serve/runner.rs#AppServer"],
   );
+  // An import is resolved without its own binding, but a caller's remaining
+  // path may follow it again (checked with `cargo check`): `again` is
+  // `crate`, so `again::again::target` is the root's `target`, whatever a
+  // glob supplies and in either decision order.
+  const lib = (fallback) =>
+    [
+      "pub use crate as again;",
+      ...(fallback
+        ? [
+            "pub mod fallback { pub mod again { pub fn target() -> bool { true } } }",
+            "pub use fallback::*;",
+          ]
+        : []),
+      "pub fn target() -> u32 { 1 }",
+      "pub fn run() -> u32 { again::again::target() }",
+    ].join("\n");
+  const place = {
+    "src/lib.rs": "pub mod place; pub fn target() -> u32 { 1 }",
+    "src/place.rs": [
+      "pub use crate as again;",
+      "pub fn run() -> u32 { again::place::again::target() + crate::place::again::target() }",
+    ].join("\n"),
+  };
+  const cases = [
+    [{ "src/lib.rs": lib(true) }, "again::again::target"],
+    [{ "src/lib.rs": lib(false) }, "again::again::target"],
+    [place, "again::place::again::target"],
+    [place, "crate::place::again::target"],
+  ];
+  for (const [sources, name] of cases) {
+    const files = { "Cargo.toml": crate("app"), ...sources };
+    const runs = [await index(files), await index(files, true)];
+    for (const g of runs) {
+      const targets = g.links
+        .filter((l) => l.kind === "calls" && l.targetName === name)
+        .map((l) => l.targetId && g.symbols.get(l.targetId))
+        .map((s) => s && `${s.file}#${s.identity}`);
+      assert.deepEqual(targets, ["src/lib.rs#target"], name);
+    }
+    const rows = runs.map((g) =>
+      [...g.links].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+    assert.deepEqual(rows[1], rows[0], `${name}: the same rows in either order`);
+  }
 });

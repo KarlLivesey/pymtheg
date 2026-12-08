@@ -209,16 +209,18 @@ export function dependencyLookup(
 }
 
 /**
- * The import being expanded, when a lookup in `loc`'s file could meet it
- * among its own module's candidates, where it is never taken (inScope): part
- * of the lookup's keys, so an answer found without it is not reused by a
- * lookup that would see it, nor the reverse. Lookups in other files keep
- * their keys.
+ * The innermost import whose own path is being expanded, when this lookup
+ * resolves a written segment of it: one whose remaining path is at least the
+ * caller's appended part. There the import is no candidate (inScope,
+ * excludedHere), so the import and that length are part of the lookup's keys,
+ * and its answer counts as depending on that expansion (exclusionFloor).
  */
-const expandingHere = (st: RustResolver, loc: Place) => {
-  const active = st.activeMacroImports.at(-1);
-  return active && active.file === loc.file
-    ? lookupText(st, active.id)
+const ownPathHere = (st: RustResolver, name: string) => {
+  const own = st.ownPaths.at(-1);
+  return own &&
+    own.link === st.activeMacroImports.at(-1) &&
+    name.replace(/^::/, "").split("::").length - 1 >= own.suffix
+    ? own
     : undefined;
 };
 
@@ -258,8 +260,12 @@ export function find(
       accessFrom,
     );
   if (name === "_") return empty(st);
+  const depth = st.ownPaths.length;
+  const own = ownPathHere(st, name);
+  const ownKey = own && [lookupText(st, own.link.id), own.suffix];
+  if (own) st.exclusionFloor = Math.min(st.exclusionFloor, depth - 1);
   const baselineGuard = JSON.stringify([
-    expandingHere(st, loc),
+    ownKey,
     macroIdentityKey(st),
     st.libraryLookup
       ? [
@@ -327,7 +333,7 @@ export function find(
     ? JSON.stringify([
         guard,
         ns === "macro" ? st.activeMacroImports.at(-1)?.id : undefined,
-        expandingHere(st, loc),
+        ownKey,
         parentIdentity(st, loc),
         lookupText(st, loc.local),
         lookupText(st, loc.symbol?.id),
@@ -384,6 +390,9 @@ export function find(
   const readStart = st.scopeReads?.length ?? 0;
   const outerDeepest = st.deepestLookup;
   st.deepestLookup = seen.size;
+  const outerFloor = st.exclusionFloor;
+  st.exclusionFloor = Infinity;
+  let contextual = false;
   try {
     result = lookupPath(
       st,
@@ -399,6 +408,10 @@ export function find(
     const scopeTrace = capturedScopeTrace(st, readStart);
     if (scopeTrace) result = attachScopeTrace(st, result, scopeTrace);
   } finally {
+    // An import left out for an expansion this lookup did not start makes
+    // its answer that expansion's alone, unless its keys name it (ownKey).
+    contextual = !own && st.exclusionFloor < depth;
+    st.exclusionFloor = Math.min(outerFloor, st.exclusionFloor);
     st.scopeChanges |= outerChanges;
     st.scopeReads = outerReads;
     if (!outerReads) st.rootScopeReads.length = 0;
@@ -409,6 +422,10 @@ export function find(
   // Complete children and complete memo hits contribute to height without
   // adding a contextual trace. Carry that depth through contextual reuse.
   if (trace) trace.depth = Math.max(trace.depth, height);
+  if (contextual) {
+    if (outer) outer.trace.valid = false;
+    return result;
+  }
   // C-24: a cycle cut answers "nothing more here" for a lookup already on
   // the stack. A result that met such a cut at an ancestor is the answer
   // for this entry point only: memoised as context-free, whichever lookup
