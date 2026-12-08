@@ -33,6 +33,7 @@ import {
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
 import { failed } from "./analysis-results.js";
+import { PROGRAM_REFUSAL } from "./project-host.js";
 import type { Scope } from "./analysis-session.js";
 
 /** What a scoped attempt reads of the analysis it is part of. */
@@ -162,9 +163,11 @@ export function receiverWalkProjects(result: ParseResult): string[] {
   );
 }
 /**
- * One edited file whose old and new syntactic surfaces match, in a
- * project whose stored results are all complete (no failed file, no
- * compiler limit): the only case a scoped analysis is tried for.
+ * One edited file whose old and new syntactic surfaces match, with a
+ * complete stored result: the only case a scoped analysis is tried for.
+ * Another file's stored result it cannot stand on (a failure a sync keeps,
+ * a compiler limit) is `outside`: allowed only where no program that loads
+ * the edited file loads it too (`scopedAnalysis`).
  */
 export function scopedCandidate(attempt: ScopedAttempt):
   | {
@@ -175,6 +178,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
       retriedOnly?: true;
       sharedReceiverPrograms?: ReadonlySet<string>;
       sameSyntax?: () => boolean;
+      outside?: readonly string[];
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -221,7 +225,20 @@ export function scopedCandidate(attempt: ScopedAttempt):
     return declined("a shared dependence budget");
   // Another file may have failed for its own syntax errors (stored
   // as invalid code): the programs this analysis builds must then not
-  // load it (checked there). Any other failure: no scoped analysis.
+  // load it (checked there). Any other stored result it cannot stand on
+  // (a failure a sync keeps, #926; a compiler limit) is kept as stored
+  // only outside the programs that load the edited file: those are the
+  // only programs this analysis runs, and nothing in the others changed
+  // (`scopedAnalysis` checks each loading program's files).
+  const unstandable = files.filter(
+    (file) =>
+      file.path !== path &&
+      !retried.some((old) => old.path === file.path) &&
+      !stored(file.result) &&
+      !invalid(file.result) &&
+      !recoveredBaseline(file.result),
+  );
+  const outside = unstandable.map((file) => file.path);
   if (
     !stored(previous.result) ||
     // The edited file itself was not renamed for the compiler (rename.ts).
@@ -231,13 +248,15 @@ export function scopedCandidate(attempt: ScopedAttempt):
       .dynamicScopeOccurrences !== undefined ||
     // Nor did it read the program's object producers (see run).
     JSON.stringify(previous.result.data).includes('"objectProducers":true') ||
-    files.some(
-      (file) =>
-        file.path !== path &&
-        !retried.some((old) => old.path === file.path) &&
-        !stored(file.result) &&
-        !invalid(file.result) &&
-        !recoveredBaseline(file.result),
+    // Without the loading programs' check, nothing outside is allowed.
+    (outside.length > 0 && hooks.trustSurface) ||
+    // A program's refusal at its source budget depends on what else it
+    // loaded, which the edit can change, and the refusing program is not
+    // among the file's loaders: such a result blocks it wherever it is.
+    unstandable.some((file) =>
+      file.result.diagnostics.some((item) =>
+        item.message.startsWith(PROGRAM_REFUSAL),
+      ),
     )
   )
     return declined("a stored result it cannot stand on");
@@ -303,7 +322,14 @@ export function scopedCandidate(attempt: ScopedAttempt):
     receiverSurface(path, previous.text) !== receiverSurface(path, current.text)
   )
     return declined("receiver walk input");
-  return { path, previous, retried, sharedReceiverPrograms, sameSyntax };
+  return {
+    path,
+    previous,
+    retried,
+    sharedReceiverPrograms,
+    sameSyntax,
+    outside,
+  };
 }
 /**
  * Nothing changed but failed files the core retries on every index
@@ -374,6 +400,7 @@ export function scopedAnalysis(
   retried: readonly GraphFile[],
   sharedReceiverPrograms?: ReadonlySet<string>,
   sameSyntax = () => false,
+  outside: readonly string[] = [],
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -546,6 +573,8 @@ export function scopedAnalysis(
         : {}),
     });
     const source = now.getSourceFile(virtual);
+    if (outside.some((other) => now.getSourceFile(toVirtual(other))))
+      return declined("a loading program loads a result it cannot stand on");
     const requested = model.requested(host);
     if (
       !source ||

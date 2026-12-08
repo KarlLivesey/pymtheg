@@ -34,6 +34,11 @@ import {
   type SyntaxFailure,
 } from "./project-syntax.js";
 
+/** How a program's refusal of a checkout file at its source budget begins
+ * (the failure the file gets there): it depends on what else the program
+ * loaded, which an edit elsewhere can change (analysis-scoped.ts). */
+export const PROGRAM_REFUSAL = "Not analysed here: the TypeScript program of";
+
 /** Checkout source a program has loaded, and the files it refused. */
 export interface ProgramLoad {
   characters: number;
@@ -178,7 +183,7 @@ export function createHost(
             if (!load.refused.has(relative))
               load.refused.set(
                 relative,
-                `Not analysed here: the TypeScript program of ${group.config ?? "the files no tsconfig or jsconfig includes"} would load more than ${grouped(programBudget.characters)} characters of checkout source with this file (${grouped(size)} characters); files past that bound, in the order the compiler loads them, are left out of it`,
+                `${PROGRAM_REFUSAL} ${group.config ?? "the files no tsconfig or jsconfig includes"} would load more than ${grouped(programBudget.characters)} characters of checkout source with this file (${grouped(size)} characters); files past that bound, in the order the compiler loads them, are left out of it`,
               );
             requested.add(relative);
             return undefined;
