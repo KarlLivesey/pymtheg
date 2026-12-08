@@ -88,7 +88,14 @@ export function statements(
         if (declared?.kind === "channel") channelLocal(ctx, s, declared, owner);
         let t = expression(ctx, s.expr, env, owner, declared);
         if (declared) {
-          expect(ctx, t, declared, s.expr.span, [s.type!.span]);
+          // A typed let converts any Int or Nat to a ranged type: whether it
+          // fits is a checked obligation.
+          const narrowing =
+            declared.kind === "primitive" &&
+            declared.range &&
+            t.kind === "primitive" &&
+            (t.name === "Int" || t.name === "Nat");
+          if (!narrowing) expect(ctx, t, declared, s.expr.span, [s.type!.span]);
           t = declared;
         }
         bind(ctx, env, s.name, t, s.span);

@@ -10,6 +10,7 @@ import {
   add,
   containsResource,
   resolve,
+  rangeProblem,
   resolveAlias,
   type CheckContext,
 } from "./core-context.js";
@@ -72,6 +73,7 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
     subtractions: new WeakMap(),
     aliasesInProgress: new Set(),
     floors: new Map(),
+    literals: new Map(),
     lapsed: new Set(),
     branchDepth: 0,
   };
@@ -154,7 +156,13 @@ function checkSignatures(ctx: CheckContext): void {
       for (const p of d.params) resolve(ctx, p.type, d);
       resolve(ctx, d.result, d);
     } else if (d.kind === "type") {
-      if (d.alias) resolveAlias(ctx, d, d.alias);
+      if (d.alias) {
+        resolveAlias(ctx, d, d.alias);
+        // The range narrows the alias's own target, not the ranged type.
+        const problem =
+          d.range && rangeProblem(resolve(ctx, d.alias, d), d.range);
+        if (problem) add(ctx, "T001", problem, d.range!.span);
+      }
       for (const f of d.fields ?? []) resolve(ctx, f.type, d);
       for (const v of d.variants) if (v.payload) resolve(ctx, v.payload, d);
     } else if (d.kind === "machine")
