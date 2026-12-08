@@ -561,8 +561,8 @@ function statusFrom(
         }
         // Made of parts and not built yet: name the parts it waits on.
         if (state === "planned" || state === "unverified") {
-          const waiting = near.records
-            .partsOf(entry.item)
+          const waiting = judge
+            .countedParts(entry.item)
             .map((id) => ({ id, part: judge.state(id) }))
             .filter(
               ({ part }) =>

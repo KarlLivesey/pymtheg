@@ -320,6 +320,13 @@ test("plan versions: built comes from code links; finish needs every item built,
       ["R1", "built"],
     );
     await changePlanVersion({ ...options, action: "drop", item: "R3" });
+    // A clause of R1 dropped in v1 (C1): R1 planned again later does not wait on it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "C1", title: "Dropped clause", parent: "R1" }],
+    });
+    await changePlanVersion({ ...options, action: "drop", item: "C1" });
     const v1 = await changePlanVersion({
       ...options,
       action: "carry",
@@ -329,6 +336,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       ["R1", "built"],
       ["R2", "carried"],
       ["R3", "dropped"],
+      ["C1", "dropped"],
     ]);
     assert.deepEqual(
       v1.version.groups.map((g) => [g.group, g.progress.built]),
@@ -432,10 +440,14 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R1" }],
     });
-    assert.deepEqual(states(await planVersionStatus(options)), [
+    const again = await planVersionStatus(options);
+    assert.deepEqual(states(again), [
       ["R2", "planned"],
       ["R1", "planned"],
     ]);
+    // It waits on its code, not on C1, a part dropped in v1 and not planned
+    // in v2 (the built rule does not count it either).
+    assert.equal(again.version.items[1].missingParts, undefined);
     await writeFile(app, tsSource.replace("n + 1", "n + 2"));
     assert.deepEqual(states(await planVersionStatus(options))[1], [
       "R1",
@@ -448,6 +460,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       ["R1", "built"],
       ["R2", "carried"],
       ["R3", "dropped"],
+      ["C1", "dropped"],
     ]);
     assert.equal(history.version.items[0].links.length, 1);
     // Drift: code connections the plan lacks, planned ones the code lacks.
