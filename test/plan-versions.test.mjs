@@ -1323,6 +1323,37 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       (await designFilesReport(root)).designFiles?.message ?? "",
       /A design write stopped before all the shared design files/,
     );
+    // A hand edit made meanwhile is never written over: the write is not
+    // finished and the conflict is reported; once the edit is undone, the
+    // next refresh finishes it.
+    const records = join(root, ".pymtheg/design/plan/records");
+    const other = join(
+      records,
+      // A record file (the stopped write left its staging file beside).
+      (await readdir(records)).find(
+        (f) => /^[^.].*\.json$/.test(f) && f !== "RX1.json",
+      ),
+    );
+    const before = await readFile(other, "utf8");
+    const handEdited = before.replace(/"title": "/, '"title": "By hand: ');
+    await writeFile(other, handEdited);
+    const conflicted = await pym(
+      root,
+      "import-architecture",
+      "design",
+      "--into",
+      ".",
+      "--format",
+      "json",
+      "--allow-broken-links",
+    );
+    assert.equal(conflicted.code, 3);
+    assert.match(
+      conflicted.stdout + conflicted.stderr,
+      /changed outside Pymtheg .*stopped before all its files were written/,
+    );
+    assert.equal(await readFile(other, "utf8"), handEdited);
+    await writeFile(other, before);
     const refreshed = await pym(
       root,
       "import-architecture",
