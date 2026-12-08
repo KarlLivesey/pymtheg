@@ -709,6 +709,11 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       [...view.listing()].map(listed),
       [...view.entities()].map(listed),
     );
+    assert.ok(
+      [...view.listing()].some(
+        (e) => e.id === "plan:REQ-9" && !("contentHash" in e),
+      ),
+    );
     await assert.rejects(
       studioService.savePlanItem(
         app,
