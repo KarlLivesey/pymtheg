@@ -5,7 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import {
@@ -280,14 +281,15 @@ test("record identities survive edits and reopen; removed and re-added records g
     assert.notEqual(back.id, requirement.id);
     assert.equal(back.previous, requirement.id);
     // A large document's kept digest is reused only while its text is the
-    // same: each recorded digest is the one its entity's JSON gives.
+    // same: each recorded digest is the one its entity's JSON gives, in the
+    // index schema's form, whichever way it was saved.
     for (const end of ["x", "y", "y"]) {
       const text = "# Notes\n\n" + "a".repeat(4000) + end;
       await saveStoreCheckpoint(store, "notes " + end, "local", [
         { path: "notes.md", text },
       ]);
       const records = exportStoreRecordedHistory(store).records;
-      for (const e of readStoreIndex(store).entities)
+      for (const e of indexSchema.parse(readStoreIndex(store)).entities)
         assert.equal(
           records.find(
             (r) =>
@@ -327,6 +329,21 @@ test("record identities survive edits and reopen; removed and re-added records g
       const stableBefore = await stable();
       assert.ok(stableBefore.some(([key]) => key.includes("heading:")));
       await save("z-note.txt", "Second\n");
+      assert.deepEqual(await stable(), stableBefore);
+      // A CLI command loading a changed design folder (as after a pull),
+      // then a Studio save: the other document's digests stay as they were.
+      await writeFile(
+        join(root, ".pymtheg/design/documents/z-note.txt"),
+        "Third\n",
+      );
+      const loaded = spawnSync(
+        process.execPath,
+        [resolve("dist/cli/main.js"), "plan", "versions", "--root", root],
+        { encoding: "utf8" },
+      );
+      assert.equal(loaded.status, 0, loaded.stderr);
+      assert.deepEqual(await stable(), stableBefore);
+      await save("z-note.txt", "Fourth\n");
       assert.deepEqual(await stable(), stableBefore);
       // Each is the digest of its entity in the schema's form, as main's
       // Studio saves record it.

@@ -2,7 +2,7 @@
 /** Additive shared identities and immutable change receipts. No archive migration or sync. */
 import { randomUUID, createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { ArchitectureIndex } from "../architecture/schema.js";
+import { indexSchema, type ArchitectureIndex } from "../architecture/schema.js";
 export interface Origin {
   machine: string;
   actor: string;
@@ -232,8 +232,16 @@ export type IndexRecord = [string, string, string];
 
 /** The records recorded history keeps of an index: each document, entity
  * and link with its digest. Made where the index is (the architecture worker
- * for a save), so only these records travel. */
-export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
+ * for a save), so only these records travel. Every save path digests one
+ * form, the index schema's: an index as indexing made it (a design folder
+ * loaded by a command) and one read back or prepared (Studio) give an
+ * unchanged entity the same digest. */
+export function indexRecords(made: ArchitectureIndex): IndexRecord[] {
+  const index = {
+    documents: made.documents,
+    entities: indexSchema.shape.entities.parse(made.entities),
+    edges: indexSchema.shape.edges.parse(made.edges),
+  };
   const records: IndexRecord[] = index.documents.map((d) => [
     "document",
     d.path,
