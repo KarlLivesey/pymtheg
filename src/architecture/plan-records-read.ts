@@ -41,6 +41,8 @@ export interface PlanRecords {
   planned(): Iterable<PlannedConnection>;
   /** Every record, one at a time, in plan order. */
   all(): Iterable<PlanItem>;
+  /** Every record of one of `kinds`, one at a time, in plan order. */
+  ofKinds(kinds: ReadonlySet<string>): Iterable<PlanItem>;
   /** One page of the records planned at a path, or under a folder
    * (`location.path` equal to it, or starting with it and "/"). */
   atPath(
@@ -186,6 +188,9 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   const every = db.prepare(
     `SELECT r.body FROM plan_records AS r WHERE ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
   );
+  const ofKinds = db.prepare(
+    `SELECT r.body FROM plan_records AS r WHERE r.kind IN (SELECT value FROM json_each(?)) AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
+  );
   const partCount = db.prepare(
     `SELECT COUNT(*) AS n FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")}`,
   );
@@ -204,6 +209,10 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     nativeDocuments: nativeSet,
     all: function* () {
       for (const r of every.iterate())
+        yield JSON.parse(String(r.body)) as PlanItem;
+    },
+    ofKinds: function* (kinds) {
+      for (const r of ofKinds.iterate(JSON.stringify([...kinds])))
         yield JSON.parse(String(r.body)) as PlanItem;
     },
     atPath: (path, offset, limit, exact) =>
@@ -318,6 +327,7 @@ function fromItems(
     // The native plan's records only (the fallback reads the native plan).
     nativeDocuments: new Set([nativePlanPath]),
     all: () => items,
+    ofKinds: (kinds) => items.filter((i) => kinds.has(i.kind)),
     atPath: (path, offset, limit, exact) =>
       page(
         items.filter((i) => atLocation(i.location?.path, path, exact)),
