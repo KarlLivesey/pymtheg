@@ -249,22 +249,8 @@ test("records keep unverified status, unknown fields and stable IDs across renam
       name,
     );
     assert.ok(held.count() > 0, name);
-    assert.deepEqual([...overlay.entities()], index.entities, name);
-    assert.deepEqual(
-      [overlay.warnings, overlay.documents, overlay.measurements.entities],
-      [index.warnings, index.documents, index.measurements.entities],
-      name,
-    );
-    for (const e of index.entities)
-      assert.deepEqual(
-        [overlay.entity(e.id), overlay.withId(e.id), overlay.byKey(e.key)],
-        [
-          index.entities.find((x) => x.id === e.id),
-          index.entities.filter((x) => x.id === e.id),
-          index.entities.filter((x) => x.key === e.key),
-        ],
-        `${name}: ${e.id}`,
-      );
+    assertViewMatchesIndex(overlay, index, `${name} (overlay)`);
+    assert.deepEqual(overlay.measurements, index.measurements, name);
     // Readers answer the same from the view as from the index.
     const view = indexView(index);
     const empty = indexArchitecture([{ path: "empty.md", text: "Nothing" }]);
