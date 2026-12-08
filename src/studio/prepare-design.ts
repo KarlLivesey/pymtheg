@@ -31,7 +31,10 @@ export async function prepareDesign(
   signal: AbortSignal,
 ) {
   const prepared = await prepareAndIndexInWorker(current, next, signal);
-  const problem = planRecordNameProblem(prepared.index.entities);
+  const problem = planRecordNameProblem(
+    prepared.index.entities,
+    prepared.documents,
+  );
   if (problem) throw new StudioError(400, problem);
   return prepared;
 }
