@@ -48,6 +48,7 @@ import {
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
 import { startProjectSync, stopProjectSync } from "../dist/mcp/graph-sync.js";
+import { ownerIdentity } from "../dist/mcp/sync-owned-files.js";
 import {
   autoSyncStatus,
   holdAutoSync,
@@ -270,22 +271,38 @@ test("a live inventory fed change notices captures what a full walk does", async
     // starting never writes over the count the first one's sync reads.
     const switched = process.env.PYMTHEG_AUTO_SYNC;
     process.env.PYMTHEG_AUTO_SYNC = "1";
-    // A sync that starts removes the files of owners that have gone (here a
-    // process that has exited) and keeps a live owner's.
+    // A sync that starts removes the files of its own host and pid
+    // namespace whose owner has gone (here a process that has exited); it
+    // keeps a live owner's, another identity's (whose pids it cannot see:
+    // a container sharing the project), one named without an identity, and
+    // any name outside the pattern; a file it cannot remove does not stop
+    // it starting.
+    const identity = ownerIdentity();
     const gone = spawnSync(process.execPath, ["-e", ""]).pid;
-    const owned = (owner) =>
-      join(project, `.pymtheg/rebuildable/graph-sync-notices.${owner}.x`);
-    write(project, `.pymtheg/rebuildable/graph-sync-notices.${gone}.x`, "1");
-    write(
-      project,
-      `.pymtheg/rebuildable/graph-sync-notices.${process.pid}.x`,
-      "1",
-    );
+    const id = "0123abcd-0123-4567-89ab-0123456789ab";
+    const rebuildable = join(project, ".pymtheg/rebuildable");
+    const names = [
+      `graph-sync-notices.${identity}.${gone}.${id}`,
+      `graph-sync-notices.${identity}.${process.pid}.${id}`,
+      `graph-sync-notices.000000000000.${gone}.${id}`,
+      `graph-sync-notices.${gone}.${id}`,
+      `graph-sync-notices.${gone}`,
+    ];
+    if (identity) {
+      for (const name of names) write(rebuildable, name, "1");
+      chmodSync(rebuildable, 0o500);
+      try {
+        await stopProjectSync(await startProjectSync(project));
+      } finally {
+        chmodSync(rebuildable, 0o700);
+      }
+    }
     const first = await startProjectSync(project);
-    assert.deepEqual(
-      [existsSync(owned(gone)), existsSync(owned(process.pid))],
-      [false, true],
-    );
+    if (identity)
+      assert.deepEqual(
+        names.map((name) => existsSync(join(rebuildable, name))),
+        [false, true, true, true, true],
+      );
     let second;
     try {
       noticeChange(first.autoSync.inventory, "a.ts");
