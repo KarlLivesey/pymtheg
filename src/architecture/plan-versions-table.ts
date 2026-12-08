@@ -57,18 +57,29 @@ const toVersion = (r: Row): PlanVersion => ({
   status: r.status === "finished" ? "finished" : "open",
   startedFrom: String(r.started_from),
 });
-const toEntry = (r: Row): PlanVersionEntry => ({
-  item: String(r.item),
-  group: String(r.grp),
-  state: String(r.state) as PlanVersionEntry["state"],
-  ...(typeof r.reason === "string" && r.reason ? { reason: r.reason } : {}),
-  ...(typeof r.baseline === "string"
-    ? { baseline: JSON.parse(r.baseline) as Record<string, string> }
-    : {}),
-  ...(typeof r.links === "string"
-    ? { links: JSON.parse(r.links) as string[] }
-    : {}),
-});
+/** An entry from its row's columns, in `entryColumns` order. */
+function entryOf(
+  item: unknown,
+  group: unknown,
+  state: unknown,
+  reason: unknown,
+  baseline: unknown,
+  links: unknown,
+): PlanVersionEntry {
+  const entry: PlanVersionEntry = {
+    item: String(item),
+    group: String(group),
+    state: String(state) as PlanVersionEntry["state"],
+  };
+  if (typeof reason === "string" && reason) entry.reason = reason;
+  if (typeof baseline === "string")
+    entry.baseline = JSON.parse(baseline) as Record<string, string>;
+  if (typeof links === "string") entry.links = JSON.parse(links) as string[];
+  return entry;
+}
+const entryColumns = "item, grp, state, reason, baseline, links";
+const toEntry = (r: Row): PlanVersionEntry =>
+  entryOf(r.item, r.grp, r.state, r.reason, r.baseline, r.links);
 
 // Reads: each returns one row or one page; an absent table reads as empty.
 
@@ -143,12 +154,13 @@ export function* versionEntries(
   version: string,
 ): Generator<PlanVersionEntry> {
   if (!hasPlanVersionTables(db)) return;
-  for (const row of db
-    .prepare(
-      "SELECT * FROM plan_version_entries WHERE version = ? ORDER BY position",
-    )
-    .iterate(version))
-    yield toEntry(row);
+  // Each row as an array of the entry's columns alone.
+  const rows = db.prepare(
+    `SELECT ${entryColumns} FROM plan_version_entries WHERE version = ? ORDER BY position`,
+  );
+  rows.setReturnArrays(true);
+  for (const row of rows.iterate(version) as Iterable<unknown[]>)
+    yield entryOf(row[0], row[1], row[2], row[3], row[4], row[5]);
 }
 /** The versions an item was in, oldest first: one page and the total.
  * `items` are its ID and the IDs it had before (a finished version keeps

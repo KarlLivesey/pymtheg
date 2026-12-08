@@ -18,7 +18,7 @@
  * satisfiers and parts planned in the same version, so planning it again
  * is not done by earlier work.
  * Each rule is generic over kinds and links; none names a record. */
-import type { PlanRecords } from "./plan-records-read.js";
+import type { PlanRecords, ProgressFacts } from "./plan-records-read.js";
 import type {
   EntryProgressState,
   ItemLink,
@@ -91,7 +91,10 @@ interface Open {
  * then built, so each item's basis is read once and each is judged a
  * bounded number of times. */
 export function progressContext(
-  records: Pick<PlanRecords, "record" | "satisfiersOf" | "partsOf">,
+  records: Pick<PlanRecords, "satisfiersOf" | "partsOf"> & {
+    /** What a record's progress is judged by (a whole record serves). */
+    record: (id: string) => ProgressFacts | undefined;
+  },
   linksOf: (item: string) => readonly ItemLink[],
   entryOf: (item: string) => PlanVersionEntry | undefined,
 ): ProgressContext {
@@ -171,6 +174,20 @@ export function progressContext(
   /** Judges a group of items that depend on each other, from planned up,
    * re-judging only the items whose satisfiers or parts rose. */
   const settle = (members: readonly string[]) => {
+    // One item resting on none of its own: judged once, as the loop below
+    // would judge it.
+    if (members.length === 1) {
+      const item = members[0]!;
+      const node = open.get(item)!;
+      if (!node.by.includes(item) && !node.parts.includes(item)) {
+        memo.set(
+          item,
+          combine(node, (on) => memo.get(on)!),
+        );
+        open.delete(item);
+        return;
+      }
+    }
     const values = new Map<string, EntryProgressState>();
     const dependents = new Map<string, string[]>();
     for (const item of members) {
@@ -195,27 +212,35 @@ export function progressContext(
     }
   };
 
-  // Tarjan's strongly connected components, depth first from one item.
+  // Tarjan's strongly connected components, depth first from one item:
+  // `reach` follows one of an open item's satisfiers or parts.
+  const reach = (node: Open, on: string) => {
+    if (memo.has(on)) return;
+    const seen = open.get(on);
+    if (seen) node.low = Math.min(node.low, seen.index);
+    else {
+      visit(on);
+      const after = open.get(on);
+      if (after) node.low = Math.min(node.low, after.low);
+    }
+  };
   const visit = (item: string): void => {
     const found = basis(item);
     if ("state" in found) {
       memo.set(item, found.state);
       return;
     }
-    const node: Open = { ...found, index: counter, low: counter };
+    const node: Open = {
+      by: found.by,
+      parts: found.parts,
+      index: counter,
+      low: counter,
+    };
     counter++;
     open.set(item, node);
     stack.push(item);
-    for (const on of [...node.by, ...node.parts]) {
-      if (memo.has(on)) continue;
-      const seen = open.get(on);
-      if (seen) node.low = Math.min(node.low, seen.index);
-      else {
-        visit(on);
-        const after = open.get(on);
-        if (after) node.low = Math.min(node.low, after.low);
-      }
-    }
+    for (const on of node.by) reach(node, on);
+    for (const on of node.parts) reach(node, on);
     if (node.low === node.index) settle(stack.splice(stack.lastIndexOf(item)));
   };
 

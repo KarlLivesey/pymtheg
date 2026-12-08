@@ -23,9 +23,15 @@ export interface PlannedConnection {
   kind: string;
 }
 
+/** What a record's progress is judged by (plan-progress.ts). */
+export type ProgressFacts = Pick<PlanItem, "kind" | "status" | "requires">;
+
 export interface PlanRecords {
   /** One record by ID (`R1`). */
   record(id: string): PlanItem | undefined;
+  /** `record`'s kind, status and `requires` alone, read without the rest
+   * of the record. */
+  progressFacts(id: string): ProgressFacts | undefined;
   /** IDs of the records that `satisfies` this one. */
   satisfiersOf(id: string): string[];
   /** IDs of the records whose parent is this one. */
@@ -131,8 +137,25 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   // The three above for a set of records (a JSON array of bare IDs). Each
   // is driven by the IDs through an index, so a set costs its own rows, not
   // a walk of the plan; the caller puts the rows in plan order.
+  // A record's progress facts from its body, without parsing the rest.
+  const facts = (r: string) =>
+    `json_extract(${r}.body, '$.kind') AS kind, json_extract(${r}.body, '$.status') AS status, json_extract(${r}.body, '$.requires') AS requires`;
+  const factsOf = (row: Record<string, unknown>): ProgressFacts => {
+    const found = {
+      kind: row.kind as PlanItem["kind"],
+      status: row.status as PlanItem["status"],
+    } as ProgressFacts;
+    if (row.requires !== null) found.requires = row.requires as "parts";
+    return found;
+  };
+  const oneFacts = db.prepare(
+    `SELECT ${facts("r")} FROM plan_records AS r WHERE r.id = ? AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")} LIMIT 1`,
+  );
   const nearRecords = db.prepare(
-    `SELECT r.id, r.body, r.document, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible(native, "r")}`,
+    `SELECT r.id, r.document, r.position, ${facts("r")} FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible(native, "r")}`,
+  );
+  const bodyAt = db.prepare(
+    "SELECT body FROM plan_records WHERE document = ? AND position = ?",
   );
   const nearSatisfiers = db.prepare(
     `SELECT l.target, l.source, l.document, l.position, l.ordinal FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.kind = 'satisfies' WHERE ${linkVisible(native, "l")}`,
@@ -233,6 +256,10 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       const row = one.get(bare(id));
       return row ? (JSON.parse(String(row.body)) as PlanItem) : undefined;
     },
+    progressFacts: (id) => {
+      const row = oneFacts.get(bare(id));
+      return row ? factsOf(row) : undefined;
+    },
     documentOf: (id) => {
       const row = holder.get(bare(id));
       return row ? String(row.document) : undefined;
@@ -244,10 +271,19 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     near: (ids) => {
       const wanted = ids.map(bare);
       const json = JSON.stringify(wanted);
-      const records = new Map<string, PlanItem>();
+      // Each record's row and progress facts; its body is read only when
+      // the whole record is asked for.
+      const records = new Map<
+        string,
+        { document: string; position: number; facts: ProgressFacts }
+      >();
       for (const r of inOrder(nearRecords.all(json)))
         if (!records.has(String(r.id)))
-          records.set(String(r.id), JSON.parse(String(r.body)) as PlanItem);
+          records.set(String(r.id), {
+            document: String(r.document),
+            position: Number(r.position),
+            facts: factsOf(r),
+          });
       const satisfied = new Map(wanted.map((id) => [id, [] as string[]]));
       for (const r of inOrder(nearSatisfiers.all(json)))
         satisfied.get(bare(String(r.target)))!.push(bare(String(r.source)));
@@ -256,8 +292,16 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
         made.get(bare(String(r.parent)))!.push(String(r.id));
       return {
         ...reader,
-        record: (id) =>
-          satisfied.has(bare(id)) ? records.get(bare(id)) : reader.record(id),
+        record: (id) => {
+          if (!satisfied.has(bare(id))) return reader.record(id);
+          const at = records.get(bare(id));
+          const row = at && bodyAt.get(at.document, at.position);
+          return row ? (JSON.parse(String(row.body)) as PlanItem) : undefined;
+        },
+        progressFacts: (id) =>
+          satisfied.has(bare(id))
+            ? records.get(bare(id))?.facts
+            : reader.progressFacts(id),
         satisfiersOf: (id) =>
           satisfied.get(bare(id))?.slice() ?? reader.satisfiersOf(id),
         partsOf: (id) => made.get(bare(id))?.slice() ?? reader.partsOf(id),
@@ -345,6 +389,7 @@ function fromItems(
         limit,
       ),
     record: (id) => byId.get(bare(id)),
+    progressFacts: (id) => byId.get(bare(id)),
     documentOf: (id) =>
       byId.has(bare(id))
         ? (imported.get(bare(id)) ?? nativePlanPath)
