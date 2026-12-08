@@ -17,7 +17,7 @@ import type {
 } from "./schema.js";
 import type { z } from "zod";
 import {
-  entitiesInIndexOrder,
+  listingInIndexOrder,
   planningRecordsFor,
   type PlanningRecords,
 } from "./plan-entities.js";
@@ -108,9 +108,9 @@ export function projectEvidenceSnapshot(
 ): EvidenceSnapshot {
   const view = asView(source);
   const entities: EvidenceSnapshot["entities"] = [];
-  // In index order, as the index lists them; the edges from a chunk of
-  // them read together.
-  for (const chunk of chunks(view.entities(), (e) => targets.has(e.id))) {
+  // In index order, as the index lists them (only the targets made); the
+  // edges from a chunk of them read together.
+  for (const chunk of chunks(view.entitiesWithIds(targets))) {
     const from = view.edgesFromMany(chunk.map((e) => e.id));
     for (const { id, contentHash, name, document, relationshipHash } of chunk)
       entities.push({
@@ -210,8 +210,11 @@ export function openArchitectureWork(
   // A chunk of planning records at a time: the edges from them, then the
   // records their compared links lead to and the edges from those.
   function* prefetched() {
+    // Each planning record's listing: the walk reads its ID, kind, status,
+    // document and planning fields; the linked targets' hashes are read
+    // with them (`read.records`).
     for (const chunk of chunks(
-      entitiesInIndexOrder(view, records),
+      listingInIndexOrder(view, records),
       (e) => !!e.planning,
     )) {
       read.next();

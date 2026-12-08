@@ -10,8 +10,10 @@
 import { planEdges } from "./model-documents.js";
 import type { ResidentIndex } from "./model.js";
 import {
+  nativeContentListing,
   nativeEntity,
   nativeKey,
+  nativeListing,
   type NativeRecord,
   type NativeRecords,
 } from "./native-records.js";
@@ -52,6 +54,23 @@ export function overlayView(
   const entityStarts = startsAt(placement),
     edgeStarts = startsAt(edgePlacement);
   const entityOf = (r: NativeRecord) => nativeEntity(r, renamed);
+  // Every record in index order: the resident ones as the index holds
+  // them, each native document's records, made by `make`, where it is.
+  // With `keep`, only the records whose ID it keeps (a native record's ID
+  // read before it is made).
+  function* placed<T>(
+    make: (r: NativeRecord) => T,
+    keep?: (id: string) => boolean,
+  ) {
+    const entities = resident.index.entities;
+    for (let i = 0; i <= entities.length; i++) {
+      for (const path of entityStarts.get(i) ?? [])
+        for (const r of native.ofDocument(path))
+          if (!keep || keep(idOf(r))) yield make(r);
+      if (i < entities.length && (!keep || keep(entities[i]!.id)))
+        yield entities[i]!;
+    }
+  }
   // A native record's ID is `plan:<its ID>` unless a conflict renamed it.
   const renamedTo = new Map<string, string[]>();
   for (const [key, { id }] of renamed) {
@@ -152,9 +171,12 @@ export function overlayView(
       at: [edgeIndex!.get(value)!, 0, 0, 0] as At,
     }));
   };
-  const nativeEntities = (list: readonly NativeRecord[]) =>
+  const nativeEntities = <T = ArchitectureEntity>(
+    list: readonly NativeRecord[],
+    make: (r: NativeRecord) => T = entityOf as (r: NativeRecord) => T,
+  ) =>
     list.map((r) => ({
-      value: entityOf(r),
+      value: make(r),
       at: [
         placement.get(r.path)! - 0.5,
         order.get(r.path)!,
@@ -175,18 +197,24 @@ export function overlayView(
         edge,
       ] as At,
     }));
-  const withIdMany = (ids: readonly string[]) => {
+  // The records of each of `ids`, a native one made by `make`.
+  const withIdManyOf = <T>(
+    ids: readonly string[],
+    make: (r: NativeRecord) => T,
+  ) => {
     const natives = nativeWithIds(ids);
     return new Map(
       ids.map((id) => [
         id,
-        inOrder([
+        inOrder<T | ArchitectureEntity>([
           ...residentEntities(base.withId(id)),
-          ...nativeEntities(natives.get(id)!),
+          ...nativeEntities(natives.get(id)!, make),
         ]),
       ]),
     );
   };
+  const withIdMany = (ids: readonly string[]) => withIdManyOf(ids, entityOf);
+  const contentOf = (r: NativeRecord) => nativeContentListing(r, renamed);
   const withId = (id: string) => withIdMany([id]).get(id)!;
   // The native records' edges read together: their targets resolved in
   // one pass (`edgesOfAll`).
@@ -230,14 +258,11 @@ export function overlayView(
     entity: (id) => withId(id)[0],
     withId,
     withIdMany,
-    entities: function* () {
-      const entities = resident.index.entities;
-      for (let i = 0; i <= entities.length; i++) {
-        for (const path of entityStarts.get(i) ?? [])
-          for (const r of native.ofDocument(path)) yield entityOf(r);
-        if (i < entities.length) yield entities[i]!;
-      }
-    },
+    entities: () => placed(entityOf),
+    entitiesWithIds: (ids) => placed(entityOf, (id) => ids.has(id)),
+    listing: () => placed((r) => nativeListing(r, renamed)),
+    contentListing: () => placed(contentOf),
+    contentWithIdMany: (ids) => withIdManyOf(ids, contentOf),
     residentEntities: () => resident.index.entities,
     edges: function* () {
       const edges = resident.index.edges;
@@ -247,6 +272,32 @@ export function overlayView(
             yield* list;
         if (i < edges.length) yield edges[i]!;
       }
+    },
+    edgesWithTargetPrefix: (prefix) => {
+      const records = native.withTargetPrefix(prefix);
+      const lists = edgesOfAll(records);
+      return inOrder([
+        ...residentEdges(
+          resident.index.edges.filter((e) => e.to.startsWith(prefix)),
+        ),
+        ...records.flatMap((r, k) =>
+          lists[k]!.flatMap((value, edge) =>
+            value.to.startsWith(prefix)
+              ? [
+                  {
+                    value,
+                    at: [
+                      edgePlacement.get(r.path)! - 0.5,
+                      order.get(r.path)!,
+                      r.position,
+                      edge,
+                    ] as At,
+                  },
+                ]
+              : [],
+          ),
+        ),
+      ]);
     },
     edgesFrom: (id) => edgesFromMany([id]).get(id)!,
     edgesFromMany,

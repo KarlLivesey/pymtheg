@@ -4,10 +4,10 @@
  * one record at a time so the browser never needs every record. Planning
  * records come from the store's rows (`planningRecordsFor`). */
 import {
-  entitiesInIndexOrder,
+  searchListingInIndexOrder,
   planningRecordsFor,
 } from "../architecture/plan-entities.js";
-import type { ArchitectureEntity } from "../architecture/schema.js";
+import type { SearchListing } from "../architecture/plan-entity.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
@@ -54,8 +54,8 @@ export interface RecordsPage {
  * shown. */
 export function recordsPage(
   revision: string,
-  entities: Iterable<ArchitectureEntity>,
-  shown: (e: ArchitectureEntity) => string,
+  entities: Iterable<SearchListing>,
+  shown: (e: SearchListing) => string,
   filters: RecordFilters,
 ): RecordsPage {
   const { offset, limit } = filters;
@@ -114,7 +114,7 @@ export async function architectureRecordsPage(
   const read = await revisionView(architecture, revision);
   if (!read) return null;
   const view = read.view;
-  const shown = (e: ArchitectureEntity) =>
+  const shown = (e: SearchListing) =>
     (e.id.startsWith("plan:") ? codeStatuses[e.id.slice(5)] : undefined) ??
     e.status;
   return recordsPage(
@@ -125,7 +125,8 @@ export async function architectureRecordsPage(
   );
 }
 
-/** A revision's records in index order, its planning records read from the
+/** A revision's records in index order (a planning record without its
+ * hashes, `searchListingInIndexOrder`), its planning records read from the
  * rows (`planningRecordsFor`) a document at a time as they are asked for,
  * so a page holds one document's records, not every record: the view's own
  * planning records when it holds them, else the rows (a rows view's are
@@ -136,5 +137,5 @@ async function orderedRecords(
   view: ArchitectureView,
 ) {
   const store = await architectureAccess.open(architecture);
-  return entitiesInIndexOrder(view, planningRecordsFor(store, view));
+  return searchListingInIndexOrder(view, planningRecordsFor(store, view));
 }

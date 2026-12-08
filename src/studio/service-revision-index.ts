@@ -12,6 +12,7 @@ import type {
 import { resolveArchitectureTarget } from "../architecture/planning.js";
 import {
   readStoreIndexAsync,
+  readStoreRevisionView,
   readStoreRowsView,
   storeActiveRevisionId,
   type ArchitectureStore,
@@ -53,8 +54,12 @@ export async function keptView(access: ArchitectureAccess, revision?: string) {
   if (known && known.store === store && known.revision === id)
     return { store, view: known.view };
   // The active revision's native records from the rows while they are
-  // current (no read holds them all); any other revision's index whole.
-  const view = await readStoreRowsView(store, id || undefined);
+  // current (no read holds them all); any other revision as a side made
+  // from its stored documents (`readStoreRevisionView`), nothing indexed
+  // whole.
+  const view = id
+    ? await readStoreRevisionView(store, id)
+    : await readStoreRowsView(store);
   if (view) kept.set(access, { store, revision: view.id, view });
   return { store, view };
 }
@@ -89,7 +94,9 @@ export function overviewSummary(
   const documentRecords: string[] = [];
   let headings = 0,
     entityCount = 0;
-  for (const e of view.entities()) {
+  // Each record's listing: the counts read nothing a record's hashes or
+  // search text hold, so a native record's are not made.
+  for (const e of view.listing()) {
     entityCount++;
     if (e.planning) planningDocuments.add(e.document);
     if (e.conflictOf) conflicts.add(e.conflictOf);

@@ -44,23 +44,26 @@ import {
   planningRecordsFor,
   type PlanningRecords,
 } from "../architecture/plan-entities.js";
+import { jsonReadable } from "../architecture/plan-rows.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { StudioError } from "./errors.js";
 import { settledByStatus } from "../architecture/plan-progress.js";
 import { planQuestionAnswers } from "../architecture/plan-versions-store.js";
+import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import { keptView, overviewSummary } from "./service-revision-index.js";
-import type { ArchitectureView } from "../architecture/view.js";
+import { chunks, type ArchitectureView } from "../architecture/view.js";
 import {
   exportStoreBundle,
   exportStoreHistoryReport,
   readStoreDocument,
   readStoreDraft,
   readStoreIndexAsync,
+  readStoreRevisionView,
   readStoreRowsView,
   readStoreViewAsync,
   searchStorePage,
@@ -149,13 +152,18 @@ function* sourceLinkedPlans(
   index: ArchitectureView,
   records: PlanningRecords,
 ) {
+  // Only the edges to a source and the records they come from are made.
   const linked = new Set<string>();
-  for (const e of index.edges())
-    if (e.to.startsWith("source:") && e.from.startsWith("plan:"))
-      linked.add(e.from);
+  for (const e of index.edgesWithTargetPrefix("source:"))
+    if (e.from.startsWith("plan:")) linked.add(e.from);
   if (!linked.size) return;
   const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
-  for (const entity of entitiesInIndexOrder(index, records)) {
+  // The linked records by their IDs; every planning record when one of
+  // those IDs is one SQLite would store otherwise (a lone surrogate).
+  const candidates = [...linked].every(jsonReadable)
+    ? index.entitiesWithIds(linked)
+    : entitiesInIndexOrder(index, records);
+  for (const entity of candidates) {
     if (!entity.planning || !linked.has(entity.id)) continue;
     let document = documents.get(entity.document);
     if (!document) {
@@ -464,24 +472,35 @@ export async function architectureWork(
   const forks = forkReviewTargets(index, provenance);
   for (const revisions of plans.values())
     for (const revision of revisions) needed.set(revision, new Set());
-  for (const edge of index.edges())
-    for (const revision of plans.get(edge.from) ?? []) {
-      needed.get(revision)!.add(edge.to);
-      for (const fork of forks.get(edge.to) ?? [])
-        if (fork.target) needed.get(revision)!.add(fork.target);
-    }
+  // The edges from the records that name a revision, a chunk of them
+  // read together: no other record's edges are made.
+  for (const chunk of chunks(plans.keys()))
+    for (const [from, edges] of index.edgesFromMany(chunk))
+      for (const edge of edges)
+        for (const revision of plans.get(from)!) {
+          needed.get(revision)!.add(edge.to);
+          for (const fork of forks.get(edge.to) ?? [])
+            if (fork.target) needed.get(revision)!.add(fork.target);
+        }
+  // Each earlier revision as a side of it: only the target records are
+  // kept, and nothing of the revision whole.
   for (const [id, targets] of needed) {
-    const previous = await readStoreViewAsync(store, id);
+    const previous = await readStoreRevisionView(store, id);
     if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
   }
   // Question answers read today's code: only for the current revision.
-  const answers =
-    index.id === storeActiveRevisionId(store)
-      ? await planQuestionAnswers({
-          root: architecture.root,
-          storedGraph: true,
-        }).catch(() => undefined)
-      : undefined;
+  const current = index.id === storeActiveRevisionId(store);
+  // The plan reads below (answers, linked code, drift) read the store as one
+  // check of the design folder, made here, loaded it: one for the page
+  // rather than one each.
+  if (current) await loadDesignTextForRead(architecture.root);
+  const answers = current
+    ? await planQuestionAnswers({
+        root: architecture.root,
+        storedGraph: true,
+        designLoaded: true,
+      }).catch(() => undefined)
+    : undefined;
   const issues = openArchitectureWork(
     index,
     history,
@@ -504,7 +523,7 @@ export async function architectureWork(
   }
   // Linked code and drift describe today's code: only for the current version.
   if (index.id === storeActiveRevisionId(store))
-    issues.push(...(await codeAttention(architecture.root)));
+    issues.push(...(await codeAttention(architecture.root, current)));
   return issues;
 }
 export async function architectureRecord(
@@ -684,9 +703,11 @@ export async function compareArchitecture(
   current: string,
   previous: string,
 ) {
+  // Each revision as a side of it (the active one's from the rows): no
+  // whole index of an earlier revision is made or kept.
   const store = await architectureAccess.open(architecture),
-    a = store ? await readStoreRowsView(store, current) : undefined,
-    b = store ? await readStoreRowsView(store, previous) : undefined;
+    a = store ? await readStoreRevisionView(store, current) : undefined,
+    b = store ? await readStoreRevisionView(store, previous) : undefined;
   if (!a || !b)
     throw new StudioError(404, "Choose two retained architecture revisions");
   const difference = compareRevisions(a, b),

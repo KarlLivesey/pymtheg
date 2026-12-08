@@ -7,11 +7,17 @@ import { requirePlanSnapshot } from "../architecture/plan-versions-store.js";
 export async function driftTitles(
   root: string,
   rows: readonly { from: string; to: string }[],
+  /** The caller loaded the design folder for this answer (CodeLinkOptions). */
+  designLoaded = false,
 ): Promise<Record<string, string>> {
   const named = new Set(rows.flatMap((row) => [row.from, row.to]));
   const titles: Record<string, string> = {};
   if (!named.size) return titles;
-  const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
+  const { snapshot } = await requirePlanSnapshot({
+    root,
+    noSync: true,
+    designLoaded,
+  });
   for (const record of snapshot.plan.items)
     if (named.has("plan:" + record.id) && record.title)
       titles["plan:" + record.id] = record.title;

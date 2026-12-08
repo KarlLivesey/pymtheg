@@ -41,7 +41,8 @@ export function ArchitectureConflictReview({
     setLoading(true);
     setError("");
     try {
-      const current = overviewSchema.parse(await api("architecture"));
+      // Each revision's documents: the summary, not every record.
+      const current = overviewSchema.parse(await api("architecture?summary=1"));
       if (!current.index) throw Error("No current architecture is available");
       async function readValue(revision: string) {
         if (!revision) return null;
@@ -50,7 +51,8 @@ export function ArchitectureConflictReview({
             ? current
             : overviewSchema.parse(
                 await api(
-                  "architecture?revision=" + encodeURIComponent(revision),
+                  "architecture?summary=1&revision=" +
+                    encodeURIComponent(revision),
                 ),
               );
         if (!overview.index?.documents.some((d) => d.path === path))

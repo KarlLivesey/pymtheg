@@ -34,7 +34,7 @@ import {
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import type { ArchitectureDocument, PlanItem } from "./schema.js";
-import { hash } from "../shared/identity.js";
+import { documentHash } from "./stored-document.js";
 import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
@@ -269,8 +269,13 @@ function noPlan(hasDatabase: boolean) {
  * when there is none. */
 export async function requirePlanSnapshot(input: CodeLinkOptions) {
   const root = await projectRoot(input.root);
-  const snapshot = await withStore(root, false, input.writer, (store) =>
-    readPlanDocument(store),
+  const snapshot = await withStore(
+    root,
+    false,
+    input.writer,
+    (store) => readPlanDocument(store),
+    false,
+    input.designLoaded,
   );
   if (!snapshot)
     throw new PlanVersionError("no-plan", noPlan(await planningExists(root)));
@@ -524,6 +529,12 @@ function* chunks<T>(entries: Iterable<T>, size: number): Generator<T[]> {
   if (run.length) yield run;
 }
 
+/** One entry of `state` counted in `counts`. */
+const count = (counts: ProgressCounts, state: EntryProgressState) => {
+  if (state !== "disabled") counts.total++;
+  counts[state]++;
+};
+
 /** One pass over the chosen version's entries: progress, groups, the items
  * still to build and one page of rows. Memory is one page plus the groups. */
 function statusFrom(
@@ -559,7 +570,7 @@ function statusFrom(
     const linksOf = (id: string) => near.links.get(id) ?? code.linksOf(id);
     const judge = progressContext(
       {
-        record: (id) => near.records.record(id),
+        record: (id) => near.records.progressFacts(id),
         satisfiersOf: (id) => near.records.satisfiersOf(id),
         partsOf: (id) => near.records.partsOf(id),
       },
@@ -584,12 +595,10 @@ function statusFrom(
         digest.add(entry);
         const links = near.links.get(entry.item)!;
         const state = judge.state(entry.item);
-        const counts = groups.get(entry.group) ?? emptyCounts();
-        for (const c of [progress, counts]) {
-          if (state !== "disabled") c.total++;
-          c[state]++;
-        }
-        groups.set(entry.group, counts);
+        let counts = groups.get(entry.group);
+        if (!counts) groups.set(entry.group, (counts = emptyCounts()));
+        count(progress, state);
+        count(counts, state);
         const left = state === "planned" || state === "unverified";
         if (left && toBuild.length < listedToBuild) toBuild.push(entry.item);
         if (page.toBuildOnly && !left) continue;
@@ -1110,7 +1119,7 @@ export async function saveRecords(
       if (
         d.path !== primary!.path &&
         (held.has(d.path) || nativeNow.has(d.path)) &&
-        held.get(d.path) !== hash(d.text)
+        held.get(d.path) !== documentHash(undefined, d)
       )
         throw new StaleRevision(
           "The plan changed while these records were prepared.",

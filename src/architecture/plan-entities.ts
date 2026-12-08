@@ -9,7 +9,13 @@
  * visible under `id@hash(document, pointer)` with `conflictOf` set. */
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
-import { planEntity } from "./plan-entity.js";
+import {
+  planEntity,
+  planListing,
+  planSearchListing,
+  type PlanListing,
+  type SearchListing,
+} from "./plan-entity.js";
 import { exactBody, jsonReadable, planRowsFresh } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
 import type {
@@ -43,6 +49,11 @@ export interface PlanningRecords {
   documents(): string[];
   /** One document's planning records, in position order. */
   ofDocument(path: string): Iterable<ArchitectureEntity>;
+  /** `ofDocument`, each record without its hashes or search text
+   * (`PlanListing`). */
+  listingOfDocument(path: string): Iterable<PlanListing>;
+  /** `ofDocument`, each record without its hashes (`SearchListing`). */
+  searchListingOfDocument(path: string): Iterable<SearchListing>;
 }
 
 /** The earlier revisions a planning record names: its evidence's (when it
@@ -68,9 +79,9 @@ function fromRows(db: Database): PlanningRecords {
       .all()
       .map((r) => String(r.id)),
   );
-  const toEntity = (row: Record<string, unknown>) => {
-    const item = JSON.parse(String(row.body)) as PlanItem;
-    const entity = planEntity(item, String(row.document), Number(row.position));
+  // A record whose ID another record also has, under the ID the index
+  // gives it.
+  const renamed = <T extends PlanListing>(item: PlanItem, entity: T): T => {
     if (duplicates.has(item.id)) {
       entity.conflictOf = entity.id;
       entity.id =
@@ -79,6 +90,27 @@ function fromRows(db: Database): PlanningRecords {
         hash(JSON.stringify([entity.document, entity.pointer]));
     }
     return entity;
+  };
+  const toEntity = (row: Record<string, unknown>) => {
+    const item = JSON.parse(String(row.body)) as PlanItem;
+    return renamed(
+      item,
+      planEntity(item, String(row.document), Number(row.position)),
+    );
+  };
+  const toListing = (row: Record<string, unknown>) => {
+    const item = JSON.parse(String(row.body)) as PlanItem;
+    return renamed(
+      item,
+      planListing(item, String(row.document), Number(row.position)),
+    );
+  };
+  const toSearchListing = (row: Record<string, unknown>) => {
+    const item = JSON.parse(String(row.body)) as PlanItem;
+    return renamed(
+      item,
+      planSearchListing(item, String(row.document), Number(row.position)),
+    );
   };
   const byId = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE id = ? ORDER BY document, position`,
@@ -115,6 +147,12 @@ function fromRows(db: Database): PlanningRecords {
         .map((r) => String(r.document)),
     ofDocument: function* (path) {
       for (const row of inDocument.iterate(path)) yield toEntity(row);
+    },
+    listingOfDocument: function* (path) {
+      for (const row of inDocument.iterate(path)) yield toListing(row);
+    },
+    searchListingOfDocument: function* (path) {
+      for (const row of inDocument.iterate(path)) yield toSearchListing(row);
     },
     get: (id) => found(id, (bare) => byId.all(bare)),
     getMany: (ids) => {
@@ -177,6 +215,9 @@ function fromEntities(entities: Iterable<ArchitectureEntity>): PlanningRecords {
   return {
     documents: () => [...new Set(planning.map((e) => e.document))].sort(),
     ofDocument: (path) => planning.filter((e) => e.document === path),
+    listingOfDocument: (path) => planning.filter((e) => e.document === path),
+    searchListingOfDocument: (path) =>
+      planning.filter((e) => e.document === path),
     get,
     getMany: (ids) => new Map(ids.map((id) => [id, get(id)])),
     byTitle: (title) => planning.filter((e) => e.key === title),
@@ -212,10 +253,41 @@ const afterDocuments = new Set([
 /** Every entity of `index`, in the index's order, with the planning records
  * taken from `records`, where the index places them. The answer is the same
  * whether or not the index still holds planning records. */
-export function* entitiesInIndexOrder(
+export function entitiesInIndexOrder(
   source: ArchitectureIndex | ArchitectureView,
   records: PlanningRecords,
 ): Generator<ArchitectureEntity> {
+  return inIndexOrder(source, records, (path) => records.ofDocument(path));
+}
+
+/** `entitiesInIndexOrder`, each planning record as its listing
+ * (`listingOfDocument`): for a pass that reads none of its hashes or its
+ * search text. */
+export function listingInIndexOrder(
+  source: ArchitectureIndex | ArchitectureView,
+  records: PlanningRecords,
+): Generator<PlanListing> {
+  return inIndexOrder(source, records, (path) =>
+    records.listingOfDocument(path),
+  );
+}
+
+/** `listingInIndexOrder` with each planning record's search text
+ * (`searchListingOfDocument`): for a pass that matches a query. */
+export function searchListingInIndexOrder(
+  source: ArchitectureIndex | ArchitectureView,
+  records: PlanningRecords,
+): Generator<SearchListing> {
+  return inIndexOrder(source, records, (path) =>
+    records.searchListingOfDocument(path),
+  );
+}
+
+function* inIndexOrder<T>(
+  source: ArchitectureIndex | ArchitectureView,
+  records: PlanningRecords,
+  ofDocument: (path: string) => Iterable<T>,
+): Generator<T | ArchitectureEntity> {
   const view = asView(source);
   const order = new Map(view.documents.map((d, i) => [d.path, i]));
   const at = (path: string) => order.get(path) ?? Infinity;
@@ -229,10 +301,10 @@ export function* entitiesInIndexOrder(
       ? Infinity
       : (order.get(entity.document) ?? -1);
     while (next < plans.length && at(plans[next]!) < before)
-      yield* records.ofDocument(plans[next++]!);
+      yield* ofDocument(plans[next++]!);
     yield entity;
   }
-  while (next < plans.length) yield* records.ofDocument(plans[next++]!);
+  while (next < plans.length) yield* ofDocument(plans[next++]!);
 }
 
 /** The planning records of the revision `index` shows: its own entities
@@ -285,6 +357,9 @@ function rowsWhileCurrent(
     byTitle: (title) => read((r) => r.byTitle(title)),
     documents: () => read((r) => r.documents()),
     ofDocument: page,
+    listingOfDocument: (path) => read((r) => [...r.listingOfDocument(path)]),
+    searchListingOfDocument: (path) =>
+      read((r) => [...r.searchListingOfDocument(path)]),
     naming: () => read((r) => [...r.naming()]),
     // A document at a time, each read whole while the rows hold.
     each: function* (kinds) {

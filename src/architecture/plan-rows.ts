@@ -13,10 +13,8 @@
  * before any refresh). */
 import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { parseArchitectureJson } from "./json.js";
-import { planPathKey, planSchema, type PlanItem } from "./schema.js";
-
-const marker = '"pymtheg.plan/v1"';
+import { planPathKey, type PlanItem } from "./schema.js";
+import { planItemForms, planItemsOf } from "./plan-text.js";
 
 function hasRows(db: Database) {
   return !!db
@@ -88,13 +86,18 @@ export function planRowIndexesCurrent(db: Database): boolean {
       )
       .get() &&
     hasExactColumn(db) &&
-    !!db
-      .prepare(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'plan_documents'",
-      )
-      .get()
+    hasPlanFacts(db)
   );
 }
+
+/** The store keeps plan documents' facts (`plan_documents`): an earlier
+ * version's store, opened only to read, may not. */
+export const hasPlanFacts = (db: Database): boolean =>
+  !!db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'plan_documents'",
+    )
+    .get();
 
 /** The rows reflect the active revision's plan documents, written under
  * this version's projection rule (`rowsRule`): rows an earlier version wrote
@@ -112,7 +115,8 @@ export function planRowsFresh(db: Database): boolean {
 
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
-const rowsRule = "4";
+// "5": a plan whose schema value is spelled with an escape has rows.
+const rowsRule = "5";
 
 /** Beside the rows, what reading each plan document gave: the content hash
  * it was read at and how many numbers the index keeps as literals
@@ -124,40 +128,7 @@ const rowsRule = "4";
  * no longer matches its facts' hash. */
 export const factsRule = "1";
 
-/** The planning records of one document, or none when it is not a plan
- * that parses: the same rule as the index (`indexPlan`). */
-export function planItemsOf(text: string): PlanItem[] {
-  return planItemForms(text).items;
-}
-
-/** `planItemsOf`, with each record as the index reads it
- * (`parseArchitectureJson`) when that differs: a number JavaScript cannot
- * hold exactly (a decimal, an integer past 2^53) kept as its literal. */
-function planItemForms(text: string): {
-  items: PlanItem[];
-  exact: PlanItem[] | null;
-  /** How many numbers the index keeps as literals; null when the text is
-   * not a plan that parses. */
-  exactNumbers: number | null;
-} {
-  const none = { items: [], exact: null, exactNumbers: null };
-  if (!text.includes(marker)) return none;
-  let raw: unknown, read: ReturnType<typeof parseArchitectureJson>;
-  try {
-    raw = JSON.parse(text.replace(/^\uFEFF/, ""));
-    read = parseArchitectureJson(text);
-  } catch {
-    return none;
-  }
-  const plan = planSchema.safeParse(raw),
-    exact = planSchema.safeParse(read.value);
-  if (!plan.success || !exact.success) return none;
-  return {
-    items: plan.data.items,
-    exact: read.exactNumbers ? exact.data.items : null,
-    exactNumbers: read.exactNumbers,
-  };
-}
+export { planItemsOf };
 
 /** The rows brought to revision `snapshot`, whose documents are `now` (path
  * to content hash) and read with `text`, in the caller's transaction.
@@ -179,8 +150,12 @@ function applyPlanRows(
     "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
   );
   const incremental = existed && meta("plan_rows_rule") === rowsRule;
+  // A full rebuild starts from nothing: the facts too, which an earlier
+  // version may have left for documents it removed.
   if (!incremental)
-    db.exec("DELETE FROM plan_records; DELETE FROM plan_record_links;");
+    db.exec(
+      "DELETE FROM plan_records; DELETE FROM plan_record_links; DELETE FROM plan_documents;",
+    );
   const before = incremental
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();

@@ -3,11 +3,8 @@ import { architectureLimits } from "./limits.js";
 import { z } from "zod";
 import { hash, hashParts } from "../shared/identity.js";
 import { remember, textHash, type IndexCache } from "./index-cache.js";
-import {
-  documentSchema,
-  planSchema,
-  type ArchitectureDocument,
-} from "./schema.js";
+import { documentPlanItems } from "./plan-text.js";
+import { documentSchema, type ArchitectureDocument } from "./schema.js";
 import {
   architectureHeadings,
   headingIdentifier,
@@ -187,19 +184,9 @@ export function prepareHeadingIdentities(
     moveWarnings: string[] = [];
   const linkedTargets = new Set<string>(linked);
   for (const document of linked ? [] : next) {
-    if (
-      !document.path.endsWith(".json") ||
-      !document.text.includes('"pymtheg.plan/v1"')
-    )
-      continue;
-    try {
-      const plan = planSchema.safeParse(JSON.parse(document.text));
-      if (plan.success)
-        for (const item of plan.data.items)
-          for (const link of item.links) linkedTargets.add(link.target);
-    } catch {
-      /* Invalid planning data is reported by the indexer. */
-    }
+    // Read as the index reads a plan (invalid data it reports).
+    for (const item of documentPlanItems(document.path, document.text))
+      for (const link of item.links) linkedTargets.add(link.target);
   }
   // Whether `path` still holds a heading titled `title` in the refresh.
   const holds = (path: string, title: string) =>

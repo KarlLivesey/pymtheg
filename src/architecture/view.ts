@@ -12,6 +12,7 @@ import type {
   ArchitectureEntity,
   ArchitectureIndex,
 } from "./schema.js";
+import type { PlanContentListing, PlanListing } from "./plan-entity.js";
 
 export interface ArchitectureView {
   readonly id: string;
@@ -32,12 +33,30 @@ export interface ArchitectureView {
   ): ReadonlyMap<string, readonly ArchitectureEntity[]>;
   /** Every record, in index order. */
   entities(): Iterable<ArchitectureEntity>;
+  /** The records whose ID is among `ids`, in index order (`entities`
+   * filtered, duplicates included): a native record outside them is not
+   * made. */
+  entitiesWithIds(ids: ReadonlySet<string>): Iterable<ArchitectureEntity>;
+  /** `entities`, a native planning record without the fields a listing
+   * of records does not read (`PlanListing`): its hashes and search text
+   * are not made. Any other record is as `entities` gives it. */
+  listing(): Iterable<PlanListing>;
+  /** `listing` with each native planning record's content hash
+   * (`PlanContentListing`): what a comparison of revisions reads. */
+  contentListing(): Iterable<PlanContentListing>;
+  /** `withIdMany`, a native planning record as its content listing. */
+  contentWithIdMany(
+    ids: readonly string[],
+  ): ReadonlyMap<string, readonly PlanContentListing[]>;
   /** Every record but the native plan's (all planning records), in index
    * order, for a view that reads those from where they are kept: a pass
    * that skips planning records need not read them. */
   residentEntities?(): Iterable<ArchitectureEntity>;
   /** Every edge, in index order. */
   edges(): Iterable<ArchitectureEdge>;
+  /** The edges whose target starts with `prefix`, in index order (`edges`
+   * filtered): a native record's edges are made only when one does. */
+  edgesWithTargetPrefix(prefix: string): readonly ArchitectureEdge[];
   /** The edges from this record, in index order. */
   edgesFrom(id: string): readonly ArchitectureEdge[];
   /** `edgesFrom` of each of `ids`, read together. */
@@ -93,8 +112,17 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
       byId ??= group(index.entities, (e) => e.id);
       return new Map(ids.map((id) => [id, byId!.get(id) ?? []]));
     },
+    contentWithIdMany: (ids) => {
+      byId ??= group(index.entities, (e) => e.id);
+      return new Map(ids.map((id) => [id, byId!.get(id) ?? []]));
+    },
     entities: () => index.entities,
+    entitiesWithIds: (ids) => index.entities.filter((e) => ids.has(e.id)),
+    listing: () => index.entities,
+    contentListing: () => index.entities,
     edges: () => index.edges,
+    edgesWithTargetPrefix: (prefix) =>
+      index.edges.filter((e) => e.to.startsWith(prefix)),
     edgesFrom: (id) =>
       (from ??= group(index.edges, (e) => e.from)).get(id) ?? [],
     edgesFromMany: (ids) => {

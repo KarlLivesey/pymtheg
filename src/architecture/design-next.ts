@@ -8,6 +8,7 @@ import {
   type FolderDigests,
   type FolderState,
 } from "./design-folder.js";
+import { createHash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import {
   designDataText,
@@ -19,6 +20,7 @@ import {
   planOrder,
   planTextChanges,
   splitPlan,
+  type SplitPlan,
   type DesignContent,
   type DesignText,
 } from "./design-text.js";
@@ -28,7 +30,7 @@ import {
   nativePlanPath,
   sourceRegistryPath,
 } from "./import-merge.js";
-import { planRowsFresh } from "./plan-rows.js";
+import { jsonReadable, planRowsFresh } from "./plan-rows.js";
 import { ensurePlanVersionTables } from "./plan-versions-table.js";
 import {
   designBoundary,
@@ -472,7 +474,93 @@ function pageChanges(
   // Every record ID in plan order: a changed page's from its text, the
   // others' from the planning rows (current after a save) or their text.
   const fresh = planRowsFresh(store.db);
-  const rows = store.db.prepare(
+  const unchanged = pages.filter((path) => !after.has(path));
+  const changedIds = [...after.values()].flatMap((s) =>
+    s!.items.map((i) => i.id),
+  );
+  const order =
+    (fresh &&
+      changedIds.every(jsonReadable) &&
+      streamedOrder(store.db, pages, after, unchanged, changedIds, folder)) ||
+    wholeOrder(store.db, fresh, pages, after, text, folder);
+  if (order.duplicate) return null;
+  if (order.text === undefined) made.delete("plan/order");
+  else made.set("plan/order", order.text);
+  const gone = new Set(
+    [...was.keys()]
+      .filter((id) => !now.has(id))
+      .map((id) => `plan/records/${fileName(id)}.json`),
+  );
+  return { made, gone };
+}
+
+/** The plan's order file after a change to some pages: its text, or
+ * undefined when the folder holds it as it is; `duplicate` when two records
+ * would name one file. */
+interface NextOrder {
+  duplicate: boolean;
+  text?: string | undefined;
+}
+
+/** `NextOrder` with the IDs of the pages left alone read from the rows a
+ * page at a time and their file names checked in SQL: no list of every ID
+ * is made. With the rows current and every changed ID well formed, a file
+ * name is one ID's alone (`fileName` keeps every UTF-8 byte), so two
+ * records naming one file share an ID. False when the IDs cannot be
+ * checked so. */
+function streamedOrder(
+  db: Database,
+  pages: readonly string[],
+  after: ReadonlyMap<string, SplitPlan | null>,
+  unchanged: readonly string[],
+  changedIds: readonly string[],
+  folder: FolderDigests,
+): NextOrder | false {
+  const json = JSON.stringify(unchanged);
+  const repeated =
+    new Set(changedIds).size !== changedIds.length ||
+    !!db
+      .prepare(
+        "SELECT 1 FROM plan_records WHERE document IN (SELECT value FROM json_each(?)) GROUP BY id HAVING count(*) > 1 LIMIT 1",
+      )
+      .get(json) ||
+    !!db
+      .prepare(
+        "SELECT 1 FROM plan_records WHERE document IN (SELECT value FROM json_each(?)) AND id IN (SELECT value FROM json_each(?)) LIMIT 1",
+      )
+      .get(json, JSON.stringify(changedIds));
+  if (repeated) return { duplicate: true };
+  const rows = db.prepare(
+    "SELECT id FROM plan_records WHERE document = ? ORDER BY position",
+  );
+  rows.setReturnArrays(true);
+  // Each ID's line, page by page, as `planOrder` writes it.
+  function* lines() {
+    for (const path of pages) {
+      const split = after.get(path);
+      if (split) for (const item of split.items) yield fileName(item.id) + "\n";
+      else
+        for (const row of rows.iterate(path) as Iterable<[string]>)
+          yield fileName(row[0]) + "\n";
+    }
+  }
+  const digest = createHash("sha256");
+  for (const line of lines()) digest.update(line);
+  if (digest.digest("hex") === folder.get("plan/order"))
+    return { duplicate: false };
+  return { duplicate: false, text: [...lines()].join("") };
+}
+
+/** `NextOrder` from every record ID listed at once. */
+function wholeOrder(
+  db: Database,
+  fresh: boolean,
+  pages: readonly string[],
+  after: ReadonlyMap<string, SplitPlan | null>,
+  text: (path: string) => string,
+  folder: FolderDigests,
+): NextOrder {
+  const rows = db.prepare(
     "SELECT id FROM plan_records WHERE document = ? ORDER BY position",
   );
   const ids = pages.flatMap((path) =>
@@ -482,16 +570,13 @@ function pageChanges(
         ? rows.all(path).map((r) => String(r.id))
         : (splitPlan(text(path))?.items.map((i) => i.id) ?? []),
   );
-  if (new Set(ids.map(fileName)).size !== ids.length) return null;
+  if (new Set(ids.map(fileName)).size !== ids.length)
+    return { duplicate: true };
   const order = planOrder(ids.map((id) => ({ id })));
-  if (fileDigest(order) === folder.get("plan/order")) made.delete("plan/order");
-  else made.set("plan/order", order);
-  const gone = new Set(
-    [...was.keys()]
-      .filter((id) => !now.has(id))
-      .map((id) => `plan/records/${fileName(id)}.json`),
-  );
-  return { made, gone };
+  return {
+    duplicate: false,
+    text: fileDigest(order) === folder.get("plan/order") ? undefined : order,
+  };
 }
 
 type Change = DesignData["changes"][number];

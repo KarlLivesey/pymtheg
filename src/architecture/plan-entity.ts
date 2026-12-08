@@ -53,13 +53,20 @@ export const reviewStillHolds = (
 ): boolean =>
   reviewed === linkReviewHash(record) || reviewed === record.contentHash;
 
-/** The entity of one planning record at `items[position]` of `path`. */
-export function planEntity(
+/** What a planning record's entity reads off the record itself: every
+ * field of `planEntity` but its hashes and search text. A pass that reads
+ * only these (a record picker) need not make the rest. */
+export type PlanListing = Omit<
+  ArchitectureEntity,
+  "contentHash" | "reviewHash" | "relationshipHash" | "searchText"
+>;
+
+/** `planEntity`'s fields read off the record (`PlanListing`). */
+export function planListing(
   item: PlanItem,
   path: string,
   position: number,
-  visit: () => void = () => {},
-): ArchitectureEntity {
+): PlanListing {
   return {
     id: "plan:" + item.id,
     key: item.title,
@@ -80,7 +87,65 @@ export function planEntity(
         ? { linkBaselines: { ...item.linkBaselines } }
         : {}),
     },
+    document: path,
+    pointer: ["items", position],
+    identity: "declared",
+  };
+}
+
+/** A listing with the record's content hash: what a comparison of two
+ * revisions reads (a record changed when its content hash did). */
+export type PlanContentListing = PlanListing &
+  Pick<ArchitectureEntity, "contentHash">;
+
+/** `planListing` with the record's content hash, as `planEntity` makes it. */
+export function planContentListing(
+  item: PlanItem,
+  path: string,
+  position: number,
+): PlanContentListing {
+  return {
+    ...planListing(item, path, position),
     contentHash: contentHash(item),
+  };
+}
+
+/** A listing with the record's search text: what the record browser reads,
+ * matching a query against the text (`ArchitectureEntity.searchText`). */
+export type SearchListing = PlanListing &
+  Pick<ArchitectureEntity, "searchText">;
+
+/** `planListing` with the record's search text, as `planEntity` makes it. */
+export function planSearchListing(
+  item: PlanItem,
+  path: string,
+  position: number,
+): SearchListing {
+  return {
+    ...planListing(item, path, position),
+    searchText: recordText(item, () => {}),
+  };
+}
+
+/** The entity of one planning record at `items[position]` of `path`: its
+ * content listing (`planContentListing`) with its other hashes and search
+ * text, in the index's field order. */
+export function planEntity(
+  item: PlanItem,
+  path: string,
+  position: number,
+  visit: () => void = () => {},
+): ArchitectureEntity {
+  const {
+    document,
+    pointer,
+    identity,
+    contentHash: content,
+    ...listed
+  } = planContentListing(item, path, position);
+  return {
+    ...listed,
+    contentHash: content,
     reviewHash: reviewHash(item),
     // Link change detection ignores review and baseline bookkeeping.
     relationshipHash: hash(
@@ -91,8 +156,8 @@ export function planEntity(
       ),
     ),
     searchText: recordText(item, visit),
-    document: path,
-    pointer: ["items", position],
-    identity: "declared",
+    document,
+    pointer,
+    identity,
   };
 }

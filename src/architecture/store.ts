@@ -48,6 +48,7 @@ import {
   type IndexCache,
 } from "./index-cache.js";
 import {
+  mergeNative,
   nativeRecordsOfDocuments,
   type NativeRecords,
 } from "./native-records.js";
@@ -87,9 +88,11 @@ import {
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
 import { blobText, chunkedStorage } from "./store-blobs.js";
-import { storedDocument } from "./stored-document.js";
+import { documentHash, storedDocument } from "./stored-document.js";
 import { sharedDesign } from "./design-local.js";
 import {
+  factsRule,
+  hasPlanFacts,
   planFactsCurrent,
   planRowIndexesCurrent,
   planRowsFresh,
@@ -767,15 +770,86 @@ export function storeRecordSide(
   if (rows === null) return null;
   if (rows) return { side: rows, snapshot: record.snapshot };
   if (!storeHasRevision(store, record.chosen)) return null;
-  const documents = snapshotDocuments(store, record);
-  const native = nativeRecordsOfDocuments(
-    documents,
-    new Set(nativeDocumentsOf(documents)),
-  );
+  const documents = storedSnapshotDocuments(store, record);
   return {
-    side: residentSide(store, documents, native, record.chosen),
+    side: residentSide(
+      store,
+      documents,
+      revisionNativeRecords(store, documents),
+      record.chosen,
+    ),
     snapshot: record.snapshot,
   };
+}
+/** The native records of a revision other than the rows' (its stored
+ * `documents`): a page the rows hold, read as a plan at the same text (its
+ * facts, `plan_documents`, are of that hash under the current rule), is
+ * read from the rows while they reflect the active revision; each other
+ * page from its own text. A revision near the active one parses only the
+ * pages changed since. */
+function revisionNativeRecords(
+  store: ArchitectureStore,
+  documents: readonly ArchitectureDocument[],
+): NativeRecords {
+  const paths = nativeDocumentsOf(documents);
+  const active = activeRevisionId(store.db);
+  const record = active ? indexRecord(store.db, version(store), active) : null;
+  // A page the rows left out (not read as a plan) has no facts, and facts
+  // an earlier version left for a document the active revision no longer
+  // holds are not the rows': either page's text is read, as a whole read
+  // reads it.
+  const held = new Map<string, string>();
+  if (record && rowsAt(store, record.snapshot) && hasPlanFacts(store.db))
+    for (const row of store.db
+      .prepare(
+        "SELECT f.document, f.hash FROM plan_documents AS f JOIN documents AS d ON d.revision = ? AND d.path = f.document AND d.hash = f.hash WHERE f.rule = ?",
+      )
+      .all(record.snapshot, factsRule))
+      held.set(String(row.document), String(row.hash));
+  const hashes = new Map(
+    documents.map((d) => [d.path, documentHash(undefined, d)]),
+  );
+  const same = paths.filter((path) => held.get(path) === hashes.get(path));
+  const changed = new Set(
+    paths.filter((path) => held.get(path) !== hashes.get(path)),
+  );
+  if (!same.length) return nativeRecordsOfDocuments(documents, changed);
+  return mergeNative(
+    storeNativeRecords(store, active!, same),
+    nativeRecordsOfDocuments(documents, changed),
+    documents.map((d) => d.path),
+  );
+}
+/** Revision `id`'s view for a reader of a few of its records
+ * (`projectEvidenceSnapshot`): its side (`storeRecordSide`), so no whole
+ * index of it is made or kept. A revision whose stored documents are none,
+ * or not those its save recorded, is read whole as `readStoreViewAsync`
+ * reads it (empty, or with its identity warning). The active revision is
+ * its rows' view (`readStoreRowsView`). */
+export async function readStoreRevisionView(
+  store: ArchitectureStore,
+  id: string,
+): Promise<ArchitectureView | null> {
+  // The active revision is read as its rows' view, which checks its
+  // document rows as a read of its index does.
+  if (id === activeRevisionId(store.db)) return readStoreRowsView(store, id);
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) return null;
+  const rows = store.db
+    .prepare("SELECT path, hash FROM documents WHERE revision = ?")
+    .all(record.snapshot)
+    .map((r) => ({ path: String(r.path), hash: String(r.hash) }));
+  const { contentHash } = JSON.parse(record.json) as StoredIndexRecord;
+  if (
+    !rows.length ||
+    (contentHash !== undefined && documentSetHash(rows) !== contentHash) ||
+    // A legacy snapshot this locale cannot rebuild is read with the
+    // warning a whole read gives it.
+    (contentHash === undefined &&
+      snapshotIdentityWarning(rows, record.snapshot, undefined))
+  )
+    return readStoreViewAsync(store, id);
+  return storeRecordSide(store, id)?.side.view ?? null;
 }
 export async function readStoreIndexAsync(
   store: ArchitectureStore,
@@ -858,14 +932,15 @@ function storedSnapshotDocuments(
 ): ArchitectureDocument[] {
   const v = version(store);
   // Sizes are read in UTF-8 bytes from the stored text (`CAST … AS BLOB`),
-  // which gives the database's own encoding.
+  // which gives the database's own encoding. A chunk list that is not a JSON array
+  // gives no size: the document is read, and refused as a read refuses it.
   if (v === 1 || !utf8(store)) return snapshotDocuments(store, record);
   const parts = chunkedStorage(v) ? "b.parts" : "NULL";
   const read = (path: string) =>
     readStoreDocument(store, record.chosen, path).text;
   return store.db
     .prepare(
-      `SELECT d.path, d.hash, CASE WHEN b.hash IS NULL THEN NULL WHEN ${parts} IS NULL THEN length(CAST(b.text AS BLOB)) ELSE (SELECT CASE WHEN count(c.hash) = json_array_length(${parts}) THEN sum(length(CAST(c.text AS BLOB))) END FROM json_each(${parts}) AS j LEFT JOIN blob_chunks AS c ON c.hash = j.value) END AS bytes FROM documents AS d LEFT JOIN blobs AS b ON b.hash = d.hash WHERE d.revision = ? ORDER BY d.path`,
+      `SELECT d.path, d.hash, CASE WHEN b.hash IS NULL THEN NULL WHEN ${parts} IS NULL THEN length(CAST(b.text AS BLOB)) WHEN NOT json_valid(${parts}) THEN NULL WHEN json_type(${parts}) <> 'array' THEN NULL ELSE (SELECT CASE WHEN count(c.hash) = json_array_length(${parts}) THEN sum(length(CAST(c.text AS BLOB))) END FROM json_each(${parts}) AS j LEFT JOIN blob_chunks AS c ON c.hash = j.value) END AS bytes FROM documents AS d LEFT JOIN blobs AS b ON b.hash = d.hash WHERE d.revision = ? ORDER BY d.path`,
     )
     .all(record.snapshot)
     .map((r) =>
@@ -873,6 +948,17 @@ function storedSnapshotDocuments(
         ? storedDocument(String(r.path), String(r.hash), r.bytes, read)
         : readStoreDocument(store, record.chosen, String(r.path)),
     );
+}
+/** Revision `id`'s documents as stored documents (`storedSnapshotDocuments`),
+ * in path order: each text read when asked and not kept. Null without the
+ * revision. */
+export function storeStoredDocuments(
+  store: ArchitectureStore,
+  id: string,
+): ArchitectureDocument[] | null {
+  const record = indexRecord(store.db, version(store), id);
+  if (!record || !storeHasRevision(store, record.chosen)) return null;
+  return storedSnapshotDocuments(store, record);
 }
 export async function closeStoreReadWorkers(store: ArchitectureStore) {
   store.readAbort.abort();

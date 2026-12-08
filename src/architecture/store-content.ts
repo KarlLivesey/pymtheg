@@ -307,7 +307,7 @@ function copyTree(value: unknown): unknown {
  * is refused; a legacy snapshot whose checksum this locale cannot rebuild
  * is read with the warning returned. */
 export function snapshotIdentityWarning(
-  documents: ArchitectureIndex["documents"],
+  documents: readonly { path: string; hash: string }[],
   snapshot: string,
   expectedContentHash: string | undefined,
 ): string | undefined {

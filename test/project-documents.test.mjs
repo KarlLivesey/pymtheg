@@ -285,6 +285,11 @@ test("CLI refresh keeps the document selection established by init", async () =>
     const overview = await studio.architectureOverview(service);
     assert.equal(overview.sources.length, 1);
     assert.equal(overview.sources[0].selection, "project-documents");
+    // The summary the project-document preview reads names the same sources.
+    assert.deepEqual(
+      (await studio.architectureOverview(service, undefined, true)).sources,
+      overview.sources,
+    );
     assert.ok(
       !overview.index.documents.some(
         (d) => d.path === "package.json" || d.path === "src/code.pym",

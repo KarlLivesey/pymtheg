@@ -417,8 +417,10 @@ export function compareArchitecture(
     renamed: { id: string; before: string; after: string }[] = [];
   // A chunk of records at a time, each looked up in the other revision
   // together.
-  for (const chunk of chunks(current.entities())) {
-    const before = previous.withIdMany(chunk.map((e) => e.id));
+  // Each record's content listing: a comparison reads its ID, kind, key
+  // and content hash, none of its other hashes or its search text.
+  for (const chunk of chunks(current.contentListing())) {
+    const before = previous.contentWithIdMany(chunk.map((e) => e.id));
     for (const e of chunk) {
       // The last of an ID listed more than once, as a map of the index keeps.
       const was = before.get(e.id)!.at(-1);
@@ -430,7 +432,7 @@ export function compareArchitecture(
         renamed.push({ id: e.id, before: was.key, after: e.key });
     }
   }
-  for (const chunk of chunks(previous.entities())) {
+  for (const chunk of chunks(previous.listing())) {
     const kept = current.present(chunk.map((e) => e.id));
     for (const e of chunk)
       if (e.kind !== "document" && !kept.has(e.id)) removed.push(e.id);

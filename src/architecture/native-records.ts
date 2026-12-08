@@ -9,7 +9,13 @@
 import { parseArchitectureJson } from "./json.js";
 import { hash } from "../shared/identity.js";
 import { planEdges, planVisits } from "./model-documents.js";
-import { planEntity } from "./plan-entity.js";
+import {
+  planContentListing,
+  planEntity,
+  planListing,
+  type PlanContentListing,
+  type PlanListing,
+} from "./plan-entity.js";
 import {
   planSchema,
   type ArchitectureEntity,
@@ -62,6 +68,9 @@ export interface NativeRecords {
   /** The records with an edge to `target` (a link or their parent), each
    * with that edge's ordinal among the record's edges. */
   linksInto(target: string): readonly { record: NativeRecord; edge: number }[];
+  /** The records with an edge (a link or their parent) whose target starts
+   * with `prefix`, in document and position order. */
+  withTargetPrefix(prefix: string): readonly NativeRecord[];
   /** Every record ID, when this holds few records (a save's changed pages);
    * absent for the rows. */
   ids?(): Iterable<string>;
@@ -128,6 +137,8 @@ export function mergeNative(
     count: () => unchanged.count() + changed.count(),
     edgeCount: () => unchanged.edgeCount() + changed.edgeCount(),
     visits: () => unchanged.visits() + changed.visits(),
+    withTargetPrefix: (prefix) =>
+      sorted(both((part) => part.withTargetPrefix(prefix))),
     linksInto: (target) =>
       both((part) => part.linksInto(target)).sort(
         (a, b) =>
@@ -147,6 +158,25 @@ export function nativeEntity(
   const entity = planEntity(r.item, r.path, r.position);
   const conflict = renamed.get(nativeKey(r));
   return conflict ? { ...entity, ...conflict } : entity;
+}
+/** `nativeEntity` without its hashes and search text (`planListing`). */
+export function nativeListing(
+  r: NativeRecord,
+  renamed: ReadonlyMap<string, { id: string; conflictOf: string }>,
+): PlanListing {
+  const listing = planListing(r.item, r.path, r.position);
+  const conflict = renamed.get(nativeKey(r));
+  return conflict ? { ...listing, ...conflict } : listing;
+}
+/** `nativeEntity` with only its content hash besides its listing
+ * (`planContentListing`). */
+export function nativeContentListing(
+  r: NativeRecord,
+  renamed: ReadonlyMap<string, { id: string; conflictOf: string }>,
+): PlanContentListing {
+  const listing = planContentListing(r.item, r.path, r.position);
+  const conflict = renamed.get(nativeKey(r));
+  return conflict ? { ...listing, ...conflict } : listing;
 }
 /** A native record's key in `ResidentIndex.renamed`. */
 export const nativeKey = (r: Pick<NativeRecord, "path" | "position">) =>
@@ -239,6 +269,12 @@ export function nativeRecordsOfDocuments(
     edgeCount: () => edgeCount,
     visits: () => visits,
     linksInto: (target) => into.get(target) ?? [],
+    withTargetPrefix: (prefix) =>
+      all.filter((r) =>
+        planEdges(r.item, r.path, r.position).some((e) =>
+          e.to.startsWith(prefix),
+        ),
+      ),
     ids: () => ids.keys(),
   };
 }
