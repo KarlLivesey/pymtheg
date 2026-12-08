@@ -124,16 +124,15 @@ export function readNativePlan(
 export function readNativePlanPart(
   store: ArchitectureStore,
   revision: string,
-  wanted: (documents: readonly string[]) => ReadonlySet<string>,
+  /** The pages to read, or null to read the plan whole. */
+  wanted: (documents: readonly string[]) => ReadonlySet<string> | null,
 ): ReturnType<typeof readNativePlan> {
   const { native: documents } = nativeAndPaths(store, revision);
   if (!documents.length || documents.includes(nativePlanPath))
     return readNativePlan(store, revision);
-  const picked = new Set([
-    ...wanted(documents),
-    documents[0]!,
-    documents.at(-1)!,
-  ]);
+  const chosen = wanted(documents);
+  if (!chosen) return readNativePlan(store, revision);
+  const picked = new Set([...chosen, documents[0]!, documents.at(-1)!]);
   const whole = readNativePlan(store, revision, picked);
   if (!whole) return null;
   const hashes = storeDocumentHashes(store, revision);
@@ -182,6 +181,8 @@ export function planPagesFor(
   taken: ReadonlySet<string> = new Set(),
 ): {
   pages: { path: string; items: PlanItem[]; changed: boolean }[];
+  /** Every native page after the change, in plan order. */
+  paths: string[];
   remove: string[];
 } | null {
   const pageLayout = layout.filter((d) => d.path !== nativePlanPath);
@@ -231,12 +232,20 @@ export function planPagesFor(
       )
     );
   };
+  const kept = new Set(written.map(([path]) => path));
   return {
     pages: written.map(([path, list]) => ({
       path,
       items: list,
       changed: !same(path, list),
     })),
+    // Every page after the change, in plan order: those not read stay.
+    paths: [
+      ...pageLayout
+        .map((d) => d.path)
+        .filter((path) => kept.has(path) || !pages.has(path)),
+      ...written.map(([path]) => path).filter((path) => !held.has(path)),
+    ],
     remove: [
       ...layout.filter((d) => d.path === nativePlanPath).map((d) => d.path),
       ...[...pages].filter(([, list]) => !list.length).map(([path]) => path),
