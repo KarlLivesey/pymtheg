@@ -44,6 +44,7 @@ import {
   planningRecordsFor,
   type PlanningRecords,
 } from "../architecture/plan-entities.js";
+import { jsonReadable } from "../architecture/plan-rows.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { StudioError } from "./errors.js";
@@ -151,13 +152,18 @@ function* sourceLinkedPlans(
   index: ArchitectureView,
   records: PlanningRecords,
 ) {
+  // Only the edges to a source and the records they come from are made.
   const linked = new Set<string>();
-  for (const e of index.edges())
-    if (e.to.startsWith("source:") && e.from.startsWith("plan:"))
-      linked.add(e.from);
+  for (const e of index.edgesWithTargetPrefix("source:"))
+    if (e.from.startsWith("plan:")) linked.add(e.from);
   if (!linked.size) return;
   const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
-  for (const entity of entitiesInIndexOrder(index, records)) {
+  // The linked records by their IDs; every planning record when one of
+  // those IDs is one SQLite would store otherwise (a lone surrogate).
+  const candidates = [...linked].every(jsonReadable)
+    ? index.entitiesWithIds(linked)
+    : entitiesInIndexOrder(index, records);
+  for (const entity of candidates) {
     if (!entity.planning || !linked.has(entity.id)) continue;
     let document = documents.get(entity.document);
     if (!document) {

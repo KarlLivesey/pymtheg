@@ -54,6 +54,9 @@ export interface ArchitectureView {
   residentEntities?(): Iterable<ArchitectureEntity>;
   /** Every edge, in index order. */
   edges(): Iterable<ArchitectureEdge>;
+  /** The edges whose target starts with `prefix`, in index order (`edges`
+   * filtered): a native record's edges are made only when one does. */
+  edgesWithTargetPrefix(prefix: string): readonly ArchitectureEdge[];
   /** The edges from this record, in index order. */
   edgesFrom(id: string): readonly ArchitectureEdge[];
   /** `edgesFrom` of each of `ids`, read together. */
@@ -118,6 +121,8 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
     listing: () => index.entities,
     contentListing: () => index.entities,
     edges: () => index.edges,
+    edgesWithTargetPrefix: (prefix) =>
+      index.edges.filter((e) => e.to.startsWith(prefix)),
     edgesFrom: (id) =>
       (from ??= group(index.edges, (e) => e.from)).get(id) ?? [],
     edgesFromMany: (ids) => {
