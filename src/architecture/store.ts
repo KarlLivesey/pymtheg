@@ -820,11 +820,15 @@ function revisionNativeRecords(
  * (`projectEvidenceSnapshot`): its side (`storeRecordSide`), so no whole
  * index of it is made or kept. A revision whose stored documents are none,
  * or not those its save recorded, is read whole as `readStoreViewAsync`
- * reads it (empty, or with its identity warning). */
+ * reads it (empty, or with its identity warning). The active revision is
+ * its rows' view (`readStoreRowsView`). */
 export async function readStoreRevisionView(
   store: ArchitectureStore,
   id: string,
 ): Promise<ArchitectureView | null> {
+  // The active revision is read as its rows' view, which checks its
+  // document rows as a read of its index does.
+  if (id === activeRevisionId(store.db)) return readStoreRowsView(store, id);
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   const rows = store.db
