@@ -486,6 +486,8 @@ flow widen(start: Result<Unit, Narrow>) -> Result<Unit, Wide> {
   let mut r = start;
   match r { Ok(v) => { return Ok(unit); } Lost => { r = Late; propagate r; } Late => { propagate r; } }
 }
+type U8 = Nat in 0..255;
+flow addU8(a: U8, b: U8) -> U8 { return a + b; }
 flow cb() -> Unit { call ca(); return unit; }
 flow ca() -> Unit { call cc(); call pause(); return unit; }
 flow cc() -> Unit { call cb(); return unit; }`,
@@ -502,6 +504,20 @@ flow cc() -> Unit { call cb(); return unit; }`,
       "data:text/javascript;base64," + Buffer.from(js).toString("base64")
     );
     assert.throws(() => generated.enabled(), /Not implemented/);
+    // A ranged result fails when it leaves its range, before any later step.
+    assert.deepEqual(
+      [
+        generated.addU8(254n, 1n),
+        (() => {
+          try {
+            return generated.addU8(255n, 1n);
+          } catch (error) {
+            return error.message;
+          }
+        })(),
+      ],
+      [255n, "The result of + is 256, outside 0..255"],
+    );
     // Propagating a value assigned in a match arm passes the new value on,
     // and the generated module type-checks strictly.
     assert.equal(generated.widen({ tag: "Lost" }).tag, "Late");

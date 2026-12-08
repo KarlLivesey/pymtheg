@@ -178,6 +178,17 @@ export type ContractExpr =
       /** Integer elements (arbitrary precision outside machines). */
       numeric?: true;
     }
+  /** A ranged integer (`type U8 = Nat in 0..255;`): `value`, which fails
+   * before any later step when it is outside `min`..`max`. */
+  | {
+      kind: "inRange";
+      value: ContractExpr;
+      min: string;
+      max: string;
+      /** What fails, for the message: `The result of +`. */
+      what: string;
+      name: string;
+    }
   | { kind: "unknown"; reason: string };
 export type ContractStatement =
   | {
@@ -390,6 +401,8 @@ function integers(e: ContractExpr): string[] {
       return [...integers(e.size), ...integers(e.body)];
     case "member":
       return [...integers(e.item), ...integers(e.list)];
+    case "inRange":
+      return integers(e.value);
     default:
       return [];
   }
@@ -613,7 +626,33 @@ export function lowerBody(
     const t = info(e)?.type;
     return t && t.kind !== "error" ? { type: type(t) } : {};
   };
+  /** `value` checked against `range` (`inRange`), or as it is. */
+  const ranged = (
+    value: ContractExpr,
+    range: { min: bigint; max: bigint; name: string } | undefined,
+    what: string,
+  ): ContractExpr =>
+    range
+      ? {
+          kind: "inRange",
+          value,
+          min: String(range.min),
+          max: String(range.max),
+          what,
+          name: range.name,
+        }
+      : value;
+  /** A ranged arithmetic result is checked against its range. */
   const expr = (e: Expr): ContractExpr => {
+    const out = plain(e),
+      t = info(e)?.type;
+    return e.kind === "binary" &&
+      ["+", "-", "*", "/", "%"].includes(e.op) &&
+      t?.kind === "primitive"
+      ? ranged(out, t.range, `The result of ${e.op}`)
+      : out;
+  };
+  const plain = (e: Expr): ContractExpr => {
     switch (e.kind) {
       case "literal":
         if (e.duration && typeof e.value === "bigint")
@@ -992,7 +1031,22 @@ export function lowerBody(
             capacity,
           };
         }
-        const value = expr(s.expr);
+        // A typed let's conversion to a ranged type is checked.
+        const from = typeOf(s.expr),
+          fromRange = from?.kind === "primitive" ? from.range : undefined,
+          range = t.kind === "primitive" ? t.range : undefined;
+        const value = ranged(
+          expr(s.expr),
+          range &&
+            !(
+              fromRange &&
+              fromRange.min >= range.min &&
+              fromRange.max <= range.max
+            )
+            ? range
+            : undefined,
+          `The value converted to ${range?.name ?? ""}`,
+        );
         bind(s.name, t);
         return {
           kind: "let",

@@ -12,6 +12,7 @@ import {
   rustMachine,
   RustUnsupported,
   SLEEP,
+  rustRangeHelper,
   rustSleepHelper,
   rustChannelHelper,
   rustChannelNames,
@@ -659,6 +660,7 @@ export function emitRust(
       );
     }
   if (scope.usage.sleep) lines.push(...rustSleepHelper, "");
+  if (scope.usage.range) lines.push(...rustRangeHelper, "");
   if (scope.usage.channel) lines.push(...rustChannelHelper, "");
   const bigints = integers || scope.usage.bigint;
   if (bigints && !integers)
