@@ -42,9 +42,11 @@ import {
   liveInventory,
   noticeChange,
   writeNotices,
+  readNotices,
 } from "../dist/graph/live-inventory.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
+import { startProjectSync, stopProjectSync } from "../dist/mcp/graph-sync.js";
 import {
   autoSyncStatus,
   holdAutoSync,
@@ -262,6 +264,24 @@ test("a live inventory fed change notices captures what a full walk does", async
       );
     } finally {
       await graphJobs.close(jobs);
+    }
+    // Each auto-sync owns its notice file: another session on the project
+    // starting never writes over the count the first one's sync reads.
+    const switched = process.env.PYMTHEG_AUTO_SYNC;
+    process.env.PYMTHEG_AUTO_SYNC = "1";
+    const first = await startProjectSync(project);
+    let second;
+    try {
+      noticeChange(first.autoSync.inventory, "a.ts");
+      second = await startProjectSync(project);
+      assert.equal(
+        readNotices(first.autoSync.inventory.noticesFile),
+        Atomics.load(first.autoSync.inventory.counter, 0),
+      );
+    } finally {
+      process.env.PYMTHEG_AUTO_SYNC = switched;
+      if (second) await stopProjectSync(second);
+      await stopProjectSync(first);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -7,7 +7,8 @@
  * syncs, so a sync never holds up the process's queries.
  */
 import type { GraphProgress } from "../graph/commands.js";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { agentLimits } from "./limits.js";
 import { freemem } from "node:os";
@@ -230,7 +231,9 @@ export async function startProjectSync(
   });
   // The sync process shares no memory: it reads the notice count from this
   // file. One it cannot read makes every capture read as not current.
-  autoSync.inventory.noticesFile = storagePath(root, "graphSyncNotices");
+  // Its own file, named for this owner: another session's auto-sync on the
+  // same project counts its own notices and never writes this one.
+  autoSync.inventory.noticesFile = `${storagePath(root, "graphSyncNotices")}.${process.pid}.${randomUUID()}`;
   try {
     storagePath(root, "graphSyncNotices", true);
   } catch {
@@ -246,6 +249,8 @@ export async function startProjectSync(
 export async function stopProjectSync(sync: ProjectSync): Promise<void> {
   stopAutoSync(sync.autoSync);
   await graphJobs.close(sync.jobs);
+  const noticesFile = sync.autoSync.inventory.noticesFile;
+  if (noticesFile) rmSync(noticesFile, { force: true });
 }
 
 /**
