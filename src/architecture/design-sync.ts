@@ -330,6 +330,10 @@ async function readCheck(
     let folderOf: string | undefined;
     let cursor: Iterator<Row> | undefined;
     let row: Row | undefined;
+    const advance = () => {
+      const next = cursor!.next();
+      return next.done ? undefined : next.value;
+    };
     const folder = streamedDigest(root, (path) => {
       if (!rows) return undefined;
       const at = path.slice(0, path.lastIndexOf("/") + 1);
@@ -339,10 +343,9 @@ async function readCheck(
         // "/" + 1 is "0": every path under the folder sorts before it.
         const end = at ? at.slice(0, -1) + "0" : "\u{10ffff}";
         cursor = rows.iterate(at, end, at)[Symbol.iterator]() as Iterator<Row>;
-        row = cursor.next().value;
+        row = advance();
       }
-      while (row && compareText(String(row.path), path) < 0)
-        row = cursor!.next().value;
+      while (row && compareText(String(row.path), path) < 0) row = advance();
       return row && String(row.path) === path
         ? { digest: String(row.digest), stat: String(row.stat) }
         : undefined;
