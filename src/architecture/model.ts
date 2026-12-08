@@ -48,16 +48,13 @@ export function indexArchitecture(
       .parse(input),
     paths = new Set<string>();
   let indexVisits = 0;
-  const maxVisits = limits.maxVisits ?? architectureLimits.indexVisits;
   if (
-    !Number.isSafeInteger(maxVisits) ||
-    maxVisits < 1 ||
-    maxVisits > 10_000_000
+    limits.maxVisits !== undefined &&
+    (!Number.isSafeInteger(limits.maxVisits) ||
+      limits.maxVisits < 1 ||
+      limits.maxVisits > 10_000_000)
   )
     throw Error("Architecture visit budget must be 1..10000000");
-  const visit = () => {
-    if (++indexVisits > maxVisits) throw visitBudgetError(maxVisits);
-  };
   const documents = docs.map((d) => {
     if (paths.has(d.path)) throw Error("Duplicate document path " + d.path);
     paths.add(d.path);
@@ -72,6 +69,18 @@ export function indexArchitecture(
   const total = documents.reduce((n, d) => n + d.bytes, 0);
   if (total > architectureLimits.snapshotBytes)
     throw Error("Architecture import exceeds 64 MiB");
+  // A hang backstop in proportion to what is indexed: indexing makes a few
+  // visits per record, link or heading, each many bytes of text, so a
+  // design of any size stays well within it; the floor covers small ones.
+  const maxVisits =
+    limits.maxVisits ??
+    Math.max(
+      architectureLimits.indexVisits,
+      architectureLimits.indexVisitsPerByte * total,
+    );
+  const visit = () => {
+    if (++indexVisits > maxVisits) throw visitBudgetError(maxVisits);
+  };
   const build = newArchitectureBuild(visit),
     { entities, edges, warnings, catalogues } = build;
   const headingIndex = identifiedHeadings(docs, cache);

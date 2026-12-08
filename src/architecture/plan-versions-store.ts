@@ -89,6 +89,7 @@ import {
 import { planRowsFresh, recordHistory } from "./plan-rows.js";
 import {
   nativeSql,
+  pageText,
   planPagesFor,
   readNativePlan,
   storeNativePlan,
@@ -860,6 +861,16 @@ const touchedRecords = (
       .map(([, field]) => record[field] ?? null);
   });
 
+/** Whether a change left the plan's records as they were: the same
+ * records in the same order, a record it did not edit being the object the
+ * plan was read as (`planRecords` copies only what it edits). */
+const sameRecords = (next: readonly PlanItem[], read: readonly PlanItem[]) =>
+  next.length === read.length &&
+  next.every(
+    (item, i) =>
+      item === read[i] || JSON.stringify(item) === JSON.stringify(read[i]),
+  );
+
 /** Saves the plan with `items` as one checkpoint, with `inTransaction`
  * written in the same transaction: a refusal there saves neither. */
 export async function saveRecords(
@@ -885,7 +896,9 @@ export async function saveRecords(
     new Set(snapshot.taken),
   );
   const held = new Map((snapshot.layout ?? []).map((d) => [d.path, d.hash]));
-  const changed = paged?.pages.filter((p) => p.changed);
+  const changed = paged?.pages
+    .filter((p) => p.changed)
+    .map((p) => ({ path: p.path, text: pageText(fields, p.items) }));
   // The edit's own document: a changed page, else one the change removes
   // (saved empty, then removed with the rest), so no unchanged page is
   // written again.
@@ -893,11 +906,11 @@ export async function saveRecords(
   const primary = paged
     ? (changed![0] ??
       (removedPage
-        ? {
-            path: removedPage,
-            text: JSON.stringify({ ...fields, items: [] }, null, 2),
-          }
-        : paged.pages[0]!))
+        ? { path: removedPage, text: pageText(fields, []) }
+        : {
+            path: paged.pages[0]!.path,
+            text: pageText(fields, paged.pages[0]!.items),
+          }))
     : undefined;
   const pageEdits = (documents: ArchitectureDocument[]) => {
     if (!paged) return documents;
@@ -1236,7 +1249,7 @@ async function applyPlanVersionChange(
       (id) => elsewhere.get(id) ?? [],
     );
     coded = await recordCode(input, root, next, items, imported);
-    if (JSON.stringify(next) !== JSON.stringify(snapshot.plan.items)) {
+    if (!sameRecords(next, snapshot.plan.items)) {
       const links = await linksNow(
         input,
         items.map((i) => i.item),

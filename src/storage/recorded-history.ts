@@ -234,8 +234,17 @@ export function captureIndex(
   );
 }
 
-/** One recorded-history record: kind, key and digest. */
+/** The records recorded history keeps of an index, flat: the kind, key
+ * and digest of each in turn, one array of strings (cheap to pass between
+ * threads). */
+export type IndexRecords = string[];
+/** One of them: kind, key and digest. */
 export type IndexRecord = [string, string, string];
+/** Each record of a flat array, in turn. */
+function* triples(records: IndexRecords): Generator<IndexRecord> {
+  for (let i = 0; i < records.length; i += 3)
+    yield [records[i]!, records[i + 1]!, records[i + 2]!];
+}
 
 /** The records recorded history keeps of an index: each document, entity
  * and link with its digest. Made where the index is (the architecture worker
@@ -243,24 +252,21 @@ export type IndexRecord = [string, string, string];
  * form, the index schema's: an index as indexing made it (a design folder
  * loaded by a command) and one read back or prepared (Studio) give an
  * unchanged entity the same digest. */
-export function indexRecords(made: ArchitectureIndex): IndexRecord[] {
+export function indexRecords(made: ArchitectureIndex): IndexRecords {
   const index = {
     documents: made.documents,
     entities: indexSchema.shape.entities.parse(made.entities),
     edges: indexSchema.shape.edges.parse(made.edges),
   };
-  const records: IndexRecord[] = index.documents.map((d) => [
-    "document",
-    d.path,
-    d.hash,
-  ]);
+  const records: IndexRecords = [];
+  for (const d of index.documents) records.push("document", d.path, d.hash);
   const used = new Map<string, { large: string[]; digest: string }>();
   for (const entity of index.entities)
-    records.push([
+    records.push(
       "entity",
       JSON.stringify([entity.document, entity.id]),
       indexDigest(entity, used),
-    ]);
+    );
   const duplicates = new Map<string, number>();
   for (const edge of index.edges) {
     const key = JSON.stringify([
@@ -271,7 +277,7 @@ export function indexRecords(made: ArchitectureIndex): IndexRecord[] {
     ]);
     const ordinal = duplicates.get(key) ?? 0;
     duplicates.set(key, ordinal + 1);
-    records.push(["link", JSON.stringify([key, ordinal]), digest(edge)]);
+    records.push("link", JSON.stringify([key, ordinal]), digest(edge));
   }
   keptDigests = used;
   return records;
@@ -348,7 +354,7 @@ export function adoptDigestForm(
       const update = db.prepare(
         "UPDATE shared_record_ids SET hash = ? WHERE kind = ? AND key = ? AND hash IS NOT NULL",
       );
-      for (const [kind, key, hash] of indexRecords(head))
+      for (const [kind, key, hash] of triples(indexRecords(head)))
         if (kind === "entity" || kind === "link") update.run(hash, kind, key);
     }
     db.prepare(
@@ -369,7 +375,7 @@ export function adoptDigestForm(
  * recorded gone. */
 export function commitIndexRecords(
   history: RecordedHistory,
-  records: IndexRecord[],
+  records: IndexRecords,
   checkpoint: string,
   snapshot: string,
   time: string,
@@ -384,7 +390,7 @@ export function commitIndexRecords(
       .get();
   // The first record of each kind and key counts, as `commit` takes them.
   const next = new Map<string, IndexRecord>();
-  for (const record of records) {
+  for (const record of triples(records)) {
     const at = record[0] + "\0" + record[1];
     if (!next.has(at)) next.set(at, record);
   }
@@ -403,7 +409,13 @@ export function commitIndexRecords(
       if (!next.has(at)) gone.push([kind, key]);
     commit(history, [...changed, checkpointRecord], checkpoint, gone, time);
   } else
-    commit(history, [...records, checkpointRecord], checkpoint, true, time);
+    commit(
+      history,
+      [...triples(records), checkpointRecord],
+      checkpoint,
+      true,
+      time,
+    );
   const token = randomUUID(),
     sequence = Number(
       db
@@ -418,7 +430,7 @@ export function commitIndexRecords(
 
 function commit(
   history: RecordedHistory,
-  values: [string, string, string | null][],
+  values: Iterable<readonly [string, string, string | null]>,
   checkpoint: string | null,
   /** True: every document, entity and link record not in `values` is
    * gone. Or the kind and key of each record known gone. */

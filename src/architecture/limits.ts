@@ -11,7 +11,10 @@ export const architectureLimits = Object.freeze({
   attachmentBytes: 1024 * 1024 * 1024,
   maxDocuments: 4096,
   maxObservationParts: 10000,
+  /** The least visit budget of an index; a larger design gets
+   * `indexVisitsPerByte` for each byte of its documents. */
   indexVisits: 1_000_000,
+  indexVisitsPerByte: 4,
 });
 
 /** Reserved, parser-produced code parts have a separate count budget from user documents. */
