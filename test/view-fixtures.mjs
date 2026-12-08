@@ -212,6 +212,20 @@ export const recordEdits = () => {
       first: [base.first[0], r("R6", { title: "Sign in", parent: "plan:R1" })],
     }),
     ...both("page removed", { second: undefined }),
+    // The planning rules a save is checked against: a parent loop and a
+    // record linked to itself.
+    ...both("parent loop", {
+      first: [{ ...base.first[0], parent: "plan:R2" }, base.first[1]],
+    }),
+    ...both("self link", {
+      second: [
+        {
+          ...base.second[0],
+          links: [{ kind: "depends-on", target: "plan:R3" }],
+        },
+        base.second[1],
+      ],
+    }),
   ];
 };
 // Record changes (`recordChanges`) in an order that compares.

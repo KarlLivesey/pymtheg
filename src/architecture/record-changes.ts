@@ -37,13 +37,34 @@ export interface RecordSide {
   native: NativeRecords;
 }
 
+/** The entities and edges of the (document, ID)s a save can have touched,
+ * on one side, in the order of those pairs and each pair's in index order. */
+export interface AffectedRecords {
+  entities: ArchitectureEntity[];
+  edges: ArchitectureEdge[];
+}
+
 /** `recordChanges` of `head` and `next`, whose documents differ in
  * `changed` (paths edited, added or removed) alone. */
 export function indexRecordChanges(
   head: RecordSide,
   next: RecordSide,
   changed: ReadonlySet<string>,
+  affected = affectedRecords(head, next, changed),
 ): { changed: IndexRecords; gone: [string, string][] } {
+  return recordChanges(
+    recordsOf(head.view.documents, affected.before.entities, affected.before.edges),
+    recordsOf(next.view.documents, affected.after.entities, affected.after.edges),
+  );
+}
+
+/** The records of every (document, ID) the save from `head` to `next` can
+ * have touched, on each side: outside them the two are the same. */
+export function affectedRecords(
+  head: RecordSide,
+  next: RecordSide,
+  changed: ReadonlySet<string>,
+): { before: AffectedRecords; after: AffectedRecords } {
   const units = new Map<string, [string, string]>();
   const touch = (document: string, id: string) =>
     units.set(JSON.stringify([document, id]), [document, id]);
@@ -75,7 +96,7 @@ export function indexRecordChanges(
     if (!head.view.entity(id) !== !next.view.entity(id))
       for (const side of [head, next])
         for (const e of side.view.edgesInto(id)) touch(e.document, e.from);
-  const recordsOfUnits = ({ view }: RecordSide) => {
+  const recordsOfUnits = ({ view }: RecordSide): AffectedRecords => {
     const entities: ArchitectureEntity[] = [];
     const edges: ArchitectureEdge[] = [];
     for (const [document, id] of units.values()) {
@@ -84,7 +105,7 @@ export function indexRecordChanges(
       for (const e of view.edgesFrom(id))
         if (e.document === document) edges.push(e);
     }
-    return recordsOf(view.documents, entities, edges);
+    return { entities, edges };
   };
-  return recordChanges(recordsOfUnits(head), recordsOfUnits(next));
+  return { before: recordsOfUnits(head), after: recordsOfUnits(next) };
 }

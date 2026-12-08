@@ -41,7 +41,11 @@ import {
   mergeNative,
   nativeRecordsOfDocuments,
 } from "../dist/architecture/native-records.js";
-import { indexRecordChanges } from "../dist/architecture/record-changes.js";
+import {
+  affectedRecords,
+  indexRecordChanges,
+} from "../dist/architecture/record-changes.js";
+import { planRecordNameProblem } from "../dist/architecture/design-text.js";
 import {
   commitIndexChanges,
   commitIndexRecords,
@@ -209,6 +213,7 @@ test("records keep unverified status, unknown fields and stable IDs across renam
     const resident = indexResident(documents, native);
     return { view: overlayView(resident, native), resident, native };
   };
+  const refused = new Set();
   // Each design's documents in the order a stored revision reads them.
   const inPathOrder = (documents) =>
     [...documents].sort((x, y) => (x.path < y.path ? -1 : 1));
@@ -223,6 +228,36 @@ test("records keep unverified status, unknown fields and stable IDs across renam
     const whole = recordChanges(headRecords, nextRecords);
     assert.ok(whole.changed.length + whole.gone.length > 0, name);
     const found = indexRecordChanges(headSide, nextSide, changed);
+    // The save's checks over only the records it can have touched, looking
+    // up the rest in the whole designs, refuse as the whole designs do.
+    const affected = affectedRecords(headSide, nextSide, changed);
+    const restricted = (side, records) =>
+      indexView({ ...side.resident.index, ...records });
+    const [was, now] = [
+      restricted(headSide, affected.before),
+      restricted(nextSide, affected.after),
+    ];
+    const [headIndex, nextIndex] = [head, next].map((d) =>
+      indexArchitecture(d),
+    );
+    const checks = [
+      planningIntegrityRegression(was, now, {
+        before: headSide.view,
+        after: nextSide.view,
+      }),
+      removedRecords(was, now).sort(),
+      planRecordNameProblem(now.entities(), next),
+    ];
+    assert.deepEqual(
+      checks,
+      [
+        planningIntegrityRegression(headIndex, nextIndex),
+        removedRecords(headIndex, nextIndex).sort(),
+        planRecordNameProblem(nextIndex.entities, next),
+      ],
+      `${name}: checks`,
+    );
+    if (checks[0]) refused.add(name);
     assert.deepEqual(sortedChanges(found), sortedChanges(whole), name);
     // Committed as those changes over the head's records, the store holds
     // and records what a commit of every record does; when another write
@@ -289,6 +324,16 @@ test("records keep unverified status, unknown fields and stable IDs across renam
         `${name}: committed as changes${touched ? " after another write" : ""}`,
       );
   }
+  // …and the edits break the rules they are there for.
+  assert.deepEqual(
+    [
+      "conflict comes",
+      "record ID renamed",
+      "parent loop",
+      "self link",
+    ].filter((name) => !refused.has(name)),
+    [],
+  );
   const doc = catalogue(),
     before = indexArchitecture([doc, { path: "removed.md", text: "Gone" }]);
   assert.equal(

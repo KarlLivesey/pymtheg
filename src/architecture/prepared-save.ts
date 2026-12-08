@@ -25,7 +25,11 @@ import {
   planningIntegrityRegression,
   removedRecords,
 } from "./planning-integrity.js";
-import { indexRecordChanges } from "./record-changes.js";
+import {
+  affectedRecords,
+  indexRecordChanges,
+  type AffectedRecords,
+} from "./record-changes.js";
 import type { ArchitectureDocument, ArchitectureIndex } from "./schema.js";
 import {
   nativeDocumentsOf,
@@ -99,23 +103,33 @@ export function prepareSave(
   );
   const { view } = after;
   const index = after.resident.index;
-  // Found now, before the save's transaction moves the rows on.
+  const empty = indexView({ ...index, entities: [], edges: [] });
+  // The records the save can have touched, on each side (outside them the
+  // two designs are the same): the checks and the recorded changes read
+  // only these, found now, before the save's transaction moves the rows on.
+  // A first save touches every record.
+  const affected = before && affectedRecords(before.side, after, changed);
+  const touched = (side: AffectedRecords) =>
+    indexView({ ...index, entities: side.entities, edges: side.edges });
+  const [was, now] = affected
+    ? [touched(affected.before), touched(affected.after)]
+    : [empty, view];
   const changes = before
-    ? indexRecordChanges(before.side, after, changed)
+    ? indexRecordChanges(before.side, after, changed, affected!)
     : { changed: [], gone: [] };
   return {
     id: index.snapshotHash ?? index.id,
     documents: view.documents,
     warnings: [...view.warnings],
-    nameProblem: planRecordNameProblem(view.entities(), next),
+    nameProblem: planRecordNameProblem(now.entities(), next),
     // A first save is checked against an empty design, as any later save
     // is against its head: duplicate IDs and the other planning rules hold
     // from the start.
-    regression: planningIntegrityRegression(
-      before?.side.view ?? indexView({ ...index, entities: [], edges: [] }),
-      view,
-    ),
-    removed: before ? removedRecords(before.side.view, view) : [],
+    regression: planningIntegrityRegression(was, now, {
+      before: before?.side.view ?? empty,
+      after: view,
+    }),
+    removed: before ? removedRecords(was, now) : [],
     record: (history, checkpoint, snapshot, time) =>
       commitIndexChanges(
         history,

@@ -21,7 +21,9 @@ import {
   adoptStoreDraft,
   saveStoreCheckpoint,
   saveStoreDraft,
+  saveStorePreparedCheckpoint,
   searchStore,
+  storeActiveRevisionId,
   storeRevisions,
   storeStorageStats,
 } from "../dist/architecture/store.js";
@@ -53,6 +55,12 @@ import {
   triples,
 } from "../dist/storage/recorded-history.js";
 import { planningRecordsFor } from "../dist/architecture/plan-entities.js";
+import { prepareSave } from "../dist/architecture/prepared-save.js";
+import {
+  planningIntegrityRegression,
+  removedRecords,
+} from "../dist/architecture/planning-integrity.js";
+import { planRecordNameProblem } from "../dist/architecture/design-text.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
@@ -211,6 +219,59 @@ test("saved versions keep their exact documents, names and order across reopen",
             ),
           ),
           `${name} (rows)`,
+        );
+      }
+      // Saved through the save itself (prepared-save.ts) over a head whose
+      // records the store holds: its checks refuse as the whole designs'
+      // do, and the records it leaves are those of the whole next design.
+      const heldRecords = () =>
+        store.db
+          .prepare(
+            "SELECT kind, key, hash FROM shared_record_ids WHERE kind IN ('document','entity','link') AND hash IS NOT NULL",
+          )
+          .all()
+          .map((r) => `${r.kind} ${r.key} ${r.hash}`)
+          .sort();
+      const recordsOfDesign = (documents) => {
+        const first = new Map();
+        for (const [kind, key, digest] of triples(
+          indexRecords(indexArchitecture(documents)),
+        ))
+          if (!first.has(kind + key)) first.set(kind + key, `${kind} ${key} ${digest}`);
+        return [...first.values()].sort();
+      };
+      for (const [name, edited, saved] of recordEdits()) {
+        const [head, next] = [edited, saved].map(inPathOrder);
+        await saveStoreCheckpoint(store, `${name} head`, "local", head);
+        const active = storeActiveRevisionId(store);
+        const prepared = prepareSave(store, active, saved);
+        const [before, after] = [head, next].map((d) => indexArchitecture(d));
+        assert.deepEqual(
+          [
+            prepared.regression,
+            [...prepared.removed].sort(),
+            prepared.nameProblem,
+          ],
+          [
+            planningIntegrityRegression(before, after),
+            removedRecords(before, after).sort(),
+            planRecordNameProblem(after.entities, next),
+          ],
+          `${name} (save)`,
+        );
+        if (prepared.regression) continue;
+        await saveStorePreparedCheckpoint(
+          store,
+          name,
+          "local",
+          saved,
+          prepared,
+          active,
+        );
+        assert.deepEqual(
+          heldRecords(),
+          recordsOfDesign(next),
+          `${name} (recorded)`,
         );
       }
       // A revision saved with its documents out of path order (a note, then
