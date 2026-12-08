@@ -36,6 +36,7 @@ import {
   type historySchema,
 } from "./history.js";
 import { indexInWorker } from "./runner.js";
+import type { PreparedSave } from "./prepared-save.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { hash } from "../shared/identity.js";
 import {
@@ -58,6 +59,7 @@ import {
   presentIndex,
   readDocument,
   saveCheckpoint,
+  savePreparedCheckpoint,
   searchPage,
   type CheckpointOptions,
 } from "./store-content.js";
@@ -257,6 +259,39 @@ export async function saveStoreCheckpoint(
   await refreshStorePlanRowsLocked(store, signal);
   return saved;
 }
+/** `saveStoreCheckpoint` for a save prepared in the architecture worker
+ * (prepared-save.ts): the store keeps no index of it. */
+export async function saveStorePreparedCheckpoint(
+  store: ArchitectureStore,
+  label: string,
+  source: string,
+  documents: ArchitectureDocument[],
+  prepared: PreparedSave,
+  expectedRevision?: string | null,
+  options: CheckpointOptions = {},
+  signal?: AbortSignal,
+) {
+  writable(store);
+  const saved = await withWriteLock(
+    store.db,
+    () =>
+      savePreparedCheckpoint(
+        store.db,
+        store.recorded!,
+        version(store),
+        store.projectRoot,
+        label,
+        source,
+        documents,
+        prepared,
+        expectedRevision,
+        options,
+      ),
+    signal,
+  );
+  await refreshStorePlanRowsLocked(store, signal);
+  return saved;
+}
 /** Refreshes the planning-record rows under the write lock, only when they are behind. */
 async function refreshStorePlanRowsLocked(
   store: ArchitectureStore,
@@ -289,8 +324,9 @@ export function storeDocumentPaths(
         .map((r) => String(r.path))
     : [];
 }
-/** The active revision's (or `revision`'s) document paths and the SHA-256
- * of each text, read without the texts. */
+/** The active revision's (or `revision`'s) document paths, in path order
+ * (as an index read lists them), and the SHA-256 of each text, read without
+ * the texts. */
 export function storeDocumentHashes(
   store: ArchitectureStore,
   revision: string | null = activeRevisionId(store.db),
@@ -301,7 +337,9 @@ export function storeDocumentHashes(
   return new Map(
     snapshot
       ? store.db
-          .prepare("SELECT path, hash FROM documents WHERE revision = ?")
+          .prepare(
+            "SELECT path, hash FROM documents WHERE revision = ? ORDER BY path",
+          )
           .all(snapshot)
           .map((r): [string, string] => [String(r.path), String(r.hash)])
       : [],
