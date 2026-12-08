@@ -6,7 +6,7 @@ import type {
   GraphLink,
   ParseResult,
 } from "../../types.js";
-import { fileFacts } from "../../identity.js";
+import { fileSymbols } from "../../identity.js";
 import type { KeptState } from "../../session.js";
 import type { OpenReason } from "./decision.js";
 import { createGoResolver, runGoResolver } from "./resolve.js";
@@ -51,7 +51,7 @@ export function notesSymbols(
   projectId: string,
   file: Pick<GraphFile, "path" | "module" | "result">,
 ): GraphSymbol[] {
-  return fileFacts(projectId, file).symbols;
+  return fileSymbols(projectId, file);
 }
 /**
  * Runs the same resolution over the symbols' notes ids (`notesSymbols`, C-56a)
