@@ -17,6 +17,8 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
+import { dependencyReadsFolder } from "./dependency-cache.js";
+import type { DependencySource } from "./dependency-table.js";
 import { createGoExtractor, extractGoFile } from "./extract.js";
 import { syntaxFailure } from "./failure.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
@@ -127,17 +129,21 @@ function addNotes(
  */
 async function dependencyParser(
   contextFiles: readonly { path: string }[],
-): Promise<((path: string, text: string) => ParseResult) | undefined> {
+  root: string | undefined,
+): Promise<DependencySource | undefined> {
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
   const tags = await parser();
-  return (path, text) => {
-    pending = { path, text, declarationsOnly: true };
-    try {
-      return tags.parse(text);
-    } finally {
-      pending = undefined;
-    }
+  return {
+    parse: (path, text) => {
+      pending = { path, text, declarationsOnly: true };
+      try {
+        return tags.parse(text);
+      } finally {
+        pending = undefined;
+      }
+    },
+    readsFolder: await dependencyReadsFolder(root),
   };
 }
 
@@ -462,7 +468,7 @@ async function analyze(
   count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
-  const dependencySource = await dependencyParser(contextFiles);
+  const dependencySource = await dependencyParser(contextFiles, context.root);
   const notes = await stage("analyze.go.notes", () =>
     synchronousStretch(() =>
       linkNotes(
@@ -621,7 +627,10 @@ const go: LanguageModule = {
       context.resolutionFiles?.size ??
         context.files.filter((file) => file.module === ID).length,
     );
-    const dependencySource = await dependencyParser(context.contextFiles);
+    const dependencySource = await dependencyParser(
+      context.contextFiles,
+      context.root,
+    );
     return resolveGo(ID, context, dependencySource);
   },
 };
