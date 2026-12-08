@@ -10,6 +10,7 @@
  * read where it is defined, never copied into the native plan. */
 import type { DatabaseSync as Database } from "node:sqlite";
 import { nativePlanPath } from "./import-merge.js";
+import { isNativePlan, nativePlanSql } from "./plan-pages.js";
 import { planRowsFresh } from "./plan-rows.js";
 import { planPathKey, type PlanItem } from "./schema.js";
 
@@ -86,11 +87,12 @@ const bare = (id: string) => id.replace(/^plan:/, "");
  * plan versions read: every native record, and a record another plan
  * document (an import) defines once while the native plan does not define
  * it. An ID defined more than once outside the native plan names no record.
- * SQL over the given columns, with the native path bound as `:native`.
+ * SQL over the given columns. The native plan is `plan.json` or its pages
+ * (plan-pages.ts).
  */
 const visible = (document: string, id: string, position: string) =>
-  `(${document} = :native OR (` +
-  `NOT EXISTS (SELECT 1 FROM plan_records AS n WHERE n.document = :native AND n.id = ${id}) AND ` +
+  `(${nativePlanSql(document)} OR (` +
+  `NOT EXISTS (SELECT 1 FROM plan_records AS n WHERE ${nativePlanSql("n.document")} AND n.id = ${id}) AND ` +
   `NOT EXISTS (SELECT 1 FROM plan_records AS o WHERE o.id = ${id} AND (o.document <> ${document} OR o.position <> ${position}))))`;
 const recordVisible = (r: string) =>
   visible(`${r}.document`, `${r}.id`, `${r}.position`);
@@ -98,10 +100,9 @@ const linkVisible = (l: string) =>
   visible(`${l}.document`, `substr(${l}.source, 6)`, `${l}.position`);
 /** Plan order: the native plan's records, then other documents' by path. */
 const planOrder = (r: string) =>
-  `(${r}.document <> :native), ${r}.document, ${r}.position`;
+  `NOT ${nativePlanSql(`${r}.document`)}, ${r}.document, ${r}.position`;
 
 function fromRows(db: Database): PlanRecords {
-  const native = { native: nativePlanPath };
   const one = db.prepare(
     `SELECT r.body FROM plan_records AS r WHERE r.id = ? AND ${recordVisible("r")} ORDER BY ${planOrder("r")} LIMIT 1`,
   );
@@ -133,8 +134,8 @@ function fromRows(db: Database): PlanRecords {
   const inOrder = <T extends Record<string, unknown>>(rows: T[]) =>
     rows.sort(
       (a, b) =>
-        Number(a.document !== nativePlanPath) -
-          Number(b.document !== nativePlanPath) ||
+        Number(!isNativePlan(String(a.document))) -
+          Number(!isNativePlan(String(b.document))) ||
         (String(a.document) < String(b.document)
           ? -1
           : String(a.document) > String(b.document)
@@ -144,13 +145,13 @@ function fromRows(db: Database): PlanRecords {
         Number(a.ordinal ?? 0) - Number(b.ordinal ?? 0),
     );
   const into = db.prepare(
-    `SELECT l.document <> :native AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind FROM plan_record_links AS l WHERE l.target = ? AND ${linkVisible("l")} ` +
-      `UNION ALL SELECT r.document <> :native, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of' FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible("r")} ` +
+    `SELECT NOT ${nativePlanSql("l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind FROM plan_record_links AS l WHERE l.target = ? AND ${linkVisible("l")} ` +
+      `UNION ALL SELECT NOT ${nativePlanSql("r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of' FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible("r")} ` +
       "ORDER BY imported, document, position, part, ordinal",
   );
   const planned = db.prepare(
-    `SELECT l.document <> :native AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE l.target LIKE 'plan:%' AND ${linkVisible("l")} ` +
-      `UNION ALL SELECT r.document <> :native, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of', r.parent FROM plan_records AS r WHERE r.parent IS NOT NULL AND ${recordVisible("r")} ` +
+    `SELECT NOT ${nativePlanSql("l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE l.target LIKE 'plan:%' AND ${linkVisible("l")} ` +
+      `UNION ALL SELECT NOT ${nativePlanSql("r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of', r.parent FROM plan_records AS r WHERE r.parent IS NOT NULL AND ${recordVisible("r")} ` +
       "ORDER BY imported, document, position, part, ordinal",
   );
   const page = (
@@ -164,13 +165,13 @@ function fromRows(db: Database): PlanRecords {
         .prepare(
           `SELECT COUNT(*) AS n FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")}`,
         )
-        .get(native, ...args)?.n ?? 0,
+        .get(...args)?.n ?? 0,
     );
     const items = db
       .prepare(
         `SELECT r.body FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")} ORDER BY ${planOrder("r")} LIMIT ? OFFSET ?`,
       )
-      .all(native, ...args, limit, offset)
+      .all(...args, limit, offset)
       .map((r) => JSON.parse(String(r.body)) as PlanItem);
     return { total, items };
   };
@@ -193,7 +194,7 @@ function fromRows(db: Database): PlanRecords {
   };
   const reader: PlanRecords = {
     all: function* () {
-      for (const r of every.iterate(native))
+      for (const r of every.iterate())
         yield JSON.parse(String(r.body)) as PlanItem;
     },
     atPath: (path, offset, limit, exact) =>
@@ -204,40 +205,36 @@ function fromRows(db: Database): PlanRecords {
         .prepare(
           `SELECT r.body FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")} ORDER BY ${planOrder("r")}`,
         )
-        .iterate(native, ...args))
+        .iterate(...args))
         yield JSON.parse(String(r.body)) as PlanItem;
     },
-    partsCount: (id) =>
-      Number(partCount.get(native, "plan:" + bare(id))?.n ?? 0),
+    partsCount: (id) => Number(partCount.get("plan:" + bare(id))?.n ?? 0),
     parts: (id, offset, limit) =>
       page("r.parent = ?", ["plan:" + bare(id)], offset, limit),
     record: (id) => {
-      const row = one.get(native, bare(id));
+      const row = one.get(bare(id));
       return row ? (JSON.parse(String(row.body)) as PlanItem) : undefined;
     },
     documentOf: (id) => {
-      const row = holder.get(native, bare(id));
+      const row = holder.get(bare(id));
       return row ? String(row.document) : undefined;
     },
     definedIn: (id) => definers.all(bare(id)).map((r) => String(r.document)),
     satisfiersOf: (id) =>
-      satisfiers
-        .all(native, "plan:" + bare(id))
-        .map((r) => bare(String(r.source))),
-    partsOf: (id) =>
-      parts.all(native, "plan:" + bare(id)).map((r) => String(r.id)),
+      satisfiers.all("plan:" + bare(id)).map((r) => bare(String(r.source))),
+    partsOf: (id) => parts.all("plan:" + bare(id)).map((r) => String(r.id)),
     near: (ids) => {
       const wanted = ids.map(bare);
       const json = JSON.stringify(wanted);
       const records = new Map<string, PlanItem>();
-      for (const r of inOrder(nearRecords.all(native, json)))
+      for (const r of inOrder(nearRecords.all(json)))
         if (!records.has(String(r.id)))
           records.set(String(r.id), JSON.parse(String(r.body)) as PlanItem);
       const satisfied = new Map(wanted.map((id) => [id, [] as string[]]));
-      for (const r of inOrder(nearSatisfiers.all(native, json)))
+      for (const r of inOrder(nearSatisfiers.all(json)))
         satisfied.get(bare(String(r.target)))!.push(bare(String(r.source)));
       const made = new Map(wanted.map((id) => [id, [] as string[]]));
-      for (const r of inOrder(nearParts.all(native, json)))
+      for (const r of inOrder(nearParts.all(json)))
         made.get(bare(String(r.parent)))!.push(String(r.id));
       return {
         ...reader,
@@ -250,13 +247,13 @@ function fromRows(db: Database): PlanRecords {
     },
     connectionsInto: (id) => {
       const target = "plan:" + bare(id);
-      return into.all(native, target, target).map((r) => ({
+      return into.all(target, target).map((r) => ({
         from: String(r.from_record),
         kind: String(r.kind),
       }));
     },
     planned: function* () {
-      for (const r of planned.iterate(native))
+      for (const r of planned.iterate())
         yield {
           from: String(r.from_record),
           to: String(r.to_record),

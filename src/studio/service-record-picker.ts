@@ -2,7 +2,7 @@
 /** Record pickers in Studio: one page of the records a revision shows that
  * match a search, so a picker never lists a whole plan. The revision's index
  * is kept per Studio (`service-revision-index.ts`). */
-import { nativePlanPath } from "../architecture/import-merge.js";
+import { isNativePlan } from "../architecture/plan-pages.js";
 import { versionEntries } from "../architecture/plan-versions-table.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -89,7 +89,7 @@ export async function recordPickerPage(
   let total = 0;
   for (const r of records) {
     if (q.scope !== "targets" && !r.id.startsWith("plan:")) continue;
-    if (q.scope === "plan" && r.document !== nativePlanPath) continue;
+    if (q.scope === "plan" && !isNativePlan(r.document)) continue;
     if (q.scope === "planning" && r.conflict) continue;
     if (leftOut.has(r.id) || !words.every((w) => r.text.includes(w))) continue;
     if (total >= q.offset && items.length < q.limit)

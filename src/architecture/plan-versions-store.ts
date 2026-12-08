@@ -31,10 +31,11 @@ import {
 } from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
-import { planSchema, type PlanItem } from "./schema.js";
+import type { PlanItem } from "./schema.js";
 import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
+  storeDocumentPaths,
   readStoreIndex,
   storeActiveRevisionId,
   storeHasDocument,
@@ -80,6 +81,12 @@ import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
 import { planRowsFresh, recordHistory } from "./plan-rows.js";
+import {
+  isNativePlan,
+  nativePlanPaths,
+  nativePlanSql,
+  readNativePlan,
+} from "./plan-pages.js";
 import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
@@ -97,34 +104,40 @@ export {
 export interface PlanSnapshot {
   revision: string;
   plan: { items: PlanItem[] } & Record<string, unknown>;
+  /** The native plan's documents the plan was read from (plan-pages.ts). */
+  documents?: string[];
 }
 export type { PlanReading };
 
+/** The native plan's documents at the head (none without a revision). */
+const readNativePlanPaths = (store: ArchitectureStore) => {
+  const revision = storeActiveRevisionId(store);
+  return revision ? nativePlanPaths(storeDocumentPaths(store, revision)) : [];
+};
+
 /** The head plan from an open store; null when there is none. Only the
- * plan document is read (its stored hash checked); the head's other
- * documents are not indexed. Code links are read separately, a record at a
- * time (`plan-code.ts`). */
+ * native plan's documents are read (plan-pages.ts: `plan.json` or its pages);
+ * the head's other documents are not indexed. Code links are read
+ * separately, a record at a time (`plan-code.ts`). */
 function readPlanDocument(
   store: ArchitectureStore | null,
 ): PlanSnapshot | null {
   const revision = store ? storeActiveRevisionId(store) : null;
-  if (!store || !revision || !storeHasDocument(store, nativePlanPath, revision))
-    return null;
-  const parsed = planSchema.safeParse(
-    JSON.parse(readStoreDocument(store, revision, nativePlanPath).text),
-  );
-  if (!parsed.success)
-    throw new PlanVersionError(
-      "invalid-input",
-      "architecture/plan.json is not a supported plan document.",
-    );
+  if (!store || !revision) return null;
+  let native: ReturnType<typeof readNativePlan>;
+  try {
+    native = readNativePlan(store, revision);
+  } catch (error) {
+    throw new PlanVersionError("invalid-input", (error as Error).message);
+  }
+  if (!native) return null;
   // A `versions` key written by development builds before versions had
   // their own tables is not read and is dropped on the next record write.
-  const plan = { ...parsed.data } as PlanSnapshot["plan"] & {
+  const plan = { ...native.plan } as PlanSnapshot["plan"] & {
     versions?: unknown;
   };
   delete plan.versions;
-  return { revision, plan };
+  return { revision, plan, documents: native.documents };
 }
 
 /** Runs `use` with the planning store open and the head plan read; refuses
@@ -156,7 +169,7 @@ export async function withPlan<T>(
     if (
       !store ||
       (!orEmpty &&
-        !storeHasDocument(store, nativePlanPath) &&
+        !readNativePlanPaths(store).length &&
         !(
           planRowsFresh(store.db) &&
           store.db.prepare("SELECT 1 FROM plan_records LIMIT 1").get()
@@ -379,7 +392,7 @@ function itemRow(
     title: record?.title ?? "",
     kind: record?.kind ?? "",
     // Provenance: an imported plan document's record names that document.
-    ...(document && document !== nativePlanPath ? { document } : {}),
+    ...(document && !isNativePlan(document) ? { document } : {}),
     group: entry.group,
     state,
     ...(entry.reason ? { reason: entry.reason } : {}),
@@ -724,11 +737,11 @@ export async function planToChange(
       if (!store || !planRowsFresh(store.db)) return snapshot;
       const native = new Set(snapshot.plan.items.map((i) => i.id));
       const rows = store.db.prepare(
-        "SELECT document, position, body FROM plan_records WHERE id = ? AND document <> ? ORDER BY document, position",
+        `SELECT document, position, body FROM plan_records WHERE id = ? AND NOT ${nativePlanSql("document")} ORDER BY document, position`,
       );
       for (const id of new Set(named.map(bare)))
         if (!native.has(id)) {
-          const found = rows.all(id, nativePlanPath);
+          const found = rows.all(id);
           const documents = [...new Set(found.map((r) => String(r.document)))];
           if (documents.length) elsewhere.set(id, documents);
           if (found.length === 1)
@@ -804,6 +817,16 @@ export async function saveRecords(
    * name them follow, in the same checkpoint. */
   renames: readonly { from: string; to: string }[] = [],
 ): Promise<string> {
+  // A plan kept in pages is read here but written by page (a later change):
+  // writing the whole plan as one document beside its pages would hold
+  // every record twice.
+  if (
+    (snapshot.documents ?? [nativePlanPath]).some((d) => d !== nativePlanPath)
+  )
+    throw new PlanVersionError(
+      "invalid-input",
+      "This plan is kept in pages (architecture/plan/), which this version reads but cannot yet change. Nothing was saved.",
+    );
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
   try {

@@ -50,7 +50,11 @@ import { startVersion as startVersionRows } from "../dist/architecture/plan-vers
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  readStoreDocument,
   readStoreIndex,
+  saveStoreCheckpoint,
+  storeActiveRevisionId,
+  storeDocumentPaths,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
@@ -2021,6 +2025,42 @@ test("planning records are rows that follow the active revision, filled for an o
     assert.deepEqual(await answers(), beforeDrop);
     closeArchitectureStore(await openArchitectureStore(root, { writer }));
     assert.deepEqual(await read(view), { ...expected, f1: "Grand total" });
+    // The same plan kept as page documents (architecture/plan/00001.json,
+    // …) reads as the same plan, from the rows and from its documents; a
+    // write to it is refused, never made beside its pages.
+    const single = await answers();
+    const paged = await openArchitectureStore(root, { writer });
+    try {
+      const head = storeActiveRevisionId(paged);
+      const documents = storeDocumentPaths(paged, head).map((path) =>
+        readStoreDocument(paged, head, path),
+      );
+      const plan = JSON.parse(
+        documents.find((d) => d.path === "architecture/plan.json").text,
+      );
+      await saveStoreCheckpoint(paged, "Plan in pages", "test", [
+        ...documents.filter((d) => d.path !== "architecture/plan.json"),
+        ...[plan.items.slice(0, 1), plan.items.slice(1)].map((items, i) => ({
+          path: `architecture/plan/0000${i + 1}.json`,
+          text: JSON.stringify({ ...plan, items }),
+        })),
+      ]);
+    } finally {
+      closeArchitectureStore(paged);
+    }
+    assert.deepEqual(await answers(), single);
+    const rowless = await openArchitectureStore(root, { writer });
+    rowless.db.exec("DROP TABLE plan_records; DROP TABLE plan_record_links");
+    closeArchitectureStore(rowless);
+    assert.deepEqual(await answers(), single);
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "F1", title: "Paged" }],
+      }),
+      /kept in pages/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

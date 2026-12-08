@@ -6,16 +6,15 @@
  * A clone loads only the design folder's current documents, so it may not
  * hold that checkpoint; the version is then read in the current plan.
  * Code links are always read now. */
-import { nativePlanPath } from "./import-merge.js";
+import { isNativePlan, readNativePlan } from "./plan-pages.js";
 import { planRecordsOf, type PlanRecords } from "./plan-records-read.js";
 import { planItemsOf } from "./plan-rows.js";
 import * as table from "./plan-versions-table.js";
 import type { PlanVersion } from "./plan-versions.js";
-import { planSchema, type PlanItem } from "./schema.js";
+import type { PlanItem } from "./schema.js";
 import {
   readStoreDocument,
   storeDocumentPaths,
-  storeHasDocument,
   storeRevisionsById,
   type ArchitectureStore,
 } from "./store.js";
@@ -28,11 +27,12 @@ export interface PlanReading {
 
 /** The native plan's records at `revision` (none when it had no plan). */
 function nativeItemsAt(store: ArchitectureStore, revision: string): PlanItem[] {
-  if (!revision || !storeHasDocument(store, nativePlanPath, revision))
+  if (!revision) return [];
+  try {
+    return readNativePlan(store, revision)?.plan.items ?? [];
+  } catch {
     return [];
-  const text = readStoreDocument(store, revision, nativePlanPath).text;
-  const parsed = planSchema.safeParse(JSON.parse(text.replace(/^\uFEFF/, "")));
-  return parsed.success ? parsed.data.items : [];
+  }
 }
 
 /** The plan's records at `revision` as plan versions read them
@@ -44,7 +44,7 @@ function planItemsAt(store: ArchitectureStore, revision: string) {
   const elsewhere = new Map<string, { document: string; item: PlanItem }[]>();
   if (revision)
     for (const path of storeDocumentPaths(store, revision))
-      if (path !== nativePlanPath && path.endsWith(".json"))
+      if (!isNativePlan(path) && path.endsWith(".json"))
         for (const item of planItemsOf(
           readStoreDocument(store, revision, path).text,
         ))
