@@ -54,9 +54,7 @@ function canon(value: unknown, path: Set<object>): unknown {
         .map(([k, v]) => [JSON.stringify(canon(k, path)), canon(v, path)])
         .sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1));
     if (value instanceof Set)
-      return [...value]
-        .map((v) => JSON.stringify(canon(v, path)))
-        .sort();
+      return [...value].map((v) => JSON.stringify(canon(v, path))).sort();
     if (Array.isArray(value)) return value.map((v) => canon(v, path));
     return Object.fromEntries(
       Object.keys(value)
