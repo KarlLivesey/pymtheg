@@ -19,6 +19,7 @@ import {
   initialFlowStates,
 } from "./flow-state.js";
 import { ordinarySuccessors } from "./flow-step.js";
+import { callRuns } from "./flow-runs.js";
 import { cancelFrame, interruptFrame } from "./flow-protocol.js";
 import type { Span } from "../shared/identity.js";
 import { nodeKey } from "../language/ast.js";
@@ -60,10 +61,23 @@ function environmentSuccessors(
     }
   return edges;
 }
+/** The steps from `state`; a branch's call is one step, to where its run
+ * ends (flow-runs.ts). */
 export function flowSuccessors(
   plan: FlowProgram,
   state: FlowState,
 ): FlowEdge[] {
+  return callRuns(
+    plan,
+    state,
+    stepSuccessors(plan, state),
+    stepSuccessors,
+    (s) => blockedStep(plan, s) !== undefined,
+  );
+}
+/** The single steps from `state`: its own, the environment's, and
+ * cancellation. */
+function stepSuccessors(plan: FlowProgram, state: FlowState): FlowEdge[] {
   let ordinary: FlowEdge[];
   try {
     ordinary = ordinarySuccessors(plan, state);

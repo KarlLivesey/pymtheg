@@ -866,6 +866,14 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       const twice = await pym(target, "history", "import", archive, "--json");
+      // Only the checkpoints the project lacked are counted as imported.
+      assert.deepEqual(
+        [
+          JSON.parse(into.stdout).importedRevisions > 0,
+          JSON.parse(twice.stdout).importedRevisions,
+        ],
+        [true, 0],
+      );
       assert.deepEqual(JSON.parse(twice.stdout).design, {
         planVersions: 0,
         codeLinks: 0,

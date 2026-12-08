@@ -356,11 +356,17 @@ export function planRecordsOf(
   return fromItems(items, imported);
 }
 
-/** The records from the rows when they are current, else from `items`
- * (the parsed native plan, read only when needed). */
+/** The records from the rows when they are current, else from `plan` (the
+ * plan's documents parsed, read only when needed): the native plan's
+ * records and each one an imported plan document alone defines. */
 export function planRecordsReader(
   db: Database,
-  items: () => readonly PlanItem[],
+  plan: () => {
+    items: readonly PlanItem[];
+    documents: ReadonlyMap<string, string>;
+  },
 ): PlanRecords {
-  return planRowsFresh(db) ? fromRows(db) : fromItems(items());
+  if (planRowsFresh(db)) return fromRows(db);
+  const { items, documents } = plan();
+  return fromItems(items, documents);
 }
