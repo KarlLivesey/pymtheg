@@ -32,8 +32,13 @@ export interface FolderFile {
 }
 /** Relative path in the design folder → file. */
 export type FolderState = Map<string, FolderFile>;
-/** Relative path → digest and stat key, as the store keeps it. */
-export type Manifest = Map<string, { digest: string; stat: string }>;
+/** A file's digest and stat key, as the store keeps it. */
+export interface ManifestEntry {
+  digest: string;
+  stat: string;
+}
+/** Relative path → entry. */
+export type Manifest = Map<string, ManifestEntry>;
 
 /** A manifest knowing no file: every file is read. */
 export const noManifest = (): Manifest => new Map();
@@ -48,13 +53,31 @@ export const designPath = (path: string) =>
 /** A file's digest. */
 export const fileDigest = (text: string) => hash(text);
 
-/** One digest of the whole folder, from each file's path and digest. */
+/** One digest of the whole folder, from each file's path and digest. Every
+ * release computes and compares it in this form. */
 export const folderDigest = (digests: Iterable<readonly [string, string]>) =>
   hashPartsOf([...digests].sort(([a], [b]) => compareText(a, b)).flat());
 
 /** The folder's digest from its state. */
 export const stateDigest = (state: FolderState) =>
   folderDigest([...state].map(([path, file]) => [path, file.digest] as const));
+
+/** Whether a store holding the folder digest `held` holds the folder
+ * `state`. With `manifest`, the store's manifest written with `held`
+ * (`manifestOfHeldDigest`), they are compared file by file, which needs
+ * no digest of the whole folder; otherwise by digest. */
+export function holdsFolder(
+  held: string | undefined,
+  manifest: Manifest | null,
+  state: FolderState,
+) {
+  if (held === undefined) return false;
+  if (!manifest) return stateDigest(state) === held;
+  if (manifest.size !== state.size) return false;
+  for (const [path, file] of state)
+    if (manifest.get(path)?.digest !== file.digest) return false;
+  return true;
+}
 
 /** The folder's files, or null when there is none. Symbolic links are
  * refused, and sizes are checked before any file is read, so an oversized
@@ -159,6 +182,13 @@ export function manifestOf(
 const table =
   "CREATE TABLE IF NOT EXISTS design_text_files (path TEXT PRIMARY KEY, digest TEXT NOT NULL, stat TEXT NOT NULL)";
 
+/** The meta row naming the folder digest the store's manifest was last
+ * written with, in the same transaction. */
+const manifestMark = "design-text-manifest";
+/** The meta row holding the folder digest the store holds (design-marks.ts
+ * `written`). */
+export const heldDigestMark = "design-text";
+
 /** The store's manifest of the folder; empty when it keeps none. */
 export function readManifest(db: Database): Manifest {
   if (
@@ -178,6 +208,23 @@ export function readManifest(db: Database): Manifest {
   );
 }
 
+/** Whether the store's manifest was written with the folder digest it
+ * holds, in the same transaction: then the manifest is that folder. A
+ * writer of an older release keeps no such row, and changes the digest
+ * when it writes or loads another folder. */
+export function manifestOfHeldDigest(db: Database) {
+  const marks = new Map(
+    db
+      .prepare("SELECT key, value FROM meta WHERE key IN (?,?)")
+      .all(manifestMark, heldDigestMark)
+      .map((row) => [String(row.key), String(row.value)]),
+  );
+  return (
+    marks.has(manifestMark) &&
+    marks.get(manifestMark) === marks.get(heldDigestMark)
+  );
+}
+
 /** Replaces the store's manifest with `next`, changing only the rows that
  * differ from `previous` (what the store held). Run inside the caller's
  * transaction. */
@@ -185,18 +232,40 @@ export function writeManifest(
   db: Database,
   previous: Manifest,
   next: Manifest,
+  /** The folder digest the store holds with it. */
+  digest: string,
+) {
+  const changes = new Map<string, ManifestEntry | null>();
+  for (const [path, entry] of next) {
+    const held = previous.get(path);
+    if (held?.digest !== entry.digest || held.stat !== entry.stat)
+      changes.set(path, entry);
+  }
+  for (const path of previous.keys())
+    if (!next.has(path)) changes.set(path, null);
+  writeManifestChanges(db, changes, digest);
+}
+
+/** Changes the store's manifest by `changes`: each path's entry, or null
+ * when it has none now; `digest` is the folder digest the store holds with
+ * it. Run inside the caller's transaction. */
+export function writeManifestChanges(
+  db: Database,
+  changes: ReadonlyMap<string, ManifestEntry | null>,
+  /** The folder digest the store holds with it. */
+  digest: string,
 ) {
   db.exec(table);
   const put = db.prepare(
     "INSERT INTO design_text_files VALUES (?,?,?) ON CONFLICT(path) DO UPDATE SET digest=excluded.digest, stat=excluded.stat",
   );
   const drop = db.prepare("DELETE FROM design_text_files WHERE path=?");
-  for (const [path, entry] of next) {
-    const held = previous.get(path);
-    if (held?.digest !== entry.digest || held.stat !== entry.stat)
-      put.run(path, entry.digest, entry.stat);
-  }
-  for (const path of previous.keys()) if (!next.has(path)) drop.run(path);
+  for (const [path, entry] of changes)
+    if (entry) put.run(path, entry.digest, entry.stat);
+    else drop.run(path);
+  db.prepare(
+    "INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+  ).run(manifestMark, digest);
 }
 
 /** The folder's texts (every file read), or null when there is none. */

@@ -2,18 +2,22 @@
 /** The marks a store keeps in its meta table about the design folder
  * (design-sync.ts): the digest of the text it last wrote or loaded, whether
  * a write is under way, and the manifest of the folder it holds. */
+import { settledKey } from "../shared/file-stat.js";
 import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import {
+  heldDigestMark,
   manifestOf,
   stateDigest,
   writeManifest,
+  writeManifestChanges,
+  type FolderFile,
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
 import { forgetDesignChanges, tracksDesignChanges } from "./design-next.js";
 import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
-export const written = "design-text",
+export const written = heldDigestMark,
   /** Set when the folder was held with its recorded changes tracked. */
   tracked = "design-text-tracked",
   /** The native plan's hash when the folder was last held by a save. */
@@ -73,17 +77,55 @@ export function holdFolder(
   seen: readonly string[],
   also: Record<string, string | null> = {},
 ) {
+  const digest = stateDigest(state);
+  return hold(store, digest, seen, also, () =>
+    writeManifest(store.db, previous, manifestOf(state), digest),
+  );
+}
+
+/** `holdFolder` for a folder that differs from the one held only in
+ * `changes`: each changed path's file, or null when it has none
+ * now. `digest` is the folder's digest. */
+export function holdFolderChanges(
+  store: ArchitectureStore,
+  changes: ReadonlyMap<string, FolderFile | null>,
+  digest: string,
+  seen: readonly string[],
+  also: Record<string, string | null> = {},
+) {
+  const now = BigInt(Date.now()) * 1_000_000n;
+  const entries = new Map(
+    [...changes].map(([path, file]) => [
+      path,
+      file && {
+        digest: file.digest,
+        stat: settledKey(file.stat, file.modifiedNs, now),
+      },
+    ]),
+  );
+  return hold(store, digest, seen, also, () =>
+    writeManifestChanges(store.db, entries, digest),
+  );
+}
+
+function hold(
+  store: ArchitectureStore,
+  digest: string,
+  seen: readonly string[],
+  also: Record<string, string | null>,
+  manifest: () => void,
+) {
   return setMeta(
     store,
     {
-      [written]: stateDigest(state),
+      [written]: digest,
       [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [tracked]: tracksDesignChanges(store.db) ? "1" : null,
       ...also,
     },
     () => {
-      writeManifest(store.db, previous, manifestOf(state));
+      manifest();
       forgetDesignChanges(store.db, seen);
     },
   );
