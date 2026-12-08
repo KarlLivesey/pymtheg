@@ -35,6 +35,7 @@ import {
   noManifest,
   readManifest,
   scanDesignFolder,
+  streamedDigest,
   stateDigest,
   writeManifest,
   type FolderState,
@@ -289,18 +290,88 @@ async function storeExists(root: string) {
 
 /** The store's design-text marks and folder manifest (a quick read), or
  * null with no store. */
+/**
+ * A read's quick check: the folder's digest streamed with each file's
+ * manifest entry looked up in the store as it is met, so a large folder
+ * costs a walk and no entry per file. "none" or "current" as `loadDesignText`
+ * decides them from a scan; undefined when the folder must be loaded.
+ */
+async function readCheck(
+  root: string,
+): Promise<"none" | "current" | undefined> {
+  let db: ReturnType<typeof openDatabase> | undefined;
+  let marks: Map<string, string> | undefined;
+  let rows: ReturnType<ReturnType<typeof openDatabase>["prepare"]> | undefined;
+  try {
+    if (await storeExists(root)) {
+      db = openDatabase(storagePath(root, "planning"), { readOnly: true });
+      marks = storeMarks(db);
+      if (
+        db
+          .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_files'")
+          .get()
+      )
+        // A folder's own files (not its subfolders'), by one range read.
+        rows = db.prepare(
+          "SELECT path, digest, stat FROM design_text_files WHERE path >= ? AND path < ? AND instr(substr(path, length(?) + 1), '/') = 0 ORDER BY path",
+        );
+    }
+  } catch {
+    // Read as no store, as `storeView` does.
+    marks = rows = undefined;
+  }
+  try {
+    // The manifest of the folder the walk is in, read in path order beside
+    // the walk's own (it meets a folder's files together, in path order):
+    // nothing is held per file. A row the two orders disagree on (byte and
+    // code-unit order differ only past U+FFFF) is passed over, and its file
+    // read and digested, as a file the manifest does not know is.
+    type Row = Record<string, unknown>;
+    let folderOf: string | undefined;
+    let cursor: Iterator<Row> | undefined;
+    let row: Row | undefined;
+    const folder = streamedDigest(root, (path) => {
+      if (!rows) return undefined;
+      const at = path.slice(0, path.lastIndexOf("/") + 1);
+      if (at !== folderOf) {
+        cursor?.return?.();
+        folderOf = at;
+        // "/" + 1 is "0": every path under the folder sorts before it.
+        const end = at ? at.slice(0, -1) + "0" : "\u{10ffff}";
+        cursor = rows.iterate(at, end, at)[Symbol.iterator]() as Iterator<Row>;
+        row = cursor.next().value;
+      }
+      while (row && compareText(String(row.path), path) < 0)
+        row = cursor!.next().value;
+      return row && String(row.path) === path
+        ? { digest: String(row.digest), stat: String(row.stat) }
+        : undefined;
+    });
+    cursor?.return?.();
+    if (!folder || (folder.blank && marks?.get(written) === undefined))
+      return "none";
+    if (marks?.get(written) === folder.digest && marks.size === 1)
+      return "current";
+    return undefined;
+  } finally {
+    db?.close();
+  }
+}
+/** The store's design-text marks. */
+const storeMarks = (db: ReturnType<typeof openDatabase>) =>
+  new Map(
+    db
+      .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?,?)")
+      .all(written, dirty, loading, writing)
+      .map((r) => [String(r.key), String(r.value)]),
+  );
+
 async function storeView(root: string) {
   if (!(await storeExists(root))) return null;
   try {
     const db = openDatabase(storagePath(root, "planning"), { readOnly: true });
     try {
-      const rows = db
-        .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?,?)")
-        .all(written, dirty, loading, writing);
-      return {
-        marks: new Map(rows.map((r) => [String(r.key), String(r.value)])),
-        manifest: readManifest(db),
-      };
+      return { marks: storeMarks(db), manifest: readManifest(db) };
     } finally {
       db.close();
     }
@@ -442,14 +513,21 @@ export async function loadDesignText(
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
   // The quick check needs no lock and reads only the files changed since
   // the store's manifest: the store says it holds this folder and no write
-  // or load is under way. Otherwise look again under the lock.
-  const view = await storeView(root);
-  const started = BigInt(Date.now()) * 1_000_000n;
-  const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
-  if (nothingToLoad(quick, view)) return "none";
-  if (holds(view, stateDigest(quick!))) {
-    if (keepKeys) await keepStatKeys(root, view!, quick!, started);
-    return "current";
+  // or load is under way. Otherwise look again under the lock. A read's
+  // keeps nothing per file (`readCheck`); a write's keeps the stat keys it
+  // had to read files for.
+  if (!keepKeys) {
+    const quick = await readCheck(root);
+    if (quick) return quick;
+  } else {
+    const view = await storeView(root);
+    const started = BigInt(Date.now()) * 1_000_000n;
+    const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
+    if (nothingToLoad(quick, view)) return "none";
+    if (holds(view, stateDigest(quick!))) {
+      await keepStatKeys(root, view!, quick!, started);
+      return "current";
+    }
   }
   return withDesignLock(root, async () => {
     const state = scanDesignFolder(root, noManifest(), true);

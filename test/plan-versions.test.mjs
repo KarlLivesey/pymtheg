@@ -1340,6 +1340,32 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       }),
       /too long to name a design file/,
     );
+    // Each run of entries is judged by a judge of its own; a record judged
+    // through a part in another run reads it there. Q's accepted part D is
+    // planned 301 entries after it (the runs are 256 long): Q is accepted.
+    const accepted = async () =>
+      (await planVersionStatus({ ...options, limit: 1 })).version.progress
+        .accepted;
+    const before = await accepted();
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "Q", title: "Whole", kind: "component" },
+        ...Array.from({ length: 300 }, (_, i) => ({
+          item: "F" + i,
+          title: "Filler " + i,
+        })),
+        {
+          item: "D",
+          title: "Settled part",
+          kind: "decision",
+          status: "accepted",
+          parent: "Q",
+        },
+      ],
+    });
+    assert.equal(await accepted(), before + 2);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -525,23 +525,26 @@ function statusFrom(
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
     // Entries are read a chunk at a time, with their records, satisfiers,
-    // parts and code links read together; the judge (one for the whole
-    // version, so its memo and order are as before) asks the chunk first.
+    // parts and code links read together, and judged by a judge of the
+    // chunk's own: what it remembers (the records its entries rest on) goes
+    // with the chunk, so memory stays flat as the version grows. A record's
+    // progress is the same whichever judge reads it (plan-progress.ts).
     let near = {
       records: shape.records,
       links: new Map<string, ItemLink[]>(),
       entries: new Map<string, PlanVersionEntry>(),
     };
     const linksOf = (id: string) => near.links.get(id) ?? code.linksOf(id);
-    const judge = progressContext(
-      {
-        record: (id) => near.records.record(id),
-        satisfiersOf: (id) => near.records.satisfiersOf(id),
-        partsOf: (id) => near.records.partsOf(id),
-      },
-      linksOf,
-      (id) => near.entries.get(id) ?? table.versionEntry(db, chosen.id, id),
-    );
+    const chunkJudge = () =>
+      progressContext(
+        {
+          record: (id) => near.records.record(id),
+          satisfiersOf: (id) => near.records.satisfiersOf(id),
+          partsOf: (id) => near.records.partsOf(id),
+        },
+        linksOf,
+        (id) => near.entries.get(id) ?? table.versionEntry(db, chosen.id, id),
+      );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
     const toBuild: string[] = [];
@@ -554,6 +557,7 @@ function statusFrom(
         links: code.linksNear(ids),
         entries: new Map(chunk.map((entry) => [entry.item, entry])),
       };
+      const judge = chunkJudge();
       for (const entry of chunk) {
         const links = near.links.get(entry.item)!;
         const state = judge.state(entry.item);

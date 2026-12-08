@@ -8,7 +8,7 @@
  * A file changed within the same clock tick as its manifest entry was
  * recorded keeps no stat (shared/file-stat.ts): it is read and digested at
  * every check until a later save records it again. */
-import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { settledKey, statKey } from "../shared/file-stat.js";
@@ -66,6 +66,22 @@ export function scanDesignFolder(
   manifest: Manifest,
   withText: boolean,
 ): FolderState | null {
+  const files = designFiles(root, (path) => manifest.get(path), withText);
+  return files && new Map(files);
+}
+
+/**
+ * The folder's files one at a time, in the order of their paths
+ * (`compareText`, as `folderDigest` orders them), or null when there is no
+ * folder. `known` gives the manifest's entry for a path. Only one
+ * directory's names are held at a time, so a check of a large folder keeps
+ * no entry per file (`streamedDigest`).
+ */
+export function designFiles(
+  root: string,
+  known: (path: string) => { digest: string; stat: string } | undefined,
+  withText: boolean,
+): Iterable<[string, FolderFile]> | null {
   const top = join(root, designFolder);
   try {
     lstatSync(top);
@@ -73,20 +89,37 @@ export function scanDesignFolder(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
-  const files: FolderState = new Map();
+  return walkFolder(root, top, known, withText);
+}
+function* walkFolder(
+  root: string,
+  top: string,
+  known: (path: string) => { digest: string; stat: string } | undefined,
+  withText: boolean,
+): Generator<[string, FolderFile]> {
   let total = 0;
   // Synchronous calls: a walk of thousands of files costs a few
   // milliseconds instead of a thread-pool round trip per file.
   // Each entry's path and folder-relative name are made from its parent's,
   // not by path arithmetic per file (a large plan is tens of thousands).
-  const walk = (directory: string, prefix: string) => {
+  // A directory's entries are taken in the order of the paths they lead
+  // to: a directory's name sorts as the name followed by "/".
+  function* walk(
+    directory: string,
+    prefix: string,
+  ): Generator<[string, FolderFile]> {
     const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink())
       throw Error(`${relative(root, directory)} must be a real directory`);
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const key = (entry: Dirent) =>
+      entry.isDirectory() ? entry.name + "/" : entry.name;
+    const entries = readdirSync(directory, { withFileTypes: true }).sort(
+      (a, b) => compareText(key(a), key(b)),
+    );
+    for (const entry of entries) {
       const path = directory + sep + entry.name,
         name = prefix + entry.name;
-      if (entry.isDirectory()) walk(path, name + "/");
+      if (entry.isDirectory()) yield* walk(path, name + "/");
       // Only the writer's own staging files are skipped, never a document.
       else if (designStagingName.test(entry.name) || !designPath(name))
         continue;
@@ -104,38 +137,59 @@ export function scanDesignFolder(
             `${designFolder} holds more than the 512 MiB a design can retain. Nothing was loaded.`,
           );
         const stat = statKey(file);
-        const known = manifest.get(name);
-        if (!withText && known?.stat && known.stat === stat)
-          files.set(name, {
-            digest: known.digest,
-            stat,
-            modifiedNs: file.mtimeNs,
-          });
+        const held = known(name);
+        if (!withText && held?.stat && held.stat === stat)
+          yield [
+            name,
+            { digest: held.digest, stat, modifiedNs: file.mtimeNs },
+          ];
         else {
           const text = readFileSync(path, "utf8");
-          files.set(name, {
-            digest: fileDigest(text),
-            stat,
-            modifiedNs: file.mtimeNs,
-            ...(withText ? { text } : {}),
-          });
+          yield [
+            name,
+            {
+              digest: fileDigest(text),
+              stat,
+              modifiedNs: file.mtimeNs,
+              ...(withText ? { text } : {}),
+            },
+          ];
         }
       }
     }
-  };
-  walk(top, "");
-  return files;
+  }
+  yield* walk(top, "");
+}
+
+/** The folder's digest, as `stateDigest` of its scan gives it, and whether
+ * it is blank (`blankState`), from its files one at a time: nothing is
+ * kept per file. Null when there is no folder. */
+export function streamedDigest(
+  root: string,
+  known: (path: string) => { digest: string; stat: string } | undefined,
+): { digest: string; blank: boolean } | null {
+  const files = designFiles(root, known, false);
+  if (!files) return null;
+  let blank = true;
+  const digest = hashPartsOf(
+    (function* () {
+      for (const [path, file] of files) {
+        blank &&= blankFile(path, file.digest);
+        yield path;
+        yield file.digest;
+      }
+    })(),
+  );
+  return { digest, blank };
 }
 
 /** Only files init makes, as init makes them (or some of them, when init
  * stopped part way): a folder with no design in it. */
 export const blankState = (state: FolderState) =>
-  [...state].every(
-    ([path, file]) =>
-      Object.hasOwn(designFolderFiles, path) &&
-      file.digest ===
-        fileDigest(designFolderFiles[path as keyof typeof designFolderFiles]),
-  );
+  [...state].every(([path, file]) => blankFile(path, file.digest));
+const blankFile = (path: string, digest: string) =>
+  Object.hasOwn(designFolderFiles, path) &&
+  digest === fileDigest(designFolderFiles[path as keyof typeof designFolderFiles]);
 
 /** The manifest to keep for `state`, recorded now: an entry modified within
  * `racyNs` of now keeps no stat, so it is read again at the next check. */
