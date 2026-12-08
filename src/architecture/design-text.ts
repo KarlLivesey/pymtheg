@@ -590,18 +590,44 @@ export async function writeDesignText(
   textOf: (path: string) => string,
   current: ReadonlyMap<string, string> | null,
 ): Promise<string[]> {
-  const top = join(root, designFolder);
   const written = [...next]
     .filter(([path, digest]) => current?.get(path) !== digest)
     .map(([path]) => path);
+  return writeDesignChanges(
+    root,
+    written,
+    [...(current?.keys() ?? [])].filter((path) => !next.has(path)),
+    textOf,
+    () => next.keys(),
+    !current,
+  );
+}
+
+/** `writeDesignText` by its changes: the files `written` (their texts from
+ * `textOf`) and `removed`, with every key of the next folder (`keys`) read
+ * only to refuse two keys naming one file. */
+export async function writeDesignChanges(
+  root: string,
+  written: readonly string[],
+  removed: readonly string[],
+  textOf: (path: string) => string,
+  keys: () => Iterable<string>,
+  /** No folder is held: every key is compared. */
+  whole = false,
+  /** Each removed file again as the caller checked it, just before it is
+   * removed; false (changed since) stops the write with `ChangedOutside`
+   * before anything is written. */
+  removable?: (path: string) => Promise<boolean>,
+): Promise<string[]> {
+  const top = join(root, designFolder);
   // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
   // last written: refuse before anything is written. Keys already in the
   // folder are its own files' names; only a written one can be spelled
   // another way, so the keys are all compared only then.
   const spelled = (path: string) => join(top, path) !== top + sep + path;
   const targets = new Map<string, string>();
-  if (!current || written.some(spelled))
-    for (const path of next.keys()) {
+  if (whole || written.some(spelled))
+    for (const path of keys()) {
       const file = join(top, path),
         other = targets.get(file);
       if (other !== undefined)
@@ -610,6 +636,14 @@ export async function writeDesignText(
         );
       targets.set(file, path);
     }
+  // Removed first, each checked again just before (a deletion is the one
+  // change that cannot keep an edit made meanwhile). A removed key spelling
+  // a file about to be written ("a//b.md" beside "a/b.md") is not deleted.
+  for (const path of removed) {
+    if (targets.has(join(top, path))) continue;
+    if (removable && !(await removable(path))) throw new ChangedOutside();
+    await unlink(join(top, path));
+  }
   // Each directory made once, then each file staged and renamed into
   // place, a few at a time. A failure stops further writes and is thrown
   // once the writes already started have ended.
@@ -634,10 +668,8 @@ export async function writeDesignText(
     Array.from({ length: Math.min(writesAtOnce, written.length) }, writer),
   );
   if (failed) throw failed.error;
-  // A removed key spelling a file just written ("a//b.md" after "a/b.md")
-  // must not delete it.
-  for (const path of current?.keys() ?? [])
-    if (!next.has(path) && !targets.has(join(top, path)))
-      await unlink(join(top, path));
-  return written;
+  return [...written];
 }
+
+/** A file to remove changed outside since the save checked it. */
+export class ChangedOutside extends Error {}
