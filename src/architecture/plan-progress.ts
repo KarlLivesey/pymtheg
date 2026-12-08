@@ -212,37 +212,54 @@ export function progressContext(
     }
   };
 
-  // Tarjan's strongly connected components, depth first from one item.
-  const visit = (item: string): void => {
-    const found = basis(item);
-    if ("state" in found) {
-      memo.set(item, found.state);
-      return;
-    }
-    const node: Open = {
-      by: found.by,
-      parts: found.parts,
-      index: counter,
-      low: counter,
-    };
-    counter++;
-    open.set(item, node);
-    stack.push(item);
-    // Its satisfiers then its parts, in this frame: a chain recurses one
-    // frame per item.
-    const { by, parts } = node;
-    for (let i = 0; i < by.length + parts.length; i++) {
-      const on = i < by.length ? by[i]! : parts[i - by.length]!;
-      if (memo.has(on)) continue;
-      const seen = open.get(on);
-      if (seen) node.low = Math.min(node.low, seen.index);
-      else {
-        visit(on);
-        const after = open.get(on);
-        if (after) node.low = Math.min(node.low, after.low);
+  // Tarjan's strongly connected components, depth first from one item. The
+  // path is an explicit list of frames, not the call stack: a chain as long
+  // as a version can hold is judged without running out of stack.
+  const visit = (root: string): void => {
+    const path: { item: string; node: Open; next: number }[] = [];
+    /** Judges an item by its basis alone, or opens it on the path. */
+    const enter = (item: string): void => {
+      const found = basis(item);
+      if ("state" in found) {
+        memo.set(item, found.state);
+        return;
       }
+      const node: Open = {
+        by: found.by,
+        parts: found.parts,
+        index: counter,
+        low: counter,
+      };
+      counter++;
+      open.set(item, node);
+      stack.push(item);
+      path.push({ item, node, next: 0 });
+    };
+    enter(root);
+    while (path.length) {
+      const frame = path[path.length - 1]!;
+      const { node } = frame;
+      const { by, parts } = node;
+      // Its satisfiers then its parts.
+      if (frame.next < by.length + parts.length) {
+        const i = frame.next++;
+        const on = i < by.length ? by[i]! : parts[i - by.length]!;
+        if (memo.has(on)) continue;
+        const seen = open.get(on);
+        if (seen) node.low = Math.min(node.low, seen.index);
+        else enter(on);
+        continue;
+      }
+      path.pop();
+      if (node.low === node.index)
+        settle(stack.splice(stack.lastIndexOf(frame.item)));
+      // Back in the item that opened it: its low reaches what this one
+      // still rests on.
+      const after = open.get(frame.item);
+      const parent = path[path.length - 1];
+      if (parent && after)
+        parent.node.low = Math.min(parent.node.low, after.low);
     }
-    if (node.low === node.index) settle(stack.splice(stack.lastIndexOf(item)));
   };
 
   return {
