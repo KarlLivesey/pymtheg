@@ -45,6 +45,58 @@ export interface NativeRecords {
   /** The records with an edge to `target` (a link or their parent), each
    * with that edge's ordinal among the record's edges. */
   linksInto(target: string): readonly { record: NativeRecord; edge: number }[];
+  /** Every record ID, when this holds few records (a save's changed pages);
+   * absent for the rows. */
+  ids?(): Iterable<string>;
+}
+
+/** The records of `changed` (a save's changed pages, read whole) over those
+ * of `unchanged` (the rest, from the rows), for the documents `paths` in
+ * index order. */
+export function mergeNative(
+  unchanged: NativeRecords,
+  changed: NativeRecords,
+  paths: readonly string[],
+): NativeRecords {
+  const order = new Map(paths.map((path, i) => [path, i]));
+  const holder = new Map<string, NativeRecords>();
+  for (const path of unchanged.paths) holder.set(path, unchanged);
+  for (const path of changed.paths) holder.set(path, changed);
+  const sorted = <T extends { path: string; position: number }>(list: T[]) =>
+    list.sort(
+      (a, b) =>
+        order.get(a.path)! - order.get(b.path)! || a.position - b.position,
+    );
+  const both = <T>(read: (part: NativeRecords) => readonly T[]) => [
+    ...read(unchanged),
+    ...read(changed),
+  ];
+  const withId = (id: string) => sorted(both((part) => part.withId(id)));
+  return {
+    paths: paths.filter((path) => holder.has(path)),
+    ofDocument: (path) => holder.get(path)?.ofDocument(path) ?? [],
+    withId,
+    withTitle: (title) => sorted(both((part) => part.withTitle(title))),
+    repeated: () => {
+      const candidates = new Set([
+        ...unchanged.repeated(),
+        ...changed.repeated(),
+        ...(changed.ids?.() ?? []),
+      ]);
+      return [...candidates].filter((id) => withId(id).length > 1);
+    },
+    owners: () => new Set([...unchanged.owners(), ...changed.owners()]),
+    count: () => unchanged.count() + changed.count(),
+    edgeCount: () => unchanged.edgeCount() + changed.edgeCount(),
+    visits: () => unchanged.visits() + changed.visits(),
+    linksInto: (target) =>
+      both((part) => part.linksInto(target)).sort(
+        (a, b) =>
+          order.get(a.record.path)! - order.get(b.record.path)! ||
+          a.record.position - b.record.position ||
+          a.edge - b.edge,
+      ),
+  };
 }
 
 /** A native record's entity, as the index projects it, under the ID a
@@ -125,5 +177,6 @@ export function nativeRecordsOfDocuments(
     edgeCount: () => edgeCount,
     visits: () => visits,
     linksInto: (target) => into.get(target) ?? [],
+    ids: () => ids.keys(),
   };
 }
