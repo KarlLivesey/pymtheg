@@ -332,9 +332,15 @@ export function walk(
           ...(child.get(s.name) ?? unknown),
           bindingId: nodeKey(s.span),
         });
-        // `for i in n` (a name or a field path): i < n.
+        // `for i in n` (a name or a field path): i < n, the count when the
+        // loop began. A body that assigns n's value (`xs = []` for
+        // `xs.count`) leaves no such bound on what n names later.
         const counted = fieldPathsAsNames(s.count);
-        if (type?.kind === "primitive" && counted.kind === "name")
+        if (
+          type?.kind === "primitive" &&
+          counted.kind === "name" &&
+          !assignedNames(s.body).has(counted.name.split(".")[0]!)
+        )
           relateBelow(child, s.name, counted.name);
       }
       walk(scope, s.body, child, cancel);
