@@ -208,6 +208,20 @@ export function dependencyLookup(
     : found;
 }
 
+/**
+ * The import being expanded, when a lookup in `loc`'s file could meet it
+ * among its own module's candidates, where it is never taken (inScope): part
+ * of the lookup's keys, so an answer found without it is not reused by a
+ * lookup that would see it, nor the reverse. Lookups in other files keep
+ * their keys.
+ */
+const expandingHere = (st: RustResolver, loc: Place) => {
+  const active = st.activeMacroImports.at(-1);
+  return active && active.file === loc.file
+    ? lookupText(st, active.id)
+    : undefined;
+};
+
 export function find(
   st: RustResolver,
   raw: string,
@@ -245,6 +259,7 @@ export function find(
     );
   if (name === "_") return empty(st);
   const baselineGuard = JSON.stringify([
+    expandingHere(st, loc),
     macroIdentityKey(st),
     st.libraryLookup
       ? [
@@ -312,6 +327,7 @@ export function find(
     ? JSON.stringify([
         guard,
         ns === "macro" ? st.activeMacroImports.at(-1)?.id : undefined,
+        expandingHere(st, loc),
         parentIdentity(st, loc),
         lookupText(st, loc.local),
         lookupText(st, loc.symbol?.id),

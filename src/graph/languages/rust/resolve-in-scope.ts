@@ -285,6 +285,11 @@ export function inScope(
     fallbackOnly ? [] : (uses?.explicit.get(name) ?? [])
   ).filter(
     (l) =>
+      // An import is never resolved through itself (rustc resolves a use
+      // path without its own binding): the import being expanded is no
+      // candidate for a name of its own path. Lookups in its file are keyed
+      // by it (resolve-find.ts, expandingHere).
+      l !== st.activeMacroImports.at(-1) &&
       (!st.libraryLookup || !st.activeMacroImports.includes(l)) &&
       possible(st, [
         ...(loc.conditions ?? []),
