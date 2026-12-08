@@ -18,6 +18,7 @@ import {
   meta,
   setMeta,
   tracked,
+  trackedForm,
   writing,
   written,
 } from "./design-marks.js";
@@ -46,7 +47,7 @@ export async function heldSave(
     !manifest.size ||
     heldDigest === undefined ||
     meta(store, writing) !== undefined ||
-    meta(store, tracked) !== "1"
+    meta(store, tracked) !== trackedForm
   )
     return null;
   const folder = new Map([...manifest].map(([path, e]) => [path, e.digest]));

@@ -20,7 +20,7 @@
  * copy of this folder. */
 import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { hash } from "../shared/identity.js";
 import { compareText, sortedJson } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
@@ -45,14 +45,17 @@ export interface DesignContent {
 }
 
 /** Record IDs and version IDs as portable file names: [A-Za-z0-9_-] kept, other UTF-8 bytes as %XX. */
+const plainName = /^[A-Za-z0-9_-]*$/;
 export const fileName = (id: string) =>
-  [...Buffer.from(id, "utf8")]
-    .map((b) =>
-      /[A-Za-z0-9_-]/.test(String.fromCharCode(b))
-        ? String.fromCharCode(b)
-        : "%" + b.toString(16).toUpperCase().padStart(2, "0"),
-    )
-    .join("");
+  plainName.test(id)
+    ? id
+    : [...Buffer.from(id, "utf8")]
+        .map((b) =>
+          /[A-Za-z0-9_-]/.test(String.fromCharCode(b))
+            ? String.fromCharCode(b)
+            : "%" + b.toString(16).toUpperCase().padStart(2, "0"),
+        )
+        .join("");
 /** Why `id` cannot name a design file or folder (with `suffix` added), or
  * null: its encoded name must fit the common 255-byte file name limit, so
  * it is refused before anything is saved rather than when the design text
@@ -588,21 +591,25 @@ export async function writeDesignText(
   current: ReadonlyMap<string, string> | null,
 ): Promise<string[]> {
   const top = join(root, designFolder);
-  // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
-  // last written: refuse before anything is written.
-  const targets = new Map<string, string>();
-  for (const path of next.keys()) {
-    const file = join(top, path),
-      other = targets.get(file);
-    if (other !== undefined)
-      throw new ArchitectureConflict(
-        `Design files ${JSON.stringify(other)} and ${JSON.stringify(path)} name the same file; the design text was not written.`,
-      );
-    targets.set(file, path);
-  }
   const written = [...next]
     .filter(([path, digest]) => current?.get(path) !== digest)
     .map(([path]) => path);
+  // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
+  // last written: refuse before anything is written. Keys already in the
+  // folder are its own files' names; only a written one can be spelled
+  // another way, so the keys are all compared only then.
+  const spelled = (path: string) => join(top, path) !== top + sep + path;
+  const targets = new Map<string, string>();
+  if (!current || written.some(spelled))
+    for (const path of next.keys()) {
+      const file = join(top, path),
+        other = targets.get(file);
+      if (other !== undefined)
+        throw new ArchitectureConflict(
+          `Design files ${JSON.stringify(other)} and ${JSON.stringify(path)} name the same file; the design text was not written.`,
+        );
+      targets.set(file, path);
+    }
   // Each directory made once, then each file staged and renamed into
   // place, a few at a time. A failure stops further writes and is thrown
   // once the writes already started have ended.

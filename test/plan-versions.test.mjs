@@ -80,6 +80,7 @@ import {
   fileDigest,
   readManifest,
 } from "../dist/architecture/design-folder.js";
+import { changedNext, fullNext } from "../dist/architecture/design-next.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
 import { writtenStat } from "../dist/architecture/design-held-save.js";
@@ -729,6 +730,53 @@ test("plan versions: built comes from code links; finish needs every item built,
       [gone.missingCode.map((m) => m.item), gone.missingCodeTotal],
       [["R4", "R5"], 2],
     );
+    // A version in an earlier release's one-file form, loaded, then changed:
+    // the folder keeps only the version's files as made now.
+    const designDir = join(root, ".pymtheg/design"),
+      v3Folder = join(designDir, "versions/v3");
+    const { record: v3Record, ...v3Version } = JSON.parse(
+      await readFile(join(v3Folder, "version.json"), "utf8"),
+    );
+    const v3Entries = await Promise.all(
+      (await readdir(join(v3Folder, "entries"))).map(async (name) =>
+        (await readFile(join(v3Folder, "entries", name), "utf8")).trim(),
+      ),
+    );
+    const reader = await openArchitectureStore(root, { readOnly: true });
+    const v3Hash = reader.db
+      .prepare("SELECT hash FROM shared_record_ids WHERE id=?")
+      .get(v3Record).hash;
+    closeArchitectureStore(reader);
+    await writeFile(
+      join(designDir, "versions/v3.jsonl"),
+      [
+        JSON.stringify({
+          ...v3Version,
+          record: { id: v3Record, hash: v3Hash },
+        }),
+        ...v3Entries,
+      ].join("\n") + "\n",
+    );
+    await rm(v3Folder, { recursive: true });
+    assert.equal(await loadDesignText(root), "rebuilt");
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "L1", title: "Legacy" }],
+    });
+    assert.ok(!existsSync(join(designDir, "versions/v3.jsonl")));
+    // An added record renamed, then removed, then the folder is checked.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "T1", title: "Temporary" }],
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "T2", renameFrom: "T1" }],
+    });
+    await removePlanRecord({ ...options, item: "T2" });
     // Every write left the committed design text whole: a file per record,
     // version, link and change, reading back exactly as the store holds it.
     const text = await readDesignText(root);
@@ -748,6 +796,20 @@ test("plan versions: built comes from code links; finish needs every item built,
       // and manifest each write changed by its files alone are the whole
       // folder's.
       assert.deepEqual(text, designText(held));
+      // What the changes since the folder was held make is what a full
+      // remake makes.
+      const made = changedNext(
+        store,
+        new Map([...text].map(([p, t]) => [p, fileDigest(t)])),
+        store.db
+          .prepare("SELECT value FROM meta WHERE key='design-text-plan'")
+          .get()?.value,
+        [],
+      );
+      assert.deepEqual(made.digests, fullNext(store).digests);
+      assert.ok(
+        !text.has("plan/records/T1.json") && !text.has("plan/records/T2.json"),
+      );
       assert.equal(heldDigest(store), designTextHash(text));
       assert.deepEqual(
         new Map([...readManifest(store.db)].map(([p, e]) => [p, e.digest])),

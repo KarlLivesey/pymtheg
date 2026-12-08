@@ -566,14 +566,16 @@ export function readStoreIndex(
     raw.contentHash,
   );
 }
-/** Revision `id`'s records as readers ask for them (view.ts); the active
- * revision when `id` is left out; null when the store has no such revision. */
+/** Revision `id`'s records as readers ask for them (view.ts), from its
+ * whole index; the active revision when `id` is left out; null when the
+ * store has no such revision. Readers that look records up one at a time
+ * across the design answer from memory here; `readStoreRowsView` reads
+ * native records from the rows instead, for readers that read them a page
+ * at a time. */
 export function readStoreView(
   store: ArchitectureStore,
   id?: string,
 ): ArchitectureView | null {
-  const view = rowsView(store, id);
-  if (view !== undefined) return view;
   const index = readStoreIndex(store, id);
   return index && indexView(index);
 }
@@ -582,10 +584,19 @@ export async function readStoreViewAsync(
   store: ArchitectureStore,
   id?: string,
 ): Promise<ArchitectureView | null> {
-  const view = rowsView(store, id);
-  if (view !== undefined) return view;
   const index = await readStoreIndexAsync(store, id);
   return index && indexView(index);
+}
+/** `readStoreView` with the native plan's records read from the rows while
+ * they reflect revision `id` (the active one), so none is held whole: each
+ * lookup reads the rows, and a whole pass a page at a time. Any other
+ * revision, or rows that are behind, is read from its whole index. */
+export function readStoreRowsView(
+  store: ArchitectureStore,
+  id?: string,
+): ArchitectureView | null {
+  const view = rowsView(store, id);
+  return view !== undefined ? view : readStoreView(store, id);
 }
 /** The view of the active revision while the rows are current: its
  * documents other than the native plan's indexed (`indexResident`) and the
