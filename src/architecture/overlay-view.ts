@@ -74,15 +74,44 @@ export function overlayView(
         : []),
     ];
   };
-  const has = (id: string) => !!base.entity(id) || !!nativeWithId(id).length;
-  const edgesOf = (r: NativeRecord): ArchitectureEdge[] => {
-    const from = entityOf(r).id;
-    return planEdges(r.item, r.path, r.position).map((e) => ({
-      ...e,
-      from,
-      unresolved: !has(e.to),
-    }));
+  // How many native records a conflict renamed away from each ID.
+  const renamedFrom = new Map<string, number>();
+  for (const { conflictOf } of renamed.values())
+    renamedFrom.set(conflictOf, (renamedFrom.get(conflictOf) ?? 0) + 1);
+  // Which of `ids` some entity has (`withId` is not empty), asked of the
+  // native records together: an ID a conflict gave a record, or `plan:<ID>`
+  // when more records declare it than a conflict renamed.
+  const existing = (ids: readonly string[]) => {
+    const asked = [
+      ...new Set(
+        ids
+          .filter(
+            (id) =>
+              id.startsWith("plan:") && !base.entity(id) && !renamedTo.has(id),
+          )
+          .map((id) => id.slice(5)),
+      ),
+    ];
+    const declared = asked.length ? native.counts(asked) : new Map();
+    return (id: string) =>
+      !!base.entity(id) ||
+      renamedTo.has(id) ||
+      (id.startsWith("plan:") &&
+        (declared.get(id.slice(5)) ?? 0) > (renamedFrom.get(id) ?? 0));
   };
+  // A native record's entity ID, without its whole entity.
+  const idOf = (r: NativeRecord) =>
+    renamed.get(nativeKey(r))?.id ?? "plan:" + r.item.id;
+  // The edges of `records`, their targets resolved together.
+  const edgesOfAll = (records: readonly NativeRecord[]) => {
+    const planned = records.map((r) => planEdges(r.item, r.path, r.position));
+    const has = existing(planned.flat().map((e) => e.to));
+    return records.map((r, i): ArchitectureEdge[] => {
+      const from = idOf(r);
+      return planned[i]!.map((e) => ({ ...e, from, unresolved: !has(e.to) }));
+    });
+  };
+  const edgesOf = (r: NativeRecord) => edgesOfAll([r])[0]!;
   // Resident entities and edges by their index here.
   let entityIndex: Map<ArchitectureEntity, number> | undefined;
   let edgeIndex: Map<ArchitectureEdge, number> | undefined;
@@ -151,7 +180,8 @@ export function overlayView(
       const edges = resident.index.edges;
       for (let i = 0; i <= edges.length; i++) {
         for (const path of edgeStarts.get(i) ?? [])
-          for (const r of native.ofDocument(path)) yield* edgesOf(r);
+          for (const list of edgesOfAll([...native.ofDocument(path)]))
+            yield* list;
         if (i < edges.length) yield edges[i]!;
       }
     },

@@ -59,6 +59,11 @@ export function whileCurrent(
         () => rows.withId(id),
         () => own().withId(id),
       ),
+    counts: (ids) =>
+      read(
+        () => rows.counts(ids),
+        () => own().counts(ids),
+      ),
     withTitle: (title) =>
       read(
         () => rows.withTitle(title),
@@ -124,12 +129,23 @@ export function nativeRecordsOfRows(
     `SELECT l.ordinal, r.document, r.position, ${exactBody("r")} AS body FROM plan_record_links AS l JOIN plan_records AS r ON r.document = l.document AND r.position = l.position WHERE l.target = ? AND ${nativeSql(paths, "l.document")}`,
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
+  const counts = db.prepare(
+    `SELECT id, count(*) AS n FROM plan_records WHERE id IN (SELECT value FROM json_each(?)) AND ${native} GROUP BY id`,
+  );
   return {
     paths,
     ofDocument: function* (path) {
       for (const r of ofDocument.iterate(path)) yield rowOf(r);
     },
     withId: (id) => byId.all(id).map(rowOf),
+    counts: (ids) =>
+      new Map(
+        ids.length
+          ? counts
+              .all(JSON.stringify(ids))
+              .map((r) => [String(r.id), Number(r.n)] as const)
+          : [],
+      ),
     withTitle: (title) => byTitle.all(title).map(rowOf),
     repeated: () =>
       db
