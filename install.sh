@@ -135,8 +135,8 @@ in_use() {
     pid=${m##*/}
     case $pid in '' | *[!0-9]*) continue ;; esac
     if ps -p "$pid" >/dev/null 2>&1; then
-      v="$(sed -n 1p "$m")"
-      hold "$pid" "${v:-*}"
+      # A mark removed since (its process exited) holds nothing.
+      if v="$(sed -n 1p "$m" 2>/dev/null)"; then hold "$pid" "${v:-*}"; fi
     else
       rm -f "$m"
     fi
