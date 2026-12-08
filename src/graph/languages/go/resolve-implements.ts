@@ -217,7 +217,6 @@ export function implementsDecisions(r: GoResolver): ImplementsDecisions {
   const interfaces: {
     iface: GraphSymbol;
     methods: Map<string, InterfaceMethod>;
-    firstName: string;
   }[] = [];
   const types: { type: GraphSymbol; receiverNames?: ReadonlySet<string> }[] =
     [];
@@ -243,11 +242,7 @@ export function implementsDecisions(r: GoResolver): ImplementsDecisions {
         methods = undefined;
       }
       if (methods?.size) {
-        interfaces.push({
-          iface: symbol,
-          methods,
-          firstName: methods.values().next().value!.name,
-        });
+        interfaces.push({ iface: symbol, methods });
         decisions.complete.push(symbol.id);
       }
     } else if (
@@ -255,12 +250,16 @@ export function implementsDecisions(r: GoResolver): ImplementsDecisions {
       (symbol.data as { shape?: string } | undefined)?.shape
     ) {
       const pkg = pkgOf(r, symbol);
-      const flatStruct =
-        symbol.kind === "struct" &&
+      // A defined type with nothing embedded, fully known: its method set
+      // is the methods declared on it (a defined type over another type
+      // gains that type's fields, not its methods; anything it promotes
+      // shows as embedded).
+      const flat =
+        symbol.kind !== "alias" &&
         !view.unknown &&
         !view.uncertain &&
         view.embedded.length === 0;
-      const receiverNames = flatStruct
+      const receiverNames = flat
         ? ((pkg && r.memberMethodNames.get(`${pkg.key}\u0000${symbol.name}`)) ??
           noMethods)
         : undefined;
@@ -270,22 +269,26 @@ export function implementsDecisions(r: GoResolver): ImplementsDecisions {
       });
     }
   }
+  // Interfaces by each method name they require, in order.
+  const byName = new Map<string, number[]>();
+  interfaces.forEach(({ methods }, index) => {
+    for (const name of new Set([...methods.values()].map((m) => m.name)))
+      push2(byName, name, index);
+  });
   let skipped = 0;
   for (const { type, receiverNames } of types) {
-    if (receiverNames?.size === 0) {
-      skipped += interfaces.length;
-      continue;
-    }
-    for (const { iface, methods, firstName } of interfaces) {
-      // A known struct with no embeddings cannot promote any methods. If
-      // the first required name is absent from its declared receivers, the
-      // first method check would refute the pair. The name index includes
-      // all build variants and aliases of the receiver, so presence alone
-      // still requires the normal selector and signature checks below.
-      if (receiverNames && !receiverNames.has(firstName)) {
-        skipped++;
-        continue;
-      }
+    // A type with nothing embedded (`receiverNames`, its declared methods)
+    // cannot promote any method: a required name it does not declare
+    // refutes the pair at that method's check, whatever comes before it,
+    // so only interfaces whose every name it declares are checked. The name
+    // index includes all build variants and aliases of the receiver, so
+    // presence alone still requires the normal selector and signature
+    // checks below.
+    const candidates =
+      receiverNames && namedBy(byName, interfaces, receiverNames);
+    skipped += candidates ? interfaces.length - candidates.length : 0;
+    for (const index of candidates ?? interfaces.keys()) {
+      const { iface, methods } = interfaces[index]!;
       let byValue = true;
       let byPointer = true;
       let refuted = false;
@@ -345,6 +348,26 @@ export function implementsDecisions(r: GoResolver): ImplementsDecisions {
   count("go.typeInterfacePairs", types.length * interfaces.length);
   count("go.typeInterfacePairsSkipped", skipped);
   return decisions;
+}
+
+/**
+ * The interfaces (by index, in order) every one of whose method names is in
+ * `names`.
+ */
+function namedBy(
+  byName: ReadonlyMap<string, number[]>,
+  interfaces: readonly { methods: Map<string, InterfaceMethod> }[],
+  names: ReadonlySet<string>,
+): number[] {
+  const found = new Set<number>();
+  for (const name of names)
+    for (const index of byName.get(name) ?? [])
+      if (
+        !found.has(index) &&
+        [...interfaces[index]!.methods.values()].every((m) => names.has(m.name))
+      )
+        found.add(index);
+  return [...found].sort((a, b) => a - b);
 }
 
 /** This run's dispatch sets and `implements` links from the decisions. */
