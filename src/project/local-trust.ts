@@ -23,6 +23,7 @@ import {
   link,
   mkdir,
   readFile,
+  readlink,
   realpath,
   rename,
   stat,
@@ -31,7 +32,14 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
-import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
+import {
+  basename,
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  resolve,
+} from "node:path";
 import { identity, json } from "../shared/identity.js";
 import {
   projectTrustValues,
@@ -139,36 +147,57 @@ export async function insideCheckout(
   folder: string,
   root: string,
 ): Promise<boolean> {
-  let rootInfo;
+  const rootInfo = await stat(root).catch(() => undefined);
+  if (!rootInfo) return false;
+  // Each level up from `start`, compared with the checkout by identity.
+  const reaches = async (start: string): Promise<boolean> => {
+    for (let dir = start; ; ) {
+      try {
+        const info = await stat(dir);
+        if (info.dev === rootInfo.dev && info.ino === rootInfo.ino) return true;
+      } catch {
+        /* an unreadable or missing level: keep walking up */
+      }
+      const parent = dirname(dir);
+      if (parent === dir) return false;
+      dir = parent;
+    }
+  };
+  // The folder as written (resolved when it exists): a level of the path
+  // that is the checkout, a link inside it to somewhere else included.
+  let written = folder;
   try {
-    rootInfo = await stat(root);
+    written = await realpath(folder);
   } catch {
-    return false;
+    /* walked as written */
   }
-  // A folder not made yet lies where its nearest existing ancestor really
-  // is: that ancestor is resolved (through any symlink) and walked from.
+  if (await reaches(written)) return true;
+  // And where a folder not made yet would be made: its nearest existing
+  // ancestor, resolved through any link, a dangling one followed to where it
+  // points.
   let dir = folder;
-  for (;;) {
+  for (let links = 0; ; ) {
     try {
       dir = await realpath(dir);
       break;
     } catch {
-      const parent = dirname(dir);
-      if (parent === dir) break;
-      dir = parent;
+      /* not there: a dangling link, or a level to go up from */
     }
-  }
-  for (;;) {
+    let target: string | undefined;
     try {
-      const info = await stat(dir);
-      if (info.dev === rootInfo.dev && info.ino === rootInfo.ino) return true;
+      target = await readlink(dir);
     } catch {
-      /* an unreadable or missing level: keep walking up */
+      /* not a link */
+    }
+    if (target !== undefined && ++links <= 40) {
+      dir = resolve(dirname(dir), target);
+      continue;
     }
     const parent = dirname(dir);
-    if (parent === dir) return false;
+    if (parent === dir) break;
     dir = parent;
   }
+  return reaches(dir);
 }
 /** Whether a tool file lies inside the checkout (its folder, by identity). */
 export async function toolInsideCheckout(

@@ -338,6 +338,17 @@ test("command-line init: flags answer, no terminal records source only and says 
     });
     assert.notEqual(inside.status, 0);
     assert.match(inside.stderr + inside.stdout, /lies inside this checkout/);
+    // Also a folder not made yet below a link in the checkout that points
+    // outside it: the path as written passes through the checkout.
+    const outside = join(root, "e-outside");
+    await mkdir(outside);
+    symlinkSync(outside, join(e, "out"));
+    const through = init([e, "--trust"], {
+      ...process.env,
+      PYMTHEG_CONFIG_HOME: join(e, "out", "missing"),
+    });
+    assert.notEqual(through.status, 0);
+    assert.match(through.stderr + through.stdout, /lies inside this checkout/);
     const env = { ...process.env };
     delete env.PYMTHEG_CONFIG_HOME;
     const lost = init([e, "--trust"], {
