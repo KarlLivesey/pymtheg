@@ -17,7 +17,7 @@ import {
   planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
-import { planSchema, type PlanItem } from "./schema.js";
+import { canonicalPlanItem, planSchema, type PlanItem } from "./schema.js";
 import {
   readStoreDocument,
   storeDocumentHashes,
@@ -153,12 +153,15 @@ export function readNativePlanPart(
  * a write leaves that page as it is. */
 export type PlanLayout = { path: string; hash: string; ids?: string[] }[];
 
-/** A page's text: the plan's own fields and its records. Made only for a
- * page that is written. */
+/** A plan document's text: the plan's own fields and its records, each in
+ * the plan-item schema's key order (`canonicalPlanItem`), as the design
+ * folder's record files hold them. Made only for a document that is
+ * written. */
 export const pageText = (
   fields: Record<string, unknown>,
   items: readonly PlanItem[],
-) => JSON.stringify({ ...fields, items }, null, 2);
+) =>
+  JSON.stringify({ ...fields, items: items.map(canonicalPlanItem) }, null, 2);
 
 /**
  * The native plan documents that hold `items` (the whole plan after a

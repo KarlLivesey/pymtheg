@@ -65,8 +65,12 @@ export async function prepareDesignSave(
     ...nativeDocumentsOf(current),
     ...nativeDocumentsOf(next),
   ]);
+  // Read whole for the heading prepare (as plain documents: a stored one
+  // carries its hash and size besides).
   const others = (documents: ArchitectureDocument[]) =>
-    documents.filter((d) => !plans.has(d.path));
+    documents
+      .filter((d) => !plans.has(d.path))
+      .map(({ path, text }) => ({ path, text }));
   const linked = linkedHeadings(store, head, current, next);
   const prepared = others(next).some((d) => /\.(md|rst)$/i.test(d.path))
     ? (await prepareSaveInWorker(others(current), others(next), signal, linked))
