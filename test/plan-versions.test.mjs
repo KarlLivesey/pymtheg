@@ -86,6 +86,12 @@ import {
 } from "../dist/architecture/design-sync.js";
 
 import {
+  closeHistory,
+  loadRun,
+  runHistory,
+  saveRun,
+} from "../dist/mcp/run-history.js";
+import {
   pym,
   writer,
   goSource,
@@ -1934,8 +1940,42 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         [flipped.inputs, flipped.round, flipped.inputCurrent],
         [["handoff-notes.md"], 2, true],
       );
+      // Kept verification runs go with the history: one that read a private
+      // source's file stays here, the other is read by its ID in a fresh
+      // checkout, its paths there.
+      const runs = runHistory(root);
+      for (const [id, file] of [
+        ["shared-run", join(root, "main.pym")],
+        ["private-run", join(notes, "secret.pym")],
+      ])
+        saveRun(runs, {
+          id,
+          file,
+          kind: "check",
+          report: { snapshot: { files: [{ file }] } },
+          ir: null,
+          overlays: [],
+        });
+      closeHistory(runs);
       const archive = join(notes, "history.json");
       assert.equal((await pym(root, "history", "export", archive)).code, 0);
+      const fresh = join(notes, "fresh");
+      await mkdir(fresh);
+      assert.equal((await pym(fresh, "history", "import", archive)).code, 0);
+      const exported = await readFile(archive, "utf8");
+      const arrived = runHistory(fresh);
+      try {
+        assert.deepEqual(
+          [
+            JSON.parse(exported).verification.runs.map((r) => r.id),
+            exported.includes(root),
+            loadRun(arrived, "shared-run")?.file,
+          ],
+          [["shared-run"], false, join(fresh, "main.pym")],
+        );
+      } finally {
+        closeHistory(arrived);
+      }
       // The always-private document is in no revision of the export (the
       // flipped one was shared in earlier revisions, as their history).
       assert.ok(
