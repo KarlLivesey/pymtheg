@@ -94,6 +94,34 @@ const entity = (records, name) =>
       r.hash !== null &&
       JSON.parse(r.key)[1] === `plan:${name}`,
   );
+/** Recorded history with each random ID named for what it is: a record by
+ * its kind, key and how many records it replaced; a checkpoint by its
+ * order. */
+const sameHistory = ({ records, changes }) => {
+  const byId = new Map(records.map((r) => [r.id, r]));
+  const checkpoints = new Map();
+  for (const change of changes)
+    if (change.checkpoint && !checkpoints.has(change.checkpoint))
+      checkpoints.set(change.checkpoint, `checkpoint ${checkpoints.size}`);
+  const named = (text) => checkpoints.get(text) ?? text;
+  const name = (id) => {
+    let depth = 0;
+    for (let r = byId.get(id); r?.previous; r = byId.get(r.previous)) depth++;
+    const r = byId.get(id);
+    return `${r.kind} ${named(r.key)} ${depth}`;
+  };
+  return JSON.stringify({
+    records: records
+      .map((r) => [name(r.id), r.hash, r.previous && name(r.previous)])
+      .sort(),
+    changes: changes.map((c) => ({
+      ...c,
+      id: undefined,
+      checkpoint: named(c.checkpoint),
+      changes: c.changes.map((d) => [name(d.record), d.before, d.after]).sort(),
+    })),
+  });
+};
 const failNextReceipt = (root) => {
   const db = openDatabase(storagePath(root, "planning"));
   db.exec(
@@ -282,6 +310,62 @@ test("record identities survive edits and reopen; removed and re-added records g
     const back = entity(exportStoreRecordedHistory(store).records, "R1");
     assert.notEqual(back.id, requirement.id);
     assert.equal(back.previous, requirement.id);
+    // A store kept open records each save against the records it last
+    // committed; one reopened for every save compares with every row. Both
+    // record the same history, record IDs aside (they are random).
+    const steps = [
+      plan(),
+      plan("Edited"),
+      plan("Edited", false),
+      plan(),
+      plan("x").map((d) => ({
+        ...d,
+        text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [] }),
+      })),
+      plan("Another requirement"),
+    ];
+    const kept = await open("kept", { writer: writer("machine-A") });
+    for (const [i, step] of steps.entries())
+      await saveStoreCheckpoint(kept, `step ${i}`, "local", step);
+    for (const [i, step] of steps.entries()) {
+      const reopened = await open("reopened", { writer: writer("machine-A") });
+      await saveStoreCheckpoint(reopened, `step ${i}`, "local", step);
+      closeArchitectureStore(reopened);
+    }
+    const reader = await open("reopened", { readOnly: true });
+    assert.equal(
+      sameHistory(exportStoreRecordedHistory(kept)),
+      sameHistory(exportStoreRecordedHistory(reader)),
+    );
+    // A writer of an older release saves between two of the kept store's
+    // and leaves the commit's mark as it was: the next save still records
+    // what changed since.
+    const first = await open("older", { writer: writer("machine-A") });
+    await saveStoreCheckpoint(first, "one", "local", design("One"));
+    const recorded = (path) =>
+      exportStoreRecordedHistory(first).records.find(
+        (r) => r.kind === "document" && r.key === path,
+      )?.hash ?? null;
+    const one = recorded("design.md");
+    const mark = first.db.prepare("SELECT * FROM recorded_index").get();
+    const older = await open("older", { writer: writer("machine-B") });
+    await saveStoreCheckpoint(older, "two", "local", [
+      ...design("Two"),
+      { path: "extra.md", text: "# Extra\n" },
+    ]);
+    older.db.exec("DELETE FROM recorded_index");
+    older.db
+      .prepare(
+        `INSERT INTO recorded_index VALUES (${Object.keys(mark)
+          .map(() => "?")
+          .join(",")})`,
+      )
+      .run(...Object.values(mark));
+    await saveStoreCheckpoint(first, "one again", "local", design("One"));
+    assert.deepEqual(
+      [recorded("design.md"), recorded("extra.md")],
+      [one, null],
+    );
     // A large document's kept digest is reused only while its text is the
     // same: each recorded digest is the one its entity's JSON gives, in the
     // index schema's form, whichever way it was saved.

@@ -10,6 +10,12 @@ export const layout = {
   graphSync: ".pymtheg/rebuildable/graph-sync.lease",
   /** The files auto-sync read, by stat key, for a warm start (graph/known-files.ts). */
   knownFiles: ".pymtheg/rebuildable/known-files.json",
+  /** Auto-sync's notice count, read by its sync process: one file per owner,
+   * this name followed by `.<pid>.<id>` (graph/live-inventory.ts). */
+  graphSyncNotices: ".pymtheg/rebuildable/graph-sync-notices",
+  /** The process groups a sync process started: one file per process, this
+   * name followed by `.<pid>.<id>` (backends/child-groups.ts). */
+  graphSyncGroups: ".pymtheg/rebuildable/graph-sync-groups",
   runs: ".pymtheg/rebuildable/runs.sqlite",
   /** Every MCP run's results, by run ID (mcp/run-history.ts): local and
    * kept, not rebuildable. */

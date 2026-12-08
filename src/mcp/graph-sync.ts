@@ -7,7 +7,8 @@
  * syncs, so a sync never holds up the process's queries.
  */
 import type { GraphProgress } from "../graph/commands.js";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 import { agentLimits } from "./limits.js";
 import { freemem } from "node:os";
@@ -25,6 +26,7 @@ import {
   registerSource,
   unregisterSource,
   type InventorySource,
+  writeNotices,
 } from "../graph/live-inventory.js";
 import {
   closeDaemonClient,
@@ -170,11 +172,13 @@ export async function startProjectSync(
   // process (its working directory gone) syncs it no more.
   const identity = rootIdentity(root);
   const registry = await discoverLanguages();
-  // The sync worker keeps its index session (a TypeScript program, Rust
-  // setup) from one sync to the next, idle or not: it is ended only when
-  // the machine is short of memory, which the next sync then rebuilds.
+  // The sync worker is a process of its own that keeps its index session
+  // (a TypeScript program, Rust setup) from one sync to the next. It is
+  // ended after the jobs' idle time with no sync, or when the machine is
+  // short of memory, and its memory then goes back to the system (a
+  // worker thread's would stay in this process); the next sync rebuilds it.
   const jobs = graphJobs.createGraphJobs(root, {
-    idleMs: 2 ** 31 - 1,
+    separateProcess: true,
     retireAfter: (memory) =>
       freemem() < Math.max(1024 * 1024 * 1024, memory.liveBytes),
   });
@@ -196,7 +200,13 @@ export async function startProjectSync(
       const job = graphJobs.start(
         jobs,
         { command: "sync" },
-        { snapshot, counter },
+        {
+          snapshot,
+          counter,
+          ...(autoSync.inventory.noticesFile
+            ? { noticesFile: autoSync.inventory.noticesFile }
+            : {}),
+        },
       );
       // A query waiting for this sync reports where it is (graph.ts).
       const report = (progress: GraphProgress) => {
@@ -219,12 +229,28 @@ export async function startProjectSync(
         );
     },
   });
+  // The sync process shares no memory: it reads the notice count from this
+  // file. One it cannot read makes every capture read as not current.
+  // Its own file, named for this owner: another session's auto-sync on the
+  // same project counts its own notices and never writes this one.
+  autoSync.inventory.noticesFile = `${storagePath(root, "graphSyncNotices")}.${process.pid}.${randomUUID()}`;
+  try {
+    storagePath(root, "graphSyncNotices", true);
+  } catch {
+    // No folder: nothing is written, and nothing reads as current.
+  }
+  writeNotices(
+    autoSync.inventory.noticesFile,
+    Atomics.load(autoSync.inventory.counter, 0),
+  );
   return { autoSync, jobs };
 }
 
 export async function stopProjectSync(sync: ProjectSync): Promise<void> {
   stopAutoSync(sync.autoSync);
   await graphJobs.close(sync.jobs);
+  const noticesFile = sync.autoSync.inventory.noticesFile;
+  if (noticesFile) rmSync(noticesFile, { force: true });
 }
 
 /**

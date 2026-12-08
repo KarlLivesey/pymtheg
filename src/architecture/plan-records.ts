@@ -75,28 +75,51 @@ const changesRecord = (input: PlanRecordInput) =>
   input.fromHeading !== undefined ||
   input.renameFrom !== undefined;
 
-/** `items` with record `from` renamed to `to`: the record, and every
- * connection, parent and link baseline that names it. */
-function renameRecord(items: PlanItem[], from: string, to: string) {
-  const record = items.find((i) => i.id === from);
-  if (!record || items.some((i) => i.id === to))
+/** The plan being changed: its records, each copied before its first
+ * change (`own`), so records a change leaves alone stay the objects the plan
+ * was read as; and each ID's first position. */
+interface Changing {
+  next: PlanItem[];
+  at: Map<string, number>;
+  own: (index: number) => PlanItem;
+}
+
+/** Record `from` renamed to `to`: the record, and every connection, parent
+ * and link baseline that names it. */
+function renameRecord(plan: Changing, from: string, to: string) {
+  const index = plan.at.get(from);
+  if (index === undefined || plan.at.has(to))
     throw new PlanVersionError(
       "invalid-input",
-      record
+      index !== undefined
         ? `Cannot rename ${from} to ${to}: ${to} is already a record; nothing was saved.`
         : `Cannot rename ${from} to ${to}: there is no record ${from}; nothing was saved.`,
       [from, to],
     );
+  const record = plan.own(index);
   Object.assign(record, renamedRecord(record, to));
+  // Another definition of `from` (a plan with a repeated ID) is found
+  // under it from now on.
+  const again = plan.next.findIndex((i) => i.id === from);
+  if (again < 0) plan.at.delete(from);
+  else plan.at.set(from, again);
+  plan.at.set(to, index);
   const [old, now] = ["plan:" + from, "plan:" + to];
-  for (const item of items) {
+  plan.next.forEach((named, i) => {
+    if (
+      !named.links.some((l) => l.target === old) &&
+      named.parent !== old &&
+      named.linkBaselines?.[old] === undefined
+    )
+      return;
+    const item = plan.own(i);
     for (const link of item.links) if (link.target === old) link.target = now;
     if (item.parent === old) item.parent = now;
     if (item.linkBaselines?.[old] !== undefined) {
       const { [old]: baseline, ...rest } = item.linkBaselines;
       item.linkBaselines = { ...rest, [now]: baseline! };
     }
-  }
+  });
 }
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -114,14 +137,29 @@ export function planRecords(
    * (`PlanRecords.definedIn` without the native plan); none by default. */
   elsewhere: (id: string) => readonly string[] = () => [],
 ): PlanItem[] {
-  const next = structuredClone(items) as PlanItem[];
+  // Only the records this change edits are copied: a plan of many records
+  // is not copied whole for each change.
+  const next = [...items];
+  const at = new Map<string, number>();
+  next.forEach((item, i) => {
+    if (!at.has(item.id)) at.set(item.id, i);
+  });
+  const owned = new Set<number>();
+  const own = (index: number) => {
+    if (!owned.has(index)) {
+      next[index] = structuredClone(next[index]!);
+      owned.add(index);
+    }
+    return next[index]!;
+  };
+  const plan: Changing = { next, at, own };
   for (const input of allInputs)
     if (input.renameFrom)
-      renameRecord(next, bare(input.renameFrom), bare(input.item));
+      renameRecord(plan, bare(input.renameFrom), bare(input.item));
   // A record an imported plan document defines is planned under its own ID
   // and read there: never copied into the native plan, which would shadow
   // it, and never edited here.
-  const native = new Set(next.map((i) => i.id));
+  const native = new Set(at.keys());
   const imported = (id: string) => {
     const documents = native.has(id) ? [] : elsewhere(id);
     if (documents.length > 1)
@@ -144,7 +182,7 @@ export function planRecords(
       );
     return false;
   });
-  const before = new Set(next.map((i) => i.id));
+  const before = new Set(at.keys());
   const missingTitle = inputs
     .filter((i) => !before.has(bare(i.item)) && !i.title?.trim())
     .map((i) => bare(i.item));
@@ -156,11 +194,16 @@ export function planRecords(
     );
   for (const input of inputs) {
     const id = bare(input.item);
-    let record = next.find((i) => i.id === id);
-    if (!record) {
+    const index = at.get(id);
+    // Planning a record into a version alone leaves the record as it is.
+    if (index !== undefined && !changesRecord(input)) continue;
+    let record: PlanItem;
+    if (index === undefined) {
       record = newPlanItem(id);
       next.push(record);
-    }
+      at.set(id, next.length - 1);
+      owned.add(next.length - 1);
+    } else record = own(index);
     if (input.kind) record.kind = input.kind;
     if (input.title?.trim()) record.title = input.title.trim();
     if (input.note !== undefined) record.detail = input.note;
@@ -205,14 +248,13 @@ export function planRecords(
       record.status = input.status;
     }
   }
-  const ids = new Set(next.map((i) => i.id));
   const unknown = inputs
     .flatMap((i) => [
       ...(i.connections ?? []).map((c) => c.to),
       ...(typeof i.parent === "string" ? [i.parent] : []),
     ])
     .map(bare)
-    .filter((to) => !ids.has(to) && imported(to) === undefined);
+    .filter((to) => !at.has(to) && imported(to) === undefined);
   if (unknown.length)
     throw new PlanVersionError(
       "item-not-found",
@@ -233,7 +275,8 @@ export function planRecords(
       looped.map(bare),
     );
   for (const input of inputs) {
-    const record = next.find((i) => i.id === bare(input.item))!;
+    if (!input.heading && !input.connections?.length) continue;
+    const record = own(at.get(bare(input.item))!);
     if (
       input.heading &&
       !record.links.some(
@@ -268,7 +311,9 @@ export function planRecords(
         };
     }
   }
-  for (const record of next) {
+  // Records read from the plan were valid; the changed ones are checked.
+  for (const index of owned) {
+    const record = next[index]!;
     const parsed = planItemSchema.safeParse(record);
     if (!parsed.success)
       throw new PlanVersionError(

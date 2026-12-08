@@ -3,13 +3,24 @@
 // hands back a progress handle, and a cancelled or crashed job leaves a store
 // the next index repairs to what a cold index gives.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { until } from "./until.mjs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { Worker } from "node:worker_threads";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
   indexProject,
@@ -170,6 +181,70 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     const next = await run(jobs);
     assert.equal(next.state, "complete");
     assert.deepEqual(await differencesFromCold(base, root, registry), []);
+    // A worker run as a separate process that cannot start ends its job,
+    // and its jobs close.
+    const unstarted = graphJobs.createGraphJobs(root, {
+      separateProcess: true,
+      processExecPath: join(base, "no-node"),
+    });
+    assert.equal((await run(unstarted)).state, "error");
+    await graphJobs.close(unstarted);
+    // One waiting on the store's write lock is ended by close: SIGTERM,
+    // then SIGKILL when the grace (here none) ends.
+    const now = {
+      schedule: (callback) => setImmediate(callback),
+      cancel: (handle) => clearImmediate(handle),
+    };
+    const held = graphJobs.createGraphJobs(root, {
+      separateProcess: true,
+      cancelClock: now,
+      graceMs: 0,
+    });
+    const lock = new DatabaseSync(`${graphAt(root)}-turnstile`);
+    lock.exec("BEGIN IMMEDIATE");
+    try {
+      write("1.syn", "edited source 1");
+      const waiting = graphJobs.start(held, { command: "index" });
+      // It opens the turnstile and takes it in one synchronous step: once
+      // it holds the file open it waits there, where no signal handler runs
+      // (Linux: /proc).
+      if (process.platform === "linux") {
+        const turnstile = realpathSync(`${graphAt(root)}-turnstile`);
+        const read = (path) => {
+          try {
+            return readFileSync(path, "utf8");
+          } catch {
+            return "";
+          }
+        };
+        const waitsOnLock = () =>
+          readdirSync("/proc")
+            .filter((pid) => /^\d+$/.test(pid))
+            .some((pid) => {
+              const stat = read(`/proc/${pid}/stat`).split(") ")[1] ?? "";
+              if (stat.split(" ")[1] !== String(process.pid)) return false;
+              if (!read(`/proc/${pid}/cmdline`).includes("graph-sync-process"))
+                return false;
+              try {
+                return readdirSync(`/proc/${pid}/fd`).some((fd) => {
+                  try {
+                    return readlinkSync(`/proc/${pid}/fd/${fd}`) === turnstile;
+                  } catch {
+                    return false;
+                  }
+                });
+              } catch {
+                return false;
+              }
+            });
+        await until(waitsOnLock);
+      } else await new Promise((resolve) => waiting.listeners.add(resolve));
+      await graphJobs.close(held);
+      assert.equal(waiting.exited, true);
+    } finally {
+      lock.exec("ROLLBACK");
+      lock.close();
+    }
   } finally {
     await graphJobs.close(jobs);
     rmSync(base, { recursive: true, force: true });

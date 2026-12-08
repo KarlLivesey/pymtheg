@@ -76,13 +76,14 @@ export function saveCheckpoint(
     {
       id: index.id,
       documents: index.documents,
-      record: (checkpoint, snapshot, time) =>
+      record: (checkpoint, snapshot, time, parent) =>
         commitIndexRecords(
           recorded,
           indexRecords(index),
           checkpoint,
           snapshot,
           time,
+          parent,
         ),
     },
     expectedRevision,
@@ -123,13 +124,14 @@ export function savePreparedCheckpoint(
     {
       id: prepared.id,
       documents: prepared.documents,
-      record: (checkpoint, snapshot, time) =>
+      record: (checkpoint, snapshot, time, parent) =>
         commitIndexRecords(
           recorded,
           prepared.records,
           checkpoint,
           snapshot,
           time,
+          parent,
         ),
     },
     expectedRevision,
@@ -147,7 +149,13 @@ export function savePreparedCheckpoint(
 interface SnapshotToSave {
   id: string;
   documents: readonly { path: string; hash: string }[];
-  record: (checkpoint: string, snapshot: string, time: string) => void;
+  record: (
+    checkpoint: string,
+    snapshot: string,
+    time: string,
+    /** The checkpoint it follows. */
+    parent: string | null,
+  ) => void;
 }
 
 /** Writes the checkpoint; returns its ID (the active one when an unchanged
@@ -267,7 +275,12 @@ function writeCheckpoint(
       id,
     );
     options.inTransaction?.(db, recorded, id);
-    saved.record(id, snapshotId, created);
+    saved.record(
+      id,
+      snapshotId,
+      created,
+      typeof active === "string" ? active : null,
+    );
     db.exec("COMMIT");
     return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {
