@@ -60,14 +60,27 @@ async function entry(
   }
 }
 
-/** Sets a plain file's time to now, making it if missing; a link is left. */
+/**
+ * Sets a plain file's time to now, making it if missing. Opened without
+ * following a link and without waiting (a FIFO there never blocks), and
+ * left alone unless it is a regular file.
+ */
 async function touch(path: string): Promise<void> {
-  const file = await open(
-    path,
-    constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW,
-    0o600,
-  );
+  let file;
   try {
+    file = await open(
+      path,
+      constants.O_WRONLY |
+        constants.O_CREAT |
+        constants.O_NOFOLLOW |
+        constants.O_NONBLOCK,
+      0o600,
+    );
+  } catch {
+    return;
+  }
+  try {
+    if (!(await file.stat()).isFile()) return;
     const now = new Date(pruneHooks.now());
     await file.utimes(now, now);
   } finally {
@@ -104,7 +117,7 @@ export async function useAndPrune(
     if (pruned.has(root)) return;
     pruned.add(root);
     const marker = await entry(join(root, MARKER));
-    if (marker && (!marker.file || marker.age < PRUNE_AGE_MS)) return;
+    if (marker && (!marker.file || marker.age <= PRUNE_AGE_MS)) return;
     await touch(join(root, MARKER));
     for (const name of await readdir(root)) {
       const folder = join(root, name);
@@ -120,7 +133,7 @@ export async function useAndPrune(
         continue;
       }
       // rm does not follow links below the folder.
-      if (used.age >= UNUSED_AGE_MS)
+      if (used.age > UNUSED_AGE_MS)
         await rm(folder, { recursive: true, force: true });
     }
   } catch {
@@ -137,7 +150,7 @@ async function removeAbandoned(folder: string): Promise<void> {
     if (!item.isFile() || !item.name.endsWith(".tmp")) continue;
     const path = join(item.parentPath, item.name);
     const found = await entry(path);
-    if (found?.file && found.age >= PRUNE_AGE_MS)
+    if (found?.file && found.age > PRUNE_AGE_MS)
       await rm(path, { force: true });
   }
 }

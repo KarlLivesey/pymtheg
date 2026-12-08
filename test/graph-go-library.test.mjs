@@ -5,7 +5,9 @@
 // golang/tools' `gob.NewDecoder(r).Decode(v)`, samber/lo's `is.NoError(err)`
 // on `is := assert.New(t)`, esbuild's `t.Run(fmt.Sprintf(...), ...)`.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -734,6 +736,26 @@ test("a member of a dependency type is its declaring owner, read from the module
         process.env.PYMTHEG_CACHE_HOME = previousCache;
       }
       await readFile(join(aside, "9".repeat(24), ".used"));
+      // A FIFO where the stamp goes: never opened to wait on, left as it is.
+      const piped = join(cache, "piped-cache");
+      await mkdir(join(piped, "go-dependency-files", current), {
+        recursive: true,
+      });
+      execFileSync("mkfifo", [
+        join(piped, "go-dependency-files", current, ".used"),
+      ]);
+      process.env.PYMTHEG_CACHE_HOME = piped;
+      pruneHooks.forget();
+      try {
+        assert.ok(await dependencyReadsFolder(checkout));
+      } finally {
+        process.env.PYMTHEG_CACHE_HOME = previousCache;
+      }
+      assert.ok(
+        (
+          await lstat(join(piped, "go-dependency-files", current, ".used"))
+        ).isFIFO(),
+      );
     } finally {
       process.env.PYMTHEG_CACHE_HOME = previousCache;
       await rm(checkout, { recursive: true, force: true });
