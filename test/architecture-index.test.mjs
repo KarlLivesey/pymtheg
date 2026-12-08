@@ -85,6 +85,9 @@ const planRecord = (id, fields = {}) => ({ ...newPlanItem(id), ...fields });
 // The imported R1's ID once its conflict with the native R1 renames it.
 const crafted =
   "plan:R1@" + hash(JSON.stringify(["docs/imported-plan.json", ["items", 0]]));
+// The native R1's ID (at position 1) once an import repeats R1.
+const nativeConflictId =
+  "plan:R1@" + hash(JSON.stringify(["architecture/plan.json", ["items", 1]]));
 const viewFixtures = () => {
   const headings = {
     path: "REQ.md",
@@ -161,6 +164,18 @@ const viewFixtures = () => {
           title: "Crafted",
           links: [{ kind: "depends-on", target: "plan:R9" }],
         }),
+      ]),
+      planDocument("docs/imported-plan.json", [
+        planRecord("R1", { title: "Imported R1" }),
+      ]),
+      registry("docs/imported-plan.json"),
+    ],
+    // A native record declaring the conflict ID the native R1 gets once an
+    // import repeats R1: both answer that ID.
+    declaredMatch: [
+      planDocument("architecture/plan.json", [
+        planRecord(nativeConflictId.slice(5), { title: "Declared match" }),
+        planRecord("R1", { title: "Native R1" }),
       ]),
       planDocument("docs/imported-plan.json", [
         planRecord("R1", { title: "Imported R1" }),

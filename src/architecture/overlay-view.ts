@@ -52,19 +52,25 @@ export function overlayView(
     if (list) list.push(at);
     else renamedTo.set(id, [at]);
   }
+  // The records a conflict gave this ID, and those that declare it (and
+  // kept it); a record may declare another's conflict ID.
   const nativeWithId = (id: string): NativeRecord[] => {
-    const named = renamedTo.get(id);
-    if (named) {
-      const conflictOf = renamed.get(named[0]!)!.conflictOf;
-      return native
-        .withId(conflictOf.slice(5))
-        .filter((r) => named.includes(`${r.path}\0${r.position}`));
-    }
-    return id.startsWith("plan:")
-      ? native
-          .withId(id.slice(5))
-          .filter((r) => !renamed.has(`${r.path}\0${r.position}`))
-      : [];
+    const named = renamedTo.get(id) ?? [];
+    const conflictOf = named.length
+      ? renamed.get(named[0]!)!.conflictOf
+      : undefined;
+    return [
+      ...(conflictOf
+        ? native
+            .withId(conflictOf.slice(5))
+            .filter((r) => named.includes(`${r.path}\0${r.position}`))
+        : []),
+      ...(id.startsWith("plan:")
+        ? native
+            .withId(id.slice(5))
+            .filter((r) => !renamed.has(`${r.path}\0${r.position}`))
+        : []),
+    ];
   };
   const withId = (id: string) =>
     inOrder([
