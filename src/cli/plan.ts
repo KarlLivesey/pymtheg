@@ -93,7 +93,10 @@ function documentText(r: DocumentRecords) {
         ]
       : []),
   ];
-  return `From ${r.document}: ${parts.join("; ") || "no headings with an ID"}.`;
+  return (
+    `From ${r.document}: ${parts.join("; ") || "no headings with an ID"}.` +
+    (r.privateText ? `\nWarning: ${r.privateText}` : "")
+  );
 }
 const usage = (message: string) =>
   new PlanVersionError("invalid-input", message);

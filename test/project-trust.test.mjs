@@ -21,7 +21,11 @@ import {
   initializeWorkspace,
   checkoutTrust,
 } from "../dist/project/workspace.js";
-import { trustFile, writeLocalTrust } from "../dist/project/local-trust.js";
+import {
+  trustFile,
+  trustLockHooks,
+  writeLocalTrust,
+} from "../dist/project/local-trust.js";
 import { askTrust, TrustCancelled } from "../dist/project/trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
 import * as architectureAccess from "../dist/studio/service-architecture-access.js";
@@ -212,6 +216,25 @@ test("concurrent writers keep each other's answers", async () => {
     assert.equal(await checkoutTrust(projects[0]), "source-only");
     for (const project of projects.slice(1))
       assert.equal(await checkoutTrust(project), "trusted");
+    // Another writer looking for the lock reads the lock database for a
+    // moment; releasing the lock must not fail while it does.
+    const { DatabaseSync } = await import("node:sqlite");
+    let reader;
+    trustLockHooks.afterLock = async () => {
+      reader = new DatabaseSync(
+        join(dirname(trustFile()), "trust.lock.sqlite"),
+      );
+      reader.exec("BEGIN");
+      reader.prepare("SELECT count(*) FROM sqlite_master").get();
+    };
+    try {
+      await writeLocalTrust(projects[0], "trusted");
+    } finally {
+      trustLockHooks.afterLock = undefined;
+      reader?.exec("ROLLBACK");
+      reader?.close();
+    }
+    assert.equal(await checkoutTrust(projects[0]), "trusted");
   });
 });
 

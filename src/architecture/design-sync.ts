@@ -38,6 +38,7 @@ import {
   stateDigest,
   writeManifest,
   type FolderState,
+  type Manifest,
 } from "./design-folder.js";
 import {
   changedNext,
@@ -138,7 +139,12 @@ async function save(store: ArchitectureStore, force: boolean) {
     folder = scanDesignFolder(root, noManifest(), true);
     if (folder) {
       const current = texts(folder);
-      refuseInconsistentPlan(current);
+      // A folder this store's own stopped write left part way is finished,
+      // never refused as an inconsistent plan; but only when it differs
+      // from what the store last held just as that write changes it.
+      if (meta(store, writing) === undefined) refuseInconsistentPlan(current);
+      else if (!force && !onlyThisWrite(folder, manifest, next.digests))
+        return "changed-outside" as const;
       // Text this store never wrote, or changed since it did, is kept; the
       // folder as init leaves it holds no design yet, and a folder write
       // that stopped part way is this store's own.
@@ -205,6 +211,15 @@ export function designFilesState(
   root: string,
 ): DesignFilesState {
   const storeRevision = storeActiveRevisionId(store) ?? null;
+  // A folder write that stopped part way: the next write or read check
+  // finishes it.
+  if (meta(store, writing) !== undefined)
+    return {
+      inSync: false,
+      storeRevision,
+      filesRevision: meta(store, writtenRevision) ?? null,
+      message: `A design write stopped before all the shared design files under ${designFolder} were written; the store is at revision ${storeRevision}. The next design command finishes writing them.`,
+    };
   const folder = scanDesignFolder(root, readManifest(store.db), false);
   const outside = !!folder && stateDigest(folder) !== meta(store, written);
   // A store from before the revision was recorded holds the folder it last
@@ -240,6 +255,27 @@ export async function designFilesReport(
   } finally {
     closeArchitectureStore(store);
   }
+}
+
+/** Whether `folder` differs from the folder the store last held
+ * (`held`) only as a write to `next` changes it: each file holds its old or
+ * its new bytes, a missing file is one the write removes or creates, and
+ * there is no other file. Anything else (a hand edit, a pull) is not the
+ * write's to overwrite. */
+function onlyThisWrite(
+  folder: FolderState,
+  held: Manifest,
+  next: ReadonlyMap<string, string>,
+) {
+  for (const [path, file] of folder)
+    if (
+      file.digest !== held.get(path)?.digest &&
+      file.digest !== next.get(path)
+    )
+      return false;
+  for (const path of new Set([...held.keys(), ...next.keys()]))
+    if (!folder.has(path) && held.has(path) && next.has(path)) return false;
+  return true;
 }
 
 async function storeExists(root: string) {
@@ -481,9 +517,24 @@ async function loadUnderLock(
   writer: HistoryWriter | undefined,
 ) {
   const text = texts(state),
-    digest = stateDigest(state);
+    digest = stateDigest(state),
+    view = await storeView(root);
+  // A folder write this store started and did not finish (it stopped part
+  // way) is finished first: that folder is its own, not an edit to check.
+  if (view?.marks.has(writing)) {
+    const store = await openArchitectureStore(root, writer ? { writer } : {});
+    try {
+      if ((await saveDesignText(store)) === "changed-outside")
+        throw new ArchitectureConflict(
+          "The design in .pymtheg/design/ was changed outside Pymtheg (a pull, checkout or edit) while a design write of this checkout had stopped before all its files were written. Nothing was changed. Keep one: restore the folder's last committed state (git stash or git checkout -- .pymtheg/design) to let the write finish, or move .pymtheg/shared/architecture.sqlite aside to load the folder.",
+        );
+      return "written" as const;
+    } finally {
+      closeArchitectureStore(store);
+    }
+  }
   refuseUnloadable(text);
-  if (holds(await storeView(root), digest)) return "current";
+  if (holds(view, digest)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
     return await reconcile(store, state, text, digest);
