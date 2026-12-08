@@ -9,14 +9,12 @@
 // per length below N; a removal needs a first element. Each has a named
 // obligation that it is not reached where it cannot be done: `w within max N
 // (event)`, `w not empty (event)`; one its guard settles at every length is
-// proved before any search (machine-list-proof.ts). The slots, the event instances and the
-// terms `x in w` becomes (copied into each instance of its event) count
-// against EXPANSION_LIMIT, as index expansion's do. Runs after composition
+// proved before any search (machine-list-proof.ts). Runs after composition
 // (names are resolved) and before index expansion (binders are still bound).
 import type { Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { machineValue, type ProjectIR } from "../semantic/core-types.js";
-import { EXPANSION_LIMIT, ExpansionError } from "./machine-expand.js";
+import { combine, ExpansionError } from "./machine-expand.js";
 import { holdsAtEveryLength } from "./machine-list-proof.js";
 
 type State = Machine["states"][number];
@@ -33,15 +31,6 @@ const counted = (list: string) => `${list}.count`;
 export function listMachine(ir: ProjectIR, m: Machine): Machine {
   const lists = new Map<string, List>();
   const states: State[] = [];
-  let spent = 0;
-  const spend = (n: bigint | number, span: Expr["span"]): void => {
-    spent += Number(n);
-    if (spent > EXPANSION_LIMIT)
-      throw new ExpansionError(
-        `Machine ${m.name}'s List state lowers to more than ${EXPANSION_LIMIT} element slots, event instances and x in w terms, the most a machine is checked with; lower its max`,
-        span,
-      );
-  };
   for (const { length, ...s } of m.states) {
     if (!length) {
       states.push(s);
@@ -74,7 +63,6 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
         s.init.span,
       );
     const items = s.init.items;
-    spend(most + 1n, length.span);
     lists.set(s.name, { most, empty });
     for (let k = 0n; k < most; k++)
       states.push({
@@ -116,14 +104,10 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
     right,
     span: right.span,
   });
-  const all = (op: "&&" | "||", terms: Expr[], span: Expr["span"]): Expr =>
-    terms.length
-      ? terms.reduce((left, right) => binary(op, left, right))
-      : { kind: "literal", value: op === "&&", span };
+  const all = combine;
   /** `x in w`: some element below the length is x. */
   const member = (x: Expr, list: string, span: Expr["span"]): Expr => {
     const terms: Expr[] = [];
-    spend(lists.get(list)!.most, span);
     for (let k = 0n; k < lists.get(list)!.most; k++)
       terms.push(
         binary(
@@ -183,9 +167,7 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
   const obligations: Machine["invariants"] = [];
   const events: Event[] = [];
   for (const ev of m.events) {
-    const before = spent;
     const guard = read(ev.guard);
-    const guardTerms = spent - before;
     // Each way the event's list changes go: its conditions, its updates.
     let ways: { conditions: Expr[]; updates: Update[] }[] = [
       { conditions: [], updates: [] },
@@ -290,8 +272,6 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
         }));
       } else refuse(u.name, u.span);
     }
-    // Each instance is an event; each after the first copies the guard.
-    spend(ways.length + (ways.length - 1) * guardTerms, ev.span);
     for (const w of ways)
       events.push({
         ...ev,

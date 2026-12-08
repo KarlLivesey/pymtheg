@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { constants } from "node:buffer";
 import { analyseFile } from "../dist/analysis/index.js";
 import { lower, replay } from "../dist/behaviour/model.js";
 import { canonicalState, explore, sample } from "../dist/behaviour/explore.js";
@@ -264,11 +265,6 @@ machine M {
         "state b: Nat in 0..9007199254740992 = 0;",
         /Behavioural domain b exceeds the supported exact range/,
       ],
-      // Each of 3072 appends would copy a 3072-term x in w guard.
-      [
-        "state w: List<Nat> in 0..1 max 3072 = []; event add when !(0 in w) { w = w + [1]; }",
-        /lowers to more than 4096 element slots, event instances and x in w terms/,
-      ],
     ]) {
       const file = join(timeDir, "main.pym");
       writeFileSync(
@@ -480,6 +476,30 @@ machine M(clients: Nat = 2) {
       ],
     ],
   );
+  // A queue whose append copies a 133-term x in w guard into each of its
+  // 8 x 133 instances lowers to a model longer than a string holds: refused,
+  // naming that length, where max 132 is checked.
+  const longDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
+  try {
+    const file = join(longDir, "main.pym");
+    writeFileSync(
+      file,
+      `machine M {
+  state waiting: List<Nat> in 0..7 max 133 = [];
+  event arrive(n in 8) when waiting.count < 133 && !(n in waiting) { waiting = waiting + [n]; }
+  event serve when waiting.count > 0 { waiting = waiting[1..]; }
+  invariant small = waiting.count <= 133;
+}`,
+    );
+    const long = lower(analyseFile(file).ir, "M");
+    assert.equal(long.kind, "unsupported");
+    assert.match(
+      long.reasons[0],
+      new RegExp(`longer than ${constants.MAX_STRING_LENGTH} characters`),
+    );
+  } finally {
+    rmSync(longDir, { recursive: true, force: true });
+  }
   // Composed, another machine's list operations keep their receivers.
   assert.deepEqual(
     explore(

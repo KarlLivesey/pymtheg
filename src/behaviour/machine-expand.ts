@@ -361,7 +361,9 @@ export function expandMachine(source: Machine): Machine {
   };
 }
 /** A balanced `&&`/`||` tree, so evaluation depth grows with log(terms). */
-function combine(op: "&&" | "||", terms: Expr[], span: Span): Expr {
+/** The terms joined by `op` as a balanced tree: its depth, and the
+ * size of its text, grow with the logarithm of their number. */
+export function combine(op: "&&" | "||", terms: Expr[], span: Span): Expr {
   if (!terms.length) return { kind: "literal", value: op === "&&", span };
   if (terms.length === 1) return terms[0]!;
   const half = Math.floor(terms.length / 2);
