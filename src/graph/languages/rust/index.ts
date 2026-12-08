@@ -293,7 +293,7 @@ const rust: LanguageModule = {
       input && !toolchain && !resident
         ? await input.readFacts(input.paths)
         : undefined;
-    const context: RustAnalysisInput = {
+    let context: RustAnalysisInput = {
       ...(facts ? { facts } : {}),
       projectId,
       files: files.map(({ path, module, result }) => {
@@ -373,22 +373,37 @@ const rust: LanguageModule = {
           ({ path, module, result }) => ({ path, module, result }),
         ),
       };
-      const output = resident
-        ? await residentScoped(
-            resident.kept,
-            projectId,
-            { ...resident.input, since: resident.since },
-            request,
-            signal,
-          )
-        : signal
+      if (resident) {
+        const answer = await residentScoped(
+          resident.kept,
+          projectId,
+          { ...resident.input, since: resident.since },
+          request,
+          signal,
+        );
+        if (answer.scoped) {
+          count("analyze.rust.lookupCuts", answer.cuts);
+          count("analyze.rust.scopedFiles", answer.scope.length);
+          if (answer.isomorphic) count("analyze.rust.isomorphicScopes");
+          return {
+            files: answer.files,
+            resolutionFiles: [...answer.scope],
+            resolution: answer.resolution,
+          };
+        }
+        // The kept process has ended: the full pass runs as a cold one,
+        // over every file's facts.
+        count(`analyze.rust.fullPass.${answer.reason}`);
+        context = { ...context, facts: await input!.readFacts(input!.paths) };
+      } else {
+        const output = signal
           ? await runRustPhase(
               { phase: "analyzeScoped", context: request },
               signal,
             )
           : rustPhases.analyzeScoped(request);
-      count("analyze.rust.lookupCuts", output.cuts);
-      if (output.scoped) {
+        count("analyze.rust.lookupCuts", output.cuts);
+        if (output.scoped) {
         count("analyze.rust.scopedFiles", output.scope.length);
         if (output.isomorphic) count("analyze.rust.isomorphicScopes");
         return {
@@ -397,10 +412,11 @@ const rust: LanguageModule = {
           resolution: output.resolution,
         };
       }
-      count(`analyze.rust.fullPass.${output.reason}`);
-      return output.resolution
-        ? { files: output.files, resolution: output.resolution }
-        : output.files;
+        count(`analyze.rust.fullPass.${output.reason}`);
+        return output.resolution
+          ? { files: output.files, resolution: output.resolution }
+          : output.files;
+      }
     }
     await dropResident(kept, projectId);
     const output = signal

@@ -8,7 +8,7 @@
 import "../../../shared/quiet-warnings.js";
 import { guard } from "../../kept-input.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
-import { rustPhases } from "./index-phases.js";
+import { analyzeScopedOnly } from "./index-phases.js";
 import type { ResidentMessage, ResidentRequest } from "./resident.js";
 
 type Record = { path: string; module: string; result: unknown };
@@ -34,7 +34,7 @@ function run({ context, paths, reuse }: ResidentRequest) {
     records.set(path, record);
   }
   kept = records;
-  return rustPhases.analyzeScoped({
+  return analyzeScopedOnly({
     ...rest,
     files: [...rest.files, ...records.values()] as typeof rest.files,
   });

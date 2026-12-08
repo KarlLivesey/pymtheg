@@ -203,6 +203,29 @@ function resolvedData(stored: Json | undefined): Json | undefined {
     : stored;
 }
 
+/**
+ * C-36's scoped analysis alone, for the kept process (resident.ts): its
+ * result, or why it cannot stand, without the full pass a fallback needs.
+ * The full pass runs where a cold one would, so its whole result never
+ * crosses from the kept process and the two never hold memory at once.
+ */
+export function analyzeScopedOnly(encoded: ScopedRequest) {
+  const request = decodedInput(encoded);
+  const { dependencySources } = request;
+  const scoped = scopedAnalysis({
+    ...request,
+    ...(dependencySources
+      ? {
+          dependencySources,
+          dependencyReader: openDependencySources(dependencySources),
+        }
+      : {}),
+  });
+  return "files" in scoped
+    ? { scoped: true as const, ...scoped }
+    : { scoped: false as const, reason: scoped.reason };
+}
+
 export const rustPhases = {
   analyzeScoped(encoded: ScopedRequest) {
     const request = decodedInput(encoded);

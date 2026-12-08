@@ -15,11 +15,11 @@ import { fork, type ChildProcess } from "node:child_process";
 import type { AnalysisInput, FactsSince } from "../../types.js";
 import type { KeptState } from "../../session.js";
 import type { ScopedRequest } from "./index-input.js";
-import type { rustPhases } from "./index-phases.js";
+import type { analyzeScopedOnly } from "./index-phases.js";
 import { count } from "../../work.js";
 import { GRAPH_HEAP_MB } from "../../worker-heap.js";
 
-type Scoped = ReturnType<typeof rustPhases.analyzeScoped>;
+type Scoped = ReturnType<typeof analyzeScopedOnly>;
 export interface ResidentRequest {
   /** The request, with the facts of the changed paths only. */
   context: ScopedRequest;
