@@ -62,6 +62,12 @@ export interface KeptState {
    * it lives only as long as the module keeps it (or sets it again).
    */
   take(name: string, key: string): unknown;
+  /**
+   * The module has let go of what it took and starts work that must not
+   * grow over it (a full analysis): the session collects the memory now,
+   * where it was given a collector.
+   */
+  release(): void;
 }
 export interface Kept {
   key: string;
@@ -107,6 +113,8 @@ export interface IndexSession {
   readonly keptInputBytes?: number;
   /** Module discoveries, runs begun, and times something kept was dropped. */
   readonly counts: { loads: number; runs: number; dropped: number };
+  /** A full garbage collection of the session's thread, if it has one. */
+  readonly collect?: () => void;
 }
 
 export function indexSession(
@@ -115,6 +123,8 @@ export function indexSession(
     maxValuesPerModule?: number;
     /** C-55: above this many bytes of stored JSON no input is kept. */
     keptInputBytes?: number;
+    /** A full garbage collection of the session's thread (`release`). */
+    collect?: () => void;
   } = {},
 ): IndexSession {
   return {
@@ -130,6 +140,7 @@ export function indexSession(
       ? { keptInputBytes: options.keptInputBytes }
       : {}),
     counts: { loads: 0, runs: 0, dropped: 0 },
+    ...(options.collect ? { collect: options.collect } : {}),
   };
 }
 /** The language modules, discovered once per session. */
@@ -248,6 +259,7 @@ export function runKept(
       run.taken?.get(module)?.delete(name);
       return entry && entry.key === key ? entry.value : undefined;
     },
+    release: () => run.session.collect?.(),
     set: (name, key, value) => {
       if (run.settled) return;
       const map = run.pending.get(module) ?? new Map<string, Kept>();
