@@ -98,7 +98,11 @@ function renameRecord(plan: Changing, from: string, to: string) {
     );
   const record = plan.own(index);
   Object.assign(record, renamedRecord(record, to));
-  plan.at.delete(from);
+  // Another definition of `from` (a plan with a repeated ID) is found
+  // under it from now on.
+  const again = plan.next.findIndex((i) => i.id === from);
+  if (again < 0) plan.at.delete(from);
+  else plan.at.set(from, again);
   plan.at.set(to, index);
   const [old, now] = ["plan:" + from, "plan:" + to];
   plan.next.forEach((named, i) => {
