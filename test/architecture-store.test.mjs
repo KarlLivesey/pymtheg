@@ -285,43 +285,67 @@ test("saved versions keep their exact documents, names and order across reopen",
       }
       // Heading identities prepared from the documents other than the
       // native plan's, with the headings the plans link to found apart, are
-      // those preparing every document gives: a linked heading moved to a
-      // new document beside other text, a move candidate the plan links.
-      for (const fixture of ["plan", "paged"]) {
-        const head = inPathOrder(viewFixtures()[fixture]);
-        await saveStoreCheckpoint(store, fixture, "local", head);
-        const active = storeActiveRevisionId(store);
-        const next = inPathOrder([
-          ...head.filter((d) => d.path !== "REQ.md"),
+      // those preparing every document gives. A linked heading moves to a
+      // new document beside other text (a move candidate, linked or not):
+      // its link kept in a plan the save leaves alone, dropped or added in
+      // the same save; and a candidate an earlier save recorded as linked,
+      // its link kept or dropped by a later save (its heading is gone from
+      // the head: only the record of candidates names it).
+      const registryPath = ".pymtheg-heading-identities.json";
+      const linkedPlan = inPathOrder(viewFixtures().plan);
+      const unlink = (documents) =>
+        documents.map((d) => {
+          if (d.path !== "architecture/plan.json") return d;
+          const plan = JSON.parse(d.text);
+          for (const item of plan.items)
+            item.links = item.links.filter((l) => l.kind !== "supports");
+          return { ...d, text: JSON.stringify(plan) };
+        });
+      const moved = (documents) =>
+        inPathOrder([
+          ...documents.filter((d) => d.path !== "REQ.md"),
           {
             path: "docs/REQ2.md",
             text: "# Requirements, again\n\n## Login\n\nUsers sign in.\n",
           },
         ]);
+      const recorded = prepareHeadingIdentities(linkedPlan, moved(linkedPlan));
+      for (const [name, head, next, linked] of [
+        ["link kept", linkedPlan, moved(linkedPlan), true],
+        ["link dropped", linkedPlan, moved(unlink(linkedPlan)), false],
+        ["link added", unlink(linkedPlan), moved(linkedPlan), true],
+        [
+          "recorded link kept",
+          recorded,
+          inPathOrder([...recorded, { path: "notes.md", text: "Notes" }]),
+          true,
+        ],
+        ["recorded link dropped", recorded, unlink(recorded), false],
+      ]) {
+        await saveStoreCheckpoint(store, name, "local", head);
+        const active = storeActiveRevisionId(store);
         const plans = new Set([...nativeOf(head), ...nativeOf(next)]);
         const others = (documents) =>
           documents.filter((d) => !plans.has(d.path));
-        const linked = linkedHeadings(store, active, head, next);
-        assert.ok(linked.length, fixture);
         const split = prepareHeadingIdentities(
           others(head),
           others(next),
           undefined,
-          new Set(linked),
+          new Set(linkedHeadings(store, active, head, next)),
         );
-        const registry = split.find(
-          (d) => d.path === ".pymtheg-heading-identities.json",
-        );
-        assert.match(registry.text, /"linked": true/, fixture);
+        const registry = split.find((d) => d.path === registryPath);
         assert.deepEqual(
           [
-            ...next.filter(
-              (d) => d.path !== ".pymtheg-heading-identities.json",
-            ),
+            ...next.filter((d) => d.path !== registryPath),
             ...(registry ? [registry] : []),
           ],
           prepareHeadingIdentities(head, next),
-          `${fixture}: heading identities`,
+          `${name}: heading identities`,
+        );
+        assert.equal(
+          /"linked": true/.test(registry?.text ?? ""),
+          linked,
+          `${name}: linked candidate`,
         );
       }
       // A revision saved with its documents out of path order (a note, then
