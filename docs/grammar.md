@@ -170,7 +170,9 @@ also a declared type.
 `type U32 = Nat in 0..4294967295;` names a range of an Int or Nat. Its
 arithmetic with the same range or a literal keeps the range; a ranged value
 widens to its base type freely, and is converted from another value with a
-typed let (`let v: U32 = n;`).
+typed let (`let v: U32 = n;`). Each such result and conversion must stay in
+the range: one that leaves it is a checked finding (C016), and one not shown
+to stay in it, by a guard or precondition, is C017.
 `type Page<T> = { items: List<T>, next: Nat };` declares a generic record or
 union; every use names its arguments (`Page<Nat>`). A record value takes its
 arguments from the expected type or from its fields. An abstract operation may
