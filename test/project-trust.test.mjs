@@ -25,6 +25,7 @@ import {
   trustFile,
   trustLockHooks,
   writeLocalTrust,
+  insideCheckout,
 } from "../dist/project/local-trust.js";
 import { askTrust, TrustCancelled } from "../dist/project/trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
@@ -349,6 +350,37 @@ test("command-line init: flags answer, no terminal records source only and says 
     });
     assert.notEqual(through.status, 0);
     assert.match(through.stderr + through.stdout, /lies inside this checkout/);
+    // Every walk the guard makes: the folder as written, its nearest
+    // existing ancestor resolved, and the folder resolved.
+    const g = join(root, "guard");
+    const box = join(g, "checkout");
+    const away = join(g, "away");
+    for (const folder of [join(box, "inside"), away, join(away, "kept")])
+      await mkdir(folder, { recursive: true });
+    symlinkSync(join(box, "inside"), join(away, "in"));
+    symlinkSync(join(away, "in"), join(away, "chain"));
+    symlinkSync(join(box, "not-made"), join(away, "dangling-in"));
+    symlinkSync(join(away, "kept"), join(box, "out"));
+    symlinkSync(join(away, "gone"), join(box, "dangling-out"));
+    symlinkSync(join(away, "gone"), join(away, "dangling-away"));
+    const home = join(g, "home");
+    await mkdir(home);
+    symlinkSync(join(away, "kept"), join(home, ".cache"));
+    for (const [folder, refused] of [
+      [join(away, "in", "missing"), true],
+      [join(away, "in", "a", "b", "c"), true],
+      [join(away, "chain", "missing"), true],
+      [join(away, "dangling-in", "missing"), true],
+      [join(box, "inside", "missing"), true],
+      [join(box, "out", "missing"), true],
+      [join(box, "out"), true],
+      [join(box, "dangling-out", "missing"), true],
+      [join(away, "kept"), false],
+      [join(away, "kept", "missing"), false],
+      [join(away, "dangling-away", "missing"), false],
+      [join(home, ".cache", "pymtheg"), false],
+    ])
+      assert.equal(await insideCheckout(folder, box), refused, folder);
     const env = { ...process.env };
     delete env.PYMTHEG_CONFIG_HOME;
     const lost = init([e, "--trust"], {
