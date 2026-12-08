@@ -137,6 +137,7 @@ function buildIndex(
       maxVisits,
       cache,
       held.has(d.path),
+      held.has(d.path) ? native!.planFacts(d.path) : undefined,
     );
     if (held.has(d.path)) {
       placement.set(d.path, entities.length);
