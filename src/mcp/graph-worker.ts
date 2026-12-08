@@ -16,7 +16,9 @@
  * (`synchronousStretch`, src/graph/sections.ts), it may pass no checkpoint
  * for long, so the parent terminates it there, as before C-48, and the
  * session ends with it, unless a toolchain process group is live: then the
- * cancel takes the grace path (graph-jobs.ts `cancel`).
+ * cancel takes the grace path (graph-jobs.ts `cancel`). Run as a child
+ * process (auto-sync, graph-sync-process.ts) it shares no memory with its
+ * parent, and a cancel ends it.
  */
 import { operationError } from "./operation-errors.js";
 import { parentPort, workerData } from "node:worker_threads";
@@ -44,7 +46,28 @@ import * as graphView from "./graph-view.js";
 export interface GraphWorkerOptions {
   /** Tests run the worker with their own modules. */
   registry?: LanguageRegistry;
+  /** How it talks to its parent: the thread's port (default), or a child
+   * process's channel (graph-sync-process.ts). */
+  port?: GraphWorkerPort;
+  /** The memory shared with its parent (default: `workerData`). */
+  shared?: { control: SharedArrayBuffer; childGroups?: SharedArrayBuffer };
 }
+/** The parent's end of the protocol, for a thread or a child process. */
+export interface GraphWorkerPort {
+  on: (listener: (message: unknown) => void) => void;
+  post: (message: unknown) => void;
+}
+const isMessage = (
+  message: unknown,
+): message is GraphWorkerMessage | { kind: "abort" } =>
+  typeof message === "object" &&
+  message !== null &&
+  "kind" in message &&
+  (message.kind === "request" || message.kind === "abort");
+const threadPort = (): GraphWorkerPort => ({
+  on: (listener) => parentPort!.on("message", listener),
+  post: (message) => parentPort!.postMessage(message),
+});
 /** A request from the parent. */
 export interface GraphWorkerMessage {
   kind: "request";
@@ -57,6 +80,8 @@ export interface WorkerInventory {
   snapshot: InventorySnapshot;
   /** The server's notice count, in shared memory. */
   counter: Int32Array;
+  /** Where the server also writes it, for a worker run as a process. */
+  noticesFile?: string;
 }
 
 class Cancelled extends Error {
@@ -89,10 +114,13 @@ function collect(): void {
 }
 
 export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
-  const data = workerData as {
-    control: SharedArrayBuffer;
-    childGroups?: SharedArrayBuffer;
-  };
+  const data =
+    options.shared ??
+    (workerData as {
+      control: SharedArrayBuffer;
+      childGroups?: SharedArrayBuffer;
+    });
+  const port = options.port ?? threadPort();
   const control = new Int32Array(data.control);
   // C-54: every child process this worker starts is recorded in the
   // server's registry for it, so the server can kill it whatever this
@@ -107,20 +135,18 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     options.registry ? { registry: options.registry } : {},
   );
   let running = false;
-  parentPort!.on(
-    "message",
-    (message: GraphWorkerMessage | { kind: "abort" }) => {
-      if (message.kind === "abort") {
-        if (current && !current.signal.aborted) current.abort(new Cancelled());
-        return;
-      }
-      if (message.kind !== "request" || running) return;
-      running = true;
-      void run(message.id, message.request, message.inventory).finally(() => {
-        running = false;
-      });
-    },
-  );
+  port.on((message) => {
+    if (!isMessage(message)) return;
+    if (message.kind === "abort") {
+      if (current && !current.signal.aborted) current.abort(new Cancelled());
+      return;
+    }
+    if (message.kind !== "request" || running) return;
+    running = true;
+    void run(message.id, message.request, message.inventory).finally(() => {
+      running = false;
+    });
+  });
   async function run(
     id: string,
     request: GraphRequest,
@@ -167,7 +193,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
           given: request.dependencyAnswers,
           remember: request.rememberDependencies,
           write: (text) =>
-            parentPort!.postMessage({
+            port.post({
               kind: "progress",
               id,
               progress: {
@@ -184,13 +210,18 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       };
       const response = await executeGraph(request, {
         ...(inventory
-          ? { inventory: fixedSource(inventory.snapshot, inventory.counter) }
+          ? {
+              inventory: fixedSource(
+                inventory.snapshot,
+                inventory.counter,
+                inventory.noticesFile,
+              ),
+            }
           : {}),
         settleDependencies: settle,
         signal,
         session,
-        progress: (progress) =>
-          parentPort!.postMessage({ kind: "progress", id, progress }),
+        progress: (progress) => port.post({ kind: "progress", id, progress }),
         onModuleCall: (inside) => {
           Atomics.store(
             control,
@@ -250,7 +281,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     // alive afterwards is measured. The server ends a worker that keeps more
     // than its bound (GraphJobs).
     answer.memory = resting();
-    parentPort!.postMessage(answer);
+    port.post(answer);
   }
-  parentPort!.postMessage({ kind: "ready" });
+  port.post({ kind: "ready" });
 }

@@ -10,6 +10,7 @@
  * walk the whole tree.
  */
 import { randomUUID } from "node:crypto";
+import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -45,6 +46,11 @@ export interface LiveInventory {
    * compares it with its snapshot's count to check its capture.
    */
   readonly counter: Int32Array;
+  /**
+   * Where the count is also written after each notice, for a sync run in
+   * another process, which shares no memory with this one (`readNotices`).
+   */
+  noticesFile: string | undefined;
   /** The capture in progress, so captures never overlap. */
   busy: Promise<unknown> | undefined;
   /** This inventory's identity, carried by its snapshots. */
@@ -96,6 +102,7 @@ export function liveInventory(
     pending: new Set(),
     rewalk: true,
     counter: new Int32Array(new SharedArrayBuffer(4)),
+    noticesFile: undefined,
     busy: undefined,
     epoch: randomUUID(),
   };
@@ -103,7 +110,8 @@ export function liveInventory(
 
 /** Records that `path` (relative to the root) may have changed. */
 export function noticeChange(inventory: LiveInventory, path: string): void {
-  Atomics.add(inventory.counter, 0, 1);
+  const notices = Atomics.add(inventory.counter, 0, 1) + 1;
+  if (inventory.noticesFile) writeNotices(inventory.noticesFile, notices);
   if (changesWalkRules(path)) inventory.rewalk = true;
   else inventory.pending.add(path);
 }
@@ -293,13 +301,45 @@ export const liveSource = (inventory: LiveInventory): InventorySource => ({
   notices: () => Atomics.load(inventory.counter, 0),
 });
 
-/** A snapshot taken elsewhere (a worker's), checked against shared notices. */
+/**
+ * Writes the notice count where another process reads it: whole, by a
+ * rename, so a reader sees one count or the next, never part of one.
+ */
+export function writeNotices(path: string, notices: number): void {
+  const temporary = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temporary, String(notices));
+    renameSync(temporary, path);
+  } catch {
+    // Not written: no count is safer than an old one (`readNotices`).
+    try {
+      rmSync(path, { force: true });
+    } catch {
+      // Left as it was.
+    }
+  }
+}
+/** The count `writeNotices` last wrote, or -1 when there is none to read
+ * (no snapshot has that count, so the capture is not current). */
+export function readNotices(path: string): number {
+  try {
+    const notices = Number(readFileSync(path, "utf8"));
+    return Number.isSafeInteger(notices) ? notices : -1;
+  } catch {
+    return -1;
+  }
+}
+
+/** A snapshot taken elsewhere (a worker's), checked against shared notices,
+ * or (another process) against the count in `noticesFile`. */
 export const fixedSource = (
   snapshot: InventorySnapshot,
   counter: Int32Array,
+  noticesFile?: string,
 ): InventorySource => ({
   capture: () => Promise.resolve(snapshot),
-  notices: () => Atomics.load(counter, 0),
+  notices: () =>
+    noticesFile ? readNotices(noticesFile) : Atomics.load(counter, 0),
   key: () =>
     snapshot.epoch === undefined
       ? undefined
