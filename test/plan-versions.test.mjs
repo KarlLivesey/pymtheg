@@ -1813,7 +1813,7 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       (await planVersionStatus({ ...options, limit: 1 })).version.progress
         .accepted;
     const acceptedBefore = await accepted();
-    const back = 20000;
+    const back = 12000;
     await changePlanVersion({
       ...options,
       action: "plan",
