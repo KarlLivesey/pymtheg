@@ -1260,6 +1260,78 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     } finally {
       await rm(clone, { recursive: true, force: true });
     }
+    // A private import at a page path stays its own through a reload of
+    // the folder: the pages loaded leave its path to it.
+    const privately = await openArchitectureStore(root, { writer });
+    try {
+      const head = storeActiveRevisionId(privately);
+      const documents = storeDocumentPaths(privately, head).map((path) =>
+        readStoreDocument(privately, head, path),
+      );
+      const registry = sourceRegistry(documents);
+      for (const source of registry.sources)
+        if (source.id === "folder:elsewhere") source.private = true;
+      await saveStoreCheckpoint(privately, "Private import", "test", [
+        ...documents.filter((d) => d.path !== registryDocument(registry).path),
+        registryDocument(registry),
+      ]);
+    } finally {
+      closeArchitectureStore(privately);
+    }
+    // A write publishes the store's design to the folder.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "P2", note: "Published" }],
+    });
+    const p1 = join(folder, "plan/records/P1.json");
+    await writeFile(
+      p1,
+      JSON.stringify(
+        { ...JSON.parse(await readFile(p1, "utf8")), title: "Pulled" },
+        null,
+        2,
+      ) + "\n",
+    );
+    assert.equal(
+      (await planItemDetail({ ...options, item: "P1" })).title,
+      "Pulled",
+    );
+    const reloaded = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const head = storeActiveRevisionId(reloaded);
+      assert.deepEqual(
+        [
+          storeDocumentPaths(reloaded, head).filter((p) =>
+            p.startsWith("architecture/plan"),
+          ),
+          JSON.parse(
+            readStoreDocument(reloaded, head, "architecture/plan/00001.json")
+              .text,
+          ).items.map((i) => i.id),
+        ],
+        [
+          [
+            "architecture/plan/00001.json",
+            "architecture/plan/00002.json",
+            "architecture/plan/00003.json",
+          ],
+          ["I1"],
+        ],
+      );
+    } finally {
+      closeArchitectureStore(reloaded);
+    }
+    // A record ID too long to name its file is refused on pages as in
+    // plan.json, before anything is saved.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "é".repeat(42), title: "Long" }],
+      }),
+      /too long to name a design file/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

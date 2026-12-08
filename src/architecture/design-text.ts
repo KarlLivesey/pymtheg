@@ -64,17 +64,25 @@ export function fileNameProblem(id: string, what: string, suffix = "") {
     : null;
 }
 /** Why a native plan record of this index cannot name its design file
- * (`plan/records/<ID>.json`), or null. */
+ * (`plan/records/<ID>.json`), or null. The native plan is `plan.json` or
+ * its pages among `documents` (plan-pages.ts). */
 export function planRecordNameProblem(
   entities: readonly {
     id: string;
     conflictOf?: string | undefined;
     document: string;
   }[],
+  documents: readonly ArchitectureDocument[],
 ): string | null {
+  const native = new Set(
+    nativePlanDocuments(
+      documents.map((d) => d.path),
+      () => documents.find((d) => d.path === sourceRegistryPath)?.text,
+    ),
+  );
   for (const entity of entities) {
     const id = entity.conflictOf ?? entity.id;
-    if (entity.document !== nativePlanPath || !id.startsWith("plan:")) continue;
+    if (!native.has(entity.document) || !id.startsWith("plan:")) continue;
     const record = id.slice("plan:".length);
     const problem = fileNameProblem(
       record,
@@ -358,7 +366,12 @@ const entry = (
 
 /** Rebuilds documents and design data from the text form. Throws on text
  * that is not a whole design (unreadable JSON, a missing record). */
-export function parseDesignText(files: DesignText): DesignContent {
+export function parseDesignText(
+  files: DesignText,
+  /** Paths the folder cannot show (a private source's documents): a plan
+   * loaded in pages skips them as it skips the folder's own. */
+  taken: ReadonlySet<string> = new Set(),
+): DesignContent {
   const documents: ArchitectureDocument[] = [];
   const read = (path: string) => {
     const text = files.get(path);
@@ -388,7 +401,7 @@ export function parseDesignText(files: DesignText): DesignContent {
             (name) => json(`plan/records/${name}.json`) as { id: string },
           ),
         },
-        new Set(documents.map((d) => d.path)),
+        new Set([...taken, ...documents.map((d) => d.path)]),
       ),
     );
   }
