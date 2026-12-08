@@ -269,8 +269,13 @@ function noPlan(hasDatabase: boolean) {
  * when there is none. */
 export async function requirePlanSnapshot(input: CodeLinkOptions) {
   const root = await projectRoot(input.root);
-  const snapshot = await withStore(root, false, input.writer, (store) =>
-    readPlanDocument(store),
+  const snapshot = await withStore(
+    root,
+    false,
+    input.writer,
+    (store) => readPlanDocument(store),
+    false,
+    input.designLoaded,
   );
   if (!snapshot)
     throw new PlanVersionError("no-plan", noPlan(await planningExists(root)));

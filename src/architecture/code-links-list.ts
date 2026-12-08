@@ -58,59 +58,67 @@ export async function listCodeLinks(
   input: ListCodeLinksInput = {},
 ): Promise<ListCodeLinksResult> {
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, async (store) => {
-    const records = planningRecords(store);
-    let links = readLinks(store);
-    if (input.record !== undefined) {
-      const chosen = selectRecord(records, input.record);
-      const id = chosen.ok
-        ? chosen.record.id
-        : input.record.startsWith("plan:")
-          ? input.record
-          : "plan:" + input.record;
-      links = links.filter((l) => l.record === id);
-    }
-    let selected: string | null = null;
-    if (input.symbol !== undefined) {
-      const response = await runGraph(
-        {
-          command: "symbol",
-          args: [input.symbol],
-          root,
-          noSync: input.noSync ?? false,
-        },
-        input.signal,
-      );
-      const symbol = (response.data as { symbol?: GraphSymbol } | null)?.symbol;
-      if (!symbol)
-        throw new CodeLinkError(
-          response.status === "ambiguous"
-            ? "ambiguous-selector"
-            : "selector-not-found",
-          `Selector “${input.symbol}” does not select exactly one symbol (${response.status}). Use “graph symbol” to choose.`,
+  return withStore(
+    root,
+    false,
+    input.writer,
+    async (store) => {
+      const records = planningRecords(store);
+      let links = readLinks(store);
+      if (input.record !== undefined) {
+        const chosen = selectRecord(records, input.record);
+        const id = chosen.ok
+          ? chosen.record.id
+          : input.record.startsWith("plan:")
+            ? input.record
+            : "plan:" + input.record;
+        links = links.filter((l) => l.record === id);
+      }
+      let selected: string | null = null;
+      if (input.symbol !== undefined) {
+        const response = await runGraph(
+          {
+            command: "symbol",
+            args: [input.symbol],
+            root,
+            noSync: input.noSync ?? false,
+          },
+          input.signal,
         );
-      selected = symbol.id;
-    }
-    const { resolved, graph } = await resolveAll(root, links, records, {
-      ...input,
-      noSync: input.noSync || input.symbol !== undefined,
-    });
-    const filtered = resolved.filter(
-      (r) =>
-        (selected === null ||
-          r.current?.graphId === selected ||
-          (!r.current && r.link.hint.graphId === selected)) &&
-        (input.file === undefined ||
-          r.current?.path === input.file ||
-          r.link.symbol.path === input.file),
-    );
-    return {
-      schema: codeLinkSchema,
-      links: filtered,
-      counts: countStates(filtered),
-      graph,
-    };
-  });
+        const symbol = (response.data as { symbol?: GraphSymbol } | null)
+          ?.symbol;
+        if (!symbol)
+          throw new CodeLinkError(
+            response.status === "ambiguous"
+              ? "ambiguous-selector"
+              : "selector-not-found",
+            `Selector “${input.symbol}” does not select exactly one symbol (${response.status}). Use “graph symbol” to choose.`,
+          );
+        selected = symbol.id;
+      }
+      const { resolved, graph } = await resolveAll(root, links, records, {
+        ...input,
+        noSync: input.noSync || input.symbol !== undefined,
+      });
+      const filtered = resolved.filter(
+        (r) =>
+          (selected === null ||
+            r.current?.graphId === selected ||
+            (!r.current && r.link.hint.graphId === selected)) &&
+          (input.file === undefined ||
+            r.current?.path === input.file ||
+            r.link.symbol.path === input.file),
+      );
+      return {
+        schema: codeLinkSchema,
+        links: filtered,
+        counts: countStates(filtered),
+        graph,
+      };
+    },
+    false,
+    input.designLoaded,
+  );
 }
 
 export interface CheckCodeLinksInput extends CodeLinkOptions {
