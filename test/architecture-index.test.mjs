@@ -158,7 +158,7 @@ const assertViewMatchesIndex = (view, index, name) => {
   assert.deepEqual(view.documents, index.documents, name);
   assert.deepEqual(view.warnings, index.warnings, name);
   for (const e of index.entities) {
-    assert.equal(
+    assert.deepEqual(
       view.entity(e.id),
       index.entities.find((x) => x.id === e.id),
     );

@@ -50,7 +50,6 @@ import {
   storeDocumentReader,
   readStoreIndexAsync,
   saveStoreCheckpoint,
-  storeHasRevision,
 } from "../architecture/store.js";
 
 function withoutId(raw: unknown) {
@@ -350,7 +349,7 @@ export async function savePlanItem(
     }
     if (
       item.evidenceRevision &&
-      !storeHasRevision(store, item.evidenceRevision)
+      !(await readStoreIndexAsync(store, item.evidenceRevision))
     )
       throw new StudioError(
         400,
@@ -361,7 +360,10 @@ export async function savePlanItem(
     const newlyReviewed =
       !!item.linkReviewRevision &&
       item.linkReviewRevision !== now?.linkReviewRevision;
-    if (newlyReviewed && !storeHasRevision(store, item.linkReviewRevision!))
+    if (
+      newlyReviewed &&
+      !(await readStoreIndexAsync(store, item.linkReviewRevision))
+    )
       throw new StudioError(
         409,
         "This link review names a revision this architecture does not have. Refresh the record and review the displayed linked targets again; the draft was preserved.",
