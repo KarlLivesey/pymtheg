@@ -261,8 +261,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       (unseen.size > 0 &&
         !scope.sameSyntax() &&
         !taintFinished(normal.checker)) ||
-      exhaustedSessions.has(normal) ||
-      assumedTexts.size
+      exhaustedSessions.has(normal)
     ) {
       scope.broken = true;
       return;

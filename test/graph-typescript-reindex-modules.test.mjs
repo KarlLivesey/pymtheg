@@ -128,6 +128,19 @@ const SHAPES = [
     },
     edit: "export function helper(): number {\n  return 1;\n}\n" + TOUCH,
   },
+  {
+    name: "a program with a free require (the bundler assumption)",
+    file: "src/f.ts",
+    files: {
+      "src/f.ts": 'export function f(): string {\n  return "";\n}\n' + TOUCH,
+      // An ES module's free require is read as the loader only under a
+      // bundler's assumption: its program has a neutral differential.
+      "src/g.ts":
+        'import { f } from "./f";\nconst m = require("./m");\nf().toUpperCase();\nm.run();\n',
+      "src/m.ts": "export function run() {}\n",
+    },
+    edit: "export function f(): number {\n  return 1;\n}\n" + TOUCH,
+  },
 ];
 
 for (const shape of SHAPES) shapeTest(shape);

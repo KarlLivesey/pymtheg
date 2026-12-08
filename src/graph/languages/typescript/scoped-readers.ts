@@ -147,10 +147,13 @@ export const PROGRAM_READERS: Record<
       "a program reached a compiler limit (a stored result it cannot stand on)",
   },
   renames: {
-    where: "analysis-group.ts analyzeGroup, the free require/module renames",
+    where:
+      "analysis-group.ts analyzeGroup, the free require/module renames; analysis-scoped.ts scopedAnalysis, the neutral program's surface check",
     reads: "each file's free require and module names",
-    feeds: "the neutral program for the bundler assumption",
-    declines: "the edited file is renamed for the compiler",
+    feeds:
+      "the neutral program for the bundler assumption (the scoped files run that differential themselves)",
+    declines:
+      "the edited file is renamed for the compiler, or it changes tokens and, in a loading program with renamed files, the program with them neutralised (alone, or also without an assumed workspace entry) loads other files or sees another checker surface or module kind for it",
   },
   "fresh-names": {
     where: "extract-context.ts namedPrograms and extractionState",
