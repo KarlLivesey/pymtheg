@@ -49,18 +49,63 @@ export function readDraft(db: Database, key = sharedDraftKey) {
 
 /** A draft another session left (another tab, open or since closed), which
  * `key`'s session may take over; the first by key, or null. */
-export function otherDraft(db: Database, key: string) {
+export function otherDraft(
+  db: Database,
+  key: string,
+  /** Which draft to give first (one whose Studio stopped): the first by key
+   * that passes, else the first by key. */
+  prefer: (writer: DraftWriter | null) => boolean = () => false,
+) {
   if (!hasDraftTable(db)) return null;
-  const row = db
+  let first: ReturnType<typeof otherDraftAt> = null;
+  for (const row of db
     .prepare(
-      "SELECT key FROM authoring_draft WHERE key<>? AND json IS NOT NULL AND json<>'null' ORDER BY key LIMIT 1",
+      "SELECT key FROM authoring_draft WHERE key<>? AND json IS NOT NULL AND json<>'null' ORDER BY key",
     )
-    .get(key);
-  if (!row) return null;
-  const tab = String(row.key),
-    other = readDraft(db, tab),
+    .iterate(key)) {
+    const found = otherDraftAt(db, String(row.key));
+    if (found && prefer(found.writer ?? null)) return found;
+    first ??= found;
+  }
+  return first;
+}
+function otherDraftAt(db: Database, tab: string) {
+  const other = readDraft(db, tab),
     writer = draftWriter(db, tab);
   return other.draft ? { tab, ...other, ...(writer ? { writer } : {}) } : null;
+}
+
+/** Records `writer` as the Studio keeping session `key`'s draft (a tab
+ * reloaded after its Studio restarted), its draft and version unchanged. */
+export function claimDraft(
+  db: Database,
+  key: string,
+  writer: DraftWriter,
+  /** The version the session read: the claim moves it on, so another
+   * session's take-over planned on that read is refused. */
+  version: number,
+): number | null {
+  beginImmediate(db);
+  try {
+    const claimed = db
+      .prepare(
+        "UPDATE authoring_draft SET version=version+1 WHERE key=? AND version=? AND json IS NOT NULL AND json<>'null'",
+      )
+      .run(key, version).changes;
+    if (!claimed) {
+      db.exec("COMMIT");
+      return null;
+    }
+    db.exec(writerTable);
+    db.prepare(
+      "INSERT INTO authoring_draft_writer VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET pid=excluded.pid,instance=excluded.instance",
+    ).run(key, writer.pid, writer.instance);
+    db.exec("COMMIT");
+    return version + 1;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 /** The Studio that last wrote a session's draft: its process and the
@@ -71,7 +116,7 @@ export interface DraftWriter {
 }
 const writerTable =
   "CREATE TABLE IF NOT EXISTS authoring_draft_writer (key TEXT PRIMARY KEY,pid INTEGER NOT NULL,instance TEXT NOT NULL)";
-function draftWriter(db: Database, key: string): DraftWriter | null {
+export function draftWriter(db: Database, key: string): DraftWriter | null {
   if (
     !db
       .prepare(
