@@ -243,6 +243,16 @@ test("saved versions keep their exact documents, names and order across reopen",
           [...view.entities()].map(content),
           `${name}: content listing`,
         );
+        // …and the records of some IDs (every third, duplicates kept), in
+        // index order, as the work page reads an earlier revision's targets.
+        const some = new Set(
+          [...view.entities()].filter((_, i) => i % 3 === 0).map((e) => e.id),
+        );
+        assert.deepEqual(
+          [...view.entitiesWithIds(some)],
+          [...view.entities()].filter((e) => some.has(e.id)),
+          `${name}: records of some IDs`,
+        );
         // The overview's summary and index, from the rows' view, are the
         // whole index's (its documents in path order, as a fresh read
         // lists them; the save's cached index keeps their saved order).

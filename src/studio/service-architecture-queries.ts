@@ -54,7 +54,7 @@ import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import { keptView, overviewSummary } from "./service-revision-index.js";
-import type { ArchitectureView } from "../architecture/view.js";
+import { chunks, type ArchitectureView } from "../architecture/view.js";
 import {
   exportStoreBundle,
   exportStoreHistoryReport,
@@ -465,12 +465,16 @@ export async function architectureWork(
   const forks = forkReviewTargets(index, provenance);
   for (const revisions of plans.values())
     for (const revision of revisions) needed.set(revision, new Set());
-  for (const edge of index.edges())
-    for (const revision of plans.get(edge.from) ?? []) {
-      needed.get(revision)!.add(edge.to);
-      for (const fork of forks.get(edge.to) ?? [])
-        if (fork.target) needed.get(revision)!.add(fork.target);
-    }
+  // The edges from the records that name a revision, a chunk of them
+  // read together: no other record's edges are made.
+  for (const chunk of chunks(plans.keys()))
+    for (const [from, edges] of index.edgesFromMany(chunk))
+      for (const edge of edges)
+        for (const revision of plans.get(from)!) {
+          needed.get(revision)!.add(edge.to);
+          for (const fork of forks.get(edge.to) ?? [])
+            if (fork.target) needed.get(revision)!.add(fork.target);
+        }
   // Each earlier revision as a side of it: only the target records are
   // kept, and nothing of the revision whole.
   for (const [id, targets] of needed) {
