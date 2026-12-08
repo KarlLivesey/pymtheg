@@ -2,16 +2,18 @@
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { until } from "./until.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
@@ -61,7 +63,7 @@ const visible = (bundle) =>
   bundle.documents.filter((d) => !d.path.startsWith(".pymtheg"));
 
 test("imported records, documents, versions, search and plans round-trip through the API", () =>
-  withStudio(async ({ call, ok }) => {
+  withStudio(async ({ call, ok, root }) => {
     const doc = {
       path: "catalogue.json",
       text: JSON.stringify({
@@ -211,6 +213,61 @@ test("imported records, documents, versions, search and plans round-trip through
     });
     assert.equal(refused.status, 400);
     assert.match(refused.body.error, /identity/);
+    // A new record saved into a paged plan (over 1,000 records) is answered
+    // with its ID from the page it went to.
+    await changePlanVersion({
+      root,
+      writer: {
+        origin: { machine: "m", actor: "a", author: "A" },
+        now: () => "2026-12-08T00:00:00.000Z",
+      },
+      action: "start",
+      id: "v1",
+      items: Array.from({ length: 1001 }, (_, i) => ({
+        item: "P" + i,
+        title: "Paged " + i,
+      })),
+    });
+    const paged = await ok("architecture/plan", {
+      revision: (await ok("architecture")).index.id,
+      label: "On a page",
+      item: { ...newPlanItem(""), title: "On a page" },
+      answer: "saved",
+    });
+    assert.equal(paged.record, "plan:R1");
+    // Documents saved out of path order are listed as a fresh read lists
+    // them, in path order, by the summary, the records page and the whole
+    // overview alike.
+    await ok("architecture/import", {
+      label: "z then a",
+      documents: ["z", "a"].map((name) => ({
+        path: name + ".md",
+        text: [1, 2, 3].map((n) => `# ${name.toUpperCase()}${n}\n`).join("\n"),
+      })),
+    });
+    const summary = await ok("architecture?summary=1"),
+      whole = await ok("architecture");
+    const headings = whole.index.entities
+      .filter((e) => e.kind === "heading")
+      .map((e) => e.id);
+    assert.deepEqual(
+      [
+        summary.index.documents,
+        summary.summary.headings.first.map((h) => h.id),
+        (
+          await ok(
+            `architecture/records-page?revision=${summary.index.id}&kind=heading&limit=100`,
+          )
+        ).items.map((r) => r.id),
+      ],
+      [whole.index.documents, headings.slice(0, 4), headings],
+    );
+    assert.deepEqual(
+      whole.index.documents
+        .map((d) => d.path)
+        .filter((path) => path === "a.md" || path === "z.md"),
+      ["a.md", "z.md"],
+    );
   }));
 
 test("invalid requests, missing content and busy stores return actionable errors", () =>
@@ -784,7 +841,7 @@ test("a planning record shows its requirement links to code and their state afte
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>
   withStudio(
-    async ({ ok }) => {
+    async ({ app, ok, root }) => {
       const overview = await ok("architecture");
       assert.equal(overview.revisions.length, 100);
       assert.equal(overview.revisionTotal, 101);
@@ -795,6 +852,76 @@ test("the overview lists the newest revisions and pages older ones from the stor
         older.items.map((r) => r.label),
         ["r0"],
       );
+      // A summary overtaken by another process's save (leaving the store in
+      // WAL form, which Studio reads from a copy it checks) each time it
+      // opens the store answers from the one store it opened.
+      const store = new URL("../dist/architecture/store.js", import.meta.url),
+        planning = storagePath(root, "planning"),
+        // The plan the newest revision holds, kept by each save.
+        plan = JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [{ ...newPlanItem("P1"), title: "Kept" }],
+        });
+      const host = app.service.architecture.host,
+        isClosed = host.isClosed;
+      let saves = 0;
+      host.isClosed = () => {
+        const saved = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import * as s from ${JSON.stringify(store.href)};
+            const w = await s.openArchitectureStore(${JSON.stringify(root)});
+            await s.saveStoreCheckpoint(w, "overtaking", "test", [
+              { path: "notes.md", text: "overtaking ${++saves}\\n" },
+              { path: "architecture/plan.json", text: ${JSON.stringify(plan)} },
+            ]);
+            s.closeArchitectureStore(w);
+            const { DatabaseSync } = await import("node:sqlite");
+            const db = new DatabaseSync(${JSON.stringify(planning)});
+            db.exec("PRAGMA journal_mode=WAL");
+            db.close();`,
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(saved.status, 0, saved.stderr);
+        return isClosed();
+      };
+      let overtaken;
+      try {
+        overtaken = await ok("architecture?summary=1");
+      } finally {
+        host.isClosed = isClosed;
+      }
+      assert.ok(saves > 0);
+      assert.equal(overtaken.index.id, overtaken.activeRevision);
+      // Reads of a revision whose view Studio keeps (its plan from the
+      // rows) still answer it after another writer saves a new revision
+      // and Studio reopens its reader.
+      const shown = overtaken.index.id;
+      const reads = () =>
+        Promise.all(
+          [
+            `architecture/records-page?revision=${shown}&limit=100`,
+            `architecture/records?revision=${shown}&scope=plan`,
+            `architecture/entities?revision=${shown}&id=plan%3AP1`,
+            `architecture/resolve?revision=${shown}&target=plan%3AP1`,
+          ].map((path) => ok(path)),
+        );
+      const before = await reads();
+      const writer = await openArchitectureStore(root);
+      try {
+        await saveStoreCheckpoint(writer, "elsewhere", "test", [
+          { path: "notes.md", text: "saved elsewhere\n" },
+        ]);
+      } finally {
+        await closeArchitectureStore(writer);
+      }
+      assert.notEqual((await ok("architecture")).activeRevision, shown);
+      assert.deepEqual(await reads(), before);
+      assert.equal(before[0].revision, shown);
+      assert.ok(before[0].items.some((r) => r.id === "plan:P1"));
     },
     async (root) => {
       await initializeWorkspace(root, "Many revisions", {
@@ -805,9 +932,23 @@ test("the overview lists the newest revisions and pages older ones from the stor
         for (let i = 0; i <= 100; i++)
           await saveStoreCheckpoint(store, "r" + i, "test", [
             { path: "notes.md", text: "version " + i + "\n" },
+            ...(i === 100
+              ? [
+                  {
+                    path: "architecture/plan.json",
+                    text: JSON.stringify({
+                      schema: "pymtheg.plan/v1",
+                      items: [{ ...newPlanItem("P1"), title: "Kept" }],
+                    }),
+                  },
+                ]
+              : []),
           ]);
       } finally {
         await closeArchitectureStore(store);
       }
+      const db = new DatabaseSync(storagePath(root, "planning"));
+      db.exec("PRAGMA journal_mode=WAL");
+      db.close();
     },
   ));

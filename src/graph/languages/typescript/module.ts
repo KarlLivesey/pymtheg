@@ -248,6 +248,8 @@ export function typescriptAnalysis(
                 candidate.retried,
                 candidate.sharedReceiverPrograms,
                 candidate.sameSyntax,
+                candidate.outside,
+                candidate.walkers,
               );
           if (scoped) {
             note(candidate.retriedOnly ? "reused" : "scoped");

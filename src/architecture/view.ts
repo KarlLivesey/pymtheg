@@ -28,6 +28,10 @@ export interface ArchitectureView {
   withId(id: string): readonly ArchitectureEntity[];
   /** Every record, in index order. */
   entities(): Iterable<ArchitectureEntity>;
+  /** Every record but the native plan's (all planning records), in index
+   * order, for a view that reads those from where they are kept: a pass
+   * that skips planning records need not read them. */
+  residentEntities?(): Iterable<ArchitectureEntity>;
   /** Every edge, in index order. */
   edges(): Iterable<ArchitectureEdge>;
   /** The edges from this record, in index order. */

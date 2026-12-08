@@ -78,6 +78,7 @@ import {
   copyIndex,
   presentIndex,
   readDocument,
+  snapshotIdentityWarning,
   saveCheckpoint,
   savePreparedCheckpoint,
   searchPage,
@@ -282,8 +283,18 @@ export async function saveStoreCheckpoint(
         store.recorded!,
         version(store),
         store.projectRoot,
+        // Kept for later reads only as a fresh read makes it: its documents
+        // in path order (`snapshotDocuments`).
         (chosen, snapshot, index, expected) =>
-          presentIndex(store.cache, chosen, snapshot, index, expected),
+          presentIndex(
+            inPathOrder(index.documents)
+              ? store.cache
+              : new Map<string, ArchitectureIndex>(),
+            chosen,
+            snapshot,
+            index,
+            expected,
+          ),
         label,
         source,
         documents,
@@ -296,6 +307,14 @@ export async function saveStoreCheckpoint(
   await refreshStorePlanRowsLocked(store, signal);
   return saved;
 }
+/** The paths in the order SQLite sorts them (their UTF-8 bytes). */
+const inPathOrder = (documents: readonly { path: string }[]) =>
+  documents.every(
+    (d, i) =>
+      i === 0 ||
+      Buffer.compare(Buffer.from(documents[i - 1]!.path), Buffer.from(d.path)) <
+        0,
+  );
 /** `saveStoreCheckpoint` for a save prepared in the architecture worker
  * (prepared-save.ts): the store keeps no index of it. */
 export async function saveStorePreparedCheckpoint(
@@ -587,16 +606,45 @@ export async function readStoreViewAsync(
   const index = await readStoreIndexAsync(store, id);
   return index && indexView(index);
 }
-/** `readStoreView` with the native plan's records read from the rows while
- * they reflect revision `id` (the active one), so none is held whole: each
- * lookup reads the rows, and a whole pass a page at a time. Any other
+/** `readStoreViewAsync` with the native plan's records read from the rows
+ * while they reflect revision `id` (the active one), so none is held whole:
+ * each lookup reads the rows, and a whole pass a page at a time. Any other
  * revision, or rows that are behind, is read from its whole index. */
-export function readStoreRowsView(
+export async function readStoreRowsView(
   store: ArchitectureStore,
   id?: string,
-): ArchitectureView | null {
+): Promise<ArchitectureView | null> {
   const view = rowsView(store, id);
-  return view !== undefined ? view : readStoreView(store, id);
+  return view !== undefined ? view : readStoreViewAsync(store, id);
+}
+/** Revision `view.id`'s index as `readStoreIndex` presents it, without its
+ * records and relationships, from a view of the revision (as
+ * `readStoreRowsView` reads it): no record is read. */
+export function storeIndexHeader(
+  store: ArchitectureStore,
+  view: ArchitectureView,
+): ArchitectureIndex {
+  const record = indexRecord(store.db, version(store), view.id);
+  if (!record) throw Error(`Architecture revision ${view.id} not found`);
+  // A view of the whole index holds its identity's warning already.
+  const warning =
+    view.nativeRows &&
+    snapshotIdentityWarning(
+      view.documents,
+      record.snapshot,
+      (JSON.parse(record.json) as StoredIndexRecord).contentHash,
+    );
+  return {
+    schema: "pymtheg.architecture/v1",
+    indexVersion: architectureIndexVersion,
+    id: view.id,
+    entities: [],
+    edges: [],
+    documents: view.documents.map((d) => ({ ...d })),
+    warnings: [...view.warnings, ...(warning ? [warning] : [])],
+    measurements: { ...view.measurements },
+    snapshotHash: record.snapshot,
+  };
 }
 /** The view of the active revision while the rows are current: its
  * documents other than the native plan's indexed (`indexResident`) and the

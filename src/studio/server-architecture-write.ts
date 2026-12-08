@@ -294,22 +294,20 @@ export async function architectureWriteRoutes({
       // not the whole index (megabytes for a large plan); Studio reloads
       // what it shows.
       if (data.answer !== "saved")
-        return send(await withConflicts(service, saved));
-      const id = saved.record;
-      const document = target?.document ?? "architecture/plan.json";
-      const entity = saved.entities.find(
-        (e) =>
-          (e.id === "plan:" + id || e.conflictOf === "plan:" + id) &&
-          e.document === document,
-      );
-      if (!entity)
+        return send(
+          await withConflicts(service, {
+            ...(await revisionIndex(service.architecture, saved.id))!.index,
+            record: saved.record,
+          }),
+        );
+      if (!saved.entity)
         throw new StudioError(
           500,
           "Saved record is not present in the returned revision",
         );
       return send({
         id: saved.id,
-        record: entity.id,
+        record: saved.entity,
         ...(await conflictsOf(service)),
       });
     }

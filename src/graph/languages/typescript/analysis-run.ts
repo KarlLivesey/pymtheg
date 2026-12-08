@@ -118,7 +118,11 @@ export function runAnalysis(
   sink?: ResultSink,
 ): AnalyzedFile[] {
   const analysis = openAnalysis(inputs, model, scope, sink);
-  for (const group of model.groups) analyzeGroup(analysis.run, group);
+  for (const group of model.groups) {
+    // A scoped analysis that broke is not used: its other groups need not run.
+    if (scope?.broken) break;
+    analyzeGroup(analysis.run, group);
+  }
   return analysis.close();
 }
 

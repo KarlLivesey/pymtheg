@@ -83,11 +83,18 @@ export const forgetAsked = () => {
  */
 export interface Scope {
   path: string;
+  /** Other files extracted with it: those whose receiver walks read it
+   * (C-41), which an edit of its tokens can change. */
+  also?: ReadonlySet<string>;
   /** The session of each project that owns the file (several when tied). */
   sessions: Map<ProjectGroup, Session>;
   sameSyntax: () => boolean;
   broken: boolean;
 }
+
+/** Whether a scoped analysis extracts `path`. */
+export const inScope = (scope: Scope, path: string): boolean =>
+  path === scope.path || scope.also?.has(path) === true;
 
 /** A program and checker over one config's roots, rebuilt after overflows. */
 export interface Session {

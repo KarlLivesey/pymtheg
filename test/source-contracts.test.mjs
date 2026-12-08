@@ -152,7 +152,9 @@ test("a source-linked plan keeps its identity and snapshot; live review is read-
     assert.ok(record.data.sourceExpectations["source:pay.pym#charge"]);
     assert.ok(record.data.sourceExpectations["source:pay.pym#Order"]);
     assert.ok(
-      saved.edges.some(
+      (
+        await studio.architectureOverview(box.service, saved.id)
+      ).index.edges.some(
         (e) =>
           e.from === "plan:R1" &&
           e.to === "source:pay.pym#charge" &&
