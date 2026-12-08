@@ -264,6 +264,11 @@ machine M {
         "state b: Nat in 0..9007199254740992 = 0;",
         /Behavioural domain b exceeds the supported exact range/,
       ],
+      // Each of 3072 appends would copy a 3072-term x in w guard.
+      [
+        "state w: List<Nat> in 0..1 max 3072 = []; event add when !(0 in w) { w = w + [1]; }",
+        /lowers to more than 4096 element slots, event instances and x in w terms/,
+      ],
     ]) {
       const file = join(timeDir, "main.pym");
       writeFileSync(
