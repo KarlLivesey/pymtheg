@@ -61,6 +61,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndexAsync,
+  readStoreRevisionView,
   readStoreRowsView,
   readStoreViewAsync,
   searchStorePage,
@@ -470,8 +471,10 @@ export async function architectureWork(
       for (const fork of forks.get(edge.to) ?? [])
         if (fork.target) needed.get(revision)!.add(fork.target);
     }
+  // Each earlier revision as a side of it: only the target records are
+  // kept, and nothing of the revision whole.
   for (const [id, targets] of needed) {
-    const previous = await readStoreViewAsync(store, id);
+    const previous = await readStoreRevisionView(store, id);
     if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
   }
   // Question answers read today's code: only for the current revision.
@@ -684,9 +687,11 @@ export async function compareArchitecture(
   current: string,
   previous: string,
 ) {
+  // Each revision as a side of it (the active one's from the rows): no
+  // whole index of an earlier revision is made or kept.
   const store = await architectureAccess.open(architecture),
-    a = store ? await readStoreRowsView(store, current) : undefined,
-    b = store ? await readStoreRowsView(store, previous) : undefined;
+    a = store ? await readStoreRevisionView(store, current) : undefined,
+    b = store ? await readStoreRevisionView(store, previous) : undefined;
   if (!a || !b)
     throw new StudioError(404, "Choose two retained architecture revisions");
   const difference = compareRevisions(a, b),

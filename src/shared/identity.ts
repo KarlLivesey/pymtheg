@@ -13,6 +13,16 @@ export const hashPartsOf = (parts: Iterable<string | Uint8Array>): string => {
   for (const part of parts) digest.update(part).update("\u0000");
   return digest.digest("hex");
 };
+/** `hashPartsOf` of each pair's two parts in turn (a folder's paths and
+ * digests), fed as they come rather than flattened first. */
+export const hashPairsOf = (
+  pairs: Iterable<readonly [string, string]>,
+): string => {
+  const digest = createHash("sha256");
+  for (const [a, b] of pairs)
+    digest.update(a).update("\u0000").update(b).update("\u0000");
+  return digest.digest("hex");
+};
 export const json = (v: unknown): string =>
   JSON.stringify(
     v,

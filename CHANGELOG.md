@@ -1,5 +1,37 @@
 # Changes
 
+## 0.6.4
+
+Studio saves stay flat as designs grow, and the record picker, summary and records page are two to three times faster on large designs.
+
+### Fixes
+
+- A one-record Studio save in a 100,000-record design peaks at about the same memory as in a 20,000-record one (about 175 MiB) (#1205)
+- The record picker searches a 100,000-record design in under a second instead of about 2.6 s (#1207)
+- Studio's summary opens a 100,000-record design in about 2 s instead of 3.7 s (#1208)
+- Studio's records page lists a 100,000-record design in about 1 s instead of 2.9 s (#1210)
+
+## 0.6.3
+
+Studio's work page and plan status after a CLI change use much less memory on large designs.
+
+### Fixes
+
+- Studio's work page reads only the linked records of earlier versions instead of whole earlier versions: at 100,000 records it peaks at about 300 MiB instead of 1 GB, and loads faster (#1204)
+- Plan status after a change makes far less short-lived data, so a CLI `plan add` at 100,000 records peaks at about 250 MiB instead of 272 MiB and runs faster (#1201)
+
+## 0.6.2
+
+Large designs save with less memory again: a one-record Studio save in a 100,000-record design now peaks at about 190 MiB, close to what it takes at 20,000 records.
+
+### Fixes
+
+- The design folder check before a save or read no longer grows with the number of record files, so it uses about 100 MB instead of 250 MB at 100,000 records and runs faster (#1197)
+- A file renamed only by letter case or by Unicode form is noticed as a change on file systems that ignore the difference (#1197)
+- A Studio save checks stored plan pages piece by piece instead of rebuilding each page's text (#1200)
+- A stored plan page whose chunk list is damaged is refused before anything is saved (#1200)
+- TypeScript: the per-file cache kept between edits stays within its size limit and is let go before a full re-index (#1195)
+
 ## 0.6.1
 
 Large designs save in a fraction of the memory and time, idle auto-sync gives its memory back, and one-file edits re-index much faster in big Rust and TypeScript projects. The first save after upgrading records every history record once, so it takes a little longer.

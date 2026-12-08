@@ -1805,6 +1805,41 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     });
     const chained = await planVersionStatus({ ...options, limit: 1 });
     assert.equal(chained.version.itemsTotal >= 10001 + chain, true);
+    // A chain planned the other way (each record satisfies the one before,
+    // the last an accepted decision) is judged depth first from its start,
+    // as deep as it is long; and a satisfier whose ID holds a NUL counts.
+    const accepted = async () =>
+      (await planVersionStatus({ ...options, limit: 1 })).version.progress
+        .accepted;
+    const acceptedBefore = await accepted();
+    const back = 6000;
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: Array.from({ length: back }, (_, i) => ({
+        item: "B" + i,
+        title: "Back " + i,
+        ...(i + 1 < back ? {} : { kind: "decision", status: "accepted" }),
+        ...(i > 0
+          ? { connections: [{ kind: "satisfies", to: "B" + (i - 1) }] }
+          : {}),
+      })),
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "Q1", title: "Asked" },
+        {
+          item: "D\u0000suffix",
+          title: "Settled",
+          kind: "decision",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: "Q1" }],
+        },
+      ],
+    });
+    assert.equal((await accepted()) - acceptedBefore, back + 2);
     // A change reads only the pages it touches: records on pages it names
     // nothing on are left unread and as they were, a parent loop through
     // them is still refused, and a rename reaches records on other pages.
@@ -1821,6 +1856,80 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         closeArchitectureStore(s);
       }
     };
+    // A change over a head one of whose untouched pages no longer holds the
+    // text its hash names is refused, nothing saved, as reading it would be.
+    {
+      const [kept, edited] = [
+        (await recordOf("S100")).path,
+        (await recordOf("S11000")).path,
+      ];
+      assert.notEqual(kept, edited);
+      const s = await openArchitectureStore(root, { writer });
+      const head = storeActiveRevisionId(s);
+      const held = s.db
+        .prepare(
+          "SELECT hash FROM documents WHERE revision = (SELECT snapshot FROM checkpoints WHERE id = ?) AND path = ?",
+        )
+        .get(head, kept).hash;
+      const parts = s.db
+        .prepare("SELECT parts FROM blobs WHERE hash = ?")
+        .get(held)?.parts;
+      // The text, or its first chunk, one character longer (and back).
+      const [table, key] = parts
+        ? ["blob_chunks", JSON.parse(parts)[0]]
+        : ["blobs", held];
+      const alter = (sql) =>
+        s.db
+          .prepare(`UPDATE ${table} SET text = ${sql} WHERE hash = ?`)
+          .run(key);
+      alter("text || ' '");
+      try {
+        await assert.rejects(
+          changePlanVersion({
+            ...options,
+            action: "plan",
+            items: [{ item: "S11000", note: "Over a corrupt page" }],
+          }),
+          /Stored architecture document is corrupt/,
+        );
+        assert.equal(storeActiveRevisionId(s), head);
+        // So is one whose stored chunk list is not JSON, refused as a read
+        // of it is.
+        alter("substr(text, 1, length(text) - 1)");
+        const setParts = s.db.prepare(
+          "UPDATE blobs SET parts = ? WHERE hash = ?",
+        );
+        // A document edit of another page, as Studio or MCP makes it.
+        const page = JSON.parse(readStoreDocument(s, head, edited).text);
+        page.items[0].title += " (edited)";
+        // The folder current first, so the edit reads the head's documents
+        // as a save does, not as a load of the folder does.
+        assert.notEqual(await loadDesignText(root), undefined);
+        setParts.run("[", held);
+        const app = studio.createStudioService(root);
+        try {
+          await assert.rejects(
+            studio.editArchitectureDocument(
+              app,
+              head,
+              edited,
+              JSON.stringify(page, null, 2),
+              "Over a corrupt page",
+              new AbortController().signal,
+            ),
+            /Unexpected end of JSON input/,
+          );
+          assert.equal(storeActiveRevisionId(s), head);
+        } finally {
+          await studio.close(app);
+          setParts.run(parts ?? null, held);
+        }
+        alter("text || ' '");
+      } finally {
+        alter("substr(text, 1, length(text) - 1)");
+        closeArchitectureStore(s);
+      }
+    }
     const beforeEdit = await pages();
     await changePlanVersion({
       ...options,

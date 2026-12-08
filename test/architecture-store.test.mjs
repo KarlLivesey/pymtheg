@@ -17,6 +17,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndex,
+  readStoreRevisionView,
   readStoreRowsView,
   adoptStoreDraft,
   saveStoreCheckpoint,
@@ -61,6 +62,7 @@ import {
 } from "../dist/storage/recorded-history.js";
 import {
   entitiesInIndexOrder,
+  listingInIndexOrder,
   namedRevisions,
   planningRecordsFor,
 } from "../dist/architecture/plan-entities.js";
@@ -214,6 +216,20 @@ test("saved versions keep their exact documents, names and order across reopen",
           [...entitiesInIndexOrder(index, planningRecordsFor(null, index))],
           `${name}: records in index order`,
         );
+        // …each a listing (no hashes) as the records page reads it.
+        const listed = (e) => {
+          const copy = { ...e };
+          for (const field of ["contentHash", "reviewHash", "relationshipHash"])
+            delete copy[field];
+          return copy;
+        };
+        assert.deepEqual(
+          [...listingInIndexOrder(view, planning)].map(listed),
+          [...entitiesInIndexOrder(index, planningRecordsFor(null, index))].map(
+            listed,
+          ),
+          `${name}: listed records in index order`,
+        );
         // The overview's summary and index, from the rows' view, are the
         // whole index's (its documents in path order, as a fresh read
         // lists them; the save's cached index keeps their saved order).
@@ -242,6 +258,19 @@ test("saved versions keep their exact documents, names and order across reopen",
           ],
           `${name}: work and compare`,
         );
+        // Studio compares with the revision before read as a side of it
+        // (`readStoreRevisionView`), as with its whole index.
+        if (views.length) {
+          const side = await readStoreRevisionView(store, views.at(-1)[1].id);
+          assert.deepEqual(
+            [compareArchitecture(view, side), compareArchitecture(side, view)],
+            [
+              compareArchitecture(index, previous),
+              compareArchitecture(previous, index),
+            ],
+            `${name}: compare with the revision before as a side`,
+          );
+        }
         views.push([name, view, index]);
       }
       for (const [name, view, index] of views.slice(0, -1))
@@ -1111,6 +1140,45 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       signal,
     );
     paged = await edit("Saved");
+    {
+      // The active revision's stored document rows not being those its save
+      // recorded refuse a comparison, as a read of its index refuses them:
+      // in a Studio that has read its whole index (kept), and in one that
+      // has read nothing with every row gone.
+      const db = new DatabaseSync(database(root));
+      const { snapshot } = db
+        .prepare("SELECT snapshot FROM checkpoints WHERE id=?")
+        .get(paged.id);
+      const rows = db
+        .prepare("SELECT * FROM documents WHERE revision=? ORDER BY path")
+        .all(snapshot);
+      const refused = async (damage) => {
+        const other = studio.createStudioService(root);
+        try {
+          if (damage === "one") await studio.architectureOverview(other);
+          db.prepare(
+            damage === "one"
+              ? "DELETE FROM documents WHERE revision=? AND path=?"
+              : "DELETE FROM documents WHERE revision=?",
+          ).run(snapshot, ...(damage === "one" ? [rows[0].path] : []));
+          await assert.rejects(
+            studio.compareArchitecture(other, paged.id, paged.id),
+            /identity mismatch/,
+            damage,
+          );
+        } finally {
+          await studio.close(other);
+        }
+      };
+      await refused("one");
+      await refused("all");
+      const columns = Object.keys(rows[0]);
+      const put = db.prepare(
+        `INSERT INTO documents (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
+      );
+      for (const row of rows) put.run(...columns.map((c) => row[c]));
+      db.close();
+    }
     const db = new DatabaseSync(database(root));
     const state = () => [
       db.prepare("SELECT value FROM meta WHERE key='active'").get().value,
