@@ -30,7 +30,11 @@ import { textHash, type IndexCache } from "./index-cache.js";
 import { indexCallEdges, indexForeignEntities } from "./model-catalogue.js";
 import { indexTypeReferences } from "./model-type-references.js";
 import { asView, type ArchitectureView } from "./view.js";
-import type { NativeRecords } from "./native-records.js";
+import {
+  nativeEntity,
+  nativeKey,
+  type NativeRecords,
+} from "./native-records.js";
 import { planEntity } from "./plan-entity.js";
 export * from "./schema.js";
 /** Preserves every original document. The index is navigation, not semantic verification. */
@@ -51,6 +55,9 @@ export function indexArchitecture(
 export interface ResidentIndex {
   index: ArchitectureIndex;
   placement: Map<string, number>;
+  /** Each held document's place in the edges: its records' edges follow
+   * the edges of the documents before it. */
+  edgePlacement: Map<string, number>;
   renamed: Map<string, { id: string; conflictOf: string }>;
 }
 export function indexResident(
@@ -119,6 +126,8 @@ function buildIndex(
   // added in document order.
   const held = new Set(native?.paths),
     placement = new Map<string, number>(),
+    pendingAt = new Map<string, number>(),
+    edgePlacement = new Map<string, number>(),
     renamed = new Map<string, { id: string; conflictOf: string }>();
   for (const d of docs) {
     indexVisits += addDocument(
@@ -129,7 +138,10 @@ function buildIndex(
       cache,
       held.has(d.path),
     );
-    if (held.has(d.path)) placement.set(d.path, entities.length);
+    if (held.has(d.path)) {
+      placement.set(d.path, entities.length);
+      pendingAt.set(d.path, build.pendingEdges.length);
+    }
     if (indexVisits > maxVisits) throw visitBudgetError(maxVisits);
   }
   if (native) for (const owner of native.owners()) build.owners.add(owner);
@@ -152,7 +164,21 @@ function buildIndex(
   else separateConflicts(build);
   findRevisionFamilies(build);
   const ids = new Set(entities.map((e) => e.id));
-  resolveForeignLinks(build);
+  // A native record's ID, under the ID a conflict gave it.
+  const renamedIds = new Set([...renamed.values()].map((r) => r.id));
+  const has = (id: string) =>
+    ids.has(id) ||
+    (!!native &&
+      (renamedIds.has(id) ||
+        (id.startsWith("plan:") &&
+          native
+            .withId(id.slice(5))
+            .some((r) => !renamed.has(nativeKey(r))))));
+  resolveForeignLinks(build, (key) =>
+    native ? native.withTitle(key).map((r) => nativeEntity(r, renamed)) : [],
+  );
+  for (const [path, at] of pendingAt)
+    edgePlacement.set(path, edges.length + at);
   for (const { owner, edge } of build.pendingEdges)
     edges.push({ ...edge, from: owner.id });
   // A name defined once per document resolves within each document.
@@ -178,7 +204,7 @@ function buildIndex(
     warnings.push(
       "Documents retained; no supported catalogue or structured planning records were found.",
     );
-  for (const edge of edges) edge.unresolved = !ids.has(edge.to);
+  for (const edge of edges) edge.unresolved = !has(edge.to);
   warnings.push(
     "Retained architecture records are claims; importing them does not prove the claims or that code implements them.",
   );
@@ -199,7 +225,7 @@ function buildIndex(
       indexVisits,
     },
   };
-  return { index, placement, renamed };
+  return { index, placement, edgePlacement, renamed };
 }
 /** Keep every definition of a duplicated identity visible under a distinct id. */
 function separateConflicts(build: ArchitectureBuild): void {
@@ -233,7 +259,7 @@ function separateWithNative(
     if (members.some((m) => natives.has(m.entity))) return;
     for (const r of native.withId(id)) {
       const entity = planEntity(r.item, r.path, r.position);
-      natives.set(entity, `${r.path}\0${r.position}`);
+      natives.set(entity, nativeKey(r));
       // After the held document's own entities, in position order.
       members.push({ entity, at: [placement.get(r.path)! - 0.5, r.position] });
     }
@@ -293,7 +319,11 @@ const cataloguePaths = (build: ArchitectureBuild) =>
  * function), or of any kind when it names none (a review's targets: two
  * definitions of the name, whatever their kinds, are ambiguous); with none,
  * unresolved. No link resolves to its owner. */
-function resolveForeignLinks(build: ArchitectureBuild): void {
+function resolveForeignLinks(
+  build: ArchitectureBuild,
+  /** Records named `key` that the build does not hold (native-records.ts). */
+  heldElsewhere: (key: string) => ArchitectureEntity[] = () => [],
+): void {
   const namedEntities = new Map<string, ArchitectureEntity[]>();
   for (const entity of build.entities) {
     const group = namedEntities.get(entity.key) ?? [];
@@ -311,6 +341,7 @@ function resolveForeignLinks(build: ArchitectureBuild): void {
             [
               ...(build.functions.get(link.target) ?? []),
               ...(namedEntities.get(link.target) ?? []),
+              ...heldElsewhere(link.target),
             ]
     )?.filter((entity) => entity !== link.owner);
     const target = chooseDefinition(

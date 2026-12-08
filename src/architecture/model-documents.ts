@@ -7,7 +7,12 @@ import {
   type ArchitectureHeading,
 } from "./headings.js";
 import { hash } from "../shared/identity.js";
-import { planSchema, type ArchitectureDocument } from "./schema.js";
+import {
+  planSchema,
+  type ArchitectureDocument,
+  type ArchitectureEdge,
+  type PlanItem,
+} from "./schema.js";
 import { planEntity } from "./plan-entity.js";
 import {
   addEntity,
@@ -168,37 +173,51 @@ export function indexPlan(
     build.visit();
     build.owners.add(item.owner);
     const entity = addEntity(build, planEntity(item, path, i, build.visit));
-    item.links.forEach((link, j) => {
-      build.visit();
-      build.pendingEdges.push({
-        owner: entity,
-        edge: {
-          to: link.target,
-          targetName: link.target,
-          kind: link.kind,
-          order: j + 1,
-          document: path,
-          pointer: ["items", i, "links", j],
-          binding: "not-applicable",
-          unresolved: false,
-        },
-      });
-    });
-    // The record it is part of, as an edge, so impact, dependents and the
-    // missing-target check treat it like any other planned connection.
-    if (item.parent)
-      build.pendingEdges.push({
-        owner: entity,
-        edge: {
-          to: item.parent,
-          targetName: item.parent,
-          kind: "part-of",
-          order: item.links.length + 1,
-          document: path,
-          pointer: ["items", i, "parent"],
-          binding: "not-applicable",
-          unresolved: false,
-        },
-      });
+    for (let j = 0; j < item.links.length; j++) build.visit();
+    for (const edge of planEdges(item, path, i))
+      build.pendingEdges.push({ owner: entity, edge });
   });
+}
+
+/** The edges of the planning record at `items[position]` of `path`: its
+ * links, then the record it is part of, as an edge, so impact, dependents
+ * and the missing-target check treat it like any other planned connection.
+ * Each resolves (`unresolved`) once every record is known. */
+export function planEdges(
+  item: PlanItem,
+  path: string,
+  position: number,
+): Omit<ArchitectureEdge, "from">[] {
+  const edges: Omit<ArchitectureEdge, "from">[] = item.links.map(
+    (link, j) => ({
+      to: link.target,
+      targetName: link.target,
+      kind: link.kind,
+      order: j + 1,
+      document: path,
+      pointer: ["items", position, "links", j],
+      binding: "not-applicable",
+      unresolved: false,
+    }),
+  );
+  if (item.parent)
+    edges.push({
+      to: item.parent,
+      targetName: item.parent,
+      kind: "part-of",
+      order: item.links.length + 1,
+      document: path,
+      pointer: ["items", position, "parent"],
+      binding: "not-applicable",
+      unresolved: false,
+    });
+  return edges;
+}
+
+/** The index visits a planning record costs (`indexPlan`): itself, its text
+ * (`recordText`, inside `planEntity`) and each link. */
+export function planVisits(item: PlanItem): number {
+  let visits = 1 + item.links.length;
+  recordText(item, () => visits++);
+  return visits;
 }
