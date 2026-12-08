@@ -36,6 +36,7 @@ import {
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
+import { progressContext } from "../dist/architecture/plan-progress.js";
 import {
   changeReview,
   reviewStatus,
@@ -1898,6 +1899,28 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.deepEqual(
       [cycle.MA, cycle.MF, cycle.MB],
       ["built", "built", "built"],
+    );
+    // A long cycle is judged once per record: R0 to R29, each satisfying
+    // the one or two before it and R0 satisfying R29, with code on R15
+    // only. Every record is built through it, from one read of each entry.
+    const satisfied = (i) => [i + 1, i + 2].filter((j) => j < 30);
+    let reads = 0;
+    const long = progressContext(
+      {
+        record: () => ({ kind: "requirement", status: "draft" }),
+        satisfiersOf: (id) =>
+          [...satisfied(+id.slice(1)), ...(id === "R29" ? [0] : [])].map(
+            (j) => `R${j}`,
+          ),
+        partsOf: () => [],
+      },
+      (id) =>
+        id === "R15" ? [{ id: "l", state: "ok", fingerprint: "f" }] : [],
+      () => (reads++, undefined),
+    );
+    assert.deepEqual(
+      [long.state("R0"), reads, long.state("R29"), long.state("R0"), reads],
+      ["built", 30, "built", "built", 31],
     );
     // A version finished before `accepted` existed stored a settled decision
     // as built. Read in that version it is the decision it was there, in

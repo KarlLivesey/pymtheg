@@ -62,76 +62,84 @@ export interface ProgressContext {
   state: (item: string) => EntryProgressState;
 }
 
+/** What one item's progress rests on: a state of its own, or the items that
+ * satisfy it and its parts. */
+type Basis =
+  | { state: EntryProgressState }
+  | { by: readonly string[]; parts: readonly string[] };
+
+/** An item being judged: its basis, its Tarjan index and low link. */
+interface Open {
+  by: readonly string[];
+  parts: readonly string[];
+  index: number;
+  low: number;
+}
+
 /** A context over the plan's records, their code links and the entries of
  * one version. Records not in the version are judged by the same rules
- * with no baseline. */
+ * with no baseline.
+ *
+ * Satisfiers and parts can form cycles. Each strongly connected group of
+ * them is judged once, together, to its least fixed point (a cycle proves
+ * nothing by itself): every item starts planned and rises only, to accepted
+ * then built, so each item's basis is read once and each is judged a
+ * bounded number of times. */
 export function progressContext(
   records: Pick<PlanRecords, "record" | "satisfiersOf" | "partsOf">,
   linksOf: (item: string) => readonly ItemLink[],
   entryOf: (item: string) => PlanVersionEntry | undefined,
 ): ProgressContext {
   const memo = new Map<string, EntryProgressState>();
-  const visiting = new Set<string>();
-  /** Items a cycle met while they were still being judged. */
-  const assumed: string[] = [];
-  const remembered = (item: string): EntryProgressState => {
-    const known = memo.get(item);
-    if (known) return known;
-    // A cycle through satisfies or parts proves nothing: planned.
-    if (visiting.has(item)) {
-      assumed.push(item);
-      return "planned";
-    }
-    visiting.add(item);
-    const from = assumed.length;
-    try {
-      const result = judge(item);
-      // An answer that assumed an item still being judged further out may
-      // be too low until that item is known: kept only once it is final
-      // (built, which no assumption could raise), or when every item it
-      // assumed was this one or judged within it.
-      visiting.delete(item);
-      if (
-        result === "built" ||
-        assumed.slice(from).every((other) => !visiting.has(other))
-      )
-        memo.set(item, result);
-      return result;
-    } finally {
-      visiting.delete(item);
-    }
-  };
-  const judge = (item: string): EntryProgressState => {
+  const open = new Map<string, Open>();
+  const stack: string[] = [];
+  let counter = 0;
+
+  const basis = (item: string): Basis => {
     const entry = entryOf(item);
     if (entry?.state === "dropped" || entry?.state === "carried")
-      return entry.state;
+      return { state: entry.state };
     const record = records.record(item);
     // A finished version's outcome. One stored as built before `accepted`
     // existed, for a record its status settles, reads as accepted.
-    if (entry?.state === "accepted") return "accepted";
+    if (entry?.state === "accepted") return { state: "accepted" };
     if (entry?.state === "built")
-      return record &&
-        statusSettled.has(record.kind) &&
-        !(entry.links ?? []).length
-        ? "accepted"
-        : "built";
+      return {
+        state:
+          record &&
+          statusSettled.has(record.kind) &&
+          !(entry.links ?? []).length
+            ? "accepted"
+            : "built",
+      };
     // A superseded record has been replaced: it is no longer to be built,
     // so it counts as dropped (another record carries the work).
-    if (record?.status === "superseded") return "dropped";
+    if (record?.status === "superseded") return { state: "dropped" };
     if (record && statusSettled.has(record.kind))
-      return settledStatuses.has(record.status) ? "accepted" : "planned";
+      return {
+        state: settledStatuses.has(record.status) ? "accepted" : "planned",
+      };
     const code = codeProgress(entry?.baseline, linksOf(item));
-    if (code !== "planned") return code;
+    if (code !== "planned") return { state: code };
     // An item that entered the version with code already (a baseline) is
     // new work: only satisfiers and parts planned in this version count.
     // An item with no code yet counts whatever already satisfies or makes it.
     const counted = (ids: readonly string[]) =>
       entry?.baseline ? ids.filter((id) => entryOf(id) !== undefined) : ids;
+    return {
+      by: counted(records.satisfiersOf(item)),
+      parts: counted(records.partsOf(item)),
+    };
+  };
+
+  /** An item's progress from what its satisfiers and parts are now. */
+  const combine = (
+    node: Open,
+    value: (item: string) => EntryProgressState,
+  ): EntryProgressState => {
     // Built by code through either route wins over accepted through either.
-    const by = counted(records.satisfiersOf(item)).map(remembered);
-    const live = counted(records.partsOf(item))
-      .map(remembered)
-      .filter((p) => p !== "dropped");
+    const by = node.by.map(value);
+    const live = node.parts.map(value).filter((p) => p !== "dropped");
     const parts = (done: (p: EntryProgressState) => boolean) =>
       live.length > 0 && live.every(done);
     if (by.includes("built") || parts((p) => p === "built")) return "built";
@@ -142,15 +150,68 @@ export function progressContext(
       return "accepted";
     return "planned";
   };
+
+  /** Judges a group of items that depend on each other, from planned up,
+   * re-judging only the items whose satisfiers or parts rose. */
+  const settle = (members: readonly string[]) => {
+    const values = new Map<string, EntryProgressState>();
+    const dependents = new Map<string, string[]>();
+    for (const item of members) {
+      values.set(item, "planned");
+      const node = open.get(item)!;
+      for (const on of new Set([...node.by, ...node.parts]))
+        if (open.has(on))
+          dependents.set(on, [...(dependents.get(on) ?? []), item]);
+    }
+    const value = (item: string) => values.get(item) ?? memo.get(item)!;
+    const work = [...members];
+    while (work.length) {
+      const item = work.pop()!;
+      const next = combine(open.get(item)!, value);
+      if (next === values.get(item)) continue;
+      values.set(item, next);
+      work.push(...(dependents.get(item) ?? []));
+    }
+    for (const item of members) {
+      memo.set(item, values.get(item)!);
+      open.delete(item);
+    }
+  };
+
+  // Tarjan's strongly connected components, depth first from one item.
+  const visit = (item: string): void => {
+    const found = basis(item);
+    if ("state" in found) {
+      memo.set(item, found.state);
+      return;
+    }
+    const node: Open = { ...found, index: counter, low: counter };
+    counter++;
+    open.set(item, node);
+    stack.push(item);
+    for (const on of [...node.by, ...node.parts]) {
+      if (memo.has(on)) continue;
+      const seen = open.get(on);
+      if (seen) node.low = Math.min(node.low, seen.index);
+      else {
+        visit(on);
+        const after = open.get(on);
+        if (after) node.low = Math.min(node.low, after.low);
+      }
+    }
+    if (node.low === node.index) settle(stack.splice(stack.lastIndexOf(item)));
+  };
+
   return {
     state: (item) => {
-      if (visiting.has(item)) return "planned";
-      visiting.add(item);
-      try {
-        return memo.get(item) ?? judge(item);
-      } finally {
-        visiting.delete(item);
-      }
+      const known = memo.get(item);
+      if (known) return known;
+      visit(item);
+      const result = memo.get(item)!;
+      // Not kept for the item asked about: what it rests on stays, so judging
+      // it again, as another item's satisfier or part, reads only its basis.
+      memo.delete(item);
+      return result;
     },
   };
 }
