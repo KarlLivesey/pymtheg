@@ -23,9 +23,10 @@ export const architectureUsage = `${identity.cli} architecture contracts [--root
 function functionLines(f: FunctionContracts): string[] {
   const lines = f.rows
     .filter((r) => r.agreement !== "agrees")
-    .map(
-      (r) =>
-        `  step ${r.step} → ${r.to}${r.parameter ? ` ${r.parameter}` : ""}${r.bound ? ` = ${r.bound}` : ""}: ${r.agreement}: ${r.reasons.join("; ")}`,
+    .map((r) =>
+      r.role === "result"
+        ? `  result ${r.type ?? ""}: ${r.agreement}: ${r.reasons.join("; ")}`
+        : `  step ${r.step} → ${r.to}${r.parameter ? ` ${r.parameter}` : ""}${r.bound ? ` = ${r.bound}` : ""}: ${r.dynamic ? "dynamic, " : ""}${r.agreement}: ${r.reasons.join("; ")}`,
     );
   for (const error of f.errors) lines.push(`  disagrees: ${error}`);
   return lines.length ? [`${f.id} ${f.key} (${f.document})`, ...lines] : [];
@@ -63,7 +64,8 @@ export async function architectureCommand(
       disagrees: 0,
       unresolved: 0,
     };
-    let total = 0;
+    let total = 0,
+      dynamic = 0;
     try {
       const at = revision ?? (await studio.architectureHead(service));
       if (!at) throw Error("This project has no design yet");
@@ -97,6 +99,7 @@ export async function architectureCommand(
         );
         for (const key of Object.keys(counts) as Agreement[])
           counts[key] += page.counts[key];
+        dynamic += page.dynamic;
         total = page.totalFunctions;
         offset += page.functions.length;
         if (offset >= total || !page.functions.length) break;
@@ -107,8 +110,8 @@ export async function architectureCommand(
     const exitCode = counts.disagrees ? 1 : counts.unresolved ? 2 : 0;
     process.stdout.write(
       json
-        ? `],"counts":${JSON.stringify(counts)},"exitCode":${exitCode}}\n`
-        : `${total} catalogue functions with call edges: ${counts.agrees} arguments agree (--json lists every row), ${counts.disagrees} disagree, ${counts.unresolved} unresolved.\n`,
+        ? `],"counts":${JSON.stringify(counts)},"dynamic":${dynamic},"exitCode":${exitCode}}\n`
+        : `${total} catalogue functions with call edges: ${counts.agrees} arguments agree (--json lists every row), ${counts.disagrees} disagree, ${counts.unresolved} unresolved (${dynamic} dynamic).\n`,
     );
     return exitCode;
   } catch (error) {

@@ -18,7 +18,7 @@ import {
   type FlowGraph,
   type FlowScope,
 } from "./flow.js";
-import { hash, type Span, json } from "../shared/identity.js";
+import { hash, hashPartsOf, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
 import { composeMachine } from "./machine-compose.js";
 import {
@@ -26,9 +26,6 @@ import {
   type MachinePreflight,
 } from "./machine-preflight.js";
 import { formatDuration } from "../language/lexer.js";
-import { constants } from "node:buffer";
-
-const { MAX_STRING_LENGTH } = constants;
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -62,7 +59,17 @@ function mappingFor(
 }
 /** Identity of the lowered machine and its source mapping. */
 function machineModelHash(m: Machine): string {
-  return hash(json({ machine: m, mapping: mappingFor(m) }));
+  // Each state, event and rule as its own text: a machine's whole text can
+  // be longer than a string holds (a List state copies its `x in w` terms
+  // into each append instance).
+  const { states, events, invariants, ...rest } = m;
+  return hashPartsOf(
+    (function* () {
+      yield json({ machine: rest, mapping: mappingFor(m) });
+      for (const part of [...states, ...events, ...invariants])
+        yield json(part);
+    })(),
+  );
 }
 function flowModelHash(model: GeneratedModel): string {
   return hash(machineModelHash(model.machine) + json(model.flow));
@@ -247,28 +254,10 @@ function lowerMachine(
   } catch (error) {
     return { kind: "incomplete", reasons: [String(error)] };
   }
-  let modelHash: string;
-  try {
-    modelHash = machineModelHash(d);
-  } catch (error) {
-    // Its text is longer than a string can be: it has no identity to check
-    // it under (a List state copies its `x in w` terms into each append).
-    if (
-      error instanceof RangeError &&
-      error.message === "Invalid string length"
-    )
-      return {
-        kind: "unsupported",
-        reasons: [
-          `Machine ${source.name} lowers to a model longer than ${MAX_STRING_LENGTH} characters, the most its identity is hashed from; lower its List max or its event parameters' ranges`,
-        ],
-      };
-    throw error;
-  }
   return {
     kind: "supported",
     model: {
-      hash: modelHash,
+      hash: machineModelHash(d),
       snapshotId: ir.snapshot.id,
       machine: d,
       variables,
@@ -495,7 +484,7 @@ export function sourceMappingValid(
   return (
     model.snapshotId === ir.snapshot.id &&
     model.hash === machineModelHash(model.machine) &&
-    hash(json(expanded)) === hash(json(model.machine)) &&
+    machineModelHash(expanded) === model.hash &&
     json(mappingFor(expanded)) ===
       json({
         variables: model.variables,
