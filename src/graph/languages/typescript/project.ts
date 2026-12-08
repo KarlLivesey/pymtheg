@@ -143,18 +143,23 @@ type ScanEntry = MemoEntry & { scan: ImportScan };
 /** A copy of a JSON value that shares no string with the original. */
 const detached = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 /**
- * An upper bound on the V8 heap a detached JSON value takes: object and
- * array headers, a slot per element or property, and two bytes per
- * character with a header per string.
+ * An upper bound on the V8 heap a detached JSON value takes. A flat string
+ * is a 16-byte header and one byte per character (two if any is outside
+ * Latin-1), rounded up to 8; an array, a 48-byte header and a slot per
+ * element; an object, a 32-byte header and 16 bytes per property (its names
+ * are shared by every object JSON.parse makes); a number, a heap number.
  */
 function heapBound(value: unknown): number {
-  if (typeof value === "string") return 32 + 2 * value.length;
+  if (typeof value === "string") {
+    const width = /[\u0100-\uffff]/.test(value) ? 2 : 1;
+    return 16 + Math.ceil((value.length * width) / 8) * 8;
+  }
   if (Array.isArray(value))
-    return value.reduce<number>((sum, item) => sum + 8 + heapBound(item), 32);
+    return value.reduce<number>((sum, item) => sum + 8 + heapBound(item), 48);
   if (value !== null && typeof value === "object")
-    return Object.entries(value).reduce<number>(
-      (sum, [name, item]) => sum + 48 + heapBound(name) + heapBound(item),
-      64,
+    return Object.values(value).reduce<number>(
+      (sum, item) => sum + 16 + heapBound(item),
+      32,
     );
   return 16;
 }
@@ -426,7 +431,7 @@ export function projectModel(
       // rename keeps none, as the file's own text is used.
       if (!hit && entry.result && !result.error) {
         entry.result.text = result.text;
-        entry.bytes += 2 * result.text.length;
+        entry.bytes += heapBound(result.text);
       }
       renamesMemo.set(entry.path, entry);
     }
@@ -669,7 +674,8 @@ export function projectModel(
   };
   const host = (group: ProjectGroup, variant?: HostVariant): ts.CompilerHost =>
     createHost(state, group, variant);
-  let memoBytes = heapBound(freshKey);
+  // The memo's own objects and its maps' tables: a fixed 64 KiB.
+  let memoBytes = 64 * 1024 + heapBound(freshKey);
   for (const entry of renamesMemo.values()) memoBytes += entry.bytes;
   for (const entry of scansMemo.values()) memoBytes += entry.bytes;
   return {
