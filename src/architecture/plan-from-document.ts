@@ -54,6 +54,9 @@ export interface DocumentRecords {
   /** Records made from a heading whose ID changed (its anchor kept):
    * renamed with their version entries and code links. */
   renamed: { from: string; to: string }[];
+  /** Set when the document is a private source's: the records made or
+   * updated from it are shared and carry its text. */
+  privateText?: string;
 }
 
 /** The record's title and kind from its heading: `R1 Title`, or `D1

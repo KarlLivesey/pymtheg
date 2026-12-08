@@ -41,6 +41,7 @@ import {
   reviewStatus,
 } from "../dist/architecture/review-gate-store.js";
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
+import { designFilesReport } from "../dist/architecture/design-sync.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -1337,6 +1338,64 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         q1Heading,
     );
     await imported("--allow-broken-links");
+    // A plan write that stops after its store commit and plan/order, before
+    // its record file: reported as a stopped write, and the next refresh
+    // finishes writing the files instead of asking for a repair.
+    const blocked = join(root, ".pymtheg/design/plan/records/RX1.json");
+    await mkdir(blocked, { recursive: true });
+    assert.equal(
+      (await pym(root, "plan", "add", "RX1", "--title", "Stopped")).code,
+      3,
+    );
+    await rm(blocked, { recursive: true });
+    assert.match(
+      (await designFilesReport(root)).designFiles?.message ?? "",
+      /A design write stopped before all the shared design files/,
+    );
+    // A hand edit made meanwhile is never written over: the write is not
+    // finished and the conflict is reported; once the edit is undone, the
+    // next refresh finishes it.
+    const records = join(root, ".pymtheg/design/plan/records");
+    const other = join(
+      records,
+      // A record file (the stopped write left its staging file beside).
+      (await readdir(records)).find(
+        (f) => /^[^.].*\.json$/.test(f) && f !== "RX1.json",
+      ),
+    );
+    const before = await readFile(other, "utf8");
+    const handEdited = before.replace(/"title": "/, '"title": "By hand: ');
+    await writeFile(other, handEdited);
+    const conflicted = await pym(
+      root,
+      "import-architecture",
+      "design",
+      "--into",
+      ".",
+      "--format",
+      "json",
+      "--allow-broken-links",
+    );
+    assert.equal(conflicted.code, 3);
+    assert.match(
+      conflicted.stdout + conflicted.stderr,
+      /changed outside Pymtheg .*stopped before all its files were written/,
+    );
+    assert.equal(await readFile(other, "utf8"), handEdited);
+    await writeFile(other, before);
+    const refreshed = await pym(
+      root,
+      "import-architecture",
+      "design",
+      "--into",
+      ".",
+      "--format",
+      "json",
+      "--allow-broken-links",
+    );
+    assert.equal(refreshed.code, 0, refreshed.stdout + refreshed.stderr);
+    assert.match(await readFile(blocked, "utf8"), /"Stopped"/);
+    assert.equal((await designFilesReport(root)).designFiles, undefined);
     const again = await fromDocument();
     const detail = (item) => planItemDetail({ ...options, item });
     assert.deepEqual(
@@ -1649,6 +1708,42 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           assert.ok(!text.includes("secret-intent-notes"), entry.name);
           assert.ok(!text.includes("handoff-notes"), entry.name);
         }
+      // Planning a private document's headings is the user's own act: it is
+      // done, and the reply warns that the records are shared and carry its
+      // text.
+      const intent = join(notes, "intent");
+      await mkdir(intent);
+      await writeFile(
+        join(intent, "private-plan.md"),
+        "# Plan\n\n## RP1 Private plan\n\nKept here.\n",
+      );
+      assert.equal(
+        (
+          await pym(
+            root,
+            "import-architecture",
+            intent,
+            "--into",
+            ".",
+            "--private",
+            "--name",
+            "intent",
+          )
+        ).code,
+        0,
+      );
+      const planned = await pym(
+        root,
+        "plan",
+        "add",
+        "--from-document",
+        "private-plan.md",
+      );
+      assert.equal(planned.code, 0, planned.stdout + planned.stderr);
+      assert.match(
+        planned.stdout,
+        /Warning: private-plan\.md is a document of a private source.*\(RP1\) are shared/,
+      );
     } finally {
       await rm(notes, { recursive: true, force: true });
     }
