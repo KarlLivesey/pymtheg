@@ -257,6 +257,24 @@ test("guarded calls stay established and definite violations retain their existi
       ["inconclusive", "established", "established"],
     ],
   );
+  // Running a ranged result or conversion that leaves its range fails
+  // there, and that replay makes the obligation a counterexample (C016).
+  const overflow = check(
+    "type U8 = Nat in 0..255; flow add(a: U8, b: U8) -> U8 { return a + b; } flow convert(n: Nat) -> U8 { let v: U8 = n; return v; }",
+  );
+  const run = (flow, inputs) =>
+    trialSchema.parse(tryFlow(overflow.ir, flow, inputs)).violation?.code;
+  assert.deepEqual(
+    [
+      run("add", { a: "255", b: "1" }),
+      run("add", { a: "254", b: "1" }),
+      run("convert", { n: "256" }),
+      overflow.report.results
+        .filter((r) => r.propertyId.includes("add/range/"))
+        .map((r) => [r.outcome, r.diagnostics.map((d) => d.code).join()]),
+    ],
+    ["range", undefined, "range", [["counterexample", "C016"]]],
+  );
   // A relation from a guard lapses in a later loop that reassigns its value.
   const looped = check(
     "flow f(x: Nat, m: Nat, n: Nat) -> Int { let mut i = n; let mut t = 0; while t < 2 bound 2 { i = i + 1; t = t + 1; } let mut total: Int = 0; if i < m { let mut k = 0; while k < 3 bound 3 { total = total + x / (m - i); i = i + 1; k = k + 1; } } return total; }",
