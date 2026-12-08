@@ -238,6 +238,43 @@ test("agents search every part of long records in a read-only store without chan
               },
             ],
             ["svc.consume", "T2", { args: { value: "Nat" } }],
+            // Withheld types on both sides: one undefined name, and two
+            // identical descriptors the model does not express.
+            [
+              "svc.opaque",
+              "T14",
+              {
+                args: {
+                  token: "Token",
+                  label: { type: "String", optional: true },
+                },
+                edges: [
+                  {
+                    callee: "svc.takeOpaque",
+                    bindings: { token: "token", label: "label" },
+                  },
+                ],
+              },
+            ],
+            [
+              "svc.takeOpaque",
+              "T15",
+              {
+                args: {
+                  token: "Token",
+                  label: { type: "String", optional: true },
+                },
+              },
+            ],
+            // A record that calls itself.
+            [
+              "svc.again",
+              "T16",
+              {
+                args: { n: "Nat" },
+                edges: [{ callee: "svc.again", bindings: { n: "n" } }],
+              },
+            ],
             // A binding whose value the callee's parameter does not take.
             [
               "svc.mismatch",
@@ -680,6 +717,18 @@ test("agents search every part of long records in a read-only store without chan
         [1, "value", "agrees"],
         [2, "value", "agrees"],
       ]);
+      assert.deepEqual(rowsOf("function:T16"), [[1, "n", "agrees"]]);
+      assert.deepEqual(
+        rowsOf("function:T14").map((r) => [r[2], r[3].split(":")[0]]),
+        [
+          ["unresolved", "token"],
+          ["unresolved", "label"],
+        ],
+      );
+      assert.match(
+        rowsOf("function:T14")[1][3],
+        /type is withheld: type .*optional not modelled/,
+      );
       const mismatch = rowsOf("function:T13");
       assert.deepEqual(
         mismatch.map((r) => r.slice(0, 3)),

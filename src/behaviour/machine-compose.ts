@@ -115,6 +115,16 @@ function rename(
         return { ...e, left: expr(e.left), right: expr(e.right) };
       case "if":
         return { ...e, test: expr(e.test), yes: expr(e.yes), no: expr(e.no) };
+      // List state's operations: `w[1..]` and `w + [x]`.
+      case "slice":
+        return {
+          ...e,
+          base: expr(e.base),
+          from: e.from && expr(e.from),
+          to: e.to && expr(e.to),
+        };
+      case "list":
+        return { ...e, items: e.items.map(expr) };
       default:
         return e;
     }

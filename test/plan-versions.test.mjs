@@ -219,6 +219,61 @@ test("plan versions: built comes from code links; finish needs every item built,
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
     );
+    // An optional item switched off (disable) is shown with its record but
+    // neither counted nor blocking finish; selected again, it counts.
+    const counted = (await planVersionStatus(options)).version.progress.total;
+    assert.equal((await pym(root, "plan", "disable", "R3")).code, 0);
+    const off = (await planVersionStatus(options)).version;
+    assert.deepEqual(
+      [
+        off.progress.total,
+        off.progress.disabled,
+        off.toBuild.includes("R3"),
+        off.items.find((i) => i.item === "R3")?.state,
+      ],
+      [counted - 1, 1, false, "disabled"],
+    );
+    await assert.rejects(
+      changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
+      { code: "unfinished-items", items: ["R1", "R2"] },
+    );
+    assert.equal((await pym(root, "plan", "select", "R3")).code, 0);
+    assert.equal(
+      (await planVersionStatus(options)).version.progress.total,
+      counted,
+    );
+    // A disabled part is not waited on, as a dropped one is not: a
+    // component whose only other part is accepted settles once its optional
+    // part is disabled.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "C9", title: "Composite", kind: "component" },
+        {
+          item: "A9",
+          title: "Required, settled",
+          kind: "decision",
+          status: "accepted",
+          parent: "C9",
+        },
+        { item: "F9", title: "Optional", kind: "function", parent: "C9" },
+      ],
+    });
+    assert.ok(
+      (await planVersionStatus(options)).version.toBuild.includes("C9"),
+    );
+    assert.equal((await pym(root, "plan", "disable", "F9")).code, 0);
+    const settled = (await planVersionStatus(options)).version;
+    assert.deepEqual(
+      [
+        settled.toBuild.includes("C9"),
+        settled.items.find((i) => i.item === "C9")?.state,
+      ],
+      [false, "accepted"],
+    );
+    for (const id of ["F9", "A9", "C9"])
+      assert.equal((await pym(root, "plan", "remove", id)).code, 0, id);
     await createCodeLink({ ...options, record: "R1", selector: "start" });
     // A code item's status is read from its code (R1 is a function); a
     // progress status written on it is refused.
@@ -2073,6 +2128,7 @@ test("planning records are rows that follow the active revision, filled for an o
         unverified: 0,
         dropped: 0,
         carried: 0,
+        disabled: 0,
       },
       connections: [
         { from: "F1", to: "M1", kind: "depends-on" },
