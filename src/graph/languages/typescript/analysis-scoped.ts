@@ -10,7 +10,13 @@ import type {
   ScopedAnalysis,
 } from "../../types.js";
 import { producerStatistics } from "./object-producers.js";
-import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
+import {
+  fromVirtual,
+  toVirtual,
+  type ProjectGroup,
+  type ProjectModel,
+} from "./project.js";
+import { neutralizeAssumed } from "./untrusted.js";
 import { freshNames } from "./rename.js";
 import {
   checkerSurface,
@@ -457,28 +463,6 @@ export function scopedAnalysis(
     loaders.some((group) => !group)
   )
     return declined("loading programs unknown");
-  // A walker in a program that loads a file renamed for the compiler (a
-  // free require or module read as the loader) is extracted with the
-  // neutral differential (analysis-group.ts), which a scoped analysis
-  // does not run: known from the stored programs, before any run.
-  if (walkers.size) {
-    const renaming = new Set(
-      files.flatMap((file) =>
-        model.renames.get(file.path)?.assumed.length
-          ? ((file.result.data as { loadedBy?: string[] } | undefined)
-              ?.loadedBy ?? [])
-          : [],
-      ),
-    );
-    if (
-      model.groups.some(
-        (group) =>
-          renaming.has(groupName(group)) &&
-          group.roots.some((root) => walkers.has(root.slice(1))),
-      )
-    )
-      return declined("receiver walk input");
-  }
   const scope: Scope = {
     path,
     also: walkers,
@@ -657,37 +641,64 @@ export function scopedAnalysis(
       return declined("a loading program");
     const changed = surfaceChange(now, host, roots, group);
     if (changed) return declined(changed);
-    if (
-      !sameSyntax() &&
-      [...(model.unbuiltEntries(host)?.values() ?? [])].some(
-        (entry) => entry.assumed,
-      )
-    ) {
-      // The program without the assumed route (analysis-group.ts, the
-      // differential) re-extracts the files that can see the entry, and
-      // they read the edited file there too: what it declares must look
-      // the same there before and after. Which files see the entry comes
-      // from their imports, references and global declarations, all in
-      // the syntactic surface (analysis-workspace.ts assumedDependents).
+    if (sameSyntax()) continue;
+    // The differential programs (analysis-group.ts) extract the files
+    // again without an assumption, and they read the edited file there
+    // too: what it declares must look the same there before and after.
+    // - Without an assumed workspace route (C-46): the files that can see
+    //   the entry, by their imports, references and global declarations,
+    //   all in the syntactic surface (analysis-workspace.ts
+    //   assumedDependents).
+    // - Without the bundler assumption: every file, in the program whose
+    //   free require/module names are renamed to undeclared ones
+    //   (untrusted.ts); the scoped files run that differential themselves.
+    // (analysis-group.ts also runs both together, checked here too.)
+    const routed = [...(model.unbuiltEntries(host)?.values() ?? [])].some(
+      (entry) => entry.assumed,
+    );
+    const neutralTexts = new Map<string, string>();
+    // program-reader: renames (scoped-readers.ts PROGRAM_READERS)
+    for (const file of now.getSourceFiles()) {
+      const other = fromVirtual(file.fileName);
+      const offsets =
+        other === undefined ? [] : (model.renames.get(other)?.assumed ?? []);
+      if (offsets.length)
+        neutralTexts.set(
+          other!,
+          neutralizeAssumed(file.text, offsets, model.fresh.uncertain),
+        );
+    }
+    const variants: [ReadonlyMap<string, string>, boolean, string][] = [];
+    if (routed)
+      variants.push([new Map(), true, "without an assumed workspace entry"]);
+    if (neutralTexts.size)
+      variants.push([neutralTexts, false, "without the bundler assumption"]);
+    if (routed && neutralTexts.size)
+      variants.push([neutralTexts, true, "without either assumption"]);
+    for (const [texts, plainWorkspaceEntries, why] of variants) {
       const failures = new Map(model.parseFailures);
-      const plainHost = model.host(group, {
-        texts: new Map(),
+      const variantHost = model.host(group, {
+        texts,
         sharedSources: undefined,
         failures,
-        plainWorkspaceEntries: true,
+        plainWorkspaceEntries,
       });
-      const plainRoots = roots.filter((root) => !failures.has(root.slice(1)));
-      const plain = ts.createProgram({
-        rootNames: plainRoots,
+      const variantRoots = roots.filter((root) => !failures.has(root.slice(1)));
+      const variant = ts.createProgram({
+        rootNames: variantRoots,
         options: group.options,
-        host: plainHost,
+        host: variantHost,
         ...(group.references?.length
           ? { projectReferences: group.references }
           : {}),
       });
-      const plainChanged = surfaceChange(plain, plainHost, plainRoots, group);
-      if (plainChanged)
-        return declined(`${plainChanged} without an assumed workspace entry`);
+      const variantChanged = surfaceChange(
+        variant,
+        variantHost,
+        variantRoots,
+        group,
+      );
+      if (variantChanged) return declined(`${variantChanged} ${why}`);
     }
   }
   for (const failure of model.parseFailures.keys())
