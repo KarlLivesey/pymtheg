@@ -327,6 +327,9 @@ export interface Machine extends BaseDecl {
     params?: MachineIndex[];
     expr: Expr;
     span: Span;
+    /** Shown to hold in every reachable state before any search (a List
+     * state's bound obligation, machine-list-proof.ts): how it was shown. */
+    proof?: string;
   }[];
   /** `eventually name [after p] = q;`: whenever p holds (or from the start
    * without `after`), q holds then or in a later state. */

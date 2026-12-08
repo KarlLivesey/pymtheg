@@ -208,8 +208,16 @@ export async function runBackend(
       (p) => p.source === verdict.property,
     );
     const violation = verdict.verdict === "violated";
+    // Shown before the search to hold in every reachable state: established
+    // whatever the search reached (a counterexample still wins).
+    const proof = domain
+      ? undefined
+      : model.machine.invariants.find((p) => p.name === verdict.property)
+          ?.proof;
+    const proved = !!proof && !violation && !scopeIssue;
     const unresolved =
-      verdict.verdict === "incomplete" || (!!scopeIssue && !violation);
+      !proved &&
+      (verdict.verdict === "incomplete" || (!!scopeIssue && !violation));
     const validation = verdict.trace ? replay(model, verdict.trace, ir) : null;
     const completion: AnalysisResult["completion"] = !unresolved
       ? "complete"
@@ -234,17 +242,24 @@ export async function runBackend(
         ),
         outcome: violation
           ? "counterexample"
-          : unresolved
-            ? "inconclusive"
-            : "no_counterexample",
+          : proved
+            ? "established"
+            : unresolved
+              ? "inconclusive"
+              : "no_counterexample",
         completion,
-        method: method === "sample" ? "simulation" : "finite_model_check",
+        method: proved
+          ? "abstract_interpretation"
+          : method === "sample"
+            ? "simulation"
+            : "finite_model_check",
         exhaustive: method === "exhaustive" && search.completion === "complete",
         scope,
         assumptions: model.assumptions,
         outstandingObligations: unresolved ? [message] : [],
         witnessValidation: violation ? "source_replayed" : "not_applicable",
         witnessOrDerivation: {
+          ...(proved ? { proof } : {}),
           engine,
           verdict: verdict.verdict,
           searchCompletion: search.completion,

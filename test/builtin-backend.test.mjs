@@ -62,6 +62,44 @@ test("state budget is named and unresolved, not a safety pass", async () => {
       r.outstandingObligations.some((s) => s.includes("stateBudget=2")),
     ),
   );
+  // A List state's bound obligation that its event's guard settles at every
+  // length is established before the search, whatever it reaches; an
+  // unguarded removal is still a counterexample, and the rest stay open.
+  const dir = mkdtempSync(join(tmpdir(), "pym-backend-"));
+  try {
+    const queue = join(dir, "queue.pym");
+    writeFileSync(
+      queue,
+      `machine M {
+  state waiting: List<Nat> in 0..1 max 4 = [];
+  event arrive(n in 2) when waiting.count < 4 { waiting = waiting + [n]; }
+  event serve when true { waiting = waiting[1..]; }
+  invariant small = waiting.count <= 4;
+}`,
+    );
+    const listed = await run(analyseFile(queue).ir, { stateBudget: 2 });
+    assert.deepEqual(
+      [
+        "waiting within max 4 (arrive)",
+        "waiting not empty (serve)",
+        "small",
+      ].map((name) => {
+        const r = property(listed, name);
+        return [name, r.outcome, r.method];
+      }),
+      [
+        [
+          "waiting within max 4 (arrive)",
+          "established",
+          "abstract_interpretation",
+        ],
+        ["waiting not empty (serve)", "counterexample", "finite_model_check"],
+        ["small", "inconclusive", "finite_model_check"],
+      ],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 test("sample results preserve deterministic seed, counts and fingerprints and never claim exhaustive pass", async () => {
   const { ir } = analyseFile(file);

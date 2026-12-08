@@ -210,7 +210,9 @@ A machine `List` of Bool, Int, Nat or enum values declares its most elements:
 is read as `waiting.count` and `x in waiting`, and changed only by
 `waiting = waiting + [x];` and `waiting = waiting[1..];`. Checking covers every
 list up to that length, and checks that an append is not reached when it is
-full or a removal when it is empty. Larger lists are not checked. Its
+full or a removal when it is empty; where the event's guard rules that out at
+every length, whatever the elements, it is established before any search.
+Larger lists are not checked. Its
 element slots, event instances and `x in w` terms (copied into each append)
 count toward the 4096 a machine is checked with; a larger `max` is refused.
 
