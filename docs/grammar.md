@@ -167,6 +167,10 @@ Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 use has the target type, and contracts expand them. A bare user name
 (`type A = B;`) is still a one-variant union; a warning says so when `B` is
 also a declared type.
+`type U32 = Nat in 0..4294967295;` names a range of an Int or Nat. Its
+arithmetic with the same range or a literal keeps the range; a ranged value
+widens to its base type freely, and is converted from another value with a
+typed let (`let v: U32 = n;`).
 `type Page<T> = { items: List<T>, next: Nat };` declares a generic record or
 union; every use names its arguments (`Page<Nat>`). A record value takes its
 arguments from the expected type or from its fields. An abstract operation may
