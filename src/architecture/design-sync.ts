@@ -268,7 +268,10 @@ function onlyThisWrite(
   next: ReadonlyMap<string, string>,
 ) {
   for (const [path, file] of folder)
-    if (file.digest !== held.get(path)?.digest && file.digest !== next.get(path))
+    if (
+      file.digest !== held.get(path)?.digest &&
+      file.digest !== next.get(path)
+    )
       return false;
   for (const path of new Set([...held.keys(), ...next.keys()]))
     if (!folder.has(path) && held.has(path) && next.has(path)) return false;
