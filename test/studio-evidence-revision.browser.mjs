@@ -48,6 +48,10 @@ try {
     baseRevision: baseline.id,
     item: { ...item, evidence: "Reviewed the current target" },
   });
+  // The draft is recovered after a restart: a stopped Studio's draft is
+  // the one a fresh tab restores (a live one's belongs to another tab).
+  await app.close();
+  app = await startStudio({ path: root });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
