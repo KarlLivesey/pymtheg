@@ -59,6 +59,7 @@ import {
   readStoreDocument,
   readStoreDraft,
   readStoreIndexAsync,
+  readStoreRowsView,
   readStoreViewAsync,
   searchStorePage,
   storeActiveRevisionId,
@@ -493,7 +494,9 @@ export async function architectureRecord(
   id: string,
 ) {
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreViewAsync(store, revision) : undefined;
+    // The rows' view of the active revision while they are current: the
+    // record, its document and the edges near it are read, not every record.
+    index = store ? readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
   const entity = index.entity(id);

@@ -54,7 +54,10 @@ import {
   recordChanges,
   triples,
 } from "../dist/storage/recorded-history.js";
-import { planningRecordsFor } from "../dist/architecture/plan-entities.js";
+import {
+  entitiesInIndexOrder,
+  planningRecordsFor,
+} from "../dist/architecture/plan-entities.js";
 import { prepareSave } from "../dist/architecture/prepared-save.js";
 import {
   planningIntegrityRegression,
@@ -167,6 +170,13 @@ test("saved versions keep their exact documents, names and order across reopen",
             index.entities.find((x) => x.id === e.id),
             `${name}: planning record ${e.id}`,
           );
+        // The records page lists, from the rows' view, what it lists from
+        // the whole index: every record in the index's order.
+        assert.deepEqual(
+          [...entitiesInIndexOrder(view, planning)],
+          [...entitiesInIndexOrder(index, planningRecordsFor(null, index))],
+          `${name}: records in index order`,
+        );
         views.push([name, view, index]);
       }
       for (const [name, view, index] of views.slice(0, -1))

@@ -12,7 +12,7 @@ import type {
 import { resolveArchitectureTarget } from "../architecture/planning.js";
 import {
   readStoreIndexAsync,
-  readStoreViewAsync,
+  readStoreRowsView,
   storeActiveRevisionId,
 } from "../architecture/store.js";
 import {
@@ -49,7 +49,9 @@ export async function revisionView(
   const id = revision || storeActiveRevisionId(store) || "";
   const known = kept.get(access);
   if (known && known.revision === id) return { store, view: known.view };
-  const view = await readStoreViewAsync(store, id || undefined);
+  // The active revision's native records from the rows while they are
+  // current (no read holds them all); any other revision's index whole.
+  const view = readStoreRowsView(store, id || undefined);
   if (!view) {
     if (revision) throw new StudioError(404, "Architecture revision not found");
     return null;
