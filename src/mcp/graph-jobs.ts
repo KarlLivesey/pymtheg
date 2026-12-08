@@ -76,6 +76,8 @@ export interface GraphJobsOptions {
    * cancel ends it, as a cancel inside a module's call ends a thread.
    */
   separateProcess?: boolean;
+  /** The Node executable a separate process runs (tests name a missing one). */
+  processExecPath?: string;
   /** The clock and bound of a cancel's grace (C-54; tests control them). */
   cancelClock?: ProcessClock;
   graceMs?: number;
@@ -212,7 +214,16 @@ export function createGraphJobs(
     closed: false,
     launch:
       options.launch ??
-      (options.separateProcess ? () => launchSyncProcess() : undefined) ??
+      (options.separateProcess
+        ? () =>
+            launchSyncProcess(root, {
+              clock: options.cancelClock ?? systemClock,
+              graceMs: options.graceMs ?? CANCEL_GRACE_MS,
+              ...(options.processExecPath
+                ? { execPath: options.processExecPath }
+                : {}),
+            })
+        : undefined) ??
       ((control, childGroups) =>
         new Worker(new URL("./graph-worker-main.js", import.meta.url), {
           workerData: { control, childGroups },

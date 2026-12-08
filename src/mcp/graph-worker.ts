@@ -80,6 +80,8 @@ export interface WorkerInventory {
   snapshot: InventorySnapshot;
   /** The server's notice count, in shared memory. */
   counter: Int32Array;
+  /** Where the server also writes it, for a worker run as a process. */
+  noticesFile?: string;
 }
 
 class Cancelled extends Error {
@@ -208,7 +210,13 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       };
       const response = await executeGraph(request, {
         ...(inventory
-          ? { inventory: fixedSource(inventory.snapshot, inventory.counter) }
+          ? {
+              inventory: fixedSource(
+                inventory.snapshot,
+                inventory.counter,
+                inventory.noticesFile,
+              ),
+            }
           : {}),
         settleDependencies: settle,
         signal,

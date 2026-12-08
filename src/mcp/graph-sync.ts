@@ -25,6 +25,7 @@ import {
   registerSource,
   unregisterSource,
   type InventorySource,
+  writeNotices,
 } from "../graph/live-inventory.js";
 import {
   closeDaemonClient,
@@ -198,7 +199,13 @@ export async function startProjectSync(
       const job = graphJobs.start(
         jobs,
         { command: "sync" },
-        { snapshot, counter },
+        {
+          snapshot,
+          counter,
+          ...(autoSync.inventory.noticesFile
+            ? { noticesFile: autoSync.inventory.noticesFile }
+            : {}),
+        },
       );
       // A query waiting for this sync reports where it is (graph.ts).
       const report = (progress: GraphProgress) => {
@@ -221,6 +228,18 @@ export async function startProjectSync(
         );
     },
   });
+  // The sync process shares no memory: it reads the notice count from this
+  // file. One it cannot read makes every capture read as not current.
+  autoSync.inventory.noticesFile = storagePath(root, "graphSyncNotices");
+  try {
+    storagePath(root, "graphSyncNotices", true);
+  } catch {
+    // No folder: nothing is written, and nothing reads as current.
+  }
+  writeNotices(
+    autoSync.inventory.noticesFile,
+    Atomics.load(autoSync.inventory.counter, 0),
+  );
   return { autoSync, jobs };
 }
 
