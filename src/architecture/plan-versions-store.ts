@@ -34,7 +34,7 @@ import {
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import type { ArchitectureDocument, PlanItem } from "./schema.js";
-import { hash } from "../shared/identity.js";
+import { documentHash } from "./stored-document.js";
 import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
@@ -1114,7 +1114,7 @@ export async function saveRecords(
       if (
         d.path !== primary!.path &&
         (held.has(d.path) || nativeNow.has(d.path)) &&
-        held.get(d.path) !== hash(d.text)
+        held.get(d.path) !== documentHash(undefined, d)
       )
         throw new StaleRevision(
           "The plan changed while these records were prepared.",
