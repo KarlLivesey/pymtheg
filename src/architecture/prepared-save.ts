@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+/**
+ * A save prepared where its design is indexed (the architecture worker):
+ * the next snapshot's documents, the planning checks against the head, and
+ * the records recorded history keeps of it. Only these travel back, so the
+ * thread that saves never holds the design's index; a later read indexes
+ * it again from the worker's kept per-document results.
+ */
+import { z } from "zod";
+import { indexRecords } from "../storage/recorded-history.js";
+import { planRecordNameProblem } from "./design-text.js";
+import {
+  planningIntegrityRegression,
+  removedRecords,
+} from "./planning-integrity.js";
+import { indexSchema, type ArchitectureIndex } from "./schema.js";
+
+export const preparedSaveSchema = z
+  .object({
+    /** The next snapshot's identity (its index's `snapshotHash` or ID). */
+    id: z.string(),
+    documents: indexSchema.shape.documents,
+    warnings: z.array(z.string()),
+    /** Why a native plan record cannot name its design file, or null. */
+    nameProblem: z.string().nullable(),
+    /** Why the planning rules refuse the change, or null. */
+    regression: z.string().nullable(),
+    /** Planning records the head has and the next design does not. */
+    removed: z.array(z.string()),
+    records: z.array(z.tuple([z.string(), z.string(), z.string()])),
+  })
+  .strict();
+export type PreparedSave = z.infer<typeof preparedSaveSchema>;
+
+/** The save of `after` over the head `before` (null for a first save). */
+export function prepareSave(
+  before: ArchitectureIndex | null,
+  after: ArchitectureIndex,
+): PreparedSave {
+  return {
+    id: after.snapshotHash ?? after.id,
+    documents: after.documents,
+    warnings: after.warnings,
+    nameProblem: planRecordNameProblem(after.entities),
+    // A first save is checked against an empty design, as any later save
+    // is against its head: duplicate IDs and the other planning rules hold
+    // from the start.
+    regression: planningIntegrityRegression(
+      before ?? { ...after, entities: [], edges: [] },
+      after,
+    ),
+    removed: before ? removedRecords(before, after) : [],
+    records: indexRecords(after),
+  };
+}

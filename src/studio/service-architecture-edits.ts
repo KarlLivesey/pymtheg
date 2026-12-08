@@ -16,9 +16,14 @@ import { headingRegistryPath } from "../architecture/headings.js";
 import { parseGate, reviewGateFolder } from "../architecture/review-gate.js";
 import {
   planningIntegrityRegression,
+  recordsInUse,
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
-import { documentsWith, prepareDesign } from "./prepare-design.js";
+import {
+  documentsWith,
+  prepareDesign,
+  prepareDesignSave,
+} from "./prepare-design.js";
 import {
   designBoundary,
   sharedDesign,
@@ -38,7 +43,9 @@ import {
   readStoreIndexAsync,
   reviewStoreBranch,
   saveStoreCheckpoint,
+  saveStorePreparedCheckpoint,
   storeActiveRevisionId,
+  storeDocumentHashes,
   storeCheckpointsStartingWith,
   storeRevisionsById,
   withdrawStoreBranchReview,
@@ -101,26 +108,32 @@ export async function editArchitectureDocument(
     );
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true);
+    const active = store && storeActiveRevisionId(store);
     // A store with no revision yet takes its first document from none ("").
-    const first = !!store && !revision && !storeActiveRevisionId(store);
-    const index =
-      store && !first ? await readStoreIndexAsync(store, revision) : undefined;
-    if (!store || (!index && !first))
+    const first = !!store && !revision && !active;
+    // The documents' content hashes, read without indexing the design: the
+    // save is indexed and checked in the architecture worker
+    // (prepared-save.ts), and only what it writes comes back.
+    const atRevision =
+      store && !first ? storeDocumentHashes(store, revision) : undefined;
+    if (!store || (!atRevision?.size && !first))
       throw new StudioError(404, "Architecture revision not found");
-    // Read once when the edit began from the head (the usual case).
     const head = first
       ? null
-      : revision === storeActiveRevisionId(store)
-        ? index!
-        : (await readStoreIndexAsync(store))!;
-    const headDocuments = head?.documents ?? [];
-    if (createOnly && headDocuments.some((d) => d.path === path))
+      : {
+          id: active!,
+          // Read once when the edit began from the head (the usual case).
+          hashes:
+            revision === active ? atRevision! : storeDocumentHashes(store),
+        };
+    const headPaths = [...(head?.hashes.keys() ?? [])];
+    if (createOnly && head?.hashes.has(path))
       throw new ArchitectureConflict(
         "A document already exists at this path. Choose a new path; the existing document was preserved.",
       );
-    const before = index?.documents.find((d) => d.path === path);
-    const now = headDocuments.find((d) => d.path === path);
-    if (before?.hash !== now?.hash && now?.hash !== hash(text))
+    const before = atRevision?.get(path);
+    const now = head?.hashes.get(path);
+    if (before !== now && now !== hash(text))
       throw now
         ? new DocumentChanged(
             "This document changed since your edit began. Your draft is preserved. Review the current document before applying your changes.",
@@ -170,7 +183,7 @@ export async function editArchitectureDocument(
       }
     }
     const edited = documentsWith(
-      headDocuments.map((d) => d.path),
+      headPaths,
       (path) => read!(path),
       { path, text },
     );
@@ -180,30 +193,24 @@ export async function editArchitectureDocument(
         s.documents.some((d) => d.path === path),
       );
     const nextDocuments =
-      imported || now?.hash === hash(text)
+      imported || now === hash(text)
         ? documents
         : withNativeDocuments(documents, [path]);
-    const prepared = await prepareDesign(
-      headDocuments.map((d) => read!(d.path)),
+    const prepared = await prepareDesignSave(
+      headPaths.map((path) => read!(path)),
       nextDocuments,
       owned,
     );
-    // A first save is checked against an empty design, as any later save
-    // is against its head: duplicate IDs and the other planning rules hold
-    // from the start.
-    const regression = planningIntegrityRegression(
-      head ?? { ...prepared.index, entities: [], edges: [] },
-      prepared.index,
-    );
-    if (regression) throw new ArchitectureConflict(regression);
+    if (prepared.save.regression)
+      throw new ArchitectureConflict(prepared.save.regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");
-    return saveStoreCheckpoint(
+    return saveStorePreparedCheckpoint(
       store,
       label,
       source,
       prepared.documents,
-      prepared.index,
+      prepared.save,
       head?.id ?? null,
       {
         // Records the edit deletes are checked after the caller's own writes
@@ -211,8 +218,7 @@ export async function editArchitectureDocument(
         // so only what is still in use then is refused.
         inTransaction: (db, recorded, saved) => {
           inTransaction?.(db, recorded, saved);
-          const inUse =
-            head && removedRecordsInUse(store, head, prepared.index);
+          const inUse = head && recordsInUse(store, prepared.save.removed);
           if (inUse) throw new ArchitectureConflict(inUse);
         },
       },

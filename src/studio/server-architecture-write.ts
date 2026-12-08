@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { revisionIndex } from "./service-revision-index.js";
 import {
   CodeLinkError,
   createCodeLink,
@@ -336,7 +337,9 @@ export async function architectureWriteRoutes({
       return send(
         await withConflicts(
           service,
-          data.answer === "saved" ? { id: saved.id } : saved,
+          data.answer === "saved"
+            ? { id: saved.id }
+            : (await revisionIndex(service.architecture, saved.id))!.index,
         ),
       );
     }

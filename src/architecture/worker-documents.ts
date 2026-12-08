@@ -22,7 +22,12 @@ export type DocumentRef =
 /** Work as posted: documents by reference where possible. */
 export type PostedInput =
   | DocumentRef[]
-  | { kind: "prepare"; current: DocumentRef[]; next: DocumentRef[] }
+  | {
+      kind: "prepare";
+      current: DocumentRef[];
+      next: DocumentRef[];
+      save?: true;
+    }
   | { archive: unknown };
 
 /** The documents one side holds: those of the answered piece `piece`. */
@@ -58,7 +63,7 @@ export function postInput(
     ? refer(data, held)
     : "kind" in data
       ? {
-          kind: "prepare",
+          ...data,
           current: refer(data.current, held),
           next: refer(data.next, held),
         }
@@ -83,7 +88,7 @@ export function receiveInput(
     ? resolve(posted)
     : "kind" in posted
       ? {
-          kind: "prepare",
+          ...posted,
           current: resolve(posted.current),
           next: resolve(posted.next),
         }
