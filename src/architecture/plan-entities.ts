@@ -153,7 +153,9 @@ export function* entitiesInIndexOrder(
   const at = (path: string) => order.get(path) ?? Infinity;
   const plans = records.documents().sort((a, b) => at(a) - at(b));
   let next = 0;
-  for (const entity of view.entities()) {
+  // Planning records come from `records`: a view that reads its native
+  // ones from the store skips them unread.
+  for (const entity of view.residentEntities?.() ?? view.entities()) {
     if (entity.planning) continue;
     const before = afterDocuments.has(entity.kind)
       ? Infinity
