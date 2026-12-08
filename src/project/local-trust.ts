@@ -138,10 +138,12 @@ export async function cacheInsideCheckout(root: string): Promise<boolean> {
   return insideCheckout(userCacheDirectory(), root);
 }
 /**
- * Whether a folder is the checkout or lies inside it, by file identity: it
- * and each parent up to the file-system root are compared with the checkout
- * root by device and inode, so neither spelling, symlinks nor a
- * case-insensitive or normalising file system can hide it.
+ * Whether a folder is the checkout or lies inside it, by file identity:
+ * levels of the folder are compared with the checkout root by device and
+ * inode, so neither spelling, symlinks nor a case-insensitive or
+ * normalising file system can hide it. The folder as written, its nearest
+ * existing ancestor resolved, and the folder resolved are each walked up;
+ * any of them reaching the checkout refuses it.
  */
 export async function insideCheckout(
   folder: string,
@@ -163,18 +165,19 @@ export async function insideCheckout(
       dir = parent;
     }
   };
-  // The folder as written (resolved when it exists): a level of the path
-  // that is the checkout, a link inside it to somewhere else included.
-  let written = folder;
+  // Refused when any of three walks reaches the checkout:
+  // (1) the folder as written, level by level (a link inside the checkout
+  // is a level of it, wherever the link points);
+  if (await reaches(folder)) return true;
+  // (3) the folder resolved, when it exists;
   try {
-    written = await realpath(folder);
+    if (await reaches(await realpath(folder))) return true;
   } catch {
-    /* walked as written */
+    /* not there (or a dangling link): walk (2) decides */
   }
-  if (await reaches(written)) return true;
-  // And where a folder not made yet would be made: its nearest existing
-  // ancestor, resolved through any link, a dangling one followed to where it
-  // points.
+  // (2) where a folder not made yet would be made: its nearest existing
+  // ancestor, resolved through any link, a dangling one followed to where
+  // it points.
   let dir = folder;
   for (let links = 0; ; ) {
     try {
