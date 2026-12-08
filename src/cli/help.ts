@@ -66,6 +66,10 @@ const commands = [
     "Retain architecture documents and their provenance.",
   ],
   [
+    "architecture contracts [--root DIRECTORY] [--revision ID] [--json]",
+    "Check each imported catalogue's call edges against the signatures they call. Exit 0 when every argument agrees, 1 on a disagreement, 2 when some are unresolved.",
+  ],
+  [
     "history export|import FILE [--include-private] [--root DIRECTORY] [--json]",
     "Write a design's full history (checkpoints, plan versions, code links) to a file, or merge one in, to move it between checkouts.",
   ],
