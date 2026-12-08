@@ -10,7 +10,7 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { planEntity } from "./plan-entity.js";
-import { exactBody, planRowsFresh } from "./plan-rows.js";
+import { exactBody, jsonReadable, planRowsFresh } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
 import type {
   ArchitectureEntity,
@@ -27,16 +27,38 @@ import { asView, type ArchitectureView } from "./view.js";
 export interface PlanningRecords {
   /** A record by its entity ID (`plan:R1`, or `plan:R1@…` for a conflict). */
   get(id: string): ArchitectureEntity | undefined;
+  /** `get` of each of `ids`, read together. */
+  getMany(
+    ids: readonly string[],
+  ): ReadonlyMap<string, ArchitectureEntity | undefined>;
   /** Records whose title is `title`. */
   byTitle(title: string): ArchitectureEntity[];
   /** Every planning record, in document and position order, optionally only
    * of these kinds. */
   each(kinds?: ReadonlySet<string>): Iterable<ArchitectureEntity>;
+  /** The planning records that name a revision (`namedRevisions`), in
+   * `each`'s order. */
+  naming(): Iterable<ArchitectureEntity>;
   /** The documents that hold planning records, in path order. */
   documents(): string[];
   /** One document's planning records, in position order. */
   ofDocument(path: string): Iterable<ArchitectureEntity>;
 }
+
+/** The earlier revisions a planning record names: its evidence's (when it
+ * has evidence), the one its links were reviewed or made against, and each
+ * link's baseline. */
+export const namedRevisions = (e: ArchitectureEntity): string[] => [
+  ...new Set([
+    ...(e.planning?.hasEvidence && e.planning.evidenceRevision
+      ? [e.planning.evidenceRevision]
+      : []),
+    ...(e.planning?.linkReviewRevision || e.planning?.originRevision
+      ? [e.planning.linkReviewRevision || e.planning.originRevision!]
+      : []),
+    ...Object.values(e.planning?.linkBaselines ?? {}),
+  ]),
+];
 
 function fromRows(db: Database): PlanningRecords {
   // IDs defined more than once (rare), read once for the reader.
@@ -64,6 +86,24 @@ function fromRows(db: Database): PlanningRecords {
   const byTitle = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE title = ? ORDER BY document, position`,
   );
+  // Driven by the IDs asked, each found by its index (`CROSS JOIN`).
+  const byIds = db.prepare(
+    `SELECT plan_records.id, document, position, ${exactBody("plan_records")} AS body FROM (SELECT DISTINCT value FROM json_each(?)) AS asked CROSS JOIN plan_records ON plan_records.id = asked.value ORDER BY document, position`,
+  );
+  // A record's own ID may hold `@` (`R1@v2`); a conflict's adds the last
+  // one. `rowsOf` reads the rows declaring a bare ID.
+  const found = (
+    id: string,
+    rowsOf: (bare: string) => readonly Record<string, unknown>[],
+  ) => {
+    const bare = id.replace(/^plan:/, "");
+    const at = bare.lastIndexOf("@");
+    const named = (key: string) =>
+      rowsOf(key)
+        .map(toEntity)
+        .find((e) => e.id === id);
+    return named(bare) ?? (at < 0 ? undefined : named(bare.slice(0, at)));
+  };
   const inDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
@@ -76,17 +116,28 @@ function fromRows(db: Database): PlanningRecords {
     ofDocument: function* (path) {
       for (const row of inDocument.iterate(path)) yield toEntity(row);
     },
-    // A record's own ID may hold `@` (`R1@v2`); a conflict's adds the
-    // last one.
-    get: (id) => {
-      const bare = id.replace(/^plan:/, "");
-      const at = bare.lastIndexOf("@");
-      const named = (key: string) =>
-        byId
-          .all(key)
-          .map(toEntity)
-          .find((e) => e.id === id);
-      return named(bare) ?? (at < 0 ? undefined : named(bare.slice(0, at)));
+    get: (id) => found(id, (bare) => byId.all(bare)),
+    getMany: (ids) => {
+      const bares = new Set<string>();
+      for (const id of ids) {
+        const bare = id.replace(/^plan:/, "");
+        bares.add(bare);
+        const at = bare.lastIndexOf("@");
+        if (at >= 0) bares.add(bare.slice(0, at));
+      }
+      const rows = new Map<string, Record<string, unknown>[]>();
+      const readable = [...bares].filter(jsonReadable);
+      if (readable.length)
+        for (const r of byIds.all(JSON.stringify(readable))) {
+          const list = rows.get(String(r.id));
+          if (list) list.push(r);
+          else rows.set(String(r.id), [r]);
+        }
+      for (const bare of bares)
+        if (!jsonReadable(bare)) rows.set(bare, byId.all(bare));
+      return new Map(
+        ids.map((id) => [id, found(id, (bare) => rows.get(bare) ?? [])]),
+      );
     },
     byTitle: (title) => byTitle.all(title).map(toEntity),
     each: function* (kinds) {
@@ -96,25 +147,42 @@ function fromRows(db: Database): PlanningRecords {
       for (const row of db.prepare(sql).iterate(...(kinds ? [...kinds] : [])))
         yield toEntity(row);
     },
+    // Only the rows whose record could name one: a field naming a revision
+    // that is not empty (or a body this cannot read), checked exactly once
+    // read.
+    naming: function* () {
+      const body = exactBody("plan_records");
+      for (const row of db
+        .prepare(
+          `SELECT document, position, ${body} AS body FROM plan_records WHERE NOT json_valid(${body}) OR json_extract(${body}, '$.evidenceRevision') <> '' OR json_extract(${body}, '$.linkReviewRevision') <> '' OR json_extract(${body}, '$.originRevision') <> '' OR json_type(${body}, '$.linkBaselines') = 'object' ORDER BY document, position`,
+        )
+        .iterate()) {
+        const entity = toEntity(row);
+        if (namedRevisions(entity).length) yield entity;
+      }
+    },
   };
 }
 
 function fromEntities(entities: Iterable<ArchitectureEntity>): PlanningRecords {
   const planning = [...entities].filter((e) => e.planning);
   let byId: Map<string, ArchitectureEntity> | undefined;
+  const get = (id: string) => {
+    if (!byId) {
+      byId = new Map();
+      for (const e of planning) if (!byId.has(e.id)) byId.set(e.id, e);
+    }
+    return byId.get(id);
+  };
   return {
     documents: () => [...new Set(planning.map((e) => e.document))].sort(),
     ofDocument: (path) => planning.filter((e) => e.document === path),
-    get: (id) => {
-      if (!byId) {
-        byId = new Map();
-        for (const e of planning) if (!byId.has(e.id)) byId.set(e.id, e);
-      }
-      return byId.get(id);
-    },
+    get,
+    getMany: (ids) => new Map(ids.map((id) => [id, get(id)])),
     byTitle: (title) => planning.filter((e) => e.key === title),
     each: (kinds) =>
       kinds?.size ? planning.filter((e) => kinds.has(e.kind)) : planning,
+    naming: () => planning.filter((e) => namedRevisions(e).length),
   };
 }
 
@@ -213,9 +281,11 @@ function rowsWhileCurrent(
   const page = (path: string) => read((r) => [...r.ofDocument(path)]);
   return {
     get: (id) => read((r) => r.get(id)),
+    getMany: (ids) => read((r) => r.getMany(ids)),
     byTitle: (title) => read((r) => r.byTitle(title)),
     documents: () => read((r) => r.documents()),
     ofDocument: page,
+    naming: () => read((r) => [...r.naming()]),
     // A document at a time, each read whole while the rows hold.
     each: function* (kinds) {
       for (const path of read((r) => r.documents()))

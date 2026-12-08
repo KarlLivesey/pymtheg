@@ -38,6 +38,9 @@ export interface NativeRecords {
   inDocument(path: string, ids: readonly string[]): readonly NativeRecord[];
   /** The records whose ID is `id` (`R1`), in document and position order. */
   withId(id: string): readonly NativeRecord[];
+  /** `withId` of each of `ids`, read together; an ID no record has is
+   * left out. */
+  withIds(ids: readonly string[]): ReadonlyMap<string, readonly NativeRecord[]>;
   /** The records whose ID is longer than `bytes` in UTF-8, in document and
    * position order. */
   withLongId(bytes: number): readonly NativeRecord[];
@@ -86,12 +89,22 @@ export function mergeNative(
     ...read(changed),
   ];
   const withId = (id: string) => sorted(both((part) => part.withId(id)));
+  const withIds = (ids: readonly string[]) => {
+    const [a, b] = [unchanged.withIds(ids), changed.withIds(ids)];
+    const found = new Map<string, readonly NativeRecord[]>();
+    for (const id of ids) {
+      const list = sorted([...(a.get(id) ?? []), ...(b.get(id) ?? [])]);
+      if (list.length) found.set(id, list);
+    }
+    return found;
+  };
   return {
     paths: paths.filter((path) => holder.has(path)),
     ofDocument: (path) => holder.get(path)?.ofDocument(path) ?? [],
     planFacts: (path) => holder.get(path)?.planFacts(path),
     inDocument: (path, ids) => holder.get(path)?.inDocument(path, ids) ?? [],
     withId,
+    withIds,
     withLongId: (bytes) => sorted(both((part) => part.withLongId(bytes))),
     counts: (ids) => {
       const found = new Map(unchanged.counts(ids));
@@ -202,6 +215,13 @@ export function nativeRecordsOfDocuments(
       return (byPath.get(path) ?? []).filter((r) => only.has(r.item.id));
     },
     withId: (id) => ids.get(id) ?? [],
+    withIds: (wanted) =>
+      new Map(
+        wanted.flatMap((id) => {
+          const list = ids.get(id);
+          return list ? [[id, list] as const] : [];
+        }),
+      ),
     withLongId: (bytes) =>
       all.filter((r) => Buffer.byteLength(r.item.id) > bytes),
     counts: (wanted) =>

@@ -63,6 +63,11 @@ const hasExactColumn = (db: Database) =>
 export const exactBody = (table: string) =>
   `COALESCE(${table}.exact, ${table}.body)`;
 
+/** Whether SQLite's `json_each` reads `id` as it was stored: well-formed
+ * UTF-16. One holding a lone surrogate is decoded otherwise there, so a
+ * many-ID read looks it up alone, bound as a parameter. */
+export const jsonReadable = (id: string) => !/\p{Cs}/u.test(id);
+
 /** The snapshot of the active revision, which rows are keyed to. */
 function activeSnapshot(db: Database): string | null {
   const row = db
