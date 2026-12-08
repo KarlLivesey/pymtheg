@@ -1,5 +1,17 @@
 # Changes
 
+## 0.6.2
+
+Large designs save with less memory again: a one-record Studio save in a 100,000-record design now peaks at about 190 MiB, close to what it takes at 20,000 records.
+
+### Fixes
+
+- The design folder check before a save or read no longer grows with the number of record files, so it uses about 100 MB instead of 250 MB at 100,000 records and runs faster (#1197)
+- A file renamed only by letter case or by Unicode form is noticed as a change on file systems that ignore the difference (#1197)
+- A Studio save checks stored plan pages piece by piece instead of rebuilding each page's text (#1200)
+- A stored plan page whose chunk list is damaged is refused before anything is saved (#1200)
+- TypeScript: the per-file cache kept between edits stays within its size limit and is let go before a full re-index (#1195)
+
 ## 0.6.1
 
 Large designs save in a fraction of the memory and time, idle auto-sync gives its memory back, and one-file edits re-index much faster in big Rust and TypeScript projects. The first save after upgrading records every history record once, so it takes a little longer.
