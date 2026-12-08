@@ -93,6 +93,23 @@ export function planListing(
   };
 }
 
+/** A listing with the record's search text: what the record browser reads,
+ * matching a query against the text (`ArchitectureEntity.searchText`). */
+export type SearchListing = PlanListing &
+  Pick<ArchitectureEntity, "searchText">;
+
+/** `planListing` with the record's search text, as `planEntity` makes it. */
+export function planSearchListing(
+  item: PlanItem,
+  path: string,
+  position: number,
+): SearchListing {
+  return {
+    ...planListing(item, path, position),
+    searchText: recordText(item, () => {}),
+  };
+}
+
 /** The entity of one planning record at `items[position]` of `path`: its
  * listing (`planListing`) with its hashes and search text, in the index's
  * field order. */
