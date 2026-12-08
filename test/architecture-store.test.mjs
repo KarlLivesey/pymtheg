@@ -323,6 +323,33 @@ test("saved versions keep their exact documents, names and order across reopen",
       } finally {
         delete store.db.prepare;
       }
+      // A view of a revision the rows left, read while a save that reopens
+      // it is in progress and again once that save rolls back, answers its
+      // own revision both times.
+      await saveStoreCheckpoint(store, "Before", "local", plan("Before"));
+      const kept = readStoreRowsView(store);
+      assert.equal(kept.entity("plan:R1").name, "Before");
+      const other = await openArchitectureStore(root);
+      await saveStoreCheckpoint(other, "Second", "local", plan("Second"));
+      closeArchitectureStore(other);
+      await assert.rejects(
+        saveStoreCheckpoint(
+          store,
+          "Reopen",
+          "local",
+          plan("Before"),
+          undefined,
+          undefined,
+          {
+            inTransaction: () => {
+              assert.equal(kept.entity("plan:R1").name, "Before");
+              throw Error("Rolled back");
+            },
+          },
+        ),
+        /Rolled back/,
+      );
+      assert.equal(kept.entity("plan:R1").name, "Before");
     } finally {
       closeArchitectureStore(store);
     }
