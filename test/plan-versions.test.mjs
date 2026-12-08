@@ -1807,12 +1807,13 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     assert.equal(chained.version.itemsTotal >= 10001 + chain, true);
     // A chain planned the other way (each record satisfies the one before,
     // the last an accepted decision) is judged depth first from its start,
-    // as deep as it is long; and a satisfier whose ID holds a NUL counts.
+    // as deep as it is long, far deeper than the call stack would allow; and
+    // a satisfier whose ID holds a NUL counts.
     const accepted = async () =>
       (await planVersionStatus({ ...options, limit: 1 })).version.progress
         .accepted;
     const acceptedBefore = await accepted();
-    const back = 6000;
+    const back = 20000;
     await changePlanVersion({
       ...options,
       action: "plan",
