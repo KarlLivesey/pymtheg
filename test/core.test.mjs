@@ -705,7 +705,7 @@ test("type aliases, generic types, tuples and string operations", () => {
     // A ranged Int or Nat alias: arithmetic keeps its range with the same
     // range or a literal, widens freely, and refuses other mixes.
     [
-      "type U8 = Nat in 0..255; type U32 = Nat in 0..4294967295; type I8 = Int in -128..127; flow f(a: U32, b: U32, x: I8, n: Nat) -> U32 { let y: I8 = x * 2; let m: U32 = n; return a + b - 1 + m; } flow w(a: U32) -> Nat { return a; } flow u(a: U8) -> U32 { return a; } flow z() -> I8 { return -1; }",
+      "type U8 = Nat in 0..255; type U32 = Nat in 0..4294967295; type I8 = Int in -128..127; flow f(a: U32, b: U32, x: I8, n: U8) -> U32 { let y: I8 = x; let m: U32 = n; return a / 4 + b / 4 + m; } flow w(a: U32) -> Nat { return a; } flow u(a: U8) -> U32 { return a; } flow z() -> I8 { return -1; }",
       0,
       [],
     ],

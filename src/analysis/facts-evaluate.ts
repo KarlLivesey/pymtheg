@@ -222,8 +222,10 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
               };
             }
             return unknown;
-          // Known only for a nonnegative dividend and a positive divisor,
-          // where truncation is floor division.
+          // Known for a positive divisor. Division truncates toward zero
+          // (as the executor's), so the quotient grows with the dividend
+          // and moves toward zero as the divisor grows: its bounds are at
+          // the corners, with zero for an unbounded divisor.
           case "/":
             if (amin !== null && amin >= 0n && bmin !== null && bmin > 0n)
               return {
@@ -231,6 +233,16 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
                 min: bmax !== null ? amin / bmax : 0n,
                 max: amax !== null ? amax / bmin : null,
               };
+            if (amin !== null && amax !== null && bmin !== null && bmin > 0n) {
+              const qs = [amin / bmin, amax / bmin];
+              if (bmax !== null) qs.push(amin / bmax, amax / bmax);
+              else qs.push(0n);
+              return {
+                kind: "integer",
+                min: qs.reduce((a, b) => (a < b ? a : b)),
+                max: qs.reduce((a, b) => (a > b ? a : b)),
+              };
+            }
             return unknown;
           case "%":
             if (amin !== null && amin >= 0n && bmin !== null && bmin > 0n) {

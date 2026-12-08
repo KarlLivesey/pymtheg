@@ -122,7 +122,9 @@ try {
             ? (await import("./link.js")).linkUsage
             : args[0] === "history"
               ? (await import("./history.js")).historyUsage
-              : help(),
+              : args[0] === "architecture"
+                ? (await import("./architecture.js")).architectureUsage
+                : help(),
     );
   } else if (args[0] === "graph") {
     process.exitCode = await (
@@ -140,6 +142,10 @@ try {
     process.exitCode = await (
       await import("./history.js")
     ).historyCommand(args.slice(1), cancel.signal);
+  } else if (args[0] === "architecture") {
+    process.exitCode = await (
+      await import("./architecture.js")
+    ).architectureCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "trust") {
     await trustCommand(run);
   } else if (args[0] === "install" || args[0] === "uninstall") {
