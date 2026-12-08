@@ -941,10 +941,30 @@ test("plan versions: built comes from code links; finish needs every item built,
     // A read takes a file whose stat key the manifest holds from the
     // manifest, unread; a same-size edit with a new modification time is
     // read, and loaded.
-    assert.equal(await loadDesignText(root), "current");
     const r2File = join(designRoot, "plan/records/R2.json"),
       r2Text = await readFile(r2File, "utf8");
+    // Older than the racy window: a write's check keeps its stat key.
+    await utimes(r2File, earlier, earlier);
+    assert.equal(await loadDesignText(root), "current");
     assert.ok(r2Text.includes("Keyed"));
+    // The read's own check, with the file keyed: taken from the manifest.
+    const manifestKey = async () => {
+      const s = await openArchitectureStore(root, { readOnly: true });
+      try {
+        return s.db
+          .prepare("SELECT stat FROM design_text_files WHERE path=?")
+          .get("plan/records/R2.json").stat;
+      } finally {
+        closeArchitectureStore(s);
+      }
+    };
+    assert.deepEqual(
+      [
+        (await manifestKey()) !== "",
+        await loadDesignText(root, undefined, false),
+      ],
+      [true, "current"],
+    );
     await writeFile(r2File, r2Text.replace("Keyed", "Keyes"));
     const edited = new Date("2030-01-01T00:00:00Z");
     await utimes(r2File, edited, edited);
