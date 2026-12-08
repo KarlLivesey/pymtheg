@@ -13,7 +13,7 @@ import {
   type FolderDigests,
   type FolderFile,
 } from "./design-folder.js";
-import { hashPartsOf } from "../shared/identity.js";
+import { hashPairsOf } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import {
   heldPlan,
@@ -79,7 +79,7 @@ async function fromManifest(
   // any other (one an older release wrote) is checked against the digest.
   if (
     !manifestOfHeldDigest(store.db) &&
-    hashPartsOf(flat(folder.under(""))) !== heldDigest
+    hashPairsOf(folder.under("")) !== heldDigest
   )
     return null;
   // A folder removed as a whole is written again by the full path.
@@ -117,7 +117,7 @@ async function fromManifest(
     }
   }
   const touched = new Map<string, string | null>();
-  const digest = hashPartsOf(flat(nextFolder(touched)));
+  const digest = hashPairsOf(nextFolder(touched));
   const entry = store.db.prepare(
     "SELECT digest, stat FROM design_text_files WHERE path = ?",
   );
@@ -185,14 +185,6 @@ async function fromManifest(
   return "written" as const;
 }
 
-/** A folder's paths and digests, one after the other (as `folderDigest`
- * takes them sorted). */
-function* flat(entries: Iterable<[string, string]>) {
-  for (const [path, digest] of entries) {
-    yield path;
-    yield digest;
-  }
-}
 /** Whether the design file at `path` is as the manifest holds it: its
  * entry's stat, or when that is not kept, its digest; absent when it has
  * no entry. A new file in a directory that does not exist is absent
