@@ -142,6 +142,25 @@ test("plan versions: built comes from code links; finish needs every item built,
       }),
       /part of itself/,
     );
+    // Made of parts (clauses), a record not yet built names the parts it
+    // still waits on.
+    const waiting = (await planVersionStatus(options)).version.items.find(
+      (i) => i.item === "R1",
+    );
+    assert.deepEqual(
+      [waiting.state, waiting.missingParts, waiting.missingPartsTotal],
+      [
+        "planned",
+        [
+          {
+            item: "R2",
+            title: waiting.missingParts?.[0]?.title,
+            state: "planned",
+          },
+        ],
+        1,
+      ],
+    );
     // A connection to itself is refused, naming the record and the kind, and
     // nothing in the batch is saved; an exact duplicate stays a no-op.
     await assert.rejects(
