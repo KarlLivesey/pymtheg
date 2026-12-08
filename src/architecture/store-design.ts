@@ -81,13 +81,14 @@ export function exportDesignRows(db: Database): Omit<DesignData, "changes"> {
   };
 }
 
-/** `exportDesignRows` of only the plan versions `versions` (with their
- * entries) and the code links `links`, by ID, with the record identities
- * their files name. */
+/** `exportDesignRows` of only the plan versions `versions`, the version
+ * entries `entries` (by version and item) and the code links `links`, by
+ * ID, with the record identities their files name. */
 export function exportDesignRowsOf(
   db: Database,
   versions: ReadonlySet<string>,
   links: ReadonlySet<string>,
+  entries: readonly (readonly [string, string])[],
 ): Omit<DesignData, "changes"> {
   const rows = (sql: string, ids: ReadonlySet<string>) =>
     ids.size ? db.prepare(sql).all(JSON.stringify([...ids])) : [];
@@ -103,12 +104,15 @@ export function exportDesignRowsOf(
           versions,
         ).map(toVersion)
       : [],
-    planVersionEntries: tables
-      ? rows(
-          `SELECT e.* FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.version ${among} ORDER BY v.ordinal, e.position, e.item`,
-          versions,
-        ).map(toEntry)
-      : [],
+    planVersionEntries:
+      tables && entries.length
+        ? db
+            .prepare(
+              "SELECT e.* FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE (e.version, e.item) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)) ORDER BY v.ordinal, e.position, e.item",
+            )
+            .all(JSON.stringify(entries))
+            .map(toEntry)
+        : [],
     codeLinks: linked
       ? rows(
           `SELECT id,key,body,removed FROM code_links WHERE id ${among} ORDER BY rowid`,

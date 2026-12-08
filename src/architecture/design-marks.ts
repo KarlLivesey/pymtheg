@@ -17,9 +17,10 @@ import {
 import { forgetDesignChanges, tracksDesignChanges } from "./design-next.js";
 import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
-/** The `tracked` mark of a folder held while design rows were tracked too
- * ("1" was recorded changes alone: a folder so held is made whole once). */
-export const trackedForm = "2";
+/** The `tracked` mark of a folder held while design rows, version entries
+ * one by one among them, were tracked too ("1" was recorded changes alone,
+ * "2" entries by their version: a folder so held is made whole once). */
+export const trackedForm = "3";
 export const written = heldDigestMark,
   /** Set (to `trackedForm`) when the folder was held with its recorded
    * changes and design rows tracked. */

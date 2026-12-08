@@ -307,20 +307,35 @@ export function changedNext(
     }
   const touched = changed && !legacy && touchedDesign(changed);
   const rows = touched
-    ? exportDesignRowsOf(store.db, touched.versions, touched.links)
+    ? exportDesignRowsOf(
+        store.db,
+        touched.versions,
+        touched.links,
+        touched.entries,
+      )
     : exportDesignRows(store.db);
   const changes = changed === null ? exportDesignData(store.db).changes : [];
   for (const [name, text] of designDataText({ ...rows, changes }))
     made.set(name, text);
   if (touched) {
+    // A version whose row changed has its own file made again; an entry
+    // whose row changed, its file. Every other version file is kept.
     const versions = new Set([...touched.versions].map(fileName)),
+      entries = new Set(
+        touched.entries.map(
+          ([version, item]) =>
+            `versions/${fileName(version)}/entries/${fileName(item)}.json`,
+        ),
+      ),
       links = new Set(
         [...touched.links].map((id) => `links/${fileName(id)}.json`),
       );
     keeps.push(
       (held) =>
         (held.startsWith("versions/") &&
-          !versions.has(held.slice(9, held.indexOf("/", 9)))) ||
+          (held.endsWith("/version.json")
+            ? !versions.has(held.slice(9, held.indexOf("/", 9)))
+            : !entries.has(held))) ||
         (held.startsWith("links/") && !links.has(held)),
     );
   }
@@ -478,17 +493,22 @@ function recordKinds(db: Database) {
   };
 }
 
-/** The plan versions and code links (by ID) whose rows were added,
- * changed or removed since the folder was held (`rowTriggers`). */
+/** The plan versions, version entries (version and item) and code links
+ * whose rows were added, changed or removed since the folder was held
+ * (`rowTriggers`, `entryTriggers`). A version is also named for a change to
+ * one of its entries (the triggers an older release reads). */
 function touchedDesign(changed: readonly string[]) {
   const versions = new Set<string>(),
-    links = new Set<string>();
+    links = new Set<string>(),
+    entries: [string, string][] = [];
   for (const id of changed)
     if (id.startsWith(rowChange + "version:"))
       versions.add(id.slice(rowChange.length + 8));
     else if (id.startsWith(rowChange + "link:"))
       links.add(id.slice(rowChange.length + 5));
-  return { versions, links };
+    else if (id.startsWith(entryChange))
+      entries.push(JSON.parse(id.slice(entryChange.length)) as [string, string]);
+  return { versions, links, entries };
 }
 
 /** Whether the store holds any plan version, entry, code link or design
@@ -528,8 +548,25 @@ export function trackDesignChanges(db: Database) {
       BEGIN INSERT OR IGNORE INTO design_text_changes VALUES (OLD.id); END;
     ${rowTriggers("plan_versions", "version", "id")}
     ${rowTriggers("plan_version_entries", "version", "version")}
-    ${rowTriggers("code_links", "link", "id")}`);
+    ${rowTriggers("code_links", "link", "id")}
+    ${entryTriggers}`);
 }
+/** Triggers recording each plan version entry added, changed or removed,
+ * by its version and item, as `row:entry:["<version>","<item>"]`, so a save
+ * makes only the entries that changed. Beside `rowTriggers`'s (by version),
+ * which an older release reads. */
+const entryChange = "row:entry:";
+const entryTriggers = ["INSERT", "UPDATE", "DELETE"]
+  .map((event) => {
+    const rows = (
+      event === "INSERT" ? ["NEW"] : event === "DELETE" ? ["OLD"] : ["NEW", "OLD"]
+    ).map((row) => {
+      const id = `'${entryChange}' || json_array(${row}.version, ${row}.item)`;
+      return `INSERT INTO design_text_changes SELECT ${id} WHERE NOT EXISTS (SELECT 1 FROM design_text_changes WHERE id = ${id});`;
+    });
+    return `CREATE TRIGGER IF NOT EXISTS design_text_entries_${event.toLowerCase()} AFTER ${event} ON plan_version_entries BEGIN ${rows.join(" ")} END;`;
+  })
+  .join("\n");
 /** Triggers recording each row of `table` added, changed or removed, as
  * `row:<kind>:<its column>`: a plan version by its ID (an entry by its
  * version's), a code link by its ID. Any writer's change is recorded, an
@@ -558,7 +595,7 @@ const versionFile = /^versions\/[^/]+\/(version\.json|entries\/[^/]+\.json)$/;
 export const tracksDesignChanges = (db: Database) =>
   !!db
     .prepare(
-      "SELECT 1 FROM sqlite_master WHERE name='design_text_code_links_delete'",
+      "SELECT 1 FROM sqlite_master WHERE name='design_text_entries_delete'",
     )
     .get();
 
