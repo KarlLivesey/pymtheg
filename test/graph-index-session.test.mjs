@@ -28,6 +28,7 @@ import {
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { statistics } from "../dist/graph/languages/typescript/index.js";
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
 function tree(files) {
@@ -67,6 +68,11 @@ test("seeded edits through one production session each equal a cold index", asyn
     }),
     "src/a.ts": "export function a(): number {\n  return 1;\n}\n",
     "src/b.ts": 'import { a } from "./a";\n\nexport const b = a() + 1;\n',
+    // Outside the tsconfig: an inferred program (import scans) and a JS
+    // file whose local `require` is renamed for the compiler.
+    "loose/l.ts": 'import { m } from "./m";\n\nexport const l = m + 1;\n',
+    "loose/m.ts": "export const m = 1;\n",
+    "loose/r.js": 'export function r(require) {\n  return require("./x");\n}\n',
     "go.mod": "module example.com/m\n\ngo 1.22\n",
     "p/p.go": "package p\n\nfunc P() int { return 1 }\n",
     "q/q.go":
@@ -74,8 +80,19 @@ test("seeded edits through one production session each equal a cold index", asyn
   });
   try {
     const session = indexSession();
+    // A third element: the edit's model reuses the last scoped model's
+    // memo for both the loose import scans and the JS rename.
     const edits = [
       ["src/a.ts", "export function a(): number {\n  return 2;\n}\n"],
+      [
+        "src/a.ts",
+        "export function a(): number {\n  void 1;\n  return 2;\n}\n",
+      ],
+      [
+        "src/a.ts",
+        "export function a(): number {\n  void 2;\n  return 2;\n}\n",
+        true,
+      ],
       [
         "src/a.ts",
         "export function a(): number {\n  return 2;\n}\nexport const c = 3;\n",
@@ -88,9 +105,14 @@ test("seeded edits through one production session each equal a cold index", asyn
       ],
     ];
     assert.equal((await index(root, session)).sync.complete, true);
-    for (const [path, text] of edits) {
+    for (const [path, text, memoHits] of edits) {
       write(path, text);
+      const { renames, scans } = statistics.modelMemo;
       assert.equal((await index(root, session)).sync.complete, true);
+      if (memoHits) {
+        assert.ok(statistics.modelMemo.scans > scans, `scans after ${path}`);
+        assert.ok(statistics.modelMemo.renames > renames, `renames, ${path}`);
+      }
       assert.deepEqual(
         await differencesFromCold(base, root, production),
         [],
