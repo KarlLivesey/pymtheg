@@ -132,7 +132,8 @@ export function planFiles(plan: SplitPlan): DesignText {
     );
   return files;
 }
-const planOrder = (items: readonly { id: string }[]) =>
+/** The `plan/order` text of records in plan order. */
+export const planOrder = (items: readonly { id: string }[]) =>
   items.map((i) => fileName(i.id) + "\n").join("");
 
 /**
@@ -169,18 +170,24 @@ export function joinPlans(splits: readonly (SplitPlan | null)[]) {
 }
 
 /** The native plan documents a split plan is kept in: `plan.json` up to
- * one page of records, else pages of `pageRecords` in plan order. */
-export function nativePlanText(plan: SplitPlan): ArchitectureDocument[] {
+ * one page of records, else pages of `pageRecords` in plan order, skipping
+ * page paths other documents (`taken`) hold. */
+export function nativePlanText(
+  plan: SplitPlan,
+  taken: ReadonlySet<string>,
+): ArchitectureDocument[] {
   const text = (items: readonly unknown[]) =>
     JSON.stringify({ ...plan.document, items }, null, 2);
   if (plan.items.length <= pageRecords)
     return [{ path: nativePlanPath, text: text(plan.items) }];
   const pages: ArchitectureDocument[] = [];
-  for (let at = 0; at < plan.items.length; at += pageRecords)
+  for (let at = 0, n = 1; at < plan.items.length; at += pageRecords, n++) {
+    while (taken.has(planPagePath(n))) n++;
     pages.push({
-      path: planPagePath(pages.length + 1),
+      path: planPagePath(n),
       text: text(plan.items.slice(at, at + pageRecords)),
     });
+  }
   return pages;
 }
 
@@ -374,12 +381,15 @@ export function parseDesignText(files: DesignText): DesignContent {
     if (new Set(order).size !== order.length)
       throw Error("Design text plan/order names a record twice");
     documents.push(
-      ...nativePlanText({
-        document: plan,
-        items: order.map(
-          (name) => json(`plan/records/${name}.json`) as { id: string },
-        ),
-      }),
+      ...nativePlanText(
+        {
+          document: plan,
+          items: order.map(
+            (name) => json(`plan/records/${name}.json`) as { id: string },
+          ),
+        },
+        new Set(documents.map((d) => d.path)),
+      ),
     );
   }
   documents.sort((a, b) => compareText(a.path, b.path));

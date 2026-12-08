@@ -14,6 +14,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -1163,11 +1164,21 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         ["architecture/plan/00003.json", 1],
       ],
     );
+    // The design folder keeps a paged plan as one plan, a file per record:
+    // an edit rewrites only its record's file.
+    const folder = join(root, ".pymtheg/design");
+    const inode = async (id) =>
+      (await stat(join(folder, `plan/records/${id}.json`))).ino;
+    const [p0, p998] = [await inode("P0"), await inode("P998")];
     await changePlanVersion({
       ...options,
       action: "plan",
       items: [{ item: "P998", note: "Edited" }],
     });
+    assert.deepEqual(
+      [(await inode("P0")) === p0, (await inode("P998")) === p998],
+      [true, false],
+    );
     const edited = await pages();
     assert.deepEqual(
       [edited[1][1] !== split[1][1], edited[2][1] === split[2][1]],
@@ -1205,6 +1216,50 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       (await planItemDetail({ ...options, item: "P0" })).title,
       "Page 0",
     );
+    const order = (await readFile(join(folder, "plan/order"), "utf8"))
+      .split("\n")
+      .filter(Boolean);
+    assert.deepEqual(
+      [
+        order.length,
+        order.at(-1),
+        existsSync(join(folder, "documents/architecture/plan/00002.json")),
+        existsSync(join(folder, "documents/architecture/plan/00001.json")),
+      ],
+      [1002, "S1", false, true],
+    );
+    // A clone loads the folder into pages again, beside the imported page.
+    const clone = await mkdtemp(join(tmpdir(), "pym-paged-clone-"));
+    try {
+      const local = [".pymtheg/shared", ".pymtheg/rebuildable"].map((p) =>
+        join(root, p),
+      );
+      await cp(root, clone, {
+        recursive: true,
+        filter: (path) => !local.some((p) => path.startsWith(p)),
+      });
+      assert.equal(
+        (await planItemDetail({ root: clone, writer, item: "P998" })).note,
+        "Edited",
+      );
+      const s = await openArchitectureStore(clone, { readOnly: true });
+      try {
+        assert.deepEqual(
+          storeDocumentPaths(s).filter((p) =>
+            p.startsWith("architecture/plan"),
+          ),
+          [
+            "architecture/plan/00001.json",
+            "architecture/plan/00002.json",
+            "architecture/plan/00003.json",
+          ],
+        );
+      } finally {
+        closeArchitectureStore(s);
+      }
+    } finally {
+      await rm(clone, { recursive: true, force: true });
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
