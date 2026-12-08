@@ -4,10 +4,10 @@ import type {
   GraphFile,
   GraphSymbol,
   GraphLink,
-  ParseResult,
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import type { KeptState } from "../../session.js";
+import type { DependencySource } from "./dependency-table.js";
 import type { OpenReason } from "./decision.js";
 import { createGoResolver, runGoResolver } from "./resolve.js";
 import type { ToolchainNote } from "./toolchain-route.js";
@@ -74,7 +74,7 @@ export function linkNotes(
   contextFiles: readonly ContextFile[],
   resolutionFiles?: ReadonlySet<string>,
   kept?: KeptState,
-  parse?: (path: string, text: string) => ParseResult,
+  source?: DependencySource,
 ): Map<string, Map<number, LinkNote>> {
   const symbols: GraphSymbol[] = [];
   const links: GraphLink[] = [];
@@ -135,7 +135,7 @@ export function linkNotes(
         : {}),
     },
     false,
-    parse,
+    source,
   );
   runGoResolver(resolver);
   const output = new Map<string, Map<number, LinkNote>>();

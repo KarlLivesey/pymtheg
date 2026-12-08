@@ -5,10 +5,20 @@
 // golang/tools' `gob.NewDecoder(r).Decode(v)`, samber/lo's `is.NoError(err)`
 // on `is := assert.New(t)`, esbuild's `t.Run(fmt.Sprintf(...), ...)`.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { deserialize } from "node:v8";
+import { dependencyReadsFolder } from "../dist/graph/languages/go/dependency-cache.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
@@ -605,6 +615,48 @@ test("a member of a dependency type is its declaring owner, read from the module
     assert.ok(graphWork.counts["go.dependencyFilesKept"] > 0);
     assert.equal(graphWork.counts["go.dependencyFilesRead"], undefined);
     assert.deepEqual(again.links, links);
+    // A kept read whose payload changed (one byte) is read again: the same
+    // links, never the changed payload.
+    const kept = (
+      await readdir(
+        join(process.env.PYMTHEG_CACHE_HOME, "go-dependency-files"),
+        {
+          recursive: true,
+          withFileTypes: true,
+        },
+      )
+    ).filter((entry) => entry.isFile());
+    assert.ok(kept.length > 0);
+    for (const entry of kept) {
+      const path = join(entry.parentPath, entry.name);
+      const bytes = await readFile(path);
+      const payload = deserialize(bytes).payload;
+      const at = bytes.indexOf(payload) + Math.floor(payload.length / 2);
+      bytes[at] ^= 1;
+      await writeFile(path, bytes);
+    }
+    resetGraphWork();
+    const changed = await project({
+      ...files,
+      "go.sum": files["go.sum"] + lines("example.org/changed v1.0.0 h1:c="),
+    });
+    assert.equal(graphWork.counts["go.dependencyFilesKept"], undefined);
+    assert.ok(graphWork.counts["go.dependencyFilesRead"] > 0);
+    assert.deepEqual(changed.links, links);
+    // A cache folder that resolves inside the checkout is not used.
+    const checkout = await mkdtemp(join(tmpdir(), "pymtheg-go-checkout-"));
+    const previousCache = process.env.PYMTHEG_CACHE_HOME;
+    try {
+      await mkdir(join(checkout, "inside"));
+      await symlink(join(checkout, "inside"), join(cache, "linked"));
+      process.env.PYMTHEG_CACHE_HOME = join(cache, "linked");
+      assert.equal(await dependencyReadsFolder(checkout), undefined);
+      process.env.PYMTHEG_CACHE_HOME = previousCache;
+      assert.ok(await dependencyReadsFolder(checkout));
+    } finally {
+      process.env.PYMTHEG_CACHE_HOME = previousCache;
+      await rm(checkout, { recursive: true, force: true });
+    }
     const owner = (symbol) => ({
       ecosystem: "go",
       unit: dep,

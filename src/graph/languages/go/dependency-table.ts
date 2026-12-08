@@ -45,6 +45,11 @@ export interface DependencyPackage {
   aliases: Map<string, { pkg: string; name: string }>;
   objects: Map<string, StdObject>;
 }
+/** The parser of dependency files, and where their reads are kept. */
+export interface DependencySource {
+  parse: (path: string, text: string) => ParseResult;
+  readsFolder?: string | undefined;
+}
 /** Why a dependency package's source is not read. */
 export type SourceMissing = Extract<PackageDirectory, { missing: string }>;
 export type DependencyLookup = DependencyPackage | SourceMissing | undefined;
@@ -56,6 +61,8 @@ export interface DependencyReader {
   contextFiles: Parameters<typeof goSums>[0];
   /** Parses one Go file with the module's extractor (synchronous). */
   parse?: (path: string, text: string) => ParseResult;
+  /** Where file reads are kept between processes (dependency-cache.ts). */
+  readsFolder?: string;
   /** By main-module directory and import path. */
   packages: Map<string, DependencyLookup>;
   sums?: { cache: string | undefined; sums: Map<string, string> };
@@ -170,7 +177,7 @@ function readPackage(
     const named = fileFacts(entry);
     if (named.goos !== undefined || named.goarch !== undefined) continue;
     const parse = reader.parse;
-    const read = keptFileRead(entry, text, () => {
+    const read = keptFileRead(reader.readsFolder, entry, text, () => {
       const result = parse(entry, text);
       if (result.status !== "clean") return null;
       const fact = (result.data as { go?: FileFact } | undefined)?.go;

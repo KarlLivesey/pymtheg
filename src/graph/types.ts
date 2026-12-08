@@ -253,6 +253,8 @@ export interface ResolutionContext {
   links: readonly GraphLink[];
   /** If present, return decisions and derived links only for these files. */
   resolutionFiles?: ReadonlySet<string>;
+  /** Absolute project root on disk (never read for facts: the snapshot is). */
+  root?: string;
   /**
    * C-45: state this module kept from the session's last completed run,
    * present when the index runs in a session. A value is returned only

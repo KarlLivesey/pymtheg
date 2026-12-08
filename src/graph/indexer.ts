@@ -462,6 +462,7 @@ async function indexStaged(
   // The modules that own at least one stored file, after analysis.
   const modules = new Set((await summaries(store)).map((file) => file.module));
   const resolution = {
+    root,
     store,
     options,
     report,

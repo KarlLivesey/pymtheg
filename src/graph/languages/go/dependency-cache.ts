@@ -4,15 +4,20 @@
 // Go extractor; on cli/cli a cold index spent 15 s of 95 s there, in every
 // process. What the table takes from one file, its package-level
 // declarations and its file facts, depends only on the file's name and
-// text and on this module's extractor, so it is kept under those: a file
-// whose text differs is read again, and nothing about the project (which
-// versions, which qualifiers) is kept. It lives in the user's cache folder
-// like the Rust dependency facts (D22), never in the checkout.
+// text and on this module's extractor and parser runtime, so it is kept
+// under those: a file whose text differs is read again, and nothing about
+// the project (which versions, which qualifiers) is kept. It lives in the
+// user's cache folder like the Rust dependency facts (D22), never in the
+// checkout: a cache folder that resolves inside the checkout is not used.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
-import { userCacheDirectory } from "../../../project/local-trust.js";
+import {
+  insideCheckout,
+  userCacheDirectory,
+} from "../../../project/local-trust.js";
 import { contentHash } from "../../identity.js";
 import { count } from "../../work.js";
 import type { ParseResult } from "../../types.js";
@@ -24,30 +29,67 @@ export interface FileRead {
   fact: FileFact;
 }
 
+/** The parser runtime's own version (web-tree-sitter), from its manifest. */
+function runtimeVersion(): string | undefined {
+  try {
+    const require = createRequire(import.meta.url);
+    for (
+      let dir = dirname(require.resolve("web-tree-sitter"));
+      dirname(dir) !== dir;
+      dir = dirname(dir)
+    ) {
+      try {
+        const manifest = JSON.parse(
+          readFileSync(join(dir, "package.json"), "utf8"),
+        ) as { name?: unknown; version?: unknown };
+        if (manifest.name === "web-tree-sitter")
+          return typeof manifest.version === "string"
+            ? manifest.version
+            : undefined;
+      } catch {
+        // No manifest at this level.
+      }
+    }
+  } catch {
+    // Not resolvable: no version, so nothing is kept.
+  }
+  return undefined;
+}
+
 /**
- * The folder kept reads live in, for this module version and serializer,
- * or undefined when there is none to use (a test run without its own cache
- * folder).
+ * The folder kept reads live in, for this module version, parser runtime
+ * and serializer; undefined (nothing kept or read back) when the project
+ * root is unknown, the cache folder resolves inside the checkout, or a
+ * test run has no cache folder of its own.
  */
-function readsFolder(): string | undefined {
+export async function dependencyReadsFolder(
+  root: string | undefined,
+): Promise<string | undefined> {
   if (process.env.PYMTHEG_TEST && !process.env.PYMTHEG_CACHE_HOME)
     return undefined;
-  const key = contentHash(`${GO_MODULE_VERSION}\u0000${process.versions.v8}`);
-  return join(userCacheDirectory(), "go-dependency-files", key.slice(0, 24));
+  const runtime = runtimeVersion();
+  if (root === undefined || runtime === undefined) return undefined;
+  const cache = userCacheDirectory();
+  if (await insideCheckout(cache, root)) return undefined;
+  const key = contentHash(
+    JSON.stringify([GO_MODULE_VERSION, runtime, process.versions.v8]),
+  );
+  return join(cache, "go-dependency-files", key.slice(0, 24));
 }
 
 /**
  * `read` of one dependency file (null: the file cannot be read as a table
- * input), from the cache when it holds this name and text, kept there
- * otherwise. A kept entry records the hash of the text it was made from and
- * is used only when that matches; one that cannot be read is made again.
+ * input), from `folder` when it holds this name and text, kept there
+ * otherwise. A kept entry records the hash of the text it was made from
+ * and a digest of its own payload; it is used only when both match, and
+ * one that cannot be read or does not match is made again.
  */
 export function keptFileRead(
+  folder: string | undefined,
   name: string,
   text: string,
   read: () => FileRead | null,
 ): FileRead | null {
-  const folder = readsFolder();
   if (!folder) return read();
   const textHash = contentHash(text);
   const key = contentHash(JSON.stringify([name, textHash]));
@@ -56,15 +98,20 @@ export function keptFileRead(
     const kept = deserialize(readFileSync(path)) as {
       name?: unknown;
       text?: unknown;
-      read?: FileRead | null;
+      digest?: unknown;
+      payload?: unknown;
     };
     if (
       kept.name === name &&
       kept.text === textHash &&
-      kept.read !== undefined
+      kept.payload instanceof Uint8Array &&
+      kept.digest === contentHash(kept.payload)
     ) {
-      count("go.dependencyFilesKept");
-      return kept.read;
+      const value = deserialize(kept.payload) as { read?: FileRead | null };
+      if (value.read !== undefined) {
+        count("go.dependencyFilesKept");
+        return value.read;
+      }
     }
   } catch {
     // Not kept yet, or unreadable: read and kept below.
@@ -73,9 +120,18 @@ export function keptFileRead(
   count("go.dependencyFilesRead");
   try {
     mkdirSync(join(folder, key.slice(0, 2)), { recursive: true, mode: 0o700 });
+    const payload = serialize({ read: result });
     // Written aside and renamed, so a reader never sees a partial file.
     const temporary = `${path}.${process.pid}.${threadId}.tmp`;
-    writeFileSync(temporary, serialize({ name, text: textHash, read: result }));
+    writeFileSync(
+      temporary,
+      serialize({
+        name,
+        text: textHash,
+        digest: contentHash(payload),
+        payload,
+      }),
+    );
     renameSync(temporary, path);
   } catch {
     // The cache is optional: the read is the answer either way.
