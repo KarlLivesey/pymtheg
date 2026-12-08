@@ -20,6 +20,7 @@ import {
   planningRecordsFor,
   type PlanningRecords,
 } from "./plan-entities.js";
+import { asView, type ArchitectureView } from "./view.js";
 export interface EvidenceSnapshot {
   id: string;
   entities: (Pick<ArchitectureEntity, "id" | "contentHash"> & {
@@ -67,7 +68,7 @@ function targetChanged(
 }
 /** Extra retained targets needed to review links into a local import fork. */
 export function forkReviewTargets(
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
   documents: readonly ArchitectureDocument[],
 ) {
   const registry = sourceRegistry(documents);
@@ -90,87 +91,82 @@ export function forkReviewTargets(
     });
     result.set(fork.path, group);
   }
-  return new Map(
-    index.entities
-      .filter((e) => result.has(e.document))
-      .map((e) => [e.id, result.get(e.document)!]),
-  );
+  const targets = new Map<
+    string,
+    { source: string; target: string | null }[]
+  >();
+  if (result.size)
+    for (const e of asView(source).entities())
+      if (result.has(e.document)) targets.set(e.id, result.get(e.document)!);
+  return targets;
 }
 /** Retain only the old target identities/hashes required by the current evidence links. */
 export function projectEvidenceSnapshot(
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
   targets: ReadonlySet<string>,
 ): EvidenceSnapshot {
-  const outgoing = new Map<string, ArchitectureIndex["edges"][number][]>();
-  for (const edge of index.edges)
-    if (targets.has(edge.from)) {
-      const list = outgoing.get(edge.from) ?? [];
-      list.push(edge);
-      outgoing.set(edge.from, list);
-    }
-  return {
-    id: index.id,
-    entities: index.entities
-      .filter((e) => targets.has(e.id))
-      .map(({ id, contentHash, name, document, relationshipHash }) => ({
+  const view = asView(source);
+  const entities: EvidenceSnapshot["entities"] = [];
+  // In index order, as the index lists them.
+  for (const e of view.entities())
+    if (targets.has(e.id)) {
+      const { id, contentHash, name, document, relationshipHash } = e;
+      entities.push({
         id,
         contentHash,
         name,
         document,
         ...(relationshipHash ? { relationshipHash } : {}),
-        resolution: resolutionOf(outgoing.get(id) ?? [], document),
-      })),
-  };
+        resolution: resolutionOf(view.edgesFrom(id), document),
+      });
+    }
+  return { id: view.id, entities };
 }
 /** Findings about stored plans; never upgrades a recorded status into verification. */
 export function openArchitectureWork(
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
   history: ReadonlyMap<string, EvidenceSnapshot>,
   documents: readonly ArchitectureDocument[] = [],
   /** The revision's planning records (default: the index's own). */
-  records: PlanningRecords = planningRecordsFor(null, index),
+  records: PlanningRecords = planningRecordsFor(null, source),
   /** Each question's answers by the plan's progress (`planQuestionAnswers`),
    * for the current revision. Without them (an older revision, where code
    * is not read) a satisfier counts by a settling status only. */
   answers?: ReadonlyMap<string, readonly string[]>,
 ) {
-  const authored = authoredDocuments(index, documents, records);
-  const forkTargets = forkReviewTargets(index, documents);
+  const view = asView(source);
+  const authored = authoredDocuments(view, documents, records);
+  const forkTargets = forkReviewTargets(view, documents);
   const issues: z.infer<typeof workIssueSchema>[] = [];
-  // Other entities from the index; planning records from `records`.
-  const others = new Map(
-    index.entities.filter((e) => !e.planning).map((e) => [e.id, e]),
-  );
+  // Other entities from the view (the last of an ID listed more than
+  // once); planning records from `records`.
+  const other = (id: string) =>
+    view
+      .withId(id)
+      .filter((e) => !e.planning)
+      .at(-1);
   const current = {
-    get: (id: string) =>
-      id.startsWith("plan:") ? records.get(id) : others.get(id),
+    get: (id: string) => (id.startsWith("plan:") ? records.get(id) : other(id)),
   };
-  const outgoing = new Map<string, typeof index.edges>(),
+  const outgoing = { get: (id: string) => view.edgesFrom(id) },
     previousEntities = new Map(
       [...history].map(([id, prior]) => [
         id,
         new Map(prior.entities.map((e) => [e.id, e])),
       ]),
     );
-  for (const edge of index.edges) {
-    const group = outgoing.get(edge.from) ?? [];
-    group.push(edge);
-    outgoing.set(edge.from, group);
-  }
-  const answeredBy = new Set(
-    index.edges
-      .filter(
-        (e) =>
-          e.kind === "satisfies" &&
-          // Here a record counts by its status only when its status settles
-          // it (an accepted decision); built code is not read here.
-          settledByStatus(current.get(e.from) ?? { kind: "", status: "" }),
-      )
-      .map((e) => e.to),
-  );
+  const answeredBy = new Set<string>();
+  for (const e of view.edges())
+    if (
+      e.kind === "satisfies" &&
+      // Here a record counts by its status only when its status settles
+      // it (an accepted decision); built code is not read here.
+      settledByStatus(current.get(e.from) ?? { kind: "", status: "" })
+    )
+      answeredBy.add(e.to);
   const answered = (id: string) =>
     answers ? !!answers.get(id)?.length : answeredBy.has(id);
-  for (const entity of entitiesInIndexOrder(index, records)) {
+  for (const entity of entitiesInIndexOrder(view, records)) {
     const plan = entity.planning;
     if (!plan) continue;
     const add = (
@@ -366,7 +362,7 @@ export function openArchitectureWork(
           target,
         );
   }
-  for (const edge of index.edges)
+  for (const edge of view.edges())
     if (edge.unresolved)
       issues.push({
         id: edge.from,
@@ -388,9 +384,9 @@ export function openArchitectureWork(
 }
 
 export function authoredDocuments(
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
   documents: readonly ArchitectureDocument[],
-  records: PlanningRecords = planningRecordsFor(null, index),
+  records: PlanningRecords = planningRecordsFor(null, source),
 ) {
   if (documents.some((d) => d.path === sourceRegistryPath))
     return new Set([
@@ -400,7 +396,7 @@ export function authoredDocuments(
       // The revision's paths come from the index: a caller may pass only
       // the registry document.
       ...nativePlanDocuments(
-        [...new Set([...index.documents, ...documents].map((d) => d.path))],
+        [...new Set([...source.documents, ...documents].map((d) => d.path))],
         () => documents.find((d) => d.path === sourceRegistryPath)?.text,
       ),
     ]);
@@ -408,25 +404,29 @@ export function authoredDocuments(
   return new Set(records.documents());
 }
 export function newlyBrokenAuthoredLinks(
-  before: ArchitectureIndex | null | undefined,
-  after: ArchitectureIndex,
+  before: ArchitectureIndex | ArchitectureView | null | undefined,
+  afterSource: ArchitectureIndex | ArchitectureView,
   documents: readonly ArchitectureDocument[],
 ) {
+  const after = asView(afterSource);
   const authored = authoredDocuments(after, documents),
-    entities = new Map(after.entities.map((e) => [e.id, e])),
     key = (e: ArchitectureIndex["edges"][number]) =>
       JSON.stringify([e.from, e.kind, e.targetName]),
-    alreadyBroken = new Set(before?.edges.filter((e) => e.unresolved).map(key));
-  return after.edges
-    .filter(
-      (e) =>
-        e.unresolved &&
-        authored.has(entities.get(e.from)?.document ?? "") &&
-        !alreadyBroken.has(key(e)),
+    alreadyBroken = new Set<string>();
+  if (before)
+    for (const e of asView(before).edges())
+      if (e.unresolved) alreadyBroken.add(key(e));
+  const broken: { id: string; name: string; target: string }[] = [];
+  for (const e of after.edges())
+    if (
+      e.unresolved &&
+      authored.has(after.withId(e.from).at(-1)?.document ?? "") &&
+      !alreadyBroken.has(key(e))
     )
-    .map((e) => ({
-      id: e.from,
-      name: entities.get(e.from)?.name ?? e.from,
-      target: e.targetName,
-    }));
+      broken.push({
+        id: e.from,
+        name: after.withId(e.from).at(-1)?.name ?? e.from,
+        target: e.targetName,
+      });
+  return broken;
 }

@@ -19,6 +19,9 @@ export interface ArchitectureView {
   readonly warnings: readonly string[];
   /** The record with this ID (the first, as the index lists them). */
   entity(id: string): ArchitectureEntity | undefined;
+  /** Every record with this ID, in index order: an ID the index lists more
+   * than once (one crafted to equal a conflict's renamed ID) has several. */
+  withId(id: string): readonly ArchitectureEntity[];
   /** Every record, in index order. */
   entities(): Iterable<ArchitectureEntity>;
   /** Every edge, in index order. */
@@ -34,7 +37,7 @@ export interface ArchitectureView {
 /** A view of a whole index held in memory. Each lookup table is built on
  * its first use. */
 export function indexView(index: ArchitectureIndex): ArchitectureView {
-  let byId: Map<string, ArchitectureEntity> | undefined;
+  let byId: Map<string, ArchitectureEntity[]> | undefined;
   let byKey: Map<string, ArchitectureEntity[]> | undefined;
   let from: Map<string, ArchitectureEdge[]> | undefined;
   let into: Map<string, ArchitectureEdge[]> | undefined;
@@ -52,13 +55,8 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
     id: index.id,
     documents: index.documents,
     warnings: index.warnings,
-    entity: (id) => {
-      if (!byId) {
-        byId = new Map();
-        for (const e of index.entities) if (!byId.has(e.id)) byId.set(e.id, e);
-      }
-      return byId.get(id);
-    },
+    entity: (id) => (byId ??= group(index.entities, (e) => e.id)).get(id)?.[0],
+    withId: (id) => (byId ??= group(index.entities, (e) => e.id)).get(id) ?? [],
     entities: () => index.entities,
     edges: () => index.edges,
     edgesFrom: (id) =>
@@ -68,3 +66,11 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
       (byKey ??= group(index.entities, (e) => e.key)).get(key) ?? [],
   };
 }
+
+/** A reader's source as a view: a view as it is, an index viewed whole. */
+export const asView = (
+  source: ArchitectureIndex | ArchitectureView,
+): ArchitectureView =>
+  typeof (source as ArchitectureView).entity === "function"
+    ? (source as ArchitectureView)
+    : indexView(source as ArchitectureIndex);

@@ -17,10 +17,11 @@ import type {
   PlanItem,
 } from "./schema.js";
 import {
-  readStoreIndex,
+  readStoreView,
   storeActiveRevisionId,
   type ArchitectureStore,
 } from "./store.js";
+import { asView, type ArchitectureView } from "./view.js";
 
 export interface PlanningRecords {
   /** A record by its entity ID (`plan:R1`, or `plan:R1@…` for a conflict). */
@@ -91,10 +92,8 @@ function fromRows(db: Database): PlanningRecords {
   };
 }
 
-function fromEntities(
-  entities: readonly ArchitectureEntity[],
-): PlanningRecords {
-  const planning = entities.filter((e) => e.planning);
+function fromEntities(entities: Iterable<ArchitectureEntity>): PlanningRecords {
+  const planning = [...entities].filter((e) => e.planning);
   let byId: Map<string, ArchitectureEntity> | undefined;
   return {
     documents: () => [...new Set(planning.map((e) => e.document))].sort(),
@@ -119,7 +118,7 @@ export function planningRecordsReader(
 ): PlanningRecords {
   if (!store) return fromEntities([]);
   if (planRowsFresh(store.db)) return fromRows(store.db);
-  return fromEntities(readStoreIndex(store)?.entities ?? []);
+  return fromEntities(readStoreView(store)?.entities() ?? []);
 }
 
 // The index lists each document's own entities (the document, its headings
@@ -139,14 +138,15 @@ const afterDocuments = new Set([
  * taken from `records`, where the index places them. The answer is the same
  * whether or not the index still holds planning records. */
 export function* entitiesInIndexOrder(
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
   records: PlanningRecords,
 ): Generator<ArchitectureEntity> {
-  const order = new Map(index.documents.map((d, i) => [d.path, i]));
+  const view = asView(source);
+  const order = new Map(view.documents.map((d, i) => [d.path, i]));
   const at = (path: string) => order.get(path) ?? Infinity;
   const plans = records.documents().sort((a, b) => at(a) - at(b));
   let next = 0;
-  for (const entity of index.entities) {
+  for (const entity of view.entities()) {
     if (entity.planning) continue;
     const before = afterDocuments.has(entity.kind)
       ? Infinity
@@ -163,13 +163,14 @@ export function* entitiesInIndexOrder(
  * is the active revision and they are current. */
 export function planningRecordsFor(
   store: ArchitectureStore | null,
-  index: ArchitectureIndex,
+  source: ArchitectureIndex | ArchitectureView,
 ): PlanningRecords {
-  if (index.entities.some((e) => e.planning))
-    return fromEntities(index.entities);
+  const view = asView(source);
+  for (const e of view.entities())
+    if (e.planning) return fromEntities(view.entities());
   return store &&
-    storeActiveRevisionId(store) === index.id &&
+    storeActiveRevisionId(store) === view.id &&
     planRowsFresh(store.db)
     ? planningRecordsReader(store)
-    : fromEntities(index.entities);
+    : fromEntities(view.entities());
 }

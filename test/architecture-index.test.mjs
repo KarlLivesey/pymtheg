@@ -17,10 +17,16 @@ import {
 import { architectureHeadings } from "../dist/architecture/headings.js";
 import { fieldChanges, changedText } from "../dist/architecture/diff.js";
 import {
+  newlyBrokenAuthoredLinks,
   openArchitectureWork,
   projectEvidenceSnapshot,
 } from "../dist/architecture/work.js";
+import {
+  planningIntegrityRegression,
+  removedRecords,
+} from "../dist/architecture/planning-integrity.js";
 import { decodeUtf8 } from "../dist/shared/text.js";
+import { hash } from "../dist/shared/identity.js";
 import { indexView } from "../dist/architecture/view.js";
 
 const json = (path, value) => ({ path, text: JSON.stringify(value) });
@@ -71,6 +77,9 @@ const refs = (index) =>
 const planDocument = (path, items) =>
   json(path, { schema: "pymtheg.plan/v1", items });
 const planRecord = (id, fields = {}) => ({ ...newPlanItem(id), ...fields });
+// The imported R1's ID once its conflict with the native R1 renames it.
+const crafted =
+  "plan:R1@" + hash(JSON.stringify(["docs/imported-plan.json", ["items", 0]]));
 const viewFixtures = () => {
   const headings = {
     path: "REQ.md",
@@ -138,6 +147,21 @@ const viewFixtures = () => {
       ]),
       registry("docs/imported-plan.json"),
     ],
+    // A native ID made to equal the imported R1's conflict ID: the index
+    // lists that ID twice (native first), and readers keep the last.
+    repeatedIndexed: [
+      planDocument("architecture/plan.json", [
+        planRecord("R1", { title: "Native R1" }),
+        planRecord(crafted.slice(5), {
+          title: "Crafted",
+          links: [{ kind: "depends-on", target: "plan:R9" }],
+        }),
+      ]),
+      planDocument("docs/imported-plan.json", [
+        planRecord("R1", { title: "Imported R1" }),
+      ]),
+      registry("docs/imported-plan.json"),
+    ],
     paged: [
       headings,
       reviews,
@@ -156,6 +180,11 @@ const assertViewMatchesIndex = (view, index, name) => {
     assert.deepEqual(
       view.entity(e.id),
       index.entities.find((x) => x.id === e.id),
+    );
+    assert.deepEqual(
+      view.withId(e.id),
+      index.entities.filter((x) => x.id === e.id),
+      `${name}: records with ID ${e.id}`,
     );
     assert.deepEqual(
       view.edgesFrom(e.id),
@@ -180,6 +209,27 @@ test("records keep unverified status, unknown fields and stable IDs across renam
   for (const [name, documents] of Object.entries(viewFixtures())) {
     const index = indexArchitecture(documents);
     assertViewMatchesIndex(indexView(index), index, name);
+    // Readers answer the same from the view as from the index.
+    const view = indexView(index);
+    const empty = indexArchitecture([{ path: "empty.md", text: "Nothing" }]);
+    const targets = new Set([...index.entities].map((e) => e.id));
+    assert.deepEqual(
+      [
+        openArchitectureWork(view, new Map(), documents),
+        projectEvidenceSnapshot(view, targets),
+        newlyBrokenAuthoredLinks(empty, view, documents),
+        planningIntegrityRegression(empty, view),
+        removedRecords(view, empty),
+      ],
+      [
+        openArchitectureWork(index, new Map(), documents),
+        projectEvidenceSnapshot(index, targets),
+        newlyBrokenAuthoredLinks(empty, index, documents),
+        planningIntegrityRegression(empty, index),
+        removedRecords(index, empty),
+      ],
+      name,
+    );
   }
   // …and the fixtures hold what they are for.
   const shown = Object.fromEntries(
@@ -199,8 +249,16 @@ test("records keep unverified status, unknown fields and stable IDs across renam
       conflicts(shown.repeated),
       conflicts(shown.imported),
       shown.paged.entities.filter((e) => e.id.startsWith("plan:")).length,
+      shown.repeatedIndexed.entities.filter((e) => e.id === crafted).length,
+      // The repeated ID's last record (the imported one) decides: its
+      // broken link is not counted as authored.
+      newlyBrokenAuthoredLinks(
+        null,
+        shown.repeatedIndexed,
+        viewFixtures().repeatedIndexed,
+      ).some((l) => l.id === crafted),
     ],
-    [true, true, 2, 2, 4],
+    [true, true, 2, 2, 4, 2, false],
   );
   const doc = catalogue(),
     before = indexArchitecture([doc, { path: "removed.md", text: "Gone" }]);
