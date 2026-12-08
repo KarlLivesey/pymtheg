@@ -205,14 +205,17 @@ export async function architectureOverview(
   revision?: string,
   summary = false,
 ) {
-  const store = await architectureAccess.open(architecture);
-  if (!store) return overviewOf(null, null, null);
   if (!summary) {
+    const store = await architectureAccess.open(architecture);
+    if (!store) return overviewOf(null, null, null);
     const head = await readStoreIndexAsync(store),
       index = revision ? await readStoreIndexAsync(store, revision) : head;
     return overviewOf(store, head, index);
   }
-  const shown = (await keptView(architecture, revision))?.view ?? null,
+  // One open: the view and every read after it use the same store.
+  const read = await keptView(architecture, revision);
+  if (!read) return overviewOf(null, null, null);
+  const { store, view: shown } = read,
     active = storeActiveRevisionId(store),
     head =
       !active || shown?.id === active ? shown : await readStoreRowsView(store);

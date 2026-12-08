@@ -283,8 +283,18 @@ export async function saveStoreCheckpoint(
         store.recorded!,
         version(store),
         store.projectRoot,
+        // Kept for later reads only as a fresh read makes it: its documents
+        // in path order (`snapshotDocuments`).
         (chosen, snapshot, index, expected) =>
-          presentIndex(store.cache, chosen, snapshot, index, expected),
+          presentIndex(
+            inPathOrder(index.documents)
+              ? store.cache
+              : new Map<string, ArchitectureIndex>(),
+            chosen,
+            snapshot,
+            index,
+            expected,
+          ),
         label,
         source,
         documents,
@@ -297,6 +307,14 @@ export async function saveStoreCheckpoint(
   await refreshStorePlanRowsLocked(store, signal);
   return saved;
 }
+/** The paths in the order SQLite sorts them (their UTF-8 bytes). */
+const inPathOrder = (documents: readonly { path: string }[]) =>
+  documents.every(
+    (d, i) =>
+      i === 0 ||
+      Buffer.compare(Buffer.from(documents[i - 1]!.path), Buffer.from(d.path)) <
+        0,
+  );
 /** `saveStoreCheckpoint` for a save prepared in the architecture worker
  * (prepared-save.ts): the store keeps no index of it. */
 export async function saveStorePreparedCheckpoint(
