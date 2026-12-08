@@ -75,6 +75,11 @@ export async function architectureCommand(
           offset,
           contractsPageLimit,
         );
+        // Nothing to check is not a pass.
+        if (!page.totalFunctions)
+          throw Error(
+            "This design has no imported catalogue function with call edges to check",
+          );
         if (json && !opened) {
           opened = true;
           process.stdout.write(
@@ -103,7 +108,7 @@ export async function architectureCommand(
     process.stdout.write(
       json
         ? `],"counts":${JSON.stringify(counts)},"exitCode":${exitCode}}\n`
-        : `${total} catalogue functions with call edges: ${counts.agrees} arguments agree, ${counts.disagrees} disagree, ${counts.unresolved} unresolved.\n`,
+        : `${total} catalogue functions with call edges: ${counts.agrees} arguments agree (--json lists every row), ${counts.disagrees} disagree, ${counts.unresolved} unresolved.\n`,
     );
     return exitCode;
   } catch (error) {
