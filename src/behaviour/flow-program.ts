@@ -151,6 +151,9 @@ export interface FlowProgram {
   protocols: Map<string, { machine: Machine; submits: Set<string> }>;
   operationProtocols: Map<string, string>;
   usedScope: Set<string>;
+  /** The ends of each branch call's run already explored, by the call's
+   * own part of the state it starts from (flow-runs.ts). */
+  callRuns?: Map<string, FlowEdge[] | null>;
 }
 export interface FlowGraph {
   scopeIssues?: string[];
