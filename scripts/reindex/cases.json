@@ -1,5 +1,5 @@
 {
-  "comment": "C-22 one-file edit cases. Each pin has one widely imported file; the three edits are applied to it in turn, each to a fresh copy of the cold-indexed checkout. `comment` appends a comment line; `body` inserts a no-op statement after `anchor` (a function's opening line); `export` appends a new exported declaration.",
+  "comment": "C-22 one-file edit cases. Each pin has one widely imported file; the three edits are applied to it in turn, each to a fresh copy of the cold-indexed checkout. `comment` appends a comment line; `body` inserts a no-op statement after `anchor` (a function's opening line); `export` appends a new exported declaration. Go pins may add `signature` (a function's signature line replaced: `from` → `to`) and `import` (an import declaration inserted after the package clause).",
   "pins": [
     {
       "id": "restic/restic",
@@ -15,7 +15,12 @@
       "comment": "\n// c22: comment-only edit\n",
       "anchor": "func FlagErrorf(format string, args ...any) error {",
       "body": "\n\t_ = 0",
-      "export": "\nfunc C22Probe() int { return 1 }\n"
+      "export": "\nfunc C22Probe() int { return 1 }\n",
+      "signature": {
+        "from": "func FlagErrorf(format string, args ...any) error {",
+        "to": "func FlagErrorf(format string, args ...any) (err error) {"
+      },
+      "import": "\nimport _ \"strings\"\n"
     },
     {
       "id": "golang/tools",
@@ -23,7 +28,12 @@
       "comment": "\n// c27: comment-only edit\n",
       "anchor": "func AddImport(fset *token.FileSet, f *ast.File, path string) (added bool) {",
       "body": "\n\t_ = 0",
-      "export": "\nfunc C27Probe() int { return 1 }\n"
+      "export": "\nfunc C27Probe() int { return 1 }\n",
+      "signature": {
+        "from": "func AddImport(fset *token.FileSet, f *ast.File, path string) (added bool) {",
+        "to": "func AddImport(fset *token.FileSet, f *ast.File, path string, _ ...int) (added bool) {"
+      },
+      "import": "\nimport _ \"strings\"\n"
     },
     {
       "id": "labstack/echo",
@@ -144,6 +154,19 @@
       "anchor": "): { symbols: GraphSymbol[]; links: GraphLink[] } {",
       "body": "\n  void 0;",
       "export": "\nexport function oneFileProbe(): number {\n  return 1;\n}\n"
+    },
+    {
+      "id": "protocolbuffers/protobuf-go",
+      "file": "internal/errors/errors.go",
+      "comment": "\n// go-edit: comment-only edit\n",
+      "anchor": "func New(f string, x ...any) error {",
+      "body": "\n\t_ = 0",
+      "export": "\nfunc GoEditProbe() int { return 1 }\n",
+      "signature": {
+        "from": "func New(f string, x ...any) error {",
+        "to": "func New(f string, x ...any) (err error) {"
+      },
+      "import": "\nimport _ \"strings\"\n"
     }
   ]
 }
