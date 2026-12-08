@@ -503,6 +503,58 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
         .sort(),
       ["Left", "Left"],
     );
+    // After a restart on the same address, the reloaded tab reclaims its own
+    // draft before a second tab opens: the second tab is only offered it, and
+    // the first saves on.
+    const before = studio();
+    const reloaded = await studioService.saveArchitectureDraft(
+      before,
+      0,
+      tabDraft("Reloaded"),
+      "tabR",
+    );
+    await studioService.close(before);
+    const after = studio();
+    const reread = await studioService.architectureDraft(after, "tabR");
+    assert.equal(reread.draft.item.title, "Reloaded");
+    assert.equal(
+      (await studioService.architectureDraft(after, "tabS")).draft,
+      null,
+    );
+    // A tab that read the draft as left behind before the claim (loading
+    // at the same time) cannot take it: the claim moved its version on.
+    await assert.rejects(
+      studioService.saveArchitectureDraft(after, 0, null, "tabS2", {
+        tab: "tabR",
+        version: reloaded.version,
+      }),
+      /changed in another session/,
+    );
+    const resaved = await studioService.saveArchitectureDraft(
+      after,
+      reread.version,
+      tabDraft("Reloaded again"),
+      "tabR",
+    );
+    // A stopped Studio's draft that sorts after live ones still becomes a
+    // fresh tab's own; the live drafts stay where they are.
+    const stopped = studio();
+    await studioService.saveArchitectureDraft(
+      stopped,
+      0,
+      tabDraft("Orphan"),
+      "tabZZ",
+    );
+    await studioService.close(stopped);
+    assert.equal(
+      (await studioService.architectureDraft(after, "tabFresh")).draft.item
+        .title,
+      "Orphan",
+    );
+    assert.deepEqual(await studioService.architectureDraft(after, "tabR"), {
+      version: resaved.version,
+      draft: resaved.draft,
+    });
   }));
 
 test("duplicate plan IDs keep every definition visible until one is resolved", () =>

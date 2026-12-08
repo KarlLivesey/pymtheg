@@ -85,6 +85,8 @@ import {
   codeLinkRows,
   adoptDraft,
   otherDraft,
+  claimDraft,
+  draftWriter,
   readDraft,
   recordCodeLinkRows,
   saveDraft,
@@ -703,10 +705,26 @@ export function searchStorePage(
 export function readStoreDraft(
   store: ArchitectureStore,
   key: string = sharedDraftKey,
+  /** Which other session's draft to offer first (otherDraft). */
+  prefer?: (writer: DraftWriter | null) => boolean,
 ) {
   const own = readDraft(store.db, key),
-    elsewhere = own.draft ? null : otherDraft(store.db, key);
-  return elsewhere ? { ...own, elsewhere } : own;
+    elsewhere = own.draft ? null : otherDraft(store.db, key, prefer);
+  return elsewhere
+    ? { ...own, elsewhere }
+    : { ...own, ownWriter: own.draft ? draftWriter(store.db, key) : null };
+}
+/** Session `key`'s draft is kept by `writer` from now on (claimDraft). */
+export async function claimStoreDraft(
+  store: ArchitectureStore,
+  key: string,
+  writer: DraftWriter,
+  version: number,
+) {
+  writable(store);
+  return withWriteLock(store.db, () =>
+    claimDraft(store.db, key, writer, version),
+  );
 }
 export async function saveStoreDraft(
   store: ArchitectureStore,

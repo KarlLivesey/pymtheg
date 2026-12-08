@@ -600,10 +600,11 @@ export async function searchArchitecturePage(
 export async function architectureDraft(
   architecture: ArchitectureAccess,
   key?: string,
+  prefer?: Parameters<typeof readStoreDraft>[2],
 ) {
   const store = await architectureAccess.open(architecture);
   return (
-    (store ? readStoreDraft(store, key) : undefined) ?? {
+    (store ? readStoreDraft(store, key, prefer) : undefined) ?? {
       version: 0,
       draft: null,
     }

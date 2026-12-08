@@ -1403,6 +1403,16 @@ export async function planItemDetail(
         [id],
       );
     const links = code.linksOf(id);
+    const shapes = new Map<string, PlanRecords>();
+    const recordsIn = (version: string) => {
+      let records = shapes.get(version);
+      if (!records)
+        shapes.set(
+          version,
+          (records = versionShape(store, current, version).plan.records),
+        );
+      return records;
+    };
     // The versions it was in under this ID or an earlier one.
     const history = table.itemHistory(
       store.db,
@@ -1477,7 +1487,9 @@ export async function planItemDetail(
         // A version finished before a rename has the record's earlier ID.
         ...(entry.item !== id ? { item: entry.item } : {}),
         group: entry.group,
-        state: progressContext(current.records, code.linksOf, (item) =>
+        // Read with the records as they were in that version (a decision
+        // there may be a requirement now), as its status rows are.
+        state: progressContext(recordsIn(version), code.linksOf, (item) =>
           table.versionEntry(store.db, version, item),
         ).state(entry.item),
         ...(entry.reason ? { reason: entry.reason } : {}),
