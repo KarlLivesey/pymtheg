@@ -76,7 +76,7 @@ export function registerArchitectureTools(
     "read_architecture",
     {
       description:
-        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents (a private source's documents are marked local: kept on this machine, never committed); follow stable record IDs and dependencies. model (id) turns a catalogue function record and the records it calls into design-language source to check: abstract ops for the callees, a flow calling them in order, arguments bound only where the catalogue's bindings name a parameter or an earlier call, everything else unknown and listed as unresolved. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. attachments lists the large files a folder import kept by path, size and SHA-256 (not stored or parsed); attachment (path, its sourceId when several sources keep that path, byteOffset) reads one from its source folder in pages, only while the file still matches its hash (state changed or missing otherwise). Never writes the project.",
+        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents (a private source's documents are marked local: kept on this machine, never committed); follow stable record IDs and dependencies. model (id) turns a catalogue function record and the records it calls into design-language source to check: abstract ops for the callees, a flow calling them in order, arguments bound only where the catalogue's bindings name a parameter or an earlier call, everything else unknown and listed as unresolved. contracts checks every catalogue function's call edges against the signatures they call, paged by function (at most 20): each argument agrees, disagrees (with the checker's message) or is unresolved (with its reason; never a pass). compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. attachments lists the large files a folder import kept by path, size and SHA-256 (not stored or parsed); attachment (path, its sourceId when several sources keep that path, byteOffset) reads one from its source folder in pages, only while the file still matches its hash (state changed or missing otherwise). Never writes the project.",
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -103,6 +103,7 @@ export function registerArchitectureTools(
               "source_contract",
               "compare",
               "model",
+              "contracts",
             ])
             .default("summary"),
           branchState: z
@@ -454,6 +455,23 @@ export function registerArchitectureTools(
             ...(await studio.recordModel(workspace.access, index.id, a.id)),
             next: "Check source with check_design (file and buffers, e.g. file record-model.pym with buffers {'record-model.pym': source}); every unknown is a fact the catalogue does not give (unresolved). Refine it into your design; the record stays the source.",
           });
+        case "contracts": {
+          const page = await studio.contractAgreement(
+            workspace.access,
+            index.id,
+            a.offset,
+            a.limit,
+          );
+          const next = page.offset + page.functions.length;
+          return output({
+            ...common,
+            ...page,
+            next:
+              next < page.totalFunctions
+                ? `More functions: read section contracts with revision ${page.revision} and offset ${next}. A disagreement names the argument and the checker's message; unresolved is never a pass (read its reasons, or the function's model section).`
+                : "Every catalogue function with call edges is listed. A disagreement names the argument and the checker's message; unresolved is never a pass.",
+          });
+        }
         case "compare": {
           if (!a.path || !a.toPath)
             throw Error(
