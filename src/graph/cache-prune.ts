@@ -1,96 +1,126 @@
 // SPDX-License-Identifier: MIT
 // Pruning of a namespace of kept facts in the user's cache folder (the Go
 // dependency reads; the Rust dependency facts have the same layout): one
-// folder per build key (`<namespace>/<key>/…`), entries written aside as
-// `<entry>.<pid>.<thread>.tmp` and renamed into place.
+// folder per build key (`<cache>/<namespace>/<key>/…`), entries written
+// aside as `<entry>.<pid>.<thread>.tmp` and renamed into place.
 //
-// It runs at most once per process and once a day per namespace (the
-// `.pruned` marker), never per entry, and nothing it fails at fails the
-// caller. It removes:
-// - another build key's folder whose `.used` stamp is older than a day: every
-//   process stamps its own key's folder when it starts using it, so two
-//   builds in use side by side (a global install and npx) keep both;
-// - an interrupted write: a `.tmp` file older than an hour whose writer is
-//   not a live process here.
-import { mkdir, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+// A process stamps its own build's folder (`.used`) when it uses it, at
+// most once an hour. Pruning runs at most once per process and once a day
+// per namespace (the `.pruned` marker), never per entry, and nothing it
+// fails at fails the caller. It removes:
+// - another build's folder whose stamp is more than a week old (a folder
+//   with a missing or odd stamp is stamped now, never removed);
+// - a temporary file more than a day old (a write takes milliseconds, so
+//   it was abandoned).
+// It never follows a link: it does nothing when the namespace or the cache
+// folder is one, and it removes only plain folders and plain files.
+// (A local process swapping folders for links during a prune, in the
+// user's own cache folder, is outside what it defends against.)
+import { constants } from "node:fs";
+import { lstat, mkdir, open, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-/** How old a marker, a stamp or an unused build folder must be. */
+/** How long another build's folder may go unused before it is removed. */
+export const UNUSED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** How often pruning runs, and how old an abandoned temporary file is. */
 export const PRUNE_AGE_MS = 24 * 60 * 60 * 1000;
-/** How old an interrupted write must be before it is removed. */
-export const TEMPORARY_AGE_MS = 60 * 60 * 1000;
+/** How often a process stamps its build's folder as used. */
+export const STAMP_AGE_MS = 60 * 60 * 1000;
 
 const USED = ".used";
 const MARKER = ".pruned";
-const done = new Set<string>();
+const pruned = new Set<string>();
+const stamped = new Map<string, number>();
 
 /**
  * Test hooks: the clock pruning reads (default: the system clock), and
- * forgetting which namespaces this process has pruned.
+ * forgetting what this process has stamped and pruned.
  */
 export const pruneHooks = {
   now: (): number => Date.now(),
-  forget: (): void => done.clear(),
+  forget: (): void => {
+    pruned.clear();
+    stamped.clear();
+  },
 };
 
-/** Touches `path` (made if missing), so its modification time is now. */
-async function touch(path: string): Promise<void> {
-  const now = new Date(pruneHooks.now());
+/** The entry's type and age, not following a link (undefined: missing). */
+async function entry(
+  path: string,
+): Promise<{ file: boolean; folder: boolean; age: number } | undefined> {
   try {
-    await utimes(path, now, now);
-  } catch {
-    await writeFile(path, "");
-    await utimes(path, now, now);
-  }
-}
-
-/** Age in milliseconds of `path`, or undefined when it is missing. */
-async function age(path: string): Promise<number | undefined> {
-  try {
-    return pruneHooks.now() - (await stat(path)).mtimeMs;
+    const info = await lstat(path);
+    return {
+      file: info.isFile(),
+      folder: info.isDirectory(),
+      age: pruneHooks.now() - info.mtimeMs,
+    };
   } catch {
     return undefined;
   }
 }
 
-/** Whether a process with this id is alive on this machine. */
-function alive(pid: number): boolean {
+/** Sets a plain file's time to now, making it if missing; a link is left. */
+async function touch(path: string): Promise<void> {
+  const file = await open(
+    path,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW,
+    0o600,
+  );
   try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    const now = new Date(pruneHooks.now());
+    await file.utimes(now, now);
+  } finally {
+    await file.close();
   }
 }
 
 /**
- * Stamps `<namespace>/<key>` as used, and prunes the namespace when it is
- * due (see above). Once per process for each namespace; every failure is
- * ignored.
+ * Stamps `<cache>/<namespace>/<key>` as used (at most once an hour per
+ * process), and prunes the namespace when it is due (see above). Every
+ * failure is ignored.
  */
 export async function useAndPrune(
+  cache: string,
   namespace: string,
   key: string,
 ): Promise<void> {
-  if (done.has(namespace)) return;
-  done.add(namespace);
+  const root = join(cache, namespace);
+  const current = join(root, key);
   try {
-    const current = join(namespace, key);
-    await mkdir(current, { recursive: true, mode: 0o700 });
-    await touch(join(current, USED));
-    const marker = await age(join(namespace, MARKER));
-    if (marker !== undefined && marker < PRUNE_AGE_MS) return;
-    await touch(join(namespace, MARKER));
-    for (const entry of await readdir(namespace, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const folder = join(namespace, entry.name);
-      if (entry.name === key) {
-        await removeInterrupted(folder);
+    // Only plain folders, from the cache folder down, each made (one level)
+    // below a checked one when missing.
+    if (!(await entry(cache))?.folder) return;
+    for (const folder of [root, current]) {
+      const found = await entry(folder);
+      if (!found) await mkdir(folder, { mode: 0o700 });
+      else if (!found.folder) return;
+    }
+    const last = stamped.get(current);
+    if (last === undefined || pruneHooks.now() - last >= STAMP_AGE_MS) {
+      stamped.set(current, pruneHooks.now());
+      await touch(join(current, USED));
+    }
+    if (pruned.has(root)) return;
+    pruned.add(root);
+    const marker = await entry(join(root, MARKER));
+    if (marker && (!marker.file || marker.age < PRUNE_AGE_MS)) return;
+    await touch(join(root, MARKER));
+    for (const name of await readdir(root)) {
+      const folder = join(root, name);
+      if (name === key) {
+        await removeAbandoned(folder);
         continue;
       }
-      // A folder with no stamp is judged by its own age.
-      const used = (await age(join(folder, USED))) ?? (await age(folder));
-      if (used !== undefined && used >= PRUNE_AGE_MS)
+      if (!(await entry(folder))?.folder) continue;
+      const used = await entry(join(folder, USED));
+      if (!used?.file) {
+        // No stamp, or not a plain file: counted as used now.
+        if (!used) await touch(join(folder, USED));
+        continue;
+      }
+      // rm does not follow links below the folder.
+      if (used.age >= UNUSED_AGE_MS)
         await rm(folder, { recursive: true, force: true });
     }
   } catch {
@@ -98,21 +128,16 @@ export async function useAndPrune(
   }
 }
 
-/** Removes interrupted writes below `folder` (see above). */
-async function removeInterrupted(folder: string): Promise<void> {
-  for (const entry of await readdir(folder, {
+/** Removes abandoned temporary files below `folder` (see above). */
+async function removeAbandoned(folder: string): Promise<void> {
+  for (const item of await readdir(folder, {
     recursive: true,
     withFileTypes: true,
   })) {
-    const writer = /\.(\d+)\.\d+\.tmp$/.exec(entry.name);
-    if (!entry.isFile() || !writer) continue;
-    const path = join(entry.parentPath, entry.name);
-    const old = await age(path);
-    if (
-      old !== undefined &&
-      old >= TEMPORARY_AGE_MS &&
-      !alive(Number(writer[1]))
-    )
+    if (!item.isFile() || !item.name.endsWith(".tmp")) continue;
+    const path = join(item.parentPath, item.name);
+    const found = await entry(path);
+    if (found?.file && found.age >= PRUNE_AGE_MS)
       await rm(path, { force: true });
   }
 }

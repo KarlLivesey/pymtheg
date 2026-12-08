@@ -77,7 +77,7 @@ export async function dependencyReadsFolder(
     JSON.stringify([GO_MODULE_VERSION, runtime, process.versions.v8]),
   ).slice(0, 24);
   // Other builds' folders and interrupted writes go (cache-prune.ts).
-  await useAndPrune(join(cache, "go-dependency-files"), key);
+  await useAndPrune(cache, "go-dependency-files", key);
   return join(cache, "go-dependency-files", key);
 }
 
