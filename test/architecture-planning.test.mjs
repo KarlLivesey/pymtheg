@@ -503,6 +503,51 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
         .sort(),
       ["Left", "Left"],
     );
+    // After a restart on the same address, the reloaded tab reclaims its own
+    // draft before a second tab opens: the second tab is only offered it, and
+    // the first saves on.
+    const before = studio();
+    const reloaded = await studioService.saveArchitectureDraft(
+      before,
+      0,
+      tabDraft("Reloaded"),
+      "tabR",
+    );
+    await studioService.close(before);
+    const after = studio();
+    assert.equal(
+      (await studioService.architectureDraft(after, "tabR")).draft.item.title,
+      "Reloaded",
+    );
+    assert.equal(
+      (await studioService.architectureDraft(after, "tabS")).draft,
+      null,
+    );
+    const resaved = await studioService.saveArchitectureDraft(
+      after,
+      reloaded.version,
+      tabDraft("Reloaded again"),
+      "tabR",
+    );
+    // A stopped Studio's draft that sorts after live ones still becomes a
+    // fresh tab's own; the live drafts stay where they are.
+    const stopped = studio();
+    await studioService.saveArchitectureDraft(
+      stopped,
+      0,
+      tabDraft("Orphan"),
+      "tabZZ",
+    );
+    await studioService.close(stopped);
+    assert.equal(
+      (await studioService.architectureDraft(after, "tabFresh")).draft.item
+        .title,
+      "Orphan",
+    );
+    assert.deepEqual(
+      await studioService.architectureDraft(after, "tabR"),
+      { version: resaved.version, draft: resaved.draft },
+    );
   }));
 
 test("duplicate plan IDs keep every definition visible until one is resolved", () =>
