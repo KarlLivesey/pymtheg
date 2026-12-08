@@ -160,6 +160,18 @@ test("tagged outcomes and nested calls share source semantics", () => {
       (s) => s.error?.code === "channel",
     ),
   );
+  // A branch's call to a flow is one step, to where its run ends: no state
+  // inside the call is held, and the pipeline still returns.
+  const called = model(
+    "flow count(n: Nat) -> Unit { for i in 3 { let m = i + n; } return unit; } flow main() -> Unit { let q: Channel<Nat> = channel(1); parallel { branch { for i in 2 { send q(i); } close q; } branch { for n in q { call count(n); } } } return unit; }",
+  ).states;
+  assert.deepEqual(
+    [
+      called.some((s) => s.frames.length > 1 && s.frames[0].threads),
+      called.some((s) => s.status === "returned"),
+    ],
+    [false, true],
+  );
   // recv gives Some(value), then None once the channel is closed and
   // drained; select runs one arm that can go on, every choice explored.
   const chosen = model(
