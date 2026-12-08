@@ -219,6 +219,63 @@ test("guarded calls stay established and definite violations retain their existi
     trialSchema.parse(tryFlow(divided.ir, "split", { a: "7", b: "2" })).output,
     "3",
   );
+  // A ranged result, or a typed let's conversion to a ranged type, stays in
+  // its range: a guard or precondition shows it, otherwise C017.
+  const width =
+    "type U32 = Nat in 0..4294967295; flow add(a: U32, b: U32) -> U32 { if a <= 4294967295 - b { return a + b; } return a - b; } flow convert(n: Nat) -> U32 requires n <= 10 { let v: U32 = n + n; return v; } flow loose(n: Nat) -> U32 { let v: U32 = n; return v; }";
+  assert.deepEqual(
+    check(width)
+      .report.results.filter((r) => r.propertyId.includes("/range/"))
+      .map((r) => [
+        r.propertyId.split("/").at(-1),
+        r.outcome,
+        r.diagnostics.map((d) => d.code).join(),
+      ]),
+    [
+      // An operation is named by its right operand.
+      [String(width.indexOf("4294967295 - b") + 13), "established", ""],
+      [String(width.indexOf("a + b") + 4), "established", ""],
+      [String(width.indexOf("a - b") + 4), "counterexample", "C016"],
+      [String(width.indexOf("let v: U32 = n + n")), "established", ""],
+      [String(width.indexOf("let v: U32 = n;")), "inconclusive", "C017"],
+    ],
+  );
+  // The product's hint is a guard the facts prove (a rule is not replayed,
+  // so its product stays unshown), and a negative dividend divides as the
+  // executor truncates.
+  const factors = check(
+    "type U8 = Nat in 0..255; type I8 = Int in -128..127; rule loose(a: U8, b: U8) -> U8 = a * b; flow bounded(a: U8, b: U8) -> U8 { if a <= 15 && b <= 15 { return a * b; } return a; } flow signed(a: I8) -> I8 { if a < 0 { return a / 2; } return a; }",
+  ).report;
+  assert.deepEqual(
+    [
+      factors.diagnostics.find((d) => d.code === "C017")?.message,
+      factors.results
+        .filter((r) => r.propertyId.includes("/range/"))
+        .map((r) => r.outcome),
+    ],
+    [
+      "The result of * is not shown to stay within U8's range 0..255. Add a guard, for example if a <= 15 && b <= 15.",
+      ["inconclusive", "established", "established"],
+    ],
+  );
+  // Running a ranged result or conversion that leaves its range fails
+  // there, and that replay makes the obligation a counterexample (C016).
+  const overflow = check(
+    "type U8 = Nat in 0..255; flow add(a: U8, b: U8) -> U8 { return a + b; } flow convert(n: Nat) -> U8 { let v: U8 = n; return v; }",
+  );
+  const run = (flow, inputs) =>
+    trialSchema.parse(tryFlow(overflow.ir, flow, inputs)).violation?.code;
+  assert.deepEqual(
+    [
+      run("add", { a: "255", b: "1" }),
+      run("add", { a: "254", b: "1" }),
+      run("convert", { n: "256" }),
+      overflow.report.results
+        .filter((r) => r.propertyId.includes("add/range/"))
+        .map((r) => [r.outcome, r.diagnostics.map((d) => d.code).join()]),
+    ],
+    ["range", undefined, "range", [["counterexample", "C016"]]],
+  );
   // A relation from a guard lapses in a later loop that reassigns its value.
   const looped = check(
     "flow f(x: Nat, m: Nat, n: Nat) -> Int { let mut i = n; let mut t = 0; while t < 2 bound 2 { i = i + 1; t = t + 1; } let mut total: Int = 0; if i < m { let mut k = 0; while k < 3 bound 3 { total = total + x / (m - i); i = i + 1; k = k + 1; } } return total; }",

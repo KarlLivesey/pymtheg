@@ -10,7 +10,9 @@
  * - through the records that `satisfies` it or its parts (records whose
  *   `parent` is it): built when a satisfier is built or every part that was
  *   not dropped is built; else accepted when a satisfier is accepted or every
- *   such part is built or accepted. Built through either wins.
+ *   such part is built or accepted. Built through either wins. A record
+ *   that `requires: parts` goes only by its parts: its own links and
+ *   satisfiers do not count, and with no live part it stays planned.
  * `built` therefore always rests on code somewhere.
  * An item that entered the version with code already counts only the
  * satisfiers and parts planned in the same version, so planning it again
@@ -126,6 +128,10 @@ export function progressContext(
       return {
         state: settledStatuses.has(record.status) ? "accepted" : "planned",
       };
+    // Made only of its parts (`requires: parts`): its own code links and
+    // satisfiers never build it, so a direct link cannot skip a clause.
+    if (record?.requires === "parts")
+      return { by: [], parts: records.partsOf(item) };
     const code = codeProgress(entry?.baseline, linksOf(item));
     if (code !== "planned") return { state: code };
     // An item that entered the version with code already (a baseline) is

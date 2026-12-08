@@ -30,12 +30,24 @@ async function fixture(fn, modern = false, plugins = []) {
     { name: "pym-acceptance", version: "1.0" },
     modern ? { versionNegotiation: { mode: { pin: "2026-07-28" } } } : {},
   );
+  // The server process's own close, held from the moment it starts: the
+  // client may give up on it (close() stops waiting after a while, and a
+  // failed connect clears it), but its files are written until it closes.
+  let gone;
+  const start = transport.start.bind(transport);
+  transport.start = async () => {
+    await start();
+    const child = transport._process;
+    assert.ok(child, "the SDK's stdio transport keeps its child as _process");
+    gone = new Promise((done) => child.once("close", done));
+  };
   try {
     await client.connect(transport);
     await fn(client, root, original);
     assert.equal(stderr, "");
   } finally {
     await client.close();
+    await gone;
     await rm(root, { recursive: true, force: true });
   }
 }

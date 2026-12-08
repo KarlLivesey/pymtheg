@@ -21,6 +21,7 @@ import {
   conditionalPath,
   expressionAssumptions,
   type Facts,
+  withinType,
 } from "./facts.js";
 import { fieldPathsAsNames } from "./facts-core.js";
 import { relateBelow } from "./facts-relations.js";
@@ -29,7 +30,12 @@ import type { ProjectIR } from "../semantic/core.js";
 import { result } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
-import { checkDefined, requirement } from "./contracts-defined.js";
+import {
+  checkDefined,
+  narrowing,
+  rangedArithmetic,
+  requirement,
+} from "./contracts-defined.js";
 import { sizeFact } from "./facts-sizes.js";
 
 /** Check calls inside an expression, following short-circuit evaluation. */
@@ -79,6 +85,11 @@ export function checkExpression(
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
   const need = requirement(scope.ir, e);
   if (need) checkDefined(scope, need, e.span, env);
+  // Replayed at the operation, named by its right operand: nested
+  // operations share their start.
+  const ranged = rangedArithmetic(scope.ir, e);
+  if (ranged && e.kind === "binary")
+    checkDefined(scope, ranged, e.span, env, e.right.span.start);
   for (const child of exprChildren(e)) checkExpression(scope, child, env);
 }
 /**
@@ -244,6 +255,10 @@ export function walk(
       if (!cancel) checkReturn(scope, env, s.expr);
       env.set(s.name, { ...unknown, bindingId: nodeKey(s.span) });
     }
+    // A typed let's conversion to a ranged type fits it; past here it does.
+    const converted =
+      s.kind === "let" && s.type ? narrowing(ir, s.expr, s.type.span) : null;
+    if (converted) checkDefined(scope, converted, s.span, env);
     if (s.kind === "assign" || s.kind === "let") {
       const size = sizeFact(ir, s.expr, env);
       forgetPaths(env, s.name);
@@ -253,6 +268,8 @@ export function walk(
       });
       relateDefinition(env, s.name, s.expr);
       if (size) env.set(`${s.name}.${size.field}`, size.fact);
+      if (s.kind === "let" && s.type)
+        withinType(env, s.name, ir.types.get(nodeKey(s.type.span)));
     }
     if (s.kind === "invoke" && s.binding)
       env.set(s.binding, { ...returned, bindingId: nodeKey(s.span) });
