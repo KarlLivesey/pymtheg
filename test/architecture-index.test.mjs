@@ -209,7 +209,11 @@ test("records keep unverified status, unknown fields and stable IDs across renam
     const resident = indexResident(documents, native);
     return { view: overlayView(resident, native), resident, native };
   };
-  for (const [name, head, next] of recordEdits()) {
+  // Each design's documents in the order a stored revision reads them.
+  const inPathOrder = (documents) =>
+    [...documents].sort((x, y) => (x.path < y.path ? -1 : 1));
+  for (const [name, ...edit] of recordEdits()) {
+    const [head, next] = edit.map(inPathOrder);
     const changed = changedPaths(head, next);
     const [headSide, nextSide] = [side(head, changed), side(next, changed)];
     assertViewMatchesIndex(nextSide.view, indexArchitecture(next), name);
@@ -254,6 +258,7 @@ test("records keep unverified status, unknown fields and stable IDs across renam
               found,
               "s1",
               () => ((full = true), triples(nextRecords)),
+              next.map((d) => d.path),
               "c2",
               "s2",
               time,

@@ -45,8 +45,12 @@ import { nativeRecordsOfRows } from "../dist/architecture/native-rows.js";
 import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { indexRecordChanges } from "../dist/architecture/record-changes.js";
 import {
+  commitIndexChanges,
+  commitIndexRecords,
+  createRecordedHistory,
   indexRecords,
   recordChanges,
+  triples,
 } from "../dist/storage/recorded-history.js";
 import { planningRecordsFor } from "../dist/architecture/plan-entities.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
@@ -209,6 +213,67 @@ test("saved versions keep their exact documents, names and order across reopen",
           `${name} (rows)`,
         );
       }
+      // A revision saved with its documents out of path order (a note, then
+      // two catalogues naming owners) holds records that order placed; a
+      // later save compares with the head read back by path, so it commits
+      // every record rather than changes over records the store lacks.
+      const catalogueOf = (path, owner) => ({
+        path,
+        text: JSON.stringify({
+          types: { [owner]: { number: 1, owner } },
+          functions: [],
+        }),
+      });
+      const design = (note) => [
+        { path: "notes.md", text: note },
+        catalogueOf("z.json", "zed"),
+        catalogueOf("a.json", "ay"),
+      ];
+      await saveStoreCheckpoint(store, "Imports", "local", design("Notes"));
+      const [headRecords, nextRecords] = ["Notes", "Edited notes"].map((note) =>
+        indexRecords(indexArchitecture(inPathOrder(design(note)))),
+      );
+      const { snapshot } = store.db
+        .prepare(
+          "SELECT snapshot FROM checkpoints WHERE id = (SELECT value FROM meta WHERE key = 'active')",
+        )
+        .get();
+      const committed = (delta) => {
+        const copy = join(root, `delta-${delta}.sqlite`);
+        store.db.exec(`VACUUM INTO '${copy}'`);
+        const db = new DatabaseSync(copy);
+        const history = createRecordedHistory(
+          db,
+          {
+            origin: { machine: "m", actor: "a", author: "x" },
+            now: () => "2026-12-08T00:00:00.000Z",
+          },
+          () => {},
+        );
+        const time = "2026-12-08T00:00:00.000Z";
+        db.exec("BEGIN");
+        if (delta)
+          commitIndexChanges(
+            history,
+            recordChanges(headRecords, nextRecords),
+            snapshot,
+            () => triples(nextRecords),
+            inPathOrder(design("")).map((d) => d.path),
+            "next",
+            "next",
+            time,
+          );
+        else commitIndexRecords(history, nextRecords, "next", "next", time);
+        db.exec("COMMIT");
+        const held = db
+          .prepare(
+            "SELECT kind, key, hash FROM shared_record_ids WHERE kind IN ('document','entity','link') AND hash IS NOT NULL ORDER BY kind, key",
+          )
+          .all();
+        db.close();
+        return held;
+      };
+      assert.deepEqual(committed(true), committed(false));
       // Another process commits after a read checked that the rows hold its
       // revision, before the rows are read: the view and a planning reader
       // still answer their own revision.
