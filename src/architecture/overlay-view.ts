@@ -236,6 +236,7 @@ export function overlayView(
         if (i < entities.length) yield entities[i]!;
       }
     },
+    residentEntities: () => resident.index.entities,
     edges: function* () {
       const edges = resident.index.edges;
       for (let i = 0; i <= edges.length; i++) {

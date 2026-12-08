@@ -24,6 +24,7 @@ import {
   saveStorePreparedCheckpoint,
   searchStore,
   storeActiveRevisionId,
+  storeIndexHeader,
   storeRevisions,
   storeStorageStats,
 } from "../dist/architecture/store.js";
@@ -72,6 +73,7 @@ import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
 import * as studio from "../dist/studio/service.js";
+import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
 const signal = new AbortController().signal;
 const database = (root) => join(root, ".pymtheg/shared", "architecture.sqlite");
@@ -191,6 +193,18 @@ test("saved versions keep their exact documents, names and order across reopen",
           [...entitiesInIndexOrder(view, planning)],
           [...entitiesInIndexOrder(index, planningRecordsFor(null, index))],
           `${name}: records in index order`,
+        );
+        // The overview's summary and index, from the rows' view, are the
+        // whole index's (its documents in path order, as a fresh read
+        // lists them; the save's cached index keeps their saved order).
+        const { id, snapshotHash } = readStoreIndex(store);
+        assert.deepEqual(
+          [overviewSummary(view), storeIndexHeader(store, view)],
+          [
+            overviewSummary(index),
+            { ...index, id, snapshotHash, entities: [], edges: [] },
+          ],
+          `${name}: overview`,
         );
         // The work list and comparisons, both ways with the revision before,
         // answer from the rows' view as from the whole index.
@@ -824,6 +838,23 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
     );
     const overview = await studio.architectureOverview(app);
     assert.equal(overview.index.id, named.id);
+    // The summary overview (`summary=1`) is the whole one with counts in
+    // place of the records, for the active revision and an older one.
+    for (const revision of [undefined, reviewed.id]) {
+      const { index, ...whole } = await studio.architectureOverview(
+        app,
+        revision,
+      );
+      assert.deepEqual(
+        await studio.architectureOverview(app, revision, true),
+        {
+          ...whole,
+          index: { ...index, entities: [], edges: [] },
+          summary: overviewSummary(index),
+        },
+        `summary of ${revision ?? "the active revision"}`,
+      );
+    }
     assert.ok(
       overview.revisions.some((r) => r.label === "Ready for API review"),
     );

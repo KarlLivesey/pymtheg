@@ -2,7 +2,7 @@
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -235,6 +235,39 @@ test("imported records, documents, versions, search and plans round-trip through
       answer: "saved",
     });
     assert.equal(paged.record, "plan:R1");
+    // Documents saved out of path order are listed as a fresh read lists
+    // them, in path order, by the summary, the records page and the whole
+    // overview alike.
+    await ok("architecture/import", {
+      label: "z then a",
+      documents: ["z", "a"].map((name) => ({
+        path: name + ".md",
+        text: [1, 2, 3].map((n) => `# ${name.toUpperCase()}${n}\n`).join("\n"),
+      })),
+    });
+    const summary = await ok("architecture?summary=1"),
+      whole = await ok("architecture");
+    const headings = whole.index.entities
+      .filter((e) => e.kind === "heading")
+      .map((e) => e.id);
+    assert.deepEqual(
+      [
+        summary.index.documents,
+        summary.summary.headings.first.map((h) => h.id),
+        (
+          await ok(
+            `architecture/records-page?revision=${summary.index.id}&kind=heading&limit=100`,
+          )
+        ).items.map((r) => r.id),
+      ],
+      [whole.index.documents, headings.slice(0, 4), headings],
+    );
+    assert.deepEqual(
+      whole.index.documents
+        .map((d) => d.path)
+        .filter((path) => path === "a.md" || path === "z.md"),
+      ["a.md", "z.md"],
+    );
   }));
 
 test("invalid requests, missing content and busy stores return actionable errors", () =>
@@ -808,7 +841,7 @@ test("a planning record shows its requirement links to code and their state afte
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>
   withStudio(
-    async ({ ok, root }) => {
+    async ({ app, ok, root }) => {
       const overview = await ok("architecture");
       assert.equal(overview.revisions.length, 100);
       assert.equal(overview.revisionTotal, 101);
@@ -819,10 +852,54 @@ test("the overview lists the newest revisions and pages older ones from the stor
         older.items.map((r) => r.label),
         ["r0"],
       );
+      // A summary overtaken by another process's save (leaving the store in
+      // WAL form, which Studio reads from a copy it checks) each time it
+      // opens the store answers from the one store it opened.
+      const store = new URL("../dist/architecture/store.js", import.meta.url),
+        planning = storagePath(root, "planning"),
+        // The plan the newest revision holds, kept by each save.
+        plan = JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [{ ...newPlanItem("P1"), title: "Kept" }],
+        });
+      const host = app.service.architecture.host,
+        isClosed = host.isClosed;
+      let saves = 0;
+      host.isClosed = () => {
+        const saved = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import * as s from ${JSON.stringify(store.href)};
+            const w = await s.openArchitectureStore(${JSON.stringify(root)});
+            await s.saveStoreCheckpoint(w, "overtaking", "test", [
+              { path: "notes.md", text: "overtaking ${++saves}\\n" },
+              { path: "architecture/plan.json", text: ${JSON.stringify(plan)} },
+            ]);
+            s.closeArchitectureStore(w);
+            const { DatabaseSync } = await import("node:sqlite");
+            const db = new DatabaseSync(${JSON.stringify(planning)});
+            db.exec("PRAGMA journal_mode=WAL");
+            db.close();`,
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(saved.status, 0, saved.stderr);
+        return isClosed();
+      };
+      let overtaken;
+      try {
+        overtaken = await ok("architecture?summary=1");
+      } finally {
+        host.isClosed = isClosed;
+      }
+      assert.ok(saves > 0);
+      assert.equal(overtaken.index.id, overtaken.activeRevision);
       // Reads of a revision whose view Studio keeps (its plan from the
       // rows) still answer it after another writer saves a new revision
       // and Studio reopens its reader.
-      const shown = overview.index.id;
+      const shown = overtaken.index.id;
       const reads = () =>
         Promise.all(
           [
