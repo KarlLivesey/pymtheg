@@ -30,11 +30,22 @@ import { decodeUtf8 } from "../dist/shared/text.js";
 import { indexView } from "../dist/architecture/view.js";
 import {
   assertViewMatchesIndex,
+  changedPaths,
   crafted,
+  recordEdits,
+  sortedChanges,
   viewFixtures,
 } from "./view-fixtures.mjs";
 import { overlayView } from "../dist/architecture/overlay-view.js";
-import { nativeRecordsOfDocuments } from "../dist/architecture/native-records.js";
+import {
+  mergeNative,
+  nativeRecordsOfDocuments,
+} from "../dist/architecture/native-records.js";
+import { indexRecordChanges } from "../dist/architecture/record-changes.js";
+import {
+  indexRecords,
+  recordChanges,
+} from "../dist/storage/recorded-history.js";
 import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
@@ -169,6 +180,44 @@ test("records keep unverified status, unknown fields and stable IDs across renam
     ],
     [true, true, 2, 2, 4, 2, false],
   );
+  // A save's changed records, found from the pages it changed, are those
+  // the two whole indexes differ by. The native records of the pages it
+  // left alone are read apart from those of the pages it changed, as a save
+  // reads them (rows, and the changed pages' text).
+  const side = (documents, changed) => {
+    const paths = documents.map((d) => d.path);
+    const nativePaths = nativePlanDocuments(
+      paths,
+      () => documents.find((d) => d.path === ".pymtheg-sources.json")?.text,
+    );
+    const part = (keep) =>
+      nativeRecordsOfDocuments(
+        documents,
+        new Set(nativePaths.filter((p) => keep === changed.has(p))),
+      );
+    const native = mergeNative(
+      { ...part(false), ids: undefined },
+      part(true),
+      paths,
+    );
+    const resident = indexResident(documents, native);
+    return { view: overlayView(resident, native), resident, native };
+  };
+  for (const [name, head, next] of recordEdits()) {
+    const changed = changedPaths(head, next);
+    const [headSide, nextSide] = [side(head, changed), side(next, changed)];
+    assertViewMatchesIndex(nextSide.view, indexArchitecture(next), name);
+    const whole = recordChanges(
+      indexRecords(indexArchitecture(head)),
+      indexRecords(indexArchitecture(next)),
+    );
+    assert.ok(whole.changed.length + whole.gone.length > 0, name);
+    assert.deepEqual(
+      sortedChanges(indexRecordChanges(headSide, nextSide, changed)),
+      sortedChanges(whole),
+      name,
+    );
+  }
   const doc = catalogue(),
     before = indexArchitecture([doc, { path: "removed.md", text: "Gone" }]);
   assert.equal(

@@ -246,14 +246,29 @@ function* triples(records: IndexRecords): Generator<IndexRecord> {
  * loaded by a command) and one read back or prepared (Studio) give an
  * unchanged entity the same digest. */
 export function indexRecords(made: ArchitectureIndex): IndexRecords {
+  const used = new Map<string, { large: string[]; digest: string }>();
+  const records = recordsOf(made.documents, made.entities, made.edges, used);
+  keptDigests = used;
+  return records;
+}
+
+/** The records `indexRecords` makes of these documents, entities and edges
+ * (each in index order): of a whole index, or of the entities and edges of
+ * some documents' IDs (record-changes.ts), every edge a document's ID has
+ * included. */
+export function recordsOf(
+  documents: ArchitectureIndex["documents"],
+  entities: readonly ArchitectureIndex["entities"][number][],
+  edges: readonly ArchitectureIndex["edges"][number][],
+  used = new Map<string, { large: string[]; digest: string }>(),
+): IndexRecords {
   const index = {
-    documents: made.documents,
-    entities: indexSchema.shape.entities.parse(made.entities),
-    edges: indexSchema.shape.edges.parse(made.edges),
+    documents,
+    entities: indexSchema.shape.entities.parse(entities),
+    edges: indexSchema.shape.edges.parse(edges),
   };
   const records: IndexRecords = [];
   for (const d of index.documents) records.push("document", d.path, d.hash);
-  const used = new Map<string, { large: string[]; digest: string }>();
   for (const entity of index.entities)
     records.push(
       "entity",
@@ -272,8 +287,33 @@ export function indexRecords(made: ArchitectureIndex): IndexRecords {
     duplicates.set(key, ordinal + 1);
     records.push("link", JSON.stringify([key, ordinal]), digest(edge));
   }
-  keptDigests = used;
   return records;
+}
+
+/** What committing `next` after `head` (each `indexRecords`) changes: the
+ * records it holds differently or newly, and the keys of those it no longer
+ * holds. A key held twice counts once, its first, as a commit counts it. */
+export function recordChanges(
+  head: IndexRecords,
+  next: IndexRecords,
+): { changed: IndexRecords; gone: [string, string][] } {
+  const held = (records: IndexRecords) => {
+    const map = new Map<string, IndexRecord>();
+    for (const record of triples(records)) {
+      const token = record[0] + "\0" + record[1];
+      if (!map.has(token)) map.set(token, record);
+    }
+    return map;
+  };
+  const before = held(head),
+    after = held(next);
+  const changed: IndexRecords = [];
+  for (const [token, record] of after)
+    if (before.get(token)?.[2] !== record[2]) changed.push(...record);
+  const gone: [string, string][] = [];
+  for (const [token, [kind, key]] of before)
+    if (!after.has(token)) gone.push([kind, key]);
+  return { changed, gone };
 }
 
 const indexKinds = new Set(["document", "entity", "link"]);
