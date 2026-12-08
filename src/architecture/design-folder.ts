@@ -231,10 +231,12 @@ export function streamedDigest(
 }
 
 /**
- * The folder checked against the manifest the store keeps of it, `rows` in
- * path order, as `streamedDigest` checks it but with nothing held per file
- * or per directory, nor any directory's names sorted: each row's file is
- * looked at by its path, and read only when its stat key is not the row's;
+ * The folder checked against the manifest the store keeps of it, `rows`
+ * (each path and stat key) in path order, as `streamedDigest` checks it but
+ * with nothing held per file or per directory, nor any directory's names
+ * sorted: each row's file is looked at by its path, and read, its digest
+ * compared with the row's (`digestOf`), only when its stat key is not the
+ * row's;
  * the folder's design files are listed a directory a few entries at a time,
  * each name as the directory spells it a row's path (`listed`, asked of a
  * batch of names at a time). The folder
@@ -247,9 +249,12 @@ export function streamedDigest(
  */
 export function heldFolderCheck(
   root: string,
-  rows: Iterable<readonly [string, string, string]>,
+  rows: Iterable<readonly [string, string]>,
+  /** A row's digest, by its path. */
+  digestOf: (path: string) => string | undefined,
   /** Whether every one of `paths` is a row's path. */
   listed: (paths: readonly string[]) => boolean,
+  /** Each file whose stat key is not its row's, with its row. */
   seen?: (
     path: string,
     file: FolderFile,
@@ -297,11 +302,13 @@ export function heldFolderCheck(
     blank = true,
     manifestRows = 0,
     known = 0;
-  for (const [path, digest, stat] of rows) {
+  const base = top + sep,
+    largest = BigInt(architectureLimits.documentBytes);
+  for (const [path, stat] of rows) {
     manifestRows++;
     let file;
     try {
-      file = lstatSync(top + sep + path, { bigint: true });
+      file = lstatSync(base + path, { bigint: true });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
       throw error;
@@ -309,17 +316,22 @@ export function heldFolderCheck(
     total += Number(file.size);
     if (
       !file.isFile() ||
-      file.size > BigInt(architectureLimits.documentBytes) ||
+      file.size > largest ||
       total > architectureLimits.retainedBytes
     )
       throw inOrder();
+    // Only a file init makes can leave the folder blank.
+    const initFile = Object.hasOwn(designFolderFiles, path);
     const key = statKey(file);
-    const now =
-      stat && stat === key
-        ? digest
-        : fileDigest(readFileSync(top + sep + path, "utf8"));
+    if (stat && stat === key) {
+      known++;
+      if (blank) blank = initFile && blankFile(path, digestOf(path)!);
+      continue;
+    }
+    const digest = digestOf(path)!,
+      now = fileDigest(readFileSync(base + path, "utf8"));
     if (now === digest) known++;
-    blank &&= blankFile(path, now);
+    if (blank) blank = initFile && blankFile(path, now);
     seen?.(
       path,
       { digest: now, stat: key, modifiedNs: file.mtimeNs },
@@ -501,14 +513,14 @@ export function manifestDigests(db: Database): FolderDigests {
           String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)
         : "\u{10ffff}\u{10ffff}";
       let last: string | undefined;
+      // Each row as SQLite gives it: an array of its two text columns.
       for (const row of range.iterate(prefix, end) as Iterable<
         [string, string]
       >) {
-        const path = String(row[0]);
-        if (last !== undefined && compareText(last, path) >= 0)
+        if (last !== undefined && compareText(last, row[0]) >= 0)
           throw new FolderOrder();
-        last = path;
-        yield [path, String(row[1])];
+        last = row[0];
+        yield row;
       }
     },
   };
