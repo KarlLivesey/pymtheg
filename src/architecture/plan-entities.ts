@@ -10,7 +10,7 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { planEntity } from "./plan-entity.js";
-import { planRowsFresh } from "./plan-rows.js";
+import { exactBody, planRowsFresh } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
 import type {
   ArchitectureEntity,
@@ -59,13 +59,13 @@ function fromRows(db: Database): PlanningRecords {
     return entity;
   };
   const byId = db.prepare(
-    "SELECT document, position, body FROM plan_records WHERE id = ? ORDER BY document, position",
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE id = ? ORDER BY document, position`,
   );
   const byTitle = db.prepare(
-    "SELECT document, position, body FROM plan_records WHERE title = ? ORDER BY document, position",
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE title = ? ORDER BY document, position`,
   );
   const inDocument = db.prepare(
-    "SELECT document, position, body FROM plan_records WHERE document = ? ORDER BY position",
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
   return {
     documents: () =>
@@ -91,8 +91,8 @@ function fromRows(db: Database): PlanningRecords {
     byTitle: (title) => byTitle.all(title).map(toEntity),
     each: function* (kinds) {
       const sql = kinds?.size
-        ? `SELECT document, position, body FROM plan_records WHERE kind IN (${[...kinds].map(() => "?").join(", ")}) ORDER BY document, position`
-        : "SELECT document, position, body FROM plan_records ORDER BY document, position";
+        ? `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE kind IN (${[...kinds].map(() => "?").join(", ")}) ORDER BY document, position`
+        : `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records ORDER BY document, position`;
       for (const row of db.prepare(sql).iterate(...(kinds ? [...kinds] : [])))
         yield toEntity(row);
     },
