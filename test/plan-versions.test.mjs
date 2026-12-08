@@ -809,6 +809,50 @@ test("plan versions: built comes from code links; finish needs every item built,
       reason: "Gone",
     });
     await removePlanRecord({ ...options, item: "M8" });
+    // The folder, after a save, as a full rewrite of the store gives it.
+    const asFullRewrite = async (label) => {
+      const now = await openArchitectureStore(root, { readOnly: true });
+      try {
+        assert.deepEqual(
+          await readDesignText(root),
+          designText(storeDesignContent(now)),
+          label,
+        );
+      } finally {
+        closeArchitectureStore(now);
+      }
+    };
+    // An entry whose record is called "version", beside its version's own
+    // file: only that file is the version's.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "version", title: "Called version" }],
+    });
+    await changePlanVersion({
+      ...options,
+      action: "drop",
+      item: "M12",
+      reason: "Not now",
+    });
+    await asFullRewrite("an entry called version");
+    // A version renamed (its row alone; its entries keep the old ID) and
+    // back: the files under the name it left go with it.
+    for (const [from, to] of [
+      ["v2", "v2-renamed"],
+      ["v2-renamed", "v2"],
+    ]) {
+      const renaming = await openArchitectureStore(root, { writer });
+      try {
+        renaming.db
+          .prepare("UPDATE plan_versions SET id = ? WHERE id = ?")
+          .run(to, from);
+        await saveDesignText(renaming);
+      } finally {
+        closeArchitectureStore(renaming);
+      }
+      await asFullRewrite(`version ${from} renamed ${to}`);
+    }
     // A folder held while entries were tracked only by their version (an
     // earlier release's form "2"): an entry changed then, its change not
     // recorded one by one, is made with every other at the next save.

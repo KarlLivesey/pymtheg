@@ -306,21 +306,35 @@ export function changedNext(
       break;
     }
   const touched = changed && !legacy && touchedDesign(changed);
+  // A version the folder does not hold (made, or renamed to) has every
+  // entry made with it: its entries' rows may not have changed.
+  const arriving =
+    touched &&
+    new Set(
+      [...touched.versions].filter(
+        (v) => !folder.has(`versions/${fileName(v)}/version.json`),
+      ),
+    );
   const rows = touched
     ? exportDesignRowsOf(
         store.db,
         touched.versions,
         touched.links,
         touched.entries,
+        arriving || new Set(),
       )
     : exportDesignRows(store.db);
   const changes = changed === null ? exportDesignData(store.db).changes : [];
   for (const [name, text] of designDataText({ ...rows, changes }))
     made.set(name, text);
   if (touched) {
-    // A version whose row changed has its own file made again; an entry
-    // whose row changed, its file. Every other version file is kept.
+    // A version whose row changed has its own file made again, and one
+    // whose row is gone (removed, or renamed away) every file in its
+    // folder removed; an entry whose row changed, its file. Every other
+    // version file is kept.
     const versions = new Set([...touched.versions].map(fileName)),
+      present = new Set(rows.planVersions.map((v) => fileName(v.id))),
+      gone = new Set([...versions].filter((v) => !present.has(v))),
       entries = new Set(
         touched.entries.map(
           ([version, item]) =>
@@ -330,14 +344,16 @@ export function changedNext(
       links = new Set(
         [...touched.links].map((id) => `links/${fileName(id)}.json`),
       );
-    keeps.push(
-      (held) =>
-        (held.startsWith("versions/") &&
-          (held.endsWith("/version.json")
-            ? !versions.has(held.slice(9, held.indexOf("/", 9)))
-            : !entries.has(held))) ||
-        (held.startsWith("links/") && !links.has(held)),
-    );
+    keeps.push((held) => {
+      if (held.startsWith("links/")) return !links.has(held);
+      if (!held.startsWith("versions/")) return false;
+      const version = held.slice(9, held.indexOf("/", 9));
+      if (gone.has(version)) return false;
+      // The version's own file is the one at its folder's top.
+      return held === `versions/${version}/version.json`
+        ? !versions.has(version)
+        : !entries.has(held);
+    });
   }
   if (changed !== null) {
     const redone = new Set<string>();
