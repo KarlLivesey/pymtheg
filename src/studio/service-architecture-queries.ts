@@ -290,28 +290,21 @@ export async function branchWithdrawalHistory(
   if (!store) throw new StudioError(404, "No architecture is available");
   return storeWithdrawalHistory(store, id, offset, limit);
 }
-/** The current design's planning records that link to what a run
- * verified: a declaration in one of `files` (project-relative), or only the
- * run's `entry` in them when it has one. */
+/** The current design's planning records that link to one of `targets`:
+ * the source IDs (`source:<file>#<name>`) of what a run verified. */
 export async function verifiedRecords(
   architecture: ArchitectureAccess,
-  files: string[],
-  entry: string | undefined,
+  targets: readonly string[],
 ): Promise<string[]> {
+  if (!targets.length) return [];
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreIndexAsync(store) : undefined;
   if (!index) return [];
-  const scope = new Set(files),
+  const verified = new Set(targets),
     found = new Set<string>();
-  for (const edge of index.edges) {
-    if (!edge.from.startsWith("plan:") || !edge.to.startsWith("source:"))
-      continue;
-    const at = edge.to.lastIndexOf("#"),
-      file = edge.to.slice("source:".length, at),
-      name = edge.to.slice(at + 1);
-    if (scope.has(file) && (entry === undefined || name === entry))
+  for (const edge of index.edges)
+    if (edge.from.startsWith("plan:") && verified.has(edge.to))
       found.add(edge.from);
-  }
   return [...found].sort();
 }
 export async function candidatePlanImpact(

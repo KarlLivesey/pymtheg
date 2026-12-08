@@ -32,7 +32,7 @@ import {
   type OutputRegistry,
 } from "../contracts/registry.js";
 import { realpath, stat } from "node:fs/promises";
-import { extname, relative } from "node:path";
+import { extname, isAbsolute, relative } from "node:path";
 import { identity } from "../shared/identity.js";
 import { randomUUID } from "node:crypto";
 import { StudioService } from "../studio/service.js";
@@ -72,8 +72,8 @@ export interface AgentRun {
   analysed?: { kind: string; checkScope?: AgentRequest["checkScope"] };
   planImpact?: Awaited<ReturnType<typeof studio.candidatePlanImpact>> | null;
   planImpactError?: string;
-  /** The planning records linked to what the run verified: its entry, or
-   * the files a check read. */
+  /** The planning records linked to what the run verified: the
+   * declarations its completed results are about. */
   records?: string[];
 }
 export interface AgentRequest {
@@ -492,12 +492,11 @@ async function execute(
       run.planImpactError =
         "Planning impact is unavailable because this run did not retain a source catalogue.";
   }
-  if (!signal.aborted)
+  if (ir && !signal.aborted)
     try {
       run.records = await studio.verifiedRecords(
         workspace.access,
-        report.snapshot.files.map((f) => relative(workspace.root, f.file)),
-        kind === "check" ? undefined : request.entry,
+        verifiedSources(ir, report, workspace.root),
       );
     } catch {
       // Without a readable design the run links to no records.
@@ -506,6 +505,28 @@ async function execute(
   saveRun(workspace.history, run);
   remember(workspace, run);
   return run;
+}
+
+/** The source IDs (`source:<file>#<name>`) of the declarations a run's
+ * completed results are about: what it verified, however its entry was
+ * named. A result's declaration is its property ID up to the first "/"
+ * after the last "#" (reporting/selection.ts). */
+function verifiedSources(ir: ProjectIR, report: Report, root: string) {
+  const declarations = new Map(ir.declarations.map((d) => [d.id, d]));
+  const sources = new Set<string>();
+  for (const r of report.results) {
+    if (r.completion !== "complete" || r.outcome === "not_run") continue;
+    const marker = r.propertyId.lastIndexOf("#"),
+      slash = r.propertyId.indexOf("/", marker),
+      d = declarations.get(
+        slash < 0 ? r.propertyId : r.propertyId.slice(0, slash),
+      );
+    if (!d) continue;
+    const file = relative(root, d.span.file).split("\\").join("/");
+    if (!file.startsWith("../") && !isAbsolute(file))
+      sources.add(`source:${file}#${d.name}`);
+  }
+  return [...sources];
 }
 
 /** The analysis worker settings of one run kind and check scope. */

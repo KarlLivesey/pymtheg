@@ -283,10 +283,9 @@ export async function withdrawArchitectureReview(
  * entry in them). */
 export async function verifiedRecords(
   service: StudioService,
-  files: string[],
-  entry: string | undefined,
+  targets: readonly string[],
 ) {
-  return queries.verifiedRecords(service.architecture, files, entry);
+  return queries.verifiedRecords(service.architecture, targets);
 }
 export async function candidatePlanImpact(
   service: StudioService,
