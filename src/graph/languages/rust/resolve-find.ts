@@ -392,7 +392,7 @@ export function find(
   st.deepestLookup = seen.size;
   const outerFloor = st.exclusionFloor;
   st.exclusionFloor = Infinity;
-  let contextual = false;
+  let contextual: boolean;
   try {
     result = lookupPath(
       st,

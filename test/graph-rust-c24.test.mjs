@@ -268,6 +268,10 @@ test("a glob re-export never makes an item more visible than it is", async () =>
     const rows = runs.map((g) =>
       [...g.links].sort((a, b) => a.id.localeCompare(b.id)),
     );
-    assert.deepEqual(rows[1], rows[0], `${name}: the same rows in either order`);
+    assert.deepEqual(
+      rows[1],
+      rows[0],
+      `${name}: the same rows in either order`,
+    );
   }
 });
