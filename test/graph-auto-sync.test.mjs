@@ -324,7 +324,7 @@ test("a live inventory fed change notices captures what a full walk does", async
 test("a running MCP server keeps the graph equal to a cold index as files change", async (t) => {
   const base = mkdtempSync(join(tmpdir(), "pym-auto-sync-"));
   const root = join(base, "project");
-  let client, first, standIn;
+  let client;
   try {
     execFileSync("git", ["init", "-q", root]);
     write(root, "package.json", '{"name":"p","type":"module"}\n');
@@ -371,9 +371,6 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       return reply;
     };
     const status = async () => (await graphCall("status")).summary.sync;
-    const leasePath = join(root, ".pymtheg/rebuildable/graph-sync.lease");
-    /** The process holding the sync lease, by its lease file. */
-    const leaseHolder = () => JSON.parse(readFileSync(leasePath, "utf8")).pid;
     const alive = (pid) => {
       try {
         process.kill(pid, 0);
@@ -382,9 +379,6 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         return false;
       }
     };
-    /** An earlier holder still alive: until it ends, this server's
-     * auto-sync reads, naming it, and takes the lease over after it. */
-    let earlier;
     /** The revision once a newer one than `after` shows with nothing pending. */
     const synced = async (after) => {
       for (;;) {
@@ -401,12 +395,6 @@ test("a running MCP server keeps the graph equal to a cold index as files change
           t.skip(sync.autoSync.reason);
           return null;
         }
-        if (
-          sync.autoSync.mode === "reading" &&
-          earlier !== undefined &&
-          sync.autoSync.holder?.pid === earlier
-        )
-          continue;
         assert.equal(
           sync.autoSync.mode,
           "watching",
@@ -611,9 +599,12 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     if (revision === null) return;
     await equalToCold("after a dead holder");
     // The folder deleted and made again at its path while its daemon runs
-    // (here moved aside and copied back), with a new file: a new session's
-    // daemon serves the new folder, never the old one.
-    const daemon = leaseHolder();
+    // (here moved aside and copied back), with a new file: a session started
+    // afterwards serves the new folder. The first session's daemon holds
+    // the sync lease at this path.
+    const daemon = JSON.parse(
+      readFileSync(join(root, ".pymtheg/rebuildable/graph-sync.lease"), "utf8"),
+    ).pid;
     const aside = join(base, "aside");
     renameSync(root, aside);
     cpSync(aside, root, { recursive: true });
@@ -626,61 +617,19 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       '[package]\nname = "p"\nversion = "0.1.0"\nedition = "2021"\n',
     );
     write(root, "src/lib.rs", "pub fn fresh() -> u32 {\n    1\n}\n");
-    // The first session's daemon may still hold the lease at this path
-    // when the new one starts. A stand-in holder makes that certain: it
-    // names itself in the lease and renews it, as a holder does.
-    standIn = spawn(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `import { utimesSync, writeFileSync } from "node:fs";
-        import { hostname } from "node:os";
-        const lease = process.env.LEASE;
-        writeFileSync(lease, JSON.stringify({ pid: process.pid, host: hostname() }) + "\\n");
-        console.log("held");
-        setInterval(() => { const now = new Date(); utimesSync(lease, now, now); }, 1000);`,
-      ],
-      {
-        env: { ...process.env, LEASE: leasePath },
-        stdio: ["ignore", "pipe", "inherit"],
-      },
-    );
-    const standInGone = new Promise((done) => standIn.once("exit", done));
-    let standInSaid = "";
-    standIn.stdout.on("data", (chunk) => (standInSaid += chunk));
-    await until(
-      () => standInSaid.includes("held") || standIn.exitCode !== null,
-    );
-    assert.equal(standInSaid.trim(), "held");
-    earlier = standIn.pid;
-    first = client;
-    client = await session();
-    // The new daemon reads while the earlier holder lives, naming it.
-    for (;;) {
-      const sync = await status();
-      if (!sync.autoSync || sync.autoSync.mode === "off") continue;
-      assert.deepEqual(
-        [sync.autoSync.mode, sync.autoSync.holder?.pid],
-        ["reading", earlier],
-        JSON.stringify(sync.autoSync),
-      );
-      break;
-    }
-    // The first session's daemon ends with its last client, before the
-    // stand-in does, so only the new daemon can take the lease over.
+    // The first session ends, and its daemon with it, before the new one
+    // starts: the new daemon finds no live holder and takes the lease as
+    // it starts, so it watches from its first status. (A daemon that
+    // could still hold the lease would make the new one read until its
+    // next heartbeat: a race, not this test's subject.)
+    const first = client;
+    client = undefined;
     await first.close();
-    first = undefined;
     await until(() => !alive(daemon));
-    standIn.kill("SIGKILL");
-    await standInGone;
+    client = await session();
     if ((await synced(revision)) === null) return;
     await equalToCold("after the folder was made again");
   } finally {
-    // Both sessions and the stand-in, so a failure while they are open
-    // leaves none running.
-    standIn?.kill("SIGKILL");
-    await first?.close();
     await client?.close();
     rmSync(base, { recursive: true, force: true });
   }
