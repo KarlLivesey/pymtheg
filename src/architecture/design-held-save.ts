@@ -8,12 +8,13 @@ import { designFolder } from "../storage/layout.js";
 import {
   fileDigest,
   folderDigest,
-  type FolderState,
+  manifestOfHeldDigest,
+  type FolderFile,
   type Manifest,
 } from "./design-folder.js";
 import {
   heldPlan,
-  holdFolder,
+  holdFolderChanges,
   meta,
   setMeta,
   tracked,
@@ -49,7 +50,10 @@ export async function heldSave(
   )
     return null;
   const folder = new Map([...manifest].map(([path, e]) => [path, e.digest]));
-  if (folderDigest(folder) !== heldDigest) return null;
+  // A manifest written with the digest the store holds is that folder's;
+  // any other (one an older release wrote) is checked against the digest.
+  if (!manifestOfHeldDigest(store.db) && folderDigest(folder) !== heldDigest)
+    return null;
   // A folder removed as a whole is written again by the full path.
   try {
     if (!(await lstat(join(root, designFolder))).isDirectory()) return null;
@@ -58,39 +62,42 @@ export async function heldSave(
     throw error;
   }
   const next = changedNext(store, folder, meta(store, heldPlan), seen);
-  const touched = [
-    ...new Set([...next.digests.keys(), ...folder.keys()]),
-  ].filter((path) => next.digests.get(path) !== folder.get(path));
+  const touched: string[] = [];
+  for (const [path, digest] of next.digests)
+    if (folder.get(path) !== digest) touched.push(path);
+  for (const path of folder.keys())
+    if (!next.digests.has(path)) touched.push(path);
   const absentDirectories = new Map<string, boolean>();
   for (const path of touched)
     if (!(await asHeld(root, path, manifest.get(path), absentDirectories)))
       return null;
-  // Files left as they were keep their manifest entry; written ones are
-  // read at the next check.
-  const now: FolderState = new Map();
-  for (const [path, digest] of next.digests) {
-    const entry = manifest.get(path);
-    now.set(
-      path,
-      entry?.digest === digest
-        ? { digest, stat: entry.stat, modifiedNs: 0n }
-        : { digest, stat: "", modifiedNs: 0n },
-    );
-  }
+  // Kept in the one form every release computes and compares
+  // (`folderDigest`), so an older release reads this folder correctly.
+  const digest = folderDigest(next.digests);
   if (!touched.length) {
-    await holdFolder(store, manifest, now, seen, { [heldPlan]: next.plan });
+    await holdFolderChanges(store, new Map(), digest, seen, {
+      [heldPlan]: next.plan,
+    });
     return "unchanged" as const;
   }
-  await setMeta(store, { [writing]: folderDigest(next.digests) });
+  await setMeta(store, { [writing]: digest });
   await writeDesignText(root, next.digests, next.textOf, folder);
   // Each written file's stat key, so a later check need not read it again;
   // kept only when the file still holds what was written, and (manifestOf)
   // once its modification is older than the racy window, so an edit made in
-  // the same clock tick as this write is still read.
-  for (const [path, entry] of now)
-    if (!entry.stat)
-      Object.assign(entry, await writtenStat(root, path, entry.digest));
-  await holdFolder(store, manifest, now, seen, {
+  // the same clock tick as this write is still read. Files left as they
+  // were keep their manifest entry.
+  const changes = new Map<string, FolderFile | null>();
+  for (const path of touched) {
+    const now = next.digests.get(path);
+    changes.set(
+      path,
+      now === undefined
+        ? null
+        : { digest: now, ...(await writtenStat(root, path, now)) },
+    );
+  }
+  await holdFolderChanges(store, changes, digest, seen, {
     [writing]: null,
     [heldPlan]: next.plan,
   });

@@ -31,6 +31,8 @@ import {
 import {
   blankState,
   folderDigest,
+  holdsFolder,
+  manifestOfHeldDigest,
   manifestOf,
   noManifest,
   readManifest,
@@ -220,8 +222,15 @@ export function designFilesState(
       filesRevision: meta(store, writtenRevision) ?? null,
       message: `A design write stopped before all the shared design files under ${designFolder} were written; the store is at revision ${storeRevision}. The next design command finishes writing them.`,
     };
-  const folder = scanDesignFolder(root, readManifest(store.db), false);
-  const outside = !!folder && stateDigest(folder) !== meta(store, written);
+  const manifest = readManifest(store.db),
+    folder = scanDesignFolder(root, manifest, false);
+  const outside =
+    !!folder &&
+    !holdsFolder(
+      meta(store, written),
+      manifestOfHeldDigest(store.db) ? manifest : null,
+      folder,
+    );
   // A store from before the revision was recorded holds the folder it last
   // wrote unless a write is under way.
   const filesRevision =
@@ -300,6 +309,7 @@ async function storeView(root: string) {
       return {
         marks: new Map(rows.map((r) => [String(r.key), String(r.value)])),
         manifest: readManifest(db),
+        manifestHeld: manifestOfHeldDigest(db),
       };
     } finally {
       db.close();
@@ -349,7 +359,7 @@ async function keepStatKeys(
               marks[0]!.key === written &&
               marks[0]!.value === digest
             )
-              writeManifest(db, readManifest(db), next);
+              writeManifest(db, readManifest(db), next, digest);
             db.exec("COMMIT");
           } catch (error) {
             db.exec("ROLLBACK");
@@ -365,9 +375,14 @@ async function keepStatKeys(
   }
 }
 
-/** Whether the store's marks say it already holds `digest`. */
-const holds = (view: StoreView, digest: string) =>
-  view?.marks.get(written) === digest && view.marks.size === 1;
+/** Whether the store's marks say it already holds the folder `state`. */
+const holds = (view: StoreView, state: FolderState) =>
+  view?.marks.size === 1 &&
+  holdsFolder(
+    view.marks.get(written),
+    view.manifestHeld ? view.manifest : null,
+    state,
+  );
 
 /** A folder with nothing to load: none, or blank (as init leaves it) while
  * this store never wrote a design there. A blank folder the store did
@@ -447,7 +462,7 @@ export async function loadDesignText(
   const started = BigInt(Date.now()) * 1_000_000n;
   const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
   if (nothingToLoad(quick, view)) return "none";
-  if (holds(view, stateDigest(quick!))) {
+  if (holds(view, quick!)) {
     if (keepKeys) await keepStatKeys(root, view!, quick!, started);
     return "current";
   }
@@ -534,7 +549,7 @@ async function loadUnderLock(
     }
   }
   refuseUnloadable(text);
-  if (holds(view, digest)) return "current";
+  if (holds(view, state)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
     return await reconcile(store, state, text, digest);
@@ -631,7 +646,7 @@ async function reconcile(
     },
     () => {
       replaceDesignData(store.db, content.design);
-      writeManifest(store.db, manifest, manifestOf(state));
+      writeManifest(store.db, manifest, manifestOf(state), digest);
       // Loaded in this transaction: the folder holds every change.
       forgetDesignChanges(store.db, "all");
     },
