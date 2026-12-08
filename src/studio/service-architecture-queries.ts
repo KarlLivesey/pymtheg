@@ -189,7 +189,8 @@ export async function architectureView(
   revision?: string,
 ) {
   const store = await architectureAccess.open(architecture);
-  return store ? readStoreViewAsync(store, revision) : null;
+  // An empty revision is the active one, as an omitted one is.
+  return store ? readStoreViewAsync(store, revision || undefined) : null;
 }
 export async function architectureOverview(
   architecture: ArchitectureAccess,
