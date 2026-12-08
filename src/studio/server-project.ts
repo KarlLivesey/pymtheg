@@ -107,10 +107,7 @@ export function projectRoutes(root: string) {
               documentation: {
                 ...prepared.result.documentation,
                 previewToken: undefined,
-                status:
-                  saved.id === active
-                    ? "unchanged"
-                    : "imported",
+                status: saved.id === active ? "unchanged" : "imported",
                 committed: saved.id !== active,
                 revision: saved.id,
               },
