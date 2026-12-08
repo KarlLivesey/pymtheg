@@ -17,28 +17,7 @@ export function fileFacts(
   projectId: string,
   file: Pick<GraphFile, "path" | "module" | "result">,
 ): { symbols: GraphSymbol[]; links: GraphLink[] } {
-  const ordinals = new Map<string, number>();
-  const ordered = [...file.result.symbols].sort(
-    (a, b) =>
-      a.range.start - b.range.start ||
-      a.range.end - b.range.end ||
-      compare(a.key, b.key),
-  );
-  const assigned = new Map<string, number>();
-  for (const symbol of ordered) {
-    const group = JSON.stringify([symbol.kind, symbol.identity]);
-    const ordinal = ordinals.get(group) ?? 0;
-    assigned.set(symbol.key, ordinal);
-    ordinals.set(group, ordinal + 1);
-  }
-  const symbols = file.result.symbols.map((symbol) => ({
-    ...symbol,
-    id: `symbol:${digest(["v2", projectId, file.module, file.path, symbol.kind, symbol.identity, assigned.get(symbol.key)])}`,
-    ordinal: assigned.get(symbol.key)!,
-    file: file.path,
-    module: file.module,
-    status: file.result.status,
-  }));
+  const symbols = fileSymbols(projectId, file);
   const keys = new Map(symbols.map((symbol) => [symbol.key, symbol.id]));
   const links: GraphLink[] = file.result.links.map((link, index) => ({
     ...link,
@@ -54,6 +33,34 @@ export function fileFacts(
     resolution: "unresolved",
   }));
   return { symbols, links };
+}
+/** A file's symbols as the store names them, without its links' ids. */
+export function fileSymbols(
+  projectId: string,
+  file: Pick<GraphFile, "path" | "module" | "result">,
+): GraphSymbol[] {
+  const ordinals = new Map<string, number>();
+  const ordered = [...file.result.symbols].sort(
+    (a, b) =>
+      a.range.start - b.range.start ||
+      a.range.end - b.range.end ||
+      compare(a.key, b.key),
+  );
+  const assigned = new Map<string, number>();
+  for (const symbol of ordered) {
+    const group = JSON.stringify([symbol.kind, symbol.identity]);
+    const ordinal = ordinals.get(group) ?? 0;
+    assigned.set(symbol.key, ordinal);
+    ordinals.set(group, ordinal + 1);
+  }
+  return file.result.symbols.map((symbol) => ({
+    ...symbol,
+    id: `symbol:${digest(["v2", projectId, file.module, file.path, symbol.kind, symbol.identity, assigned.get(symbol.key)])}`,
+    ordinal: assigned.get(symbol.key)!,
+    file: file.path,
+    module: file.module,
+    status: file.result.status,
+  }));
 }
 export const validSourceRange = (value: SourceRange, length: number): boolean =>
   Number.isInteger(value.start) &&

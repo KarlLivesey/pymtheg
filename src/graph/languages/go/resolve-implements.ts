@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { AddedLink, GraphSymbol } from "../../types.js";
+import { resolutionData } from "../../doc-comment.js";
 import { count } from "../../work.js";
 import { contentHash } from "../../identity.js";
 import { type FileFact, GO_MODULE_VERSION, TYPE_KINDS } from "./model.js";
@@ -94,8 +95,8 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
  * - the complete Go file inventory, each by path and parse state, with
  *   its package, imports, build constraints, GOOS/GOARCH and test
  *   membership, every declaration in source order (ordinary functions
- *   included: kind, name, identity, id and data, which hold signatures,
- *   fields, receivers and types), its embeds in order (owner, target,
+ *   included: kind, name, identity, id and resolution data, which hold
+ *   signatures, fields, receivers and types), its embeds in order (owner, target,
  *   pointer, coinciding starts) and its toolchain status.
  * Positions are not in it, only order, so a body edit that changes no
  * declaration keeps it. Every type id the value can name is a
@@ -146,7 +147,9 @@ export function implementsKey(r: GoResolver): string {
           symbol.name,
           symbol.identity,
           symbol.id,
-          symbol.data ?? null,
+          // Its resolution data: no doc comment or token fingerprint, which
+          // no resolution reads and a body edit changes.
+          resolutionData(symbol.data),
         ]),
         embeds.map((link, index) => {
           const embed = link.data as

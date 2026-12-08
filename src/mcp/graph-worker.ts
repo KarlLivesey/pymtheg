@@ -51,6 +51,12 @@ export interface GraphWorkerOptions {
   port?: GraphWorkerPort;
   /** The memory shared with its parent (default: `workerData`). */
   shared?: { control: SharedArrayBuffer; childGroups?: SharedArrayBuffer };
+  /**
+   * The bound on a program its session may keep (KeptState.programBytes):
+   * given only to the sync child process, which ends when idle. The MCP
+   * server's worker keeps no program.
+   */
+  programBytes?: number;
 }
 /** The parent's end of the protocol, for a thread or a child process. */
 export interface GraphWorkerPort {
@@ -136,6 +142,9 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
   const session = indexSession({
     ...(options.registry ? { registry: options.registry } : {}),
     collect,
+    ...(options.programBytes !== undefined
+      ? { programBytes: options.programBytes }
+      : {}),
   });
   let running = false;
   port.on((message) => {

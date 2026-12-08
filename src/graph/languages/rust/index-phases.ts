@@ -10,6 +10,7 @@ import type {
   ResolutionResult,
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
+import { guard } from "../../kept-input.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
 import { resolveRustTwice } from "./resolve-twice.js";
 import { macroScopeAssumption } from "./macro-scope.js";
@@ -69,6 +70,7 @@ function scopedAnalysis(request: ScopedRequest):
     dependencySources,
     scope: edited,
     previous,
+    perFile,
   } = request;
   const dependencyReader = request.dependencyReader;
   const sources = dependencySources
@@ -121,6 +123,7 @@ function scopedAnalysis(request: ScopedRequest):
     ...sources,
     scope,
     handOverScope: true,
+    ...(perFile ? { perFile } : {}),
   });
   if (!analysis.resolution || (cut(analysis) && !isomorphic))
     return { reason: "lookup-cut" };
@@ -150,6 +153,7 @@ function scopedAnalysis(request: ScopedRequest):
         ...sources,
         scope,
         handOverScope: true,
+        ...(perFile ? { perFile } : {}),
       }),
     )
   )
@@ -203,6 +207,29 @@ function resolvedData(stored: Json | undefined): Json | undefined {
     : stored;
 }
 
+/**
+ * C-36's scoped analysis alone, for the kept process (resident.ts): its
+ * result, or why it cannot stand, without the full pass a fallback needs.
+ * The full pass runs where a cold one would, so its whole result never
+ * crosses from the kept process and the two never hold memory at once.
+ */
+export function analyzeScopedOnly(encoded: ScopedRequest) {
+  const request = decodedInput(encoded);
+  const { dependencySources } = request;
+  const scoped = scopedAnalysis({
+    ...request,
+    ...(dependencySources
+      ? {
+          dependencySources,
+          dependencyReader: openDependencySources(dependencySources),
+        }
+      : {}),
+  });
+  return "files" in scoped
+    ? { scoped: true as const, ...scoped }
+    : { scoped: false as const, reason: scoped.reason };
+}
+
 export const rustPhases = {
   analyzeScoped(encoded: ScopedRequest) {
     const request = decodedInput(encoded);
@@ -248,20 +275,61 @@ export const rustPhases = {
       toolchain,
       scope,
       handOverScope,
+      perFile,
     } = decodedInput(encoded);
     const files = pathOrder(listed),
       contextFiles = pathOrder(contexts);
     const inScope = scope ? new Set(scope) : undefined;
     const roots = crateRoots(contextFiles, files);
+    // A kept record's input and identities depend only on it, its own crate
+    // entry and the project: computed once while the record is kept. The
+    // input is handed out as a shallow copy, whose fields this pass replaces.
+    const entries = files.map((f) => {
+      if (!perFile) return undefined;
+      const crate = roots.get(f.path);
+      const key = JSON.stringify([
+        projectId,
+        crate && [
+          crate.name,
+          crate.kind,
+          crate.edition,
+          crate.manifest,
+          crate.workspace,
+        ],
+      ]);
+      let entry = perFile.get(f.result);
+      if (entry?.key !== key) {
+        entry = {
+          key,
+          // Never changed after this (the test suite freezes it).
+          input:
+            f.result.status === "failed"
+              ? undefined
+              : guard(analysisInput(f, roots)),
+        };
+        perFile.set(f.result, entry);
+      }
+      return entry;
+    });
     const analyzed = files
-      .filter((f) => f.result.status !== "failed")
-      .map((f) => analysisInput(f, roots));
+      .map((f, i) =>
+        f.result.status === "failed"
+          ? undefined
+          : entries[i]
+            ? { path: f.path, result: { ...entries[i].input!.result } }
+            : analysisInput(f, roots),
+      )
+      .filter((a) => a !== undefined);
     const byPath = new Map(analyzed.map((a) => [a.path, a]));
     const updated = files.map((f) => ({
       ...f,
       result: byPath.get(f.path)?.result ?? f.result,
     }));
-    const facts = updated.map((f) => fileFacts(projectId, f));
+    const facts = updated.map((f, i) => {
+      const entry = entries[i];
+      if (!entry) return fileFacts(projectId, f);
+      return (entry.facts ??= fileFacts(projectId, f));
+    });
     const unknown = new Map<
       string,
       {
