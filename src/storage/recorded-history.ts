@@ -224,13 +224,7 @@ export function captureIndex(
   checkpoint: string,
   time: string,
 ) {
-  commitIndexRecords(
-    history,
-    indexRecords(index),
-    checkpoint,
-    index.id,
-    time,
-  );
+  commitIndexRecords(history, indexRecords(index), checkpoint, index.id, time);
 }
 
 /** The records recorded history keeps of an index, flat: the kind, key
@@ -283,20 +277,21 @@ export function indexRecords(made: ArchitectureIndex): IndexRecords {
 }
 
 const indexKinds = new Set(["document", "entity", "link"]);
-/** The store's document, entity and link records by kind and key, read in
- * one pass: a commit of a whole index compares with these, instead of
- * looking up each of its records. Read for that commit only, so nothing of
- * the design is held between saves. */
+/** The store's document, entity and link records by kind and key (joined
+ * by a NUL), read in one pass: a commit of a whole index compares with
+ * these, instead of looking up each of its records. Read for that commit
+ * only, so nothing of the design is held between saves. Each row is read
+ * as an array and kept as its ID and digest. */
 function indexRows(db: DatabaseSync) {
-  const rows = new Map<string, SharedRecord>();
-  for (const row of db
-    .prepare(
-      "SELECT id,kind,key,hash FROM shared_record_ids WHERE kind IN ('document','entity','link')",
-    )
-    .iterate()) {
-    const record = row as unknown as SharedRecord;
-    rows.set(record.kind + "\0" + record.key, record);
-  }
+  const rows = new Map<string, [string, string | null]>();
+  const select = db.prepare(
+    "SELECT kind||char(0)||key, id, hash FROM shared_record_ids WHERE kind IN ('document','entity','link')",
+  );
+  select.setReturnArrays(true);
+  for (const [at, id, hash] of select.iterate() as Iterable<
+    [string, string, string | null]
+  >)
+    rows.set(at, [id, hash]);
   return rows;
 }
 /** The mark of a store whose recorded digests are all in the index
@@ -383,10 +378,12 @@ function commit(
     "SELECT * FROM shared_record_ids WHERE kind = ? AND key = ?",
   );
   const rows = replace ? indexRows(history.db) : undefined;
-  const find = (kind: string, key: string) =>
-    rows && indexKinds.has(kind)
-      ? rows.get(kind + "\0" + key)
-      : (lookup.get(kind, key) as SharedRecord | undefined);
+  const find = (kind: string, key: string): SharedRecord | undefined => {
+    if (!rows || !indexKinds.has(kind))
+      return lookup.get(kind, key) as SharedRecord | undefined;
+    const row = rows.get(kind + "\0" + key);
+    return row && { id: row[0], kind, key, hash: row[1] };
+  };
   const deltas: RecordedChange["changes"] = [];
   const retained = new Set<string>();
   const put = history.db.prepare(
@@ -415,9 +412,9 @@ function commit(
   if (replace) {
     // Records the index no longer holds. A record not in `values` was not
     // written above, so its row still holds its earlier state.
-    const gone: SharedRecord[] = [];
-    for (const [token, record] of rows!)
-      if (record.hash !== null && !retained.has(token)) gone.push(record);
+    const gone: { id: string; hash: string }[] = [];
+    for (const [token, [id, hash]] of rows!)
+      if (hash !== null && !retained.has(token)) gone.push({ id, hash });
     const clear = history.db.prepare(
       "UPDATE shared_record_ids SET hash=NULL WHERE id=?",
     );
