@@ -88,13 +88,18 @@ export function planRowIndexesCurrent(db: Database): boolean {
       )
       .get() &&
     hasExactColumn(db) &&
-    !!db
-      .prepare(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'plan_documents'",
-      )
-      .get()
+    hasPlanFacts(db)
   );
 }
+
+/** The store keeps plan documents' facts (`plan_documents`): an earlier
+ * version's store, opened only to read, may not. */
+export const hasPlanFacts = (db: Database): boolean =>
+  !!db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'plan_documents'",
+    )
+    .get();
 
 /** The rows reflect the active revision's plan documents, written under
  * this version's projection rule (`rowsRule`): rows an earlier version wrote

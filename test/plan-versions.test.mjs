@@ -1805,6 +1805,41 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     });
     const chained = await planVersionStatus({ ...options, limit: 1 });
     assert.equal(chained.version.itemsTotal >= 10001 + chain, true);
+    // A chain planned the other way (each record satisfies the one before,
+    // the last an accepted decision) is judged depth first from its start,
+    // as deep as it is long; and a satisfier whose ID holds a NUL counts.
+    const accepted = async () =>
+      (await planVersionStatus({ ...options, limit: 1 })).version.progress
+        .accepted;
+    const acceptedBefore = await accepted();
+    const back = 6000;
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: Array.from({ length: back }, (_, i) => ({
+        item: "B" + i,
+        title: "Back " + i,
+        ...(i + 1 < back ? {} : { kind: "decision", status: "accepted" }),
+        ...(i > 0
+          ? { connections: [{ kind: "satisfies", to: "B" + (i - 1) }] }
+          : {}),
+      })),
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "Q1", title: "Asked" },
+        {
+          item: "D\u0000suffix",
+          title: "Settled",
+          kind: "decision",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: "Q1" }],
+        },
+      ],
+    });
+    assert.equal((await accepted()) - acceptedBefore, back + 2);
     // A change reads only the pages it touches: records on pages it names
     // nothing on are left unread and as they were, a parent loop through
     // them is still refused, and a rename reaches records on other pages.
