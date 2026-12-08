@@ -1,5 +1,41 @@
 # Changes
 
+## 0.6.0
+
+Designs can now check that a service catalogue's calls agree with the signatures they call, use integer types with a range, keep bounded lists in machines, and plan requirements that need several parts together.
+
+### New
+
+- `pymtheg architecture contracts` and MCP check each catalogue call's arguments against the signature it calls, with exit codes and paging (#1131, #1134)
+- Each contract row says what it checks, the types on both sides and where the value comes from; calls through an expression are marked dynamic (#1140)
+- A 1,000-function catalogue is checked in about a second (#1138)
+- Ranged integer types such as `type U8 = Nat in 0..255;`, with narrowing only through a typed `let` (#1132)
+- `check` reports arithmetic and conversions that can leave their range, and suggests a guard it can prove (#1136)
+- `verify` and generated TypeScript, Go and Rust fail at a value that leaves its range (#1139, #1142)
+- Machines can hold a `List` with a `max` length, read by `.count` and `in`, changed by append and remove-first (#1129)
+- A list's length bounds are proved for every length, so they hold even when the search stops early (#1145)
+- Large list machines (`max` 86 to about 450) no longer crash while lowering (#1141)
+- An optional version item can be disabled and selected again without counting against the version (#1130)
+- A record not yet built names the parts it waits on, and `requires: "parts"` builds it only from all its parts (#1133, #1137)
+- History archives carry the kept verification runs, without private-source runs or home-folder paths (#1147)
+- Plans past 1,000 records are stored in pages, and a save works in the background worker with less memory (#1127, #1135, #1144)
+
+### Fixes
+
+- A design write that stopped part way is finished by the next command (#1116)
+- A store write that doesn't commit its own transaction is refused (#1128)
+- Parallel branches that each declare a channel with the same name no longer share it (#1146)
+- A failing branch step in flow verification fails only that branch (#1114)
+- A branch's call to a flow is explored as one step (#1124)
+- Channel costs count what earlier blocks left buffered (#1122)
+- A loop that replaces its count's list gives no index bound (#1118)
+- A value assigned in a `match` arm is what `?` passes on (#1120)
+- Plan progress settles satisfaction cycles correctly (#1126)
+- Planning a private document's headings warns that the records are shared (#1121)
+- Studio offers a stopped Studio's draft first, and a reloaded tab reclaims its own (#1125)
+- History import counts only new checkpoints (#1123)
+- Faster Studio saves on large design folders (#1111)
+
 ## 0.5.0
 
 Imported plan records can now be scheduled, and `check` tells you up front when `verify` can't handle part of a flow, which completes all twelve fixes from real-design reports.
