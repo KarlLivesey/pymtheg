@@ -8,7 +8,13 @@
  * A file changed within the same clock tick as its manifest entry was
  * recorded keeps no stat (shared/file-stat.ts): it is read and digested at
  * every check until a later save records it again. */
-import { lstatSync, readdirSync, readFileSync, type Dirent } from "node:fs";
+import {
+  lstatSync,
+  opendirSync,
+  readdirSync,
+  readFileSync,
+  type Dirent,
+} from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { settledKey, statKey } from "../shared/file-stat.js";
@@ -222,6 +228,105 @@ export function streamedDigest(
   if (withDigest) digest = hashPartsOf(parts);
   else for (const part of parts) void part;
   return { digest, blank, files: count, known: same };
+}
+
+/**
+ * The folder checked against the manifest the store keeps of it, `rows` in
+ * path order, as `streamedDigest` checks it but with nothing held per file
+ * or per directory, nor any directory's names sorted: each row's file is
+ * looked at by its path, and read only when its stat key is not the row's;
+ * the folder's design files are listed a directory a few entries at a time,
+ * each name as the directory spells it a row's path (`listed`, asked of a
+ * batch of names at a time). The folder
+ * holds the manifest's files when every row's file has the row's digest
+ * and there are as many files as rows. Null when there is no folder. Throws
+ * at a name no row has (a new file, or a name respelled where the old
+ * spelling still opens it), at a symbolic link anywhere in the folder (a
+ * path looked at through one is not the walk's), at a file a walk refuses
+ * and at any error, so that the caller's walk in order decides.
+ */
+export function heldFolderCheck(
+  root: string,
+  rows: Iterable<readonly [string, string, string]>,
+  /** Whether every one of `paths` is a row's path. */
+  listed: (paths: readonly string[]) => boolean,
+  seen?: (
+    path: string,
+    file: FolderFile,
+    entry: { digest: string; stat: string },
+  ) => void,
+): { blank: boolean; files: number; rows: number; known: number } | null {
+  const top = join(root, designFolder);
+  try {
+    lstatSync(top);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  // A folder left to a walk in path order.
+  const inOrder = () => Error("Left to a walk in path order");
+  let files = 0;
+  const batch: string[] = [];
+  const asked = () => {
+    if (batch.length && !listed(batch)) throw inOrder();
+    batch.length = 0;
+  };
+  const count = (directory: string, prefix: string) => {
+    const info = lstatSync(directory);
+    if (!info.isDirectory() || info.isSymbolicLink()) throw inOrder();
+    const entries = opendirSync(directory);
+    try {
+      for (let entry; (entry = entries.readSync()); ) {
+        const name = prefix + entry.name;
+        if (entry.isDirectory())
+          count(directory + sep + entry.name, name + "/");
+        else if (!entry.isFile()) throw inOrder();
+        else if (!designStagingName.test(entry.name) && designPath(name)) {
+          batch.push(name);
+          if (batch.length >= 1024) asked();
+          files++;
+        }
+      }
+    } finally {
+      entries.closeSync();
+    }
+  };
+  count(top, "");
+  asked();
+  let total = 0,
+    blank = true,
+    manifestRows = 0,
+    known = 0;
+  for (const [path, digest, stat] of rows) {
+    manifestRows++;
+    let file;
+    try {
+      file = lstatSync(top + sep + path, { bigint: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    total += Number(file.size);
+    if (
+      !file.isFile() ||
+      file.size > BigInt(architectureLimits.documentBytes) ||
+      total > architectureLimits.retainedBytes
+    )
+      throw inOrder();
+    const key = statKey(file);
+    const now =
+      stat && stat === key
+        ? digest
+        : fileDigest(readFileSync(top + sep + path, "utf8"));
+    if (now === digest) known++;
+    blank &&= blankFile(path, now);
+    seen?.(
+      path,
+      { digest: now, stat: key, modifiedNs: file.mtimeNs },
+      { digest, stat },
+    );
+  }
+  return { blank: blank && known === files, files, rows: manifestRows, known };
 }
 
 /** Only files init makes, as init makes them (or some of them, when init

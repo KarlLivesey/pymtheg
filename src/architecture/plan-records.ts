@@ -136,6 +136,13 @@ export function planRecords(
   /** The imported plan documents defining an ID the native plan does not
    * (`PlanRecords.definedIn` without the native plan); none by default. */
   elsewhere: (id: string) => readonly string[] = () => [],
+  /** When `items` are part of the plan: the records outside them that its
+   * records reach through their parents (`plan:ID`, with its parent and its
+   * position in the whole plan), and each item's position there. */
+  part?: {
+    parentsOutside: ReadonlyMap<string, { parent: string; position: number }>;
+    positionOf: (index: number) => number;
+  },
 ): PlanItem[] {
   // Only the records this change edits are copied: a plan of many records
   // is not copied whole for each change.
@@ -261,13 +268,24 @@ export function planRecords(
       `Connections or parents name no planning record ${[...new Set(unknown)].join(", ")}. Plan that record in the same call, or create it first.`,
       [...new Set(unknown)],
     );
-  const looped = parentLoops(
-    new Map(
-      next.flatMap((i) =>
-        i.parent ? [["plan:" + i.id, i.parent] as const] : [],
-      ),
-    ),
+  // Every record's parent, in plan order (with those outside a part read).
+  const placed: [number, string, string][] = next.flatMap((i, index) =>
+    i.parent
+      ? [
+          [part ? part.positionOf(index) : index, "plan:" + i.id, i.parent] as [
+            number,
+            string,
+            string,
+          ],
+        ]
+      : [],
   );
+  for (const [id, { parent, position }] of part?.parentsOutside ?? [])
+    placed.push([position, id, parent]);
+  if (part) placed.sort((a, b) => a[0] - b[0]);
+  const parents = new Map<string, string>();
+  for (const [, id, parent] of placed) parents.set(id, parent);
+  const looped = parentLoops(parents);
   if (looped.length)
     throw new PlanVersionError(
       "invalid-input",

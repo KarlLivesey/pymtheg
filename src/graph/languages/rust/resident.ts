@@ -73,7 +73,9 @@ export async function residentScoped(
   signal: AbortSignal = new AbortController().signal,
 ): Promise<Scoped> {
   const since = input.since;
-  const previous = kept.get(NAME, key) as Resident | undefined;
+  // Taken (KeptState.take): from here the session holds no reference to
+  // it; this run sets it again or ends it.
+  const previous = kept.take(NAME, key) as Resident | undefined;
   const resident =
     previous && !previous.ended && previous.token === since.previous
       ? previous
@@ -139,7 +141,7 @@ export function carryResident(
   key: string,
   since: FactsSince,
 ): void {
-  const resident = kept.get(NAME, key) as Resident | undefined;
+  const resident = kept.take(NAME, key) as Resident | undefined;
   if (!resident) return;
   if (resident.ended || resident.token !== since.previous) {
     resident[Symbol.dispose]();
@@ -156,7 +158,7 @@ export function carryResident(
  * peak.
  */
 export function dropResident(kept: KeptState | undefined, key: string): void {
-  (kept?.get(NAME, key) as Resident | undefined)?.[Symbol.dispose]();
+  (kept?.take(NAME, key) as Resident | undefined)?.[Symbol.dispose]();
 }
 
 function runResident(

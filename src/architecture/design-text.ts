@@ -22,7 +22,7 @@ import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, join, sep } from "node:path";
 import { hash } from "../shared/identity.js";
-import { compareText, sortedJson } from "../shared/order.js";
+import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
@@ -35,7 +35,7 @@ import {
   planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
-import { planItemSchema, type ArchitectureDocument } from "./schema.js";
+import { canonicalPlanItem, type ArchitectureDocument } from "./schema.js";
 
 /** Relative path in the design folder → file text. */
 export type DesignText = Map<string, string>;
@@ -206,13 +206,22 @@ export function nativePlanText(
 export function designDataText(design: DesignData): DesignText {
   const files: DesignText = new Map();
   const records = new Map(design.records.map((r) => [r.id, r]));
+  // One file per entry, and a header without the record's digest (it is
+  // the last recorded change's), so adding different items merges cleanly.
+  // An entry's file is its own: it is made without its version's.
   for (const version of design.planVersions) {
     const record = design.records.find(
       (r) => r.kind === "plan-version" && r.key === version.id,
     );
-    const entries = design.planVersionEntries
-      .filter((e) => e.version === version.id)
-      .map((e) => ({
+    files.set(
+      `versions/${fileName(version.id)}/version.json`,
+      pretty({ ...version, ...(record ? { record: record.id } : {}) }),
+    );
+  }
+  for (const e of design.planVersionEntries)
+    files.set(
+      `versions/${fileName(e.version)}/entries/${fileName(e.item)}.json`,
+      line({
         item: e.item,
         position: e.position,
         group: e.group,
@@ -220,17 +229,8 @@ export function designDataText(design: DesignData): DesignText {
         reason: e.reason,
         baseline: parseJson(e.baseline),
         links: parseJson(e.links),
-      }));
-    // One file per entry, and a header without the record's digest (it is
-    // the last recorded change's), so adding different items merges cleanly.
-    const folder = `versions/${fileName(version.id)}`;
-    files.set(
-      `${folder}/version.json`,
-      pretty({ ...version, ...(record ? { record: record.id } : {}) }),
+      }),
     );
-    for (const entry of entries)
-      files.set(`${folder}/entries/${fileName(entry.item)}.json`, line(entry));
-  }
   for (const link of design.codeLinks) {
     const previous = records.get(link.id)?.previous;
     files.set(
@@ -247,16 +247,6 @@ export function designDataText(design: DesignData): DesignText {
   for (const change of design.changes)
     files.set(`history/${fileName(change.id)}.json`, line(change));
   return files;
-}
-
-/** A record in the plan-item schema's key order, the order Pymtheg's own
- * writes give it, so a record file changes only when the record does. A
- * record the schema would change keeps its own order. */
-function canonicalPlanItem(item: { id: string }) {
-  const parsed = planItemSchema.safeParse(item);
-  return parsed.success && sortedJson(parsed.data) === sortedJson(item)
-    ? parsed.data
-    : item;
 }
 
 export function splitPlan(text: string): SplitPlan | null {

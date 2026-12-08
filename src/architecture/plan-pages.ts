@@ -17,9 +17,10 @@ import {
   planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
-import { planSchema, type PlanItem } from "./schema.js";
+import { canonicalPlanItem, planSchema, type PlanItem } from "./schema.js";
 import {
   readStoreDocument,
+  storeDocumentHashes,
   storeDocumentPaths,
   type ArchitectureStore,
 } from "./store.js";
@@ -79,6 +80,8 @@ function nativeAndPaths(store: ArchitectureStore, revision: string) {
 export function readNativePlan(
   store: ArchitectureStore,
   revision: string,
+  /** Only these of its documents (`readNativePlanPart`). */
+  only?: ReadonlySet<string>,
 ): {
   documents: string[];
   /** Each document's content hash and record IDs, in plan order. */
@@ -92,6 +95,7 @@ export function readNativePlan(
   let plan: ({ items: PlanItem[] } & Record<string, unknown>) | undefined;
   const layout: PlanLayout = [];
   for (const path of documents) {
+    if (only && !only.has(path)) continue;
     const text = readStoreDocument(store, revision, path).text;
     const parsed = planSchema.safeParse(
       JSON.parse(text.replace(/^\uFEFF/, "")),
@@ -112,15 +116,52 @@ export function readNativePlan(
   return { documents, layout, plan: plan!, taken };
 }
 
-/** The native plan's documents as read: path, content hash, record IDs. */
-export type PlanLayout = { path: string; hash: string; ids: string[] }[];
+/** `readNativePlan` reading only the pages `wanted` picks from the native
+ * plan's (its documents in plan order), the first (whose fields beside
+ * `items` are the plan's) and the last (where new records go): its records
+ * are those pages', and every page is in its layout, with its record IDs
+ * only when it was read. A plan kept as one document is read whole. */
+export function readNativePlanPart(
+  store: ArchitectureStore,
+  revision: string,
+  /** The pages to read, or null to read the plan whole. */
+  wanted: (documents: readonly string[]) => ReadonlySet<string> | null,
+): ReturnType<typeof readNativePlan> {
+  const { native: documents } = nativeAndPaths(store, revision);
+  if (!documents.length || documents.includes(nativePlanPath))
+    return readNativePlan(store, revision);
+  const chosen = wanted(documents);
+  if (!chosen) return readNativePlan(store, revision);
+  const picked = new Set([...chosen, documents[0]!, documents.at(-1)!]);
+  const whole = readNativePlan(store, revision, picked);
+  if (!whole) return null;
+  const hashes = storeDocumentHashes(store, revision);
+  return {
+    ...whole,
+    layout: documents.map(
+      (path) =>
+        whole.layout.find((d) => d.path === path) ?? {
+          path,
+          hash: hashes.get(path)!,
+        },
+    ),
+  };
+}
 
-/** A page's text: the plan's own fields and its records. Made only for a
- * page that is written. */
+/** The native plan's documents as read: path, content hash, and record
+ * IDs, absent for a page whose records were not read (`readNativePlanPart`):
+ * a write leaves that page as it is. */
+export type PlanLayout = { path: string; hash: string; ids?: string[] }[];
+
+/** A plan document's text: the plan's own fields and its records, each in
+ * the plan-item schema's key order (`canonicalPlanItem`), as the design
+ * folder's record files hold them. Made only for a document that is
+ * written. */
 export const pageText = (
   fields: Record<string, unknown>,
   items: readonly PlanItem[],
-) => JSON.stringify({ ...fields, items }, null, 2);
+) =>
+  JSON.stringify({ ...fields, items: items.map(canonicalPlanItem) }, null, 2);
 
 /**
  * The native plan documents that hold `items` (the whole plan after a
@@ -143,13 +184,17 @@ export function planPagesFor(
   taken: ReadonlySet<string> = new Set(),
 ): {
   pages: { path: string; items: PlanItem[]; changed: boolean }[];
+  /** Every native page after the change, in plan order. */
+  paths: string[];
   remove: string[];
 } | null {
   const pageLayout = layout.filter((d) => d.path !== nativePlanPath);
   if (!pageLayout.length && items.length <= pageRecords) return null;
   const pageOf = new Map<string, string>();
   const pages = new Map<string, PlanItem[]>();
+  // A page whose records were not read is left as it is.
   for (const page of pageLayout) {
+    if (!page.ids) continue;
     pages.set(page.path, []);
     for (const id of page.ids) pageOf.set(id, page.path);
   }
@@ -174,7 +219,9 @@ export function planPagesFor(
     open.push(item);
   }
   const written = [...pages].filter(([, list]) => list.length);
-  const held = new Map(pageLayout.map((d) => [d.path, d.ids]));
+  const held = new Map(
+    pageLayout.flatMap((d) => (d.ids ? [[d.path, d.ids] as const] : [])),
+  );
   const same = (path: string, list: readonly PlanItem[]) => {
     const ids = held.get(path);
     return (
@@ -188,12 +235,20 @@ export function planPagesFor(
       )
     );
   };
+  const kept = new Set(written.map(([path]) => path));
   return {
     pages: written.map(([path, list]) => ({
       path,
       items: list,
       changed: !same(path, list),
     })),
+    // Every page after the change, in plan order: those not read stay.
+    paths: [
+      ...pageLayout
+        .map((d) => d.path)
+        .filter((path) => kept.has(path) || !pages.has(path)),
+      ...written.map(([path]) => path).filter((path) => !held.has(path)),
+    ],
     remove: [
       ...layout.filter((d) => d.path === nativePlanPath).map((d) => d.path),
       ...[...pages].filter(([, list]) => !list.length).map(([path]) => path),

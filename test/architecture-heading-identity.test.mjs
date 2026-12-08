@@ -14,8 +14,14 @@ import * as studio from "../dist/studio/service.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  readStoreDocument,
   readStoreIndex,
+  storeActiveRevisionId,
+  storeDocumentPaths,
 } from "../dist/architecture/store.js";
+import { linkedHeadings } from "../dist/architecture/prepared-save.js";
+import { storedDocument } from "../dist/architecture/stored-document.js";
+import { hash } from "../dist/shared/identity.js";
 
 const doc = (text, path = "REQ.md") => ({ path, text });
 const headings = (docs) =>
@@ -261,6 +267,36 @@ test("Studio keeps a section's links and evidence through anchored renames and e
       "Link",
       signal,
     );
+    // A later save finds the headings its plan links to without reading an
+    // unchanged plan page: the rows give its links.
+    {
+      const store = await openArchitectureStore(root, { readOnly: true });
+      try {
+        const head = storeActiveRevisionId(store);
+        const reads = new Map();
+        const documents = storeDocumentPaths(store, head).map((path) => {
+          const { text } = readStoreDocument(store, head, path);
+          return storedDocument(
+            path,
+            hash(text),
+            Buffer.byteLength(text),
+            () => {
+              reads.set(path, (reads.get(path) ?? 0) + 1);
+              return text;
+            },
+          );
+        });
+        assert.deepEqual(
+          [
+            new Set(linkedHeadings(store, head, documents, documents)),
+            reads.get("architecture/plan.json") ?? 0,
+          ],
+          [new Set([notes, r03]), 0],
+        );
+      } finally {
+        closeArchitectureStore(store);
+      }
+    }
     // The saved revision's index, as a read gives it (the edit returns
     // only the new revision).
     const edit = async (from, to, label) => {

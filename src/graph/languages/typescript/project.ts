@@ -35,7 +35,11 @@ import {
   snapshotAccess,
   workspaceRoute,
 } from "./project-files.js";
-import { inferredComponents } from "./project-inferred.js";
+import {
+  inferredComponents,
+  scanImports,
+  type ImportScan,
+} from "./project-inferred.js";
 import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
 import {
   createHost,
@@ -49,6 +53,7 @@ import {
   toVirtual,
   underDirectory,
 } from "./project-paths.js";
+import { statistics } from "./module-claims.js";
 import { sharedParses } from "./project-parses.js";
 import { workspaceOutput } from "./project-resolution.js";
 import { sharedBaseRule } from "./project-shared-base.js";
@@ -105,7 +110,74 @@ export interface ProjectGroup {
   /** Why this config is unusable; every file it owns is failed with this message. */
   failure?: string;
 }
+/**
+ * Per-file results of a model that the next model of the same files reuses
+ * (kept between index runs, `IndexSession`): each is a pure function of the
+ * file's text, whether it is an ES module, and the fresh names, which `key`
+ * records. Only the files of the model that made it are in it.
+ */
+export interface ModelMemo {
+  /** The fresh names every entry was computed with (JSON). */
+  fresh: string;
+  /** A JS file's renames (null: none, its text unchanged). */
+  renames: ReadonlyMap<string, RenameEntry>;
+  /** A loose file's scanned imports and references (project-inferred.ts). */
+  scans: ReadonlyMap<string, ScanEntry>;
+  /** An upper bound on the heap it holds (`heapBound` of every entry). */
+  bytes: number;
+}
+/**
+ * One file's memo entry. Its strings are copies that share no memory with
+ * the file's text (a scanned specifier is otherwise a slice that keeps the
+ * whole text alive), so `bytes` bounds what the memo holds.
+ */
+interface MemoEntry {
+  path: string;
+  /** The file's content hash and whether it is an ES module. */
+  key: string;
+  /** `heapBound` of the entry and its map slot. */
+  bytes: number;
+}
+type RenameEntry = MemoEntry & { result: Renamed | null };
+type ScanEntry = MemoEntry & { scan: ImportScan };
+/** A copy of a JSON value that shares no string with the original. */
+const detached = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+/**
+ * An upper bound on the V8 heap a detached JSON value takes. A flat string
+ * is a 16-byte header and one byte per character (two if any is outside
+ * Latin-1), rounded up to 8; an array, a 48-byte header and a slot per
+ * element; an object, a 32-byte header and 16 bytes per property (its names
+ * are shared by every object JSON.parse makes); a number, a heap number.
+ */
+function heapBound(value: unknown): number {
+  if (typeof value === "string") {
+    const width = /[\u0100-\uffff]/.test(value) ? 2 : 1;
+    return 16 + Math.ceil((value.length * width) / 8) * 8;
+  }
+  if (Array.isArray(value))
+    return value.reduce<number>((sum, item) => sum + 8 + heapBound(item), 48);
+  if (value !== null && typeof value === "object")
+    return Object.values(value).reduce<number>(
+      (sum, item) => sum + 16 + heapBound(item),
+      32,
+    );
+  return 16;
+}
+/** A new memo entry, detached, with its bound (a map slot included). */
+function memoEntry<T extends object>(
+  path: string,
+  key: string,
+  value: T,
+): MemoEntry & T {
+  const entry = detached({ path, key, ...value, bytes: 0 });
+  entry.bytes = 64 + heapBound(entry);
+  return entry;
+}
+
 export interface ProjectModel {
+  /** What the next model of these files may reuse (`ModelMemo`), when it
+   * records one. */
+  memo: ModelMemo | undefined;
   dependencyLimit(group: ProjectGroup): boolean;
   groups: ProjectGroup[];
   manifests: readonly Manifest[];
@@ -233,7 +305,16 @@ export function projectModel(
    * analysis worker gets its coordinator's), used instead of renaming again.
    */
   renamed?: ProjectRenames,
+  /**
+   * Record a memo for the next model of these files (`ModelMemo`), reusing
+   * the entries of `previous` where their inputs are the same.
+   */
+  memo?: { previous: ModelMemo | undefined },
 ): ProjectModel {
+  const renamesMemo = new Map<string, RenameEntry>();
+  const scansMemo = new Map<string, ScanEntry>();
+  /** Each file's memo key: its content, and ES module or not. */
+  const memoKeys = new Map<string, string>();
   const programBudget = { characters: budgetCharacters };
   const fs = createVirtualFileSystem();
   // Files a TypeScript or JavaScript config owns; set once ownership is known.
@@ -308,6 +389,10 @@ export function projectModel(
       )[0];
     return manifest?.json.type;
   };
+  const freshKey = JSON.stringify(fresh);
+  // Entries computed with other fresh names are not reused.
+  const previous =
+    memo?.previous?.fresh === freshKey ? memo.previous : undefined;
   for (const file of files) {
     if (renamed) {
       // A file with no rename kept its text.
@@ -320,12 +405,36 @@ export function projectModel(
         typeOf(file.path) === "module")
         ? true
         : undefined;
-    const result = renameShadowed(
-      file.path,
-      file.text,
-      fresh,
-      esm ? { esm } : {},
-    );
+    const key = `${file.hash}|${esm === true}`;
+    const kept = previous?.renames.get(file.path);
+    const hit = kept?.key === key;
+    if (hit && kept.result) statistics.modelMemo.renames++;
+    const result = hit
+      ? (kept.result ?? {
+          text: file.text,
+          renamed: [],
+          uncertain: [],
+          reasons: {},
+          assumed: [],
+        })
+      : renameShadowed(file.path, file.text, fresh, esm ? { esm } : {});
+    if (memo) {
+      memoKeys.set(file.path, key);
+      const keeps =
+        result.error || result.renamed.length || result.assumed.length;
+      const entry = hit
+        ? kept
+        : memoEntry(file.path, key, {
+            result: keeps ? { ...result, text: "" } : null,
+          });
+      // The renamed text is kept as it is (counted, not copied); a failed
+      // rename keeps none, as the file's own text is used.
+      if (!hit && entry.result && !result.error) {
+        entry.result.text = result.text;
+        entry.bytes += heapBound(result.text);
+      }
+      renamesMemo.set(entry.path, entry);
+    }
     if (result.error) renameErrors.set(file.path, result.error);
     else if (result.renamed.length || result.assumed.length)
       renames.set(file.path, result);
@@ -413,10 +522,26 @@ export function projectModel(
       for (const candidate of tied) candidate.roots.push(toVirtual(file.path));
     } else group.roots.push(toVirtual(file.path));
   }
+  /** A loose file's import scan: reused when its memo key is the same. */
+  const scanOf = (path: string): ImportScan | undefined => {
+    const text = fs.files.get(toVirtual(path));
+    if (text === undefined) return undefined;
+    const key = memoKeys.get(path);
+    if (key === undefined) return scanImports(text);
+    const kept = previous?.scans.get(path);
+    if (kept?.key === key) {
+      statistics.modelMemo.scans++;
+      scansMemo.set(kept.path, kept);
+      return kept.scan;
+    }
+    const entry = memoEntry(path, key, { scan: scanImports(text) });
+    scansMemo.set(entry.path, entry);
+    return entry.scan;
+  };
   for (const component of inferredComponents(
     loose,
     packageDirectories,
-    (path) => fs.files.get(toVirtual(path)),
+    scanOf,
     forced(INFERRED),
     access,
   )) {
@@ -549,7 +674,17 @@ export function projectModel(
   };
   const host = (group: ProjectGroup, variant?: HostVariant): ts.CompilerHost =>
     createHost(state, group, variant);
+  // The memo's own objects and its maps' tables: a fixed 64 KiB.
+  let memoBytes = 64 * 1024 + heapBound(freshKey);
+  for (const entry of renamesMemo.values()) memoBytes += entry.bytes;
+  for (const entry of scansMemo.values()) memoBytes += entry.bytes;
   return {
+    memo: memo && {
+      fresh: detached(freshKey),
+      renames: renamesMemo,
+      scans: scansMemo,
+      bytes: memoBytes,
+    },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
     groups,
     manifests,
