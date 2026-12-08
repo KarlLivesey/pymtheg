@@ -709,6 +709,18 @@ test("type aliases, generic types, tuples and string operations", () => {
       0,
       [],
     ],
+    // A branch value joins to the widest range when every branch fits it;
+    // container elements and Int ranges follow the same rule.
+    [
+      "type U8 = Nat in 0..255; type U32 = Nat in 0..4294967295; type Low = Int in 1..5; type Box = { items: List<U8> }; flow good(c: Bool, x: U8) -> U8 { return if c { x } else { 0 }; } flow wide(c: Bool, x: U8, y: U32) -> U32 { return if c { x } else { y }; } flow fine(xs: List<U8>) -> Box { return Box { items: xs }; } flow low(l: Low) -> U8 { return l; }",
+      0,
+      [],
+    ],
+    [
+      "type U8 = Nat in 0..255; type U32 = Nat in 0..4294967295; type Box = { items: List<U8> }; flow bad(c: Bool, n: Nat, x: U8) -> U8 { return if c { n } else { x }; } flow narrowIf(c: Bool, x: U8, y: U32) -> U8 { return if c { x } else { y }; } flow lists(xs: List<Nat>) -> List<U8> { return xs; } flow boxed(xs: List<Nat>) -> Box { return Box { items: xs }; }",
+      1,
+      ["T002", "T002", "T002", "T002"],
+    ],
     // Narrowing is explicit: a typed let, or a literal the range holds.
     [
       "type U32 = Nat in 0..4294967295; flow f(n: Nat) -> U32 { return n; } flow g() -> U32 { return 5000000000; }",

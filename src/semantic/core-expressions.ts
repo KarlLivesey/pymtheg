@@ -345,8 +345,14 @@ export function passOn(
     }
   }
 }
-/** The type both branch values fit, or an error type after reporting T002. */
-function branchType(ctx: CheckContext, types: Type[], span: Span): Type {
+/** The type both branch values fit, or an error type after reporting T002.
+ * `at` are the branch values' spans, so a literal branch fits a ranged one. */
+function branchType(
+  ctx: CheckContext,
+  types: Type[],
+  span: Span,
+  at: Span[],
+): Type {
   let joined: Type = errorType;
   for (const t of types)
     if (joined.kind === "error" || compatible(joined, t)) joined = t;
@@ -354,7 +360,31 @@ function branchType(ctx: CheckContext, types: Type[], span: Span): Type {
       add(ctx, "T002", "Branches have incompatible types", span);
       return errorType;
     }
-  return joined;
+  const ranged = types.flatMap((t) => rangeOf(t) ?? []);
+  if (joined.kind !== "primitive" || !ranged.length) return joined;
+  // The range holding every other branch's range, and every literal branch.
+  const widest = types.find((t) => {
+    const r = rangeOf(t);
+    return r && ranged.every((o) => o.min >= r.min && o.max <= r.max);
+  });
+  if (!widest) {
+    add(ctx, "T002", "Branches have different ranges", span);
+    return errorType;
+  }
+  const r = rangeOf(widest)!;
+  const fits = types.every((t, i) => {
+    if (rangeOf(t)) return true;
+    const literal = ctx.literals.get(nodeKey(at[i]!));
+    return literal !== undefined && literal >= r.min && literal <= r.max;
+  });
+  // A branch the range may not hold leaves the value unranged.
+  return fits
+    ? widest
+    : primitive(
+        types.some((t) => t.kind === "primitive" && t.name === "Int")
+          ? "Int"
+          : joined.name,
+      );
 }
 /** `channel(4)` for a local stated as `Channel<T>`: a bounded queue whose
  * capacity is a positive whole number, so every state of it is explored. */
@@ -749,6 +779,7 @@ export function expression(
           expression(ctx, e.no, env, owner, expected),
         ],
         e.span,
+        [e.yes.span, e.no.span],
       );
       break;
     }
@@ -774,7 +805,12 @@ export function expression(
             e.expr.span,
           );
       }
-      t = branchType(ctx, values, e.span);
+      t = branchType(
+        ctx,
+        values,
+        e.span,
+        e.arms.map((arm) => arm.value.span),
+      );
       break;
     }
     case "binary": {
