@@ -18,6 +18,9 @@ export interface ArchitectureView {
   readonly documents: ArchitectureIndex["documents"];
   readonly warnings: readonly string[];
   readonly measurements: ArchitectureIndex["measurements"];
+  /** Its native plan records are read from the planning rows
+   * (`readStoreView`), which answer planning lookups directly. */
+  readonly nativeRows?: boolean;
   /** The record with this ID (the first, as the index lists them). */
   entity(id: string): ArchitectureEntity | undefined;
   /** Every record with this ID, in index order: an ID the index lists more

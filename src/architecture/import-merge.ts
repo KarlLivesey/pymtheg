@@ -114,6 +114,12 @@ function importedPaths(registry: string | undefined): Set<string> {
   }
 }
 
+/** SQL: whether the column `column` names one of `native` (a revision's
+ * native plan documents). */
+export const nativeSql = (native: readonly string[], column: string) =>
+  native.length
+    ? `${column} IN (${native.map((p) => `'${p.replaceAll("'", "''")}'`).join(", ")})`
+    : "0";
 /**
  * The native plan's documents among a revision's `paths`, in plan order:
  * `plan.json` when the revision has it; otherwise its pages, apart from any
