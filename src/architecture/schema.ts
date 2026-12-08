@@ -554,6 +554,9 @@ export const planItemSchema = z
       .regex(/^plan:./, "A parent is a planning record ID, plan:<ID>")
       .max(8192)
       .optional(),
+    /** `parts`: only its parts build it, all live ones; its own code links
+     * and satisfiers do not (a requirement whose clauses each need code). */
+    requires: z.literal("parts").optional(),
     location: planLocationSchema.optional(),
     /** The IDs this record had before it was renamed, oldest first: the
      * entries of versions finished under them belong to it. */

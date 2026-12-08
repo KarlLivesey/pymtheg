@@ -43,6 +43,13 @@ export const plannedItemSchema = z
         .describe(
           "the record this one is part of (a module's types and functions, a component's modules); null removes it",
         ),
+      requires: z
+        .literal("parts")
+        .nullable()
+        .optional()
+        .describe(
+          "parts: only all its live parts (records whose parent it is) build it; its own code links and satisfiers do not. For a requirement whose clauses each need their own code. null removes it",
+        ),
       location: planLocationSchema
         .nullable()
         .optional()

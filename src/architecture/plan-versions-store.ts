@@ -254,6 +254,8 @@ export interface PlanVersionItem {
   group: string;
   state: EntryProgressState;
   reason?: string;
+  /** Only all its live parts build it, not its own code links. */
+  requires?: "parts";
   /** The stored entry as shown (`entryDigest`); absent when the record is
    * not in the version. A drop, carry or replan sends it as expectedEntry. */
   entry?: string;
@@ -268,7 +270,7 @@ export interface PlanVersionItem {
   }[];
   /** Not built yet, and made of parts (its clauses: each its own record
    * with its own links): the parts it still waits on, neither built,
-   * accepted nor dropped (at most five), and how many there are. */
+   * accepted, dropped nor disabled (at most five), and how many there are. */
   missingParts?: { item: string; title: string; state: EntryProgressState }[];
   missingPartsTotal?: number;
   /** No code link yet and a planned location: the link it proposes (only
@@ -396,6 +398,7 @@ function itemRow(
     group: entry.group,
     state,
     ...(entry.reason ? { reason: entry.reason } : {}),
+    ...(record?.requires ? { requires: record.requires } : {}),
     ...(entry.state
       ? { entry: entryDigest({ ...entry, state: entry.state }) }
       : {}),
@@ -563,7 +566,10 @@ function statusFrom(
             .map((id) => ({ id, part: judge.state(id) }))
             .filter(
               ({ part }) =>
-                part !== "built" && part !== "accepted" && part !== "dropped",
+                part !== "built" &&
+                part !== "accepted" &&
+                part !== "dropped" &&
+                part !== "disabled",
             );
           if (waiting.length) {
             row.missingParts = waiting.slice(0, 5).map(({ id, part }) => ({
@@ -804,6 +810,7 @@ const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
   acceptance: "acceptance",
   owner: "owner",
   parent: "parent",
+  requires: "requires",
   location: "location",
   status: "status",
   connections: "links",

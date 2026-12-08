@@ -24,6 +24,9 @@ export interface PlanRecordInput {
   owner?: string | undefined;
   /** The record this one is part of (`R1` or `plan:R1`); null removes it. */
   parent?: string | null | undefined;
+  /** `parts`: only all its live parts build it, not its own code links or
+   * satisfiers; null removes it. */
+  requires?: "parts" | null | undefined;
   /** Where it is meant to live in code and its intended name; replaces the
    * old one, and null removes it. */
   location?: PlanItem["location"] | null | undefined;
@@ -63,6 +66,7 @@ const changesRecord = (input: PlanRecordInput) =>
   input.acceptance !== undefined ||
   input.owner !== undefined ||
   input.parent !== undefined ||
+  input.requires !== undefined ||
   input.location !== undefined ||
   input.status !== undefined ||
   !!input.connections?.length ||
@@ -187,6 +191,8 @@ export function planRecords(
     if (input.parent === null) delete record.parent;
     else if (input.parent !== undefined)
       record.parent = "plan:" + bare(input.parent);
+    if (input.requires === null) delete record.requires;
+    else if (input.requires !== undefined) record.requires = input.requires;
     if (input.location === null) delete record.location;
     else if (input.location !== undefined)
       record.location =
