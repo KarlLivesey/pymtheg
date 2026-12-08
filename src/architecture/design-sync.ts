@@ -355,7 +355,12 @@ async function keepStatKeys(
               marks[0]!.key === written &&
               holdsState(String(marks[0]!.value), state)
             )
-              writeManifest(db, readManifest(db), next);
+              writeManifest(
+                db,
+                readManifest(db),
+                next,
+                String(marks[0]!.value),
+              );
             db.exec("COMMIT");
           } catch (error) {
             db.exec("ROLLBACK");
@@ -642,7 +647,7 @@ async function reconcile(
     },
     () => {
       replaceDesignData(store.db, content.design);
-      writeManifest(store.db, manifest, manifestOf(state));
+      writeManifest(store.db, manifest, manifestOf(state), digest);
       // Loaded in this transaction: the folder holds every change.
       forgetDesignChanges(store.db, "all");
     },

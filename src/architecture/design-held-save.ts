@@ -57,10 +57,7 @@ export async function heldSave(
   // from the store (written by another process, or before this one
   // started) is checked against the digest. A store that kept the digest's
   // older form has it made once from the manifest.
-  if (
-    !wroteManifest(store.db, manifest) &&
-    !holdsDigest(heldDigest, folder)
-  )
+  if (!wroteManifest(store.db, manifest) && !holdsDigest(heldDigest, folder))
     return null;
   const base = isFolderDigest(heldDigest) ? heldDigest : folderDigest(folder);
   // A folder removed as a whole is written again by the full path.

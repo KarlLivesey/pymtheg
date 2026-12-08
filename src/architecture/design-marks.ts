@@ -5,6 +5,7 @@
 import { settledKey } from "../shared/file-stat.js";
 import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import {
+  heldDigestMark,
   manifestOf,
   stateDigest,
   writeManifest,
@@ -16,7 +17,7 @@ import {
 import { forgetDesignChanges, tracksDesignChanges } from "./design-next.js";
 import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
-export const written = "design-text",
+export const written = heldDigestMark,
   /** Set when the folder was held with its recorded changes tracked. */
   tracked = "design-text-tracked",
   /** The native plan's hash when the folder was last held by a save. */
@@ -76,8 +77,9 @@ export function holdFolder(
   seen: readonly string[],
   also: Record<string, string | null> = {},
 ) {
-  return hold(store, stateDigest(state), seen, also, () =>
-    writeManifest(store.db, previous, manifestOf(state)),
+  const digest = stateDigest(state);
+  return hold(store, digest, seen, also, () =>
+    writeManifest(store.db, previous, manifestOf(state), digest),
   );
 }
 
@@ -107,7 +109,7 @@ export function holdFolderChanges(
     if (entry) next.set(path, entry);
     else next.delete(path);
   return hold(store, digest, seen, also, () =>
-    writeManifestChanges(store.db, next, entries),
+    writeManifestChanges(store.db, next, entries, digest),
   );
 }
 

@@ -749,22 +749,42 @@ test("plan versions: built comes from code links; finish needs every item built,
       closeArchitectureStore(store);
     }
     // A save through another connection (a CLI save while Studio is open)
-    // is seen by one that read the manifest before it. A store that kept
-    // the digest's older form saves, and keeps it in the new form.
+    // is seen by one that read the manifest before it, even when that save
+    // keeps the manifest's token as it was (a writer of an older release).
+    // A store that kept the digest's older form saves, and keeps it in the
+    // new form.
     const open = await openArchitectureStore(root);
+    const mark = (key, value) =>
+      open.db.prepare("UPDATE meta SET value=? WHERE key=?").run(value, key);
     try {
-      const before = readManifest(open.db);
-      open.db
-        .prepare("UPDATE meta SET value=? WHERE key='design-text'")
-        .run(hashPartsOf([...before].map(([p, e]) => [p, e.digest]).sort(([a], [b]) => (a < b ? -1 : 1)).flat()));
-      await changePlanVersion({
-        ...options,
-        action: "plan",
-        items: [{ item: "R2", note: "Seen" }],
-      });
-      const after = readManifest(open.db);
-      assert.notEqual(after.get("plan/records/R2.json").digest, before.get("plan/records/R2.json").digest);
-      assert.equal(heldDigest(open), designTextHash(await readDesignText(root)));
+      const before = readManifest(open.db),
+        token = open.db
+          .prepare("SELECT value FROM meta WHERE key='design-text-manifest'")
+          .get().value;
+      const saveR2 = (note) =>
+        changePlanVersion({
+          ...options,
+          action: "plan",
+          items: [{ item: "R2", note }],
+        });
+      await saveR2("Seen");
+      mark("design-text-manifest", token);
+      const seen = readManifest(open.db);
+      assert.notEqual(
+        seen.get("plan/records/R2.json").digest,
+        before.get("plan/records/R2.json").digest,
+      );
+      const sorted = [...seen]
+        .map(([p, e]) => [p, e.digest])
+        .sort(([a], [b]) => (a < b ? -1 : 1));
+      mark("design-text", hashPartsOf(sorted.flat()));
+      await saveR2("Seen again");
+      const now = await readDesignText(root);
+      assert.equal(
+        now.get("plan/records/R2.json").includes("Seen again"),
+        true,
+      );
+      assert.equal(heldDigest(open), designTextHash(now));
     } finally {
       closeArchitectureStore(open);
     }

@@ -78,9 +78,7 @@ const asDigest = (sum: bigint) =>
  * before and its digest after (undefined: no file). */
 export function changedDigest(
   digest: string,
-  changes: Iterable<
-    readonly [string, string | undefined, string | undefined]
-  >,
+  changes: Iterable<readonly [string, string | undefined, string | undefined]>,
 ) {
   let sum = BigInt("0x" + digest.slice(sumForm.length));
   for (const [path, before, after] of changes) {
@@ -220,29 +218,45 @@ const table =
 /** The meta row naming the store's manifest: every manifest write sets a
  * new token in its transaction. */
 const manifestToken = "design-text-manifest";
-/** The manifest each database last read or wrote here, with its token:
- * the store still holds it while its meta row holds that token. A write by
- * another connection or process sets another; one rolled back leaves the
- * token before, which this one does not hold. */
+/** The meta row holding the folder digest the store holds (design-marks.ts
+ * `written`). */
+export const heldDigestMark = "design-text";
+/** The manifest each database last read or wrote here, with the token and
+ * folder digest the store held with it: the store still holds it while its
+ * meta rows hold both. A write by another connection or process of this
+ * release sets another token; one of an older release, which keeps no
+ * token, sets another digest when it writes or loads another folder (it
+ * may change only stat keys, which are checked against the files anyway);
+ * a write rolled back leaves the rows before, which this one does not
+ * hold. */
 const heldManifests = new WeakMap<
   Database,
-  { token: string; manifest: Manifest; wrote: boolean }
+  { token: string; digest: string; manifest: Manifest; wrote: boolean }
 >();
-const tokenOf = (db: Database) => {
-  const value = db
-    .prepare("SELECT value FROM meta WHERE key=?")
-    .get(manifestToken)?.value;
-  return typeof value === "string" ? value : undefined;
+const marksOf = (db: Database) => {
+  const marks = new Map(
+    db
+      .prepare("SELECT key, value FROM meta WHERE key IN (?,?)")
+      .all(manifestToken, heldDigestMark)
+      .map((row) => [String(row.key), String(row.value)]),
+  );
+  return { token: marks.get(manifestToken), digest: marks.get(heldDigestMark) };
+};
+const heldNow = (db: Database) => {
+  const held = heldManifests.get(db),
+    now = marksOf(db);
+  return held && held.token === now.token && held.digest === now.digest
+    ? held
+    : undefined;
 };
 
 /** The store's manifest of the folder; empty when it keeps none. Read from
  * the store unless this database last read or wrote the one it holds. The
  * map is shared: callers do not change it. */
 export function readManifest(db: Database): Manifest {
-  const token = tokenOf(db),
-    held = heldManifests.get(db);
-  if (held && token !== undefined && held.token === token)
-    return held.manifest;
+  const held = heldNow(db);
+  if (held) return held.manifest;
+  const { token, digest } = marksOf(db);
   if (
     !db
       .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_files'")
@@ -258,8 +272,8 @@ export function readManifest(db: Database): Manifest {
         { digest: String(row.digest), stat: String(row.stat) },
       ]),
   );
-  if (token !== undefined)
-    heldManifests.set(db, { token, manifest, wrote: false });
+  if (token !== undefined && digest !== undefined)
+    heldManifests.set(db, { token, digest, manifest, wrote: false });
   return manifest;
 }
 
@@ -267,12 +281,8 @@ export function readManifest(db: Database): Manifest {
  * it: then it is the folder the store's digest was written with, in the
  * same transaction (every manifest write sets the digest with it). */
 export function wroteManifest(db: Database, manifest: Manifest) {
-  const held = heldManifests.get(db);
-  return (
-    held?.wrote === true &&
-    held.manifest === manifest &&
-    held.token === tokenOf(db)
-  );
+  const held = heldNow(db);
+  return held?.wrote === true && held.manifest === manifest;
 }
 
 /** Replaces the store's manifest with `next`, changing only the rows that
@@ -282,6 +292,8 @@ export function writeManifest(
   db: Database,
   previous: Manifest,
   next: Manifest,
+  /** The folder digest the store holds with it. */
+  digest: string,
 ) {
   const changes = new Map<string, ManifestEntry | null>();
   for (const [path, entry] of next) {
@@ -289,8 +301,9 @@ export function writeManifest(
     if (held?.digest !== entry.digest || held.stat !== entry.stat)
       changes.set(path, entry);
   }
-  for (const path of previous.keys()) if (!next.has(path)) changes.set(path, null);
-  writeManifestChanges(db, next, changes);
+  for (const path of previous.keys())
+    if (!next.has(path)) changes.set(path, null);
+  writeManifestChanges(db, next, changes, digest);
 }
 
 /** Changes the store's manifest to `next` by `changes`: each path's entry,
@@ -299,6 +312,8 @@ export function writeManifestChanges(
   db: Database,
   next: Manifest,
   changes: ReadonlyMap<string, ManifestEntry | null>,
+  /** The folder digest the store holds with it. */
+  digest: string,
 ) {
   db.exec(table);
   const put = db.prepare(
@@ -312,7 +327,7 @@ export function writeManifestChanges(
   db.prepare(
     "INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
   ).run(manifestToken, token);
-  heldManifests.set(db, { token, manifest: next, wrote: true });
+  heldManifests.set(db, { token, digest, manifest: next, wrote: true });
 }
 
 /** The folder's texts (every file read), or null when there is none. */
