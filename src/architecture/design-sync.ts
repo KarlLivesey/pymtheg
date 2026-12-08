@@ -69,6 +69,7 @@ import {
   meta,
   setMeta,
   tracked,
+  trackedForm,
   writing,
   written,
   writtenRevision,
@@ -127,7 +128,7 @@ async function save(store: ArchitectureStore, force: boolean) {
         store,
         digestsOfState(folder!),
         meta(store, heldPlan),
-        meta(store, tracked) === "1" ? seen : null,
+        meta(store, tracked) === trackedForm ? seen : null,
       )
     : fullNext(store);
   if (!folder && next.empty) {
@@ -738,7 +739,7 @@ async function reconcile(
       [dirty]: null,
       [loading]: null,
       [heldPlan]: null,
-      [tracked]: tracksDesignChanges(store.db) ? "1" : null,
+      [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
     },
     () => {
       replaceDesignData(store.db, content.design);
