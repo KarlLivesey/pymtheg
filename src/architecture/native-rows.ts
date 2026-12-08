@@ -12,25 +12,87 @@ import type { NativeRecord, NativeRecords } from "./native-records.js";
 import { nativeSql } from "./import-merge.js";
 import type { PlanItem } from "./schema.js";
 
-/** `rows` while `current()` says they still reflect their revision, else
- * the records `own()` reads from that revision's own documents. */
+/** What `read()` reads from `db` while `current()` holds, checked before
+ * and after: no commit came between (SQLite's `data_version`, which another
+ * connection's commit moves), so every statement read the state the check
+ * saw. Undefined when `current()` fails; read again when a commit came
+ * between, and undefined when commits keep coming. */
+export function readWhileCurrent<T>(
+  db: Database,
+  current: () => boolean,
+  read: () => T,
+): { value: T } | undefined {
+  const version = db.prepare("PRAGMA data_version");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const before = version.get()!.data_version;
+    if (!current()) return undefined;
+    const value = read();
+    if (version.get()!.data_version === before) return { value };
+  }
+  return undefined;
+}
+
+/** `rows` (read from `db`) while `current()` says they still reflect their
+ * revision, else the records `own()` reads from that revision's own
+ * documents. Each answer is read whole while the check holds
+ * (`readWhileCurrent`). */
 export function whileCurrent(
+  db: Database,
   current: () => boolean,
   rows: NativeRecords,
   own: () => NativeRecords,
 ): NativeRecords {
-  const source = () => (current() ? rows : own());
+  const read = <T>(fromRows: () => T, fromOwn: () => T): T => {
+    const found = readWhileCurrent(db, current, fromRows);
+    return found ? found.value : fromOwn();
+  };
   return {
     paths: rows.paths,
-    ofDocument: (path) => source().ofDocument(path),
-    withId: (id) => source().withId(id),
-    withTitle: (title) => source().withTitle(title),
-    repeated: () => source().repeated(),
-    owners: () => source().owners(),
-    count: () => source().count(),
-    edgeCount: () => source().edgeCount(),
-    visits: () => source().visits(),
-    linksInto: (target) => source().linksInto(target),
+    ofDocument: (path) =>
+      read(
+        () => [...rows.ofDocument(path)],
+        () => own().ofDocument(path),
+      ),
+    withId: (id) =>
+      read(
+        () => rows.withId(id),
+        () => own().withId(id),
+      ),
+    withTitle: (title) =>
+      read(
+        () => rows.withTitle(title),
+        () => own().withTitle(title),
+      ),
+    repeated: () =>
+      read(
+        () => [...rows.repeated()],
+        () => own().repeated(),
+      ),
+    owners: () =>
+      read(
+        () => [...rows.owners()],
+        () => own().owners(),
+      ),
+    count: () =>
+      read(
+        () => rows.count(),
+        () => own().count(),
+      ),
+    edgeCount: () =>
+      read(
+        () => rows.edgeCount(),
+        () => own().edgeCount(),
+      ),
+    visits: () =>
+      read(
+        () => rows.visits(),
+        () => own().visits(),
+      ),
+    linksInto: (target) =>
+      read(
+        () => rows.linksInto(target),
+        () => own().linksInto(target),
+      ),
   };
 }
 
@@ -61,7 +123,6 @@ export function nativeRecordsOfRows(
     `SELECT l.ordinal, r.document, r.position, r.body FROM plan_record_links AS l JOIN plan_records AS r ON r.document = l.document AND r.position = l.position WHERE l.target = ? AND ${nativeSql(paths, "l.document")}`,
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
-  let visits: number | undefined;
   return {
     paths,
     ofDocument: function* (path) {
@@ -91,15 +152,13 @@ export function nativeRecordsOfRows(
       count(
         `SELECT count(*) AS n FROM plan_records WHERE ${native} AND parent IS NOT NULL AND parent <> ''`,
       ),
-    // Counted once, a record at a time.
+    // Counted a record at a time.
     visits: () => {
-      if (visits === undefined) {
-        visits = 0;
-        for (const r of db
-          .prepare(`SELECT body FROM plan_records WHERE ${native}`)
-          .iterate())
-          visits += planVisits(JSON.parse(String(r.body)) as PlanItem);
-      }
+      let visits = 0;
+      for (const r of db
+        .prepare(`SELECT body FROM plan_records WHERE ${native}`)
+        .iterate())
+        visits += planVisits(JSON.parse(String(r.body)) as PlanItem);
       return visits;
     },
     linksInto: (target) => {

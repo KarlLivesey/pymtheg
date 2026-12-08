@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   closeArchitectureStore,
   exportStoreBundle,
@@ -26,7 +26,13 @@ import {
   storeStorageStats,
 } from "../dist/architecture/store.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
-import { assertViewMatchesIndex, viewFixtures } from "./view-fixtures.mjs";
+import {
+  assertViewMatchesIndex,
+  planDocument,
+  planRecord,
+  viewFixtures,
+} from "./view-fixtures.mjs";
+import { planningRecordsFor } from "../dist/architecture/plan-entities.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
@@ -126,10 +132,66 @@ test("saved versions keep their exact documents, names and order across reopen",
         assert.equal(view.nativeRows, true, name);
         assertViewMatchesIndex(view, index, `${name} (rows)`);
         assert.deepEqual(view.measurements, index.measurements, name);
+        const planning = planningRecordsFor(store, view);
+        for (const e of index.entities.filter((x) => x.planning))
+          assert.deepEqual(
+            planning.get(e.id),
+            index.entities.find((x) => x.id === e.id),
+            `${name}: planning record ${e.id}`,
+          );
         views.push([name, view, index]);
       }
       for (const [name, view, index] of views.slice(0, -1))
         assertViewMatchesIndex(view, index, `${name} (kept)`);
+      // Another process commits after a read checked that the rows hold its
+      // revision, before the rows are read: the view and a planning reader
+      // still answer their own revision.
+      const plan = (title) => [
+        planDocument("architecture/plan.json", [planRecord("R1", { title })]),
+      ];
+      await saveStoreCheckpoint(store, "Before", "local", plan("Before"));
+      const saveAfter = () => {
+        const child = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `const s=await import(process.argv[1]);const store=await s.openArchitectureStore(process.argv[2]);await s.saveStoreCheckpoint(store,"After","local",JSON.parse(process.argv[3]));s.closeArchitectureStore(store);`,
+            new URL("../dist/architecture/store.js", import.meta.url).href,
+            root,
+            JSON.stringify(plan("After")),
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(child.status, 0, child.stderr);
+      };
+      // The commit, at the boundary before the rows' first lookup by ID.
+      let between;
+      const prepare = store.db.prepare;
+      store.db.prepare = function (sql) {
+        const statement = prepare.call(this, sql);
+        if (!/FROM plan_records WHERE id = \?/.test(sql)) return statement;
+        const all = statement.all;
+        statement.all = (...args) => {
+          const commit = between;
+          between = undefined;
+          commit?.();
+          return all.apply(statement, args);
+        };
+        return statement;
+      };
+      try {
+        const held = readStoreView(store);
+        const planning = planningRecordsFor(store, held);
+        assert.equal(planning.get("plan:R1").name, "Before");
+        between = saveAfter;
+        assert.equal(held.entity("plan:R1").name, "Before");
+        assert.equal(between, undefined, "the commit came between");
+        assert.equal(planning.get("plan:R1").name, "Before");
+        assert.equal(readStoreView(store).entity("plan:R1").name, "After");
+      } finally {
+        delete store.db.prepare;
+      }
     } finally {
       closeArchitectureStore(store);
     }

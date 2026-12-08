@@ -606,6 +606,7 @@ function rowsView(
   const rows = nativeRecordsOfRows(store.db, paths);
   let own: NativeRecords | undefined;
   const native = whileCurrent(
+    store.db,
     rowsAt,
     rows,
     () =>

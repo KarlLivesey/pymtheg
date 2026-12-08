@@ -11,6 +11,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { planEntity } from "./plan-entity.js";
 import { planRowsFresh } from "./plan-rows.js";
+import { readWhileCurrent } from "./native-rows.js";
 import type {
   ArchitectureEntity,
   ArchitectureIndex,
@@ -75,11 +76,17 @@ function fromRows(db: Database): PlanningRecords {
     ofDocument: function* (path) {
       for (const row of inDocument.iterate(path)) yield toEntity(row);
     },
+    // A record's own ID may hold `@` (`R1@v2`); a conflict's adds the
+    // last one.
     get: (id) => {
       const bare = id.replace(/^plan:/, "");
-      const at = bare.indexOf("@");
-      const rows = byId.all(at < 0 ? bare : bare.slice(0, at)).map(toEntity);
-      return rows.find((e) => e.id === id);
+      const at = bare.lastIndexOf("@");
+      const named = (key: string) =>
+        byId
+          .all(key)
+          .map(toEntity)
+          .find((e) => e.id === id);
+      return named(bare) ?? (at < 0 ? undefined : named(bare.slice(0, at)));
     },
     byTitle: (title) => byTitle.all(title).map(toEntity),
     each: function* (kinds) {
@@ -170,13 +177,48 @@ export function planningRecordsFor(
     !!store &&
     storeActiveRevisionId(store) === view.id &&
     planRowsFresh(store.db);
+  const own = () => fromEntities(view.entities());
   // A view reading its native records from the rows: the rows answer.
-  if (view.nativeRows && rowsCurrent()) return planningRecordsReader(store);
-  for (const e of view.entities())
-    if (e.planning) return fromEntities(view.entities());
-  return store &&
-    storeActiveRevisionId(store) === view.id &&
-    planRowsFresh(store.db)
-    ? planningRecordsReader(store)
-    : fromEntities(view.entities());
+  if (view.nativeRows && rowsCurrent())
+    return rowsWhileCurrent(store!.db, rowsCurrent, own);
+  for (const e of view.entities()) if (e.planning) return own();
+  return rowsCurrent() ? rowsWhileCurrent(store!.db, rowsCurrent, own) : own();
+}
+
+/** The rows' planning records while `current()` says they reflect the
+ * revision asked for, each answer read whole while that holds
+ * (`readWhileCurrent`); else those `own()` reads from the revision itself. */
+function rowsWhileCurrent(
+  db: Database,
+  current: () => boolean,
+  own: () => PlanningRecords,
+): PlanningRecords {
+  // The reader is kept once it has answered for the revision: what it
+  // reads once (the repeated IDs) is that revision's.
+  let rows: PlanningRecords | undefined;
+  let fallback: PlanningRecords | undefined;
+  const read = <T>(ask: (r: PlanningRecords) => T): T => {
+    const found = readWhileCurrent(db, current, () => {
+      const reader = rows ?? fromRows(db);
+      return { reader, value: ask(reader) };
+    });
+    if (found) {
+      rows = found.value.reader;
+      return found.value.value;
+    }
+    return ask((fallback ??= own()));
+  };
+  const page = (path: string) => read((r) => [...r.ofDocument(path)]);
+  return {
+    get: (id) => read((r) => r.get(id)),
+    byTitle: (title) => read((r) => r.byTitle(title)),
+    documents: () => read((r) => r.documents()),
+    ofDocument: page,
+    // A document at a time, each read whole while the rows hold.
+    each: function* (kinds) {
+      for (const path of read((r) => r.documents()))
+        for (const e of page(path))
+          if (!kinds?.size || kinds.has(e.kind)) yield e;
+    },
+  };
 }

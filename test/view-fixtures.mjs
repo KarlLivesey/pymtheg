@@ -80,6 +80,8 @@ export const viewFixtures = () => {
         planRecord("R1", { title: "First" }),
         planRecord("R1", { title: "Second" }),
         planRecord("R2", { title: "Other", parent: "plan:R1" }),
+        // An ID of its own holding `@`, as a conflict's does.
+        planRecord("R1@v2", { title: "Its own" }),
       ]),
     ],
     imported: [
