@@ -17,7 +17,11 @@ import {
   requirementsFor,
   unlinkedWork,
 } from "../dist/architecture/code-links.js";
-import { planVersionStatus } from "../dist/architecture/plan-versions-store.js";
+import {
+  planItemDetail,
+  plannedAtPath,
+  planVersionStatus,
+} from "../dist/architecture/plan-versions-store.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
@@ -480,6 +484,74 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M9: "missing: No symbol",
       M10: "proposed function handle",
     });
+    // Rows an earlier version wrote hold a root location as written (".")
+    // under an older rule: read from the plan documents until rebuilt, so
+    // the overlay finds the record placed at the root, and a record an
+    // imported plan document defines is found by its path and its ID.
+    const importedPlan = join(root, "imported-plan");
+    await mkdir(importedPlan, { recursive: true });
+    await writeFile(
+      join(importedPlan, "extra-plan.json"),
+      JSON.stringify({
+        schema: "pymtheg.plan/v1",
+        items: [
+          {
+            id: "IX",
+            kind: "function",
+            title: "Imported",
+            owner: "team",
+            status: "proposed",
+            detail: "",
+            acceptance: "",
+            evidence: "",
+            evidenceRevision: "",
+            links: [],
+            location: { path: "impl.ts" },
+          },
+        ],
+      }),
+    );
+    assert.equal(
+      (
+        await pym(
+          root,
+          "import-architecture",
+          importedPlan,
+          "--into",
+          ".",
+          "--name",
+          "imported-plan",
+        )
+      ).code,
+      0,
+    );
+    const { DatabaseSync } = await import("node:sqlite");
+    const old = new DatabaseSync(
+      join(root, ".pymtheg", "shared", "architecture.sqlite"),
+    );
+    old.exec(
+      "UPDATE plan_records SET location='.' WHERE location=''; UPDATE meta SET value='2' WHERE key='plan_rows_rule'",
+    );
+    old.close();
+    assert.ok(
+      (
+        await plannedAtPath({ ...options, path: ".", exact: true, limit: 50 })
+      ).items.some((i) => i.item === "M8"),
+    );
+    assert.deepEqual(
+      [
+        (
+          await plannedAtPath({
+            ...options,
+            path: "impl.ts",
+            exact: true,
+            limit: 50,
+          })
+        ).items.map((i) => i.item),
+        (await planItemDetail({ ...options, item: "IX" })).title,
+      ],
+      [["IX"], "Imported"],
+    );
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
       0,
