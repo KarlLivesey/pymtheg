@@ -264,7 +264,13 @@ export function changedNext(
     return row ? (JSON.parse(String(row.body)) as Change) : undefined;
   };
   const kinds = recordKinds(store.db);
-  const touched = changed && touchedDesign(changed);
+  // A folder still holding a version in an earlier release's one-file form
+  // has its design data made whole once: the files a version's rows now
+  // make are named for it, the old form need not be.
+  const legacy = [...folder.keys()].some(
+    (path) => path.startsWith("versions/") && !versionFile.test(path),
+  );
+  const touched = changed && !legacy && touchedDesign(changed);
   const rows = touched
     ? exportDesignRowsOf(store.db, touched.versions, touched.links)
     : exportDesignRows(store.db);
@@ -526,6 +532,8 @@ const rowTriggers = (table: string, kind: string, column: string) =>
     })
     .join("\n");
 const rowChange = "row:";
+/** A plan version's files as the folder now holds them. */
+const versionFile = /^versions\/[^/]+\/(version\.json|entries\/[^/]+\.json)$/;
 export const tracksDesignChanges = (db: Database) =>
   !!db
     .prepare(
