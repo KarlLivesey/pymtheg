@@ -240,6 +240,23 @@ test("guarded calls stay established and definite violations retain their existi
       [String(width.indexOf("let v: U32 = n;")), "inconclusive", "C017"],
     ],
   );
+  // The product's hint is a guard the facts prove, and a negative dividend
+  // divides as the executor truncates.
+  const factors = check(
+    "type U8 = Nat in 0..255; type I8 = Int in -128..127; flow loose(a: U8, b: U8) -> U8 { return a * b; } flow bounded(a: U8, b: U8) -> U8 { if a <= 15 && b <= 15 { return a * b; } return a; } flow signed(a: I8) -> I8 { if a < 0 { return a / 2; } return a; }",
+  ).report;
+  assert.deepEqual(
+    [
+      factors.diagnostics.find((d) => d.code === "C017")?.message,
+      factors.results
+        .filter((r) => r.propertyId.includes("/range/"))
+        .map((r) => r.outcome),
+    ],
+    [
+      "The result of * is not shown to stay within U8's range 0..255. Add a guard, for example if a <= 15 && b <= 15.",
+      ["inconclusive", "established", "established"],
+    ],
+  );
   // A relation from a guard lapses in a later loop that reassigns its value.
   const looped = check(
     "flow f(x: Nat, m: Nat, n: Nat) -> Int { let mut i = n; let mut t = 0; while t < 2 bound 2 { i = i + 1; t = t + 1; } let mut total: Int = 0; if i < m { let mut k = 0; while k < 3 bound 3 { total = total + x / (m - i); i = i + 1; k = k + 1; } } return total; }",

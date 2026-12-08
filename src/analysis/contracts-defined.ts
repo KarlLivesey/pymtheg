@@ -149,6 +149,27 @@ function withinRange(
     reach: `Validate source-path reachability for this ${range.name} value`,
   };
 }
+/** A guard on both factors that the interval facts prove keeps their
+ * product in `range`: each within the square root of its smaller bound. */
+function productGuard(range: Range): string {
+  const limit =
+      range.min < 0n && -range.min < range.max ? -range.min : range.max,
+    k = squareRoot(limit);
+  return range.min < 0n
+    ? `if -${k} <= a && a <= ${k} && -${k} <= b && b <= ${k}`
+    : `if a <= ${k} && b <= ${k}`;
+}
+/** The largest whole number whose square is at most `n` (n >= 0). */
+function squareRoot(n: bigint): bigint {
+  if (n < 2n) return n;
+  let x = n,
+    y = (x + 1n) / 2n;
+  while (y < x) {
+    x = y;
+    y = (x + n / x) / 2n;
+  }
+  return x;
+}
 /** The range a ranged result of `+ - * / %` must stay in, or null. */
 export function rangedArithmetic(ir: ProjectIR, e: Expr): Requirement | null {
   if (e.kind !== "binary" || !["+", "-", "*", "/", "%"].includes(e.op))
@@ -162,7 +183,7 @@ export function rangedArithmetic(ir: ProjectIR, e: Expr): Requirement | null {
         e.op === "-"
           ? "Add a guard, for example if b <= a."
           : e.op === "*"
-            ? `Add a guard, for example if a <= ${range.max} / b.`
+            ? `Add a guard, for example ${productGuard(range)}.`
             : e.op === "+"
               ? `Add a guard, for example if a <= ${range.max} - b.`
               : "Add a guard on its operands.",
