@@ -119,9 +119,8 @@ export async function planHere(
   service: StudioService,
   input: PlanHere,
 ): Promise<{ item: string; version: string }> {
-  const index = (await studio.architectureOverview(service))?.index;
-  const used = new Set(index?.entities.map((e) => e.id) ?? []);
-  const id = nextRecordId((id) => used.has("plan:" + id));
+  const view = await studio.architectureView(service);
+  const id = nextRecordId((id) => !!view?.entity("plan:" + id));
   const root = service.root;
   // The record and its place in the open version, in one plan checkpoint;
   // a first version is started with it when none is open.

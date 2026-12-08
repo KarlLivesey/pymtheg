@@ -18,12 +18,12 @@ import { orderedFunctionFields } from "../architecture/model-catalogue.js";
 import type {
   ArchitectureDocument,
   ArchitectureEntity,
-  ArchitectureIndex,
 } from "../architecture/schema.js";
 import {
   readStoreDocument,
-  readStoreIndexAsync,
+  readStoreViewAsync,
 } from "../architecture/store.js";
+import type { ArchitectureView } from "../architecture/view.js";
 import { StudioError } from "./errors.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -57,9 +57,9 @@ const stable = (e: ArchitectureEntity) => e.conflictOf ?? e.id;
 
 /** The documents each catalogue shares a declared stable ID with,
  * transitively: the index's revision-family rule (`joinsRevisions`). */
-function revisionFamily(index: ArchitectureIndex, document: string) {
+function revisionFamily(index: ArchitectureView, document: string) {
   const byId = new Map<string, Set<string>>();
-  for (const e of index.entities)
+  for (const e of index.entities())
     if (e.conflictOf && joinsRevisions(e))
       byId.set(
         e.conflictOf,
@@ -86,7 +86,7 @@ export async function catalogueRevisions(
   document: string,
 ): Promise<string[]> {
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreIndexAsync(store, revision) : undefined;
+    index = store ? await readStoreViewAsync(store, revision) : undefined;
   if (!index) throw new StudioError(404, "Architecture revision not found");
   return [...revisionFamily(index, document)]
     .filter((d) => d !== document)
@@ -104,7 +104,7 @@ export async function compareCatalogues(
   limit: number,
 ) {
   const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreIndexAsync(store, revision) : undefined;
+    index = store ? await readStoreViewAsync(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
   for (const path of [from, to])
@@ -115,31 +115,32 @@ export async function compareCatalogues(
       400,
       `${from} and ${to} are not two revisions of one catalogue: they share no stable function or type ID.`,
     );
-  const definitions = (path: string) =>
-    new Map(
-      index.entities
-        .filter((e) => e.document === path && compared.has(e.kind))
-        .map((e) => [stable(e), e]),
-    );
+  const definitions = (path: string) => {
+    const found = new Map<string, ArchitectureEntity>();
+    for (const e of index.entities())
+      if (e.document === path && compared.has(e.kind)) found.set(stable(e), e);
+    return found;
+  };
   const before = definitions(from),
     after = definitions(to);
   // Relationships by kind and target, the target by its stable ID (or by
   // name, unresolved): a record whose own text is unchanged still changes
   // when what it calls resolves differently (a callee removed, say).
-  const entities = new Map(index.entities.map((e) => [e.id, e]));
+  // The last of an ID listed more than once, as a map of the index keeps.
+  const entities = { get: (id: string) => index.withId(id).at(-1) };
   // An unresolved target defined only in another revision says so, as the
   // index's warning does: only a definition of the kind the edge resolves
   // to counts (a call's function, a type reference's type).
   const definedIn = new Map<string, Set<string>>();
   const named = (kind: string, key: string) => JSON.stringify([kind, key]);
-  for (const e of index.entities)
+  for (const e of index.entities())
     if (compared.has(e.kind))
       definedIn.set(
         named(e.kind, e.key),
         (definedIn.get(named(e.kind, e.key)) ?? new Set()).add(e.document),
       );
   const outgoing = new Map<string, string[]>();
-  for (const edge of index.edges) {
+  for (const edge of index.edges()) {
     const target = entities.get(edge.to);
     const candidates = definedIn.get(
       named(edgeTargetKind(edge.kind), edge.targetName),

@@ -26,9 +26,10 @@ import type {
 } from "../architecture/schema.js";
 import {
   readStoreDocument,
-  readStoreIndexAsync,
+  readStoreViewAsync,
   type ArchitectureStore,
 } from "../architecture/store.js";
+import type { ArchitectureView } from "../architecture/view.js";
 import { StudioError } from "./errors.js";
 import { builtinTypeNames, primitiveTypeNames } from "../semantic/core.js";
 import * as architectureAccess from "./service-architecture-access.js";
@@ -189,8 +190,10 @@ export interface ModelStep {
  * records (the contracts section's page) share one. */
 export interface ModelContext {
   store: ArchitectureStore;
-  index: ArchitectureIndex;
-  entities: Map<string, ArchitectureEntity>;
+  index: ArchitectureView;
+  /** A record by ID (the last of an ID listed more than once, as a map of
+   * the index keeps). */
+  entities: { get(id: string): ArchitectureEntity | undefined };
   /** Each record's own call list (`edges` or `calls`), in step order. */
   calls: Map<string, ArchitectureIndex["edges"]>;
   typesByKey: Map<string, ArchitectureEntity[]>;
@@ -216,7 +219,7 @@ export async function modelContext(
   const store = await architectureAccess.open(architecture);
   const last = store && lastContext.get(store);
   if (last && last.index.id === revision) return last;
-  const index = store ? await readStoreIndexAsync(store, revision) : undefined;
+  const index = store ? await readStoreViewAsync(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
   const calls = new Map<string, ArchitectureIndex["edges"]>(),
@@ -227,18 +230,18 @@ export async function modelContext(
     if (list) list.push(item);
     else map.set(key, [item]);
   };
-  for (const e of index.edges)
+  for (const e of index.edges())
     if (e.pointer[2] === "edges" || e.pointer[2] === "calls")
       add(calls, e.from, e);
     else if (e.kind === "uses-type")
       typeUses.set(JSON.stringify([e.from, e.pointer[2], e.targetName]), e.to);
   for (const edges of calls.values()) edges.sort((a, b) => a.order - b.order);
-  for (const e of index.entities)
+  for (const e of index.entities())
     if (e.kind === "type") add(typesByKey, e.key, e);
   const context: ModelContext = {
     store,
     index,
-    entities: new Map(index.entities.map((e) => [e.id, e])),
+    entities: { get: (id) => index.withId(id).at(-1) },
     calls,
     typesByKey,
     typeUses,
