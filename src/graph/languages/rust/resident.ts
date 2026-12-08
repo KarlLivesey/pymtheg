@@ -51,6 +51,8 @@ interface Resident {
  * The session's release, which cannot wait, ends it the same way.
  */
 async function endResident(resident: Resident): Promise<void> {
+  // Held while this waits, so this process waits for the exit.
+  resident.child.ref();
   resident[Symbol.dispose]();
   await resident.exited;
 }
