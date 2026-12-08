@@ -6,7 +6,7 @@
  * A clone loads only the design folder's current documents, so it may not
  * hold that checkpoint; the version is then read in the current plan.
  * Code links are always read now. */
-import { isNativePlan, readNativePlan } from "./plan-pages.js";
+import { readNativePlan, storeNativePlan } from "./plan-pages.js";
 import { planRecordsOf, type PlanRecords } from "./plan-records-read.js";
 import { planItemsOf } from "./plan-rows.js";
 import * as table from "./plan-versions-table.js";
@@ -42,9 +42,12 @@ function planItemsAt(store: ArchitectureStore, revision: string) {
   const items = nativeItemsAt(store, revision);
   const native = new Set(items.map((i) => i.id));
   const elsewhere = new Map<string, { document: string; item: PlanItem }[]>();
+  const nativeDocuments = new Set(
+    revision ? storeNativePlan(store, revision) : [],
+  );
   if (revision)
     for (const path of storeDocumentPaths(store, revision))
-      if (!isNativePlan(path) && path.endsWith(".json"))
+      if (!nativeDocuments.has(path) && path.endsWith(".json"))
         for (const item of planItemsOf(
           readStoreDocument(store, revision, path).text,
         ))

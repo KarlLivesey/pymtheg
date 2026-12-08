@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { settledByStatus } from "./plan-progress.js";
 import { codeKinds } from "./plan-status.js";
-import { isNativePlan } from "./plan-pages.js";
+import { nativePlanDocuments } from "./plan-pages.js";
 import {
   sourceRegistry,
   sourceRegistryPath,
@@ -397,7 +397,10 @@ export function authoredDocuments(
       ...sourceRegistry(documents).nativeDocuments,
       nativePlanPath,
       // A plan kept in pages (plan-pages.ts) is authored as its one document is.
-      ...documents.map((d) => d.path).filter(isNativePlan),
+      ...nativePlanDocuments(
+        documents.map((d) => d.path),
+        () => documents.find((d) => d.path === sourceRegistryPath)?.text,
+      ),
     ]);
   // Legacy workspaces without provenance: don't demote their plans to imported gaps.
   return new Set(records.documents());

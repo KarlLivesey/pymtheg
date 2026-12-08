@@ -35,7 +35,6 @@ import type { PlanItem } from "./schema.js";
 import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
-  storeDocumentPaths,
   readStoreIndex,
   storeActiveRevisionId,
   storeHasDocument,
@@ -81,12 +80,7 @@ import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
 import { planRowsFresh, recordHistory } from "./plan-rows.js";
-import {
-  isNativePlan,
-  nativePlanPaths,
-  nativePlanSql,
-  readNativePlan,
-} from "./plan-pages.js";
+import { nativeSql, readNativePlan, storeNativePlan } from "./plan-pages.js";
 import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
@@ -112,7 +106,7 @@ export type { PlanReading };
 /** The native plan's documents at the head (none without a revision). */
 const readNativePlanPaths = (store: ArchitectureStore) => {
   const revision = storeActiveRevisionId(store);
-  return revision ? nativePlanPaths(storeDocumentPaths(store, revision)) : [];
+  return revision ? storeNativePlan(store, revision) : [];
 };
 
 /** The head plan from an open store; null when there is none. Only the
@@ -182,6 +176,7 @@ export async function withPlan<T>(
       records: planRecordsReader(
         store.db,
         () => (items ??= readPlanDocument(store)?.plan.items ?? []),
+        readNativePlanPaths(store),
       ),
     };
     // A write takes the store's write lock after the graph sync, waiting
@@ -392,7 +387,7 @@ function itemRow(
     title: record?.title ?? "",
     kind: record?.kind ?? "",
     // Provenance: an imported plan document's record names that document.
-    ...(document && !isNativePlan(document) ? { document } : {}),
+    ...(document && !records.nativeDocuments.has(document) ? { document } : {}),
     group: entry.group,
     state,
     ...(entry.reason ? { reason: entry.reason } : {}),
@@ -737,7 +732,7 @@ export async function planToChange(
       if (!store || !planRowsFresh(store.db)) return snapshot;
       const native = new Set(snapshot.plan.items.map((i) => i.id));
       const rows = store.db.prepare(
-        `SELECT document, position, body FROM plan_records WHERE id = ? AND NOT ${nativePlanSql("document")} ORDER BY document, position`,
+        `SELECT document, position, body FROM plan_records WHERE id = ? AND NOT ${nativeSql(snapshot.documents ?? [], "document")} ORDER BY document, position`,
       );
       for (const id of new Set(named.map(bare)))
         if (!native.has(id)) {

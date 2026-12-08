@@ -10,7 +10,7 @@
  * read where it is defined, never copied into the native plan. */
 import type { DatabaseSync as Database } from "node:sqlite";
 import { nativePlanPath } from "./import-merge.js";
-import { isNativePlan, nativePlanSql } from "./plan-pages.js";
+import { nativeSql } from "./plan-pages.js";
 import { planRowsFresh } from "./plan-rows.js";
 import { planPathKey, type PlanItem } from "./schema.js";
 
@@ -65,6 +65,8 @@ export interface PlanRecords {
   /** Every plan document defining this ID, in path order (more than one
    * outside the native plan makes it ambiguous). */
   definedIn(id: string): string[];
+  /** The native plan's documents (plan-pages.ts). */
+  nativeDocuments: ReadonlySet<string>;
 }
 
 /** At a path (or, unless `exact`, under it), both read by their keys; the
@@ -90,52 +92,58 @@ const bare = (id: string) => id.replace(/^plan:/, "");
  * SQL over the given columns. The native plan is `plan.json` or its pages
  * (plan-pages.ts).
  */
-const visible = (document: string, id: string, position: string) =>
-  `(${nativePlanSql(document)} OR (` +
-  `NOT EXISTS (SELECT 1 FROM plan_records AS n WHERE ${nativePlanSql("n.document")} AND n.id = ${id}) AND ` +
+const visible = (
+  native: readonly string[],
+  document: string,
+  id: string,
+  position: string,
+) =>
+  `(${nativeSql(native, document)} OR (` +
+  `NOT EXISTS (SELECT 1 FROM plan_records AS n WHERE ${nativeSql(native, "n.document")} AND n.id = ${id}) AND ` +
   `NOT EXISTS (SELECT 1 FROM plan_records AS o WHERE o.id = ${id} AND (o.document <> ${document} OR o.position <> ${position}))))`;
-const recordVisible = (r: string) =>
-  visible(`${r}.document`, `${r}.id`, `${r}.position`);
-const linkVisible = (l: string) =>
-  visible(`${l}.document`, `substr(${l}.source, 6)`, `${l}.position`);
+const recordVisible = (native: readonly string[], r: string) =>
+  visible(native, `${r}.document`, `${r}.id`, `${r}.position`);
+const linkVisible = (native: readonly string[], l: string) =>
+  visible(native, `${l}.document`, `substr(${l}.source, 6)`, `${l}.position`);
 /** Plan order: the native plan's records, then other documents' by path. */
-const planOrder = (r: string) =>
-  `NOT ${nativePlanSql(`${r}.document`)}, ${r}.document, ${r}.position`;
+const planOrder = (native: readonly string[], r: string) =>
+  `NOT ${nativeSql(native, `${r}.document`)}, ${r}.document, ${r}.position`;
 
-function fromRows(db: Database): PlanRecords {
+function fromRows(db: Database, native: readonly string[]): PlanRecords {
+  const nativeSet = new Set(native);
   const one = db.prepare(
-    `SELECT r.body FROM plan_records AS r WHERE r.id = ? AND ${recordVisible("r")} ORDER BY ${planOrder("r")} LIMIT 1`,
+    `SELECT r.body FROM plan_records AS r WHERE r.id = ? AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")} LIMIT 1`,
   );
   const holder = db.prepare(
-    `SELECT r.document FROM plan_records AS r WHERE r.id = ? AND ${recordVisible("r")} ORDER BY ${planOrder("r")} LIMIT 1`,
+    `SELECT r.document FROM plan_records AS r WHERE r.id = ? AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")} LIMIT 1`,
   );
   const definers = db.prepare(
     "SELECT DISTINCT document FROM plan_records WHERE id = ? ORDER BY document",
   );
   const satisfiers = db.prepare(
-    `SELECT l.source FROM plan_record_links AS l WHERE l.target = ? AND l.kind = 'satisfies' AND ${linkVisible("l")} ORDER BY ${planOrder("l")}, l.ordinal`,
+    `SELECT l.source FROM plan_record_links AS l WHERE l.target = ? AND l.kind = 'satisfies' AND ${linkVisible(native, "l")} ORDER BY ${planOrder(native, "l")}, l.ordinal`,
   );
   const parts = db.prepare(
-    `SELECT r.id FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible("r")} ORDER BY ${planOrder("r")}`,
+    `SELECT r.id FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
   );
   // The three above for a set of records (a JSON array of bare IDs). Each
   // is driven by the IDs through an index, so a set costs its own rows, not
   // a walk of the plan; the caller puts the rows in plan order.
   const nearRecords = db.prepare(
-    `SELECT r.id, r.body, r.document, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible("r")}`,
+    `SELECT r.id, r.body, r.document, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible(native, "r")}`,
   );
   const nearSatisfiers = db.prepare(
-    `SELECT l.target, l.source, l.document, l.position, l.ordinal FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.kind = 'satisfies' WHERE ${linkVisible("l")}`,
+    `SELECT l.target, l.source, l.document, l.position, l.ordinal FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.kind = 'satisfies' WHERE ${linkVisible(native, "l")}`,
   );
   const nearParts = db.prepare(
-    `SELECT r.parent, r.id, r.document, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible("r")}`,
+    `SELECT r.parent, r.id, r.document, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible(native, "r")}`,
   );
   /** Rows in plan order (native first, then by document and position). */
   const inOrder = <T extends Record<string, unknown>>(rows: T[]) =>
     rows.sort(
       (a, b) =>
-        Number(!isNativePlan(String(a.document))) -
-          Number(!isNativePlan(String(b.document))) ||
+        Number(!nativeSet.has(String(a.document))) -
+          Number(!nativeSet.has(String(b.document))) ||
         (String(a.document) < String(b.document)
           ? -1
           : String(a.document) > String(b.document)
@@ -145,13 +153,13 @@ function fromRows(db: Database): PlanRecords {
         Number(a.ordinal ?? 0) - Number(b.ordinal ?? 0),
     );
   const into = db.prepare(
-    `SELECT NOT ${nativePlanSql("l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind FROM plan_record_links AS l WHERE l.target = ? AND ${linkVisible("l")} ` +
-      `UNION ALL SELECT NOT ${nativePlanSql("r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of' FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible("r")} ` +
+    `SELECT NOT ${nativeSql(native, "l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind FROM plan_record_links AS l WHERE l.target = ? AND ${linkVisible(native, "l")} ` +
+      `UNION ALL SELECT NOT ${nativeSql(native, "r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of' FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")} ` +
       "ORDER BY imported, document, position, part, ordinal",
   );
   const planned = db.prepare(
-    `SELECT NOT ${nativePlanSql("l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE l.target LIKE 'plan:%' AND ${linkVisible("l")} ` +
-      `UNION ALL SELECT NOT ${nativePlanSql("r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of', r.parent FROM plan_records AS r WHERE r.parent IS NOT NULL AND ${recordVisible("r")} ` +
+    `SELECT NOT ${nativeSql(native, "l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE l.target LIKE 'plan:%' AND ${linkVisible(native, "l")} ` +
+      `UNION ALL SELECT NOT ${nativeSql(native, "r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of', r.parent FROM plan_records AS r WHERE r.parent IS NOT NULL AND ${recordVisible(native, "r")} ` +
       "ORDER BY imported, document, position, part, ordinal",
   );
   const page = (
@@ -163,23 +171,23 @@ function fromRows(db: Database): PlanRecords {
     const total = Number(
       db
         .prepare(
-          `SELECT COUNT(*) AS n FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")}`,
+          `SELECT COUNT(*) AS n FROM plan_records AS r WHERE ${where} AND ${recordVisible(native, "r")}`,
         )
         .get(...args)?.n ?? 0,
     );
     const items = db
       .prepare(
-        `SELECT r.body FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")} ORDER BY ${planOrder("r")} LIMIT ? OFFSET ?`,
+        `SELECT r.body FROM plan_records AS r WHERE ${where} AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")} LIMIT ? OFFSET ?`,
       )
       .all(...args, limit, offset)
       .map((r) => JSON.parse(String(r.body)) as PlanItem);
     return { total, items };
   };
   const every = db.prepare(
-    `SELECT r.body FROM plan_records AS r WHERE ${recordVisible("r")} ORDER BY ${planOrder("r")}`,
+    `SELECT r.body FROM plan_records AS r WHERE ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
   );
   const partCount = db.prepare(
-    `SELECT COUNT(*) AS n FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible("r")}`,
+    `SELECT COUNT(*) AS n FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")}`,
   );
   /** The location condition: the path itself, or also anything under it. */
   // Rows hold each location's key (plan-rows.ts).
@@ -193,6 +201,7 @@ function fromRows(db: Database): PlanRecords {
     ];
   };
   const reader: PlanRecords = {
+    nativeDocuments: nativeSet,
     all: function* () {
       for (const r of every.iterate())
         yield JSON.parse(String(r.body)) as PlanItem;
@@ -203,7 +212,7 @@ function fromRows(db: Database): PlanRecords {
       const [where, args] = at(path, exact);
       for (const r of db
         .prepare(
-          `SELECT r.body FROM plan_records AS r WHERE ${where} AND ${recordVisible("r")} ORDER BY ${planOrder("r")}`,
+          `SELECT r.body FROM plan_records AS r WHERE ${where} AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
         )
         .iterate(...args))
         yield JSON.parse(String(r.body)) as PlanItem;
@@ -306,6 +315,8 @@ function fromItems(
     return made;
   };
   const reader: PlanRecords = {
+    // The native plan's records only (the fallback reads the native plan).
+    nativeDocuments: new Set([nativePlanPath]),
     all: () => items,
     atPath: (path, offset, limit, exact) =>
       page(
@@ -358,6 +369,8 @@ export function planRecordsOf(
 export function planRecordsReader(
   db: Database,
   items: () => readonly PlanItem[],
+  /** The active revision's native plan documents (plan-pages.ts). */
+  native: readonly string[],
 ): PlanRecords {
-  return planRowsFresh(db) ? fromRows(db) : fromItems(items());
+  return planRowsFresh(db) ? fromRows(db, native) : fromItems(items());
 }

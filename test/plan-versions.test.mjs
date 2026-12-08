@@ -43,6 +43,11 @@ import {
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
 import { designFilesReport } from "../dist/architecture/design-sync.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import { authoredDocuments } from "../dist/architecture/work.js";
+import {
+  mergeArchitectureImport,
+  registryDocument,
+} from "../dist/architecture/import-merge.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder } from "../dist/architecture/plan-next.js";
@@ -2025,6 +2030,60 @@ test("planning records are rows that follow the active revision, filled for an o
     assert.deepEqual(await answers(), beforeDrop);
     closeArchitectureStore(await openArchitectureStore(root, { writer }));
     assert.deepEqual(await read(view), { ...expected, f1: "Grand total" });
+    // JSON under architecture/plan/ beside plan.json is not the native plan:
+    // a record there keeps its document, and a finished version keeps
+    // plan.json's records.
+    const beside = await openArchitectureStore(root, { writer });
+    try {
+      const head = storeActiveRevisionId(beside);
+      await saveStoreCheckpoint(beside, "Beside the plan", "test", [
+        ...storeDocumentPaths(beside, head).map((path) =>
+          readStoreDocument(beside, head, path),
+        ),
+        {
+          path: "architecture/plan/00001.json",
+          text: JSON.stringify({
+            schema: "pymtheg.plan/v1",
+            items: [{ ...newPlanItem("X9"), title: "Beside" }],
+          }),
+        },
+      ]);
+    } finally {
+      closeArchitectureStore(beside);
+    }
+    const besideRows = await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "X9" }],
+    });
+    assert.equal(
+      besideRows.version.items.find((i) => i.item === "X9").document,
+      "architecture/plan/00001.json",
+    );
+    await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v2" },
+      rest: "carry",
+    });
+    assert.equal(
+      (await planItemDetail({ ...options, item: "F1", version: "v1" })).title,
+      "Grand total",
+    );
+    const without = await openArchitectureStore(root, { writer });
+    try {
+      const head = storeActiveRevisionId(without);
+      await saveStoreCheckpoint(
+        without,
+        "Without the extra JSON",
+        "test",
+        storeDocumentPaths(without, head)
+          .filter((path) => path !== "architecture/plan/00001.json")
+          .map((path) => readStoreDocument(without, head, path)),
+      );
+    } finally {
+      closeArchitectureStore(without);
+    }
     // The same plan kept as page documents (architecture/plan/00001.json,
     // …) reads as the same plan, from the rows and from its documents; a
     // write to it is refused, never made beside its pages.
@@ -2039,7 +2098,7 @@ test("planning records are rows that follow the active revision, filled for an o
         documents.find((d) => d.path === "architecture/plan.json").text,
       );
       await saveStoreCheckpoint(paged, "Plan in pages", "test", [
-        ...documents.filter((d) => d.path !== "architecture/plan.json"),
+        ...documents.filter((d) => !d.path.startsWith("architecture/plan")),
         ...[plan.items.slice(0, 1), plan.items.slice(1)].map((items, i) => ({
           path: `architecture/plan/0000${i + 1}.json`,
           text: JSON.stringify({ ...plan, items }),
@@ -2061,6 +2120,33 @@ test("planning records are rows that follow the active revision, filled for an o
       }),
       /kept in pages/,
     );
+    // Native pages are authored work, and an import does not replace them.
+    const pageDocuments = [1, 2].map((n) => ({
+      path: `architecture/plan/0000${n}.json`,
+      text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [] }),
+    }));
+    const withRegistry = [
+      ...pageDocuments,
+      registryDocument({
+        schema: "pymtheg.sources/v1",
+        sources: [],
+        nativeDocuments: [],
+        divergedDocuments: [],
+      }),
+    ];
+    assert.ok(
+      authoredDocuments({}, withRegistry, {}).has(
+        "architecture/plan/00002.json",
+      ),
+    );
+    const merged = mergeArchitectureImport(
+      withRegistry,
+      [{ path: "architecture/plan/00001.json", text: "{}" }],
+      { id: "folder:incoming", label: "incoming", kind: "folder" },
+      "add",
+      { collectConflicts: true },
+    );
+    assert.deepEqual(merged.conflicts[0].choices, ["keep-local", "keep-both"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -4,11 +4,15 @@
  * document (`architecture/plan.json`); a large plan is kept in bounded page
  * documents (`architecture/plan/00001.json`, …), each a `pymtheg.plan/v1`
  * document of at most `pageRecords` records, so no document grows with the
- * design and a change rewrites only the pages it touches. The native plan is
- * every such document in path order (the single document sorts first), its
- * records in that order.
+ * design and a change rewrites only the pages it touches. A revision's native
+ * plan is `plan.json` when it has one, else its pages in path order
+ * (`nativePlanDocuments`), its records in that order.
  */
-import { nativePlanPath } from "./import-merge.js";
+import {
+  nativePlanDocuments,
+  nativePlanPath,
+  sourceRegistryPath,
+} from "./import-merge.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import {
   readStoreDocument,
@@ -18,23 +22,32 @@ import {
 
 /** The most records a page holds. */
 export const pageRecords = 1000;
-const pagePattern = /^architecture\/plan\/\d{5}\.json$/;
-
-/** Whether `path` is one of the native plan's documents. */
-export const isNativePlan = (path: string) =>
-  path === nativePlanPath || pagePattern.test(path);
 
 /** The path of page `n` (from 1). */
 export const planPagePath = (n: number) =>
   `architecture/plan/${String(n).padStart(5, "0")}.json`;
 
-/** SQL: whether the column `column` names a native plan document. */
-export const nativePlanSql = (column: string) =>
-  `(${column} = '${nativePlanPath}' OR ${column} GLOB 'architecture/plan/[0-9][0-9][0-9][0-9][0-9].json')`;
+export { nativePlanDocuments };
 
-/** The native plan's documents among `paths`, in plan order. */
-export const nativePlanPaths = (paths: Iterable<string>) =>
-  [...paths].filter(isNativePlan).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+/** The native plan's documents at `revision` of a store. */
+export function storeNativePlan(
+  store: ArchitectureStore,
+  revision: string,
+): string[] {
+  const paths = storeDocumentPaths(store, revision);
+  return nativePlanDocuments(paths, () =>
+    paths.includes(sourceRegistryPath)
+      ? readStoreDocument(store, revision, sourceRegistryPath).text
+      : undefined,
+  );
+}
+
+/** SQL: whether the column `column` names one of `native` (a revision's
+ * native plan documents). */
+export const nativeSql = (native: readonly string[], column: string) =>
+  native.length
+    ? `${column} IN (${native.map((p) => `'${p.replaceAll("'", "''")}'`).join(", ")})`
+    : "0";
 
 /** The native plan at `revision`: its documents in plan order, the fields
  * of the first beside `items` (a plan's own settings), and every record in
@@ -46,7 +59,7 @@ export function readNativePlan(
   documents: string[];
   plan: { items: PlanItem[] } & Record<string, unknown>;
 } | null {
-  const documents = nativePlanPaths(storeDocumentPaths(store, revision));
+  const documents = storeNativePlan(store, revision);
   if (!documents.length) return null;
   let plan: ({ items: PlanItem[] } & Record<string, unknown>) | undefined;
   for (const path of documents) {
