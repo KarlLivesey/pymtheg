@@ -227,25 +227,24 @@ export function captureIndex(
   commitIndexRecords(history, indexRecords(index), checkpoint, index.id, time);
 }
 
-/** One recorded-history record: kind, key and digest. */
-export type IndexRecord = [string, string, string];
+/** The records recorded history keeps of an index, flat: the kind, key
+ * and digest of each in turn, one array of strings (cheap to pass between
+ * threads). */
+export type IndexRecords = string[];
 
 /** The records recorded history keeps of an index: each document, entity
  * and link with its digest. Made where the index is (the architecture worker
  * for a save), so only these records travel. */
-export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
-  const records: IndexRecord[] = index.documents.map((d) => [
-    "document",
-    d.path,
-    d.hash,
-  ]);
+export function indexRecords(index: ArchitectureIndex): IndexRecords {
+  const records: IndexRecords = [];
+  for (const d of index.documents) records.push("document", d.path, d.hash);
   const used = new Map<string, { large: string[]; digest: string }>();
   for (const entity of index.entities)
-    records.push([
+    records.push(
       "entity",
       JSON.stringify([entity.document, entity.id]),
       indexDigest(entity, used),
-    ]);
+    );
   const duplicates = new Map<string, number>();
   for (const edge of index.edges) {
     const key = JSON.stringify([
@@ -256,7 +255,7 @@ export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
     ]);
     const ordinal = duplicates.get(key) ?? 0;
     duplicates.set(key, ordinal + 1);
-    records.push(["link", JSON.stringify([key, ordinal]), digest(edge)]);
+    records.push("link", JSON.stringify([key, ordinal]), digest(edge));
   }
   keptDigests = used;
   return records;
@@ -267,18 +266,22 @@ export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
  * recorded gone. */
 export function commitIndexRecords(
   history: RecordedHistory,
-  records: IndexRecord[],
+  records: IndexRecords,
   checkpoint: string,
   snapshot: string,
   time: string,
 ) {
-  records.push(["checkpoint", checkpoint, snapshot]);
-  commit(history, records, checkpoint, true, time);
+  records.push("checkpoint", checkpoint, snapshot);
+  commit(history, triples(records), checkpoint, true, time);
+}
+function* triples(records: IndexRecords) {
+  for (let i = 0; i < records.length; i += 3)
+    yield [records[i]!, records[i + 1]!, records[i + 2]!] as const;
 }
 
 function commit(
   history: RecordedHistory,
-  values: [string, string, string | null][],
+  values: Iterable<readonly [string, string, string | null]>,
   checkpoint: string | null,
   replace: boolean,
   time?: string,

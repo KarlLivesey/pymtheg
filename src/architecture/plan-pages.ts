@@ -121,6 +121,13 @@ export function readNativePlan(
 /** The native plan's documents as read: path, content hash, record IDs. */
 export type PlanLayout = { path: string; hash: string; ids: string[] }[];
 
+/** A page's text: the plan's own fields and its records. Made only for a
+ * page that is written. */
+export const pageText = (
+  fields: Record<string, unknown>,
+  items: readonly PlanItem[],
+) => JSON.stringify({ ...fields, items }, null, 2);
+
 /**
  * The native plan documents that hold `items` (the whole plan after a
  * change, in plan order) given the documents they were read from, or null
@@ -128,8 +135,8 @@ export type PlanLayout = { path: string; hash: string; ids: string[] }[];
  * `pageRecords` records. Otherwise a record keeps its page; records not on
  * a page (new, or in `plan.json`) fill the last page and then new ones; a
  * page left empty, and `plan.json`, are removed. `fields` are the plan's
- * own fields beside `items`. Every page is given; a caller writes those
- * marked `changed`.
+ * own fields beside `items`. Every page is given with its records; a
+ * caller writes those marked `changed` (`pageText`).
  */
 export function planPagesFor(
   layout: PlanLayout,
@@ -141,7 +148,7 @@ export function planPagesFor(
   /** Paths of other documents at page paths: a new page skips them. */
   taken: ReadonlySet<string> = new Set(),
 ): {
-  pages: { path: string; text: string; changed: boolean }[];
+  pages: { path: string; items: PlanItem[]; changed: boolean }[];
   remove: string[];
 } | null {
   const pageLayout = layout.filter((d) => d.path !== nativePlanPath);
@@ -182,14 +189,15 @@ export function planPagesFor(
       list.every(
         (item, i) =>
           ids[i] === item.id &&
-          JSON.stringify(before.get(item.id)) === JSON.stringify(item),
+          (before.get(item.id) === item ||
+            JSON.stringify(before.get(item.id)) === JSON.stringify(item)),
       )
     );
   };
   return {
     pages: written.map(([path, list]) => ({
       path,
-      text: JSON.stringify({ ...fields, items: list }, null, 2),
+      items: list,
       changed: !same(path, list),
     })),
     remove: [
