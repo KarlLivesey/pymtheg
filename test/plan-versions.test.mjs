@@ -1032,6 +1032,55 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       (await planVersionStatus({ ...options, limit: 1 })).version.itemsTotal,
       10001,
     );
+    // A plan past 1,000 records is kept in pages of at most 1,000: plan.json
+    // is split when a change takes it past one page, and a later change
+    // rewrites only the page holding the record.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: Array.from({ length: 1000 }, (_, i) => ({
+        item: "P" + i,
+        title: "Page " + i,
+      })),
+    });
+    const pages = async () => {
+      const s = await openArchitectureStore(root, { readOnly: true });
+      try {
+        const index = readStoreIndex(s);
+        return index.documents
+          .filter((d) => d.path.startsWith("architecture/plan"))
+          .map((d) => [
+            d.path,
+            d.hash,
+            JSON.parse(readStoreDocument(s, index.id, d.path).text).items
+              .length,
+          ]);
+      } finally {
+        closeArchitectureStore(s);
+      }
+    };
+    const split = await pages();
+    assert.deepEqual(
+      split.map(([path, , count]) => [path, count]),
+      [
+        ["architecture/plan/00001.json", 1000],
+        ["architecture/plan/00002.json", 1],
+      ],
+    );
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "P998", note: "Edited" }],
+    });
+    const edited = await pages();
+    assert.deepEqual(
+      [edited[0][1] !== split[0][1], edited[1][1] === split[1][1]],
+      [true, true],
+    );
+    assert.equal(
+      (await planItemDetail({ ...options, item: "P998" })).note,
+      "Edited",
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -2259,13 +2308,41 @@ test("planning records are rows that follow the active revision, filled for an o
     rowless.db.exec("DROP TABLE plan_records; DROP TABLE plan_record_links");
     closeArchitectureStore(rowless);
     assert.deepEqual(await answers(), single);
-    await assert.rejects(
-      changePlanVersion({
-        ...options,
-        action: "plan",
-        items: [{ item: "F1", title: "Paged" }],
-      }),
-      /kept in pages/,
+    // A change writes only the page that holds the record.
+    const pageHashes = async () => {
+      const s = await openArchitectureStore(root, { readOnly: true });
+      try {
+        return new Map(
+          readStoreIndex(s)
+            .documents.filter((d) => d.path.startsWith("architecture/plan"))
+            .map((d) => [d.path, d.hash]),
+        );
+      } finally {
+        closeArchitectureStore(s);
+      }
+    };
+    const beforeEdit = await pageHashes();
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "F1", title: "Paged" }],
+    });
+    const afterEdit = await pageHashes();
+    assert.deepEqual(
+      [...afterEdit.keys()],
+      ["architecture/plan/00001.json", "architecture/plan/00002.json"],
+    );
+    assert.equal(
+      afterEdit.get("architecture/plan/00001.json"),
+      beforeEdit.get("architecture/plan/00001.json"),
+    );
+    assert.notEqual(
+      afterEdit.get("architecture/plan/00002.json"),
+      beforeEdit.get("architecture/plan/00002.json"),
+    );
+    assert.equal(
+      (await planItemDetail({ ...options, item: "F1" })).title,
+      "Paged",
     );
     // Native pages are authored work, and an import does not replace them.
     const pageDocuments = [1, 2].map((n) => ({
@@ -2281,19 +2358,31 @@ test("planning records are rows that follow the active revision, filled for an o
         divergedDocuments: [],
       }),
     ];
+    // Studio's Work passes the index and only the registry document.
     assert.ok(
-      authoredDocuments({}, withRegistry, {}).has(
-        "architecture/plan/00002.json",
-      ),
+      authoredDocuments(
+        { documents: withRegistry },
+        withRegistry.slice(-1),
+        {},
+      ).has("architecture/plan/00002.json"),
     );
-    const merged = mergeArchitectureImport(
-      withRegistry,
-      [{ path: "architecture/plan/00001.json", text: "{}" }],
-      { id: "folder:incoming", label: "incoming", kind: "folder" },
-      "add",
-      { collectConflicts: true },
-    );
-    assert.deepEqual(merged.conflicts[0].choices, ["keep-local", "keep-both"]);
+    // Neither a page nor an incoming plan.json replaces the paged plan.
+    for (const path of [
+      "architecture/plan/00001.json",
+      "architecture/plan.json",
+    ]) {
+      const merged = mergeArchitectureImport(
+        withRegistry,
+        [{ path, text: "{}" }],
+        { id: "folder:incoming", label: "incoming", kind: "folder" },
+        "add",
+        { collectConflicts: true },
+      );
+      assert.deepEqual(
+        merged.conflicts.map((c) => [c.path, c.choices]),
+        [[path, ["keep-local", "keep-both"]]],
+      );
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
