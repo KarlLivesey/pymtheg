@@ -278,20 +278,22 @@ export function indexRecords(made: ArchitectureIndex): IndexRecords {
 
 const indexKinds = new Set(["document", "entity", "link"]);
 /** The store's document, entity and link records by kind and key (joined
- * by a NUL), read in one pass: a commit of a whole index compares with
+ * by a NUL in JavaScript), read in one pass: a commit of a whole index compares with
  * these, instead of looking up each of its records. Read for that commit
  * only, so nothing of the design is held between saves. Each row is read
  * as an array and kept as its ID and digest. */
 function indexRows(db: DatabaseSync) {
   const rows = new Map<string, [string, string | null]>();
   const select = db.prepare(
-    "SELECT kind||char(0)||key, id, hash FROM shared_record_ids WHERE kind IN ('document','entity','link')",
+    "SELECT kind, key, id, hash FROM shared_record_ids WHERE kind IN ('document','entity','link')",
   );
   select.setReturnArrays(true);
-  for (const [at, id, hash] of select.iterate() as Iterable<
-    [string, string, string | null]
+  // Joined here, not in SQL: a NUL inside an SQL text value ends it on
+  // some supported Node versions.
+  for (const [kind, key, id, hash] of select.iterate() as Iterable<
+    [string, string, string, string | null]
   >)
-    rows.set(at, [id, hash]);
+    rows.set(kind + "\0" + key, [id, hash]);
   return rows;
 }
 /** The mark of a store whose recorded digests are all in the index

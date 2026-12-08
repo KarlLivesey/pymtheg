@@ -356,6 +356,36 @@ test("record identities survive edits and reopen; removed and re-added records g
       [recorded("design.md"), recorded("extra.md")],
       [one, null],
     );
+    // Three documents saved, then one edited and one removed: the edited and
+    // the unchanged one keep their identities, the removed one is gone.
+    const three = await open("three", { writer: writer("machine-A") });
+    const docs = (a) => [
+      { path: "a.md", text: `# A ${a}\n` },
+      { path: "b.md", text: "# B\n" },
+      { path: "c.md", text: "# C\n" },
+    ];
+    const documents = () =>
+      new Map(
+        three.db
+          .prepare(
+            "SELECT key, id, hash FROM shared_record_ids WHERE kind='document'",
+          )
+          .all()
+          .map((r) => [r.key, [r.id, r.hash]]),
+      );
+    await saveStoreCheckpoint(three, "abc", "local", docs("one"));
+    const abc = documents();
+    await saveStoreCheckpoint(
+      three,
+      "ac",
+      "local",
+      docs("two").filter((d) => d.path !== "b.md"),
+    );
+    const ac = documents();
+    assert.deepEqual(
+      [ac.get("a.md")[0], ac.get("c.md")[0], ac.get("b.md")[1]],
+      [abc.get("a.md")[0], abc.get("c.md")[0], null],
+    );
     // A large document's kept digest is reused only while its text is the
     // same: each recorded digest is the one its entity's JSON gives, in the
     // index schema's form, whichever way it was saved.
