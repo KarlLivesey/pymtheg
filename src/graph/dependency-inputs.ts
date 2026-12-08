@@ -318,6 +318,15 @@ export function changedDependencyInputs(
   return checkDependencyInputs(root, inputs).changed;
 }
 
+/** The bytes a run used of one installed location, and the paths it was
+ * read by. */
+export interface UsedInput {
+  text: string;
+  hash: string;
+  stamp: string;
+  paths: Set<string>;
+}
+
 /** The installed dependency inputs one module's analysis probed and read. */
 export interface DependencyInputs {
   readonly paths: Paths;
@@ -328,13 +337,51 @@ export interface DependencyInputs {
    * The bytes this run used, by installed location: the first read wins for
    * the whole run, so every program sees the same text (C-22).
    */
-  readonly used: Map<
-    string,
-    { text: string; hash: string; stamp: string; paths: Set<string> }
-  >;
+  readonly used: Map<string, UsedInput>;
   refreshed: boolean;
   /** The stamps the module's previous run recorded, by path. */
   readonly previous: ReadonlyMap<string, string>;
+  /**
+   * When set, the keys of `entries` and `used` added or changed since their
+   * owner last took them: a parallel analysis worker sends those after each
+   * group. A later read completes a probed entry in place, so new keys alone
+   * would miss it.
+   */
+  changed?: { readonly entries: Set<string>; readonly used: Set<string> };
+}
+
+/** Notes a changed entry (`path`) and use (`location`) for `changed`. */
+function note(inputs: DependencyInputs, path: string, location?: string) {
+  inputs.changed?.entries.add(path);
+  if (location !== undefined) inputs.changed?.used.add(location);
+}
+
+/** An entry only probed: no bytes read and no stamp of its own kind. */
+const probedOnly = (entry: ContextFile) =>
+  entry.hash === "" && !entry.dependency?.stamp.startsWith("\0");
+
+/**
+ * Merges what another analysis of the same run probed and read (a parallel
+ * worker's `changed`) into `inputs`. An entry that was read, or has a stamp
+ * of its own kind, is kept over one only probed, as the later read of one
+ * analysis completes the entry; a location's first read is kept (C-22) and
+ * the paths it was read by are joined.
+ */
+export function mergeDependencyInputs(
+  inputs: DependencyInputs,
+  entries: readonly (readonly [string, ContextFile])[],
+  used: readonly (readonly [string, UsedInput])[],
+): void {
+  for (const [path, entry] of entries) {
+    const held = inputs.entries.get(path);
+    if (!held || !probedOnly(entry) || probedOnly(held))
+      inputs.entries.set(path, entry);
+  }
+  for (const [location, use] of used) {
+    const held = inputs.used.get(location);
+    if (!held) inputs.used.set(location, use);
+    else for (const path of use.paths) held.paths.add(path);
+  }
 }
 
 export function createDependencyInputs(
@@ -398,6 +445,7 @@ export function retryNextRun(inputs: DependencyInputs, path: string): void {
     diagnostics: [],
     dependency: { module: inputs.module, stamp: RETRY },
   });
+  note(inputs, path);
 }
 
 /**
@@ -420,6 +468,7 @@ export function derivedInput(
     diagnostics: [],
     dependency: { module: inputs.module, stamp },
   });
+  note(inputs, path);
   return inputs.previous.get(path) !== stamp;
 }
 
@@ -437,7 +486,7 @@ function probe(
   const parent = posix.dirname(path);
   if (!location && installed(parent) && !pathLocation(inputs.paths, parent))
     return probe(inputs, parent);
-  if (!inputs.entries.has(path))
+  if (!inputs.entries.has(path)) {
     inputs.entries.set(path, {
       path,
       text: "",
@@ -449,6 +498,8 @@ function probe(
         stamp: location ? stamp(location.path, location.stat) : "",
       },
     });
+    note(inputs, path);
+  }
   return location;
 }
 
@@ -523,6 +574,7 @@ export function installedProvider(
       stamp: TRACE + JSON.stringify([...trace]),
     },
   });
+  note(inputs, record);
   return result;
 }
 
@@ -584,6 +636,8 @@ export function readDependency(
   const record = inputs.entries.get(path)!;
   const used = inputs.used.get(location.path);
   if (used) {
+    // A path read again through the same location changes nothing.
+    if (!used.paths.has(path)) note(inputs, path, location.path);
     used.paths.add(path);
     record.hash = used.hash;
     record.dependency = { module: inputs.module, stamp: used.stamp };
@@ -653,5 +707,6 @@ export function readDependency(
     stamp: captured.stamp,
     paths: new Set([path]),
   });
+  note(inputs, path, location.path);
   return captured.text;
 }

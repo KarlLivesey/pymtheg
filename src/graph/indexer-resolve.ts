@@ -36,6 +36,8 @@ import { count, stage } from "./work.js";
 
 /** What a module's resolution reads from its index run. */
 export interface ResolutionRun {
+  /** The project root on disk (`ResolutionContext.root`). */
+  root?: string;
   store: GraphStorage;
   options: IndexOptions;
   report: IndexReport;
@@ -121,6 +123,7 @@ export async function resolveModule(
             run.keptAccess.kept(module),
             run.keptAccess.keptInput(module),
             emitDecisions,
+            run.root,
           )
         : [];
     const emitted = staging

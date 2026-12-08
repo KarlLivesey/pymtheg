@@ -158,6 +158,7 @@ export async function runResolve(
   keptInput?: KeptInputs,
   /** Where an emitting module's decisions go (`emitsResolutions`). */
   emitDecisions?: ResolutionContext["emitDecisions"],
+  root?: string,
 ): Promise<readonly LinkResolution[] | ResolutionResult> {
   if (!module.resolve) return [];
   // Only a store that declares independent reads is trusted not to share
@@ -182,6 +183,7 @@ export async function runResolve(
       (await stage(`resolve.${module.id}.withInput`, async () =>
         module.resolve!({
           projectId: store.projectId,
+          ...(root ? { root } : {}),
           ...(signal ? { signal } : {}),
           ...(kept ? { kept } : {}),
           files: [],
@@ -231,6 +233,7 @@ export async function runResolve(
     (await stage(`resolve.${module.id}.withInput`, async () =>
       module.resolve!({
         projectId: store.projectId,
+        ...(root ? { root } : {}),
         ...(signal ? { signal } : {}),
         ...(kept ? { kept } : {}),
         ...(resolutionFiles
