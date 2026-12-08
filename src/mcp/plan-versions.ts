@@ -199,6 +199,13 @@ function statusView(
         path: l.path,
         state: l.state,
       })),
+      // Not built yet: the parts it still waits on.
+      ...(i.missingParts
+        ? {
+            missingParts: i.missingParts,
+            missingPartsTotal: i.missingPartsTotal,
+          }
+        : {}),
       ...(i.proposal
         ? {
             proposedLink:
