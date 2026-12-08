@@ -14,12 +14,14 @@ import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import {
   ArchitectureConflict,
   DocumentChanged,
+  nativePlanDocuments,
   nativePlanPath,
   retryableWhenStale,
   sourceRegistry,
   sourceRegistryPath,
   staleAttempts,
   StaleRevision,
+  withNativeDocuments,
 } from "./import-merge.js";
 import { localPaths } from "./design-local.js";
 import {
@@ -31,7 +33,8 @@ import {
 } from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
-import type { PlanItem } from "./schema.js";
+import type { ArchitectureDocument, PlanItem } from "./schema.js";
+import { hash } from "../shared/identity.js";
 import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
@@ -84,7 +87,13 @@ import {
   type PlanReading,
 } from "./plan-version-shape.js";
 import { planRowsFresh, recordHistory } from "./plan-rows.js";
-import { nativeSql, readNativePlan, storeNativePlan } from "./plan-pages.js";
+import {
+  nativeSql,
+  planPagesFor,
+  readNativePlan,
+  storeNativePlan,
+  type PlanLayout,
+} from "./plan-pages.js";
 import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
@@ -102,8 +111,11 @@ export {
 export interface PlanSnapshot {
   revision: string;
   plan: { items: PlanItem[] } & Record<string, unknown>;
-  /** The native plan's documents the plan was read from (plan-pages.ts). */
-  documents?: string[];
+  /** The native plan's documents as read (plan-pages.ts), from which a
+   * write keeps each record on its page. */
+  layout?: PlanLayout;
+  /** Other documents at page paths, which new pages skip. */
+  taken?: string[];
 }
 export type { PlanReading };
 
@@ -135,7 +147,7 @@ function readPlanDocument(
     versions?: unknown;
   };
   delete plan.versions;
-  return { revision, plan, documents: native.documents };
+  return { revision, plan, layout: native.layout, taken: native.taken };
 }
 
 /** Runs `use` with the planning store open and the head plan read; refuses
@@ -768,7 +780,10 @@ export async function planToChange(
       if (!store || !planRowsFresh(store.db)) return snapshot;
       const native = new Set(snapshot.plan.items.map((i) => i.id));
       const rows = store.db.prepare(
-        `SELECT document, position, body FROM plan_records WHERE id = ? AND NOT ${nativeSql(snapshot.documents ?? [], "document")} ORDER BY document, position`,
+        `SELECT document, position, body FROM plan_records WHERE id = ? AND NOT ${nativeSql(
+          (snapshot.layout ?? []).map((d) => d.path),
+          "document",
+        )} ORDER BY document, position`,
       );
       for (const id of new Set(named.map(bare)))
         if (!native.has(id)) {
@@ -848,31 +863,94 @@ export async function saveRecords(
    * name them follow, in the same checkpoint. */
   renames: readonly { from: string; to: string }[] = [],
 ): Promise<string> {
-  // A plan kept in pages is read here but written by page (a later change):
-  // writing the whole plan as one document beside its pages would hold
-  // every record twice.
-  if (
-    (snapshot.documents ?? [nativePlanPath]).some((d) => d !== nativePlanPath)
-  )
-    throw new PlanVersionError(
-      "invalid-input",
-      "This plan is kept in pages (architecture/plan/), which this version reads but cannot yet change. Nothing was saved.",
+  const fields = { ...snapshot.plan } as Record<string, unknown>;
+  delete fields.items;
+  // A plan past one page, or already kept in pages, is written by page
+  // (plan-pages.ts): only the pages whose text changes, in one checkpoint.
+  const paged = planPagesFor(
+    snapshot.layout ?? [],
+    items,
+    fields,
+    new Map(snapshot.plan.items.map((i) => [i.id, i])),
+    new Set(snapshot.taken),
+  );
+  const held = new Map((snapshot.layout ?? []).map((d) => [d.path, d.hash]));
+  const changed = paged?.pages.filter((p) => p.changed);
+  // The edit's own document: a changed page, else one the change removes
+  // (saved empty, then removed with the rest), so no unchanged page is
+  // written again.
+  const removedPage = paged?.remove.find((p) => p !== nativePlanPath);
+  const primary = paged
+    ? (changed![0] ??
+      (removedPage
+        ? {
+            path: removedPage,
+            text: JSON.stringify({ ...fields, items: [] }, null, 2),
+          }
+        : paged.pages[0]!))
+    : undefined;
+  const pageEdits = (documents: ArchitectureDocument[]) => {
+    if (!paged) return documents;
+    const nativeNow = new Set(
+      nativePlanDocuments(
+        documents.map((d) => d.path),
+        () => documents.find((d) => d.path === sourceRegistryPath)?.text,
+      ),
     );
+    // Written from the plan as read (the edited page is checked by the
+    // edit itself, and here already holds its new text): any native plan document changed since
+    // is a lost race, made again from a fresh read.
+    for (const d of documents)
+      if (
+        d.path !== primary!.path &&
+        (held.has(d.path) || nativeNow.has(d.path)) &&
+        held.get(d.path) !== hash(d.text)
+      )
+        throw new StaleRevision(
+          "The plan changed while these records were prepared.",
+        );
+    // A page removed since is a lost race too (written again, it would
+    // bring back what the other writer removed).
+    for (const path of held.keys())
+      if (!documents.some((d) => d.path === path))
+        throw new StaleRevision(
+          "The plan changed while these records were prepared.",
+        );
+    const replaced = new Map(changed!.map((p) => [p.path, p.text]));
+    const gone = new Set(paged.remove);
+    const kept = documents
+      .filter((d) => !gone.has(d.path))
+      .map((d) =>
+        replaced.has(d.path)
+          ? { path: d.path, text: replaced.get(d.path)! }
+          : d,
+      );
+    const added = changed!
+      .filter((p) => !documents.some((d) => d.path === p.path))
+      .map(({ path, text }) => ({ path, text }));
+    return withNativeDocuments(
+      [...kept, ...added],
+      paged.pages.map((p) => p.path),
+    );
+  };
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
   try {
     const saved = await studio.editArchitectureDocument(
       service,
       snapshot.revision,
-      nativePlanPath,
-      JSON.stringify({ ...snapshot.plan, items }, null, 2),
+      primary?.path ?? nativePlanPath,
+      primary?.text ?? JSON.stringify({ ...snapshot.plan, items }, null, 2),
       label,
       input.signal ?? new AbortController().signal,
       false,
       inTransaction,
       input.source,
-      renames.length
-        ? (documents) => renameInGates(documents, renames)
+      paged || renames.length
+        ? (documents) => {
+            const next = pageEdits(documents);
+            return renames.length ? renameInGates(next, renames) : next;
+          }
         : undefined,
     );
     return saved.id;
