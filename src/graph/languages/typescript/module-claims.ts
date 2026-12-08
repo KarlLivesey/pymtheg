@@ -55,6 +55,8 @@ export const statistics = {
   surfacePrograms: 0,
   /** Why a scoped analysis was not used, by reason (C-38). */
   declined: {} as Record<string, number>,
+  /** Files a program took from the last scoped run's kept parses. */
+  keptParses: 0,
 };
 
 /**

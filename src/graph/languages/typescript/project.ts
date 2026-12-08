@@ -53,7 +53,11 @@ import {
   toVirtual,
   underDirectory,
 } from "./project-paths.js";
-import { sharedParses } from "./project-parses.js";
+import {
+  keptParses,
+  sharedParses,
+  type KeptParses,
+} from "./project-parses.js";
 import { workspaceOutput } from "./project-resolution.js";
 import { sharedBaseRule } from "./project-shared-base.js";
 import {
@@ -125,6 +129,8 @@ export interface ModelMemo {
 export interface ProjectModel {
   /** What the next model of these files may reuse (`ModelMemo`). */
   memo: ModelMemo;
+  /** The parses a scoped run keeps for the next, if any (`KeptParses`). */
+  keptParses: () => KeptParses | undefined;
   dependencyLimit(group: ProjectGroup): boolean;
   groups: ProjectGroup[];
   manifests: readonly Manifest[];
@@ -254,6 +260,11 @@ export function projectModel(
   renamed?: ProjectRenames,
   /** The memo of the last model of these files (`ModelMemo`). */
   memo?: ModelMemo,
+  /**
+   * A scoped run in a session: the parses the last one kept, and that this
+   * model records its own for the next (`KeptParses`).
+   */
+  scopedParses?: { kept: KeptParses | undefined },
 ): ProjectModel {
   const renamesMemo = new Map<
     string,
@@ -596,7 +607,7 @@ export function projectModel(
     parseFailures,
     syntaxFailures,
     caches,
-    parses: sharedParses(),
+    parses: sharedParses(scopedParses?.kept, scopedParses !== undefined),
     libraries: new Map(),
     asked,
     redirects,
@@ -605,6 +616,7 @@ export function projectModel(
     createHost(state, group, variant);
   return {
     memo: { renames: renamesMemo, scans: scansMemo },
+    keptParses: () => keptParses(state.parses),
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
     groups,
     manifests,

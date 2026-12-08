@@ -28,6 +28,7 @@ import {
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { statistics } from "../dist/graph/languages/typescript/index.js";
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
 function tree(files) {
@@ -74,8 +75,19 @@ test("seeded edits through one production session each equal a cold index", asyn
   });
   try {
     const session = indexSession();
+    // A third element: the edit's programs take files from the parses the
+    // last scoped run kept (and still equal a cold index).
     const edits = [
       ["src/a.ts", "export function a(): number {\n  return 2;\n}\n"],
+      [
+        "src/a.ts",
+        "export function a(): number {\n  void 1;\n  return 2;\n}\n",
+      ],
+      [
+        "src/a.ts",
+        "export function a(): number {\n  void 2;\n  return 2;\n}\n",
+        true,
+      ],
       [
         "src/a.ts",
         "export function a(): number {\n  return 2;\n}\nexport const c = 3;\n",
@@ -88,9 +100,12 @@ test("seeded edits through one production session each equal a cold index", asyn
       ],
     ];
     assert.equal((await index(root, session)).sync.complete, true);
-    for (const [path, text] of edits) {
+    for (const [path, text, keptParses] of edits) {
       write(path, text);
+      const before = statistics.keptParses;
       assert.equal((await index(root, session)).sync.complete, true);
+      if (keptParses)
+        assert.ok(statistics.keptParses > before, `kept parses after ${path}`);
       assert.deepEqual(
         await differencesFromCold(base, root, production),
         [],

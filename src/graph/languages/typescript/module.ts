@@ -18,9 +18,12 @@ import {
   toVirtual,
   type ModelMemo,
 } from "./project.js";
+import type { KeptParses } from "./project-parses.js";
 
 /** The kept state name of the project model's per-file memo. */
 const MODEL_MEMO = "project-model-memo";
+/** The kept state name of the last scoped run's parsed files. */
+const KEPT_PARSES = "scoped-parses";
 import { receiverStatistics } from "./receiver-arms.js";
 import {
   MODULE_VERSION,
@@ -170,7 +173,18 @@ export function typescriptAnalysis(
       let memo = context.kept?.get(MODEL_MEMO, MODULE_VERSION) as
         | ModelMemo
         | undefined;
-      const buildModel = () => {
+      // The parsed files of the last scoped run (KeptParses): taken, so
+      // that only this analysis holds them; a full one lets them go first.
+      const scopedParses: {
+        kept: KeptParses | undefined;
+        model: ProjectModel | undefined;
+      } = {
+        kept: context.kept?.take(KEPT_PARSES, MODULE_VERSION) as
+          | KeptParses
+          | undefined,
+        model: undefined,
+      };
+      const buildModel = (scoped = false) => {
         const model = projectModel(
           files,
           context.contextFiles,
@@ -178,7 +192,9 @@ export function typescriptAnalysis(
           hooks.programCharacters,
           undefined,
           memo,
+          scoped && context.kept ? { kept: scopedParses.kept } : undefined,
         );
+        if (scoped) scopedParses.model = model;
         memo = model.memo;
         context.kept?.set(MODEL_MEMO, MODULE_VERSION, memo);
         return model;
@@ -249,7 +265,7 @@ export function typescriptAnalysis(
           firstIndex,
           declined,
           quiet,
-          buildModel,
+          buildModel: () => buildModel(true),
           run,
         };
         const candidate = scopedCandidate(attempt);
@@ -268,12 +284,16 @@ export function typescriptAnalysis(
               );
           if (scoped) {
             note(candidate.retriedOnly ? "reused" : "scoped");
+            const next = scopedParses.model?.keptParses();
+            if (next) context.kept?.set(KEPT_PARSES, MODULE_VERSION, next);
             return scoped;
           }
         }
       } catch {
         declined("an exception");
       }
+      scopedParses.kept = undefined;
+      scopedParses.model = undefined;
       // The full analysis reads the installed declarations afresh.
       if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
       note("full");
