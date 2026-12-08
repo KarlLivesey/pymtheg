@@ -24,6 +24,7 @@ import {
   saveStorePreparedCheckpoint,
   searchStore,
   storeActiveRevisionId,
+  storeIndexHeader,
   storeRevisions,
   storeStorageStats,
 } from "../dist/architecture/store.js";
@@ -54,7 +55,10 @@ import {
   recordChanges,
   triples,
 } from "../dist/storage/recorded-history.js";
-import { planningRecordsFor } from "../dist/architecture/plan-entities.js";
+import {
+  entitiesInIndexOrder,
+  planningRecordsFor,
+} from "../dist/architecture/plan-entities.js";
 import { prepareSave } from "../dist/architecture/prepared-save.js";
 import {
   planningIntegrityRegression,
@@ -65,6 +69,7 @@ import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
 import * as studio from "../dist/studio/service.js";
+import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
 const signal = new AbortController().signal;
 const database = (root) => join(root, ".pymtheg/shared", "architecture.sqlite");
@@ -151,7 +156,7 @@ test("saved versions keep their exact documents, names and order across reopen",
       const views = [];
       for (const [name, documents] of Object.entries(viewFixtures())) {
         await saveStoreCheckpoint(store, name, "local", documents);
-        const view = readStoreRowsView(store);
+        const view = await readStoreRowsView(store);
         // The revision's whole index, read back as the store reads it: its
         // documents in path order.
         const index = indexArchitecture(
@@ -167,6 +172,25 @@ test("saved versions keep their exact documents, names and order across reopen",
             index.entities.find((x) => x.id === e.id),
             `${name}: planning record ${e.id}`,
           );
+        // The records page lists, from the rows' view, what it lists from
+        // the whole index: every record in the index's order.
+        assert.deepEqual(
+          [...entitiesInIndexOrder(view, planning)],
+          [...entitiesInIndexOrder(index, planningRecordsFor(null, index))],
+          `${name}: records in index order`,
+        );
+        // The overview's summary and index, from the rows' view, are the
+        // whole index's (its documents in path order, as a fresh read
+        // lists them; the save's cached index keeps their saved order).
+        const { id, snapshotHash } = readStoreIndex(store);
+        assert.deepEqual(
+          [overviewSummary(view), storeIndexHeader(store, view)],
+          [
+            overviewSummary(index),
+            { ...index, id, snapshotHash, entities: [], edges: [] },
+          ],
+          `${name}: overview`,
+        );
         views.push([name, view, index]);
       }
       for (const [name, view, index] of views.slice(0, -1))
@@ -374,14 +398,17 @@ test("saved versions keep their exact documents, names and order across reopen",
         return statement;
       };
       try {
-        const held = readStoreRowsView(store);
+        const held = await readStoreRowsView(store);
         const planning = planningRecordsFor(store, held);
         assert.equal(planning.get("plan:R1").name, "Before");
         between = saveAfter;
         assert.equal(held.entity("plan:R1").name, "Before");
         assert.equal(between, undefined, "the commit came between");
         assert.equal(planning.get("plan:R1").name, "Before");
-        assert.equal(readStoreRowsView(store).entity("plan:R1").name, "After");
+        assert.equal(
+          (await readStoreRowsView(store)).entity("plan:R1").name,
+          "After",
+        );
       } finally {
         delete store.db.prepare;
       }
@@ -389,7 +416,7 @@ test("saved versions keep their exact documents, names and order across reopen",
       // it is in progress and again once that save rolls back, answers its
       // own revision both times.
       await saveStoreCheckpoint(store, "Before", "local", plan("Before"));
-      const kept = readStoreRowsView(store);
+      const kept = await readStoreRowsView(store);
       assert.equal(kept.entity("plan:R1").name, "Before");
       const other = await openArchitectureStore(root);
       await saveStoreCheckpoint(other, "Second", "local", plan("Second"));
@@ -780,6 +807,23 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
     );
     const overview = await studio.architectureOverview(app);
     assert.equal(overview.index.id, named.id);
+    // The summary overview (`summary=1`) is the whole one with counts in
+    // place of the records, for the active revision and an older one.
+    for (const revision of [undefined, reviewed.id]) {
+      const { index, ...whole } = await studio.architectureOverview(
+        app,
+        revision,
+      );
+      assert.deepEqual(
+        await studio.architectureOverview(app, revision, true),
+        {
+          ...whole,
+          index: { ...index, entities: [], edges: [] },
+          summary: overviewSummary(index),
+        },
+        `summary of ${revision ?? "the active revision"}`,
+      );
+    }
     assert.ok(
       overview.revisions.some((r) => r.label === "Ready for API review"),
     );

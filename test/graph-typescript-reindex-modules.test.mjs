@@ -46,7 +46,6 @@ const SHAPES = [
   {
     name: "a default export",
     file: "src/f.ts",
-    bodyScoped: false,
     files: {
       // Both files walk receivers in one program; a comment is scoped.
       "src/f.ts":

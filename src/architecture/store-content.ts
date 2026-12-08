@@ -297,6 +297,33 @@ function copyTree(value: unknown): unknown {
   return copy;
 }
 
+/** Checks a revision's documents against its recorded identity: a mismatch
+ * is refused; a legacy snapshot whose checksum this locale cannot rebuild
+ * is read with the warning returned. */
+export function snapshotIdentityWarning(
+  documents: ArchitectureIndex["documents"],
+  snapshot: string,
+  expectedContentHash: string | undefined,
+): string | undefined {
+  const canonical = documentSetHash(documents);
+  if (expectedContentHash !== undefined) {
+    if (canonical !== expectedContentHash)
+      throw Error("Stored architecture document identity mismatch");
+    return undefined;
+  }
+  if (canonical === snapshot) return undefined;
+  const legacy = hash(
+    JSON.stringify(
+      [...documents]
+        .sort((a, b) => a.path.localeCompare(b.path))
+        .map((d) => [d.path, d.hash]),
+    ),
+  );
+  return legacy === snapshot
+    ? undefined
+    : "Legacy snapshot ordering was not recorded. Individual document hashes were checked; the original snapshot checksum cannot be reconstructed in this locale. Re-export to retain a portable content checksum.";
+}
+
 /** Checks a loaded index against its recorded identity, caches it and returns a copy. */
 export function presentIndex(
   cache: Map<string, ArchitectureIndex>,
@@ -305,23 +332,12 @@ export function presentIndex(
   index: ArchitectureIndex,
   expectedContentHash?: string,
 ): ArchitectureIndex {
-  const canonical = documentSetHash(index.documents);
-  if (expectedContentHash !== undefined) {
-    if (canonical !== expectedContentHash)
-      throw Error("Stored architecture document identity mismatch");
-  } else if (canonical !== snapshot) {
-    const legacy = hash(
-      JSON.stringify(
-        [...index.documents]
-          .sort((a, b) => a.path.localeCompare(b.path))
-          .map((d) => [d.path, d.hash]),
-      ),
-    );
-    if (legacy !== snapshot)
-      index.warnings.push(
-        "Legacy snapshot ordering was not recorded. Individual document hashes were checked; the original snapshot checksum cannot be reconstructed in this locale. Re-export to retain a portable content checksum.",
-      );
-  }
+  const warning = snapshotIdentityWarning(
+    index.documents,
+    snapshot,
+    expectedContentHash,
+  );
+  if (warning) index.warnings.push(warning);
   const view = { ...index, id: chosen, snapshotHash: snapshot };
   cache.set(chosen, view);
   while (cache.size > 3) cache.delete(cache.keys().next().value!);

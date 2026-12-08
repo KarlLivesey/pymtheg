@@ -126,30 +126,15 @@ export async function architectureRecordsPage(
 }
 
 /** A revision's records in index order, its planning records read from the
- * rows (`planningRecordsFor`): kept per Studio for the last revision read,
- * since a revision never changes, so a page or a search reads no store. */
-const ordered = new WeakMap<
-  ArchitectureAccess,
-  { revision: string; entities: ArchitectureEntity[] }
->();
+ * rows (`planningRecordsFor`) a document at a time as they are asked for,
+ * so a page holds one document's records, not every record: the view's own
+ * planning records when it holds them, else the rows (a rows view's are
+ * the rows'), read straight after the await (a changed snapshot reopens the
+ * reader). */
 async function orderedRecords(
   architecture: ArchitectureAccess,
   view: ArchitectureView,
 ) {
-  const kept = ordered.get(architecture);
-  if (kept?.revision === view.id) return kept.entities;
-  // The view's own planning records when it holds them; else the rows,
-  // read straight after the await (a changed snapshot reopens the reader).
-  let holds = false;
-  for (const e of view.entities())
-    if (e.planning) {
-      holds = true;
-      break;
-    }
-  const records = holds
-    ? planningRecordsFor(null, view)
-    : planningRecordsFor(await architectureAccess.open(architecture), view);
-  const entities = [...entitiesInIndexOrder(view, records)];
-  ordered.set(architecture, { revision: view.id, entities });
-  return entities;
+  const store = await architectureAccess.open(architecture);
+  return entitiesInIndexOrder(view, planningRecordsFor(store, view));
 }

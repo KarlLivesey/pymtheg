@@ -173,8 +173,9 @@ export async function architectureView(
 export async function architectureOverview(
   service: StudioService,
   revision?: string,
+  summary = false,
 ) {
-  return queries.architectureOverview(service.architecture, revision);
+  return queries.architectureOverview(service.architecture, revision, summary);
 }
 
 export async function architecturePlanningRecords(
