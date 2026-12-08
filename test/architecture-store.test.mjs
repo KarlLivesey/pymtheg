@@ -282,6 +282,53 @@ test("saved versions keep their exact documents, names and order across reopen",
           "4",
         );
       }
+      // A large text is stored in chunks: the rows' view takes its size in
+      // UTF-8 bytes from them, unread, as reading it gives.
+      await saveStoreCheckpoint(store, "Large", "local", [
+        {
+          path: "large.md",
+          text:
+            "# Große Überschrift\n" + "Zeile äöü — 😀 mit Text\n".repeat(5000),
+        },
+        planDocument("architecture/plan.json", [planRecord("R1")]),
+      ]);
+      {
+        const view = await readStoreRowsView(store);
+        const whole = readStoreIndex(store);
+        assert.equal(view.nativeRows, true);
+        assert.deepEqual(
+          [view.documents, view.measurements],
+          [whole.documents, whole.measurements],
+        );
+      }
+      // A store whose texts are UTF-16 gives no UTF-8 sizes from them: its
+      // documents are read, so their sizes are a whole read's.
+      {
+        const other = await mkdtemp(join(tmpdir(), "pym-utf16-"));
+        try {
+          await mkdir(join(other, ".pymtheg/shared"), { recursive: true });
+          const db = new DatabaseSync(database(other));
+          db.exec(
+            "PRAGMA encoding = 'UTF-16le'; CREATE TABLE t(x); DROP TABLE t;",
+          );
+          db.close();
+          const wide = await openArchitectureStore(other);
+          try {
+            await saveStoreCheckpoint(wide, "UTF-16", "local", [
+              { path: "notes.md", text: "äöü — 😀\n" },
+              planDocument("architecture/plan.json", [planRecord("R1")]),
+            ]);
+            assert.deepEqual(
+              (await readStoreRowsView(wide)).documents,
+              readStoreIndex(wide).documents,
+            );
+          } finally {
+            closeArchitectureStore(wide);
+          }
+        } finally {
+          await rm(other, { recursive: true, force: true });
+        }
+      }
       // A save's changed records, with the native records of the pages it
       // left alone read from the rows, are those the whole indexes differ by.
       const inPathOrder = (documents) =>
@@ -1008,4 +1055,75 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       );
     }
     assert.deepEqual(await studio.exportArchitectureHistory(app), before);
+
+    // A planning save takes its head's plan pages unread, so it checks them
+    // before it writes: a page whose stored text is not what its hash says
+    // refuses the save, and nothing is committed. Read without current
+    // facts, such a page is refused, never reported as invalid JSON.
+    const page = (n, ids) =>
+      planDocument(
+        `architecture/plan/0000${n}.json`,
+        ids.map((id) => planRecord(id, { title: "Record " + id })),
+      );
+    let paged = await studio.editArchitectureDocument(
+      app,
+      (await studio.architectureOverview(app)).activeRevision,
+      page(1, ["P0"]).path,
+      page(
+        1,
+        Array.from({ length: 1000 }, (_, i) => "P" + i),
+      ).text,
+      "Page 1",
+      signal,
+    );
+    paged = await studio.editArchitectureDocument(
+      app,
+      paged.id,
+      page(2, ["Q1"]).path,
+      page(2, ["Q1"]).text,
+      "Page 2",
+      signal,
+    );
+    const edit = async (title) => {
+      const q1 = await studio.architectureRecord(app, paged.id, "plan:Q1");
+      return studio.savePlanItem(
+        app,
+        paged.id,
+        { ...q1.data, title },
+        title,
+        signal,
+        { document: q1.entity.document, originalId: "Q1" },
+      );
+    };
+    paged = await edit("Saved");
+    const db = new DatabaseSync(database(root));
+    const state = () => [
+      db.prepare("SELECT value FROM meta WHERE key='active'").get().value,
+      db.prepare("SELECT count(*) AS n FROM recorded_changes").get().n,
+    ];
+    const snapshot = db
+      .prepare("SELECT snapshot FROM checkpoints WHERE id=?")
+      .get(paged.id).snapshot;
+    const { hash: pageHash } = db
+      .prepare("SELECT hash FROM documents WHERE revision=? AND path=?")
+      .get(snapshot, page(1, []).path);
+    const { parts } = db
+      .prepare("SELECT parts FROM blobs WHERE hash=?")
+      .get(pageHash);
+    db.prepare(
+      parts
+        ? "UPDATE blob_chunks SET text = replace(text, 'Record', 'Rekord') WHERE hash=?"
+        : "UPDATE blobs SET text = replace(text, 'Record', 'Rekord') WHERE hash=?",
+    ).run(parts ? JSON.parse(parts)[0] : pageHash);
+    const was = state();
+    await assert.rejects(edit("Refused"), /corrupt/);
+    assert.deepEqual(state(), was);
+    db.exec("UPDATE plan_documents SET hash = 'stale'");
+    db.close();
+    const reader = await openArchitectureStore(root, { readOnly: true });
+    try {
+      await assert.rejects(readStoreRowsView(reader), /corrupt/);
+    } finally {
+      closeArchitectureStore(reader);
+    }
   }));

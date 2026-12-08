@@ -58,8 +58,11 @@ function documentFragment(
       build.warnings.push(exactNumbersWarning(d.path, planRead.exactNumbers));
   } else if (d.path.toLowerCase().endsWith(".json")) {
     let raw: unknown;
+    // Read before parsing: a stored text that is not what its hash says is
+    // refused, never reported as invalid JSON.
+    const text = d.text;
     try {
-      const parsedJson = parseArchitectureJson(d.text);
+      const parsedJson = parseArchitectureJson(text);
       raw = parsedJson.value;
       if (parsedJson.exactNumbers)
         build.warnings.push(
