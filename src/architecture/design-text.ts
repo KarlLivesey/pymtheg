@@ -22,7 +22,7 @@ import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, join, sep } from "node:path";
 import { hash } from "../shared/identity.js";
-import { compareText, sortedJson } from "../shared/order.js";
+import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
@@ -37,7 +37,6 @@ import {
 } from "./import-merge.js";
 import {
   canonicalPlanItem,
-  planItemSchema,
   type ArchitectureDocument,
 } from "./schema.js";
 
