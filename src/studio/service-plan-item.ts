@@ -38,6 +38,7 @@ import {
   type PlanItem,
 } from "../architecture/schema.js";
 import { nextRecordId } from "../architecture/planning.js";
+import { newRecordDocument } from "../architecture/plan-pages.js";
 import { StudioError } from "./errors.js";
 import type { StudioFile } from "./protocol.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -102,7 +103,11 @@ export async function savePlanItem(
       : revision === head?.id
         ? head
         : await readStoreIndexAsync(store, revision);
-    const path = target?.document ?? nativePlanPath,
+    // A new record goes where the plan store would put it: `plan.json`, or
+    // the last page of a paged plan (plan-pages.ts).
+    const path =
+        target?.document ??
+        (head ? newRecordDocument(store, head.id) : nativePlanPath),
       originalId = target?.originalId ?? item.id;
     const logicalId = "plan:" + item.id;
     const existingIds =

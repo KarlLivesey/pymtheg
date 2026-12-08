@@ -196,6 +196,88 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       await textOf(target, (await head(target)).id, "req.md"),
       "Changed after move",
     );
+    // An imported catalogue's call edges against the signatures they call:
+    // exit 1 on a disagreement, 2 when only unresolved remain, 0 when every
+    // argument agrees.
+    const catalogue = join(root, "catalogue");
+    await mkdir(catalogue);
+    const contracts = async (args, edges, ...flags) => {
+      await writeFile(
+        join(catalogue, "api.json"),
+        JSON.stringify({
+          functions: [
+            { id: "api.run", name: "run", owner: "api", args, edges },
+            {
+              id: "api.count",
+              name: "count",
+              owner: "api",
+              args: { n: "Nat" },
+            },
+          ],
+          types: {},
+        }),
+      );
+      assert.equal(cli(catalogue, "--into", copy).status, 0);
+      return spawnSync(
+        process.execPath,
+        [
+          resolve("dist/cli/main.js"),
+          "architecture",
+          "contracts",
+          "--root",
+          copy,
+          ...flags,
+        ],
+        { encoding: "utf8" },
+      );
+    };
+    // A design with no catalogue has nothing to check: not a pass.
+    const none = spawnSync(
+      process.execPath,
+      [
+        resolve("dist/cli/main.js"),
+        "architecture",
+        "contracts",
+        "--root",
+        copy,
+        "--json",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.deepEqual(
+      [none.status, JSON.parse(none.stdout).error.message],
+      [
+        3,
+        "This design has no imported catalogue function with call edges to check",
+      ],
+    );
+    const disagrees = await contracts(
+      { label: "String" },
+      [{ callee: "api.count", bindings: { n: "label" } }],
+      "--json",
+    );
+    const report = JSON.parse(disagrees.stdout);
+    assert.deepEqual(
+      [disagrees.status, report.counts, report.functions[0].rows[0].reasons],
+      [
+        1,
+        { agrees: 0, disagrees: 1, unresolved: 0 },
+        ["T002: Expected Nat, got String"],
+      ],
+    );
+    const unbound = await contracts({ label: "String" }, [
+      { callee: "api.count" },
+    ]);
+    assert.equal(unbound.status, 2, unbound.stdout + unbound.stderr);
+    assert.match(unbound.stdout, /n: unresolved: n: no binding/);
+    const agrees = await contracts({ n: "Nat" }, [
+      { callee: "api.count", bindings: { n: "n" } },
+    ]);
+    assert.equal(agrees.status, 0, agrees.stdout + agrees.stderr);
+    assert.match(
+      agrees.stdout,
+      /1 arguments agree \(--json lists every row\), 0 disagree, 0 unresolved/,
+    );
   }));
 
 test("CLI refresh keeps native plans and needs consent to break their links", () =>
