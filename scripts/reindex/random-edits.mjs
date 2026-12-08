@@ -6,7 +6,7 @@
 //   node scripts/reindex/random-edits.mjs <dist> <scratch> <repo id> <seed> <count> <out.json>
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -19,7 +19,7 @@ const [distArg, scratch, id, seedArg, countArg, outArg, ...flags] =
   process.argv.slice(2);
 if (!outArg)
   throw Error(
-    "usage: random-edits.mjs <dist> <scratch> <repo id> <seed> <count> <out.json> [--resume] [--store-dir DIR] [--cache-pages N] [--command] [--scoped-mix] [--more-go] [--gomod-meaning] [--name-delta] [--no-edit-runs] [--mcp] [--readable] [--files LIST.json]",
+    "usage: random-edits.mjs <dist> <scratch> <repo id> <seed> <count> <out.json> [--resume] [--store-dir DIR] [--cache-pages N] [--command] [--scoped-mix] [--more-go] [--gomod-meaning] [--name-delta] [--no-edit-runs] [--mcp] [--sync] [--readable] [--files LIST.json]",
   );
 const dist = resolve(distArg);
 const expectedSteps = Number(countArg);
@@ -66,7 +66,11 @@ const nameDelta = flags.includes("--name-delta");
 const noEditRuns = flags.includes("--no-edit-runs");
 // C-55: each incremental index runs through the MCP server's graph jobs:
 // one persistent worker with its index session, as the server runs it.
-const mcp = flags.includes("--mcp");
+// --sync: the same jobs in the sync child process, as auto-sync runs them;
+// its session may keep a program. Records the child's CPU and its resting
+// memory (RSS once the index has finished).
+const sync = flags.includes("--sync");
+const mcp = sync || flags.includes("--mcp");
 // C-36: --scoped-mix weights Rust edits to those that can keep the surface.
 const scopedMix = flags.includes("--scoped-mix");
 // --readable: a TypeScript edit whose result does not parse cleanly is
@@ -173,8 +177,12 @@ async function incrementalMcp(metrics) {
     graphJobs = await import(
       pathToFileURL(join(dist, "mcp/graph-jobs.js")).href
     );
-    jobs = graphJobs.createGraphJobs(root);
+    jobs = graphJobs.createGraphJobs(
+      root,
+      sync ? { separateProcess: true } : {},
+    );
   }
+  const childCpu = sync ? childUsage().cpuMs : 0;
   const cpu = process.cpuUsage();
   const started = performance.now();
   const job = graphJobs.start(jobs, { command: "index" });
@@ -193,8 +201,33 @@ async function incrementalMcp(metrics) {
       session: job.session,
       generation: jobs.generation,
       maxRssKiB: process.resourceUsage().maxRSS,
+      ...(sync
+        ? {
+            childCpuMs: childUsage().cpuMs - childCpu,
+            childRestingRssKiB: childUsage().rssKiB,
+          }
+        : {}),
     }),
   );
+}
+/** This process's children (the sync process): CPU used and RSS now (Linux). */
+function childUsage() {
+  let cpuMs = 0,
+    rssKiB = 0;
+  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+    let stat;
+    try {
+      stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    } catch {
+      continue;
+    }
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    if (Number(fields[1]) !== process.pid) continue;
+    // utime and stime in clock ticks (100 a second), RSS in pages.
+    cpuMs += (Number(fields[11]) + Number(fields[12])) * 10;
+    rssKiB += Number(fields[21]) * 4;
+  }
+  return { cpuMs, rssKiB };
 }
 async function incremental(metrics) {
   if (mcp) return await incrementalMcp(metrics);
@@ -407,6 +440,14 @@ for (let step = 0; step < expectedSteps; step++) {
           fullPass: Object.keys(measured.counts ?? {})
             .filter((key) => key.startsWith("analyze.rust.fullPass."))
             .map((key) => key.slice("analyze.rust.fullPass.".length)),
+          residentFactsKept:
+            measured.counts?.["analyze.rust.residentFactsKept"] ?? 0,
+        }
+      : {}),
+    ...(sync
+      ? {
+          childCpuMs: measured.childCpuMs,
+          childRestingRssKiB: measured.childRestingRssKiB,
         }
       : {}),
     ...(noEdit ? { noEdit } : {}),
