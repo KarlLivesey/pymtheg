@@ -7,6 +7,7 @@
  * changes one or two chunks, and saving it stores those chunks and a list of
  * chunk hashes, not another copy of the whole text.
  */
+import { createHash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 
@@ -129,6 +130,39 @@ function joinParts(db: Database, parts: string) {
       return text;
     })
     .join("");
+}
+
+/** A chunked stored text's hash (as `hash` of its joined text) and
+ * length, hashed chunk by chunk so that the joined text is never built.
+ * Only for a UTF-8 database: a text read from it holds no lone surrogate,
+ * so hashing its chunks in turn hashes their join. Null unless the text is
+ * stored as a list of chunk keys whose chunks are all stored as text: a
+ * text stored whole or not at all, or not as it should be, is for
+ * `blobText` to read or refuse. */
+export function chunkedBlobDigest(db: Database, version: number, key: string) {
+  if (!chunkedStorage(version)) return null;
+  const parts = db
+    .prepare("SELECT parts FROM blobs WHERE hash=?")
+    .get(key)?.parts;
+  if (typeof parts !== "string") return null;
+  let keys: unknown;
+  try {
+    keys = JSON.parse(parts);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string"))
+    return null;
+  const chunk = db.prepare("SELECT text FROM blob_chunks WHERE hash=?");
+  const digest = createHash("sha256");
+  let length = 0;
+  for (const part of keys) {
+    const text = chunk.get(part)?.text;
+    if (typeof text !== "string") return null;
+    length += text.length;
+    digest.update(text);
+  }
+  return { hash: digest.digest("hex"), length };
 }
 
 /** Every stored text, one at a time, in hash order. */

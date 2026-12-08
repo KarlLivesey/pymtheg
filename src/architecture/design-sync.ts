@@ -37,11 +37,13 @@ import {
   noManifest,
   readManifest,
   scanDesignFolder,
+  heldFolderCheck,
   streamedDigest,
   stateDigest,
   writeManifest,
   writeManifestChanges,
   mapDigests,
+  type FolderFile,
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
@@ -351,12 +353,56 @@ async function readCheck(
     manifestHeld = false;
   }
   try {
-    // The manifest of the folder the walk is in, read in path order beside
-    // the walk's own (it meets a folder's files together, in path order):
-    // nothing is held per file. A row the two orders disagree on (byte and
-    // code-unit order differ only past U+FFFF) is passed over, and its file
-    // read and digested, as a file the manifest does not know is. The
-    // folder's digest is made only when the manifest does not decide.
+    // With the manifest written with the held digest, the check compares
+    // file by file and needs no order: each row's file is looked at by its
+    // path and each file the folder lists looked up as a row
+    // (`heldFolderCheck`), nothing held per file or per directory. A folder it leaves to a walk in order is
+    // walked in order, so what is refused is what that walk refuses.
+    const seen =
+      keepFrom === undefined
+        ? undefined
+        : (
+            path: string,
+            file: FolderFile,
+            entry: { digest: string; stat: string } | undefined,
+          ) => {
+            const stat = settledKey(file.stat, file.modifiedNs, keepFrom);
+            if (stat && entry?.stat !== stat)
+              keys.set(path, { digest: file.digest, stat });
+          };
+    let folder: ReturnType<typeof streamedDigest> | undefined;
+    if (manifestHeld && rows)
+      try {
+        const all = db!.prepare(
+          "SELECT path, digest, stat FROM design_text_files ORDER BY path",
+        );
+        all.setReturnArrays(true);
+        const unlisted = db!.prepare(
+          "SELECT count(*) AS n FROM json_each(?) AS j WHERE NOT EXISTS (SELECT 1 FROM design_text_files WHERE path = j.value)",
+        );
+        const check = heldFolderCheck(
+          root,
+          all.iterate() as Iterable<Row>,
+          (paths) => Number(unlisted.get(JSON.stringify(paths))?.n) === 0,
+          seen,
+        );
+        folder = check && {
+          digest: undefined,
+          blank: check.blank,
+          files: check.files,
+          known: check.known,
+        };
+      } catch {
+        // Any fault is the walk in order's to report, as it reports it.
+        keys.clear();
+      }
+    // Otherwise the manifest of the folder the walk is in, read in path
+    // order beside the walk's own (it meets a folder's files together, in
+    // path order): nothing is held per file. A row the two orders disagree
+    // on (byte and code-unit order differ only past U+FFFF) is passed over,
+    // and its file read and digested, as a file the manifest does not know
+    // is. The folder's digest is made only when the manifest does not
+    // decide.
     type Row = [string, string, string];
     let folderOf: string | undefined;
     let one: ReturnType<ReturnType<typeof openDatabase>["prepare"]> | undefined;
@@ -366,46 +412,41 @@ async function readCheck(
       const next = cursor!.next();
       return next.done ? undefined : next.value;
     };
-    const folder = streamedDigest(
-      root,
-      (path) => {
-        if (!rows) return undefined;
-        // A path with a character past U+FFFF sorts apart in the store's
-        // order (by bytes) and the walk's (by code units): looked up by
-        // itself, the cursor left where it is.
-        if (/[\uD800-\uDFFF]/.test(path)) {
-          const exact = (one ??= db!.prepare(
-            "SELECT digest, stat FROM design_text_files WHERE path = ?",
-          )).get(path);
-          return exact
-            ? { digest: String(exact.digest), stat: String(exact.stat) }
+    if (folder === undefined)
+      folder = streamedDigest(
+        root,
+        (path) => {
+          if (!rows) return undefined;
+          // A path with a character past U+FFFF sorts apart in the store's
+          // order (by bytes) and the walk's (by code units): looked up by
+          // itself, the cursor left where it is.
+          if (/[\uD800-\uDFFF]/.test(path)) {
+            const exact = (one ??= db!.prepare(
+              "SELECT digest, stat FROM design_text_files WHERE path = ?",
+            )).get(path);
+            return exact
+              ? { digest: String(exact.digest), stat: String(exact.stat) }
+              : undefined;
+          }
+          const at = path.slice(0, path.lastIndexOf("/") + 1);
+          if (at !== folderOf) {
+            cursor?.return?.();
+            folderOf = at;
+            // "/" + 1 is "0": every path under the folder sorts before it.
+            const end = at ? at.slice(0, -1) + "0" : "\u{10ffff}";
+            cursor = rows
+              .iterate(at, end, at)
+              [Symbol.iterator]() as Iterator<Row>;
+            row = advance();
+          }
+          while (row && compareText(row[0], path) < 0) row = advance();
+          return row && row[0] === path
+            ? { digest: row[1], stat: row[2] }
             : undefined;
-        }
-        const at = path.slice(0, path.lastIndexOf("/") + 1);
-        if (at !== folderOf) {
-          cursor?.return?.();
-          folderOf = at;
-          // "/" + 1 is "0": every path under the folder sorts before it.
-          const end = at ? at.slice(0, -1) + "0" : "\u{10ffff}";
-          cursor = rows
-            .iterate(at, end, at)
-            [Symbol.iterator]() as Iterator<Row>;
-          row = advance();
-        }
-        while (row && compareText(row[0], path) < 0) row = advance();
-        return row && row[0] === path
-          ? { digest: row[1], stat: row[2] }
-          : undefined;
-      },
-      !manifestHeld,
-      keepFrom === undefined
-        ? undefined
-        : (path, file, entry) => {
-            const stat = settledKey(file.stat, file.modifiedNs, keepFrom);
-            if (stat && entry?.stat !== stat)
-              keys.set(path, { digest: file.digest, stat });
-          },
-    );
+        },
+        !manifestHeld,
+        seen,
+      );
     cursor?.return?.();
     const answer = (result: "none" | "current" | undefined) => ({
       result,

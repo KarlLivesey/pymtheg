@@ -1095,6 +1095,21 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
         { document: q1.entity.document, originalId: "Q1" },
       );
     };
+    // The native plan, chunked: a save leaves it unread but for its check.
+    const plan = planDocument(
+      "architecture/plan.json",
+      Array.from({ length: 1000 }, (_, i) =>
+        planRecord("N" + i, { title: "Record N" + i }),
+      ),
+    );
+    paged = await studio.editArchitectureDocument(
+      app,
+      paged.id,
+      plan.path,
+      plan.text,
+      "Plan",
+      signal,
+    );
     paged = await edit("Saved");
     const db = new DatabaseSync(database(root));
     const state = () => [
@@ -1104,17 +1119,38 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
     const snapshot = db
       .prepare("SELECT snapshot FROM checkpoints WHERE id=?")
       .get(paged.id).snapshot;
+    // A chunk list that is not a list of chunk keys (here the string "@",
+    // with a chunk "@" holding the plan's exact text) is refused as a read
+    // refuses it, before anything is committed.
+    const { hash: planHash } = db
+      .prepare("SELECT hash FROM documents WHERE revision=? AND path=?")
+      .get(snapshot, plan.path);
+    const planParts = db
+      .prepare("SELECT parts FROM blobs WHERE hash=?")
+      .get(planHash).parts;
+    const chunkOf = db.prepare("SELECT text FROM blob_chunks WHERE hash=?");
+    db.prepare("INSERT INTO blob_chunks VALUES('@',?)").run(
+      JSON.parse(planParts)
+        .map((key) => chunkOf.get(key).text)
+        .join(""),
+    );
+    const setParts = db.prepare("UPDATE blobs SET parts=? WHERE hash=?");
+    setParts.run('"@"', planHash);
+    const unchanged = state();
+    await assert.rejects(edit("Refused"));
+    assert.deepEqual(state(), unchanged);
+    setParts.run(planParts, planHash);
     const { hash: pageHash } = db
       .prepare("SELECT hash FROM documents WHERE revision=? AND path=?")
       .get(snapshot, page(1, []).path);
     const { parts } = db
       .prepare("SELECT parts FROM blobs WHERE hash=?")
       .get(pageHash);
+    // The page is chunked: its check hashes the stored chunks.
+    assert.ok(parts);
     db.prepare(
-      parts
-        ? "UPDATE blob_chunks SET text = replace(text, 'Record', 'Rekord') WHERE hash=?"
-        : "UPDATE blobs SET text = replace(text, 'Record', 'Rekord') WHERE hash=?",
-    ).run(parts ? JSON.parse(parts)[0] : pageHash);
+      "UPDATE blob_chunks SET text = replace(text, 'Record', 'Rekord') WHERE hash=?",
+    ).run(JSON.parse(parts)[0]);
     const was = state();
     await assert.rejects(edit("Refused"), /corrupt/);
     assert.deepEqual(state(), was);
