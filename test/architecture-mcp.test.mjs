@@ -238,6 +238,7 @@ test("agents search every part of long records in a read-only store without chan
               },
             ],
             ["svc.consume", "T2", { args: { value: "Nat" } }],
+            ["svc.handlers[kind]", "T17", { args: { value: "Nat" } }],
             // Withheld types on both sides: one undefined name, and two
             // identical descriptors the model does not express.
             [
@@ -290,7 +291,13 @@ test("agents search every part of long records in a read-only store without chan
                   { callee: "svc.load" },
                   { callee: "svc.consume", bindings: { value: "svc.load" } },
                   { callee: "svc.consume", kind: "event" },
-                  { callee: "handlers[kind]" },
+                  // An expression, though a record has it as its ID.
+                  {
+                    callee: "svc.handlers[kind]",
+                    bindings: { value: "svc.load" },
+                  },
+                  // A dotted name with a non-ASCII letter is a name.
+                  { callee: "svc.gonè" },
                 ],
               },
             ],
@@ -745,6 +752,7 @@ test("agents search every part of long records in a read-only store without chan
           [4, "value", "agrees"],
           [5, "", "unresolved"],
           [6, "", "unresolved"],
+          [7, "", "unresolved"],
           [0, "", "unresolved"],
         ],
       );
@@ -773,7 +781,7 @@ test("agents search every part of long records in a read-only store without chan
             { type: "Receipt", from: { parameter: "receipt" } },
             false,
           ],
-          ["argument", "call", null, null, false],
+          ["argument", "call", "Nat", null, false],
           [
             "argument",
             "call",
@@ -783,6 +791,7 @@ test("agents search every part of long records in a read-only store without chan
           ],
           ["call", "event", null, null, true],
           ["call", "call", null, null, true],
+          ["call", "call", null, null, false],
           ["result", "result", "Nat", null, false],
         ],
       );

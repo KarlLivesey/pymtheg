@@ -620,7 +620,12 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
         return bound.as;
       }
       unresolved.push({ where: `${flowName} → ${callee}`, what: bound });
-      step.arguments.push({ parameter: p.name, bound: null, reason: bound });
+      step.arguments.push({
+        parameter: p.name,
+        bound: null,
+        type: p.type,
+        reason: bound,
+      });
       return `unknown ${quoted(bound)}`;
     });
     // A binding for no parameter of the callee is a fact the model drops.

@@ -93,7 +93,7 @@ export interface CatalogueContracts {
 
 /** A callee written as a name or path (`svc.load`, `crate::run`, `x.y-z`);
  * anything else is an expression the catalogue evaluates at run time. */
-const namePath = /^[\w$]+(?:(?:\.|::|-)[\w$]+)*$/;
+const namePath = /^[\p{L}\p{N}_$]+(?:(?:\.|::|-)[\p{L}\p{N}_$]+)*$/u;
 
 const modelFile = "record-model.pym";
 const isLink = (path: string) => {
@@ -164,18 +164,30 @@ export async function catalogueContracts(
         step: step.step,
         kind: step.kind,
       };
-      if (step.unresolved) {
-        const dynamic =
-          step.kind !== "call" ||
-          (step.to.startsWith("unresolved:") && !namePath.test(step.callee));
+      // Decided before the callee is looked at: an expression callee is
+      // dynamic even when a record happens to have that text as its ID.
+      const dynamic = step.kind !== "call" || !namePath.test(step.callee);
+      if (step.unresolved || dynamic) {
         rows.push({
           ...edge,
           role: "call",
           ...(dynamic ? { dynamic } : {}),
           parameter: "",
           agreement: "unresolved",
-          reasons: [step.unresolved],
+          reasons: [
+            step.unresolved ??
+              `${step.callee}: written as an expression, not a name; its callee is known only at run time`,
+          ],
         });
+        // The model's findings on its arguments are not this call's.
+        for (const arg of step.arguments)
+          for (const d of errors)
+            if (
+              arg.span &&
+              d.span.start < arg.span.end &&
+              d.span.end > arg.span.start
+            )
+              claimed.add(d);
         continue;
       }
       for (const arg of step.arguments) {
