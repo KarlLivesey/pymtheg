@@ -23,6 +23,7 @@ import {
   link,
   mkdir,
   readFile,
+  readlink,
   realpath,
   rename,
   stat,
@@ -31,7 +32,14 @@ import {
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
-import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
+import {
+  basename,
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  resolve,
+} from "node:path";
 import { identity, json } from "../shared/identity.js";
 import {
   projectTrustValues,
@@ -130,38 +138,69 @@ export async function cacheInsideCheckout(root: string): Promise<boolean> {
   return insideCheckout(userCacheDirectory(), root);
 }
 /**
- * Whether a folder is the checkout or lies inside it, by file identity: it
- * and each parent up to the file-system root are compared with the checkout
- * root by device and inode, so neither spelling, symlinks nor a
- * case-insensitive or normalising file system can hide it.
+ * Whether a folder is the checkout or lies inside it, by file identity:
+ * levels of the folder are compared with the checkout root by device and
+ * inode, so neither spelling, symlinks nor a case-insensitive or
+ * normalising file system can hide it. The folder as written, its nearest
+ * existing ancestor resolved, and the folder resolved are each walked up;
+ * any of them reaching the checkout refuses it.
  */
 export async function insideCheckout(
   folder: string,
   root: string,
 ): Promise<boolean> {
-  let rootInfo;
+  const rootInfo = await stat(root).catch(() => undefined);
+  if (!rootInfo) return false;
+  // Each level up from `start`, compared with the checkout by identity.
+  const reaches = async (start: string): Promise<boolean> => {
+    for (let dir = start; ; ) {
+      try {
+        const info = await stat(dir);
+        if (info.dev === rootInfo.dev && info.ino === rootInfo.ino) return true;
+      } catch {
+        /* an unreadable or missing level: keep walking up */
+      }
+      const parent = dirname(dir);
+      if (parent === dir) return false;
+      dir = parent;
+    }
+  };
+  // Refused when any of three walks reaches the checkout:
+  // (1) the folder as written, level by level (a link inside the checkout
+  // is a level of it, wherever the link points);
+  if (await reaches(folder)) return true;
+  // (3) the folder resolved, when it exists;
   try {
-    rootInfo = await stat(root);
+    if (await reaches(await realpath(folder))) return true;
   } catch {
-    return false;
+    /* not there (or a dangling link): walk (2) decides */
   }
+  // (2) where a folder not made yet would be made: its nearest existing
+  // ancestor, resolved through any link, a dangling one followed to where
+  // it points.
   let dir = folder;
-  try {
-    dir = await realpath(folder);
-  } catch {
-    /* compare what exists of it */
-  }
-  for (;;) {
+  for (let links = 0; ; ) {
     try {
-      const info = await stat(dir);
-      if (info.dev === rootInfo.dev && info.ino === rootInfo.ino) return true;
+      dir = await realpath(dir);
+      break;
     } catch {
-      /* an unreadable or missing level: keep walking up */
+      /* not there: a dangling link, or a level to go up from */
+    }
+    let target: string | undefined;
+    try {
+      target = await readlink(dir);
+    } catch {
+      /* not a link */
+    }
+    if (target !== undefined && ++links <= 40) {
+      dir = resolve(dirname(dir), target);
+      continue;
     }
     const parent = dirname(dir);
-    if (parent === dir) return false;
+    if (parent === dir) break;
     dir = parent;
   }
+  return reaches(dir);
 }
 /** Whether a tool file lies inside the checkout (its folder, by identity). */
 export async function toolInsideCheckout(

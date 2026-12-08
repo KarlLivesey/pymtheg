@@ -62,6 +62,19 @@ export interface KeptState {
    * it lives only as long as the module keeps it (or sets it again).
    */
   take(name: string, key: string): unknown;
+  /**
+   * The module has let go of what it took and starts work that must not
+   * grow over it (a full analysis): the session collects the memory now,
+   * where it was given a collector.
+   */
+  release(): void;
+  /**
+   * The bound, in bytes of stored JSON, on a project's program (its decoded
+   * facts, a resolver's state) a module may keep. Absent where nothing of
+   * the kind may be kept: only a session in a process of its own, which
+   * ends when idle (the sync child process), sets it.
+   */
+  readonly programBytes?: number;
 }
 export interface Kept {
   key: string;
@@ -105,8 +118,12 @@ export interface IndexSession {
   readonly maxValues: number;
   /** C-55: the limit on kept module inputs, when not the default. */
   readonly keptInputBytes?: number;
+  /** The bound on a kept program (KeptState.programBytes), when one may be kept. */
+  readonly programBytes?: number;
   /** Module discoveries, runs begun, and times something kept was dropped. */
   readonly counts: { loads: number; runs: number; dropped: number };
+  /** A full garbage collection of the session's thread, if it has one. */
+  readonly collect?: () => void;
 }
 
 export function indexSession(
@@ -115,6 +132,10 @@ export function indexSession(
     maxValuesPerModule?: number;
     /** C-55: above this many bytes of stored JSON no input is kept. */
     keptInputBytes?: number;
+    /** KeptState.programBytes; absent: no program is kept. */
+    programBytes?: number;
+    /** A full garbage collection of the session's thread (`release`). */
+    collect?: () => void;
   } = {},
 ): IndexSession {
   return {
@@ -129,7 +150,11 @@ export function indexSession(
     ...(options.keptInputBytes !== undefined
       ? { keptInputBytes: options.keptInputBytes }
       : {}),
+    ...(options.programBytes !== undefined
+      ? { programBytes: options.programBytes }
+      : {}),
     counts: { loads: 0, runs: 0, dropped: 0 },
+    ...(options.collect ? { collect: options.collect } : {}),
   };
 }
 /** The language modules, discovered once per session. */
@@ -248,12 +273,16 @@ export function runKept(
       run.taken?.get(module)?.delete(name);
       return entry && entry.key === key ? entry.value : undefined;
     },
+    release: () => run.session.collect?.(),
     set: (name, key, value) => {
       if (run.settled) return;
       const map = run.pending.get(module) ?? new Map<string, Kept>();
       map.set(name, { key, value });
       run.pending.set(module, map);
     },
+    ...(run.session.programBytes !== undefined
+      ? { programBytes: run.session.programBytes }
+      : {}),
   };
 }
 /**

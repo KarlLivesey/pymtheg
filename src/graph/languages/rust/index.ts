@@ -14,6 +14,8 @@ import { parseRust } from "./parse.js";
 import { parseInWorkers } from "../../parse-pool.js";
 import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
+import { carryResident, dropResident, residentScoped } from "./resident.js";
+import type { KeptState } from "../../session.js";
 import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
 import {
   cargoInputs,
@@ -199,6 +201,7 @@ const rust: LanguageModule = {
     refreshDependencies,
     dependencyInputs,
     emit,
+    kept,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
@@ -263,6 +266,8 @@ const rust: LanguageModule = {
       if (declined) count(`analyze.rust.movedFactsDeclined.${declined}`);
       else {
         count("analyze.rust.scopedMovedFacts");
+        if (kept && input?.since)
+          await carryResident(kept, projectId, input.since);
         return {
           files: [{ path: path!, result: record! }],
           resolutionFiles: [path!],
@@ -274,9 +279,21 @@ const rust: LanguageModule = {
         };
       }
     }
+    // C-36: an edit the indexer can compare with the previous records is
+    // analysed in scope. In a session that may keep a program, in a process
+    // it keeps with every file's facts (resident.ts): only the changed
+    // facts are read.
+    const scoped = !toolchain && !!previousFiles?.size && !contextsChanged;
+    const since = input?.since;
+    const resident =
+      scoped && input && since && kept?.programBytes !== undefined
+        ? { kept: kept as KeptState & { programBytes: number }, input, since }
+        : undefined;
     const facts =
-      input && !toolchain ? await input.readFacts(input.paths) : undefined;
-    const context: RustAnalysisInput = {
+      input && !toolchain && !resident
+        ? await input.readFacts(input.paths)
+        : undefined;
+    let context: RustAnalysisInput = {
       ...(facts ? { facts } : {}),
       projectId,
       files: files.map(({ path, module, result }) => {
@@ -348,7 +365,7 @@ const rust: LanguageModule = {
     // the full pass. So does the toolchain route (C-27, C-43): its answers
     // come from a full rust-analyzer run of the snapshot.
     count("analyze.rust.previousFiles", previousFiles?.size ?? 0);
-    if (!toolchain && previousFiles?.size && !contextsChanged) {
+    if (scoped) {
       const request = {
         ...context,
         scope: [...previousFiles.keys()],
@@ -356,27 +373,54 @@ const rust: LanguageModule = {
           ({ path, module, result }) => ({ path, module, result }),
         ),
       };
-      const output = signal
-        ? await runRustPhase(
-            { phase: "analyzeScoped", context: request },
-            signal,
-          )
-        : rustPhases.analyzeScoped(request);
-      count("analyze.rust.lookupCuts", output.cuts);
-      if (output.scoped) {
-        count("analyze.rust.scopedFiles", output.scope.length);
-        if (output.isomorphic) count("analyze.rust.isomorphicScopes");
-        return {
-          files: output.files,
-          resolutionFiles: [...output.scope],
-          resolution: output.resolution,
-        };
+      if (resident) {
+        const answer = await residentScoped(
+          resident.kept,
+          projectId,
+          { ...resident.input, since: resident.since },
+          request,
+          signal,
+        );
+        if (answer.scoped) {
+          count("analyze.rust.lookupCuts", answer.cuts);
+          count("analyze.rust.scopedFiles", answer.scope.length);
+          if (answer.isomorphic) count("analyze.rust.isomorphicScopes");
+          return {
+            files: answer.files,
+            resolutionFiles: [...answer.scope],
+            resolution: answer.resolution,
+          };
+        }
+        // The kept process has ended: the full pass runs as a cold one,
+        // over every file's facts.
+        count(`analyze.rust.fullPass.${answer.reason}`);
+        context = { ...context, facts: await input!.readFacts(input!.paths) };
+      } else {
+        const output = signal
+          ? await runRustPhase(
+              { phase: "analyzeScoped", context: request },
+              signal,
+            )
+          : rustPhases.analyzeScoped(request);
+        count("analyze.rust.lookupCuts", output.cuts);
+        if (output.scoped) {
+          count("analyze.rust.scopedFiles", output.scope.length);
+          if (output.isomorphic) count("analyze.rust.isomorphicScopes");
+          return {
+            files: output.files,
+            resolutionFiles: [...output.scope],
+            resolution: output.resolution,
+          };
+        }
+        count(`analyze.rust.fullPass.${output.reason}`);
+        return output.resolution
+          ? { files: output.files, resolution: output.resolution }
+          : output.files;
       }
-      count(`analyze.rust.fullPass.${output.reason}`);
-      return output.resolution
-        ? { files: output.files, resolution: output.resolution }
-        : output.files;
     }
+    await dropResident(kept, projectId);
+    // What this run took is let go: the full pass starts from a collected heap.
+    kept?.release();
     const output = signal
       ? await runRustPhase(
           { phase: "analyze", context, ...(emit ? { pagedFiles: true } : {}) },

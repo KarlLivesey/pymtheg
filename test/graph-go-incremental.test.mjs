@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Re-indexing a Go project after an edit stores what a cold index of the
 // edited tree stores: body edits, implementers added or removed, signature,
-// embedding and import changes, a failed file, renames, go.mod and go.work.
+// embedding and import changes (a dot import, an embedded import and
+// `import "C"` too), a failed file, renames, go.mod and go.work.
 import assert from "node:assert/strict";
 import {
   mkdirSync,
@@ -35,6 +36,28 @@ const files = {
     "package emb\n\ntype I interface{ M() }\n\ntype A struct{}\n\nfunc (A) M() {}\n\ntype B struct{}\n\ntype W struct{ A }\n",
   "imp/i.go":
     'package imp\n\nimport ext "strings"\n\ntype S struct{ ext.Builder }\n\ntype I interface{ String() string }\n',
+  // The same package as box/box.go: a dot import there does not reach here.
+  "box/other.go": "package box\n\nfunc Other() any { return Dot{} }\n",
+  // A var described by a selector on its import's name (no qualifier
+  // field), read from a package that spells neither its package nor its
+  // directory.
+  "lib/c.go":
+    'package q\n\nimport strings "strings"\n\nvar B = strings.NewReader("")\n',
+  "use/u.go":
+    'package use\n\nimport qq "example.com/m/lib"\n\nfunc G() int { return qq.B.Len() }\n',
+  // An interface embedding an imported one; its implementers elsewhere.
+  "ea/c.go": "package shared\n\ntype Contract interface{ Read() int }\n",
+  "eb/c.go": "package shared\n\ntype Contract interface{ Write() int }\n",
+  "emi/i.go":
+    'package emi\n\nimport q "example.com/m/ea"\n\ntype Combined interface{ q.Contract }\n',
+  "emu/u.go":
+    "package emu\n\ntype Reader int\n\nfunc (Reader) Read() int { return 0 }\n\ntype Writer int\n\nfunc (Writer) Write() int { return 0 }\n",
+  // A function with a `!cgo` fallback variant, called from elsewhere.
+  "cg/lib.go": "package cg\n\nfunc Result() int { return 0 }\n",
+  "cg/fallback.go":
+    "//go:build !cgo\n\npackage cg\n\nfunc Result() int { return 0 }\n",
+  "cgu/u.go":
+    'package cgu\n\nimport p "example.com/m/cg"\n\nfunc F() int { return p.Result() }\n',
   "loc/loc.go":
     "package loc\n\nfunc Closure() int {\n\tf := func(x int) int { return x }\n\treturn f(1)\n}\n",
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
@@ -64,6 +87,31 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     [
       "an import's path changes",
       () => edit("imp/i.go", '"strings"', '"bytes"'),
+    ],
+    [
+      "a selector's import changes package",
+      () => edit("lib/c.go", 'strings "strings"', 'strings   "bytes"'),
+    ],
+    [
+      "an embedded interface's import changes package",
+      () => edit("emi/i.go", '"example.com/m/ea"', '"example.com/m/eb"'),
+    ],
+    [
+      'an import of "C" makes a file cgo-only',
+      () => edit("cg/lib.go", "package cg\n", 'package cg\n\nimport "C"\n'),
+    ],
+    [
+      "a dot import is added",
+      () =>
+        edit(
+          "box/box.go",
+          'import "example.com/m/shape"\n',
+          'import (\n\t"example.com/m/shape"\n\t. "example.com/m/dot"\n)\n\nfunc Dots() Dot { return Dot{} }\n',
+        ),
+    ],
+    [
+      "the dot import is removed",
+      () => write("box/box.go", files["box/box.go"]),
     ],
     [
       "one local func literal becomes two",

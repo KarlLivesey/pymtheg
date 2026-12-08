@@ -19,7 +19,11 @@
 // The run is bounded by the edit count, never by time. Everything follows
 // from the seed: the same seed gives the same workspaces, edits and orders.
 //
-//   node scripts/reindex/fuzz-order.mjs <dist> <seed> <edits> [out.json]
+//   node scripts/reindex/fuzz-order.mjs <dist> <seed> <edits> [out.json] [--session]
+//
+// --session: each workspace's incremental indexes run in one index session
+// that may keep a program (C-45, as the sync child process's), so the Rust
+// analysis keeps its worker and facts from one edit to the next.
 //
 // The suite runs a short fixed-seed run (test/graph-rust-fuzz-order.test.mjs).
 import "../isolated-home.mjs";
@@ -390,6 +394,7 @@ export async function fuzz({
   edits,
   editsPerCase = 20,
   base: baseArg,
+  session: inSession = false,
 }) {
   const url = (path) => pathToFileURL(resolve(dist, path)).href;
   const graphStore = await import(url("graph/store.js"));
@@ -401,6 +406,7 @@ export async function fuzz({
     (await import(url("graph/languages/rust/resolve.js"))).rustDecisionOrder ??
     {};
   const { graphWork, resetGraphWork } = await import(url("graph/work.js"));
+  const sessions = await import(url("graph/session.js"));
   const registry = await discoverLanguages();
   const r = rng(seed);
   const base = mkdtempSync(join(baseArg ?? tmpdir(), "c36-fuzz-"));
@@ -417,6 +423,8 @@ export async function fuzz({
     orders: Object.fromEntries(ORDERS.map((o) => [o, 0])),
     // Decision loops the order hook permuted (0 would mean it never ran).
     permutedLoops: 0,
+    // With --session: Rust facts the kept analysis worker supplied.
+    residentFactsKept: 0,
   };
   const mismatches = [];
   const setOrder = (order) => {
@@ -434,14 +442,36 @@ export async function fuzz({
         return permute(count);
       });
   };
-  const index = async (root, store, order) => {
+  // A session's runs on the incremental store, which only this fuzzer
+  // writes: each completed run's record is its own count.
+  let session, completed;
+  const index = async (root, store, order, kept) => {
     setOrder(order);
+    const run =
+      kept &&
+      sessions.beginSessionRun(session, {
+        root,
+        store: "fuzz",
+        projectId: store.projectId,
+        configuration: null,
+        settings: null,
+      });
     try {
       resetGraphWork();
+      if (run) sessions.confirmRun(run, completed ?? null);
       await indexProject(root, registry, graphStore.graphStorage(store), {
         excludeDirectories: [".pymtheg"],
+        ...(run
+          ? { kept: (module) => sessions.runKept(run, module.id, module.version) }
+          : {}),
       });
+      if (run) sessions.completeRun(run, (completed = `run-${counts.edits}`));
+      counts.residentFactsKept +=
+        graphWork.counts["analyze.rust.residentFactsKept"] ?? 0;
       return { ...graphWork.counts };
+    } catch (error) {
+      if (run) sessions.abandonRun(run);
+      throw error;
     } finally {
       rustDecisionOrder.permute = undefined;
     }
@@ -480,8 +510,12 @@ export async function fuzz({
       sync();
       const incrementalPath = join(base, `case-${c}.sqlite`);
       const incremental = openSqliteGraphStore(incrementalPath);
+      if (inSession) {
+        session = sessions.indexSession({ programBytes: 64 * 1024 * 1024 });
+        completed = undefined;
+      }
       try {
-        await index(root, incremental, "forward");
+        await index(root, incremental, "forward", inSession);
         const forward = storeRows(incrementalPath);
         for (const order of ["reversed", "shuffled"]) {
           counts.coldOrderChecks++;
@@ -512,7 +546,7 @@ export async function fuzz({
           sync();
           const [incOrder, coldOrder] =
             PAIRS[(counts.edits - 1) % PAIRS.length];
-          const work = await index(root, incremental, incOrder);
+          const work = await index(root, incremental, incOrder, inSession);
           if (work["analyze.rust.scopedFiles"]) counts.scopedEdits++;
           if (work["analyze.rust.lookupCuts"]) counts.cutEdits++;
           const cold = await coldRows(
@@ -535,6 +569,7 @@ export async function fuzz({
         }
       } finally {
         graphStore.close(incremental);
+        if (session) sessions.dropSession(session);
       }
     }
   } finally {
@@ -544,7 +579,10 @@ export async function fuzz({
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [dist, seedArg, editsArg, out] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const [dist, seedArg, editsArg, out] = args.filter(
+    (arg) => arg !== "--session",
+  );
   if (!dist || !seedArg || !editsArg)
     throw Error("usage: fuzz-order.mjs <dist> <seed> <edits> [out.json]");
   const result = await fuzz({
@@ -552,6 +590,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     seed: Number(seedArg),
     edits: Number(editsArg),
     base: process.env.PYM_SCRATCH,
+    session: args.includes("--session"),
   });
   const text = JSON.stringify(result, null, 1) + "\n";
   if (out) writeFileSync(out, text);
