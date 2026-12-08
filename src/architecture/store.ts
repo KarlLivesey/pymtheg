@@ -78,6 +78,7 @@ import {
   copyIndex,
   presentIndex,
   readDocument,
+  snapshotIdentityWarning,
   saveCheckpoint,
   savePreparedCheckpoint,
   searchPage,
@@ -597,6 +598,35 @@ export async function readStoreRowsView(
 ): Promise<ArchitectureView | null> {
   const view = rowsView(store, id);
   return view !== undefined ? view : readStoreViewAsync(store, id);
+}
+/** Revision `view.id`'s index as `readStoreIndex` presents it, without its
+ * records and relationships, from a view of the revision (as
+ * `readStoreRowsView` reads it): no record is read. */
+export function storeIndexHeader(
+  store: ArchitectureStore,
+  view: ArchitectureView,
+): ArchitectureIndex {
+  const record = indexRecord(store.db, version(store), view.id);
+  if (!record) throw Error(`Architecture revision ${view.id} not found`);
+  // A view of the whole index holds its identity's warning already.
+  const warning =
+    view.nativeRows &&
+    snapshotIdentityWarning(
+      view.documents,
+      record.snapshot,
+      (JSON.parse(record.json) as StoredIndexRecord).contentHash,
+    );
+  return {
+    schema: "pymtheg.architecture/v1",
+    indexVersion: architectureIndexVersion,
+    id: view.id,
+    entities: [],
+    edges: [],
+    documents: view.documents.map((d) => ({ ...d })),
+    warnings: [...view.warnings, ...(warning ? [warning] : [])],
+    measurements: { ...view.measurements },
+    snapshotHash: record.snapshot,
+  };
 }
 /** The view of the active revision while the rows are current: its
  * documents other than the native plan's indexed (`indexResident`) and the

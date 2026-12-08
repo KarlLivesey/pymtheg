@@ -15,11 +15,7 @@ import {
   readStoreRowsView,
   storeActiveRevisionId,
 } from "../architecture/store.js";
-import {
-  asView,
-  indexView,
-  type ArchitectureView,
-} from "../architecture/view.js";
+import { asView, type ArchitectureView } from "../architecture/view.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
@@ -29,21 +25,24 @@ const kept = new WeakMap<
   { revision: string; view: ArchitectureView }
 >();
 
-/** Keeps an index another read already produced (the overview's), so the
- * pages that follow it read nothing again. */
-export function rememberIndex(
-  access: ArchitectureAccess,
-  index: ArchitectureIndex,
-) {
-  kept.set(access, { revision: index.id, view: indexView(index) });
-}
-
 /** The view of `revision` (the active one when empty), or null when the
  * project has no architecture; a missing revision is a 404. */
 export async function revisionView(
   access: ArchitectureAccess,
   revision?: string,
 ) {
+  const read = await keptView(access, revision);
+  if (!read) return null;
+  if (!read.view) {
+    if (revision) throw new StudioError(404, "Architecture revision not found");
+    return null;
+  }
+  return { store: read.store, view: read.view };
+}
+
+/** `revisionView` with a missing revision's view null; null when the
+ * project has no architecture. */
+export async function keptView(access: ArchitectureAccess, revision?: string) {
   const store = await architectureAccess.open(access);
   if (!store) return null;
   const id = revision || storeActiveRevisionId(store) || "";
@@ -52,11 +51,7 @@ export async function revisionView(
   // The active revision's native records from the rows while they are
   // current (no read holds them all); any other revision's index whole.
   const view = await readStoreRowsView(store, id || undefined);
-  if (!view) {
-    if (revision) throw new StudioError(404, "Architecture revision not found");
-    return null;
-  }
-  kept.set(access, { revision: view.id, view });
+  if (view) kept.set(access, { revision: view.id, view });
   return { store, view };
 }
 
@@ -87,6 +82,7 @@ export function overviewSummary(
   const planningDocuments = new Set<string>();
   const conflicts = new Set<string>();
   const first: Pick<ArchitectureEntity, "id" | "name" | "key">[] = [];
+  const documentRecords: string[] = [];
   let headings = 0,
     entityCount = 0;
   for (const e of view.entities()) {
@@ -100,12 +96,13 @@ export function overviewSummary(
       if (first.length < 4) first.push({ id: e.id, name: e.name, key: e.key });
       headings++;
     }
+    if (e.kind === "document") documentRecords.push(e.document);
   }
-  let designDocumentCount = 0,
-    partialBindings = 0;
-  for (const e of view.entities())
-    if (e.kind === "document" && !planningDocuments.has(e.document))
-      designDocumentCount++;
+  // One pass over the records (a view may read them from the store).
+  const designDocumentCount = documentRecords.filter(
+    (document) => !planningDocuments.has(document),
+  ).length;
+  let partialBindings = 0;
   for (const e of view.edges())
     if (e.binding === "missing" || e.binding === "partial") partialBindings++;
   return {

@@ -25,12 +25,7 @@ import type {
 import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { recordPickerPage } from "./service-record-picker.js";
-import {
-  entitiesById,
-  overviewSummary,
-  rememberIndex,
-  resolveTarget,
-} from "./service-revision-index.js";
+import { entitiesById, resolveTarget } from "./service-revision-index.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
   req,
@@ -105,20 +100,15 @@ export async function architectureReadRoutes({
     return send(await studio.architectureDraft(service, tab.data));
   }
   if (req.method === "GET" && url.pathname === "/api/architecture") {
-    const overview = await studio.architectureOverview(
-      service,
-      url.searchParams.get("revision") ?? undefined,
-    );
     // `summary=1`: counts instead of every record and relationship (Studio
     // pages records from records-page and looks them up by ID).
-    if (url.searchParams.get("summary") !== "1" || !overview.index)
-      return send(overview);
-    rememberIndex(service.architecture, overview.index);
-    return send({
-      ...overview,
-      index: { ...overview.index, entities: [], edges: [] },
-      summary: overviewSummary(overview.index),
-    });
+    return send(
+      await studio.architectureOverview(
+        service,
+        url.searchParams.get("revision") ?? undefined,
+        url.searchParams.get("summary") === "1",
+      ),
+    );
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/entities")
     return send(

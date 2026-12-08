@@ -52,6 +52,7 @@ import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
+import { keptView, overviewSummary } from "./service-revision-index.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import {
   exportStoreBundle,
@@ -63,6 +64,7 @@ import {
   readStoreViewAsync,
   searchStorePage,
   storeActiveRevisionId,
+  storeIndexHeader,
   storeBranchCounts,
   storeBranchesAmong,
   storeBranchOf,
@@ -193,19 +195,42 @@ export async function architectureView(
   // An empty revision is the active one, as an omitted one is.
   return store ? readStoreViewAsync(store, revision || undefined) : null;
 }
+/** The overview of `revision` (the active one when omitted). With
+ * `summary`, `index` comes without its records and relationships, and
+ * `summary` counts them: read from the revision's kept view (the rows' view
+ * of the active revision while they are current), so no read holds every
+ * record, and the record pages that follow read the same view. */
 export async function architectureOverview(
   architecture: ArchitectureAccess,
   revision?: string,
+  summary = false,
 ) {
-  const store = await architectureAccess.open(architecture),
-    head = store ? await readStoreIndexAsync(store) : undefined,
-    index = revision
-      ? store
-        ? await readStoreIndexAsync(store, revision)
-        : undefined
-      : head;
+  const store = await architectureAccess.open(architecture);
+  if (!store) return overviewOf(null, null, null);
+  if (!summary) {
+    const head = await readStoreIndexAsync(store),
+      index = revision ? await readStoreIndexAsync(store, revision) : head;
+    return overviewOf(store, head, index);
+  }
+  const shown = (await keptView(architecture, revision))?.view ?? null,
+    active = storeActiveRevisionId(store),
+    head =
+      !active || shown?.id === active ? shown : await readStoreRowsView(store);
+  const index = shown && storeIndexHeader(store, shown);
   return {
-    index: index ?? null,
+    ...overviewOf(store, head && storeIndexHeader(store, head), index),
+    ...(shown && index ? { summary: overviewSummary(shown) } : {}),
+  };
+}
+/** The overview of `index` (its records as read), with `head` the active
+ * revision's: its documents name the sources. */
+function overviewOf(
+  store: ArchitectureStore | null,
+  head: ArchitectureIndex | null,
+  index: ArchitectureIndex | null,
+) {
+  return {
+    index,
     ...(store
       ? overviewRevisions(store, head?.id ?? null, index?.id ?? null)
       : {
@@ -232,16 +257,19 @@ export async function architectureOverview(
             ).local,
           ]
         : [],
-    sources: head
-      ? sourceRegistry(
-          head.documents.map((d) => readStoreDocument(store!, head.id, d.path)),
-        ).sources.map(({ id, label, kind, selection }) => ({
-          id,
-          label,
-          kind,
-          ...(selection ? { selection } : {}),
-        }))
-      : [],
+    sources:
+      store && head
+        ? sourceRegistry(
+            head.documents.map((d) =>
+              readStoreDocument(store, head.id, d.path),
+            ),
+          ).sources.map(({ id, label, kind, selection }) => ({
+            id,
+            label,
+            kind,
+            ...(selection ? { selection } : {}),
+          }))
+        : [],
   };
 }
 /** A write's paths the shared design and a private source both hold
