@@ -149,6 +149,26 @@ export interface RecordModel {
   records: { id: string; name: string; as: string }[];
   /** What the model withholds, each as an `unknown` in the source. */
   unresolved: { where: string; what: string }[];
+  /** Each call edge of the record, in step order, as the model expresses it. */
+  steps: ModelStep[];
+}
+/** One call edge of the modelled record. */
+export interface ModelStep {
+  step: number;
+  /** The callee's record ID, or `unresolved:<name>`. */
+  to: string;
+  callee: string;
+  kind: string;
+  /** Why no call was modelled for this edge (no definition, not a call). */
+  unresolved?: string;
+  /** The callee's parameters, then any binding for no parameter. A bound
+   * argument has its offsets in `source`; an unbound one its reason. */
+  arguments: {
+    parameter: string;
+    bound: string | null;
+    span?: { start: number; end: number };
+    reason?: string;
+  }[];
 }
 
 export async function recordModel(
@@ -414,9 +434,21 @@ export async function recordModel(
       body.push(`  unknown ${quoted(text)};`);
     }
   });
+  const steps: ModelStep[] = [];
+  /** Each modelled call's source line (unique: its result variable is),
+   * and its arguments' texts. */
+  const callLines = new Map<ModelStep, { line: string; args: string[] }>();
   edges.forEach((edge, n) => {
     const target = edge.unresolved ? undefined : entities.get(edge.to);
     const { found, raw } = rawEdgeOf(edge);
+    const step: ModelStep = {
+      step: n + 1,
+      to: edge.to,
+      callee: edge.targetName,
+      kind: edge.kind,
+      arguments: [],
+    };
+    steps.push(step);
     for (const field of Object.keys(raw ?? {}))
       if (!modelledEdgeFields.has(field)) {
         const text = `${edge.targetName} ${field}: ${JSON.stringify(raw![field])} is not modelled`;
@@ -427,12 +459,14 @@ export async function recordModel(
       const text = `${edge.targetName}: no definition in this revision (removed or skipped)`;
       unresolved.push({ where: `${flowName} step ${n + 1}`, what: text });
       body.push(`  unknown ${quoted(text)};`);
+      step.unresolved = text;
       return;
     }
     if (edge.kind !== "call") {
       const text = `${edge.kind} ${edge.targetName}: not a call; not modelled`;
       unresolved.push({ where: `${flowName} step ${n + 1}`, what: text });
       body.push(`  unknown ${quoted(text)};`);
+      step.unresolved = text;
       return;
     }
     const callee = nameFor(target);
@@ -469,8 +503,15 @@ export async function recordModel(
     };
     const args = calleeParams.map((p) => {
       const bound = bind(p, bindings[p.name]);
-      if (typeof bound !== "string") return bound.as;
+      if (typeof bound !== "string") {
+        step.arguments.push({
+          parameter: p.name,
+          bound: bindings[p.name] as string,
+        });
+        return bound.as;
+      }
       unresolved.push({ where: `${flowName} → ${callee}`, what: bound });
+      step.arguments.push({ parameter: p.name, bound: null, reason: bound });
       return `unknown ${quoted(bound)}`;
     });
     // A binding for no parameter of the callee is a fact the model drops.
@@ -479,9 +520,12 @@ export async function recordModel(
         const text = `${key}: bound, but ${target.key} has no parameter of that name`;
         unresolved.push({ where: `${flowName} step ${n + 1}`, what: text });
         body.push(`  unknown ${quoted(text)};`);
+        step.arguments.push({ parameter: key, bound: null, reason: text });
       }
     const variable = allocate(values, `step${n + 1}`);
-    body.push(`  call ${callee}(${args.join(", ")}) as ${variable};`);
+    const line = `  call ${callee}(${args.join(", ")}) as ${variable};`;
+    callLines.set(step, { line, args });
+    body.push(line);
     remember(edge.targetName, variable);
     if (target.key !== edge.targetName) remember(target.key, variable);
   });
@@ -507,6 +551,16 @@ export async function recordModel(
     "}",
     "",
   ].join("\n");
+  // A bound argument's offsets in the source, for findings to name it.
+  // The callee's parameters come first in a step's arguments, in order.
+  for (const [step, { line, args }] of callLines) {
+    let from = source.indexOf(`\n${line}\n`) + 1 + line.indexOf("(") + 1;
+    args.forEach((text, i) => {
+      if (step.arguments[i]?.bound !== null)
+        step.arguments[i]!.span = { start: from, end: from + text.length };
+      from += text.length + 2;
+    });
+  }
   return {
     revision: index.id,
     record: entity.id,
@@ -514,5 +568,6 @@ export async function recordModel(
     source,
     records,
     unresolved,
+    steps,
   };
 }
