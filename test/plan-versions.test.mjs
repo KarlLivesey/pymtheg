@@ -749,8 +749,9 @@ test("plan versions: built comes from code links; finish needs every item built,
       closeArchitectureStore(store);
     }
     // A save through another connection (a CLI save while Studio is open)
-    // is seen by one that read the manifest before it, even when that save
-    // keeps the manifest's token as it was (a writer of an older release).
+    // is seen by one that read the manifest before it, and one that leaves
+    // the manifest's mark as it was (a writer of an older release) has the
+    // next save check the manifest in full.
     // A store that kept the digest's older form saves, and keeps it in the
     // new form.
     const open = await openArchitectureStore(root);
@@ -758,7 +759,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       open.db.prepare("UPDATE meta SET value=? WHERE key=?").run(value, key);
     try {
       const before = readManifest(open.db),
-        token = open.db
+        manifestMark = open.db
           .prepare("SELECT value FROM meta WHERE key='design-text-manifest'")
           .get().value;
       const saveR2 = (note) =>
@@ -768,7 +769,7 @@ test("plan versions: built comes from code links; finish needs every item built,
           items: [{ item: "R2", note }],
         });
       await saveR2("Seen");
-      mark("design-text-manifest", token);
+      mark("design-text-manifest", manifestMark);
       const seen = readManifest(open.db);
       assert.notEqual(
         seen.get("plan/records/R2.json").digest,

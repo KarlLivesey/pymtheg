@@ -8,7 +8,6 @@
  * A file changed within the same clock tick as its manifest entry was
  * recorded keeps no stat (shared/file-stat.ts): it is read and digested at
  * every check until a later save records it again. */
-import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
@@ -217,53 +216,22 @@ const table =
 
 /** The meta row naming the store's manifest: every manifest write sets a
  * new token in its transaction. */
-const manifestToken = "design-text-manifest";
+/** The meta row naming the folder digest the store's manifest was last
+ * written with, in the same transaction. */
+const manifestMark = "design-text-manifest";
 /** The meta row holding the folder digest the store holds (design-marks.ts
  * `written`). */
 export const heldDigestMark = "design-text";
-/** The manifest each database last read or wrote here, with the token and
- * folder digest the store held with it: the store still holds it while its
- * meta rows hold both. A write by another connection or process of this
- * release sets another token; one of an older release, which keeps no
- * token, sets another digest when it writes or loads another folder (it
- * may change only stat keys, which are checked against the files anyway);
- * a write rolled back leaves the rows before, which this one does not
- * hold. */
-const heldManifests = new WeakMap<
-  Database,
-  { token: string; digest: string; manifest: Manifest; wrote: boolean }
->();
-const marksOf = (db: Database) => {
-  const marks = new Map(
-    db
-      .prepare("SELECT key, value FROM meta WHERE key IN (?,?)")
-      .all(manifestToken, heldDigestMark)
-      .map((row) => [String(row.key), String(row.value)]),
-  );
-  return { token: marks.get(manifestToken), digest: marks.get(heldDigestMark) };
-};
-const heldNow = (db: Database) => {
-  const held = heldManifests.get(db),
-    now = marksOf(db);
-  return held && held.token === now.token && held.digest === now.digest
-    ? held
-    : undefined;
-};
 
-/** The store's manifest of the folder; empty when it keeps none. Read from
- * the store unless this database last read or wrote the one it holds. The
- * map is shared: callers do not change it. */
+/** The store's manifest of the folder; empty when it keeps none. */
 export function readManifest(db: Database): Manifest {
-  const held = heldNow(db);
-  if (held) return held.manifest;
-  const { token, digest } = marksOf(db);
   if (
     !db
       .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_files'")
       .get()
   )
     return new Map();
-  const manifest: Manifest = new Map(
+  return new Map(
     db
       .prepare("SELECT path, digest, stat FROM design_text_files")
       .all()
@@ -272,17 +240,23 @@ export function readManifest(db: Database): Manifest {
         { digest: String(row.digest), stat: String(row.stat) },
       ]),
   );
-  if (token !== undefined && digest !== undefined)
-    heldManifests.set(db, { token, digest, manifest, wrote: false });
-  return manifest;
 }
 
-/** Whether `manifest` is the one the store holds and this database wrote
- * it: then it is the folder the store's digest was written with, in the
- * same transaction (every manifest write sets the digest with it). */
-export function wroteManifest(db: Database, manifest: Manifest) {
-  const held = heldNow(db);
-  return held?.wrote === true && held.manifest === manifest;
+/** Whether the store's manifest was written with the folder digest it
+ * holds, in the same transaction: then the manifest is that folder. A
+ * writer of an older release keeps no such row, and changes the digest
+ * when it writes or loads another folder. */
+export function manifestOfHeldDigest(db: Database) {
+  const marks = new Map(
+    db
+      .prepare("SELECT key, value FROM meta WHERE key IN (?,?)")
+      .all(manifestMark, heldDigestMark)
+      .map((row) => [String(row.key), String(row.value)]),
+  );
+  return (
+    marks.has(manifestMark) &&
+    marks.get(manifestMark) === marks.get(heldDigestMark)
+  );
 }
 
 /** Replaces the store's manifest with `next`, changing only the rows that
@@ -303,14 +277,14 @@ export function writeManifest(
   }
   for (const path of previous.keys())
     if (!next.has(path)) changes.set(path, null);
-  writeManifestChanges(db, next, changes, digest);
+  writeManifestChanges(db, changes, digest);
 }
 
-/** Changes the store's manifest to `next` by `changes`: each path's entry,
- * or null when it has none now. Run inside the caller's transaction. */
+/** Changes the store's manifest by `changes`: each path's entry, or null
+ * when it has none now; `digest` is the folder digest the store holds with
+ * it. Run inside the caller's transaction. */
 export function writeManifestChanges(
   db: Database,
-  next: Manifest,
   changes: ReadonlyMap<string, ManifestEntry | null>,
   /** The folder digest the store holds with it. */
   digest: string,
@@ -323,11 +297,9 @@ export function writeManifestChanges(
   for (const [path, entry] of changes)
     if (entry) put.run(path, entry.digest, entry.stat);
     else drop.run(path);
-  const token = randomUUID();
   db.prepare(
     "INSERT INTO meta VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-  ).run(manifestToken, token);
-  heldManifests.set(db, { token, digest, manifest: next, wrote: true });
+  ).run(manifestMark, digest);
 }
 
 /** The folder's texts (every file read), or null when there is none. */

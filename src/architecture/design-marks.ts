@@ -83,12 +83,11 @@ export function holdFolder(
   );
 }
 
-/** `holdFolder` for a folder that differs from the one held (`previous`)
- * only in `changes`: each changed path's file, or null when it has none
+/** `holdFolder` for a folder that differs from the one held only in
+ * `changes`: each changed path's file, or null when it has none
  * now. `digest` is the folder's digest. */
 export function holdFolderChanges(
   store: ArchitectureStore,
-  previous: Manifest,
   changes: ReadonlyMap<string, FolderFile | null>,
   digest: string,
   seen: readonly string[],
@@ -104,12 +103,8 @@ export function holdFolderChanges(
       },
     ]),
   );
-  const next = new Map(previous);
-  for (const [path, entry] of entries)
-    if (entry) next.set(path, entry);
-    else next.delete(path);
   return hold(store, digest, seen, also, () =>
-    writeManifestChanges(store.db, next, entries, digest),
+    writeManifestChanges(store.db, entries, digest),
   );
 }
 

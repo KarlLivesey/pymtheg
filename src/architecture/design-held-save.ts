@@ -11,7 +11,7 @@ import {
   folderDigest,
   holdsDigest,
   isFolderDigest,
-  wroteManifest,
+  manifestOfHeldDigest,
   type FolderFile,
   type Manifest,
 } from "./design-folder.js";
@@ -53,11 +53,10 @@ export async function heldSave(
   )
     return null;
   const folder = new Map([...manifest].map(([path, e]) => [path, e.digest]));
-  // A manifest this store wrote with its digest is that folder's; one read
-  // from the store (written by another process, or before this one
-  // started) is checked against the digest. A store that kept the digest's
-  // older form has it made once from the manifest.
-  if (!wroteManifest(store.db, manifest) && !holdsDigest(heldDigest, folder))
+  // A manifest written with the digest the store holds is that folder's;
+  // any other (an older release's) is checked against the digest. A store
+  // that kept the digest's older form has it made once from the manifest.
+  if (!manifestOfHeldDigest(store.db) && !holdsDigest(heldDigest, folder))
     return null;
   const base = isFolderDigest(heldDigest) ? heldDigest : folderDigest(folder);
   // A folder removed as a whole is written again by the full path.
@@ -82,7 +81,7 @@ export async function heldSave(
     touched.map((path) => [path, folder.get(path), next.digests.get(path)]),
   );
   if (!touched.length) {
-    await holdFolderChanges(store, manifest, new Map(), digest, seen, {
+    await holdFolderChanges(store, new Map(), digest, seen, {
       [heldPlan]: next.plan,
     });
     return "unchanged" as const;
@@ -104,7 +103,7 @@ export async function heldSave(
         : { digest: now, ...(await writtenStat(root, path, now)) },
     );
   }
-  await holdFolderChanges(store, manifest, changes, digest, seen, {
+  await holdFolderChanges(store, changes, digest, seen, {
     [writing]: null,
     [heldPlan]: next.plan,
   });
