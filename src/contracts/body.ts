@@ -1003,6 +1003,8 @@ export function lowerBody(
         };
       }
       case "assign":
+        // A new value: what a match arm knew of the old one no longer holds.
+        known.delete(s.name);
         return { kind: "assign", name: s.name, value: expr(s.expr) };
       case "invoke": {
         const target = info(s)?.target,
