@@ -1110,11 +1110,11 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
     const { parts } = db
       .prepare("SELECT parts FROM blobs WHERE hash=?")
       .get(pageHash);
+    // The page is chunked: its check hashes the stored chunks.
+    assert.ok(parts);
     db.prepare(
-      parts
-        ? "UPDATE blob_chunks SET text = replace(text, 'Record', 'Rekord') WHERE hash=?"
-        : "UPDATE blobs SET text = replace(text, 'Record', 'Rekord') WHERE hash=?",
-    ).run(parts ? JSON.parse(parts)[0] : pageHash);
+      "UPDATE blob_chunks SET text = replace(text, 'Record', 'Rekord') WHERE hash=?",
+    ).run(JSON.parse(parts)[0]);
     const was = state();
     await assert.rejects(edit("Refused"), /corrupt/);
     assert.deepEqual(state(), was);

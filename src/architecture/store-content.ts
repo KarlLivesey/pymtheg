@@ -14,7 +14,13 @@ import {
 import type { PreparedSave } from "./prepared-save.js";
 import { documentSetHash } from "./history.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
-import { blobCost, blobText, chunkedStorage, putBlob } from "./store-blobs.js";
+import {
+  blobCost,
+  blobText,
+  chunkedBlobDigest,
+  chunkedStorage,
+  putBlob,
+} from "./store-blobs.js";
 import { StaleRevision } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import {
@@ -364,6 +370,35 @@ export function readDocument(
   if (typeof row.text !== "string" || hash(row.text) !== row.hash)
     throw Error("Stored architecture document is corrupt");
   return documentSchema.parse({ path: row.path, text: row.text });
+}
+
+/** `readDocument`'s refusals without building the text, for a UTF-8
+ * database: a chunked text is hashed from its stored bytes (a text's UTF-8
+ * size is at least its length, so one within the limit in bytes is within
+ * it in characters). Any other text, and one whose bytes do not hash as
+ * stored, is read as `readDocument` reads it, so the answer is the read's. */
+export function checkDocumentUtf8(
+  db: Database,
+  version: number,
+  revision: string,
+  path: string,
+): void {
+  const snapshot = version === 1 ? null : snapshotId(db, version, revision);
+  const row = snapshot
+    ? db
+        .prepare("SELECT path,hash FROM documents WHERE revision=? AND path=?")
+        .get(snapshot, path)
+    : undefined;
+  const digest = row && chunkedBlobDigest(db, version, String(row.hash));
+  if (
+    !digest ||
+    digest.bytes > architectureLimits.documentBytes ||
+    digest.hash !== row.hash
+  ) {
+    readDocument(db, version, revision, path);
+    return;
+  }
+  documentSchema.parse({ path: row.path, text: "" });
 }
 
 /** One page of documents in a known revision whose path or text contains `query`. */

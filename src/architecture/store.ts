@@ -77,6 +77,7 @@ import {
   indexRecord,
   copyIndex,
   presentIndex,
+  checkDocumentUtf8,
   readDocument,
   snapshotIdentityWarning,
   saveCheckpoint,
@@ -835,13 +836,16 @@ const utf8 = (store: ArchitectureStore) => {
     );
   return known;
 };
-/** Reads every document of revision `id` once, one at a time, keeping
- * none: a text not stored as its hash says is refused now (as any read of
- * it is). A save whose head documents it did not read (stored documents)
- * checks them so before it writes anything. */
+/** Checks every document of revision `id` as a read of it does, one at a
+ * time, keeping none (a chunked text is hashed from its stored chunks,
+ * never built): a text not stored as its hash says is refused now (as any
+ * read of it is). A save whose head documents it did not read (stored
+ * documents) checks them so before it writes anything. */
 export function checkStoredDocuments(store: ArchitectureStore, id: string) {
+  const v = version(store);
   for (const path of storeDocumentPaths(store, id))
-    readStoreDocument(store, id, path);
+    if (v !== 1 && utf8(store)) checkDocumentUtf8(store.db, v, id, path);
+    else readStoreDocument(store, id, path);
 }
 /** `snapshotDocuments` as stored documents (stored-document.ts): each one's
  * hash and size read from the store (a chunked text's size summed from its

@@ -7,6 +7,7 @@
  * changes one or two chunks, and saving it stores those chunks and a list of
  * chunk hashes, not another copy of the whole text.
  */
+import { createHash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 
@@ -129,6 +130,32 @@ function joinParts(db: Database, parts: string) {
       return text;
     })
     .join("");
+}
+
+/** A chunked stored text's hash (as `hash` of its joined text) and UTF-8
+ * size, hashed from its chunks' stored bytes so that no text is built;
+ * null when the text is stored whole or not at all. Only for a UTF-8
+ * database, whose stored bytes are the UTF-8 `hash` encodes. A missing
+ * chunk, or one not stored as text, is refused as `blobText` refuses it. */
+export function chunkedBlobDigest(db: Database, version: number, key: string) {
+  if (!chunkedStorage(version)) return null;
+  const parts = db
+    .prepare("SELECT parts FROM blobs WHERE hash=?")
+    .get(key)?.parts;
+  if (parts == null) return null;
+  const chunk = db.prepare(
+    "SELECT CASE WHEN typeof(text)='text' THEN CAST(text AS BLOB) END AS bytes FROM blob_chunks WHERE hash=?",
+  );
+  const digest = createHash("sha256");
+  let bytes = 0;
+  for (const part of JSON.parse(String(parts)) as string[]) {
+    const stored = chunk.get(part)?.bytes;
+    if (!(stored instanceof Uint8Array))
+      throw Error("Stored architecture document is corrupt");
+    bytes += stored.byteLength;
+    digest.update(stored);
+  }
+  return { hash: digest.digest("hex"), bytes };
 }
 
 /** Every stored text, one at a time, in hash order. */
