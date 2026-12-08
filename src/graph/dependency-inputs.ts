@@ -636,11 +636,12 @@ export function readDependency(
   const record = inputs.entries.get(path)!;
   const used = inputs.used.get(location.path);
   if (used) {
+    // A path read again through the same location changes nothing.
+    if (!used.paths.has(path)) note(inputs, path, location.path);
     used.paths.add(path);
     record.hash = used.hash;
     record.dependency = { module: inputs.module, stamp: used.stamp };
     if (path.endsWith("/package.json")) record.text = used.text;
-    note(inputs, path, location.path);
     return used.text;
   }
   const absolute = join(inputs.paths.root, location.path);
