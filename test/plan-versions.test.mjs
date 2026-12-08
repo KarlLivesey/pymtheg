@@ -1868,6 +1868,66 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     } finally {
       await rm(source, { recursive: true, force: true });
     }
+    // Records that satisfy each other are read to the cycle's fixed point:
+    // MA is built through MF's code, so MB, which MA satisfies, is too.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "MA", title: "MA" },
+        {
+          item: "MF",
+          title: "MF",
+          kind: "function",
+          connections: [{ kind: "satisfies", to: "MA" }],
+        },
+        {
+          item: "MB",
+          title: "MB",
+          connections: [{ kind: "satisfies", to: "MA" }],
+        },
+      ],
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "MA", connections: [{ kind: "satisfies", to: "MB" }] }],
+    });
+    await createCodeLink({ ...options, record: "MF", selector: "start" });
+    const cycle = await states();
+    assert.deepEqual(
+      [cycle.MA, cycle.MF, cycle.MB],
+      ["built", "built", "built"],
+    );
+    // A version finished before `accepted` existed stored a settled decision
+    // as built. Read in that version it is the decision it was there, in
+    // its status rows and its detail alike, after it became a requirement.
+    const { DatabaseSync } = await import("node:sqlite");
+    const planning = new DatabaseSync(
+      join(root, ".pymtheg/shared/architecture.sqlite"),
+    );
+    planning
+      .prepare(
+        "UPDATE plan_version_entries SET state = 'built' WHERE version = 'v1' AND item = 'D1'",
+      )
+      .run();
+    planning.close();
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "D1", kind: "requirement" }],
+    });
+    assert.deepEqual(
+      [
+        (
+          await planVersionStatus({ ...options, version: "v1" })
+        ).version.items.find((i) => i.item === "D1").state,
+        (
+          await planItemDetail({ ...options, item: "D1", version: "v1" })
+        ).versions.find((v) => v.version === "v1").state,
+      ],
+      ["accepted", "accepted"],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -72,15 +72,30 @@ export function progressContext(
 ): ProgressContext {
   const memo = new Map<string, EntryProgressState>();
   const visiting = new Set<string>();
+  /** Items a cycle met while they were still being judged. */
+  const assumed: string[] = [];
   const remembered = (item: string): EntryProgressState => {
     const known = memo.get(item);
     if (known) return known;
     // A cycle through satisfies or parts proves nothing: planned.
-    if (visiting.has(item)) return "planned";
+    if (visiting.has(item)) {
+      assumed.push(item);
+      return "planned";
+    }
     visiting.add(item);
+    const from = assumed.length;
     try {
       const result = judge(item);
-      memo.set(item, result);
+      // An answer that assumed an item still being judged further out may
+      // be too low until that item is known: kept only once it is final
+      // (built, which no assumption could raise), or when every item it
+      // assumed was this one or judged within it.
+      visiting.delete(item);
+      if (
+        result === "built" ||
+        assumed.slice(from).every((other) => !visiting.has(other))
+      )
+        memo.set(item, result);
       return result;
     } finally {
       visiting.delete(item);
