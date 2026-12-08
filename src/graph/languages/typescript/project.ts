@@ -35,7 +35,11 @@ import {
   snapshotAccess,
   workspaceRoute,
 } from "./project-files.js";
-import { inferredComponents } from "./project-inferred.js";
+import {
+  inferredComponents,
+  scanImports,
+  type ImportScan,
+} from "./project-inferred.js";
 import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
 import {
   createHost,
@@ -105,7 +109,22 @@ export interface ProjectGroup {
   /** Why this config is unusable; every file it owns is failed with this message. */
   failure?: string;
 }
+/**
+ * Per-file results of a model that the next model of the same files reuses
+ * (kept between index runs, `IndexSession`): each is a pure function of the
+ * file's text, whether it is an ES module, and the fresh names, which `key`
+ * records. Only the files of the model that made it are in it.
+ */
+export interface ModelMemo {
+  /** A JS file's renames (null: none, its text unchanged). */
+  renames: ReadonlyMap<string, { key: string; result: Renamed | null }>;
+  /** A loose file's scanned imports and references (project-inferred.ts). */
+  scans: ReadonlyMap<string, { key: string; scan: ImportScan }>;
+}
+
 export interface ProjectModel {
+  /** What the next model of these files may reuse (`ModelMemo`). */
+  memo: ModelMemo;
   dependencyLimit(group: ProjectGroup): boolean;
   groups: ProjectGroup[];
   manifests: readonly Manifest[];
@@ -233,7 +252,16 @@ export function projectModel(
    * analysis worker gets its coordinator's), used instead of renaming again.
    */
   renamed?: ProjectRenames,
+  /** The memo of the last model of these files (`ModelMemo`). */
+  memo?: ModelMemo,
 ): ProjectModel {
+  const renamesMemo = new Map<
+    string,
+    { key: string; result: Renamed | null }
+  >();
+  const scansMemo = new Map<string, { key: string; scan: ImportScan }>();
+  /** Each file's memo key: its content, ES module or not, the fresh names. */
+  const memoKeys = new Map<string, string>();
   const programBudget = { characters: budgetCharacters };
   const fs = createVirtualFileSystem();
   // Files a TypeScript or JavaScript config owns; set once ownership is known.
@@ -308,6 +336,7 @@ export function projectModel(
       )[0];
     return manifest?.json.type;
   };
+  const freshKey = JSON.stringify(fresh);
   for (const file of files) {
     if (renamed) {
       // A file with no rename kept its text.
@@ -320,12 +349,26 @@ export function projectModel(
         typeOf(file.path) === "module")
         ? true
         : undefined;
-    const result = renameShadowed(
-      file.path,
-      file.text,
-      fresh,
-      esm ? { esm } : {},
-    );
+    const key = `${file.hash}|${esm === true}|${freshKey}`;
+    memoKeys.set(file.path, key);
+    const kept = memo?.renames.get(file.path);
+    const result =
+      kept?.key === key
+        ? (kept.result ?? {
+            text: file.text,
+            renamed: [],
+            uncertain: [],
+            reasons: {},
+            assumed: [],
+          })
+        : renameShadowed(file.path, file.text, fresh, esm ? { esm } : {});
+    renamesMemo.set(file.path, {
+      key,
+      result:
+        result.error || result.renamed.length || result.assumed.length
+          ? result
+          : null,
+    });
     if (result.error) renameErrors.set(file.path, result.error);
     else if (result.renamed.length || result.assumed.length)
       renames.set(file.path, result);
@@ -413,10 +456,21 @@ export function projectModel(
       for (const candidate of tied) candidate.roots.push(toVirtual(file.path));
     } else group.roots.push(toVirtual(file.path));
   }
+  /** A loose file's import scan: reused when its memo key is the same. */
+  const scanOf = (path: string): ImportScan | undefined => {
+    const text = fs.files.get(toVirtual(path));
+    if (text === undefined) return undefined;
+    const key = memoKeys.get(path);
+    const kept = memo?.scans.get(path);
+    const scan =
+      key !== undefined && kept?.key === key ? kept.scan : scanImports(text);
+    if (key !== undefined) scansMemo.set(path, { key, scan });
+    return scan;
+  };
   for (const component of inferredComponents(
     loose,
     packageDirectories,
-    (path) => fs.files.get(toVirtual(path)),
+    scanOf,
     forced(INFERRED),
     access,
   )) {
@@ -550,6 +604,7 @@ export function projectModel(
   const host = (group: ProjectGroup, variant?: HostVariant): ts.CompilerHost =>
     createHost(state, group, variant);
   return {
+    memo: { renames: renamesMemo, scans: scansMemo },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
     groups,
     manifests,

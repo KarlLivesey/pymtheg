@@ -17,10 +17,25 @@ import { fromVirtual, toVirtual } from "./project-paths.js";
  * snapshot. An import this misses only costs a second load: a program
  * still loads its roots' whole import closure.
  */
+/** What a file imports and references, as the compiler's scanner reads it. */
+export interface ImportScan {
+  imports: string[];
+  references: string[];
+}
+/** The compiler's import scan of a file's compiler text. */
+export function scanImports(text: string): ImportScan {
+  const scanned = ts.preProcessFile(text, true, true);
+  return {
+    imports: scanned.importedFiles.map((item) => item.fileName),
+    references: scanned.referencedFiles.map((item) => item.fileName),
+  };
+}
+
 export function inferredComponents(
   paths: readonly string[],
   packageDirectories: readonly string[],
-  compilerText: (path: string) => string | undefined,
+  /** A file's scan (`scanImports` of its compiler text), if it has text. */
+  scanOf: (path: string) => ImportScan | undefined,
   options: ts.CompilerOptions,
   access: Pick<
     SnapshotAccess,
@@ -58,13 +73,12 @@ export function inferredComponents(
   };
   const cache = ts.createModuleResolutionCache("/", (name) => name, options);
   paths.forEach((path, at) => {
-    const text = compilerText(path);
-    if (text === undefined) return;
-    const scanned = ts.preProcessFile(text, true, true);
+    const scanned = scanOf(path);
+    if (scanned === undefined) return;
     const from = toVirtual(path);
-    for (const imported of scanned.importedFiles) {
+    for (const imported of scanned.imports) {
       const resolved = ts.resolveModuleName(
-        imported.fileName,
+        imported,
         from,
         options,
         host,
@@ -72,8 +86,8 @@ export function inferredComponents(
       ).resolvedModule?.resolvedFileName;
       join(at, resolved && fromVirtual(access.real(resolved)));
     }
-    for (const reference of scanned.referencedFiles) {
-      const target = posix.join(posix.dirname(path), reference.fileName);
+    for (const reference of scanned.references) {
+      const target = posix.join(posix.dirname(path), reference);
       for (const candidate of [target, `${target}.ts`, `${target}.d.ts`])
         if (index.has(candidate)) {
           join(at, candidate);
