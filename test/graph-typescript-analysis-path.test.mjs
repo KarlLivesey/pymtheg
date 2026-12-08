@@ -6,12 +6,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { languageRegistry } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
-import typescript from "../dist/graph/languages/typescript/index.js";
+import typescript, {
+  injectedExtractionFaults,
+  typescriptModule,
+} from "../dist/graph/languages/typescript/index.js";
 import * as graphStore from "../dist/graph/store.js";
 
 test("the index report names the TypeScript analysis path", async () => {
@@ -104,6 +108,107 @@ test("the index report names the TypeScript analysis path", async () => {
     assert.deepEqual(await index(), [
       { module: "typescript", path: "full", declined: ["receiver walk input"] },
     ]);
+    // A failure a sync keeps (#926) stands as stored outside the programs
+    // that load the edited file: a body edit is still scoped. In one of
+    // them, it is not.
+    const sync = async () =>
+      (
+        await executeGraph(
+          { command: "search", root, args: ["f"] },
+          { registry },
+        )
+      ).sync.report?.analysisPaths;
+    await write(
+      "other/tsconfig.json",
+      JSON.stringify({ compilerOptions: { strict: true }, include: ["."] }),
+    );
+    await write("other/crash.ts", "export const crash = 1;\n");
+    await write("src/crash.ts", "export const near = 1;\n");
+    injectedExtractionFaults.add("other/crash.ts");
+    try {
+      await executeGraph({ command: "index", root }, { registry });
+      await write(
+        "src/f.ts",
+        f.replace("  return 'f';", "  void 2;\n  return 'f';") +
+          "export const g = 1;\n",
+      );
+      assert.deepEqual(await sync(), [
+        { module: "typescript", path: "scoped" },
+      ]);
+      injectedExtractionFaults.add("src/crash.ts");
+      await executeGraph({ command: "index", root }, { registry });
+      await write(
+        "src/f.ts",
+        f.replace("  return 'f';", "  void 3;\n  return 'f';") +
+          "export const g = 1;\n",
+      );
+      assert.deepEqual(await sync(), [
+        {
+          module: "typescript",
+          path: "full",
+          declined: ["a loading program loads a result it cannot stand on"],
+        },
+      ]);
+    } finally {
+      injectedExtractionFaults.clear();
+    }
+    // A program that refused a file at its source budget is not among the
+    // file's loaders, yet an edit can let it load the file: such a result
+    // still blocks a scoped analysis, and the edit matches a cold index.
+    const budgeted = await mkdtemp(join(tmpdir(), "c38a-budget-"));
+    const put = async (path, text) => {
+      await mkdir(dirname(join(budgeted, path)), { recursive: true });
+      await writeFile(join(budgeted, path), text);
+    };
+    const small = languageRegistry([
+      typescriptModule({ programCharacters: 240 }),
+    ]);
+    const edit = "export function f() {}\n";
+    await put("lib/tsconfig.json", "{}\n");
+    await put("lib/edit.ts", edit + "// " + "c".repeat(118) + "\n");
+    // The app's roots fit; what they import, in order, does not.
+    await put(
+      "app/tsconfig.json",
+      JSON.stringify({ files: ["use.ts", "z-late.ts"] }),
+    );
+    await put(
+      "app/pad.ts",
+      "export const pad = 1;\n// " + "p".repeat(94) + "\n",
+    );
+    await put(
+      "app/use.ts",
+      'import "./pad";\nimport { f } from "../lib/edit";\nf(); // call-f\n',
+    );
+    await put(
+      "app/z-late.ts",
+      "export const late = 1;\n// " + "z".repeat(43) + "\n",
+    );
+    await executeGraph(
+      { command: "index", root: budgeted },
+      { registry: small },
+    );
+    await put("lib/edit.ts", edit);
+    const synced = await executeGraph(
+      { command: "search", root: budgeted, args: ["f"] },
+      { registry: small },
+    );
+    // The call to f in app/use.ts: resolved into lib/edit.ts, as cold.
+    const db = new DatabaseSync(
+      join(budgeted, ".pymtheg/rebuildable/graph.sqlite"),
+      { readOnly: true },
+    );
+    const call = db
+      .prepare(
+        "SELECT l.resolution, s.file FROM graph_links l LEFT JOIN graph_symbols s ON s.id = l.target WHERE l.file = 'app/use.ts' AND l.kind = 'calls'",
+      )
+      .all()
+      .map((row) => ({ ...row }));
+    db.close();
+    assert.deepEqual(
+      [synced.sync.report?.analysisPaths?.[0]?.path, call],
+      ["full", [{ resolution: "resolved", file: "lib/edit.ts" }]],
+    );
+    await rm(budgeted, { recursive: true, force: true });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
