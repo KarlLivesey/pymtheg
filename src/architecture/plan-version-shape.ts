@@ -8,7 +8,7 @@
  * Code links are always read now. */
 import { readNativePlan, storeNativePlan } from "./plan-pages.js";
 import { planRecordsOf, type PlanRecords } from "./plan-records-read.js";
-import { planItemsOf } from "./plan-rows.js";
+import { documentPlanItems, jsonDocument } from "./plan-text.js";
 import * as table from "./plan-versions-table.js";
 import type { PlanVersion } from "./plan-versions.js";
 import type { PlanItem } from "./schema.js";
@@ -47,8 +47,9 @@ export function planItemsAt(store: ArchitectureStore, revision: string) {
   );
   if (revision)
     for (const path of storeDocumentPaths(store, revision))
-      if (!nativeDocuments.has(path) && path.endsWith(".json"))
-        for (const item of planItemsOf(
+      if (!nativeDocuments.has(path) && jsonDocument(path))
+        for (const item of documentPlanItems(
+          path,
           readStoreDocument(store, revision, path).text,
         ))
           if (!native.has(item.id))

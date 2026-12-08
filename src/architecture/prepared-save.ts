@@ -44,7 +44,7 @@ import { indexView } from "./view.js";
 import { headingRegistryPath } from "./headings.js";
 import { nativeSql } from "./import-merge.js";
 import { planRowsFresh } from "./plan-rows.js";
-import { planSchema } from "./schema.js";
+import { documentPlanItems, jsonDocument } from "./plan-text.js";
 import { storeActiveRevisionId } from "./store.js";
 
 export interface PreparedSave {
@@ -206,8 +206,6 @@ export function linkedHeadings(
     head !== null &&
     storeActiveRevisionId(store) === head &&
     planRowsFresh(store.db);
-  const plan = (d: ArchitectureDocument) =>
-    d.path.endsWith(".json") && d.text.includes('"pymtheg.plan/v1"');
   // The JSON documents the save leaves as they were, compared by hash so
   // an unchanged one is not read: the rows hold the links of those that
   // are plans (only a plan's text gives rows).
@@ -215,7 +213,7 @@ export function linkedHeadings(
     ? next.filter((d) => {
         const was = before.get(d.path);
         return (
-          d.path.endsWith(".json") &&
+          jsonDocument(d.path) &&
           !!was &&
           documentHash(undefined, was) === documentHash(undefined, d)
         );
@@ -236,16 +234,11 @@ export function linkedHeadings(
   // As the heading prepare reads a plan.
   for (const d of next) {
     // A page the rows read for it is not read again.
-    if (read.has(d) || !plan(d)) continue;
-    try {
-      const parsed = planSchema.safeParse(JSON.parse(d.text));
-      if (parsed.success)
-        for (const item of parsed.data.items)
-          for (const link of item.links)
-            if (ids.has(link.target)) linked.add(link.target);
-    } catch {
-      /* Invalid planning data is reported by the indexer. */
-    }
+    if (read.has(d)) continue;
+    // Read as the index reads a plan (invalid data it reports).
+    for (const item of documentPlanItems(d.path, d.text))
+      for (const link of item.links)
+        if (ids.has(link.target)) linked.add(link.target);
   }
   return [...linked];
 }
