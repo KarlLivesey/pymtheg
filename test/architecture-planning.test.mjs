@@ -384,7 +384,11 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
       "Historical",
       signal,
     );
-    assert.ok(merged.entities.some((e) => e.id === "plan:R3"));
+    assert.equal(
+      (await studioService.architectureRecord(app, merged.id, "plan:R3")).data
+        .id,
+      "R3",
+    );
     await assert.rejects(
       studioService.editArchitectureDocument(
         other,

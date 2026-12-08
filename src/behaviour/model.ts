@@ -18,7 +18,7 @@ import {
   type FlowGraph,
   type FlowScope,
 } from "./flow.js";
-import { hash, type Span, json } from "../shared/identity.js";
+import { hash, hashPartsOf, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
 import { composeMachine } from "./machine-compose.js";
 import {
@@ -59,7 +59,17 @@ function mappingFor(
 }
 /** Identity of the lowered machine and its source mapping. */
 function machineModelHash(m: Machine): string {
-  return hash(json({ machine: m, mapping: mappingFor(m) }));
+  // Each state, event and rule as its own text: a machine's whole text can
+  // be longer than a string holds (a List state copies its `x in w` terms
+  // into each append instance).
+  const { states, events, invariants, ...rest } = m;
+  return hashPartsOf(
+    (function* () {
+      yield json({ machine: rest, mapping: mappingFor(m) });
+      for (const part of [...states, ...events, ...invariants])
+        yield json(part);
+    })(),
+  );
 }
 function flowModelHash(model: GeneratedModel): string {
   return hash(machineModelHash(model.machine) + json(model.flow));
@@ -474,7 +484,7 @@ export function sourceMappingValid(
   return (
     model.snapshotId === ir.snapshot.id &&
     model.hash === machineModelHash(model.machine) &&
-    hash(json(expanded)) === hash(json(model.machine)) &&
+    machineModelHash(expanded) === model.hash &&
     json(mappingFor(expanded)) ===
       json({
         variables: model.variables,

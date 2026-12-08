@@ -8,12 +8,14 @@
 // `w = w[1..];` removes the first element. An append is one event instance
 // per length below N; a removal needs a first element. Each has a named
 // obligation that it is not reached where it cannot be done: `w within max N
-// (event)`, `w not empty (event)`. Runs after composition (names are
-// resolved) and before index expansion (binders are still bound).
+// (event)`, `w not empty (event)`, each marked with its length state so one
+// its guard settles at every length is proved before any search, on the
+// final expression the search checks (machine-list-proof.ts). Runs after composition
+// (names are resolved) and before index expansion (binders are still bound).
 import type { Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { machineValue, type ProjectIR } from "../semantic/core-types.js";
-import { ExpansionError } from "./machine-expand.js";
+import { combine, ExpansionError } from "./machine-expand.js";
 
 type State = Machine["states"][number];
 type Event = Machine["events"][number];
@@ -102,10 +104,7 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
     right,
     span: right.span,
   });
-  const all = (op: "&&" | "||", terms: Expr[], span: Expr["span"]): Expr =>
-    terms.length
-      ? terms.reduce((left, right) => binary(op, left, right))
-      : { kind: "literal", value: op === "&&", span };
+  const all = combine;
   /** `x in w`: some element below the length is x. */
   const member = (x: Expr, list: string, span: Expr["span"]): Expr => {
     const terms: Expr[] = [];
@@ -173,17 +172,20 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
     let ways: { conditions: Expr[]; updates: Update[] }[] = [
       { conditions: [], updates: [] },
     ];
-    const reached = (holds: Expr, label: string) =>
+    const reached = (holds: Expr, label: string, list: string) => {
+      const expr = binary(
+        "||",
+        { kind: "unary", op: "!", expr: guard, span: guard.span },
+        holds,
+      );
       obligations.push({
         name: `${label} (${ev.name})`,
         ...(ev.params?.length ? { params: ev.params } : {}),
-        expr: binary(
-          "||",
-          { kind: "unary", op: "!", expr: guard, span: guard.span },
-          holds,
-        ),
+        expr,
         span: holds.span,
+        lengthBound: { count: counted(list), most: lists.get(list)!.most },
       });
+    };
     for (const u of ev.updates) {
       const list = lists.get(u.name);
       if (!list) {
@@ -211,6 +213,7 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
         reached(
           binary("<", count, lit(list.most, span)),
           `${u.name} within max ${list.most}`,
+          u.name,
         );
         ways = ways.flatMap((w) =>
           Array.from({ length: Number(list.most) }, (_, i) => {
@@ -234,7 +237,11 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
         e.to === null
       ) {
         // Remove the first: every slot takes the next one's value.
-        reached(binary(">", count, lit(0n, span)), `${u.name} not empty`);
+        reached(
+          binary(">", count, lit(0n, span)),
+          `${u.name} not empty`,
+          u.name,
+        );
         const shifted: Update[] = [];
         for (let k = 0n; k < list.most; k++)
           shifted.push({

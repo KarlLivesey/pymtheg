@@ -327,6 +327,10 @@ export interface Machine extends BaseDecl {
     params?: MachineIndex[];
     expr: Expr;
     span: Span;
+    /** A List state's bound obligation, over its length state `count` in
+     * 0..`most`: proved before any search when its final expression holds
+     * at every length (machine-list-proof.ts). */
+    lengthBound?: { count: string; most: bigint };
   }[];
   /** `eventually name [after p] = q;`: whenever p holds (or from the start
    * without `after`), q holds then or in a later state. */

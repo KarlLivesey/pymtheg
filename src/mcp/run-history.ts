@@ -127,6 +127,103 @@ export function recentRuns(
   return { ids, total: Number(total) };
 }
 
+/** Stands for the project root inside a shared run. */
+const rootMarker = "@pymtheg-project-root@";
+const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
+
+/**
+ * The kept runs, oldest first, for a shared history archive: the project
+ * root inside each is written as a marker. A run whose input files
+ * `isPrivate` says come from a private source is left out unless
+ * `includePrivate`; one that would still hold a path of this machine
+ * (`home`) is left out. Both are counted.
+ */
+export function exportRuns(
+  root: string,
+  options: {
+    isPrivate: (file: string) => boolean;
+    includePrivate: boolean;
+    home: string;
+  },
+) {
+  const history = runHistory(root);
+  try {
+    const db = readable(history);
+    const rows = (db
+      ?.prepare("SELECT id, body FROM runs ORDER BY sequence")
+      .all() ?? []) as { id: string; body: string }[];
+    const runs: { id: string; body: string }[] = [];
+    let omittedPrivate = 0,
+      omittedLocal = 0;
+    for (const row of rows) {
+      const run = JSON.parse(row.body) as AgentRun;
+      const inputs = [
+        run.file,
+        ...(run.report?.snapshot?.files ?? []).map((f) => f.file),
+      ];
+      if (!options.includePrivate && inputs.some(options.isPrivate)) {
+        omittedPrivate++;
+        continue;
+      }
+      const body = row.body.split(inJson(root)).join(rootMarker);
+      if (body.includes(inJson(options.home))) {
+        omittedLocal++;
+        continue;
+      }
+      runs.push({ id: row.id, body });
+    }
+    return { runs, omittedPrivate, omittedLocal };
+  } finally {
+    closeHistory(history);
+  }
+}
+
+/** Adds the shared runs this project lacks, after its own, oldest first,
+ * the marker written as this project's root; a run it has is kept. */
+export function importRuns(
+  root: string,
+  runs: readonly { id: string; body: string }[],
+): { added: number; existing: number } {
+  if (!runs.length) return { added: 0, existing: 0 };
+  const history = runHistory(root);
+  try {
+    const db = connection(history);
+    if (!db) return { added: 0, existing: runs.length };
+    let added = 0;
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const run of runs) {
+        if (db.prepare("SELECT 1 FROM runs WHERE id = ?").get(run.id)) continue;
+        const body = run.body.split(rootMarker).join(inJson(root));
+        if ((JSON.parse(body) as AgentRun).id !== run.id)
+          throw Error("A shared run's body does not match its ID");
+        const { next } = db
+          .prepare("SELECT coalesce(max(sequence), 0) + 1 AS next FROM runs")
+          .get() as { next: number };
+        db.prepare("INSERT INTO runs(id, sequence, body) VALUES (?, ?, ?)").run(
+          run.id,
+          Number(next),
+          body,
+        );
+        added++;
+      }
+      const { last } = db
+        .prepare("SELECT coalesce(max(sequence), 0) AS last FROM runs")
+        .get() as { last: number };
+      db.prepare("DELETE FROM runs WHERE sequence <= ?").run(
+        Number(last) - historyLimit,
+      );
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    return { added, existing: runs.length - added };
+  } finally {
+    closeHistory(history);
+  }
+}
+
 export function closeHistory(history: RunHistory): void {
   history.db?.close();
   history.reader?.close();

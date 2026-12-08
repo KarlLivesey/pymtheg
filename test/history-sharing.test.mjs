@@ -27,6 +27,7 @@ import {
 import { startVersion } from "../dist/architecture/plan-versions-table.js";
 import { branchReview } from "../dist/architecture/branches.js";
 import { validateHistory } from "../dist/architecture/history.js";
+import { indexSchema } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { openDatabase, storagePath } from "../dist/storage/local.js";
 import { sharedProjectPath } from "../dist/storage/paths.js";
@@ -296,6 +297,55 @@ test("record identities survive edits and reopen; removed and re-added records g
           createHash("sha256").update(JSON.stringify(e)).digest("hex"),
           e.id,
         );
+    }
+    // An edit saved through Studio records only what it changes: the other
+    // document's records keep their digests.
+    closeArchitectureStore(store);
+    const stable = async () => {
+      const reader = await open("", { readOnly: true });
+      try {
+        return exportStoreRecordedHistory(reader)
+          .records.filter((r) => r.key.includes("stable.md"))
+          .map((r) => [r.key, r.hash]);
+      } finally {
+        closeArchitectureStore(reader);
+      }
+    };
+    const app = studio.createStudioService(root);
+    try {
+      const save = async (path, text) =>
+        studio.editArchitectureDocument(
+          app,
+          await studio.architectureHead(app),
+          path,
+          text,
+          "Save " + path,
+          new AbortController().signal,
+        );
+      await save("stable.md", "# Stable heading\n\nKept.\n");
+      await save("z-note.txt", "First\n");
+      const stableBefore = await stable();
+      assert.ok(stableBefore.some(([key]) => key.includes("heading:")));
+      await save("z-note.txt", "Second\n");
+      assert.deepEqual(await stable(), stableBefore);
+      // Each is the digest of its entity in the schema's form, as main's
+      // Studio saves record it.
+      const reader = await open("", { readOnly: true });
+      try {
+        const held = new Map(stableBefore);
+        for (const e of indexSchema
+          .parse(readStoreIndex(reader))
+          .entities.filter((e) => e.document === "stable.md"))
+          assert.equal(
+            held.get(JSON.stringify([e.document, e.id])),
+            createHash("sha256").update(JSON.stringify(e)).digest("hex"),
+            e.id,
+          );
+      } finally {
+        closeArchitectureStore(reader);
+      }
+    } finally {
+      await studio.close(app);
     }
   }));
 

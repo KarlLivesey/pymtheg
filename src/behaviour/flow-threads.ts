@@ -13,7 +13,7 @@ import {
   type Instruction,
 } from "./flow-program.js";
 import { clone, fail } from "./flow-state.js";
-import { EvaluationViolation } from "./values.js";
+import { EvaluationViolation, type Environment } from "./values.js";
 import { localStep } from "./flow-local.js";
 
 type Step = (plan: FlowProgram, state: FlowState) => FlowEdge[];
@@ -74,6 +74,8 @@ export function threadSteps(
   if (block.pcs.every((pc) => pc === join)) {
     const next = clone(current),
       done = next.frames.at(-1)!;
+    // The branches' own channels end with them.
+    for (const key of block.channels ?? []) delete done.channels?.[key];
     delete done.threads;
     done.pc = instruction.next;
     return [
@@ -86,7 +88,8 @@ export function threadSteps(
   /** Steps branch `i`; false when an evaluation error failed its step. */
   const stepBranch = (i: number): boolean => {
     const pc = block.pcs[i]!;
-    if (pc === join || waiting(plan, frame, code[pc]!)) return true;
+    if (pc === join || waiting(plan, frame, code[pc]!, block.envs[i]!))
+      return true;
     const at = clone(current),
       f = at.frames.at(-1)!,
       b = f.threads![found.key]!;
@@ -139,6 +142,25 @@ function settle(frame: Frame, key: string) {
   frame.env = block.outer;
 }
 
+/** The table key of the channel a local names: the key its `let`
+ * recorded among the locals. Branches run in one frame and share its
+ * channel table, so two branches' channels of one name stay apart. */
+export function channelKey(env: Environment, name: string): string {
+  const key = env[name];
+  return typeof key === "string" ? key : name;
+}
+
+/** A new channel's table key: the one its name already holds in these
+ * locals (declared again, as in a loop: the channel is made afresh), else
+ * its name, or its name with a number when another branch's channel has it. */
+export function newChannelKey(frame: Frame, name: string): string {
+  const held = frame.env[name];
+  if (typeof held === "string" && frame.channels?.[held]) return held;
+  let key = name;
+  for (let n = 2; frame.channels?.[key]; n++) key = `${name}#${n}`;
+  return key;
+}
+
 /** Whether a channel operation can go on now: a receive when a value is
  * queued or the channel is closed, a send when there is room or the
  * channel is closed (a send after close is a violation, not a wait). */
@@ -146,8 +168,9 @@ export function channelReady(
   frame: Frame,
   op: "recv" | "send",
   name: string,
+  env: Environment = frame.env,
 ): boolean {
-  const channel = frame.channels?.[name];
+  const channel = frame.channels?.[channelKey(env, name)];
   if (!channel) return true;
   return op === "recv"
     ? channel.items.length > 0 || channel.closed
@@ -161,20 +184,23 @@ function waiting(
   plan: FlowProgram,
   frame: Frame,
   instruction: Instruction,
+  env: Environment,
 ): boolean {
   const stmt = instruction.stmt;
   // A send on a closed channel goes on, as a send-after-close violation.
   if (instruction.op === "statement" && stmt?.kind === "send")
-    return !channelReady(frame, "send", stmt.channel);
+    return !channelReady(frame, "send", stmt.channel, env);
   if (instruction.op === "recv-test" && stmt?.kind === "for") {
     const name = stmt.count.kind === "name" ? stmt.count.name : "";
-    const channel = frame.channels?.[name];
+    const channel = frame.channels?.[channelKey(env, name)];
     return !!channel && !channel.items.length && !channel.closed;
   }
   if (instruction.op === "statement" && stmt?.kind === "recv")
-    return !channelReady(frame, "recv", stmt.channel);
+    return !channelReady(frame, "recv", stmt.channel, env);
   if (instruction.op === "select" && stmt?.kind === "select")
-    return !stmt.arms.some((arm) => channelReady(frame, arm.op, arm.channel));
+    return !stmt.arms.some((arm) =>
+      channelReady(frame, arm.op, arm.channel, env),
+    );
   if (instruction.op === "statement" && stmt?.kind === "invoke") {
     const target = plan.ir.info.get(nodeKey(stmt.span))?.target,
       d = target ? plan.ir.symbols.get(target) : undefined;
