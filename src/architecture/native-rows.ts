@@ -10,7 +10,7 @@ import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
 import { planEdges, planVisits } from "./model-documents.js";
 import type { NativeRecord, NativeRecords } from "./native-records.js";
 import { nativeSql } from "./import-merge.js";
-import { exactBody, jsonReadable } from "./plan-rows.js";
+import { exactBody, factsRule, jsonReadable } from "./plan-rows.js";
 import type { PlanItem } from "./schema.js";
 
 /** What `read()` reads from `db` while `current()` holds, checked before
@@ -98,6 +98,11 @@ export function whileCurrent(
         () => rows.withLongId(bytes),
         () => own().withLongId(bytes),
       ),
+    planFacts: (path) =>
+      read(
+        () => rows.planFacts(path),
+        () => own().planFacts(path),
+      ),
     inDocument: (path, ids) =>
       read(
         () => rows.inDocument(path, ids),
@@ -159,6 +164,10 @@ export function nativeRecordsOfRows(
       `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE ${where} AND ${native} ORDER BY document, position`,
     );
   const byLength = select("length(CAST(id AS BLOB)) > ?");
+  // Facts kept under another rule are not this version's: none.
+  const facts = db.prepare(
+    "SELECT hash, exact_numbers FROM plan_documents WHERE document = ? AND rule = ?",
+  );
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
     byParent = select("parent = ?");
@@ -210,6 +219,12 @@ export function nativeRecordsOfRows(
           if (list.length) found.set(id, list);
         }
       return found;
+    },
+    planFacts: (path) => {
+      const row = facts.get(path, factsRule);
+      return row
+        ? { hash: String(row.hash), exactNumbers: Number(row.exact_numbers) }
+        : undefined;
     },
     withLongId: (bytes) => byLength.all(bytes).map(rowOf),
     inDocument: (path, ids) => {

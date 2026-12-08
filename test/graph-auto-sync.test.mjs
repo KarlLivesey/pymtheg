@@ -371,6 +371,14 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       return reply;
     };
     const status = async () => (await graphCall("status")).summary.sync;
+    const alive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
     /** The revision once a newer one than `after` shows with nothing pending. */
     const synced = async (after) => {
       for (;;) {
@@ -591,8 +599,12 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     if (revision === null) return;
     await equalToCold("after a dead holder");
     // The folder deleted and made again at its path while its daemon runs
-    // (here moved aside and copied back), with a new file: a new session's
-    // daemon serves the new folder, never the old one.
+    // (here moved aside and copied back), with a new file: a session started
+    // afterwards serves the new folder. The first session's daemon holds
+    // the sync lease at this path.
+    const daemon = JSON.parse(
+      readFileSync(join(root, ".pymtheg/rebuildable/graph-sync.lease"), "utf8"),
+    ).pid;
     const aside = join(base, "aside");
     renameSync(root, aside);
     cpSync(aside, root, { recursive: true });
@@ -605,9 +617,16 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       '[package]\nname = "p"\nversion = "0.1.0"\nedition = "2021"\n',
     );
     write(root, "src/lib.rs", "pub fn fresh() -> u32 {\n    1\n}\n");
+    // The first session ends, and its daemon with it, before the new one
+    // starts: the new daemon finds no live holder and takes the lease as
+    // it starts, so it watches from its first status. (A daemon that
+    // could still hold the lease would make the new one read until its
+    // next heartbeat: a race, not this test's subject.)
     const first = client;
-    client = await session();
+    client = undefined;
     await first.close();
+    await until(() => !alive(daemon));
+    client = await session();
     if ((await synced(revision)) === null) return;
     await equalToCold("after the folder was made again");
   } finally {

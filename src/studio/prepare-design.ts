@@ -8,8 +8,13 @@ import {
   prepareAndIndexInWorker,
   prepareSaveInWorker,
 } from "../architecture/runner.js";
-import { prepareSave } from "../architecture/prepared-save.js";
-import type { ArchitectureStore } from "../architecture/store.js";
+import { linkedHeadings, prepareSave } from "../architecture/prepared-save.js";
+import {
+  nativeDocumentsOf,
+  type ArchitectureStore,
+} from "../architecture/store.js";
+import { headingRegistryPath } from "../architecture/headings.js";
+import { prepareHeadingIdentities } from "../architecture/heading-identities.js";
 import { StudioError } from "./errors.js";
 
 /** The documents at `paths`, in their order, with `edited` in place of the
@@ -51,7 +56,32 @@ export async function prepareDesignSave(
   next: ArchitectureDocument[],
   signal: AbortSignal,
 ) {
-  const { documents } = await prepareSaveInWorker(current, next, signal);
+  // Only the documents other than the native plan's are prepared: the
+  // heading prepare changes none of them but the heading registry, and
+  // reads plans only for the headings they link to (`linkedHeadings`).
+  // Without Markdown to read, it is prepared here; it may still keep the
+  // registry (identities reserved for headings whose document is gone).
+  const plans = new Set([
+    ...nativeDocumentsOf(current),
+    ...nativeDocumentsOf(next),
+  ]);
+  const others = (documents: ArchitectureDocument[]) =>
+    documents.filter((d) => !plans.has(d.path));
+  const linked = linkedHeadings(store, head, current, next);
+  const prepared = others(next).some((d) => /\.(md|rst)$/i.test(d.path))
+    ? (await prepareSaveInWorker(others(current), others(next), signal, linked))
+        .documents
+    : prepareHeadingIdentities(
+        others(current),
+        others(next),
+        undefined,
+        new Set(linked),
+      );
+  const registry = prepared.find((d) => d.path === headingRegistryPath);
+  const documents = [
+    ...next.filter((d) => d.path !== headingRegistryPath),
+    ...(registry ? [registry] : []),
+  ];
   const save = prepareSave(store, head, documents);
   if (save.nameProblem) throw new StudioError(400, save.nameProblem);
   return { documents, save };

@@ -65,6 +65,8 @@ import {
   planningRecordsFor,
 } from "../dist/architecture/plan-entities.js";
 import { prepareSave } from "../dist/architecture/prepared-save.js";
+import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
+import { prepareDesignSave } from "../dist/studio/prepare-design.js";
 import {
   planningIntegrityRegression,
   removedRecords,
@@ -244,6 +246,42 @@ test("saved versions keep their exact documents, names and order across reopen",
       }
       for (const [name, view, index] of views.slice(0, -1))
         assertViewMatchesIndex(view, index, `${name} (kept)`);
+      // What reading each plan document gave is kept beside the rows, under
+      // the rows' own rule; facts read at another content (a document an
+      // older version changed) are not used, and the next save keeps them
+      // again.
+      {
+        const [name, , index] = views.at(-1);
+        const facts = () =>
+          store.db
+            .prepare("SELECT document, hash FROM plan_documents ORDER BY 1")
+            .all()
+            .map((r) => `${r.document} ${r.hash}`);
+        const kept = facts();
+        assert.ok(kept.length, name);
+        store.db.exec(
+          "UPDATE plan_documents SET hash = 'stale', exact_numbers = 7",
+        );
+        store.views.clear();
+        assertViewMatchesIndex(
+          await readStoreRowsView(store),
+          index,
+          `${name} (stale facts)`,
+        );
+        await saveStoreCheckpoint(
+          store,
+          "Facts again",
+          "local",
+          viewFixtures()[name],
+        );
+        assert.deepEqual(facts(), kept, name);
+        assert.equal(
+          store.db
+            .prepare("SELECT value FROM meta WHERE key = 'plan_rows_rule'")
+            .get().value,
+          "4",
+        );
+      }
       // A save's changed records, with the native records of the pages it
       // left alone read from the rows, are those the whole indexes differ by.
       const inPathOrder = (documents) =>
@@ -314,9 +352,13 @@ test("saved versions keep their exact documents, names and order across reopen",
             first.set(kind + key, `${kind} ${key} ${digest}`);
         return [...first.values()].sort();
       };
-      for (const [name, edited, saved] of recordEdits()) {
+      for (const [at, [name, edited, saved]] of recordEdits().entries()) {
         const [head, next] = [edited, saved].map(inPathOrder);
         await saveStoreCheckpoint(store, `${name} head`, "local", head);
+        // Every other save finds the store not holding the head's records
+        // (another write since), and commits every record.
+        if (at % 2)
+          store.db.exec("DELETE FROM meta WHERE key = 'index_records'");
         const active = storeActiveRevisionId(store);
         const prepared = prepareSave(store, active, saved);
         const [before, after] = [head, next].map((d) => indexArchitecture(d));
@@ -346,6 +388,75 @@ test("saved versions keep their exact documents, names and order across reopen",
           heldRecords(),
           recordsOfDesign(next),
           `${name} (recorded)`,
+        );
+      }
+      // Heading identities prepared from the documents other than the
+      // native plan's, with the headings the plans link to found apart, are
+      // those preparing every document gives. A linked heading moves to a
+      // new document beside other text (a move candidate, linked or not):
+      // its link kept in a plan the save leaves alone, dropped or added in
+      // the same save; and a candidate an earlier save recorded as linked,
+      // its link kept or dropped by a later save (its heading is gone from
+      // the head: only the record of candidates names it); and a plan edit
+      // once the only Markdown is gone, whose registry still reserves its
+      // headings' identities. Through the save's own prepare.
+      const registryPath = ".pymtheg-heading-identities.json";
+      const linkedPlan = inPathOrder(viewFixtures().plan);
+      const unlink = (documents) =>
+        documents.map((d) => {
+          if (d.path !== "architecture/plan.json") return d;
+          const plan = JSON.parse(d.text);
+          for (const item of plan.items)
+            item.links = item.links.filter((l) => l.kind !== "supports");
+          return { ...d, text: JSON.stringify(plan) };
+        });
+      const moved = (documents) =>
+        inPathOrder([
+          ...documents.filter((d) => d.path !== "REQ.md"),
+          {
+            path: "docs/REQ2.md",
+            text: "# Requirements, again\n\n## Login\n\nUsers sign in.\n",
+          },
+        ]);
+      const recorded = prepareHeadingIdentities(linkedPlan, moved(linkedPlan));
+      const identified = prepareHeadingIdentities(linkedPlan, linkedPlan);
+      const markdownGone = prepareHeadingIdentities(
+        identified,
+        identified.filter((d) => d.path !== "REQ.md"),
+      );
+      for (const [name, head, next, linked] of [
+        ["link kept", linkedPlan, moved(linkedPlan), true],
+        ["link dropped", linkedPlan, moved(unlink(linkedPlan)), false],
+        ["link added", unlink(linkedPlan), moved(linkedPlan), true],
+        [
+          "recorded link kept",
+          recorded,
+          inPathOrder([...recorded, { path: "notes.md", text: "Notes" }]),
+          true,
+        ],
+        ["recorded link dropped", recorded, unlink(recorded), false],
+        ["Markdown gone", markdownGone, unlink(markdownGone), false],
+      ]) {
+        await saveStoreCheckpoint(store, name, "local", head);
+        const active = storeActiveRevisionId(store);
+        const { documents } = await prepareDesignSave(
+          store,
+          active,
+          head,
+          next,
+          signal,
+        );
+        assert.deepEqual(
+          documents,
+          prepareHeadingIdentities(head, next),
+          `${name}: heading identities`,
+        );
+        const registry = documents.find((d) => d.path === registryPath);
+        if (name === "Markdown gone") assert.match(registry.text, /REQ\.md/);
+        assert.equal(
+          /"linked": true/.test(registry?.text ?? ""),
+          linked,
+          `${name}: linked candidate`,
         );
       }
       // A revision saved with its documents out of path order (a note, then

@@ -42,20 +42,27 @@ function documentFragment(
   headings: readonly (ArchitectureHeading & { id: string })[],
   maxVisits: number,
   heldElsewhere: boolean,
+  /** What reading it as a plan gave, when it was read so already. */
+  planRead?: { exactNumbers: number },
 ): Fragment {
   let visits = 0;
   const build = newArchitectureBuild(() => {
     if (++visits > maxVisits) throw visitBudgetError(maxVisits);
   });
   if (!d.path.startsWith(".pymtheg")) indexDocumentText(build, d, headings);
-  if (d.path.toLowerCase().endsWith(".json")) {
+  // A plan whose records are read where they are kept, read as a plan
+  // already: what its text gives here is that read's warning, if any.
+  if (heldElsewhere && planRead) {
+    if (planRead.exactNumbers)
+      build.warnings.push(exactNumbersWarning(d.path, planRead.exactNumbers));
+  } else if (d.path.toLowerCase().endsWith(".json")) {
     let raw: unknown;
     try {
       const parsedJson = parseArchitectureJson(d.text);
       raw = parsedJson.value;
       if (parsedJson.exactNumbers)
         build.warnings.push(
-          `${d.path}: ${parsedJson.exactNumbers} numeric literals are shown as $exactNumber records to preserve their exact values. Original text is retained.`,
+          exactNumbersWarning(d.path, parsedJson.exactNumbers),
         );
     } catch {
       build.warnings.push(
@@ -76,6 +83,9 @@ function documentFragment(
   void visit;
   return { ...collections, visits };
 }
+
+const exactNumbersWarning = (path: string, count: number) =>
+  `${path}: ${count} numeric literals are shown as $exactNumber records to preserve their exact values. Original text is retained.`;
 
 const append = <K, V>(to: Map<K, V[]>, from: Map<K, V[]>) => {
   for (const [key, values] of from) {
@@ -140,6 +150,9 @@ export function addDocument(
   cache: IndexCache | undefined,
   /** Its plan records are read where they are kept (native-records.ts). */
   heldElsewhere = false,
+  /** Reading it as a plan (with the content hash read), when it was read
+   * so already: a text of that hash is not read again. */
+  planRead?: { hash: string; exactNumbers: number },
 ): number {
   const key = hashParts(
     "fragment",
@@ -148,8 +161,12 @@ export function addDocument(
     JSON.stringify(headings),
     heldElsewhere ? "held elsewhere" : "",
   );
+  const read =
+    planRead && planRead.hash === textHash(cache, d.text)
+      ? planRead
+      : undefined;
   const kept = remember(cache, key, () =>
-    documentFragment(d, headings, maxVisits, heldElsewhere),
+    documentFragment(d, headings, maxVisits, heldElsewhere, read),
   );
   const f = cache ? copyFragment(kept) : kept;
   for (const entity of f.entities) build.entities.push(entity);

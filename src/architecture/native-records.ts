@@ -7,6 +7,7 @@
  * answers for the active revision.
  */
 import { parseArchitectureJson } from "./json.js";
+import { hash } from "../shared/identity.js";
 import { planEdges, planVisits } from "./model-documents.js";
 import { planEntity } from "./plan-entity.js";
 import {
@@ -28,6 +29,10 @@ export interface NativeRecords {
   readonly paths: readonly string[];
   /** One document's records, in position order. */
   ofDocument(path: string): Iterable<NativeRecord>;
+  /** What indexing one of these documents takes from its text besides its
+   * records: the content hash it was read at and how many of its numbers
+   * the index keeps as literals; none when it was not read as a plan. */
+  planFacts(path: string): { hash: string; exactNumbers: number } | undefined;
   /** One document's records whose ID is among `ids` (`R1`), in position
    * order. */
   inDocument(path: string, ids: readonly string[]): readonly NativeRecord[];
@@ -96,6 +101,7 @@ export function mergeNative(
   return {
     paths: paths.filter((path) => holder.has(path)),
     ofDocument: (path) => holder.get(path)?.ofDocument(path) ?? [],
+    planFacts: (path) => holder.get(path)?.planFacts(path),
     inDocument: (path, ids) => holder.get(path)?.inDocument(path, ids) ?? [],
     withId,
     withIds,
@@ -154,17 +160,19 @@ export function nativeRecordsOfDocuments(
   paths: ReadonlySet<string>,
 ): NativeRecords {
   const byPath = new Map<string, NativeRecord[]>();
+  const facts = new Map<string, { hash: string; exactNumbers: number }>();
   for (const d of documents) {
     if (!paths.has(d.path)) continue;
     // Read as the index reads a JSON document (model-fragment.ts).
-    let raw: unknown;
+    let read: ReturnType<typeof parseArchitectureJson>;
     try {
-      raw = parseArchitectureJson(d.text).value;
+      read = parseArchitectureJson(d.text);
     } catch {
       continue;
     }
-    const plan = planSchema.safeParse(raw);
+    const plan = planSchema.safeParse(read.value);
     if (!plan.success) continue;
+    facts.set(d.path, { hash: hash(d.text), exactNumbers: read.exactNumbers });
     byPath.set(
       d.path,
       plan.data.items.map((item, position) => ({
@@ -201,6 +209,7 @@ export function nativeRecordsOfDocuments(
   return {
     paths: [...byPath.keys()],
     ofDocument: (path) => byPath.get(path) ?? [],
+    planFacts: (path) => facts.get(path),
     inDocument: (path, wanted) => {
       const only = new Set(wanted);
       return (byPath.get(path) ?? []).filter((r) => only.has(r.item.id));
