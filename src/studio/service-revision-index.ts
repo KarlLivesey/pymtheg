@@ -14,6 +14,7 @@ import {
   readStoreIndexAsync,
   readStoreRowsView,
   storeActiveRevisionId,
+  type ArchitectureStore,
 } from "../architecture/store.js";
 import {
   asView,
@@ -24,9 +25,12 @@ import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 
+/** The last view read, with the store it reads from when it reads one: a
+ * view reading rows holds that store's statements, so a reopened store
+ * reads again. A whole index read before (`rememberIndex`) reads none. */
 const kept = new WeakMap<
   ArchitectureAccess,
-  { revision: string; view: ArchitectureView }
+  { store?: ArchitectureStore; revision: string; view: ArchitectureView }
 >();
 
 /** Keeps an index another read already produced (the overview's), so the
@@ -48,7 +52,8 @@ export async function revisionView(
   if (!store) return null;
   const id = revision || storeActiveRevisionId(store) || "";
   const known = kept.get(access);
-  if (known && known.revision === id) return { store, view: known.view };
+  if (known && known.revision === id && (!known.store || known.store === store))
+    return { store, view: known.view };
   // The active revision's native records from the rows while they are
   // current (no read holds them all); any other revision's index whole.
   const view = await readStoreRowsView(store, id || undefined);
@@ -56,7 +61,7 @@ export async function revisionView(
     if (revision) throw new StudioError(404, "Architecture revision not found");
     return null;
   }
-  kept.set(access, { revision: view.id, view });
+  kept.set(access, { store, revision: view.id, view });
   return { store, view };
 }
 
