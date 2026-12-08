@@ -460,7 +460,7 @@ export function planItemsIn(
 export function setEntryState(
   store: ArchitectureStore,
   item: string,
-  state: "planned" | "dropped" | "carried",
+  state: "planned" | "dropped" | "carried" | "disabled",
   reason = "",
   /** `entryDigest` of the entry as the caller showed it. */
   expectedEntry?: string,

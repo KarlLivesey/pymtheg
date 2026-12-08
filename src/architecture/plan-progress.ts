@@ -88,7 +88,11 @@ export function progressContext(
   };
   const judge = (item: string): EntryProgressState => {
     const entry = entryOf(item);
-    if (entry?.state === "dropped" || entry?.state === "carried")
+    if (
+      entry?.state === "dropped" ||
+      entry?.state === "carried" ||
+      entry?.state === "disabled"
+    )
       return entry.state;
     const record = records.record(item);
     // A finished version's outcome. One stored as built before `accepted`

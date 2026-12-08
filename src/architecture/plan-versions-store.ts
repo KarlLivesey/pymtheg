@@ -238,6 +238,8 @@ export interface ProgressCounts {
   unverified: number;
   dropped: number;
   carried: number;
+  /** Optional entries switched off: shown, never in `total`. */
+  disabled: number;
 }
 export interface PlanVersionItem {
   /** Record ID as stored in the plan, e.g. `R1`. */
@@ -339,6 +341,7 @@ const emptyCounts = (): ProgressCounts => ({
   unverified: 0,
   dropped: 0,
   carried: 0,
+  disabled: 0,
 });
 const listedGroups = 100;
 const listedToBuild = 100;
@@ -521,7 +524,7 @@ function statusFrom(
         const state = judge.state(entry.item);
         const counts = groups.get(entry.group) ?? emptyCounts();
         for (const c of [progress, counts]) {
-          c.total++;
+          if (state !== "disabled") c.total++;
           c[state]++;
         }
         groups.set(entry.group, counts);
@@ -649,7 +652,9 @@ export type PlanVersionChange =
       fromDocument?: string;
     }
   | {
-      action: "drop" | "carry" | "replan";
+      /** `disable` switches an optional entry off for this version (shown,
+       * not counted, never blocking finish); `select` plans it again. */
+      action: "drop" | "carry" | "replan" | "disable" | "select";
       item: string;
       reason?: string;
       /** The entry as the caller showed it (`PlanVersionItem.entry`): the
@@ -1194,12 +1199,20 @@ async function applyPlanVersionChange(
       case "drop":
       case "carry":
       case "replan":
+      case "disable":
+      case "select":
         changed = table.setEntryState(
           store,
           bare(input.item),
-          ({ drop: "dropped", carry: "carried", replan: "planned" } as const)[
-            input.action
-          ],
+          (
+            {
+              drop: "dropped",
+              carry: "carried",
+              replan: "planned",
+              disable: "disabled",
+              select: "planned",
+            } as const
+          )[input.action],
           input.reason,
           input.expectedEntry,
         );
@@ -1537,7 +1550,7 @@ function atPathAnswer(
     for (const record of plan.records.eachAtPath(path, exact)) {
       if (!table.versionEntry(store.db, versionName, record.id)) continue;
       const state = judge.state(record.id);
-      counts.total++;
+      if (state !== "disabled") counts.total++;
       counts[state]++;
     }
   }
@@ -1692,7 +1705,7 @@ function codeAtAnswer(
     const entry = table.versionEntry(store.db, version.id, bare(record));
     if (!entry) continue;
     const state = judge.state(entry.item);
-    counts.total++;
+    if (state !== "disabled") counts.total++;
     counts[state]++;
     if (total >= offset && items.length < limit)
       items.push(itemRow(plan.records, entry, state, code.linksOf(entry.item)));
