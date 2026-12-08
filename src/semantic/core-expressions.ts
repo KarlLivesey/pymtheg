@@ -401,6 +401,8 @@ export function expression(
     local: string | null = null;
   switch (e.kind) {
     case "literal":
+      if (typeof e.value === "bigint" && !e.duration)
+        ctx.literals.set(nodeKey(e.span), e.value);
       if (e.duration) {
         t = primitive("Duration");
         break;
@@ -711,6 +713,12 @@ export function expression(
       break;
     }
     case "unary": {
+      if (
+        e.op === "-" &&
+        e.expr.kind === "literal" &&
+        typeof e.expr.value === "bigint"
+      )
+        ctx.literals.set(nodeKey(e.span), -e.expr.value);
       const a = expression(ctx, e.expr, env, owner);
       expect(ctx, a, primitive(e.op === "!" ? "Bool" : "Int"), e.expr.span);
       t = primitive(e.op === "!" ? "Bool" : "Int");
@@ -921,6 +929,7 @@ export function expression(
             `${name} values combine only with ${name} values or literals; convert with a typed let, for example let v: ${name} = x;`,
             e.span,
           );
+          t = errorType;
         }
       }
       if (!bool && !cmp && !guardedNat && !ra && !rb) {

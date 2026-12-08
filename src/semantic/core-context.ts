@@ -49,6 +49,9 @@ export interface CheckContext {
   /** Locals assigned in the current floor region: their floors lapse in
    * the enclosing regions too (`lapseFloors`). */
   lapsed: Set<string>;
+  /** Each integer literal's value by its span (`-1` too), so a literal
+   * can be stored in a ranged type it fits. */
+  literals: Map<string, bigint>;
   /** How many `branch` blocks enclose the statement being checked: channel
    * statements belong inside one. */
   branchDepth: number;
@@ -410,6 +413,28 @@ export function expect(
       span,
       related,
     );
+  } else if (b.kind === "primitive" && b.range && a.kind === "primitive") {
+    // A ranged type takes its own range, a narrower one, or a literal it
+    // holds; anything else is converted with a typed let.
+    const r = b.range,
+      within = a.range && a.range.min >= r.min && a.range.max <= r.max,
+      literal = ctx.literals.get(nodeKey(span));
+    if (!within && literal === undefined)
+      add(
+        ctx,
+        "T002",
+        `Expected ${r.name}, got ${a.range?.name ?? typeKey(a)}; convert with a typed let, for example let v: ${r.name} = x;`,
+        span,
+        related,
+      );
+    else if (!within && (literal! < r.min || literal! > r.max))
+      add(
+        ctx,
+        "T002",
+        `${literal} is outside ${r.name}'s range ${r.min}..${r.max}`,
+        span,
+        related,
+      );
   }
 }
 export function bind(
