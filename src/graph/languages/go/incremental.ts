@@ -8,6 +8,7 @@ import type {
   ProjectAnalysisContext,
   SymbolDraft,
 } from "../../types.js";
+import { count } from "../../work.js";
 import { directoryOf } from "./gomod.js";
 import type { FileFact } from "./model.js";
 
@@ -138,15 +139,54 @@ const methodData = (symbol: SymbolDraft) =>
     ? (symbol.data as { receiver?: string; owner?: string } | undefined)
     : undefined;
 
-/** Could resolving a type, method set, or embedding read a changed name? */
-function mentions(data: unknown, names: ReadonlySet<string>): boolean {
+/**
+ * Could resolving a type, method set, or embedding read a changed name?
+ * Only where the facts may name a package-level declaration: a type or a
+ * value, qualified or not, and the name selected on a plain name (which may
+ * be a package's). Not a kind tag (`k`), nor a member selected on any other
+ * value (`f().Field`: a changed member brings its owner type's name, which
+ * whatever yields that value reads).
+ */
+function reads(data: unknown, names: ReadonlySet<string>): boolean {
   if (typeof data === "string") return names.has(data);
-  return (
-    !!data &&
-    typeof data === "object" &&
-    Object.values(data).some((value) => mentions(value, names))
+  if (!data || typeof data !== "object") return false;
+  if (Array.isArray(data)) return data.some((item) => reads(item, names));
+  const object = data as Record<string, unknown>;
+  const member =
+    object.k === "sel" &&
+    (object.x as { k?: unknown } | undefined)?.k !== "name";
+  return Object.entries(object).some(
+    ([key, value]) =>
+      key !== "k" && !(member && key === "n") && reads(value, names),
   );
 }
+
+/**
+ * Whether a declaration's facts read a changed name (`reads`), apart from
+ * its notes and token fingerprints, and for a field or method apart from
+ * its own owner or receiver (the type it belongs to is not read by it).
+ */
+function mentions(symbol: SymbolDraft, names: ReadonlySet<string>): boolean {
+  const data = resolutionData(symbol.data);
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    return reads(data, names);
+  const member = symbol.kind === "field" || symbol.kind === "method";
+  return Object.entries(data).some(
+    ([key, value]) =>
+      !(member && (key === "owner" || key === "receiver")) &&
+      reads(value, names),
+  );
+}
+
+/** A field's or method's owner type (an interface method's interface). */
+const ownerOf = (symbol: SymbolDraft): string | undefined => {
+  if (symbol.kind !== "field" && symbol.kind !== "method") return undefined;
+  const data = symbol.data as
+    | { owner?: unknown; receiver?: unknown }
+    | undefined;
+  const owner = data?.owner ?? data?.receiver;
+  return typeof owner === "string" ? owner : undefined;
+};
 
 /** Whether facts may read an import's name: a qualified type or value
  * (`{ q: "pkg", n: "Name" }`), or a selector on a plain name
@@ -265,21 +305,29 @@ export function affectedFiles(
   // A declaration whose facts mention a changed name (a signature, field,
   // variable or type that reads it) changes meaning with it: its own name
   // joins, since every file that reads it spells it. Repeat until no more.
+  // A changed field or method changes what selecting it on a value of its
+  // owner type gives: the owner's name joins, so every declaration that
+  // reads the type (and with it any value of the type) does.
   const changed: SymbolDraft[] = [];
+  const join = (symbol: SymbolDraft) => {
+    changed.push(symbol);
+    const owner = ownerOf(symbol);
+    if (owner !== undefined) names.add(owner);
+  };
   for (const path of edited)
     for (const file of [
       previousFiles.get(path)!,
       files.find((item) => item.path === path)!,
     ])
       for (const symbol of file.result.symbols)
-        if (names.has(symbol.name)) changed.push(symbol);
+        if (names.has(symbol.name)) join(symbol);
   for (let grew = true; grew; ) {
     grew = false;
     for (const file of files)
       for (const symbol of file.result.symbols)
-        if (!names.has(symbol.name) && mentions(symbol.data, names)) {
+        if (!names.has(symbol.name) && mentions(symbol, names)) {
           names.add(symbol.name);
-          changed.push(symbol);
+          join(symbol);
           grew = true;
         }
   }
@@ -331,7 +379,7 @@ export function affectedFiles(
     files.some((file) =>
       file.result.links.some(
         (link) =>
-          link.kind === "embeds" && mentions(embedFacts(link.data), embedded),
+          link.kind === "embeds" && reads(embedFacts(link.data), embedded),
       ),
     )
   )
@@ -343,6 +391,7 @@ export function affectedFiles(
   // facts mention it has joined the names above.
   // No changed name: nothing elsewhere reads the change (an empty
   // alternation would match every file).
+  count("go.incrementalNames", names.size);
   const spells = names.size ? spelling(names) : undefined;
   for (const file of files)
     if (
