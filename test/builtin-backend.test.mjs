@@ -97,6 +97,27 @@ test("state budget is named and unresolved, not a safety pass", async () => {
         ["small", "inconclusive", "finite_model_check"],
       ],
     );
+    // Judged on the obligation the search checks: a guard that divides is
+    // protected (its divisor must be nonzero), which the list's length alone
+    // does not settle, so the search judges it (a counterexample after zero).
+    writeFileSync(
+      queue,
+      `machine M {
+  state w: List<Nat> in 0..1 max 1 = [];
+  state d: Nat in 0..1 = 1;
+  event zero when d > 0 { d = 0; }
+  event serve when 1 / d == 1 && w.count > 0 { w = w[1..]; }
+  invariant valid = true;
+}`,
+    );
+    const divided = analyseFile(queue).ir;
+    const outcome = async (stateBudget) =>
+      property(await run(divided, { stateBudget }), "w not empty (serve)")
+        .outcome;
+    assert.deepEqual(
+      [await outcome(1), await outcome(10)],
+      ["inconclusive", "counterexample"],
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

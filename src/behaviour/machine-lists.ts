@@ -8,14 +8,14 @@
 // `w = w[1..];` removes the first element. An append is one event instance
 // per length below N; a removal needs a first element. Each has a named
 // obligation that it is not reached where it cannot be done: `w within max N
-// (event)`, `w not empty (event)`; one its guard settles at every length is
-// proved before any search (machine-list-proof.ts). Runs after composition
+// (event)`, `w not empty (event)`, each marked with its length state so one
+// its guard settles at every length is proved before any search, on the
+// final expression the search checks (machine-list-proof.ts). Runs after composition
 // (names are resolved) and before index expansion (binders are still bound).
 import type { Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { machineValue, type ProjectIR } from "../semantic/core-types.js";
 import { combine, ExpansionError } from "./machine-expand.js";
-import { holdsAtEveryLength } from "./machine-list-proof.js";
 
 type State = Machine["states"][number];
 type Event = Machine["events"][number];
@@ -178,21 +178,12 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
         { kind: "unary", op: "!", expr: guard, span: guard.span },
         holds,
       );
-      const proved = holdsAtEveryLength(
-        expr,
-        counted(list),
-        lists.get(list)!.most,
-      );
       obligations.push({
         name: `${label} (${ev.name})`,
         ...(ev.params?.length ? { params: ev.params } : {}),
         expr,
         span: holds.span,
-        ...(proved
-          ? {
-              proof: `the event's guard rules it out at every length 0..${lists.get(list)!.most} of ${list}, whatever its elements`,
-            }
-          : {}),
+        lengthBound: { count: counted(list), most: lists.get(list)!.most },
       });
     };
     for (const u of ev.updates) {

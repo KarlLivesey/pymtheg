@@ -8,7 +8,7 @@
 // holds in every reachable state. Unknowns follow three-valued logic:
 // `false && x` is false and `true || x` is true; any other operation on an
 // unknown is unknown, and so is an operation that fails.
-import type { Expr } from "../language/ast.js";
+import type { Expr, Machine } from "../language/ast.js";
 import { binary, unary, type Scalar } from "../shared/operators.js";
 
 /** A value, or undefined where it is not known. */
@@ -62,4 +62,17 @@ export function holdsAtEveryLength(
   for (let at = 0n; at <= most; at++)
     if (value(obligation, count, at) !== true) return false;
   return true;
+}
+
+/** How a checked machine's invariant is shown to hold in every reachable
+ * state before any search, or undefined. Judged on the invariant as the
+ * search checks it, after every lowering that rewrites it (division
+ * protection, binder expansion, data and time lowering). */
+export function lengthProof(
+  invariant: Machine["invariants"][number],
+): string | undefined {
+  const bound = invariant.lengthBound;
+  return bound && holdsAtEveryLength(invariant.expr, bound.count, bound.most)
+    ? `the event's guard rules it out at every length 0..${bound.most} of ${bound.count}, whatever the elements`
+    : undefined;
 }

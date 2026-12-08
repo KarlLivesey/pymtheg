@@ -19,6 +19,7 @@ import {
 } from "../behaviour/explore-runner.js";
 import { lowerInWorker } from "../behaviour/runner.js";
 import { replayLiveness } from "../behaviour/explore-liveness.js";
+import { lengthProof } from "../behaviour/machine-list-proof.js";
 /**
  * For a flow's flowCanComplete violation, why the flow is blocked at the
  * trace's final state (flowGraph's `blocked`), as a finding suffix.
@@ -210,10 +211,10 @@ export async function runBackend(
     const violation = verdict.verdict === "violated";
     // Shown before the search to hold in every reachable state: established
     // whatever the search reached (a counterexample still wins).
-    const proof = domain
+    const checked = domain
       ? undefined
-      : model.machine.invariants.find((p) => p.name === verdict.property)
-          ?.proof;
+      : model.machine.invariants.find((p) => p.name === verdict.property);
+    const proof = checked && lengthProof(checked);
     const proved = !!proof && !violation && !scopeIssue;
     const unresolved =
       !proved &&
