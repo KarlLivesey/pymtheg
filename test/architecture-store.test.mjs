@@ -59,11 +59,9 @@ import {
   entitiesInIndexOrder,
   planningRecordsFor,
 } from "../dist/architecture/plan-entities.js";
-import {
-  linkedHeadings,
-  prepareSave,
-} from "../dist/architecture/prepared-save.js";
+import { prepareSave } from "../dist/architecture/prepared-save.js";
 import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
+import { prepareDesignSave } from "../dist/studio/prepare-design.js";
 import {
   planningIntegrityRegression,
   removedRecords,
@@ -199,6 +197,42 @@ test("saved versions keep their exact documents, names and order across reopen",
       }
       for (const [name, view, index] of views.slice(0, -1))
         assertViewMatchesIndex(view, index, `${name} (kept)`);
+      // What reading each plan document gave is kept beside the rows, under
+      // the rows' own rule; facts read at another content (a document an
+      // older version changed) are not used, and the next save keeps them
+      // again.
+      {
+        const [name, , index] = views.at(-1);
+        const facts = () =>
+          store.db
+            .prepare("SELECT document, hash FROM plan_documents ORDER BY 1")
+            .all()
+            .map((r) => `${r.document} ${r.hash}`);
+        const kept = facts();
+        assert.ok(kept.length, name);
+        store.db.exec(
+          "UPDATE plan_documents SET hash = 'stale', exact_numbers = 7",
+        );
+        store.views.clear();
+        assertViewMatchesIndex(
+          await readStoreRowsView(store),
+          index,
+          `${name} (stale facts)`,
+        );
+        await saveStoreCheckpoint(
+          store,
+          "Facts again",
+          "local",
+          viewFixtures()[name],
+        );
+        assert.deepEqual(facts(), kept, name);
+        assert.equal(
+          store.db
+            .prepare("SELECT value FROM meta WHERE key = 'plan_rows_rule'")
+            .get().value,
+          "4",
+        );
+      }
       // A save's changed records, with the native records of the pages it
       // left alone read from the rows, are those the whole indexes differ by.
       const inPathOrder = (documents) =>
@@ -314,7 +348,9 @@ test("saved versions keep their exact documents, names and order across reopen",
       // its link kept in a plan the save leaves alone, dropped or added in
       // the same save; and a candidate an earlier save recorded as linked,
       // its link kept or dropped by a later save (its heading is gone from
-      // the head: only the record of candidates names it).
+      // the head: only the record of candidates names it); and a plan edit
+      // once the only Markdown is gone, whose registry still reserves its
+      // headings' identities. Through the save's own prepare.
       const registryPath = ".pymtheg-heading-identities.json";
       const linkedPlan = inPathOrder(viewFixtures().plan);
       const unlink = (documents) =>
@@ -334,6 +370,11 @@ test("saved versions keep their exact documents, names and order across reopen",
           },
         ]);
       const recorded = prepareHeadingIdentities(linkedPlan, moved(linkedPlan));
+      const identified = prepareHeadingIdentities(linkedPlan, linkedPlan);
+      const markdownGone = prepareHeadingIdentities(
+        identified,
+        identified.filter((d) => d.path !== "REQ.md"),
+      );
       for (const [name, head, next, linked] of [
         ["link kept", linkedPlan, moved(linkedPlan), true],
         ["link dropped", linkedPlan, moved(unlink(linkedPlan)), false],
@@ -345,27 +386,24 @@ test("saved versions keep their exact documents, names and order across reopen",
           true,
         ],
         ["recorded link dropped", recorded, unlink(recorded), false],
+        ["Markdown gone", markdownGone, unlink(markdownGone), false],
       ]) {
         await saveStoreCheckpoint(store, name, "local", head);
         const active = storeActiveRevisionId(store);
-        const plans = new Set([...nativeOf(head), ...nativeOf(next)]);
-        const others = (documents) =>
-          documents.filter((d) => !plans.has(d.path));
-        const split = prepareHeadingIdentities(
-          others(head),
-          others(next),
-          undefined,
-          new Set(linkedHeadings(store, active, head, next)),
+        const { documents } = await prepareDesignSave(
+          store,
+          active,
+          head,
+          next,
+          signal,
         );
-        const registry = split.find((d) => d.path === registryPath);
         assert.deepEqual(
-          [
-            ...next.filter((d) => d.path !== registryPath),
-            ...(registry ? [registry] : []),
-          ],
+          documents,
           prepareHeadingIdentities(head, next),
           `${name}: heading identities`,
         );
+        const registry = documents.find((d) => d.path === registryPath);
+        if (name === "Markdown gone") assert.match(registry.text, /REQ\.md/);
         assert.equal(
           /"linked": true/.test(registry?.text ?? ""),
           linked,

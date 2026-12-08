@@ -45,10 +45,8 @@ function ensureTables(db: Database) {
       // in a checkpoint save (the body as saved; none when removed).
       "CREATE TABLE IF NOT EXISTS plan_record_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT NOT NULL, document TEXT NOT NULL, id TEXT NOT NULL, change TEXT NOT NULL, body TEXT);" +
       "CREATE INDEX IF NOT EXISTS plan_record_history_id ON plan_record_history (id, seq);" +
-      // Each document the rows hold as a plan: its content hash and how
-      // many numbers in it the index keeps as literals (`$exactNumber`), so
-      // an index of it need not read it again (model-fragment.ts).
-      "CREATE TABLE IF NOT EXISTS plan_documents (document TEXT PRIMARY KEY, hash TEXT NOT NULL, exact_numbers INTEGER NOT NULL);",
+      // What reading a plan document gave (`planFacts`).
+      "CREATE TABLE IF NOT EXISTS plan_documents (document TEXT PRIMARY KEY, hash TEXT NOT NULL, rule TEXT NOT NULL, exact_numbers INTEGER NOT NULL);",
   );
   if (!hasExactColumn(db))
     db.exec("ALTER TABLE plan_records ADD COLUMN exact TEXT");
@@ -109,7 +107,17 @@ export function planRowsFresh(db: Database): boolean {
 
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
-const rowsRule = "5";
+const rowsRule = "4";
+
+/** Beside the rows, what reading each plan document gave: the content hash
+ * it was read at and how many numbers the index keeps as literals
+ * (`$exactNumber`), so an index of a document of that hash need not read it
+ * again (model-fragment.ts). A text gives the same facts whatever the rows
+ * hold, so they are kept by hash alone, apart from the rows' rule: this
+ * version writes them as it writes rows and fills any a document lacks
+ * (`refreshPlanRows`); an older one leaves them, and a document it changes
+ * no longer matches its facts' hash. */
+export const factsRule = "1";
 
 /** The planning records of one document, or none when it is not a plan
  * that parses: the same rule as the index (`indexPlan`). */
@@ -167,9 +175,7 @@ function applyPlanRows(
   );
   const incremental = existed && meta("plan_rows_rule") === rowsRule;
   if (!incremental)
-    db.exec(
-      "DELETE FROM plan_records; DELETE FROM plan_record_links; DELETE FROM plan_documents;",
-    );
+    db.exec("DELETE FROM plan_records; DELETE FROM plan_record_links;");
   const before = incremental
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();
@@ -189,7 +195,7 @@ function applyPlanRows(
   // (rows of an older store) records nothing.
   const recording = checkpoint !== undefined && incremental;
   const known = db.prepare(
-    "INSERT INTO plan_documents VALUES (?, ?, ?) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash, exact_numbers = excluded.exact_numbers",
+    "INSERT INTO plan_documents VALUES (?, ?, ?, ?) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash, rule = excluded.rule, exact_numbers = excluded.exact_numbers",
   );
   const forget = db.prepare("DELETE FROM plan_documents WHERE document = ?");
   const removeRecord = db.prepare(
@@ -205,7 +211,7 @@ function applyPlanRows(
       ? planItemForms(text(path))
       : { items: [], exact: null, exactNumbers: null };
     if (exactNumbers === null) forget.run(path);
-    else known.run(path, now.get(path)!, exactNumbers);
+    else known.run(path, now.get(path)!, factsRule, exactNumbers);
     // What the rows hold for the document now, by position: both bodies.
     const rows = bodies.all(path);
     const held = new Map(
@@ -323,7 +329,10 @@ export function refreshPlanRows(
       throw error;
     }
   }
-  if (existed && planRowsFresh(db)) return;
+  if (existed && planRowsFresh(db)) {
+    fillPlanFacts(db, documents.text);
+    return;
+  }
   const snapshot = activeSnapshot(db) ?? "";
   beginImmediate(db);
   try {
@@ -526,4 +535,46 @@ export function recordHistory(
       change: String(r.change),
     }));
   return { total, items };
+}
+
+/** The plan documents of the rows' revision whose facts (`factsRule`) are
+ * missing or were read at another content: those the rows hold records of. */
+function documentsLackingFacts(db: Database): string[] {
+  return db
+    .prepare(
+      `SELECT DISTINCT r.document FROM plan_records AS r JOIN documents AS d ON d.revision = ? AND d.path = r.document LEFT JOIN plan_documents AS f ON f.document = r.document WHERE f.hash IS NOT d.hash OR f.rule IS NOT ?`,
+    )
+    .all(activeSnapshot(db) ?? "", factsRule)
+    .map((r) => String(r.document));
+}
+
+/** Every plan document of the rows' revision has its facts. */
+export function planFactsCurrent(db: Database): boolean {
+  return (
+    !hasRows(db) || !planRowsFresh(db) || !documentsLackingFacts(db).length
+  );
+}
+
+/** Reads, once, each plan document of the rows' revision whose facts are
+ * missing or stale (an older version changed it, or wrote the rows), and
+ * keeps its facts; the rows themselves are left as they are. */
+function fillPlanFacts(db: Database, text: (path: string) => string) {
+  const lacking = documentsLackingFacts(db);
+  if (!lacking.length) return;
+  const hashes = documentHashes(db, activeSnapshot(db));
+  beginImmediate(db);
+  try {
+    const known = db.prepare(
+      "INSERT INTO plan_documents VALUES (?, ?, ?, ?) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash, rule = excluded.rule, exact_numbers = excluded.exact_numbers",
+    );
+    for (const path of lacking) {
+      const { exactNumbers } = planItemForms(text(path));
+      if (exactNumbers !== null)
+        known.run(path, hashes.get(path)!, factsRule, exactNumbers);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
