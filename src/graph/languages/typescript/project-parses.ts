@@ -12,27 +12,89 @@
 // two programs' files are alive, as when each parsed its own. A project that
 // builds a second program (after a compiler failure) parses afresh and
 // shares nothing (C-52).
+//
+// In a session (C-45), a scoped run's parses are kept for the next run
+// (`KeptParses`): the next edit of the file builds the same programs, and
+// reuses each file whose text and parse key are the same, so it parses and
+// binds only what changed. A full run neither records nor reuses them.
 import ts from "typescript";
+import { statistics } from "./module-claims.js";
 import type { ProjectGroup } from "./project.js";
 
-interface Parsed {
+export interface Parsed {
   key: string;
   text: string;
   file: ts.SourceFile;
 }
+
+/** Every parse a scoped run's programs accepted, by parse key and name. */
+export interface KeptParses {
+  readonly files: ReadonlyMap<string, Parsed>;
+  /** The heap they are estimated to take (`KEPT_PARSE_BYTES_PER_CHARACTER`). */
+  readonly bytes: number;
+}
+/**
+ * Estimated heap per character of a kept file's text: a parsed and bound
+ * SourceFile took 27 to 30 times its text on vitest and the TypeScript
+ * compiler repository.
+ */
+export const KEPT_PARSE_BYTES_PER_CHARACTER = 32;
+/** Above this estimate nothing is kept. */
+export const KEPT_PARSE_BYTES = 512 * 1024 * 1024;
 
 /** The files the last program parsed and the files the current one has. */
 export interface SharedParses {
   group: ProjectGroup | undefined;
   previous: Map<string, Parsed>;
   current: Map<string, Parsed>;
+  /** Parses kept from the last scoped run, by parse key and name. */
+  kept: ReadonlyMap<string, Parsed>;
+  /** Every parse this analysis accepted, when it records them for keeping. */
+  recorded: Map<string, Parsed> | undefined;
+  /** A project built a second program (C-52): it reuses no kept parse, and
+   * nothing this analysis parsed is kept. */
+  rebuilt: boolean;
+  /** Whether the current program is a project's second. */
+  again: boolean;
 }
 
-export const sharedParses = (): SharedParses => ({
+/** Shared parses; `kept` and recording only for a scoped run in a session. */
+export const sharedParses = (
+  kept?: KeptParses,
+  record = false,
+): SharedParses => ({
   group: undefined,
   previous: new Map(),
   current: new Map(),
+  kept: kept?.files ?? new Map(),
+  recorded: record ? new Map() : undefined,
+  rebuilt: false,
+  again: false,
 });
+
+const keptKey = (key: string, name: string) => `${key}\0${name}`;
+
+/** What this analysis's parses would keep, if within the bound. */
+export function keptParses(shared: SharedParses): KeptParses | undefined {
+  if (!shared.recorded || shared.rebuilt) return undefined;
+  let characters = 0;
+  const counted = new Set<ts.SourceFile>();
+  for (const { text, file } of shared.recorded.values())
+    if (!counted.has(file)) {
+      counted.add(file);
+      characters += text.length;
+    }
+  let bytes = characters * KEPT_PARSE_BYTES_PER_CHARACTER;
+  if (bytes > KEPT_PARSE_BYTES) return undefined;
+  // Keys are copied: one built from a compiler path may share memory with
+  // a text nothing else keeps. Each counts two bytes a character.
+  const files = new Map<string, Parsed>();
+  for (const [key, parsed] of shared.recorded) {
+    files.set(JSON.parse(JSON.stringify(key)) as string, parsed);
+    bytes += 64 + 2 * key.length;
+  }
+  return bytes <= KEPT_PARSE_BYTES ? { files, bytes } : undefined;
+}
 
 /** The compiler's internal option list and key (TypeScript 5.9). */
 const internals = ts as unknown as {
@@ -54,8 +116,10 @@ if (!affecting || !keyFor)
  * A second program of the same project starts with no shared files.
  */
 export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
-  if (shared.group === group) {
+  shared.again = shared.group === group;
+  if (shared.again) {
     shared.previous = new Map();
+    shared.rebuilt = true;
   } else {
     shared.previous = shared.current;
     shared.group = group;
@@ -88,9 +152,14 @@ export function reuseParse(
   key: string,
   text: string,
 ): ts.SourceFile | undefined {
-  const found = shared.current.get(name) ?? shared.previous.get(name);
-  if (!found || found.key !== key || found.text !== text) return undefined;
+  let found = shared.current.get(name) ?? shared.previous.get(name);
+  if (!found || found.key !== key || found.text !== text) {
+    found = shared.again ? undefined : shared.kept.get(keptKey(key, name));
+    if (!found || found.text !== text) return undefined;
+    statistics.keptParses++;
+  }
   shared.current.set(name, found);
+  shared.recorded?.set(keptKey(key, name), found);
   return found.file;
 }
 
@@ -102,7 +171,9 @@ export function keepParse(
   text: string,
   file: ts.SourceFile,
 ): void {
-  shared.current.set(name, { key, text, file });
+  const parsed = { key, text, file };
+  shared.current.set(name, parsed);
+  shared.recorded?.set(keptKey(key, name), parsed);
 }
 
 /** The compiler's library resolution and its module-resolution options. */

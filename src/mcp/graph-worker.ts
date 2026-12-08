@@ -131,9 +131,12 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
   // runProcess kills the process groups it waits on and the command
   // unwinds; the worker answers `cancelled` and lives on.
   let current: AbortController | undefined;
-  const session = indexSession(
-    options.registry ? { registry: options.registry } : {},
-  );
+  // The session collects when a module lets kept state go before a full
+  // analysis, as this worker does after each job (`resting`).
+  const session = indexSession({
+    ...(options.registry ? { registry: options.registry } : {}),
+    collect,
+  });
   let running = false;
   port.on((message) => {
     if (!isMessage(message)) return;
