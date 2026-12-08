@@ -11,6 +11,7 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
@@ -626,7 +627,7 @@ test("a member of a dependency type is its declaring owner, read from the module
           withFileTypes: true,
         },
       )
-    ).filter((entry) => entry.isFile());
+    ).filter((entry) => entry.isFile() && !entry.name.startsWith("."));
     assert.ok(kept.length > 0);
     for (const entry of kept) {
       const path = join(entry.parentPath, entry.name);
@@ -673,13 +674,15 @@ test("a member of a dependency type is its declaring owner, read from the module
       await writeFile(dead, "");
       await writeFile(live, "");
       const before = kept.length;
-      const later = Date.now() + 2 * 24 * 60 * 60 * 1000;
+      // Two days after the files were written (their own time, not a clock).
+      const later = (await stat(dead)).mtimeMs + 2 * 24 * 60 * 60 * 1000;
+      const clock = pruneHooks.now;
       pruneHooks.now = () => later;
       pruneHooks.forget();
       try {
         assert.ok(await dependencyReadsFolder(checkout));
       } finally {
-        pruneHooks.now = () => Date.now();
+        pruneHooks.now = clock;
       }
       assert.deepEqual(
         (await readdir(namespace)).filter((name) => !name.startsWith(".")),
