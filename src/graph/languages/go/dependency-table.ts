@@ -4,7 +4,8 @@
 // same rules as members of standard-library types. The source is the
 // module's files in Go's module cache at the version go.sum pins
 // (`verifiedPackageDirectory`); it is parsed with the Go extractor, once per
-// resolver run. Only what every ordinary build declares is answered: a file
+// resolver run, and each file's read is kept between processes
+// (dependency-cache.ts). Only what every ordinary build declares is answered: a file
 // with a build constraint (a `//go:build` line, a GOOS/GOARCH file name, or
 // cgo) is not read, so what it declares is unknown and never answered.
 // Members are those declared on the type itself (depth 0), which Go's
@@ -15,6 +16,7 @@ import { join } from "node:path";
 import { contentHash } from "../../identity.js";
 import type { Json, ParseResult } from "../../types.js";
 import { fileConstraint } from "./constraints.js";
+import { keptFileRead } from "./dependency-cache.js";
 import {
   goHeader,
   goModCache,
@@ -167,19 +169,25 @@ function readPackage(
     if (header?.name !== name || header.build !== undefined) continue;
     const named = fileFacts(entry);
     if (named.goos !== undefined || named.goarch !== undefined) continue;
-    const result = reader.parse(entry, text);
-    if (result.status !== "clean") return { missing: "unreadable" };
-    const fact = (result.data as { go?: FileFact } | undefined)?.go;
-    if (!fact) return { missing: "unreadable" };
-    if (fileConstraint(fact)?.k !== "t") continue;
-    // Only the package-level declarations the table reads: the file's links
-    // and bodies are dropped at once, so memory holds one file's parse.
-    files.push({
-      symbols: result.symbols.filter(
-        (symbol) => KEPT_KINDS.has(symbol.kind) && !dataOf(symbol).local,
-      ),
-      fact,
+    const parse = reader.parse;
+    const read = keptFileRead(entry, text, () => {
+      const result = parse(entry, text);
+      if (result.status !== "clean") return null;
+      const fact = (result.data as { go?: FileFact } | undefined)?.go;
+      if (!fact) return null;
+      // Only the package-level declarations the table reads: the file's
+      // links and bodies are dropped at once, so memory holds one file's
+      // parse.
+      return {
+        symbols: result.symbols.filter(
+          (symbol) => KEPT_KINDS.has(symbol.kind) && !dataOf(symbol).local,
+        ),
+        fact,
+      };
     });
+    if (!read) return { missing: "unreadable" };
+    if (fileConstraint(read.fact)?.k !== "t") continue;
+    files.push(read);
   }
   return tableOf(reader, moduleDirectory, path, origin, files);
 }

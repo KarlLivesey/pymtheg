@@ -9,6 +9,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
 const lines = (...items) => [...items, ""].join("\n");
@@ -561,7 +562,7 @@ test("a member of a dependency type is its declaring owner, read from the module
   const previous = process.env.GOMODCACHE;
   process.env.GOMODCACHE = cache;
   try {
-    const { links } = await project({
+    const files = {
       "go.mod": lines(
         "module example.com/m",
         "",
@@ -591,7 +592,19 @@ test("a member of a dependency type is its declaring owner, read from the module
         "\tg.M()",
         "}",
       ),
+    };
+    const { links } = await project(files);
+    // Another process, or other module files, build the tables again: each
+    // dependency file's read comes from the user's cache, with the same
+    // links.
+    resetGraphWork();
+    const again = await project({
+      ...files,
+      "go.sum": files["go.sum"] + lines("example.org/other v1.0.0 h1:o="),
     });
+    assert.ok(graphWork.counts["go.dependencyFilesKept"] > 0);
+    assert.equal(graphWork.counts["go.dependencyFilesRead"], undefined);
+    assert.deepEqual(again.links, links);
     const owner = (symbol) => ({
       ecosystem: "go",
       unit: dep,
