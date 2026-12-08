@@ -10,6 +10,11 @@ import {
 } from "./schema.js";
 export const sourceRegistryPath = ".pymtheg-sources.json";
 export const nativePlanPath = "architecture/plan.json";
+/** The most records a native plan page holds (plan-pages.ts). */
+export const pageRecords = 1000;
+/** The path of native plan page `n` (from 1). */
+export const planPagePath = (n: number) =>
+  `architecture/plan/${String(n).padStart(5, "0")}.json`;
 const sourceSchema = z
   .object({
     id: z.string().min(1),

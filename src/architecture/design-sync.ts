@@ -16,7 +16,7 @@
  *  - both changed: refused, nothing is changed.
  * After a write, `saveDesignText` writes the changed files and the digest. */
 import { lstat } from "node:fs/promises";
-import { withLocalDesign } from "./design-local.js";
+import { localPaths, withLocalDesign } from "./design-local.js";
 import { storagePath, openDatabase } from "../storage/local.js";
 import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
@@ -54,7 +54,7 @@ import {
 } from "./design-next.js";
 import { hashPartsOf } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { ArchitectureConflict, sourceRegistry } from "./import-merge.js";
 import { designFolder } from "../storage/layout.js";
 import { holdsDesignLock, withDesignLock } from "./design-lock.js";
 import { heldSave } from "./design-held-save.js";
@@ -589,7 +589,16 @@ async function reconcile(
   }
   // The folder is newer: load it. Marked first, so a stop part way through
   // loads it again on the next command.
-  const content = parseDesignText(text);
+  // Private sources' documents are this store's own and stay
+  // (design-local.ts); a plan loaded in pages leaves their paths to them.
+  const local = storeHeadDocuments(store);
+  const content = parseDesignText(
+    text,
+    localPaths(
+      sourceRegistry(local),
+      local.map((d) => d.path),
+    ),
+  );
   // A design has at least one document per revision, so a folder whose
   // last document went cannot be loaded; writing over it would bring the
   // document back.
@@ -605,7 +614,7 @@ async function reconcile(
       "design text",
       // The folder holds the shared design; private sources' documents are
       // this store's own and stay (design-local.ts).
-      withLocalDesign(content.documents, storeHeadDocuments(store)),
+      withLocalDesign(content.documents, local),
       undefined,
       storeActiveRevisionId(store) ?? null,
       { skipUnchanged: true },
