@@ -1,6 +1,6 @@
 {
   "name": "pymtheg",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "A local tool for planning and checking software designs and for answering questions about existing code.",
   "keywords": [
     "architecture",

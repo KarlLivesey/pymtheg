@@ -57,6 +57,11 @@ export interface KeptState {
   get(name: string, key: string): unknown;
   /** Keeps `value` under `name` and `key` from the end of this run, if the run completes. */
   set(name: string, key: string, value: unknown): void;
+  /**
+   * As `get`, and neither the session nor this run holds the value after:
+   * it lives only as long as the module keeps it (or sets it again).
+   */
+  take(name: string, key: string): unknown;
 }
 export interface Kept {
   key: string;
@@ -234,6 +239,13 @@ export function runKept(
       const own = run.pending.get(module)?.get(name);
       if (own) return own.key === key ? own.value : undefined;
       const entry = run.taken?.get(module)?.get(name);
+      return entry && entry.key === key ? entry.value : undefined;
+    },
+    take: (name, key) => {
+      const own = run.pending.get(module);
+      const entry = own?.get(name) ?? run.taken?.get(module)?.get(name);
+      own?.delete(name);
+      run.taken?.get(module)?.delete(name);
       return entry && entry.key === key ? entry.value : undefined;
     },
     set: (name, key, value) => {
