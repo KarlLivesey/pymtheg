@@ -516,10 +516,6 @@ function historyText(change: Change) {
   });
   return { path: entry![0], text: entry![1] };
 }
-/** The recorded change ID a history file is named for. */
-const historyId = (path: string) =>
-  decodeURIComponent(path.slice("history/".length, -".json".length));
-
 /** Records which recorded changes are added or removed, so a save makes
  * only their history files. Made in its own transaction before a save
  * reads anything, so a change another writer adds meanwhile is recorded. */

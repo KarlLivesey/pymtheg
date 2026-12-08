@@ -636,8 +636,7 @@ export async function loadDesignText(
       // With the manifest written with the held digest, only the keys that
       // changed are written, row by row; otherwise (an older release wrote
       // last) the manifest is made whole again from a scan.
-      if (quick.manifestHeld)
-        await keepKeysOf(root, quick.held!, quick.keys);
+      if (quick.manifestHeld) await keepKeysOf(root, quick.held!, quick.keys);
       else {
         const view = await storeView(root);
         const state = scanDesignFolder(

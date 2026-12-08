@@ -80,10 +80,7 @@ import {
   fileDigest,
   readManifest,
 } from "../dist/architecture/design-folder.js";
-import {
-  changedNextText,
-  fullNext,
-} from "../dist/architecture/design-next.js";
+import { changedNextText, fullNext } from "../dist/architecture/design-next.js";
 import { mapDigests } from "../dist/architecture/design-folder.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
