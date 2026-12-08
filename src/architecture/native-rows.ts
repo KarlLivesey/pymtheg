@@ -10,7 +10,7 @@ import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
 import { planEdges, planVisits } from "./model-documents.js";
 import type { NativeRecord, NativeRecords } from "./native-records.js";
 import { nativeSql } from "./import-merge.js";
-import { exactBody } from "./plan-rows.js";
+import { exactBody, jsonReadable } from "./plan-rows.js";
 import type { PlanItem } from "./schema.js";
 
 /** What `read()` reads from `db` while `current()` holds, checked before
@@ -183,6 +183,12 @@ export function nativeRecordsOfRows(
   const counts = db.prepare(
     `SELECT plan_records.id, count(*) AS n FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${nativeOnly} GROUP BY plan_records.id`,
   );
+  const countOne = db.prepare(
+    `SELECT count(*) AS n FROM plan_records WHERE id = ? AND ${native}`,
+  );
+  const inDocumentOne = db.prepare(
+    `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND id = ? ORDER BY position`,
+  );
   return {
     paths,
     ofDocument: function* (path) {
@@ -191,25 +197,49 @@ export function nativeRecordsOfRows(
     withId: (id) => byId.all(id).map(rowOf),
     withIds: (ids) => {
       const found = new Map<string, NativeRecord[]>();
-      if (ids.length)
-        for (const r of byIds.all(JSON.stringify(ids))) {
+      const readable = ids.filter(jsonReadable);
+      if (readable.length)
+        for (const r of byIds.all(JSON.stringify(readable))) {
           const list = found.get(String(r.id));
           if (list) list.push(rowOf(r));
           else found.set(String(r.id), [rowOf(r)]);
         }
+      for (const id of ids)
+        if (!jsonReadable(id)) {
+          const list = byId.all(id).map(rowOf);
+          if (list.length) found.set(id, list);
+        }
       return found;
     },
     withLongId: (bytes) => byLength.all(bytes).map(rowOf),
-    inDocument: (path, ids) =>
-      ids.length ? inDocument.all(path, JSON.stringify(ids)).map(rowOf) : [],
-    counts: (ids) =>
-      new Map(
-        ids.length
+    inDocument: (path, ids) => {
+      const readable = ids.filter(jsonReadable);
+      const rows = [
+        ...(readable.length
+          ? inDocument.all(path, JSON.stringify(readable))
+          : []),
+        ...[...new Set(ids.filter((id) => !jsonReadable(id)))].flatMap((id) =>
+          inDocumentOne.all(path, id),
+        ),
+      ];
+      return rows.map(rowOf).sort((a, b) => a.position - b.position);
+    },
+    counts: (ids) => {
+      const readable = ids.filter(jsonReadable);
+      const found = new Map(
+        readable.length
           ? counts
-              .all(JSON.stringify(ids))
+              .all(JSON.stringify(readable))
               .map((r) => [String(r.id), Number(r.n)] as const)
           : [],
-      ),
+      );
+      for (const id of ids)
+        if (!jsonReadable(id)) {
+          const n = Number(countOne.get(id)?.n ?? 0);
+          if (n) found.set(id, n);
+        }
+      return found;
+    },
     withTitle: (title) => byTitle.all(title).map(rowOf),
     repeated: () =>
       db

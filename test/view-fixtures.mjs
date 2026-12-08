@@ -161,6 +161,27 @@ export const viewFixtures = () => {
       planDocument("architecture/plan/00001.json", native.slice(0, 2)),
       planDocument("architecture/plan/00002.json", native.slice(2)),
     ],
+    // An ID holding a lone surrogate (stored escaped), then the same record
+    // retitled: readers that ask about many IDs together find it as one
+    // asked alone does.
+    surrogate: [
+      planDocument("architecture/plan.json", [
+        planRecord("R\uD800", { title: "Before" }),
+        planRecord("R1", {
+          title: "Links to it",
+          links: [{ kind: "depends-on", target: "plan:R\uD800" }],
+        }),
+      ]),
+    ],
+    surrogateRetitled: [
+      planDocument("architecture/plan.json", [
+        planRecord("R\uD800", { title: "After" }),
+        planRecord("R1", {
+          title: "Links to it",
+          links: [{ kind: "depends-on", target: "plan:R\uD800" }],
+        }),
+      ]),
+    ],
   };
 };
 // Saves the records a save changes are checked on (record-changes.ts):

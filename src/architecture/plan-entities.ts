@@ -10,7 +10,7 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { planEntity } from "./plan-entity.js";
-import { exactBody, planRowsFresh } from "./plan-rows.js";
+import { exactBody, jsonReadable, planRowsFresh } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
 import type {
   ArchitectureEntity,
@@ -126,12 +126,15 @@ function fromRows(db: Database): PlanningRecords {
         if (at >= 0) bares.add(bare.slice(0, at));
       }
       const rows = new Map<string, Record<string, unknown>[]>();
-      if (bares.size)
-        for (const r of byIds.all(JSON.stringify([...bares]))) {
+      const readable = [...bares].filter(jsonReadable);
+      if (readable.length)
+        for (const r of byIds.all(JSON.stringify(readable))) {
           const list = rows.get(String(r.id));
           if (list) list.push(r);
           else rows.set(String(r.id), [r]);
         }
+      for (const bare of bares)
+        if (!jsonReadable(bare)) rows.set(bare, byId.all(bare));
       return new Map(
         ids.map((id) => [id, found(id, (bare) => rows.get(bare) ?? [])]),
       );
