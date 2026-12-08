@@ -132,30 +132,29 @@ function joinParts(db: Database, parts: string) {
     .join("");
 }
 
-/** A chunked stored text's hash (as `hash` of its joined text) and UTF-8
- * size, hashed from its chunks' stored bytes so that no text is built;
+/** A chunked stored text's hash (as `hash` of its joined text) and
+ * length, hashed chunk by chunk so that the joined text is never built;
  * null when the text is stored whole or not at all. Only for a UTF-8
- * database, whose stored bytes are the UTF-8 `hash` encodes. A missing
- * chunk, or one not stored as text, is refused as `blobText` refuses it. */
+ * database: a text read from it holds no lone surrogate, so hashing its
+ * chunks in turn hashes their join. A missing chunk, or one not stored as
+ * text, is refused as `blobText` refuses it. */
 export function chunkedBlobDigest(db: Database, version: number, key: string) {
   if (!chunkedStorage(version)) return null;
   const parts = db
     .prepare("SELECT parts FROM blobs WHERE hash=?")
     .get(key)?.parts;
   if (parts == null) return null;
-  const chunk = db.prepare(
-    "SELECT CASE WHEN typeof(text)='text' THEN CAST(text AS BLOB) END AS bytes FROM blob_chunks WHERE hash=?",
-  );
+  const chunk = db.prepare("SELECT text FROM blob_chunks WHERE hash=?");
   const digest = createHash("sha256");
-  let bytes = 0;
+  let length = 0;
   for (const part of JSON.parse(String(parts)) as string[]) {
-    const stored = chunk.get(part)?.bytes;
-    if (!(stored instanceof Uint8Array))
+    const text = chunk.get(part)?.text;
+    if (typeof text !== "string")
       throw Error("Stored architecture document is corrupt");
-    bytes += stored.byteLength;
-    digest.update(stored);
+    length += text.length;
+    digest.update(text);
   }
-  return { hash: digest.digest("hex"), bytes };
+  return { hash: digest.digest("hex"), length };
 }
 
 /** Every stored text, one at a time, in hash order. */

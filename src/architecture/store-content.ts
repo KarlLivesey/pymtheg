@@ -373,10 +373,9 @@ export function readDocument(
 }
 
 /** `readDocument`'s refusals without building the text, for a UTF-8
- * database: a chunked text is hashed from its stored bytes (a text's UTF-8
- * size is at least its length, so one within the limit in bytes is within
- * it in characters). Any other text, and one whose bytes do not hash as
- * stored, is read as `readDocument` reads it, so the answer is the read's. */
+ * database: a chunked text is hashed chunk by chunk. Any other text, and
+ * one that does not hash as stored, is read as `readDocument` reads it, so
+ * the answer is the read's. */
 export function checkDocumentUtf8(
   db: Database,
   version: number,
@@ -392,7 +391,7 @@ export function checkDocumentUtf8(
   const digest = row && chunkedBlobDigest(db, version, String(row.hash));
   if (
     !digest ||
-    digest.bytes > architectureLimits.documentBytes ||
+    digest.length > architectureLimits.documentBytes ||
     digest.hash !== row.hash
   ) {
     readDocument(db, version, revision, path);
