@@ -11,6 +11,7 @@ import {
   rename,
   rm,
   stat,
+  symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -1203,10 +1204,15 @@ test("plan versions: built comes from code links; finish needs every item built,
       await mkdir(join(design, "documents"), { recursive: true });
       const big = join(design, "documents/big.md");
       await writeFile(big, Buffer.alloc(16 * 1024 * 1024 + 1, 0x78));
+      // With a second fault later in path order (a link, which a check by
+      // the manifest leaves to a walk in order), the first is refused.
+      const link = join(design, "plan/records/zz-link.json");
+      await symlink(r2, link);
       await assert.rejects(
         () => codeLinkHistory(cloned),
         /larger than the 16 MiB limit/,
       );
+      await rm(link);
       await rm(big);
       const aside = ["plan", "documents"].map((p) => [
         join(design, p),
