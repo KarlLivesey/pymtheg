@@ -215,10 +215,20 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     // indexed only when its sync finished.
     const planned = await call("plan_versions", {
       action: "plan",
-      items: [{ item: "R1" }],
+      items: [
+        { item: "R1" },
+        { item: "W1", title: "Whole" },
+        { item: "W2", title: "Clause", parent: "W1" },
+      ],
     });
     assert.equal(planned.graph.asIndexed, undefined, JSON.stringify(planned));
     const status = await call("plan_versions", {});
+    // A record made of parts names, over MCP too, the parts it waits on.
+    const whole = status.version.items.find((i) => i.item === "W1");
+    assert.deepEqual(
+      [whole.missingParts?.map((p) => p.item), whole.missingPartsTotal],
+      [["W2"], 1],
+    );
     assert.equal(
       status.graph.asIndexed === true,
       status.graphUpdate.state === "updated",

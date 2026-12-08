@@ -289,6 +289,11 @@ export interface PlanVersionItem {
     title: string;
     links: { identity: string; path: string }[];
   }[];
+  /** Not built yet, and made of parts (its clauses: each its own record
+   * with its own links): the parts it still waits on, neither built,
+   * accepted nor dropped (at most five), and how many there are. */
+  missingParts?: { item: string; title: string; state: EntryProgressState }[];
+  missingPartsTotal?: number;
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
   proposal?: LinkProposal;
@@ -573,6 +578,24 @@ function statusFrom(
                 .slice(0, 3)
                 .map(({ identity, path }) => ({ identity, path })),
             }));
+        }
+        // Made of parts and not built yet: name the parts it waits on.
+        if (state === "planned" || state === "unverified") {
+          const waiting = judge
+            .countedParts(entry.item)
+            .map((id) => ({ id, part: judge.state(id) }))
+            .filter(
+              ({ part }) =>
+                part !== "built" && part !== "accepted" && part !== "dropped",
+            );
+          if (waiting.length) {
+            row.missingParts = waiting.slice(0, 5).map(({ id, part }) => ({
+              item: id,
+              title: near.records.record(id)?.title ?? "",
+              state: part,
+            }));
+            row.missingPartsTotal = waiting.length;
+          }
         }
         const record = links.length
           ? undefined

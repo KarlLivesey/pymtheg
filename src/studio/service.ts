@@ -27,6 +27,7 @@ import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as queries from "./service-architecture-queries.js";
 import * as catalogues from "./service-catalogue-compare.js";
 import * as recordModels from "./service-record-model.js";
+import * as catalogueContracts from "./service-catalogue-contracts.js";
 import * as records from "./service-architecture-records.js";
 import type { RecordFilters } from "./service-architecture-records.js";
 import * as edits from "./service-architecture-edits.js";
@@ -320,6 +321,21 @@ export async function recordModel(
   id: string,
 ) {
   return recordModels.recordModel(service.architecture, revision, id);
+}
+/** Whether the catalogue's call edges agree with the signatures they call
+ * (paged by function). */
+export async function contractAgreement(
+  service: StudioService,
+  revision: string,
+  offset: number,
+  limit: number,
+) {
+  return catalogueContracts.catalogueContracts(
+    service.architecture,
+    revision,
+    offset,
+    limit,
+  );
 }
 /** Two revisions of one catalogue compared by stable ID (paged). */
 export async function compareCatalogues(

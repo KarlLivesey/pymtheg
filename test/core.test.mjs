@@ -702,6 +702,36 @@ test("type aliases, generic types, tuples and string operations", () => {
       [],
     ],
     ["flow f(s: Set<List<Nat>>) -> Unit { return unit; }", 1, ["T001"]],
+    // A ranged Int or Nat alias: arithmetic keeps its range with the same
+    // range or a literal, widens freely, and refuses other mixes.
+    [
+      "type U8 = Nat in 0..255; type U32 = Nat in 0..4294967295; type I8 = Int in -128..127; flow f(a: U32, b: U32, x: I8, n: U8) -> U32 { let y: I8 = x; let m: U32 = n; return a / 4 + b / 4 + m; } flow w(a: U32) -> Nat { return a; } flow u(a: U8) -> U32 { return a; } flow z() -> I8 { return -1; }",
+      0,
+      [],
+    ],
+    // A branch value joins to the widest range when every branch fits it;
+    // container elements and Int ranges follow the same rule.
+    [
+      "type U8 = Nat in 0..255; type U32 = Nat in 0..4294967295; type Low = Int in 1..5; type Box = { items: List<U8> }; flow good(c: Bool, x: U8) -> U8 { return if c { x } else { 0 }; } flow wide(c: Bool, x: U8, y: U32) -> U32 { return if c { x } else { y }; } flow fine(xs: List<U8>) -> Box { return Box { items: xs }; } flow low(l: Low) -> U8 { return l; }",
+      0,
+      [],
+    ],
+    [
+      "type U8 = Nat in 0..255; type U32 = Nat in 0..4294967295; type Box = { items: List<U8> }; flow bad(c: Bool, n: Nat, x: U8) -> U8 { return if c { n } else { x }; } flow narrowIf(c: Bool, x: U8, y: U32) -> U8 { return if c { x } else { y }; } flow lists(xs: List<Nat>) -> List<U8> { return xs; } flow boxed(xs: List<Nat>) -> Box { return Box { items: xs }; }",
+      1,
+      ["T002", "T002", "T002", "T002"],
+    ],
+    // Narrowing is explicit: a typed let, or a literal the range holds.
+    [
+      "type U32 = Nat in 0..4294967295; flow f(n: Nat) -> U32 { return n; } flow g() -> U32 { return 5000000000; }",
+      1,
+      ["T002", "T002"],
+    ],
+    [
+      "type U32 = Nat in 0..4294967295; type S = String in 0..3; flow f(a: U32, n: Nat) -> U32 { return a + n; }",
+      1,
+      ["T001", "T002"],
+    ],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);

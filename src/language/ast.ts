@@ -235,6 +235,9 @@ export interface TypeDecl extends BaseDecl {
   /** Set for `type Name = Target;`: a transparent alias. Its uses resolve to
    * the target type, and it has no fields or variants of its own. */
   alias?: TypeRef;
+  /** `type U32 = Nat in 0..4294967295;`: the values an Int or Nat alias
+   * holds; arithmetic on them is checked against it. */
+  range?: { min: bigint; max: bigint; span: Span };
   /** Type parameters of a generic declaration, `type Page<T> = ...`. */
   typeParams?: string[];
   fields: { name: string; type: TypeRef; span: Span }[] | null;

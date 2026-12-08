@@ -49,6 +49,9 @@ export interface CheckContext {
   /** Locals assigned in the current floor region: their floors lapse in
    * the enclosing regions too (`lapseFloors`). */
   lapsed: Set<string>;
+  /** Each integer literal's value by its span (`-1` too), so a literal
+   * can be stored in a ranged type it fits. */
+  literals: Map<string, bigint>;
   /** How many `branch` blocks enclose the statement being checked: channel
    * statements belong inside one. */
   branchDepth: number;
@@ -348,7 +351,31 @@ export function resolveAlias(
   ctx.aliasesInProgress.add(d.id);
   const r = resolve(ctx, alias, d);
   ctx.aliasesInProgress.delete(d.id);
-  return r;
+  return d.range && rangeProblem(r, d.range) === undefined
+    ? {
+        ...(r as Extract<Type, { kind: "primitive" }>),
+        range: { min: d.range.min, max: d.range.max, name: d.name },
+      }
+    : r;
+}
+/** Why `range` cannot narrow `target`, or undefined: a range narrows Int
+ * or Nat, from its lowest value to its highest, never below 0 for Nat. */
+export function rangeProblem(
+  target: Type,
+  range: { min: bigint; max: bigint },
+): string | undefined {
+  if (target.kind === "error") return "";
+  if (
+    target.kind !== "primitive" ||
+    (target.name !== "Int" && target.name !== "Nat") ||
+    target.range
+  )
+    return "A range narrows Int or Nat, for example type U32 = Nat in 0..4294967295;";
+  if (range.min > range.max)
+    return "A range runs from its lowest value to its highest";
+  if (target.name === "Nat" && range.min < 0n)
+    return "A Nat range starts at 0 or above";
+  return undefined;
 }
 export const containsResource = (ctx: CheckContext, t: Type): boolean =>
   t.kind === "nominal"
@@ -369,6 +396,16 @@ export function expect(
   related: Span[] = [],
   natHint = "If the value can go below zero, change Nat to Int in its declaration. For machine state, keep a finite range, for example `state count: Int in 0..3 = 0;`.",
 ): void {
+  // A range inside the expected one fits, an Int range inside a Nat one too.
+  if (
+    a.kind === "primitive" &&
+    b.kind === "primitive" &&
+    a.range &&
+    b.range &&
+    a.range.min >= b.range.min &&
+    a.range.max <= b.range.max
+  )
+    return;
   if (!compatible(a, b) && !implementsInterface(ctx.ir, a, b)) {
     const subtraction =
       typeKey(a) === "Int" && typeKey(b) === "Nat"
@@ -386,7 +423,68 @@ export function expect(
       span,
       related,
     );
-  }
+  } else if (b.kind === "primitive" && b.range && a.kind === "primitive") {
+    // A ranged type takes its own range, a narrower one, or a literal it
+    // holds; anything else is converted with a typed let.
+    const r = b.range,
+      within = a.range && a.range.min >= r.min && a.range.max <= r.max,
+      literal = ctx.literals.get(nodeKey(span));
+    if (!within && literal === undefined)
+      add(
+        ctx,
+        "T002",
+        `Expected ${r.name}, got ${a.range?.name ?? typeKey(a)}; convert with a typed let, for example let v: ${r.name} = x;`,
+        span,
+        related,
+      );
+    else if (!within && (literal! < r.min || literal! > r.max))
+      add(
+        ctx,
+        "T002",
+        `${literal} is outside ${r.name}'s range ${r.min}..${r.max}`,
+        span,
+        related,
+      );
+  } else if (elementsOutside(a, b))
+    add(
+      ctx,
+      "T002",
+      `Expected ${rangedKey(b)}, got ${rangedKey(a)}; convert each element with a typed let`,
+      span,
+      related,
+    );
+}
+/** Whether a container's elements (list, set, map, channel, result or
+ * generic arguments) fall outside the ranged elements `b` expects. */
+function elementsOutside(a: Type, b: Type): boolean {
+  if (b.kind === "primitive")
+    return (
+      !!b.range &&
+      a.kind === "primitive" &&
+      !(a.range && a.range.min >= b.range.min && a.range.max <= b.range.max)
+    );
+  if (
+    (a.kind === "list" && b.kind === "list") ||
+    (a.kind === "set" && b.kind === "set") ||
+    (a.kind === "channel" && b.kind === "channel")
+  )
+    return elementsOutside(a.element, b.element);
+  if (a.kind === "map" && b.kind === "map")
+    return elementsOutside(a.key, b.key) || elementsOutside(a.value, b.value);
+  if (a.kind === "result" && b.kind === "result")
+    return elementsOutside(a.ok, b.ok) || elementsOutside(a.error, b.error);
+  if (a.kind === "nominal" && b.kind === "nominal")
+    return (b.args ?? []).some((t, i) => elementsOutside(a.args?.[i] ?? t, t));
+  return false;
+}
+/** A type as written, with a ranged alias by its name. */
+function rangedKey(t: Type): string {
+  if (t.kind === "primitive" && t.range) return t.range.name;
+  if (t.kind === "list") return `List<${rangedKey(t.element)}>`;
+  if (t.kind === "set") return `Set<${rangedKey(t.element)}>`;
+  if (t.kind === "map")
+    return `Map<${rangedKey(t.key)}, ${rangedKey(t.value)}>`;
+  return typeKey(t);
 }
 export function bind(
   ctx: CheckContext,
