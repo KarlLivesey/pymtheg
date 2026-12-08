@@ -33,6 +33,8 @@ interface Resident {
   worker: Worker;
   token: string | undefined;
   bytes: Map<string, number>;
+  /** Paths changed since its facts were read, in runs that did not use it. */
+  dirty: Set<string>;
   ended: boolean;
   [Symbol.dispose](): void;
 }
@@ -47,6 +49,7 @@ function startResident(): Resident {
     worker,
     token: undefined,
     bytes: new Map(),
+    dirty: new Set(),
     ended: false,
     [Symbol.dispose]() {
       if (resident.ended) return;
@@ -79,7 +82,10 @@ export async function residentScoped(
   const reuse = resident.token !== undefined;
   const wanted = reuse
     ? input.paths.filter(
-        (path) => since.changed.has(path) || !resident.bytes.has(path),
+        (path) =>
+          since.changed.has(path) ||
+          resident.dirty.has(path) ||
+          !resident.bytes.has(path),
       )
     : input.paths;
   count("analyze.rust.residentFactsRead", wanted.length);
@@ -102,12 +108,17 @@ export async function residentScoped(
     );
     let total = 0;
     for (const size of bytes.values()) total += size;
-    if (total <= kept.programBytes) {
+    // After a full pass (the scoped analysis fell back) every file's record
+    // is written again, so no kept fact would stand, and the worker holds
+    // that pass's heap: it is not kept.
+    if (!result.scoped) count("analyze.rust.residentAfterFullPass");
+    if (result.scoped && total <= kept.programBytes) {
       resident.token = since.token;
       resident.bytes = bytes;
+      resident.dirty = new Set();
       kept.set(NAME, key, resident);
     } else {
-      count("analyze.rust.residentOverBound");
+      if (result.scoped) count("analyze.rust.residentOverBound");
       resident[Symbol.dispose]();
     }
     return result;
@@ -116,6 +127,36 @@ export async function residentScoped(
     signal.throwIfAborted();
     throw error;
   }
+}
+
+/**
+ * A run that analyses without the kept worker and holds no other copy of
+ * the facts (the moved-facts path) keeps it: what this run's read changed
+ * is added to what the worker must read again.
+ */
+export function carryResident(
+  kept: KeptState,
+  key: string,
+  since: FactsSince,
+): void {
+  const resident = kept.get(NAME, key) as Resident | undefined;
+  if (!resident) return;
+  if (resident.ended || resident.token !== since.previous) {
+    resident[Symbol.dispose]();
+    return;
+  }
+  for (const path of since.changed) resident.dirty.add(path);
+  resident.token = since.token;
+  kept.set(NAME, key, resident);
+}
+
+/**
+ * Ends the kept worker before a pass that reads every file anew (a full
+ * pass): keeping it would hold a second copy of the facts at that pass's
+ * peak.
+ */
+export function dropResident(kept: KeptState | undefined, key: string): void {
+  (kept?.get(NAME, key) as Resident | undefined)?.[Symbol.dispose]();
 }
 
 function runResident(

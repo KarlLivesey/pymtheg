@@ -104,13 +104,18 @@ test("seeded edits through one production session each equal a cold index", asyn
         "src/m.rs",
         "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    2\n}\n",
       ],
+      // Facts that only move (moved-facts.ts): the kept worker is carried.
+      [
+        "src/m.rs",
+        "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    5\n}\n",
+      ],
       [
         "src/lib.rs",
         "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::b()\n}\n",
       ],
       [
         "src/m.rs",
-        "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    2\n}\npub fn c() -> u32 {\n    3\n}\n",
+        "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    5\n}\npub fn c() -> u32 {\n    3\n}\n",
       ],
     ];
     assert.equal((await index(root, session)).sync.complete, true);
@@ -132,8 +137,18 @@ test("seeded edits through one production session each equal a cold index", asyn
     // The first scoped edit reads every Rust file and keeps their facts; each
     // later one reads only what changed since (the edited file, and the one
     // the previous run wrote), so the unedited src/n.rs is kept.
-    assert.deepEqual(kept, [0, 1, 1, 1]);
+    assert.deepEqual(kept, [0, 1, 0, 1, 1]);
     dropSession(session);
+    // Above its bound the session keeps nothing, and the edit equals cold.
+    const bounded = indexSession({ programBytes: 1 });
+    const over = () => graphWork.counts["analyze.rust.residentOverBound"] ?? 0;
+    assert.equal((await index(root, bounded)).sync.complete, true);
+    const before = over();
+    write("src/lib.rs", "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::c()\n}\n");
+    assert.equal((await index(root, bounded)).sync.complete, true);
+    assert.equal(over() - before, 1);
+    assert.deepEqual(await differencesFromCold(base, root, production), []);
+    dropSession(bounded);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

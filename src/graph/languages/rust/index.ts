@@ -14,7 +14,7 @@ import { parseRust } from "./parse.js";
 import { parseInWorkers } from "../../parse-pool.js";
 import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
-import { residentScoped } from "./resident.js";
+import { carryResident, dropResident, residentScoped } from "./resident.js";
 import type { KeptState } from "../../session.js";
 import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
 import {
@@ -266,6 +266,7 @@ const rust: LanguageModule = {
       if (declined) count(`analyze.rust.movedFactsDeclined.${declined}`);
       else {
         count("analyze.rust.scopedMovedFacts");
+        if (kept && input?.since) carryResident(kept, projectId, input.since);
         return {
           files: [{ path: path!, result: record! }],
           resolutionFiles: [path!],
@@ -400,6 +401,7 @@ const rust: LanguageModule = {
         ? { files: output.files, resolution: output.resolution }
         : output.files;
     }
+    dropResident(kept, projectId);
     const output = signal
       ? await runRustPhase(
           { phase: "analyze", context, ...(emit ? { pagedFiles: true } : {}) },
