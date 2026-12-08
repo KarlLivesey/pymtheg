@@ -201,9 +201,11 @@ export function overlayView(
         inOrder([
           ...residentEdges(base.edgesFrom(id)),
           ...nativeEdges(
-            natives.get(id)!.flatMap((record) =>
-              edgesOfRecord.get(record)!.map((_, edge) => ({ record, edge })),
-            ),
+            natives
+              .get(id)!
+              .flatMap((record) =>
+                edgesOfRecord.get(record)!.map((_, edge) => ({ record, edge })),
+              ),
             (r) => edgesOfRecord.get(r)!,
           ),
         ]),

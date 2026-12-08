@@ -165,11 +165,13 @@ export function nativeRecordsOfRows(
   const inDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY position`,
   );
-  // Driven by the IDs asked (`CROSS JOIN`), so each is found by its index
-  // rather than every native record scanned.
-  const asked = "(SELECT DISTINCT value FROM json_each(?)) AS asked";
+  // Driven by the IDs asked (`CROSS JOIN`), each found by the ID index; the
+  // native documents only filter (`+`), so one ID is not looked up once
+  // per page.
+  const asked = "(SELECT DISTINCT value FROM json_each(?)) AS asked",
+    nativeOnly = nativeSql(paths, "+plan_records.document");
   const byIds = db.prepare(
-    `SELECT plan_records.id, document, position, ${exactBody("plan_records")} AS body FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${native} ORDER BY document, position`,
+    `SELECT plan_records.id, document, position, ${exactBody("plan_records")} AS body FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${nativeOnly} ORDER BY document, position`,
   );
   const ofDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
@@ -179,7 +181,7 @@ export function nativeRecordsOfRows(
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
   const counts = db.prepare(
-    `SELECT plan_records.id, count(*) AS n FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${native} GROUP BY plan_records.id`,
+    `SELECT plan_records.id, count(*) AS n FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${nativeOnly} GROUP BY plan_records.id`,
   );
   return {
     paths,

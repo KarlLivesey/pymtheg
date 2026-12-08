@@ -28,7 +28,9 @@ export interface PlanningRecords {
   /** A record by its entity ID (`plan:R1`, or `plan:R1@…` for a conflict). */
   get(id: string): ArchitectureEntity | undefined;
   /** `get` of each of `ids`, read together. */
-  getMany(ids: readonly string[]): ReadonlyMap<string, ArchitectureEntity | undefined>;
+  getMany(
+    ids: readonly string[],
+  ): ReadonlyMap<string, ArchitectureEntity | undefined>;
   /** Records whose title is `title`. */
   byTitle(title: string): ArchitectureEntity[];
   /** Every planning record, in document and position order, optionally only

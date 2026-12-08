@@ -418,7 +418,8 @@ test("saved versions keep their exact documents, names and order across reopen",
       const prepare = store.db.prepare;
       store.db.prepare = function (sql) {
         const statement = prepare.call(this, sql);
-        if (!/FROM plan_records WHERE id (= \?|IN )/.test(sql)) return statement;
+        if (!/plan_records(?: WHERE id = \?|\.id = asked\.value)/.test(sql))
+          return statement;
         const all = statement.all;
         statement.all = (...args) => {
           const commit = between;
