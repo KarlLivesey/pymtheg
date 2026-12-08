@@ -1,69 +1,131 @@
 // SPDX-License-Identifier: MIT
 /**
- * A save prepared where its design is indexed (the architecture worker):
- * the next snapshot's documents, the planning checks against the head, and
- * the records recorded history keeps of it. Only these travel back, so the
- * thread that saves never holds the design's index; a later read indexes
- * it again from the worker's kept per-document results.
+ * A save prepared on the thread that saves, from views (view.ts) of the
+ * head and of the next design, neither holding the native plan's records
+ * whole: the head's read where the store keeps them (the rows), the next
+ * design's from the rows of the pages it left alone and the text of those
+ * it changed. Its checks against the head, and its recorded-history records
+ * as the changes over the head's (record-changes.ts). The next design is
+ * indexed with its documents by path, the order a stored revision is read
+ * in, so what it records is what a later read of it gives.
  */
-import { z } from "zod";
-import { indexRecords } from "../storage/recorded-history.js";
+import {
+  commitIndexChanges,
+  eachRecord,
+  type RecordedHistory,
+} from "../storage/recorded-history.js";
+import { hash } from "../shared/identity.js";
 import { planRecordNameProblem } from "./design-text.js";
+import {
+  mergeNative,
+  nativeRecordsOfDocuments,
+  type NativeRecords,
+} from "./native-records.js";
 import {
   planningIntegrityRegression,
   removedRecords,
 } from "./planning-integrity.js";
+import { indexRecordChanges } from "./record-changes.js";
+import type { ArchitectureDocument, ArchitectureIndex } from "./schema.js";
 import {
-  indexSchema,
-  type ArchitectureDocument,
-  type ArchitectureIndex,
-} from "./schema.js";
+  nativeDocumentsOf,
+  residentSide,
+  storeNativeRecords,
+  storeRecordSide,
+  type ArchitectureStore,
+} from "./store.js";
+import { indexView } from "./view.js";
 
-export const preparedSaveSchema = z
-  .object({
-    /** The next snapshot's identity (its index's `snapshotHash` or ID). */
-    id: z.string(),
-    documents: indexSchema.shape.documents,
-    warnings: z.array(z.string()),
-    /** Why a native plan record cannot name its design file, or null. */
-    nameProblem: z.string().nullable(),
-    /** Why the planning rules refuse the change, or null. */
-    regression: z.string().nullable(),
-    /** Planning records the head has and the next design does not. */
-    removed: z.array(z.string()),
-    /** Recorded-history records, flat (`indexRecords`): checked for their
-     * shape, not parsed one by one. */
-    records: z.custom<string[]>((value) => {
-      if (!Array.isArray(value) || value.length % 3) return false;
-      // By index: a hole is refused (`every` would skip it).
-      for (let i = 0; i < value.length; i++)
-        if (typeof value[i] !== "string") return false;
-      return true;
-    }, "Recorded-history records are kind, key and digest strings"),
-  })
-  .strict();
-export type PreparedSave = z.infer<typeof preparedSaveSchema>;
+export interface PreparedSave {
+  /** The next snapshot's identity (its index's `snapshotHash` or ID). */
+  id: string;
+  documents: ArchitectureIndex["documents"];
+  warnings: string[];
+  /** Why a native plan record cannot name its design file, or null. */
+  nameProblem: string | null;
+  /** Why the planning rules refuse the change, or null. */
+  regression: string | null;
+  /** Planning records the head has and the next design does not. */
+  removed: string[];
+  /** Records the save in recorded history, in its checkpoint's transaction. */
+  record(
+    history: RecordedHistory,
+    checkpoint: string,
+    snapshot: string,
+    time: string,
+  ): void;
+}
 
-/** The save of `after` over the head `before` (null for a first save). */
+/** Paths in the order a stored revision lists them (SQLite's, by bytes). */
+const byPath = (a: ArchitectureDocument, b: ArchitectureDocument) =>
+  Buffer.compare(Buffer.from(a.path), Buffer.from(b.path));
+
+/** The save of `documents` (prepared: heading identities given) over the
+ * revision `head` of `store` (null for a first save). */
 export function prepareSave(
-  before: ArchitectureIndex | null,
-  after: ArchitectureIndex,
-  /** The documents `after` indexes. */
+  store: ArchitectureStore,
+  head: string | null,
   documents: readonly ArchitectureDocument[],
 ): PreparedSave {
+  const before = head === null ? null : storeRecordSide(store, head);
+  if (head !== null && !before)
+    throw Error(`Architecture revision ${head} not found`);
+  const next = [...documents].sort(byPath);
+  const held = new Map(
+    before?.side.view.documents.map((d) => [d.path, d.hash]) ?? [],
+  );
+  const changed = new Set(
+    next.filter((d) => held.get(d.path) !== hash(d.text)).map((d) => d.path),
+  );
+  const paths = new Set(next.map((d) => d.path));
+  for (const path of held.keys()) if (!paths.has(path)) changed.add(path);
+  const native = nativeDocumentsOf(next);
+  const kept = native.filter((path) => !changed.has(path));
+  const unchanged: NativeRecords =
+    head !== null && kept.length
+      ? storeNativeRecords(store, head, kept)
+      : nativeRecordsOfDocuments([], new Set());
+  const after = residentSide(
+    store,
+    next,
+    mergeNative(
+      unchanged,
+      nativeRecordsOfDocuments(
+        next,
+        new Set(native.filter((path) => changed.has(path))),
+      ),
+      next.map((d) => d.path),
+    ),
+  );
+  const { view } = after;
+  const index = after.resident.index;
+  // Found now, before the save's transaction moves the rows on.
+  const changes = before
+    ? indexRecordChanges(before.side, after, changed)
+    : { changed: [], gone: [] };
   return {
-    id: after.snapshotHash ?? after.id,
-    documents: after.documents,
-    warnings: after.warnings,
-    nameProblem: planRecordNameProblem(after.entities, documents),
+    id: index.snapshotHash ?? index.id,
+    documents: view.documents,
+    warnings: [...view.warnings],
+    nameProblem: planRecordNameProblem(view.entities(), next),
     // A first save is checked against an empty design, as any later save
     // is against its head: duplicate IDs and the other planning rules hold
     // from the start.
     regression: planningIntegrityRegression(
-      before ?? { ...after, entities: [], edges: [] },
-      after,
+      before?.side.view ?? indexView({ ...index, entities: [], edges: [] }),
+      view,
     ),
-    removed: before ? removedRecords(before, after) : [],
-    records: indexRecords(after),
+    removed: before ? removedRecords(before.side.view, view) : [],
+    record: (history, checkpoint, snapshot, time) =>
+      commitIndexChanges(
+        history,
+        changes,
+        before?.snapshot ?? null,
+        () => eachRecord(view.documents, view.entities(), view.edges()),
+        view.documents.map((d) => d.path),
+        checkpoint,
+        snapshot,
+        time,
+      ),
   };
 }

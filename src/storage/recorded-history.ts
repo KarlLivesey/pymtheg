@@ -473,14 +473,14 @@ export function commitIndexRecords(
 export function commitIndexChanges(
   history: RecordedHistory,
   changes: { changed: IndexRecords; gone: readonly [string, string][] },
-  head: string,
+  head: string | null,
   all: () => Iterable<IndexRecord>,
   paths: readonly string[],
   checkpoint: string,
   snapshot: string,
   time: string,
 ) {
-  const delta = holdsRecordsOf(history.db, head);
+  const delta = head !== null && holdsRecordsOf(history.db, head);
   function* values(): Generator<readonly [string, string, string | null]> {
     if (delta) {
       yield* triples(changes.changed);

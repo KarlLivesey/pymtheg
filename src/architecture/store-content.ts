@@ -97,9 +97,8 @@ export function saveCheckpoint(
   );
 }
 
-/** `saveCheckpoint` for a save prepared in the architecture worker
- * (prepared-save.ts): no index is held or cached; a read indexes the new
- * checkpoint again. Returns its ID, documents and index warnings. */
+/** `saveCheckpoint` for a prepared save (prepared-save.ts): no index is
+ * held or cached. Returns its ID, documents and index warnings. */
 export function savePreparedCheckpoint(
   db: Database,
   recorded: RecordedHistory,
@@ -124,13 +123,7 @@ export function savePreparedCheckpoint(
       id: prepared.id,
       documents: prepared.documents,
       record: (checkpoint, snapshot, time) =>
-        commitIndexRecords(
-          recorded,
-          prepared.records,
-          checkpoint,
-          snapshot,
-          time,
-        ),
+        prepared.record(recorded, checkpoint, snapshot, time),
     },
     expectedRevision,
     options,

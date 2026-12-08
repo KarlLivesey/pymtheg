@@ -8,6 +8,8 @@ import {
   prepareAndIndexInWorker,
   prepareSaveInWorker,
 } from "../architecture/runner.js";
+import { prepareSave } from "../architecture/prepared-save.js";
+import type { ArchitectureStore } from "../architecture/store.js";
 import { StudioError } from "./errors.js";
 
 /** The documents at `paths`, in their order, with `edited` in place of the
@@ -39,15 +41,18 @@ export async function prepareDesign(
   return prepared;
 }
 
-/** `prepareDesign` for a save checked and recorded where it is indexed
- * (prepared-save.ts): its index stays in the architecture worker. */
+/** `prepareDesign` for a save over the revision `head` of `store`, checked
+ * and recorded from views of both (prepared-save.ts): no whole index of
+ * either is made. */
 export async function prepareDesignSave(
+  store: ArchitectureStore,
+  head: string | null,
   current: ArchitectureDocument[],
   next: ArchitectureDocument[],
   signal: AbortSignal,
 ) {
-  const prepared = await prepareSaveInWorker(current, next, signal);
-  if (prepared.save.nameProblem)
-    throw new StudioError(400, prepared.save.nameProblem);
-  return prepared;
+  const { documents } = await prepareSaveInWorker(current, next, signal);
+  const save = prepareSave(store, head, documents);
+  if (save.nameProblem) throw new StudioError(400, save.nameProblem);
+  return { documents, save };
 }
