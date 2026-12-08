@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   indexArchitecture,
+  indexResident,
   compareArchitecture,
   affectedEntities,
   architectureDetail,
@@ -28,6 +29,9 @@ import {
 import { decodeUtf8 } from "../dist/shared/text.js";
 import { hash } from "../dist/shared/identity.js";
 import { indexView } from "../dist/architecture/view.js";
+import { overlayView } from "../dist/architecture/overlay-view.js";
+import { nativeRecordsOfDocuments } from "../dist/architecture/native-records.js";
+import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
 const json = (path, value) => ({ path, text: JSON.stringify(value) });
@@ -210,6 +214,42 @@ test("records keep unverified status, unknown fields and stable IDs across renam
   for (const [name, documents] of Object.entries(viewFixtures())) {
     const index = indexArchitecture(documents);
     assertViewMatchesIndex(indexView(index), index, name);
+    // An index built without the native plan's records, with them read
+    // where they are kept, answers records as the whole index does.
+    const nativePaths = new Set(
+      nativePlanDocuments(
+        documents.map((d) => d.path),
+        () => documents.find((d) => d.path === ".pymtheg-sources.json")?.text,
+      ),
+    );
+    const held = nativeRecordsOfDocuments(documents, nativePaths);
+    const resident = indexResident(documents, held);
+    const overlay = overlayView(resident, held);
+    // The records come from the overlay: the resident index holds none.
+    assert.equal(
+      resident.index.entities.filter(
+        (e) => e.planning && nativePaths.has(e.document),
+      ).length,
+      0,
+      name,
+    );
+    assert.ok(held.count() > 0, name);
+    assert.deepEqual([...overlay.entities()], index.entities, name);
+    assert.deepEqual(
+      [overlay.warnings, overlay.documents, overlay.measurements.entities],
+      [index.warnings, index.documents, index.measurements.entities],
+      name,
+    );
+    for (const e of index.entities)
+      assert.deepEqual(
+        [overlay.entity(e.id), overlay.withId(e.id), overlay.byKey(e.key)],
+        [
+          index.entities.find((x) => x.id === e.id),
+          index.entities.filter((x) => x.id === e.id),
+          index.entities.filter((x) => x.key === e.key),
+        ],
+        `${name}: ${e.id}`,
+      );
     // Readers answer the same from the view as from the index.
     const view = indexView(index);
     const empty = indexArchitecture([{ path: "empty.md", text: "Nothing" }]);

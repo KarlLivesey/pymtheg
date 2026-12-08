@@ -30,6 +30,8 @@ import { textHash, type IndexCache } from "./index-cache.js";
 import { indexCallEdges, indexForeignEntities } from "./model-catalogue.js";
 import { indexTypeReferences } from "./model-type-references.js";
 import { asView, type ArchitectureView } from "./view.js";
+import type { NativeRecords } from "./native-records.js";
+import { planEntity } from "./plan-entity.js";
 export * from "./schema.js";
 /** Preserves every original document. The index is navigation, not semantic verification. */
 export function indexArchitecture(
@@ -38,6 +40,33 @@ export function indexArchitecture(
   /** Per-document results kept from earlier indexing (`index-cache.ts`). */
   cache?: IndexCache,
 ): ArchitectureIndex {
+  return buildIndex(input, limits, cache).index;
+}
+
+/** An index built without the native records `native` holds, and where
+ * they belong in it: each held document's place in its entities (its
+ * records follow its own), and the IDs a conflict gives some of them
+ * (`${path}\0${position}`). Everything else in the index is as
+ * `indexArchitecture` makes it with them (overlay-view.ts). */
+export interface ResidentIndex {
+  index: ArchitectureIndex;
+  placement: Map<string, number>;
+  renamed: Map<string, { id: string; conflictOf: string }>;
+}
+export function indexResident(
+  input: ArchitectureDocument[],
+  native: NativeRecords,
+  cache?: IndexCache,
+): ResidentIndex {
+  return buildIndex(input, {}, cache, native);
+}
+
+function buildIndex(
+  input: ArchitectureDocument[],
+  limits: { maxVisits?: number },
+  cache: IndexCache | undefined,
+  native?: NativeRecords,
+): ResidentIndex {
   const docs = z
       .array(documentSchema)
       .min(1)
@@ -88,6 +117,9 @@ export function indexArchitecture(
   warnings.push(...headingIndex.warnings);
   // Each document is indexed on its own (or its kept result reused) and
   // added in document order.
+  const held = new Set(native?.paths),
+    placement = new Map<string, number>(),
+    renamed = new Map<string, { id: string; conflictOf: string }>();
   for (const d of docs) {
     indexVisits += addDocument(
       build,
@@ -95,9 +127,12 @@ export function indexArchitecture(
       headingIndex.headings.get(d.path) ?? [],
       maxVisits,
       cache,
+      held.has(d.path),
     );
+    if (held.has(d.path)) placement.set(d.path, entities.length);
     if (indexVisits > maxVisits) throw visitBudgetError(maxVisits);
   }
+  if (native) for (const owner of native.owners()) build.owners.add(owner);
   indexForeignEntities(build);
   for (const owner of [...build.owners].sort())
     addEntity(build, {
@@ -113,7 +148,8 @@ export function indexArchitecture(
       pointer: [],
       identity: "name-derived",
     });
-  separateConflicts(build);
+  if (native) separateWithNative(build, native, placement, renamed);
+  else separateConflicts(build);
   findRevisionFamilies(build);
   const ids = new Set(entities.map((e) => e.id));
   resolveForeignLinks(build);
@@ -147,7 +183,7 @@ export function indexArchitecture(
     "Retained architecture records are claims; importing them does not prove the claims or that code implements them.",
   );
   const id = documentSetHash(documents);
-  return {
+  const index: ArchitectureIndex = {
     schema: "pymtheg.architecture/v1",
     indexVersion: architectureIndexVersion,
     id,
@@ -163,30 +199,90 @@ export function indexArchitecture(
       indexVisits,
     },
   };
+  return { index, placement, renamed };
 }
 /** Keep every definition of a duplicated identity visible under a distinct id. */
 function separateConflicts(build: ArchitectureBuild): void {
-  // Catalogue revisions may keep their stable IDs: one definition per
-  // catalogue is a revision, not a conflict (planning records stay strict).
-  const catalogues = new Set(build.catalogues.map((c) => c.path));
-  for (const [id, bucket] of build.buckets) {
-    if (bucket.length < 2) continue;
-    for (const entity of bucket) {
-      entity.conflictOf = id;
-      entity.id =
-        id + "@" + hash(JSON.stringify([entity.document, entity.pointer]));
+  const catalogues = cataloguePaths(build);
+  for (const [id, bucket] of build.buckets)
+    separateBucket(build, catalogues, id, bucket);
+}
+/** `separateConflicts` with the native records `native` holds among the
+ * definitions, where the full index would list them: a bucket's members
+ * and the buckets themselves in the order the index adds them. A native
+ * record's conflict ID is kept in `renamed`. */
+function separateWithNative(
+  build: ArchitectureBuild,
+  native: NativeRecords,
+  placement: ReadonlyMap<string, number>,
+  renamed: Map<string, { id: string; conflictOf: string }>,
+): void {
+  type Member = { entity: ArchitectureEntity; at: [number, number] };
+  const index = new Map(build.entities.map((e, i) => [e, i]));
+  const before = (a: Member["at"], b: Member["at"]) => a[0] - b[0] || a[1] - b[1];
+  const definitions = new Map<string, Member[]>();
+  for (const [id, bucket] of build.buckets)
+    definitions.set(
+      id,
+      bucket.map((entity) => ({ entity, at: [index.get(entity)!, 0] })),
+    );
+  const natives = new Map<ArchitectureEntity, string>();
+  const addNative = (id: string) => {
+    const members = definitions.get("plan:" + id) ?? [];
+    if (members.some((m) => natives.has(m.entity))) return;
+    for (const r of native.withId(id)) {
+      const entity = planEntity(r.item, r.path, r.position);
+      natives.set(entity, `${r.path}\0${r.position}`);
+      // After the held document's own entities, in position order.
+      members.push({ entity, at: [placement.get(r.path)! - 0.5, r.position] });
     }
-    if (
-      onePerDocument(bucket) &&
-      bucket.every((entity) => catalogues.has(entity.document))
-    )
-      build.sharedAcrossDocuments.add(id);
-    else
-      build.warnings.push(
-        `Conflicting identity ${id}: all ${bucket.length} definitions remain visible. References to this identity are unresolved until the conflict is resolved.`,
-      );
+    definitions.set("plan:" + id, members.sort((a, b) => before(a.at, b.at)));
+  };
+  for (const id of definitions.keys())
+    if (id.startsWith("plan:") && native.withId(id.slice(5)).length)
+      addNative(id.slice(5));
+  for (const id of native.repeated()) addNative(id);
+  const ordered = [...definitions]
+    .filter(([, members]) => members.length > 1)
+    .sort(([, a], [, b]) => before(a[0]!.at, b[0]!.at));
+  const catalogues = cataloguePaths(build);
+  for (const [id, members] of ordered) {
+    const bucket = members.map((m) => m.entity);
+    separateBucket(build, catalogues, id, bucket);
+    for (const entity of bucket) {
+      const at = natives.get(entity);
+      if (at) renamed.set(at, { id: entity.id, conflictOf: entity.conflictOf! });
+    }
   }
 }
+/** Each definition of an identity defined more than once, under a distinct
+ * ID, with a warning (or noted as one catalogue's revisions). */
+function separateBucket(
+  build: ArchitectureBuild,
+  catalogues: ReadonlySet<string>,
+  id: string,
+  bucket: readonly ArchitectureEntity[],
+): void {
+  if (bucket.length < 2) return;
+  for (const entity of bucket) {
+    entity.conflictOf = id;
+    entity.id =
+      id + "@" + hash(JSON.stringify([entity.document, entity.pointer]));
+  }
+  if (
+    onePerDocument(bucket) &&
+    bucket.every((entity) => catalogues.has(entity.document))
+  )
+    build.sharedAcrossDocuments.add(id);
+  else
+    build.warnings.push(
+      `Conflicting identity ${id}: all ${bucket.length} definitions remain visible. References to this identity are unresolved until the conflict is resolved.`,
+    );
+}
+/** Catalogue revisions may keep their stable IDs: one definition per
+ * catalogue is a revision, not a conflict (planning records stay strict). */
+const cataloguePaths = (build: ArchitectureBuild) =>
+  new Set(build.catalogues.map((c) => c.path));
 /** Foreign links resolve to one unconflicted definition of the kind the link
  * needs (a route's callee, a command's `invokes` and an evaluator: a
  * function), or of any kind when it names none (a review's targets: two
