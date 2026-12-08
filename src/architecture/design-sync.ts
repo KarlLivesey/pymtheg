@@ -322,11 +322,14 @@ async function readCheck(
         db
           .prepare("SELECT 1 FROM sqlite_master WHERE name='design_text_files'")
           .get()
-      )
-        // A folder's own files (not its subfolders'), by one range read.
+      ) {
+        // A folder's own files (not its subfolders'), by one range read,
+        // each row as an array.
         rows = db.prepare(
           "SELECT path, digest, stat FROM design_text_files WHERE path >= ? AND path < ? AND instr(substr(path, length(?) + 1), '/') = 0 ORDER BY path",
         );
+        rows.setReturnArrays(true);
+      }
     }
   } catch {
     // Read as no store, as `storeView` does.
@@ -338,8 +341,9 @@ async function readCheck(
     // the walk's own (it meets a folder's files together, in path order):
     // nothing is held per file. A row the two orders disagree on (byte and
     // code-unit order differ only past U+FFFF) is passed over, and its file
-    // read and digested, as a file the manifest does not know is.
-    type Row = Record<string, unknown>;
+    // read and digested, as a file the manifest does not know is. The
+    // folder's digest is made only when the manifest does not decide.
+    type Row = [string, string, string];
     let folderOf: string | undefined;
     let cursor: Iterator<Row> | undefined;
     let row: Row | undefined;
@@ -347,22 +351,28 @@ async function readCheck(
       const next = cursor!.next();
       return next.done ? undefined : next.value;
     };
-    const folder = streamedDigest(root, (path) => {
-      if (!rows) return undefined;
-      const at = path.slice(0, path.lastIndexOf("/") + 1);
-      if (at !== folderOf) {
-        cursor?.return?.();
-        folderOf = at;
-        // "/" + 1 is "0": every path under the folder sorts before it.
-        const end = at ? at.slice(0, -1) + "0" : "\u{10ffff}";
-        cursor = rows.iterate(at, end, at)[Symbol.iterator]() as Iterator<Row>;
-        row = advance();
-      }
-      while (row && compareText(String(row.path), path) < 0) row = advance();
-      return row && String(row.path) === path
-        ? { digest: String(row.digest), stat: String(row.stat) }
-        : undefined;
-    });
+    const folder = streamedDigest(
+      root,
+      (path) => {
+        if (!rows) return undefined;
+        const at = path.slice(0, path.lastIndexOf("/") + 1);
+        if (at !== folderOf) {
+          cursor?.return?.();
+          folderOf = at;
+          // "/" + 1 is "0": every path under the folder sorts before it.
+          const end = at ? at.slice(0, -1) + "0" : "\u{10ffff}";
+          cursor = rows
+            .iterate(at, end, at)
+            [Symbol.iterator]() as Iterator<Row>;
+          row = advance();
+        }
+        while (row && compareText(row[0], path) < 0) row = advance();
+        return row && row[0] === path
+          ? { digest: row[1], stat: row[2] }
+          : undefined;
+      },
+      !manifestHeld,
+    );
     cursor?.return?.();
     if (!folder || (folder.blank && marks?.get(written) === undefined))
       return "none";
