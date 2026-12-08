@@ -401,8 +401,11 @@ async function locked(
     });
     await chmod(staged, 0o600);
     await rename(staged, trustFile());
-    db.exec("COMMIT");
   } finally {
+    // The lock database holds no data: its transaction is only the lock.
+    // Ending it with ROLLBACK needs no further lock, while a COMMIT can be
+    // refused at once (busy) when another writer is reading it to look
+    // for the lock, failing a write that already landed.
     if (db.isTransaction) db.exec("ROLLBACK");
     db.close();
   }
