@@ -171,9 +171,7 @@ function buildIndex(
     (!!native &&
       (renamedIds.has(id) ||
         (id.startsWith("plan:") &&
-          native
-            .withId(id.slice(5))
-            .some((r) => !renamed.has(nativeKey(r))))));
+          native.withId(id.slice(5)).some((r) => !renamed.has(nativeKey(r))))));
   resolveForeignLinks(build, (key) =>
     native ? native.withTitle(key).map((r) => nativeEntity(r, renamed)) : [],
   );

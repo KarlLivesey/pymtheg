@@ -188,18 +188,16 @@ export function planEdges(
   path: string,
   position: number,
 ): Omit<ArchitectureEdge, "from">[] {
-  const edges: Omit<ArchitectureEdge, "from">[] = item.links.map(
-    (link, j) => ({
-      to: link.target,
-      targetName: link.target,
-      kind: link.kind,
-      order: j + 1,
-      document: path,
-      pointer: ["items", position, "links", j],
-      binding: "not-applicable",
-      unresolved: false,
-    }),
-  );
+  const edges: Omit<ArchitectureEdge, "from">[] = item.links.map((link, j) => ({
+    to: link.target,
+    targetName: link.target,
+    kind: link.kind,
+    order: j + 1,
+    document: path,
+    pointer: ["items", position, "links", j],
+    binding: "not-applicable",
+    unresolved: false,
+  }));
   if (item.parent)
     edges.push({
       to: item.parent,
