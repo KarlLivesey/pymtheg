@@ -205,15 +205,17 @@ async function incrementalMcp(metrics) {
         ? {
             childCpuMs: childUsage().cpuMs - childCpu,
             childRestingRssKiB: childUsage().rssKiB,
+            childPeakRssKiB: childUsage().peakKiB,
           }
         : {}),
     }),
   );
 }
-/** This process's children (the sync process): CPU used and RSS now (Linux). */
+/** This process's children (the sync process): CPU used, RSS now and its peak (Linux). */
 function childUsage() {
   let cpuMs = 0,
-    rssKiB = 0;
+    rssKiB = 0,
+    peakKiB = 0;
   for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
     let stat;
     try {
@@ -226,8 +228,12 @@ function childUsage() {
     // utime and stime in clock ticks (100 a second), RSS in pages.
     cpuMs += (Number(fields[11]) + Number(fields[12])) * 10;
     rssKiB += Number(fields[21]) * 4;
+    const peak = /VmHWM:\s+(\d+)/.exec(
+      readFileSync(`/proc/${pid}/status`, "utf8"),
+    );
+    peakKiB += Number(peak?.[1] ?? 0);
   }
-  return { cpuMs, rssKiB };
+  return { cpuMs, rssKiB, peakKiB };
 }
 async function incremental(metrics) {
   if (mcp) return await incrementalMcp(metrics);
@@ -448,6 +454,7 @@ for (let step = 0; step < expectedSteps; step++) {
       ? {
           childCpuMs: measured.childCpuMs,
           childRestingRssKiB: measured.childRestingRssKiB,
+          childPeakRssKiB: measured.childPeakRssKiB,
         }
       : {}),
     ...(noEdit ? { noEdit } : {}),
