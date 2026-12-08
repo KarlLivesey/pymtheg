@@ -238,6 +238,55 @@ test("agents search every part of long records in a read-only store without chan
               },
             ],
             ["svc.consume", "T2", { args: { value: "Nat" } }],
+            // Withheld types on both sides: one undefined name, and two
+            // identical descriptors the model does not express.
+            [
+              "svc.opaque",
+              "T14",
+              {
+                args: {
+                  token: "Token",
+                  label: { type: "String", optional: true },
+                },
+                edges: [
+                  {
+                    callee: "svc.takeOpaque",
+                    bindings: { token: "token", label: "label" },
+                  },
+                ],
+              },
+            ],
+            [
+              "svc.takeOpaque",
+              "T15",
+              {
+                args: {
+                  token: "Token",
+                  label: { type: "String", optional: true },
+                },
+              },
+            ],
+            // A record that calls itself.
+            [
+              "svc.again",
+              "T16",
+              {
+                args: { n: "Nat" },
+                edges: [{ callee: "svc.again", bindings: { n: "n" } }],
+              },
+            ],
+            // A binding whose value the callee's parameter does not take.
+            [
+              "svc.mismatch",
+              "T13",
+              {
+                args: { receipt: "crate::Receipt" },
+                edges: [
+                  { callee: "svc.consume", bindings: { value: "receipt" } },
+                  { callee: "svc.consume" },
+                ],
+              },
+            ],
             [
               "svc.lease",
               "T3",
@@ -650,6 +699,61 @@ test("agents search every part of long records in a read-only store without chan
       ])
         assert.ok(nominal.source.includes(line), nominal.source);
       assert.deepEqual(nominal.unresolved, []);
+      // Every call edge's arguments against the signatures they call, paged
+      // by function: agrees, disagrees with the checker's message, or
+      // unresolved with its reason (never a pass).
+      const agreement = [];
+      for (let offset = 0; ; ) {
+        const page = await read({ section: "contracts", offset });
+        agreement.push(...page.functions);
+        offset += page.functions.length;
+        if (offset >= page.totalFunctions) break;
+      }
+      const rowsOf = (id) =>
+        agreement
+          .find((f) => f.id === id)
+          .rows.map((r) => [r.step, r.parameter, r.agreement, ...r.reasons]);
+      assert.deepEqual(rowsOf("function:T1"), [
+        [1, "value", "agrees"],
+        [2, "value", "agrees"],
+      ]);
+      assert.deepEqual(rowsOf("function:T16"), [[1, "n", "agrees"]]);
+      assert.deepEqual(
+        rowsOf("function:T14").map((r) => [r[2], r[3].split(":")[0]]),
+        [
+          ["unresolved", "token"],
+          ["unresolved", "label"],
+        ],
+      );
+      assert.match(
+        rowsOf("function:T14")[1][3],
+        /type is withheld: type .*optional not modelled/,
+      );
+      const mismatch = rowsOf("function:T13");
+      assert.deepEqual(
+        mismatch.map((r) => r.slice(0, 3)),
+        [
+          [1, "value", "disagrees"],
+          [2, "value", "unresolved"],
+        ],
+      );
+      assert.match(mismatch[0][3], /Nat/, JSON.stringify(mismatch));
+      assert.equal(mismatch[1][3], "value: no binding");
+      // The type is named as the model writes it, never by a machine path.
+      assert.ok(!mismatch[0][3].includes("/"), mismatch[0][3]);
+      assert.deepEqual(
+        agreement
+          .flatMap((f) => f.rows)
+          .filter((r) => r.to === "unresolved:svc.gone")
+          .map((r) => [r.parameter, r.agreement, ...r.reasons]),
+        [
+          [
+            "",
+            "unresolved",
+            "svc.gone: no definition in this revision (removed or skipped)",
+          ],
+        ],
+      );
       const second = await read({
         section: "compare",
         path: "catalogue/v1.json",

@@ -2,7 +2,9 @@
 /** Record pickers in Studio: one page of the records a revision shows that
  * match a search, so a picker never lists a whole plan. The revision's index
  * is kept per Studio (`service-revision-index.ts`). */
-import { nativePlanPath } from "../architecture/import-merge.js";
+import { nativePlanDocuments } from "../architecture/plan-pages.js";
+import { sourceRegistryPath } from "../architecture/import-merge.js";
+import { readStoreDocument } from "../architecture/store.js";
 import { versionEntries } from "../architecture/plan-versions-table.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -41,7 +43,21 @@ export interface PickerQuery {
 
 async function recordsOf(access: ArchitectureAccess, revision?: string) {
   const read = await revisionIndex(access, revision);
-  if (!read) return { store: null, records: [] as Listed[] };
+  if (!read)
+    return {
+      store: null,
+      records: [] as Listed[],
+      native: new Set<string>(),
+    };
+  // The native plan's documents at this revision (plan-pages.ts).
+  const paths = read.index.documents.map((d) => d.path);
+  const native = new Set(
+    nativePlanDocuments(paths, () =>
+      read.store && paths.includes(sourceRegistryPath)
+        ? readStoreDocument(read.store, read.index.id, sourceRegistryPath).text
+        : undefined,
+    ),
+  );
   const records = read.index.entities
     .filter((e) => e.kind !== "owner" && !e.id.startsWith("source:"))
     .map((e) => ({
@@ -54,7 +70,7 @@ async function recordsOf(access: ArchitectureAccess, revision?: string) {
       text: `${e.id} ${e.name} ${e.summary}`.toLowerCase(),
       conflict: !!e.conflictOf,
     }));
-  return { store: read.store, records };
+  return { store: read.store, records, native };
 }
 
 /** One page of matching records, in the revision's order, and how many match. */
@@ -79,7 +95,7 @@ export async function recordPickerPage(
     );
   if (q.query.length > 256)
     throw new StudioError(400, "A record search is at most 256 characters");
-  const { store, records } = await recordsOf(access, q.revision);
+  const { store, records, native } = await recordsOf(access, q.revision);
   const leftOut = new Set(q.exclude ?? []);
   if (store && q.notInVersion)
     for (const entry of versionEntries(store.db, q.notInVersion))
@@ -89,7 +105,7 @@ export async function recordPickerPage(
   let total = 0;
   for (const r of records) {
     if (q.scope !== "targets" && !r.id.startsWith("plan:")) continue;
-    if (q.scope === "plan" && r.document !== nativePlanPath) continue;
+    if (q.scope === "plan" && !native.has(r.document)) continue;
     if (q.scope === "planning" && r.conflict) continue;
     if (leftOut.has(r.id) || !words.every((w) => r.text.includes(w))) continue;
     if (total >= q.offset && items.length < q.limit)

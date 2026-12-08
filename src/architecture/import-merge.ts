@@ -92,6 +92,43 @@ export function sourceRegistry(documents: readonly ArchitectureDocument[]) {
     );
   }
 }
+/** A native plan page (plan-pages.ts): `architecture/plan/00001.json`, … */
+const pagePattern = /^architecture\/plan\/\d{5}\.json$/;
+
+/** The paths a source registry text records as imported. */
+function importedPaths(registry: string | undefined): Set<string> {
+  if (registry === undefined) return new Set();
+  try {
+    return new Set(
+      sourceRegistry([
+        { path: sourceRegistryPath, text: registry },
+      ]).sources.flatMap((s) => s.documents.map((d) => d.path)),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * The native plan's documents among a revision's `paths`, in plan order:
+ * `plan.json` when the revision has it; otherwise its pages, apart from any
+ * the source registry (`registry`, its text when there is one) records as
+ * imported. A project's own JSON under `architecture/plan/` is never read as
+ * pages beside `plan.json`.
+ */
+export function nativePlanDocuments(
+  paths: readonly string[],
+  registry: () => string | undefined,
+): string[] {
+  if (paths.includes(nativePlanPath)) return [nativePlanPath];
+  const pages = paths
+    .filter((p) => pagePattern.test(p))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (!pages.length) return [];
+  const imported = importedPaths(registry());
+  return pages.filter((p) => !imported.has(p));
+}
+
 export function registryDocument(
   registry: z.infer<typeof registrySchema>,
 ): ArchitectureDocument {
@@ -152,6 +189,11 @@ export function mergeArchitectureImport(
     native = new Set([
       ...registry.nativeDocuments,
       nativePlanPath,
+      // A plan kept in pages is protected as its one document is.
+      ...nativePlanDocuments(
+        current.map((d) => d.path),
+        () => current.find((d) => d.path === sourceRegistryPath)?.text,
+      ),
       sourceRegistryPath,
       headingRegistryPath,
     ]),

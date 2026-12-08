@@ -396,6 +396,16 @@ export function expect(
   related: Span[] = [],
   natHint = "If the value can go below zero, change Nat to Int in its declaration. For machine state, keep a finite range, for example `state count: Int in 0..3 = 0;`.",
 ): void {
+  // A range inside the expected one fits, an Int range inside a Nat one too.
+  if (
+    a.kind === "primitive" &&
+    b.kind === "primitive" &&
+    a.range &&
+    b.range &&
+    a.range.min >= b.range.min &&
+    a.range.max <= b.range.max
+  )
+    return;
   if (!compatible(a, b) && !implementsInterface(ctx.ir, a, b)) {
     const subtraction =
       typeKey(a) === "Int" && typeKey(b) === "Nat"
@@ -435,7 +445,46 @@ export function expect(
         span,
         related,
       );
-  }
+  } else if (elementsOutside(a, b))
+    add(
+      ctx,
+      "T002",
+      `Expected ${rangedKey(b)}, got ${rangedKey(a)}; convert each element with a typed let`,
+      span,
+      related,
+    );
+}
+/** Whether a container's elements (list, set, map, channel, result or
+ * generic arguments) fall outside the ranged elements `b` expects. */
+function elementsOutside(a: Type, b: Type): boolean {
+  if (b.kind === "primitive")
+    return (
+      !!b.range &&
+      a.kind === "primitive" &&
+      !(a.range && a.range.min >= b.range.min && a.range.max <= b.range.max)
+    );
+  if (
+    (a.kind === "list" && b.kind === "list") ||
+    (a.kind === "set" && b.kind === "set") ||
+    (a.kind === "channel" && b.kind === "channel")
+  )
+    return elementsOutside(a.element, b.element);
+  if (a.kind === "map" && b.kind === "map")
+    return elementsOutside(a.key, b.key) || elementsOutside(a.value, b.value);
+  if (a.kind === "result" && b.kind === "result")
+    return elementsOutside(a.ok, b.ok) || elementsOutside(a.error, b.error);
+  if (a.kind === "nominal" && b.kind === "nominal")
+    return (b.args ?? []).some((t, i) => elementsOutside(a.args?.[i] ?? t, t));
+  return false;
+}
+/** A type as written, with a ranged alias by its name. */
+function rangedKey(t: Type): string {
+  if (t.kind === "primitive" && t.range) return t.range.name;
+  if (t.kind === "list") return `List<${rangedKey(t.element)}>`;
+  if (t.kind === "set") return `Set<${rangedKey(t.element)}>`;
+  if (t.kind === "map")
+    return `Map<${rangedKey(t.key)}, ${rangedKey(t.value)}>`;
+  return typeKey(t);
 }
 export function bind(
   ctx: CheckContext,
