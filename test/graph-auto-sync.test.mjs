@@ -10,6 +10,8 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -327,6 +329,34 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     let revision = await synced(0);
     if (revision === null) return;
     await equalToCold("first sync");
+    // The daemon syncs in a child process of its own, so the sync's memory
+    // goes back to the system when that process ends (Linux: /proc).
+    if (process.platform === "linux") {
+      const read = (pid, file) => {
+        try {
+          return readFileSync(`/proc/${pid}/${file}`, "utf8");
+        } catch {
+          return "";
+        }
+      };
+      const pids = readdirSync("/proc").filter((d) => /^\d+$/.test(d));
+      const daemon = pids.find((pid) => {
+        const args = read(pid, "cmdline").split("\0");
+        return (
+          args.includes("graph-daemon") &&
+          (args.includes(root) || args.includes(realpathSync(root)))
+        );
+      });
+      const parentOf = (pid) => read(pid, "stat").split(") ")[1]?.split(" ")[1];
+      assert.deepEqual(
+        pids
+          .filter((pid) => parentOf(pid) === daemon)
+          .map((pid) =>
+            read(pid, "cmdline").includes("graph-sync-process-main.js"),
+          ),
+        [true],
+      );
+    }
     write(
       root,
       "src/b.ts",

@@ -3,6 +3,7 @@ import type { WorkerInventory } from "./graph-worker.js";
 import type { operationError } from "./operation-errors.js";
 import { findProjectRoot } from "../storage/local.js";
 import { Worker } from "node:worker_threads";
+import { launchSyncProcess, type JobWorker } from "./graph-sync-process.js";
 import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -41,7 +42,7 @@ export interface GraphJob {
   progress: GraphProgress | null;
   /** The job has finished: its worker answered, or exited. */
   exited: boolean;
-  worker: Worker;
+  worker: JobWorker;
   done: Promise<void>;
   view?: GraphView;
   error?: string | ReturnType<typeof operationError>;
@@ -67,7 +68,14 @@ export interface GraphJobsOptions {
   launch?: (
     control: SharedArrayBuffer,
     childGroups: SharedArrayBuffer,
-  ) => Worker;
+  ) => JobWorker;
+  /**
+   * Runs the worker as a child process (graph-sync-process.ts), not a
+   * thread: its memory goes back to the system when it ends (an ended
+   * thread's heap pages stay in this process). It shares no memory, so a
+   * cancel ends it, as a cancel inside a module's call ends a thread.
+   */
+  separateProcess?: boolean;
   /** The clock and bound of a cancel's grace (C-54; tests control them). */
   cancelClock?: ProcessClock;
   graceMs?: number;
@@ -168,7 +176,8 @@ export interface GraphJobs {
   readonly launch: (
     control: SharedArrayBuffer,
     childGroups: SharedArrayBuffer,
-  ) => Worker;
+  ) => JobWorker;
+  readonly separateProcess: boolean;
   readonly cancelClock: ProcessClock;
   readonly graceMs: number;
   /** The process groups the current worker started, owned by this server. */
@@ -182,7 +191,7 @@ export interface GraphJobs {
   readonly codeVersion: () => string;
   /** The code version the current worker was started under. */
   workerCode: string | undefined;
-  worker: Worker | undefined;
+  worker: JobWorker | undefined;
   control: Int32Array | undefined;
   current: GraphJob | undefined;
   finishedAt: number | undefined;
@@ -203,6 +212,7 @@ export function createGraphJobs(
     closed: false,
     launch:
       options.launch ??
+      (options.separateProcess ? () => launchSyncProcess() : undefined) ??
       ((control, childGroups) =>
         new Worker(new URL("./graph-worker-main.js", import.meta.url), {
           workerData: { control, childGroups },
@@ -210,6 +220,7 @@ export function createGraphJobs(
           stdout: true,
           stderr: true,
         })),
+    separateProcess: options.separateProcess ?? false,
     cancelClock: options.cancelClock ?? systemClock,
     graceMs: options.graceMs ?? CANCEL_GRACE_MS,
     childGroups: undefined,
@@ -304,7 +315,7 @@ function finish(jobs: GraphJobs, job: GraphJob): void {
   }
 }
 
-function startWorker(jobs: GraphJobs, code: string): Worker {
+function startWorker(jobs: GraphJobs, code: string): JobWorker {
   const control = new Int32Array(
     new SharedArrayBuffer(controlLength * Int32Array.BYTES_PER_ELEMENT),
   );
@@ -429,7 +440,11 @@ export async function cancel(jobs: GraphJobs, id: string) {
   const job = get(jobs, id);
   if (!job.exited) {
     job.state = "cancelled";
-    const control = job.worker === jobs.worker ? jobs.control : undefined;
+    // A separate process shares no flag to read: it is ended.
+    const control =
+      job.worker === jobs.worker && !jobs.separateProcess
+        ? jobs.control
+        : undefined;
     const groups = job.worker === jobs.worker ? jobs.childGroups : undefined;
     if (control) {
       Atomics.store(control, CONTROL.cancel, 1);

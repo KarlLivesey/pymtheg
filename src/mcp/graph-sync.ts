@@ -170,11 +170,13 @@ export async function startProjectSync(
   // process (its working directory gone) syncs it no more.
   const identity = rootIdentity(root);
   const registry = await discoverLanguages();
-  // The sync worker keeps its index session (a TypeScript program, Rust
-  // setup) from one sync to the next, idle or not: it is ended only when
-  // the machine is short of memory, which the next sync then rebuilds.
+  // The sync worker is a process of its own that keeps its index session
+  // (a TypeScript program, Rust setup) from one sync to the next. It is
+  // ended after the jobs' idle time with no sync, or when the machine is
+  // short of memory, and its memory then goes back to the system (a
+  // worker thread's would stay in this process); the next sync rebuilds it.
   const jobs = graphJobs.createGraphJobs(root, {
-    idleMs: 2 ** 31 - 1,
+    separateProcess: true,
     retireAfter: (memory) =>
       freemem() < Math.max(1024 * 1024 * 1024, memory.liveBytes),
   });
