@@ -30,6 +30,7 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
     });
     if (ir) {
       const type = ir.types.get(nodeKey(p.type.span));
+      withinType(facts, p.name, type);
       if (type?.kind === "list")
         facts.set(`${p.name}.count`, count(p.type, owner.meta.bounds[p.name]));
       if (type?.kind === "primitive" && type.name === "String")
@@ -42,6 +43,32 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
     else refine(facts, pre, true);
   }
   return facts;
+}
+/** A value of a ranged type (`type U32 = Nat in 0..4294967295;`) lies in
+ * its range. */
+export function withinType(
+  facts: Facts,
+  path: string,
+  type: Type | undefined,
+): void {
+  const range = type?.kind === "primitive" ? type.range : undefined,
+    known = facts.get(path);
+  if (!range) return;
+  // A ranged alias's name gives no integer fact of its own.
+  if (known?.kind !== "integer") {
+    facts.set(path, {
+      ...known,
+      kind: "integer",
+      min: range.min,
+      max: range.max,
+    });
+    return;
+  }
+  facts.set(path, {
+    ...known,
+    min: known.min === null || known.min < range.min ? range.min : known.min,
+    max: known.max === null || known.max > range.max ? range.max : known.max,
+  });
 }
 /** A list's count or a String's length: a Nat at most its `bound`, refined
  * by preconditions such as `xs.count >= 2`. */
@@ -57,6 +84,7 @@ function fieldFacts(
 ): void {
   for (const field of scalarFields(ir, path, type)) {
     facts.set(field.path, typeFact(field.type, bounds[field.path]));
+    withinType(facts, field.path, ir.types.get(nodeKey(field.type.span)));
     // A String field's length, as a String parameter's.
     if (field.type.name === "String")
       facts.set(`${field.path}.length`, count(field.type, undefined));

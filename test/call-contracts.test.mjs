@@ -219,6 +219,26 @@ test("guarded calls stay established and definite violations retain their existi
     trialSchema.parse(tryFlow(divided.ir, "split", { a: "7", b: "2" })).output,
     "3",
   );
+  // A ranged result, or a typed let's conversion to a ranged type, stays in
+  // its range: a guard or precondition shows it, otherwise C017.
+  const width =
+    "type U32 = Nat in 0..4294967295; flow add(a: U32, b: U32) -> U32 { if a <= 4294967295 - b { return a + b; } return a - b; } flow convert(n: Nat) -> U32 requires n <= 10 { let v: U32 = n + n; return v; } flow loose(n: Nat) -> U32 { let v: U32 = n; return v; }";
+  assert.deepEqual(
+    check(width)
+      .report.results.filter((r) => r.propertyId.includes("/range/"))
+      .map((r) => [
+        r.propertyId.split("/").at(-1),
+        r.outcome,
+        r.diagnostics.map((d) => d.code).join(),
+      ]),
+    [
+      [String(width.indexOf("4294967295 - b")), "established", ""],
+      [String(width.indexOf("a + b")), "established", ""],
+      [String(width.indexOf("a - b")), "inconclusive", "C017"],
+      [String(width.indexOf("let v: U32 = n + n")), "established", ""],
+      [String(width.indexOf("let v: U32 = n;")), "inconclusive", "C017"],
+    ],
+  );
   // A relation from a guard lapses in a later loop that reassigns its value.
   const looped = check(
     "flow f(x: Nat, m: Nat, n: Nat) -> Int { let mut i = n; let mut t = 0; while t < 2 bound 2 { i = i + 1; t = t + 1; } let mut total: Int = 0; if i < m { let mut k = 0; while k < 3 bound 3 { total = total + x / (m - i); i = i + 1; k = k + 1; } } return total; }",
