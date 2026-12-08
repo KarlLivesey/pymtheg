@@ -29,6 +29,8 @@ import { startVersion } from "../dist/architecture/plan-versions-table.js";
 import { branchReview } from "../dist/architecture/branches.js";
 import { validateHistory } from "../dist/architecture/history.js";
 import { indexSchema } from "../dist/architecture/schema.js";
+import { indexArchitecture } from "../dist/architecture/model.js";
+import { DatabaseSync } from "node:sqlite";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { openDatabase, storagePath } from "../dist/storage/local.js";
 import { sharedProjectPath } from "../dist/storage/paths.js";
@@ -345,6 +347,47 @@ test("record identities survive edits and reopen; removed and re-added records g
       assert.deepEqual(await stable(), stableBefore);
       await save("z-note.txt", "Fourth\n");
       assert.deepEqual(await stable(), stableBefore);
+      // A store recorded by an earlier release holds a raw index's digest
+      // for the heading: its first save adopts the one form once, recording
+      // no change for the heading it does not change.
+      const raw = indexArchitecture([
+        { path: "stable.md", text: "# Stable heading\n\nKept.\n" },
+      ]).entities.find((e) => e.id.startsWith("heading:"));
+      const headingKey = JSON.stringify([raw.document, raw.id]);
+      const rawDigest = createHash("sha256")
+        .update(JSON.stringify(raw))
+        .digest("hex");
+      assert.notEqual(rawDigest, new Map(stableBefore).get(headingKey));
+      const older = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+      );
+      older.prepare("DELETE FROM meta WHERE key = 'recordedDigestForm'").run();
+      older
+        .prepare(
+          "UPDATE shared_record_ids SET hash = ? WHERE kind = 'entity' AND key = ?",
+        )
+        .run(rawDigest, headingKey);
+      older.close();
+      const recorded = async () => {
+        const reader = await open("", { readOnly: true });
+        try {
+          return exportStoreRecordedHistory(reader);
+        } finally {
+          closeArchitectureStore(reader);
+        }
+      };
+      const changesBefore = (await recorded()).changes.length;
+      await save("z-note.txt", "Fifth\n");
+      assert.deepEqual(await stable(), stableBefore);
+      const after = await recorded();
+      const heading = after.records.find((r) => r.key === headingKey).id;
+      assert.deepEqual(
+        after.changes
+          .slice(changesBefore)
+          .flatMap((c) => c.changes)
+          .filter((c) => c.record === heading),
+        [],
+      );
       // Each is the digest of its entity in the schema's form, as main's
       // Studio saves record it.
       const reader = await open("", { readOnly: true });
