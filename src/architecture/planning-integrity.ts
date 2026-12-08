@@ -77,7 +77,7 @@ export function planningIntegrityRegression(
       return `The ID ${id.slice(5)} is already used by another planning record. Choose a unique ID; the saved plan was preserved.`;
   for (const e of after.entities()) {
     if (!e.id.startsWith("plan:")) continue;
-    const was = before.entity(e.id);
+    const was = before.withId(e.id).at(-1);
     const refused =
       (!was || was.status !== e.status || was.kind !== e.kind) &&
       refusedStatus(e.kind, e.status);
@@ -111,7 +111,8 @@ export function planningIntegrityRegression(
     if (e.from.startsWith("plan:") && e.unresolved && !existing.has(key(e)))
       broken.push(e);
   if (!broken.length) return null;
-  const entities = { get: (id: string) => before.entity(id) };
+  // The last of an ID listed more than once, as a map of the index keeps.
+  const entities = { get: (id: string) => before.withId(id).at(-1) };
   const targets = [...new Set(broken.map((e) => e.targetName))];
   const consumers = [...new Set(broken.map((e) => e.from))].map(
     (id) => `${entities.get(id)?.name ?? id} (${id.replace(/^plan:/, "")})`,

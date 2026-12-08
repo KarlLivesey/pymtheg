@@ -138,11 +138,13 @@ export function openArchitectureWork(
   const authored = authoredDocuments(view, documents, records);
   const forkTargets = forkReviewTargets(view, documents);
   const issues: z.infer<typeof workIssueSchema>[] = [];
-  // Other entities from the view; planning records from `records`.
-  const other = (id: string) => {
-    const entity = view.entity(id);
-    return entity && !entity.planning ? entity : undefined;
-  };
+  // Other entities from the view (the last of an ID listed more than
+  // once); planning records from `records`.
+  const other = (id: string) =>
+    view
+      .withId(id)
+      .filter((e) => !e.planning)
+      .at(-1);
   const current = {
     get: (id: string) => (id.startsWith("plan:") ? records.get(id) : other(id)),
   };
@@ -418,12 +420,12 @@ export function newlyBrokenAuthoredLinks(
   for (const e of after.edges())
     if (
       e.unresolved &&
-      authored.has(after.entity(e.from)?.document ?? "") &&
+      authored.has(after.withId(e.from).at(-1)?.document ?? "") &&
       !alreadyBroken.has(key(e))
     )
       broken.push({
         id: e.from,
-        name: after.entity(e.from)?.name ?? e.from,
+        name: after.withId(e.from).at(-1)?.name ?? e.from,
         target: e.targetName,
       });
   return broken;
