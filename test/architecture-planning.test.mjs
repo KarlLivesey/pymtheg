@@ -544,10 +544,10 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
         .title,
       "Orphan",
     );
-    assert.deepEqual(
-      await studioService.architectureDraft(after, "tabR"),
-      { version: resaved.version, draft: resaved.draft },
-    );
+    assert.deepEqual(await studioService.architectureDraft(after, "tabR"), {
+      version: resaved.version,
+      draft: resaved.draft,
+    });
   }));
 
 test("duplicate plan IDs keep every definition visible until one is resolved", () =>
