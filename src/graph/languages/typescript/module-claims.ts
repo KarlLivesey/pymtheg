@@ -57,6 +57,8 @@ export const statistics = {
   declined: {} as Record<string, number>,
   /** Model memo entries reused (`ModelMemo`): JS renames, loose import scans. */
   modelMemo: { renames: 0, scans: 0 },
+  /** Files a program took from the last scoped run's kept parses. */
+  keptParses: 0,
 };
 
 /**

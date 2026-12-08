@@ -130,6 +130,7 @@ export function linkNotes(
               get: (name, key) => kept.get(`notes:${name}`, key),
               set: (name, key, value) => kept.set(`notes:${name}`, key, value),
               take: (name, key) => kept.take(`notes:${name}`, key),
+              release: () => kept.release(),
             },
           }
         : {}),
