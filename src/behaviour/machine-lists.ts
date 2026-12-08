@@ -13,7 +13,7 @@
 import type { Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { machineValue, type ProjectIR } from "../semantic/core-types.js";
-import { ExpansionError } from "./machine-expand.js";
+import { combine, ExpansionError } from "./machine-expand.js";
 
 type State = Machine["states"][number];
 type Event = Machine["events"][number];
@@ -102,10 +102,7 @@ export function listMachine(ir: ProjectIR, m: Machine): Machine {
     right,
     span: right.span,
   });
-  const all = (op: "&&" | "||", terms: Expr[], span: Expr["span"]): Expr =>
-    terms.length
-      ? terms.reduce((left, right) => binary(op, left, right))
-      : { kind: "literal", value: op === "&&", span };
+  const all = combine;
   /** `x in w`: some element below the length is x. */
   const member = (x: Expr, list: string, span: Expr["span"]): Expr => {
     const terms: Expr[] = [];

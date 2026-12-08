@@ -284,9 +284,15 @@ export function expandMachine(source: Machine): Machine {
     for (let i = 0n; i < n; i++) states.push({ ...s, name: `${s.name}[${i}]` });
   }
   const events: Machine["events"] = [];
-  for (const { params, ...e } of m.events)
-    for (const { bound, values } of all(params, e.span)) {
-      const base = params?.length ? `${e.name}(${values.join(", ")})` : e.name;
+  // Every event's bindings first: a machine over the limit is refused
+  // before any guard is copied into an instance.
+  const planned = m.events.map(({ params, ...e }) => ({
+    e,
+    bindings: all(params, e.span),
+  }));
+  for (const { e, bindings } of planned)
+    for (const { bound, values } of bindings) {
+      const base = values.length ? `${e.name}(${values.join(", ")})` : e.name;
       // One instance per choice its guard and updates make, each one
       // atomic update under the choice's conditions. An index outside its
       // range has an instance too: a guard need not read it (`i >= n ||
@@ -361,7 +367,9 @@ export function expandMachine(source: Machine): Machine {
   };
 }
 /** A balanced `&&`/`||` tree, so evaluation depth grows with log(terms). */
-function combine(op: "&&" | "||", terms: Expr[], span: Span): Expr {
+/** The terms joined by `op` as a balanced tree: its depth, and the
+ * size of its text, grow with the logarithm of their number. */
+export function combine(op: "&&" | "||", terms: Expr[], span: Span): Expr {
   if (!terms.length) return { kind: "literal", value: op === "&&", span };
   if (terms.length === 1) return terms[0]!;
   const half = Math.floor(terms.length / 2);

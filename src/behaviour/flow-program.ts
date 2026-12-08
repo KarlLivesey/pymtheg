@@ -102,7 +102,8 @@ export interface Frame {
   stopChild?: boolean;
   /** Per parallel block of branch blocks (by its join instruction): each
    * branch's next instruction and locals (at the join once it ended), the
-   * branch taking a step (`active`), and the locals from before the block. */
+   * branch taking a step (`active`), the locals from before the block, and
+   * the channel keys its branches' `let`s made, which end at the join. */
   threads?: Record<
     string,
     {
@@ -110,6 +111,7 @@ export interface Frame {
       envs: Environment[];
       active: number | null;
       outer: Environment;
+      channels?: string[];
     }
   >;
   /** The flow's channels, by local name: queued values, capacity, closed. */
