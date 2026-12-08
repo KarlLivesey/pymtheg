@@ -212,18 +212,7 @@ export function progressContext(
     }
   };
 
-  // Tarjan's strongly connected components, depth first from one item:
-  // `reach` follows one of an open item's satisfiers or parts.
-  const reach = (node: Open, on: string) => {
-    if (memo.has(on)) return;
-    const seen = open.get(on);
-    if (seen) node.low = Math.min(node.low, seen.index);
-    else {
-      visit(on);
-      const after = open.get(on);
-      if (after) node.low = Math.min(node.low, after.low);
-    }
-  };
+  // Tarjan's strongly connected components, depth first from one item.
   const visit = (item: string): void => {
     const found = basis(item);
     if ("state" in found) {
@@ -239,8 +228,20 @@ export function progressContext(
     counter++;
     open.set(item, node);
     stack.push(item);
-    for (const on of node.by) reach(node, on);
-    for (const on of node.parts) reach(node, on);
+    // Its satisfiers then its parts, in this frame: a chain recurses one
+    // frame per item.
+    const { by, parts } = node;
+    for (let i = 0; i < by.length + parts.length; i++) {
+      const on = i < by.length ? by[i]! : parts[i - by.length]!;
+      if (memo.has(on)) continue;
+      const seen = open.get(on);
+      if (seen) node.low = Math.min(node.low, seen.index);
+      else {
+        visit(on);
+        const after = open.get(on);
+        if (after) node.low = Math.min(node.low, after.low);
+      }
+    }
     if (node.low === node.index) settle(stack.splice(stack.lastIndexOf(item)));
   };
 

@@ -155,7 +155,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   const oneFacts = db.prepare(
     `SELECT ${facts("r")} FROM plan_records AS r WHERE r.id = ? AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")} LIMIT 1`,
   );
-  // Each row an array: [asked ID, document, position, …].
+  // Each row an array: [the record it answers for, document, position, …].
   const nearRecords = db.prepare(
     `SELECT r.id, r.document, r.position, 0, ${facts("r")} FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible(native, "r")}`,
   );
@@ -163,14 +163,14 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     "SELECT body FROM plan_records WHERE document = ? AND position = ?",
   );
   const nearSatisfiers = db.prepare(
-    `SELECT j.value, l.document, l.position, l.ordinal, CASE WHEN substr(l.source, 1, 5) = 'plan:' THEN substr(l.source, 6) ELSE l.source END FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.kind = 'satisfies' WHERE ${linkVisible(native, "l")}`,
+    `SELECT l.target, l.document, l.position, l.ordinal, l.source FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.kind = 'satisfies' WHERE ${linkVisible(native, "l")}`,
   );
   const nearParts = db.prepare(
-    `SELECT j.value, r.document, r.position, 0, r.id FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible(native, "r")}`,
+    `SELECT r.parent, r.document, r.position, 0, r.id FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible(native, "r")}`,
   );
   for (const statement of [nearRecords, nearSatisfiers, nearParts])
     statement.setReturnArrays(true);
-  /** `near`'s rows ([asked ID, document, position, ordinal, …]) in plan
+  /** `near`'s rows ([record, document, position, ordinal, …]) in plan
    * order: native first, then by document, position and ordinal. */
   const inOrder = (rows: unknown[][]) =>
     rows.sort((a, b) => {
@@ -285,10 +285,10 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       for (const r of inOrder(
         nearSatisfiers.all(json) as unknown as unknown[][],
       ))
-        satisfied.get(String(r[0]))!.push(String(r[4]));
+        satisfied.get(bare(String(r[0])))!.push(bare(String(r[4])));
       const made = new Map(wanted.map((id) => [id, [] as string[]]));
       for (const r of inOrder(nearParts.all(json) as unknown as unknown[][]))
-        made.get(String(r[0]))!.push(String(r[4]));
+        made.get(bare(String(r[0])))!.push(String(r[4]));
       return {
         ...reader,
         record: (id) => {
