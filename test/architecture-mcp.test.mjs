@@ -238,6 +238,7 @@ test("agents search every part of long records in a read-only store without chan
               },
             ],
             ["svc.consume", "T2", { args: { value: "Nat" } }],
+            ["svc.handlers[kind]", "T17", { args: { value: "Nat" } }],
             // Withheld types on both sides: one undefined name, and two
             // identical descriptors the model does not express.
             [
@@ -281,9 +282,22 @@ test("agents search every part of long records in a read-only store without chan
               "T13",
               {
                 args: { receipt: "crate::Receipt" },
+                returns: "Nat",
                 edges: [
                   { callee: "svc.consume", bindings: { value: "receipt" } },
                   { callee: "svc.consume" },
+                  // An earlier step's result bound, then two calls not
+                  // named statically.
+                  { callee: "svc.load" },
+                  { callee: "svc.consume", bindings: { value: "svc.load" } },
+                  { callee: "svc.consume", kind: "event" },
+                  // An expression, though a record has it as its ID.
+                  {
+                    callee: "svc.handlers[kind]",
+                    bindings: { value: "svc.load" },
+                  },
+                  // A dotted name with a non-ASCII letter is a name.
+                  { callee: "svc.gonè" },
                 ],
               },
             ],
@@ -735,6 +749,50 @@ test("agents search every part of long records in a read-only store without chan
         [
           [1, "value", "disagrees"],
           [2, "value", "unresolved"],
+          [4, "value", "agrees"],
+          [5, "", "unresolved"],
+          [6, "", "unresolved"],
+          [7, "", "unresolved"],
+          [0, "", "unresolved"],
+        ],
+      );
+      // Each row is keyed by its endpoints, digests, branch and role, and
+      // typed; calls not named statically are dynamic.
+      const typed = agreement.find((f) => f.id === "function:T13");
+      const firstPage = await read({ section: "contracts" });
+      assert.equal(firstPage.branch, null);
+      assert.equal(
+        typed.documentHash,
+        index.documents.find((d) => d.path === typed.document).hash,
+      );
+      assert.deepEqual(
+        typed.rows.map((r) => [
+          r.role,
+          r.kind,
+          r.type ?? null,
+          r.value ?? null,
+          r.dynamic ?? false,
+        ]),
+        [
+          [
+            "argument",
+            "call",
+            "Nat",
+            { type: "Receipt", from: { parameter: "receipt" } },
+            false,
+          ],
+          ["argument", "call", "Nat", null, false],
+          [
+            "argument",
+            "call",
+            "Nat",
+            { type: "Nat", from: { step: 3 } },
+            false,
+          ],
+          ["call", "event", null, null, true],
+          ["call", "call", null, null, true],
+          ["call", "call", null, null, false],
+          ["result", "result", "Nat", null, false],
         ],
       );
       assert.match(mismatch[0][3], /Nat/, JSON.stringify(mismatch));
