@@ -35,7 +35,14 @@ async function fixture(fn, modern = false, plugins = []) {
     await fn(client, root, original);
     assert.equal(stderr, "");
   } finally {
+    // close() may return while the server still writes here (it gives up
+    // waiting after a while); its own close event says when it has gone.
+    const running = transport.pid !== null,
+      gone = new Promise((done) => {
+        client.onclose = done;
+      });
     await client.close();
+    if (running) await gone;
     await rm(root, { recursive: true, force: true });
   }
 }
