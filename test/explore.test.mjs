@@ -446,6 +446,55 @@ machine M(clients: Nat = 2) {
       ["widths[i] != 0 (place)", "violated"],
     ],
   );
+  // A List state of at most N elements: append, remove-first and
+  // membership, each change checked against the bound where it is reached.
+  const queue = (guards) =>
+    explore(
+      fixture(`machine M {
+  state waiting: List<Nat> in 0..1 max 2 = [];
+  event arrive(n in 2) when ${guards[0]} { waiting = waiting + [n]; }
+  event serve when ${guards[1]} { waiting = waiting[1..]; }
+  invariant full = waiting.count < 2 || (0 in waiting && 1 in waiting);
+}`).model,
+    ).properties.map((p) => [p.property, p.verdict]);
+  assert.deepEqual(
+    [
+      queue(["waiting.count < 2 && !(n in waiting)", "waiting.count > 0"]),
+      queue(["true", "true"]),
+    ],
+    [
+      [
+        ["full", "passed"],
+        ["waiting not empty (serve)", "passed"],
+        ["waiting within max 2 (arrive)", "passed"],
+      ],
+      [
+        ["full", "violated"],
+        ["waiting not empty (serve)", "violated"],
+        ["waiting within max 2 (arrive)", "violated"],
+      ],
+    ],
+  );
+  // Composed, another machine's list operations keep their receivers.
+  assert.deepEqual(
+    explore(
+      fixture(`machine Queue {
+  state waiting: List<Nat> in 0..3 max 2 = [0, 1];
+  event arrive(n in 3) when true { waiting = waiting + [n]; }
+  event serve when waiting.count > 0 && 0 in waiting { waiting = waiting[1..]; }
+}
+machine M {
+  state seen: Bool = false;
+  event look when Queue.waiting.count > 0 { seen = true; }
+  invariant small = Queue.waiting.count <= 2;
+}`).model,
+    ).properties.map((p) => [p.property, p.verdict]),
+    [
+      ["Queue.waiting not empty (Queue.serve)", "passed"],
+      ["Queue.waiting within max 2 (Queue.arrive)", "violated"],
+      ["small", "passed"],
+    ],
+  );
   // An enum-valued if in an update is one atomic update per branch.
   const release = (extra) =>
     explore(
