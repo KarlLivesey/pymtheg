@@ -232,9 +232,10 @@ test("guarded calls stay established and definite violations retain their existi
         r.diagnostics.map((d) => d.code).join(),
       ]),
     [
-      [String(width.indexOf("4294967295 - b")), "established", ""],
-      [String(width.indexOf("a + b")), "established", ""],
-      [String(width.indexOf("a - b")), "inconclusive", "C017"],
+      // An operation is named by its right operand.
+      [String(width.indexOf("4294967295 - b") + 13), "established", ""],
+      [String(width.indexOf("a + b") + 4), "established", ""],
+      [String(width.indexOf("a - b") + 4), "inconclusive", "C017"],
       [String(width.indexOf("let v: U32 = n + n")), "established", ""],
       [String(width.indexOf("let v: U32 = n;")), "inconclusive", "C017"],
     ],

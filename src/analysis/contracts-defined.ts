@@ -155,13 +155,13 @@ export function rangedArithmetic(ir: ProjectIR, e: Expr): Requirement | null {
         e,
         range,
         `The result of ${e.op}`,
-        `Add a guard, for example ${
-          e.op === "-"
-            ? "if b <= a"
-            : e.op === "*"
-              ? `if a <= ${range.max} / b`
-              : `if a <= ${range.max} - b`
-        }.`,
+        e.op === "-"
+          ? "Add a guard, for example if b <= a."
+          : e.op === "*"
+            ? `Add a guard, for example if a <= ${range.max} / b.`
+            : e.op === "+"
+              ? `Add a guard, for example if a <= ${range.max} - b.`
+              : "Add a guard on its operands.",
       )
     : null;
 }

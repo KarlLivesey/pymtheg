@@ -85,8 +85,10 @@ export function checkExpression(
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
   const need = requirement(scope.ir, e);
   if (need) checkDefined(scope, need, e.span, env);
+  // Named by its right operand: nested operations share their start.
   const ranged = rangedArithmetic(scope.ir, e);
-  if (ranged) checkDefined(scope, ranged, e.span, env);
+  if (ranged && e.kind === "binary")
+    checkDefined(scope, ranged, e.right.span, env);
   for (const child of exprChildren(e)) checkExpression(scope, child, env);
 }
 /**
