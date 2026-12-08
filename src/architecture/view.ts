@@ -12,6 +12,7 @@ import type {
   ArchitectureEntity,
   ArchitectureIndex,
 } from "./schema.js";
+import type { PlanListing } from "./plan-entity.js";
 
 export interface ArchitectureView {
   readonly id: string;
@@ -32,6 +33,10 @@ export interface ArchitectureView {
   ): ReadonlyMap<string, readonly ArchitectureEntity[]>;
   /** Every record, in index order. */
   entities(): Iterable<ArchitectureEntity>;
+  /** `entities`, a native planning record without the fields a listing
+   * of records does not read (`PlanListing`): its hashes and search text
+   * are not made. Any other record is as `entities` gives it. */
+  listing(): Iterable<PlanListing>;
   /** Every record but the native plan's (all planning records), in index
    * order, for a view that reads those from where they are kept: a pass
    * that skips planning records need not read them. */
@@ -94,6 +99,7 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
       return new Map(ids.map((id) => [id, byId!.get(id) ?? []]));
     },
     entities: () => index.entities,
+    listing: () => index.entities,
     edges: () => index.edges,
     edgesFrom: (id) =>
       (from ??= group(index.edges, (e) => e.from)).get(id) ?? [],

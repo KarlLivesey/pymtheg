@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
 import { recordPickerPage } from "../dist/studio/service-record-picker.js";
+import { revisionView } from "../dist/studio/service-revision-index.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
 
@@ -692,6 +693,21 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
         planning: [["plan:REQ-9", "Unrelated", "architecture/plan.json"]],
         search: [["plan:REQ-9", "Unrelated", "architecture/plan.json"]],
       },
+    );
+    // The picker walks each record's listing (the rows' view here): its
+    // entity without the hashes and search text, a conflict renamed alike.
+    const { view } = await revisionView(app.architecture);
+    assert.ok(view.nativeRows);
+    const listed = ({
+      contentHash,
+      reviewHash,
+      relationshipHash,
+      searchText,
+      ...rest
+    }) => rest;
+    assert.deepEqual(
+      [...view.listing()].map(listed),
+      [...view.entities()].map(listed),
     );
     await assert.rejects(
       studioService.savePlanItem(
