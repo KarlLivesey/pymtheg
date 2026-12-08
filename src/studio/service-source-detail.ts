@@ -17,7 +17,7 @@ import { textPage } from "../shared/text-pages.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import {
-  architectureOverview,
+  architectureHead,
   architectureRecord,
 } from "./service-architecture-queries.js";
 import {
@@ -55,8 +55,7 @@ export async function sourceContractDetail(
   let expectations = options.expectations,
     sourceHashes = options.sourceHashes;
   if (options.planId) {
-    revision ??=
-      (await architectureOverview(architecture)).activeRevision ?? undefined;
+    revision ??= (await architectureHead(architecture)) ?? undefined;
     if (!revision)
       throw new StudioError(
         404,
