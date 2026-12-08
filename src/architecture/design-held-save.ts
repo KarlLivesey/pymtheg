@@ -3,7 +3,7 @@
  * (its manifest), with no walk of the folder (design-sync.ts). */
 import { lstat, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { statKey } from "../shared/file-stat.js";
+import { settledKey, statKey } from "../shared/file-stat.js";
 import { designFolder } from "../storage/layout.js";
 import {
   fileDigest,
@@ -141,14 +141,26 @@ async function asHeld(
  * write differs in its text or, made after the read, in its stat, so the
  * next check reads it either way. Without this every check read each file
  * the last save wrote: after a large plan change, the whole design.
+ *
+ * The racy window is taken from `checkedNs`, a moment just before the stat
+ * and read-back: a file modified within it of that moment keeps no key,
+ * however long the rest of the save takes before the manifest is recorded.
  */
-async function writtenStat(root: string, path: string, digest: string) {
+export async function writtenStat(
+  root: string,
+  path: string,
+  digest: string,
+  checkedNs = BigInt(Date.now()) * 1_000_000n,
+) {
   const file = join(root, designFolder, path);
   const none = { stat: "", modifiedNs: 0n };
   try {
     const info = await lstat(file, { bigint: true });
     if (!info.isFile()) return none;
-    const stat = { stat: statKey(info), modifiedNs: info.mtimeNs };
+    const stat = {
+      stat: settledKey(statKey(info), info.mtimeNs, checkedNs),
+      modifiedNs: info.mtimeNs,
+    };
     return fileDigest(await readFile(file, "utf8")) === digest ? stat : none;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return none;
