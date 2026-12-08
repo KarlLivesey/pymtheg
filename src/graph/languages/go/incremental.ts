@@ -96,7 +96,12 @@ function symbolsByName(
  * positions: parse status, package, imports, build facts and embedding
  * (each embed named by its owner's identity rather than its position).
  */
-function frame(result: ParseResult, fact: FileFact): string {
+function frame(
+  result: ParseResult,
+  fact: FileFact,
+  /** Without the imports: a frame that differs only in them (`affectedFiles`). */
+  withImports = true,
+): string {
   const owners = new Map(result.symbols.map((symbol) => [symbol.key, symbol]));
   const embeds = result.links
     .filter((link) => link.kind === "embeds")
@@ -109,7 +114,7 @@ function frame(result: ParseResult, fact: FileFact): string {
   return JSON.stringify([
     result.status,
     fact.package,
-    fact.imports,
+    withImports ? fact.imports : null,
     fact.build,
     fact.goos,
     fact.goarch,
@@ -191,17 +196,30 @@ export function affectedFiles(
       continue;
     // Only ordinary functions changed, or the frame is the same and the
     // change is to named declarations: either way it is a set of names.
+    // Imports are file-scoped (a dot import's names too): a frame that
+    // differs only in them changes what the file's own references and
+    // declarations read, so the file is decided again and every name it
+    // declares, before and after, is changed.
+    const sameFrame =
+      before.global === after.global ||
+      frame(old.result, oldFact) === frame(file.result, newFact);
+    const importsOnly =
+      !sameFrame &&
+      frame(old.result, oldFact, false) === frame(file.result, newFact, false);
     const chosen =
       before.global === after.global
         ? ordinaryFunction
-        : frame(old.result, oldFact) === frame(file.result, newFact)
+        : sameFrame || importsOnly
           ? () => true
           : undefined;
     if (!chosen) return;
     const earlier = symbolsByName(old, chosen);
     const later = symbolsByName(file, chosen);
     for (const name of new Set([...earlier.keys(), ...later.keys()]))
-      if (JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name)))
+      if (
+        importsOnly ||
+        JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name))
+      )
         names.add(name);
     changedDirectories.add(directoryOf(file.path));
     edited.add(file.path);

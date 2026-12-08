@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Re-indexing a Go project after an edit stores what a cold index of the
 // edited tree stores: body edits, implementers added or removed, signature,
-// embedding and import changes, a failed file, renames, go.mod and go.work.
+// embedding and import changes (a dot import too, file-scoped), a failed
+// file, renames, go.mod and go.work.
 import assert from "node:assert/strict";
 import {
   mkdirSync,
@@ -35,6 +36,8 @@ const files = {
     "package emb\n\ntype I interface{ M() }\n\ntype A struct{}\n\nfunc (A) M() {}\n\ntype B struct{}\n\ntype W struct{ A }\n",
   "imp/i.go":
     'package imp\n\nimport ext "strings"\n\ntype S struct{ ext.Builder }\n\ntype I interface{ String() string }\n',
+  // The same package as box/box.go: a dot import there does not reach here.
+  "box/other.go": "package box\n\nfunc Other() any { return Dot{} }\n",
   "loc/loc.go":
     "package loc\n\nfunc Closure() int {\n\tf := func(x int) int { return x }\n\treturn f(1)\n}\n",
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
@@ -64,6 +67,19 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     [
       "an import's path changes",
       () => edit("imp/i.go", '"strings"', '"bytes"'),
+    ],
+    [
+      "a dot import is added",
+      () =>
+        edit(
+          "box/box.go",
+          'import "example.com/m/shape"\n',
+          'import (\n\t"example.com/m/shape"\n\t. "example.com/m/dot"\n)\n\nfunc Dots() Dot { return Dot{} }\n',
+        ),
+    ],
+    [
+      "the dot import is removed",
+      () => write("box/box.go", files["box/box.go"]),
     ],
     [
       "one local func literal becomes two",
