@@ -53,13 +53,20 @@ export const reviewStillHolds = (
 ): boolean =>
   reviewed === linkReviewHash(record) || reviewed === record.contentHash;
 
-/** The entity of one planning record at `items[position]` of `path`. */
-export function planEntity(
+/** What a planning record's entity reads off the record itself: every
+ * field of `planEntity` but its hashes and search text. A pass that reads
+ * only these (a record picker) need not make the rest. */
+export type PlanListing = Omit<
+  ArchitectureEntity,
+  "contentHash" | "reviewHash" | "relationshipHash" | "searchText"
+>;
+
+/** `planEntity`'s fields read off the record (`PlanListing`). */
+export function planListing(
   item: PlanItem,
   path: string,
   position: number,
-  visit: () => void = () => {},
-): ArchitectureEntity {
+): PlanListing {
   return {
     id: "plan:" + item.id,
     key: item.title,
@@ -80,6 +87,28 @@ export function planEntity(
         ? { linkBaselines: { ...item.linkBaselines } }
         : {}),
     },
+    document: path,
+    pointer: ["items", position],
+    identity: "declared",
+  };
+}
+
+/** The entity of one planning record at `items[position]` of `path`: its
+ * listing (`planListing`) with its hashes and search text, in the index's
+ * field order. */
+export function planEntity(
+  item: PlanItem,
+  path: string,
+  position: number,
+  visit: () => void = () => {},
+): ArchitectureEntity {
+  const { document, pointer, identity, ...listed } = planListing(
+    item,
+    path,
+    position,
+  );
+  return {
+    ...listed,
     contentHash: contentHash(item),
     reviewHash: reviewHash(item),
     // Link change detection ignores review and baseline bookkeeping.
@@ -91,8 +120,8 @@ export function planEntity(
       ),
     ),
     searchText: recordText(item, visit),
-    document: path,
-    pointer: ["items", position],
-    identity: "declared",
+    document,
+    pointer,
+    identity,
   };
 }

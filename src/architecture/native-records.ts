@@ -9,7 +9,7 @@
 import { parseArchitectureJson } from "./json.js";
 import { hash } from "../shared/identity.js";
 import { planEdges, planVisits } from "./model-documents.js";
-import { planEntity } from "./plan-entity.js";
+import { planEntity, planListing, type PlanListing } from "./plan-entity.js";
 import {
   planSchema,
   type ArchitectureEntity,
@@ -147,6 +147,15 @@ export function nativeEntity(
   const entity = planEntity(r.item, r.path, r.position);
   const conflict = renamed.get(nativeKey(r));
   return conflict ? { ...entity, ...conflict } : entity;
+}
+/** `nativeEntity` without its hashes and search text (`planListing`). */
+export function nativeListing(
+  r: NativeRecord,
+  renamed: ReadonlyMap<string, { id: string; conflictOf: string }>,
+): PlanListing {
+  const listing = planListing(r.item, r.path, r.position);
+  const conflict = renamed.get(nativeKey(r));
+  return conflict ? { ...listing, ...conflict } : listing;
 }
 /** A native record's key in `ResidentIndex.renamed`. */
 export const nativeKey = (r: Pick<NativeRecord, "path" | "position">) =>
