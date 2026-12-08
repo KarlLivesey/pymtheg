@@ -29,6 +29,8 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork } from "../dist/graph/work.js";
+import { liveChildGroups } from "../dist/backends/child-groups.js";
+import { until } from "./until.mjs";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
@@ -163,7 +165,11 @@ test("seeded edits through one production session each equal a cold index", asyn
     // later one reads only what changed since (the edited file, and the one
     // the previous run wrote), so the unedited src/n.rs is kept.
     assert.deepEqual(kept, [0, 1, 0, 1, 1]);
+    // The kept process is a recorded child process group (C-54), so a
+    // cancel or this process's exit kills it; it is forgotten once ended.
+    assert.equal(liveChildGroups().length, 1);
     dropSession(session);
+    await until(() => liveChildGroups().length === 0);
     // Above its bound the session keeps nothing, and the edit equals cold.
     const bounded = indexSession({ programBytes: 1 });
     const over = () => graphWork.counts["analyze.rust.residentOverBound"] ?? 0;

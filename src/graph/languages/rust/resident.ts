@@ -18,6 +18,12 @@ import type { ScopedRequest } from "./index-input.js";
 import type { analyzeScopedOnly } from "./index-phases.js";
 import { count } from "../../work.js";
 import { GRAPH_HEAP_MB } from "../../worker-heap.js";
+import {
+  CHILD_GROUP_SLOTS,
+  forgetChildGroup,
+  killGroup,
+  recordChildGroup,
+} from "../../../backends/child-groups.js";
 
 type Scoped = ReturnType<typeof analyzeScopedOnly>;
 export interface ResidentRequest {
@@ -59,18 +65,32 @@ async function endResident(resident: Resident): Promise<void> {
 
 const NAME = "resident-analysis";
 
+/**
+ * Starts the kept process as the leader of its own process group, recorded
+ * in this thread's C-54 registry like any other child: a cancel or this
+ * process's exit kills the group (`killChildGroups`), and so does the MCP
+ * host when this sync process dies (`killMirroredGroups`), however busy
+ * the kept process is. It is forgotten once it has exited.
+ */
 function startResident(): Resident {
   const child = fork(new URL("./resident-process.js", import.meta.url), [], {
     serialization: "advanced",
     stdio: ["ignore", "inherit", "inherit", "ipc"],
     execArgv: [`--max-old-space-size=${GRAPH_HEAP_MB}`],
+    detached: true,
   });
+  const pid = child.pid;
+  const slot = pid === undefined ? -1 : recordChildGroup(pid);
   // Between runs a kept process never holds this one open (runResident
   // holds the channel while it waits).
   child.unref();
   child.channel?.unref();
   const exited = new Promise<unknown>((resolve) => {
-    child.once("exit", resolve);
+    child.once("exit", (code) => {
+      if (pid !== undefined && typeof slot === "number")
+        forgetChildGroup(slot, pid);
+      resolve(code);
+    });
     // A process that never started sends no exit.
     child.once("error", () => {
       if (child.pid === undefined) resolve(undefined);
@@ -86,10 +106,21 @@ function startResident(): Resident {
     [Symbol.dispose]() {
       if (resident.ended) return;
       resident.ended = true;
-      if (child.exitCode === null && child.signalCode === null)
-        child.kill("SIGKILL");
+      if (
+        pid !== undefined &&
+        child.exitCode === null &&
+        child.signalCode === null
+      )
+        killGroup(pid);
     },
   };
+  if (slot === "full") {
+    // Never run a child the owner could not kill, as runProcess refuses.
+    resident[Symbol.dispose]();
+    throw Error(
+      `the child-process registry is full (${CHILD_GROUP_SLOTS} live process groups): the Rust analysis process was not kept`,
+    );
+  }
   return resident;
 }
 
@@ -107,37 +138,38 @@ export async function residentScoped(
 ): Promise<Scoped> {
   const since = input.since;
   // Taken (KeptState.take): from here the session holds no reference to
-  // it; this run sets it again or ends it.
+  // it; this run sets it again or ends it, whatever fails below.
   const previous = kept.take(NAME, key) as Resident | undefined;
-  const reusable =
-    previous && !previous.ended && previous.token === since.previous;
-  // One that cannot be used has exited before another starts.
-  if (previous && !reusable) await endResident(previous);
-  const resident = reusable ? previous : startResident();
-  const reuse = resident.token !== undefined;
-  const wanted = reuse
-    ? input.paths.filter(
-        (path) =>
-          since.changed.has(path) ||
-          resident.dirty.has(path) ||
-          !resident.bytes.has(path),
-      )
-    : input.paths;
-  count("analyze.rust.residentFactsRead", wanted.length);
-  count("analyze.rust.residentFactsKept", input.paths.length - wanted.length);
-  const facts = await input.readFacts(wanted);
-  const bytes = new Map<string, number>();
-  for (const path of input.paths) {
-    const old = resident.bytes.get(path);
-    if (old !== undefined) bytes.set(path, old);
-  }
-  for (const file of facts)
-    bytes.set(file.path, Buffer.byteLength(file.result));
-  // Until this run's read is confirmed, the process's facts stand for none.
-  resident.token = undefined;
+  let resident: Resident | undefined;
   try {
+    const reusable =
+      previous && !previous.ended && previous.token === since.previous;
+    // One that cannot be used has exited before another starts.
+    if (previous && !reusable) await endResident(previous);
+    const current = (resident = reusable ? previous : startResident());
+    const reuse = current.token !== undefined;
+    const wanted = reuse
+      ? input.paths.filter(
+          (path) =>
+            since.changed.has(path) ||
+            current.dirty.has(path) ||
+            !current.bytes.has(path),
+        )
+      : input.paths;
+    count("analyze.rust.residentFactsRead", wanted.length);
+    count("analyze.rust.residentFactsKept", input.paths.length - wanted.length);
+    // Until this run's read is confirmed, the process's facts stand for none.
+    current.token = undefined;
+    const facts = await input.readFacts(wanted);
+    const bytes = new Map<string, number>();
+    for (const path of input.paths) {
+      const old = current.bytes.get(path);
+      if (old !== undefined) bytes.set(path, old);
+    }
+    for (const file of facts)
+      bytes.set(file.path, Buffer.byteLength(file.result));
     const result = await runResident(
-      resident,
+      current,
       { context: { ...request, facts }, paths: input.paths, reuse },
       signal,
     );
@@ -148,17 +180,18 @@ export async function residentScoped(
     // that pass's heap: it is not kept.
     if (!result.scoped) count("analyze.rust.residentAfterFullPass");
     if (result.scoped && total <= kept.programBytes) {
-      resident.token = since.token;
-      resident.bytes = bytes;
-      resident.dirty = new Set();
-      kept.set(NAME, key, resident);
+      current.token = since.token;
+      current.bytes = bytes;
+      current.dirty = new Set();
+      kept.set(NAME, key, current);
     } else {
       if (result.scoped) count("analyze.rust.residentOverBound");
-      await endResident(resident);
+      await endResident(current);
     }
     return result;
   } catch (error) {
-    await endResident(resident);
+    if (previous) await endResident(previous);
+    if (resident) await endResident(resident);
     signal.throwIfAborted();
     throw error;
   }
