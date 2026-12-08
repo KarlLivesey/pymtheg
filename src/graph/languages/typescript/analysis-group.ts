@@ -38,7 +38,12 @@ import {
   labelled,
   operationalFailure,
 } from "./analysis-results.js";
-import { openSession, type Scope, type Session } from "./analysis-session.js";
+import {
+  inScope,
+  openSession,
+  type Scope,
+  type Session,
+} from "./analysis-session.js";
 import {
   assumedDependents,
   declaringFiles,
@@ -74,7 +79,8 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
   const { model, scope, hooks, quiet, captured, deliver, loadedBy, askedBy } =
     run;
   if (!group.roots.length) return;
-  if (scope && !group.roots.includes(toVirtual(scope.path))) return;
+  if (scope && !group.roots.some((root) => inScope(scope, root.slice(1))))
+    return;
   const roots = () =>
     group.roots.filter((root) => !model.parseFailures.has(root.slice(1)));
   const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
@@ -164,7 +170,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     const dropsBefore = normal.drops;
     for (const root of group.roots) {
       const path = root.slice(1);
-      if (scope && path !== scope.path) continue;
+      if (scope && !inScope(scope, path)) continue;
       // A file that cannot be read is not valid code: it has failed, with
       // its syntax errors (first by position) as diagnostics.
       const syntax = model.syntaxFailures.get(path);

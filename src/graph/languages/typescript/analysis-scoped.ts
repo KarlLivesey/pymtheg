@@ -175,6 +175,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
       retriedOnly?: true;
       sharedReceiverPrograms?: ReadonlySet<string>;
       sameSyntax?: () => boolean;
+      walkers?: ReadonlySet<string>;
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -281,29 +282,38 @@ export function scopedCandidate(attempt: ScopedAttempt):
   // C-41 walks references in other files, even in statements the
   // syntactic surface omits. Another file's walk depends on the edited
   // file's tokens only if it read the edited file: its recorded reads
-  // name every file whose syntax it read (receiver-arms-walk.ts). Those
-  // programs need the full token comparison; a walk that read only other
-  // files comes out as before, since none of them changed.
+  // name every file whose syntax it read (receiver-arms-walk.ts). A walk
+  // that read only other files comes out as before, since none of them
+  // changed.
   const sharedReceiverPrograms = new Set<string>();
-  let readByAnotherWalk = false;
+  const readers = new Set<string>();
   if (!hooks.trustSurface)
     for (const file of files) {
       if (file.path === path) continue;
       for (const project of receiverWalkProjects(file.result))
         if (loaders.has(project)) {
           sharedReceiverPrograms.add(project);
-          if (walkMayRead(file.result, project, path)) readByAnotherWalk = true;
+          if (walkMayRead(file.result, project, path)) readers.add(file.path);
         }
     }
   // With the edited file's tokens unchanged, a full analysis walks
   // exactly as before, and only the edited file's own walks, run alone
   // with fewer memo entries, can come out otherwise (`scopedAnalysis`).
-  if (
-    readByAnotherWalk &&
+  // When they changed, the files whose walks read it are extracted again
+  // with it (`walkers`), as a full analysis would.
+  const walkers =
+    readers.size &&
     receiverSurface(path, previous.text) !== receiverSurface(path, current.text)
-  )
-    return declined("receiver walk input");
-  return { path, previous, retried, sharedReceiverPrograms, sameSyntax };
+      ? readers
+      : undefined;
+  return {
+    path,
+    previous,
+    retried,
+    sharedReceiverPrograms,
+    sameSyntax,
+    ...(walkers && { walkers }),
+  };
 }
 /**
  * Nothing changed but failed files the core retries on every index
@@ -374,6 +384,7 @@ export function scopedAnalysis(
   retried: readonly GraphFile[],
   sharedReceiverPrograms?: ReadonlySet<string>,
   sameSyntax = () => false,
+  walkers: ReadonlySet<string> = new Set(),
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -412,6 +423,7 @@ export function scopedAnalysis(
     return declined("loading programs unknown");
   const scope: Scope = {
     path,
+    also: walkers,
     sessions: new Map(),
     broken: false,
     sameSyntax,
@@ -434,12 +446,35 @@ export function scopedAnalysis(
   const item = analysed.find((entry) => entry.path === path);
   if (
     scope.broken ||
-    scope.sessions.size !== owners.length ||
-    analysed.length !== 1 ||
+    owners.some((owner) => !scope.sessions.has(owner)) ||
+    analysed.length !== 1 + walkers.size ||
     !item ||
     !complete(item.result)
   )
     return declined("edited file's own analysis");
+  // The files whose walks read the edited file, extracted again: each
+  // complete, in the programs that own it as before.
+  const walked: AnalyzedFile[] = [];
+  for (const walker of walkers) {
+    const again = analysed.find((entry) => entry.path === walker);
+    const before = files.find((file) => file.path === walker)?.result;
+    if (!again || !before || !complete(again.result))
+      return declined("a walker's analysis");
+    const data = before.data as { loadedBy: string[]; failedFilesDigest?: string };
+    walked.push({
+      path: walker,
+      result: {
+        ...again.result,
+        data: {
+          ...(again.result.data as { [key: string]: Json }),
+          loadedBy: data.loadedBy,
+          ...(data.failedFilesDigest === undefined
+            ? {}
+            : { failedFilesDigest: data.failedFilesDigest }),
+        },
+      },
+    });
+  }
   // Receiver walks in one program share memo entries, and a cached entry
   // costs no steps, so only a walk's step budget depends on what other
   // files walked first (receiver-arms-walk.ts). Alone, this file's walks
@@ -448,9 +483,12 @@ export function scopedAnalysis(
   // their answers are the same.
   // The program without an assumed workspace entry (analysis-group.ts)
   // walks the files that can see the entry with one cache too.
+  // Walkers extracted again share the argument: none of their walks may
+  // have reached the budget either.
   if (
     receiverStatistics.budgetCuts !== budgetCutsBefore &&
-    (statistics.neutralPrograms !== neutralBefore ||
+    (walkers.size > 0 ||
+      statistics.neutralPrograms !== neutralBefore ||
       receiverWalkProjects(item.result).some((project) =>
         sharedReceiverPrograms?.has(project),
       ))
@@ -597,7 +635,7 @@ export function scopedAnalysis(
   if (!keys && !hooks.trustSurface) return declined("declarations do not pair");
   const moved: AnalyzedFile[] = [];
   for (const file of keys ? files : []) {
-    if (file.path === path) continue;
+    if (file.path === path || walkers.has(file.path)) continue;
     const next = moveTargets(file.result, path, keys!);
     if (!next) return declined("unknown target key");
     if (next !== file.result) moved.push({ path: file.path, result: next });
@@ -614,9 +652,10 @@ export function scopedAnalysis(
   };
   statistics.scoped++;
   return {
-    files: [{ path, result }, ...moved, ...again],
+    files: [{ path, result }, ...walked, ...moved, ...again],
     resolutionFiles: [
       path,
+      ...walked.map((entry) => entry.path),
       ...moved.map((entry) => entry.path),
       ...again.map((entry) => entry.path),
     ],
