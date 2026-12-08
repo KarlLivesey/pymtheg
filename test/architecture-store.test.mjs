@@ -27,7 +27,11 @@ import {
   storeRevisions,
   storeStorageStats,
 } from "../dist/architecture/store.js";
-import { indexArchitecture } from "../dist/architecture/model.js";
+import {
+  compareArchitecture,
+  indexArchitecture,
+} from "../dist/architecture/model.js";
+import { openArchitectureWork } from "../dist/architecture/work.js";
 import {
   assertViewMatchesIndex,
   changedPaths,
@@ -170,12 +174,39 @@ test("saved versions keep their exact documents, names and order across reopen",
             index.entities.find((x) => x.id === e.id),
             `${name}: planning record ${e.id}`,
           );
+        // …and many of them read together, from the rows and the index.
+        const asked = [
+          ...index.entities.filter((x) => x.planning).map((x) => x.id),
+          "plan:Absent",
+        ];
+        for (const records of [planning, planningRecordsFor(null, index)])
+          assert.deepEqual(
+            records.getMany(asked),
+            new Map(asked.map((id) => [id, records.get(id)])),
+            `${name}: planning records together`,
+          );
         // The records page lists, from the rows' view, what it lists from
         // the whole index: every record in the index's order.
         assert.deepEqual(
           [...entitiesInIndexOrder(view, planning)],
           [...entitiesInIndexOrder(index, planningRecordsFor(null, index))],
           `${name}: records in index order`,
+        );
+        // The work list and comparisons, both ways with the revision before,
+        // answer from the rows' view as from the whole index.
+        const previous = views.at(-1)?.[2] ?? index;
+        assert.deepEqual(
+          [
+            openArchitectureWork(view, new Map(), documents, planning),
+            compareArchitecture(view, previous),
+            compareArchitecture(previous, view),
+          ],
+          [
+            openArchitectureWork(index, new Map(), documents),
+            compareArchitecture(index, previous),
+            compareArchitecture(previous, index),
+          ],
+          `${name}: work and compare`,
         );
         views.push([name, view, index]);
       }
@@ -373,7 +404,7 @@ test("saved versions keep their exact documents, names and order across reopen",
       const prepare = store.db.prepare;
       store.db.prepare = function (sql) {
         const statement = prepare.call(this, sql);
-        if (!/FROM plan_records WHERE id = \?/.test(sql)) return statement;
+        if (!/FROM plan_records WHERE id (= \?|IN )/.test(sql)) return statement;
         const all = statement.all;
         statement.all = (...args) => {
           const commit = between;

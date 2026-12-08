@@ -327,4 +327,14 @@ export const assertViewMatchesIndex = (view, index, name) => {
       `${name}: records named ${e.key}`,
     );
   }
+  // …and the same asked of every ID together.
+  const ids = [...new Set(asked)];
+  assert.deepEqual(
+    [view.withIdMany(ids), view.edgesFromMany(ids)],
+    [
+      new Map(ids.map((id) => [id, view.withId(id)])),
+      new Map(ids.map((id) => [id, view.edgesFrom(id)])),
+    ],
+    `${name}: many IDs together`,
+  );
 };

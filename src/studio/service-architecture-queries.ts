@@ -667,7 +667,7 @@ export async function compareArchitecture(
 ) {
   const store = await architectureAccess.open(architecture),
     a = store ? await readStoreRowsView(store, current) : undefined,
-    b = store ? await readStoreViewAsync(store, previous) : undefined;
+    b = store ? await readStoreRowsView(store, previous) : undefined;
   if (!a || !b)
     throw new StudioError(404, "Choose two retained architecture revisions");
   const difference = compareRevisions(a, b),

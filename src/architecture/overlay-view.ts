@@ -59,23 +59,43 @@ export function overlayView(
     if (list) list.push(key);
     else renamedTo.set(id, [key]);
   }
-  // The records a conflict gave this ID, and those that declare it (and
-  // kept it); a record may declare another's conflict ID.
-  const nativeWithId = (id: string): NativeRecord[] => {
-    const named = renamedTo.get(id) ?? [];
-    const conflictOf = named.length
-      ? renamed.get(named[0]!)!.conflictOf
-      : undefined;
-    return [
-      ...(conflictOf
-        ? native
-            .withId(conflictOf.slice(5))
-            .filter((r) => named.includes(nativeKey(r)))
-        : []),
-      ...(id.startsWith("plan:")
-        ? native.withId(id.slice(5)).filter((r) => !renamed.has(nativeKey(r)))
-        : []),
-    ];
+  // The records a conflict gave each of `ids`, and those that declare it
+  // (and kept it), read together; a record may declare another's conflict
+  // ID.
+  const conflictOfId = (id: string) => {
+    const named = renamedTo.get(id);
+    return named?.length ? renamed.get(named[0]!)!.conflictOf : undefined;
+  };
+  const nativeWithIds = (ids: readonly string[]) => {
+    const declared = new Set<string>();
+    for (const id of ids) {
+      const conflictOf = conflictOfId(id);
+      if (conflictOf) declared.add(conflictOf.slice(5));
+      if (id.startsWith("plan:")) declared.add(id.slice(5));
+    }
+    const found = declared.size
+      ? native.withIds([...declared])
+      : new Map<string, readonly NativeRecord[]>();
+    const of = (bare: string) => found.get(bare) ?? [];
+    return new Map(
+      ids.map((id) => {
+        const named = renamedTo.get(id) ?? [];
+        const conflictOf = conflictOfId(id);
+        return [
+          id,
+          [
+            ...(conflictOf
+              ? of(conflictOf.slice(5)).filter((r) =>
+                  named.includes(nativeKey(r)),
+                )
+              : []),
+            ...(id.startsWith("plan:")
+              ? of(id.slice(5)).filter((r) => !renamed.has(nativeKey(r)))
+              : []),
+          ],
+        ] as const;
+      }),
+    );
   };
   // How many native records a conflict renamed away from each ID.
   const renamedFrom = new Map<string, number>();
@@ -144,9 +164,10 @@ export function overlayView(
     }));
   const nativeEdges = (
     list: readonly { record: NativeRecord; edge: number }[],
+    edgesFor: (r: NativeRecord) => readonly ArchitectureEdge[] = edgesOf,
   ) =>
     list.map(({ record: r, edge }) => ({
-      value: edgesOf(r)[edge]!,
+      value: edgesFor(r)[edge]!,
       at: [
         edgePlacement.get(r.path)! - 0.5,
         order.get(r.path)!,
@@ -154,11 +175,41 @@ export function overlayView(
         edge,
       ] as At,
     }));
-  const withId = (id: string) =>
-    inOrder([
-      ...residentEntities(base.withId(id)),
-      ...nativeEntities(nativeWithId(id)),
-    ]);
+  const withIdMany = (ids: readonly string[]) => {
+    const natives = nativeWithIds(ids);
+    return new Map(
+      ids.map((id) => [
+        id,
+        inOrder([
+          ...residentEntities(base.withId(id)),
+          ...nativeEntities(natives.get(id)!),
+        ]),
+      ]),
+    );
+  };
+  const withId = (id: string) => withIdMany([id]).get(id)!;
+  // The native records' edges read together: their targets resolved in
+  // one pass (`edgesOfAll`).
+  const edgesFromMany = (ids: readonly string[]) => {
+    const natives = nativeWithIds(ids);
+    const records = [...new Set([...natives.values()].flat())];
+    const lists = edgesOfAll(records);
+    const edgesOfRecord = new Map(records.map((r, i) => [r, lists[i]!]));
+    return new Map(
+      ids.map((id) => [
+        id,
+        inOrder([
+          ...residentEdges(base.edgesFrom(id)),
+          ...nativeEdges(
+            natives.get(id)!.flatMap((record) =>
+              edgesOfRecord.get(record)!.map((_, edge) => ({ record, edge })),
+            ),
+            (r) => edgesOfRecord.get(r)!,
+          ),
+        ]),
+      ]),
+    );
+  };
   // Counted over every native record: only when asked for.
   let measurements: ArchitectureView["measurements"] | undefined;
   return {
@@ -176,6 +227,7 @@ export function overlayView(
     },
     entity: (id) => withId(id)[0],
     withId,
+    withIdMany,
     entities: function* () {
       const entities = resident.index.entities;
       for (let i = 0; i <= entities.length; i++) {
@@ -193,15 +245,8 @@ export function overlayView(
         if (i < edges.length) yield edges[i]!;
       }
     },
-    edgesFrom: (id) =>
-      inOrder([
-        ...residentEdges(base.edgesFrom(id)),
-        ...nativeEdges(
-          nativeWithId(id).flatMap((record) =>
-            edgesOf(record).map((_, edge) => ({ record, edge })),
-          ),
-        ),
-      ]),
+    edgesFrom: (id) => edgesFromMany([id]).get(id)!,
+    edgesFromMany,
     edgesInto: (id) =>
       inOrder([
         ...residentEdges(base.edgesInto(id)),

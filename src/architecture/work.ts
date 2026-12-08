@@ -10,6 +10,7 @@ import {
 import type { ArchitectureDocument } from "./schema.js";
 import { linkComparisonBase } from "./schema.js";
 import type {
+  ArchitectureEdge,
   ArchitectureIndex,
   ArchitectureEntity,
   workIssueSchema,
@@ -20,7 +21,7 @@ import {
   planningRecordsFor,
   type PlanningRecords,
 } from "./plan-entities.js";
-import { asView, type ArchitectureView } from "./view.js";
+import { asView, chunks, type ArchitectureView } from "./view.js";
 export interface EvidenceSnapshot {
   id: string;
   entities: (Pick<ArchitectureEntity, "id" | "contentHash"> & {
@@ -107,20 +108,62 @@ export function projectEvidenceSnapshot(
 ): EvidenceSnapshot {
   const view = asView(source);
   const entities: EvidenceSnapshot["entities"] = [];
-  // In index order, as the index lists them.
-  for (const e of view.entities())
-    if (targets.has(e.id)) {
-      const { id, contentHash, name, document, relationshipHash } = e;
+  // In index order, as the index lists them; the edges from a chunk of
+  // them read together.
+  for (const chunk of chunks(view.entities(), (e) => targets.has(e.id))) {
+    const from = view.edgesFromMany(chunk.map((e) => e.id));
+    for (const { id, contentHash, name, document, relationshipHash } of chunk)
       entities.push({
         id,
         contentHash,
         name,
         document,
         ...(relationshipHash ? { relationshipHash } : {}),
-        resolution: resolutionOf(view.edgesFrom(id), document),
+        resolution: resolutionOf(from.get(id)!, document),
       });
-    }
+  }
   return { id: view.id, entities };
+}
+/** A walk's record lookups: planning records from `records`, other
+ * entities from the view (the last of an ID listed more than once), and
+ * the edges from records. `records` and `edges` read a chunk's together
+ * (`next` starts another chunk); an ID outside them is read alone. Only
+ * the chunk read last is kept. */
+function chunkLookups(view: ArchitectureView, records: PlanningRecords) {
+  const other = (list: readonly ArchitectureEntity[]) =>
+    list.filter((e) => !e.planning).at(-1);
+  let entities = new Map<string, ArchitectureEntity | undefined>();
+  let edges = new Map<string, readonly ArchitectureEdge[]>();
+  return {
+    next: () => {
+      entities = new Map();
+      edges = new Map();
+    },
+    records: (ids: readonly string[]) => {
+      const wanted = [...new Set(ids)].filter((id) => !entities.has(id));
+      for (const [id, entity] of records.getMany(
+        wanted.filter((id) => id.startsWith("plan:")),
+      ))
+        entities.set(id, entity);
+      for (const [id, list] of view.withIdMany(
+        wanted.filter((id) => !id.startsWith("plan:")),
+      ))
+        entities.set(id, other(list));
+    },
+    edges: (ids: readonly string[]) => {
+      for (const [id, list] of view.edgesFromMany(
+        [...new Set(ids)].filter((id) => !edges.has(id)),
+      ))
+        edges.set(id, list);
+    },
+    record: (id: string) =>
+      entities.has(id)
+        ? entities.get(id)
+        : id.startsWith("plan:")
+          ? records.get(id)
+          : other(view.withId(id)),
+    edgesFrom: (id: string) => edges.get(id) ?? view.edgesFrom(id),
+  };
 }
 /** Findings about stored plans; never upgrades a recorded status into verification. */
 export function openArchitectureWork(
@@ -138,17 +181,10 @@ export function openArchitectureWork(
   const authored = authoredDocuments(view, documents, records);
   const forkTargets = forkReviewTargets(view, documents);
   const issues: z.infer<typeof workIssueSchema>[] = [];
-  // Other entities from the view (the last of an ID listed more than
-  // once); planning records from `records`.
-  const other = (id: string) =>
-    view
-      .withId(id)
-      .filter((e) => !e.planning)
-      .at(-1);
-  const current = {
-    get: (id: string) => (id.startsWith("plan:") ? records.get(id) : other(id)),
-  };
-  const outgoing = { get: (id: string) => view.edgesFrom(id) },
+  // Records and the edges from them, a chunk of the walk read together.
+  const read = chunkLookups(view, records);
+  const current = { get: read.record },
+    outgoing = { get: read.edgesFrom },
     previousEntities = new Map(
       [...history].map(([id, prior]) => [
         id,
@@ -156,17 +192,49 @@ export function openArchitectureWork(
       ]),
     );
   const answeredBy = new Set<string>();
-  for (const e of view.edges())
-    if (
-      e.kind === "satisfies" &&
-      // Here a record counts by its status only when its status settles
-      // it (an accepted decision); built code is not read here.
-      settledByStatus(current.get(e.from) ?? { kind: "", status: "" })
-    )
-      answeredBy.add(e.to);
+  // Read only without answers: a chunk of satisfiers at a time.
+  if (!answers)
+    for (const chunk of chunks(view.edges(), (e) => e.kind === "satisfies")) {
+      read.next();
+      read.records(chunk.map((e) => e.from));
+      for (const e of chunk)
+        if (
+          // Here a record counts by its status only when its status settles
+          // it (an accepted decision); built code is not read here.
+          settledByStatus(current.get(e.from) ?? { kind: "", status: "" })
+        )
+          answeredBy.add(e.to);
+    }
   const answered = (id: string) =>
     answers ? !!answers.get(id)?.length : answeredBy.has(id);
-  for (const entity of entitiesInIndexOrder(view, records)) {
+  // A chunk of planning records at a time: the edges from them, then the
+  // records their compared links lead to and the edges from those.
+  function* prefetched() {
+    for (const chunk of chunks(
+      entitiesInIndexOrder(view, records),
+      (e) => !!e.planning,
+    )) {
+      read.next();
+      read.edges(chunk.map((e) => e.id));
+      const targets = new Set<string>();
+      for (const e of chunk)
+        for (const link of read.edgesFrom(e.id)) {
+          const forks = forkTargets.get(link.to) ?? [];
+          if (
+            !e.planning!.hasEvidence &&
+            !linkComparisonBase(e.planning!, link.to).revision &&
+            !forks.length
+          )
+            continue;
+          targets.add(link.to);
+          for (const fork of forks) if (fork.target) targets.add(fork.target);
+        }
+      read.records([...targets]);
+      read.edges([...targets]);
+      yield* chunk;
+    }
+  }
+  for (const entity of prefetched()) {
     const plan = entity.planning;
     if (!plan) continue;
     const add = (
@@ -362,8 +430,10 @@ export function openArchitectureWork(
           target,
         );
   }
-  for (const edge of view.edges())
-    if (edge.unresolved)
+  for (const chunk of chunks(view.edges(), (e) => e.unresolved)) {
+    read.next();
+    read.records(chunk.map((e) => e.from));
+    for (const edge of chunk)
       issues.push({
         id: edge.from,
         kind:
@@ -376,6 +446,7 @@ export function openArchitectureWork(
         message: `The target ${edge.targetName} is missing or ambiguous.`,
         target: edge.to,
       });
+  }
   // Stable linear partition: native work cannot be buried by imported volume.
   return [
     ...issues.filter((i) => i.origin === "authored"),

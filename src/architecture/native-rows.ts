@@ -83,6 +83,11 @@ export function whileCurrent(
         () => rows.withId(id),
         () => own().withId(id),
       ),
+    withIds: (ids) =>
+      read(
+        () => rows.withIds(ids),
+        () => own().withIds(ids),
+      ),
     counts: (ids) =>
       read(
         () => rows.counts(ids),
@@ -160,6 +165,12 @@ export function nativeRecordsOfRows(
   const inDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY position`,
   );
+  // Driven by the IDs asked (`CROSS JOIN`), so each is found by its index
+  // rather than every native record scanned.
+  const asked = "(SELECT DISTINCT value FROM json_each(?)) AS asked";
+  const byIds = db.prepare(
+    `SELECT plan_records.id, document, position, ${exactBody("plan_records")} AS body FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${native} ORDER BY document, position`,
+  );
   const ofDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
@@ -168,7 +179,7 @@ export function nativeRecordsOfRows(
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
   const counts = db.prepare(
-    `SELECT id, count(*) AS n FROM plan_records WHERE id IN (SELECT value FROM json_each(?)) AND ${native} GROUP BY id`,
+    `SELECT plan_records.id, count(*) AS n FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${native} GROUP BY plan_records.id`,
   );
   return {
     paths,
@@ -176,6 +187,16 @@ export function nativeRecordsOfRows(
       for (const r of ofDocument.iterate(path)) yield rowOf(r);
     },
     withId: (id) => byId.all(id).map(rowOf),
+    withIds: (ids) => {
+      const found = new Map<string, NativeRecord[]>();
+      if (ids.length)
+        for (const r of byIds.all(JSON.stringify(ids))) {
+          const list = found.get(String(r.id));
+          if (list) list.push(rowOf(r));
+          else found.set(String(r.id), [rowOf(r)]);
+        }
+      return found;
+    },
     withLongId: (bytes) => byLength.all(bytes).map(rowOf),
     inDocument: (path, ids) =>
       ids.length ? inDocument.all(path, JSON.stringify(ids)).map(rowOf) : [],
