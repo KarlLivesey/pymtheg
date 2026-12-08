@@ -26,6 +26,9 @@ import {
   type MachinePreflight,
 } from "./machine-preflight.js";
 import { formatDuration } from "../language/lexer.js";
+import { constants } from "node:buffer";
+
+const { MAX_STRING_LENGTH } = constants;
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -244,10 +247,28 @@ function lowerMachine(
   } catch (error) {
     return { kind: "incomplete", reasons: [String(error)] };
   }
+  let modelHash: string;
+  try {
+    modelHash = machineModelHash(d);
+  } catch (error) {
+    // Its text is longer than a string can be: it has no identity to check
+    // it under (a List state copies its `x in w` terms into each append).
+    if (
+      error instanceof RangeError &&
+      error.message === "Invalid string length"
+    )
+      return {
+        kind: "unsupported",
+        reasons: [
+          `Machine ${source.name} lowers to a model longer than ${MAX_STRING_LENGTH} characters, the most its identity is hashed from; lower its List max or its event parameters' ranges`,
+        ],
+      };
+    throw error;
+  }
   return {
     kind: "supported",
     model: {
-      hash: machineModelHash(d),
+      hash: modelHash,
       snapshotId: ir.snapshot.id,
       machine: d,
       variables,
