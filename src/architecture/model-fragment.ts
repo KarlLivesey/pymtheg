@@ -20,7 +20,11 @@ import {
   indexPlan,
   indexSourceCatalogue,
 } from "./model-documents.js";
-import type { ArchitectureDocument, ArchitectureEntity } from "./schema.js";
+import {
+  planSchema,
+  type ArchitectureDocument,
+  type ArchitectureEntity,
+} from "./schema.js";
 
 /** A build's collections from one document, and the visits they took. */
 type Fragment = Omit<ArchitectureBuild, "visit"> & { visits: number };
@@ -30,11 +34,14 @@ export const visitBudgetError = (maxVisits: number) =>
     `Architecture indexing exceeded its ${maxVisits} visit budget; no complete index is claimed.`,
   );
 
-/** Indexes one document into an empty build. */
+/** Indexes one document into an empty build. With `heldElsewhere`, a plan
+ * that parses gives no records here: they are read where they are kept
+ * (native-records.ts). */
 function documentFragment(
   d: ArchitectureDocument,
   headings: readonly (ArchitectureHeading & { id: string })[],
   maxVisits: number,
+  heldElsewhere: boolean,
 ): Fragment {
   let visits = 0;
   const build = newArchitectureBuild(() => {
@@ -60,9 +67,10 @@ function documentFragment(
       /* Retained as text. */
     } else if (record(raw) && raw.schema === "pymtheg.source-contracts/v1")
       indexSourceCatalogue(build, d.path, raw);
-    else if (record(raw) && raw.schema === "pymtheg.plan/v1")
-      indexPlan(build, d.path, raw);
-    else indexCatalogue(build, d.path, raw);
+    else if (record(raw) && raw.schema === "pymtheg.plan/v1") {
+      if (!heldElsewhere || !planSchema.safeParse(raw).success)
+        indexPlan(build, d.path, raw);
+    } else indexCatalogue(build, d.path, raw);
   }
   const { visit, ...collections } = build;
   void visit;
@@ -130,15 +138,18 @@ export function addDocument(
   headings: readonly (ArchitectureHeading & { id: string })[],
   maxVisits: number,
   cache: IndexCache | undefined,
+  /** Its plan records are read where they are kept (native-records.ts). */
+  heldElsewhere = false,
 ): number {
   const key = hashParts(
     "fragment",
     d.path,
     textHash(cache, d.text),
     JSON.stringify(headings),
+    heldElsewhere ? "held elsewhere" : "",
   );
   const kept = remember(cache, key, () =>
-    documentFragment(d, headings, maxVisits),
+    documentFragment(d, headings, maxVisits, heldElsewhere),
   );
   const f = cache ? copyFragment(kept) : kept;
   for (const entity of f.entities) build.entities.push(entity);

@@ -12,6 +12,7 @@ import { hash } from "../shared/identity.js";
 import {
   nativePlanDocuments,
   nativePlanPath,
+  nativeSql,
   pageRecords,
   planPagePath,
   sourceRegistryPath,
@@ -23,7 +24,7 @@ import {
   type ArchitectureStore,
 } from "./store.js";
 
-export { nativePlanDocuments, pageRecords, planPagePath };
+export { nativePlanDocuments, nativeSql, pageRecords, planPagePath };
 
 /** The first page after page `last` whose path no other document takes
  * (an imported document may sit at a page path). */
@@ -71,13 +72,6 @@ function nativeAndPaths(store: ArchitectureStore, revision: string) {
   );
   return { paths, native };
 }
-
-/** SQL: whether the column `column` names one of `native` (a revision's
- * native plan documents). */
-export const nativeSql = (native: readonly string[], column: string) =>
-  native.length
-    ? `${column} IN (${native.map((p) => `'${p.replaceAll("'", "''")}'`).join(", ")})`
-    : "0";
 
 /** The native plan at `revision`: its documents in plan order, the fields
  * of the first beside `items` (a plan's own settings), and every record in

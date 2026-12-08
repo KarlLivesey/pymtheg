@@ -81,7 +81,10 @@ import {
   fileDigest,
   readManifest,
 } from "../dist/architecture/design-folder.js";
+import { changedNext, fullNext } from "../dist/architecture/design-next.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
+import { settledKey, statKey } from "../dist/shared/file-stat.js";
+import { writtenStat } from "../dist/architecture/design-held-save.js";
 import {
   designText,
   designTextHash,
@@ -728,6 +731,53 @@ test("plan versions: built comes from code links; finish needs every item built,
       [gone.missingCode.map((m) => m.item), gone.missingCodeTotal],
       [["R4", "R5"], 2],
     );
+    // A version in an earlier release's one-file form, loaded, then changed:
+    // the folder keeps only the version's files as made now.
+    const designDir = join(root, ".pymtheg/design"),
+      v3Folder = join(designDir, "versions/v3");
+    const { record: v3Record, ...v3Version } = JSON.parse(
+      await readFile(join(v3Folder, "version.json"), "utf8"),
+    );
+    const v3Entries = await Promise.all(
+      (await readdir(join(v3Folder, "entries"))).map(async (name) =>
+        (await readFile(join(v3Folder, "entries", name), "utf8")).trim(),
+      ),
+    );
+    const reader = await openArchitectureStore(root, { readOnly: true });
+    const v3Hash = reader.db
+      .prepare("SELECT hash FROM shared_record_ids WHERE id=?")
+      .get(v3Record).hash;
+    closeArchitectureStore(reader);
+    await writeFile(
+      join(designDir, "versions/v3.jsonl"),
+      [
+        JSON.stringify({
+          ...v3Version,
+          record: { id: v3Record, hash: v3Hash },
+        }),
+        ...v3Entries,
+      ].join("\n") + "\n",
+    );
+    await rm(v3Folder, { recursive: true });
+    assert.equal(await loadDesignText(root), "rebuilt");
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "L1", title: "Legacy" }],
+    });
+    assert.ok(!existsSync(join(designDir, "versions/v3.jsonl")));
+    // An added record renamed, then removed, then the folder is checked.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "T1", title: "Temporary" }],
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "T2", renameFrom: "T1" }],
+    });
+    await removePlanRecord({ ...options, item: "T2" });
     // Every write left the committed design text whole: a file per record,
     // version, link and change, reading back exactly as the store holds it.
     const text = await readDesignText(root);
@@ -747,6 +797,20 @@ test("plan versions: built comes from code links; finish needs every item built,
       // and manifest each write changed by its files alone are the whole
       // folder's.
       assert.deepEqual(text, designText(held));
+      // What the changes since the folder was held make is what a full
+      // remake makes.
+      const made = changedNext(
+        store,
+        new Map([...text].map(([p, t]) => [p, fileDigest(t)])),
+        store.db
+          .prepare("SELECT value FROM meta WHERE key='design-text-plan'")
+          .get()?.value,
+        [],
+      );
+      assert.deepEqual(made.digests, fullNext(store).digests);
+      assert.ok(
+        !text.has("plan/records/T1.json") && !text.has("plan/records/T2.json"),
+      );
       assert.equal(heldDigest(store), designTextHash(text));
       assert.deepEqual(
         new Map([...readManifest(store.db)].map(([p, e]) => [p, e.digest])),
@@ -818,8 +882,11 @@ test("plan versions: built comes from code links; finish needs every item built,
       closeArchitectureStore(open);
     }
     // A save keeps the stat key of each design file older than the racy
-    // window, so later checks need not read it again; a file it has just
-    // written keeps none, so an edit made in the same clock tick is read.
+    // window, so later checks need not read it again; a key recorded within
+    // the window of a file's modification is not kept, so an edit made in
+    // the same clock tick is read (`settledKey`). Whether a file the save
+    // wrote is past the window when the save records it depends on how long
+    // the save took, so a written file keeps no key or its own.
     const designRoot = join(root, ".pymtheg/design");
     const earlier = new Date("2020-01-01T00:00:00Z");
     for (const path of text.keys())
@@ -829,21 +896,45 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R2", note: "Keyed" }],
     });
+    assert.deepEqual(
+      [
+        settledKey("key", 5_000_000_000n, 6_000_000_000n),
+        settledKey("key", 3_000_000_000n, 6_000_000_000n),
+      ],
+      ["", "key"],
+    );
     const keyed = await openArchitectureStore(root, { readOnly: true });
     try {
       const rows = keyed.db
         .prepare("SELECT path, stat FROM design_text_files")
         .all();
-      assert.ok(
-        rows.some((r) => r.path === "plan/records/R2.json" && r.stat === ""),
-      );
-      // Unkeyed exactly when the save just wrote it.
-      for (const { path, stat: key } of rows)
-        assert.equal(
-          (await stat(join(designRoot, path))).mtimeMs > earlier.getTime(),
-          key === "",
-          path,
+      const written = async (path) =>
+        (await stat(join(designRoot, path))).mtimeMs > earlier.getTime();
+      assert.ok(await written("plan/records/R2.json"));
+      for (const { path, stat: key } of rows) {
+        const own = statKey(
+          await stat(join(designRoot, path), { bigint: true }),
         );
+        if (await written(path)) assert.ok(key === "" || key === own, path);
+        else assert.equal(key, own, path);
+      }
+      // The window is taken when a written file is checked: one checked
+      // within it keeps no key though the manifest is recorded later (a
+      // slow save), so an edit made in the tick of the write is read.
+      const r2 = "plan/records/R2.json",
+        r2Stat = await stat(join(designRoot, r2), { bigint: true }),
+        r2Digest = fileDigest(await readFile(join(designRoot, r2), "utf8"));
+      const checkedAfter = async (ns) =>
+        (await writtenStat(root, r2, r2Digest, r2Stat.mtimeNs + ns)).stat;
+      const racy = await checkedAfter(1_000_000_000n);
+      assert.deepEqual(
+        [
+          racy,
+          settledKey(racy, r2Stat.mtimeNs, r2Stat.mtimeNs + 3_000_000_000n),
+          await checkedAfter(3_000_000_000n),
+        ],
+        ["", "", statKey(r2Stat)],
+      );
     } finally {
       closeArchitectureStore(keyed);
     }

@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   indexArchitecture,
+  indexResident,
   compareArchitecture,
   affectedEntities,
   architectureDetail,
@@ -26,8 +27,32 @@ import {
   removedRecords,
 } from "../dist/architecture/planning-integrity.js";
 import { decodeUtf8 } from "../dist/shared/text.js";
-import { hash } from "../dist/shared/identity.js";
 import { indexView } from "../dist/architecture/view.js";
+import {
+  assertViewMatchesIndex,
+  changedPaths,
+  crafted,
+  recordEdits,
+  sortedChanges,
+  viewFixtures,
+} from "./view-fixtures.mjs";
+import { overlayView } from "../dist/architecture/overlay-view.js";
+import {
+  mergeNative,
+  nativeRecordsOfDocuments,
+} from "../dist/architecture/native-records.js";
+import { indexRecordChanges } from "../dist/architecture/record-changes.js";
+import {
+  commitIndexChanges,
+  commitIndexRecords,
+  createRecordedHistory,
+  indexRecords,
+  initializeRecordedHistory,
+  recordChanges,
+  triples,
+} from "../dist/storage/recorded-history.js";
+import { DatabaseSync } from "node:sqlite";
+import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
 const json = (path, value) => ({ path, text: JSON.stringify(value) });
@@ -68,148 +93,33 @@ const refs = (index) =>
       : []),
   ]);
 
-// Designs the architecture view is checked on (view.ts): a full index and
-// the view of it give the same records, edges and lookups. They cover what
-// the index derives from native plan records: their links (resolved,
-// unresolved, to headings), parents, owners, a catalogue review naming a
-// record by its title (once, and a title two records share), an ID repeated
-// in the native plan, an imported plan document repeating a native ID, and
-// a plan kept in pages.
-const planDocument = (path, items) =>
-  json(path, { schema: "pymtheg.plan/v1", items });
-const planRecord = (id, fields = {}) => ({ ...newPlanItem(id), ...fields });
-// The imported R1's ID once its conflict with the native R1 renames it.
-const crafted =
-  "plan:R1@" + hash(JSON.stringify(["docs/imported-plan.json", ["items", 0]]));
-const viewFixtures = () => {
-  const headings = {
-    path: "REQ.md",
-    text: "# Requirements\n\n## Login\n\nUsers sign in.\n",
-  };
-  const heading = indexArchitecture([headings]).entities.find(
-    (e) => e.kind === "heading" && e.name === "Login",
-  ).id;
-  const native = [
-    planRecord("R1", {
-      title: "Login works",
-      owner: "auth",
-      links: [
-        { kind: "satisfies", target: "plan:R2" },
-        { kind: "supports", target: heading },
-      ],
-    }),
-    planRecord("R2", { title: "Sign in", owner: "auth", parent: "plan:R1" }),
-    planRecord("R3", {
-      title: "Shared title",
-      owner: "data",
-      links: [{ kind: "depends-on", target: "plan:R9" }],
-    }),
-    planRecord("R4", { title: "Shared title", owner: "data" }),
-  ];
-  const reviews = json("contracts/reviews.json", {
-    functions: [],
-    types: {},
-    reviewFindings: [
-      { id: "RV1", targets: ["Login works"] },
-      { id: "RV2", targets: ["Shared title", "Nothing by this name"] },
-    ],
-  });
-  const registry = (imported) =>
-    json(".pymtheg-sources.json", {
-      schema: "pymtheg.sources/v1",
-      sources: [
-        {
-          id: "folder:elsewhere",
-          label: "elsewhere",
-          kind: "folder",
-          documents: [{ path: imported, baselineHash: "x" }],
-        },
-      ],
-      nativeDocuments: [],
-      divergedDocuments: [],
-    });
-  return {
-    plan: [headings, reviews, planDocument("architecture/plan.json", native)],
-    repeated: [
-      planDocument("architecture/plan.json", [
-        planRecord("R1", { title: "First" }),
-        planRecord("R1", { title: "Second" }),
-        planRecord("R2", { title: "Other", parent: "plan:R1" }),
-      ]),
-    ],
-    imported: [
-      planDocument("architecture/plan.json", native.slice(0, 2)),
-      planDocument("docs/imported-plan.json", [
-        planRecord("R1", { title: "Imported R1" }),
-        planRecord("R7", {
-          title: "Imported only",
-          links: [{ kind: "depends-on", target: "plan:R2" }],
-        }),
-      ]),
-      registry("docs/imported-plan.json"),
-    ],
-    // A native ID made to equal the imported R1's conflict ID: the index
-    // lists that ID twice (native first), and readers keep the last.
-    repeatedIndexed: [
-      planDocument("architecture/plan.json", [
-        planRecord("R1", { title: "Native R1" }),
-        planRecord(crafted.slice(5), {
-          title: "Crafted",
-          links: [{ kind: "depends-on", target: "plan:R9" }],
-        }),
-      ]),
-      planDocument("docs/imported-plan.json", [
-        planRecord("R1", { title: "Imported R1" }),
-      ]),
-      registry("docs/imported-plan.json"),
-    ],
-    paged: [
-      headings,
-      reviews,
-      planDocument("architecture/plan/00001.json", native.slice(0, 2)),
-      planDocument("architecture/plan/00002.json", native.slice(2)),
-    ],
-  };
-};
-// What a view answers, against the same questions asked of the index.
-const assertViewMatchesIndex = (view, index, name) => {
-  assert.deepEqual([...view.entities()], index.entities, name);
-  assert.deepEqual([...view.edges()], index.edges, name);
-  assert.deepEqual(view.documents, index.documents, name);
-  assert.deepEqual(view.warnings, index.warnings, name);
-  for (const e of index.entities) {
-    assert.deepEqual(
-      view.entity(e.id),
-      index.entities.find((x) => x.id === e.id),
-    );
-    assert.deepEqual(
-      view.withId(e.id),
-      index.entities.filter((x) => x.id === e.id),
-      `${name}: records with ID ${e.id}`,
-    );
-    assert.deepEqual(
-      view.edgesFrom(e.id),
-      index.edges.filter((x) => x.from === e.id),
-      `${name}: edges from ${e.id}`,
-    );
-    assert.deepEqual(
-      view.edgesInto(e.id),
-      index.edges.filter((x) => x.to === e.id),
-      `${name}: edges into ${e.id}`,
-    );
-    assert.deepEqual(
-      view.byKey(e.key),
-      index.entities.filter((x) => x.key === e.key),
-      `${name}: records named ${e.key}`,
-    );
-  }
-};
-
 test("records keep unverified status, unknown fields and stable IDs across renames", () => {
   // The architecture view answers as the index does, on every view fixture.
   for (const [name, documents] of Object.entries(viewFixtures())) {
     const index = indexArchitecture(documents);
     assertViewMatchesIndex(indexView(index), index, name);
+    // An index built without the native plan's records, with them read
+    // where they are kept, answers records as the whole index does.
+    const nativePaths = new Set(
+      nativePlanDocuments(
+        documents.map((d) => d.path),
+        () => documents.find((d) => d.path === ".pymtheg-sources.json")?.text,
+      ),
+    );
+    const held = nativeRecordsOfDocuments(documents, nativePaths);
+    const resident = indexResident(documents, held);
+    const overlay = overlayView(resident, held);
+    // The records come from the overlay: the resident index holds none.
+    assert.equal(
+      resident.index.entities.filter(
+        (e) => e.planning && nativePaths.has(e.document),
+      ).length,
+      0,
+      name,
+    );
+    assert.ok(held.count() > 0, name);
+    assertViewMatchesIndex(overlay, index, `${name} (overlay)`);
+    assert.deepEqual(overlay.measurements, index.measurements, name);
     // Readers answer the same from the view as from the index.
     const view = indexView(index);
     const empty = indexArchitecture([{ path: "empty.md", text: "Nothing" }]);
@@ -276,6 +186,109 @@ test("records keep unverified status, unknown fields and stable IDs across renam
     ],
     [true, true, 2, 2, 4, 2, false],
   );
+  // A save's changed records, found from the pages it changed, are those
+  // the two whole indexes differ by. The native records of the pages it
+  // left alone are read apart from those of the pages it changed, as a save
+  // reads them (rows, and the changed pages' text).
+  const side = (documents, changed) => {
+    const paths = documents.map((d) => d.path);
+    const nativePaths = nativePlanDocuments(
+      paths,
+      () => documents.find((d) => d.path === ".pymtheg-sources.json")?.text,
+    );
+    const part = (keep) =>
+      nativeRecordsOfDocuments(
+        documents,
+        new Set(nativePaths.filter((p) => keep === changed.has(p))),
+      );
+    const native = mergeNative(
+      { ...part(false), ids: undefined },
+      part(true),
+      paths,
+    );
+    const resident = indexResident(documents, native);
+    return { view: overlayView(resident, native), resident, native };
+  };
+  // Each design's documents in the order a stored revision reads them.
+  const inPathOrder = (documents) =>
+    [...documents].sort((x, y) => (x.path < y.path ? -1 : 1));
+  for (const [name, ...edit] of recordEdits()) {
+    const [head, next] = edit.map(inPathOrder);
+    const changed = changedPaths(head, next);
+    const [headSide, nextSide] = [side(head, changed), side(next, changed)];
+    assertViewMatchesIndex(nextSide.view, indexArchitecture(next), name);
+    const [headRecords, nextRecords] = [head, next].map((d) =>
+      indexRecords(indexArchitecture(d)),
+    );
+    const whole = recordChanges(headRecords, nextRecords);
+    assert.ok(whole.changed.length + whole.gone.length > 0, name);
+    const found = indexRecordChanges(headSide, nextSide, changed);
+    assert.deepEqual(sortedChanges(found), sortedChanges(whole), name);
+    // Committed as those changes over the head's records, the store holds
+    // and records what a commit of every record does; when another write
+    // touched the head's records since, every record is committed.
+    const commitNext = (touched) => {
+      const db = new DatabaseSync(":memory:");
+      db.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+      initializeRecordedHistory(db);
+      const history = createRecordedHistory(
+        db,
+        {
+          origin: { machine: "m", actor: "a", author: "x" },
+          now: () => "2026-12-08T00:00:00.000Z",
+        },
+        () => {},
+      );
+      const inTransaction = (write) => {
+        db.exec("BEGIN");
+        write();
+        db.exec("COMMIT");
+      };
+      const time = "2026-12-08T00:00:00.000Z";
+      inTransaction(() =>
+        commitIndexRecords(history, headRecords, "c1", "s1", time),
+      );
+      if (touched) db.exec("UPDATE shared_record_ids SET hash = hash");
+      let full = false;
+      inTransaction(() =>
+        touched === undefined
+          ? commitIndexRecords(history, nextRecords, "c2", "s2", time)
+          : commitIndexChanges(
+              history,
+              found,
+              "s1",
+              () => ((full = true), triples(nextRecords)),
+              next.map((d) => d.path),
+              "c2",
+              "s2",
+              time,
+            ),
+      );
+      const named = new Map(
+        db
+          .prepare("SELECT id, kind, key, hash FROM shared_record_ids")
+          .all()
+          .map((r) => [r.id, `${r.kind} ${r.key} ${r.hash}`]),
+      );
+      const last = db
+        .prepare("SELECT body FROM recorded_changes ORDER BY sequence DESC")
+        .get();
+      return {
+        full,
+        held: [...named.values()].sort(),
+        recorded: JSON.parse(last.body)
+          .changes.map((c) => `${named.get(c.record)} ${c.before} ${c.after}`)
+          .sort(),
+      };
+    };
+    const expected = commitNext(undefined);
+    for (const touched of [false, true])
+      assert.deepEqual(
+        commitNext(touched),
+        { ...expected, full: touched },
+        `${name}: committed as changes${touched ? " after another write" : ""}`,
+      );
+  }
   const doc = catalogue(),
     before = indexArchitecture([doc, { path: "removed.md", text: "Gone" }]);
   assert.equal(
