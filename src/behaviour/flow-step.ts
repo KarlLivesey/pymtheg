@@ -491,6 +491,10 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         // Recorded among the locals: a branch's channel is its own.
         const key = newChannelKey(frame, stmt.name);
         frame.env[stmt.name] = key;
+        // A branch's channel is the block's to remove at its join.
+        const block = frame.threads && Object.values(frame.threads)[0];
+        if (block && block.active !== null && !block.channels?.includes(key))
+          (block.channels ??= []).push(key);
         (frame.channels ??= {})[key] = {
           items: [],
           capacity,

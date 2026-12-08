@@ -75,10 +75,7 @@ export function threadSteps(
     const next = clone(current),
       done = next.frames.at(-1)!;
     // The branches' own channels end with them.
-    for (const env of block.envs)
-      for (const [name, key] of Object.entries(env))
-        if (typeof key === "string" && block.outer[name] !== key)
-          delete done.channels?.[key];
+    for (const key of block.channels ?? []) delete done.channels?.[key];
     delete done.threads;
     done.pc = instruction.next;
     return [

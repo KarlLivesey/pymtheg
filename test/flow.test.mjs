@@ -276,6 +276,17 @@ test("tagged outcomes and nested calls share source semantics", () => {
     ],
     [[], [], true],
   );
+  // A branch's string local naming an enclosing channel removes nothing.
+  const labelled = model(
+    'flow main() -> Unit { let q: Channel<Nat> = channel(1); parallel { branch { send q(1); } branch { let label = "q"; assert label == "q"; } } parallel { branch { recv q as got; assert got == Some(1); } branch { assert true; } } return unit; }',
+  );
+  assert.deepEqual(
+    [
+      labelled.states.filter((s) => s.error).map((s) => s.error.code),
+      labelled.states.some((s) => s.status === "returned"),
+    ],
+    [[], true],
+  );
   // A protocol machine's enum and record state are read as written: the
   // only answer after the submit is the one its finish event enables.
   const desk = (check) =>
