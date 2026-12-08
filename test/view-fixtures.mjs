@@ -26,6 +26,20 @@ export const crafted =
 // The native R1's ID (at position 1) once an import repeats R1.
 export const nativeConflictId =
   "plan:R1@" + hash(JSON.stringify(["architecture/plan.json", ["items", 1]]));
+const registry = (imported) =>
+  json(".pymtheg-sources.json", {
+    schema: "pymtheg.sources/v1",
+    sources: [
+      {
+        id: "folder:elsewhere",
+        label: "elsewhere",
+        kind: "folder",
+        documents: [{ path: imported, baselineHash: "x" }],
+      },
+    ],
+    nativeDocuments: [],
+    divergedDocuments: [],
+  });
 export const viewFixtures = () => {
   const headings = {
     path: "REQ.md",
@@ -59,20 +73,6 @@ export const viewFixtures = () => {
       { id: "RV2", targets: ["Shared title", "Nothing by this name"] },
     ],
   });
-  const registry = (imported) =>
-    json(".pymtheg-sources.json", {
-      schema: "pymtheg.sources/v1",
-      sources: [
-        {
-          id: "folder:elsewhere",
-          label: "elsewhere",
-          kind: "folder",
-          documents: [{ path: imported, baselineHash: "x" }],
-        },
-      ],
-      nativeDocuments: [],
-      divergedDocuments: [],
-    });
   return {
     plan: [headings, reviews, planDocument("architecture/plan.json", native)],
     repeated: [
@@ -129,6 +129,77 @@ export const viewFixtures = () => {
       planDocument("architecture/plan/00002.json", native.slice(2)),
     ],
   };
+};
+// Saves the records a save changes are checked on (record-changes.ts):
+// each a design before and after, the native plan in two pages. Records on
+// a page the save left alone change with it when a conflict renames them,
+// when a target they link to (native or imported) comes or goes, and when a
+// review names a record by a title a native record takes or gives up.
+export const recordEdits = () => {
+  const r = planRecord;
+  const base = {
+    first: [
+      r("R1", {
+        title: "Login works",
+        links: [
+          { kind: "satisfies", target: "plan:R2" },
+          { kind: "depends-on", target: "plan:R7" },
+        ],
+      }),
+      r("R2", { title: "Sign in", parent: "plan:R1" }),
+    ],
+    second: [
+      r("R3", {
+        title: "Shared title",
+        links: [{ kind: "depends-on", target: "plan:R9" }],
+      }),
+      r("R4", {
+        title: "Shared title",
+        links: [{ kind: "supports", target: "plan:R2" }],
+      }),
+    ],
+    imported: [r("R7", { title: "Imported only" })],
+  };
+  const design = (edit = {}) => {
+    const plan = { ...base, ...edit };
+    return [
+      json("contracts/reviews.json", {
+        functions: [],
+        types: {},
+        reviewFindings: [{ id: "RV1", targets: ["Wanted name"] }],
+      }),
+      planDocument("architecture/plan/00001.json", plan.first),
+      ...(plan.second
+        ? [planDocument("architecture/plan/00002.json", plan.second)]
+        : []),
+      planDocument("docs/imported-plan.json", plan.imported),
+      registry("docs/imported-plan.json"),
+    ];
+  };
+  const both = (name, edit) => [
+    [name, design(), design(edit)],
+    [`${name}, undone`, design(edit), design()],
+  ];
+  return [
+    ["title edited", design(), design({ second: [base.second[0], r("R4")] })],
+    ...both("native target comes", {
+      first: [...base.first, r("R9", { title: "Target" })],
+    }),
+    ...both("conflict comes", {
+      second: [...base.second, r("R1", { title: "Again" })],
+    }),
+    ...both("imported target goes", { imported: [r("R8")] }),
+    ...both("named record added", {
+      second: [...base.second, r("R5", { title: "Wanted name" })],
+    }),
+    ...both("record renamed to a wanted name", {
+      second: [base.second[0], r("R4", { title: "Wanted name" })],
+    }),
+    ...both("record ID renamed", {
+      first: [base.first[0], r("R6", { title: "Sign in", parent: "plan:R1" })],
+    }),
+    ...both("page removed", { second: undefined }),
+  ];
 };
 // What a view answers, against the same questions asked of the index.
 export const assertViewMatchesIndex = (view, index, name) => {
