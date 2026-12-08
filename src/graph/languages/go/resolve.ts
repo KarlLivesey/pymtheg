@@ -17,7 +17,7 @@ import {
 } from "./gomod.js";
 import type { Formula } from "./constraints.js";
 import type { PackageName } from "./dependency-names.js";
-import type { DependencyReader } from "./dependency-table.js";
+import type { DependencyReader, DependencySource } from "./dependency-table.js";
 import {
   AMBIGUOUS_IMPORT,
   CANDIDATE_LIMIT,
@@ -90,9 +90,9 @@ const SELECTION_CACHE_CAPACITY = 65_536;
 export function resolveGo(
   moduleId: string,
   context: ResolutionContext,
-  parse?: DependencyReader["parse"],
+  source?: DependencySource,
 ): ResolutionResult {
-  return runGoResolver(createGoResolver(moduleId, context, false, parse));
+  return runGoResolver(createGoResolver(moduleId, context, false, source));
 }
 
 /**
@@ -196,7 +196,7 @@ export function createGoResolver(
   moduleId: string,
   context: ResolutionContext,
   ignoreLossy = false,
-  parse?: DependencyReader["parse"],
+  source?: DependencySource,
 ): GoResolver {
   // One fixed order, whatever order the store supplies. (C-67: lookup
   // answers no longer depend on the order; this keeps the output's.)
@@ -263,7 +263,8 @@ export function createGoResolver(
       layout,
       vendored: (directory) => vendorRoots.has(directory),
       contextFiles: context.contextFiles,
-      ...(parse ? { parse } : {}),
+      ...(source ? { parse: source.parse } : {}),
+      ...(source?.readsFolder ? { readsFolder: source.readsFolder } : {}),
       packages: new Map(),
       packageName: (origin, path) => {
         const found = dependencyName(r, origin, path);
@@ -529,7 +530,10 @@ function shadow(r: GoResolver, path: string): GoResolver {
       r.moduleId,
       r.context,
       true,
-      r.dependencies.parse,
+      r.dependencies.parse && {
+        parse: r.dependencies.parse,
+        readsFolder: r.dependencies.readsFolder,
+      },
     );
     indexGlobalFacts(r.shadowResolver, []);
   }

@@ -90,7 +90,8 @@ test("seeded edits through one production session each equal a cold index", asyn
     // Rust analysis keeps its process and every file's facts (resident.ts).
     const session = indexSession({ programBytes: 1024 * 1024 });
     // A third element: the edit's model reuses the last scoped model's
-    // memo for both the loose import scans and the JS rename.
+    // memo for both the loose import scans and the JS rename, and its
+    // programs take files from the parses the last scoped run kept.
     const edits = [
       ["src/a.ts", "export function a(): number {\n  return 2;\n}\n"],
       [
@@ -144,11 +145,13 @@ test("seeded edits through one production session each equal a cold index", asyn
       const before = rustFacts();
       write(path, text);
       const { renames, scans } = statistics.modelMemo;
+      const keptParses = statistics.keptParses;
       assert.equal((await index(root, session)).sync.complete, true);
       if (path.endsWith(".rs")) kept.push(rustFacts() - before);
       if (memoHits) {
         assert.ok(statistics.modelMemo.scans > scans, `scans after ${path}`);
         assert.ok(statistics.modelMemo.renames > renames, `renames, ${path}`);
+        assert.ok(statistics.keptParses > keptParses, `parses, ${path}`);
       }
       assert.deepEqual(
         await differencesFromCold(base, root, production),

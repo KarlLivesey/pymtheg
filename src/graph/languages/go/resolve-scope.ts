@@ -77,15 +77,19 @@ export function computeImportTargets(
   // A package is there only with a file Go can build ("build constraints
   // exclude all Go files" otherwise); `ignore` is the conventional tag
   // that is never set.
+  const byDirectory = packagesByDirectory(r);
   const found = providers.map((provider) => ({
     provider,
-    pkgs: [...r.pkgs.values()].filter(
-      (pkg) =>
-        provider.directories.includes(pkg.directory) &&
-        !pkg.name.endsWith("_test") &&
-        pkg.name !== "main" &&
-        pkg.files.some((file) => buildable(r, file)),
-    ),
+    // In the packages' own order, as the whole list would give them.
+    pkgs: [...new Set(provider.directories)]
+      .flatMap((directory) => byDirectory.get(directory) ?? [])
+      .filter(
+        (pkg) =>
+          !pkg.name.endsWith("_test") &&
+          pkg.name !== "main" &&
+          pkg.files.some((file) => buildable(r, file)),
+      )
+      .sort((a, b) => byDirectory.order.get(a)! - byDirectory.order.get(b)!),
   }));
   // Two modules that certainly have the package: an ambiguous import.
   const certain = found.filter(
@@ -127,6 +131,28 @@ export function computeImportTargets(
     if (cause.length) return { pkgs, uncertain: false, failed: cause };
   }
   return { pkgs, uncertain };
+}
+
+/**
+ * The resolver's packages by directory, with each package's place in
+ * `r.pkgs`; made again when packages were added since.
+ */
+type ByDirectory = Map<string, Pkg[]> & { order: Map<Pkg, number> };
+const byDirectoryOf = new WeakMap<GoResolver, ByDirectory>();
+function packagesByDirectory(r: GoResolver): ByDirectory {
+  const known = byDirectoryOf.get(r);
+  if (known && known.order.size === r.pkgs.size) return known;
+  const index = Object.assign(new Map<string, Pkg[]>(), {
+    order: new Map<Pkg, number>(),
+  });
+  for (const pkg of r.pkgs.values()) {
+    index.order.set(pkg, index.order.size);
+    const list = index.get(pkg.directory);
+    if (list) list.push(pkg);
+    else index.set(pkg.directory, [pkg]);
+  }
+  byDirectoryOf.set(r, index);
+  return index;
 }
 
 /** Can Go build this file in some configuration (`ignore` never set)? */

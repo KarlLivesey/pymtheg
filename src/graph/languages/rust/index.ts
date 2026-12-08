@@ -419,6 +419,8 @@ const rust: LanguageModule = {
       }
     }
     await dropResident(kept, projectId);
+    // What this run took is let go: the full pass starts from a collected heap.
+    kept?.release();
     const output = signal
       ? await runRustPhase(
           { phase: "analyze", context, ...(emit ? { pagedFiles: true } : {}) },

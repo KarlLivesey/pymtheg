@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Where an imported Go package comes from: checkout directories or a library. */
 import {
+  type GoModule,
   type GoProjectLayout,
   type GoReplacement,
   joinDirectory,
@@ -71,6 +72,16 @@ export interface ImportDestinations {
   pruned?: boolean;
 }
 
+/**
+ * Answers by layout, importing module and import path: the importing
+ * directory decides nothing but its module, and a layout is not changed
+ * once read. Callers only read the answers.
+ */
+const destinationsMemo = new WeakMap<
+  GoProjectLayout,
+  Map<string, ImportDestinations>
+>();
+
 export function directoryOfImport(
   layout: GoProjectLayout,
   importerDirectory: string,
@@ -78,6 +89,24 @@ export function directoryOfImport(
 ): ImportDestinations {
   const own = moduleOf(layout, importerDirectory);
   if (!own) return { directories: [], outside: true, providers: [] };
+  let memo = destinationsMemo.get(layout);
+  if (!memo)
+    destinationsMemo.set(
+      layout,
+      (memo = new Map<string, ImportDestinations>()),
+    );
+  const key = `${own.directory}\u0000${importPath}`;
+  let found = memo.get(key);
+  if (!found)
+    memo.set(key, (found = importDestinations(layout, own, importPath)));
+  return found;
+}
+
+function importDestinations(
+  layout: GoProjectLayout,
+  own: GoModule,
+  importPath: string,
+): ImportDestinations {
   const workspace = layout.workspaces.find(
     (item) =>
       within(own.directory, item.directory) &&
