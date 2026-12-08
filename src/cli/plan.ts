@@ -61,6 +61,8 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          (MCP plan_versions items); connections may name
                                          records the same file creates
   drop|carry|replan RECORD [--reason TEXT]
+  disable|select RECORD [--reason TEXT]  switch an optional record off for this version
+                                         (shown, not counted, never blocks finish), or on
   remove RECORD                          delete a record nothing depends on (no connections,
                                          parts, document references, code links or finished
                                          version); earlier revisions keep it
@@ -191,7 +193,7 @@ function statusText(s: PlanVersionStatus): string[] {
   if (!v) return ["No plan version yet. Start one with: plan start v1"];
   const p = v.progress;
   const lines = [
-    `Version ${v.id}${v.title ? ` "${v.title}"` : ""} (${v.status}): ${p.built} of ${p.total} built, ${p.accepted} accepted, ${p.dropped} dropped, ${p.carried} carried, ${p.planned + p.unverified} to build`,
+    `Version ${v.id}${v.title ? ` "${v.title}"` : ""} (${v.status}): ${p.built} of ${p.total} built, ${p.accepted} accepted, ${p.dropped} dropped, ${p.carried} carried, ${p.planned + p.unverified} to build${p.disabled ? `, ${p.disabled} optional disabled` : ""}`,
   ];
   for (const g of v.groups)
     if (g.group)
@@ -454,7 +456,13 @@ export async function planCommand(
             ...fromDocument,
           };
         }
-      } else if (sub === "drop" || sub === "carry" || sub === "replan")
+      } else if (
+        sub === "drop" ||
+        sub === "carry" ||
+        sub === "replan" ||
+        sub === "disable" ||
+        sub === "select"
+      )
         change = { action: sub, item: one("RECORD"), ...text("--reason") };
       else if (sub === "finish") {
         const rest = values.get("--rest");

@@ -302,6 +302,9 @@ export interface Machine extends BaseDecl {
     timer?: true;
     /** Enum domain (variant names) of a lowered state; never in source. */
     values?: string[];
+    /** `state w: List<Nat> in 0..7 max 4 = [];`: a list of at most `max`
+     * elements (machine-lists.ts); `min`/`max` are its elements' range. */
+    length?: { max: bigint; span: Span };
     span: Span;
   }[];
   /** `clock 5min [when guard];`: time passes in steps of `step` ms, by an

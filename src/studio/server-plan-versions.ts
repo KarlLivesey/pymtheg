@@ -57,7 +57,7 @@ const changeSchema = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
-      action: z.enum(["drop", "carry", "replan"]),
+      action: z.enum(["drop", "carry", "replan", "disable", "select"]),
       item: z.string().min(1).max(120),
       reason: text(4000),
       expectedVersion,
