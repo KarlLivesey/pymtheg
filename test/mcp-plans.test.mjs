@@ -136,6 +136,7 @@ test("agent checks report affected plans against the proposed source and preserv
       join(root, "other.pym"),
       "flow other() -> Unit { return unit; }",
     );
+    await writeFile(join(root, "types.pym"), "type Work = { n: Nat };");
     service = studio.createStudioService(root);
     const first = await studio.savePlanItem(
       service,
@@ -156,7 +157,10 @@ test("agent checks report affected plans against the proposed source and preserv
         ...newPlanItem("B"),
         title: "Independent work",
         acceptance: "Separate",
-        links: [{ kind: "depends-on", target: "source:other.pym#other" }],
+        links: [
+          { kind: "depends-on", target: "source:other.pym#other" },
+          { kind: "depends-on", target: "source:types.pym#Work" },
+        ],
       },
       "Independent",
       new AbortController().signal,
@@ -181,6 +185,47 @@ test("agent checks report affected plans against the proposed source and preserv
       checkScope: "entry",
       buffers: { "main.pym": source.replace("count: Nat", "count: String") },
     });
+    // A run names the planning records linked to what it verified: a check
+    // the records on its files, a verification those on its entry.
+    const other = await call(client, "explore_behaviour", {
+      file: "other.pym",
+      entry: "other",
+      method: "verify",
+    });
+    // Only what completed results are about, however the entry is named:
+    // a verification by the first reply's entry ID, an entry no run
+    // supports, and a check of an emptied file.
+    const execute = await call(client, "explore_behaviour", {
+      file: "main.pym",
+      entry: "execute",
+      method: "verify",
+    });
+    const byId = await call(client, "explore_behaviour", {
+      file: "main.pym",
+      entry: execute.session.entry,
+      method: "verify",
+    });
+    const unsupported = await call(client, "explore_behaviour", {
+      file: "types.pym",
+      entry: "Work",
+      method: "verify",
+    });
+    const emptied = await call(client, "check_design", {
+      file: "main.pym",
+      checkScope: "entry",
+      buffers: { "main.pym": "" },
+    });
+    assert.deepEqual(
+      [
+        changed.verifiedRecords,
+        other.verifiedRecords,
+        execute.verifiedRecords,
+        byId.verifiedRecords,
+        unsupported.verifiedRecords,
+        emptied.verifiedRecords,
+      ],
+      [["plan:A"], ["plan:B"], ["plan:A"], ["plan:A"], [], []],
+    );
     assert.equal(changed.planImpact.affectedPlanCount, 1);
     assert.equal(changed.planImpact.outsideScopePlanCount, 1);
     assert.equal(changed.planImpact.items[0].planId, "plan:A");
