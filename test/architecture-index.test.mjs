@@ -27,8 +27,12 @@ import {
   removedRecords,
 } from "../dist/architecture/planning-integrity.js";
 import { decodeUtf8 } from "../dist/shared/text.js";
-import { hash } from "../dist/shared/identity.js";
 import { indexView } from "../dist/architecture/view.js";
+import {
+  assertViewMatchesIndex,
+  crafted,
+  viewFixtures,
+} from "./view-fixtures.mjs";
 import { overlayView } from "../dist/architecture/overlay-view.js";
 import { nativeRecordsOfDocuments } from "../dist/architecture/native-records.js";
 import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
@@ -71,158 +75,6 @@ const refs = (index) =>
       ? [`${e.from}>${e.targetName}${e.unresolved ? "?" : ""}`]
       : []),
   ]);
-
-// Designs the architecture view is checked on (view.ts): a full index and
-// the view of it give the same records, edges and lookups. They cover what
-// the index derives from native plan records: their links (resolved,
-// unresolved, to headings), parents, owners, a catalogue review naming a
-// record by its title (once, and a title two records share), an ID repeated
-// in the native plan, an imported plan document repeating a native ID, and
-// a plan kept in pages.
-const planDocument = (path, items) =>
-  json(path, { schema: "pymtheg.plan/v1", items });
-const planRecord = (id, fields = {}) => ({ ...newPlanItem(id), ...fields });
-// The imported R1's ID once its conflict with the native R1 renames it.
-const crafted =
-  "plan:R1@" + hash(JSON.stringify(["docs/imported-plan.json", ["items", 0]]));
-// The native R1's ID (at position 1) once an import repeats R1.
-const nativeConflictId =
-  "plan:R1@" + hash(JSON.stringify(["architecture/plan.json", ["items", 1]]));
-const viewFixtures = () => {
-  const headings = {
-    path: "REQ.md",
-    text: "# Requirements\n\n## Login\n\nUsers sign in.\n",
-  };
-  const heading = indexArchitecture([headings]).entities.find(
-    (e) => e.kind === "heading" && e.name === "Login",
-  ).id;
-  const native = [
-    planRecord("R1", {
-      title: "Login works",
-      owner: "auth",
-      links: [
-        { kind: "satisfies", target: "plan:R2" },
-        { kind: "supports", target: heading },
-      ],
-    }),
-    planRecord("R2", { title: "Sign in", owner: "auth", parent: "plan:R1" }),
-    planRecord("R3", {
-      title: "Shared title",
-      owner: "data",
-      links: [{ kind: "depends-on", target: "plan:R9" }],
-    }),
-    planRecord("R4", { title: "Shared title", owner: "data" }),
-  ];
-  const reviews = json("contracts/reviews.json", {
-    functions: [],
-    types: {},
-    reviewFindings: [
-      { id: "RV1", targets: ["Login works"] },
-      { id: "RV2", targets: ["Shared title", "Nothing by this name"] },
-    ],
-  });
-  const registry = (imported) =>
-    json(".pymtheg-sources.json", {
-      schema: "pymtheg.sources/v1",
-      sources: [
-        {
-          id: "folder:elsewhere",
-          label: "elsewhere",
-          kind: "folder",
-          documents: [{ path: imported, baselineHash: "x" }],
-        },
-      ],
-      nativeDocuments: [],
-      divergedDocuments: [],
-    });
-  return {
-    plan: [headings, reviews, planDocument("architecture/plan.json", native)],
-    repeated: [
-      planDocument("architecture/plan.json", [
-        planRecord("R1", { title: "First" }),
-        planRecord("R1", { title: "Second" }),
-        planRecord("R2", { title: "Other", parent: "plan:R1" }),
-      ]),
-    ],
-    imported: [
-      planDocument("architecture/plan.json", native.slice(0, 2)),
-      planDocument("docs/imported-plan.json", [
-        planRecord("R1", { title: "Imported R1" }),
-        planRecord("R7", {
-          title: "Imported only",
-          links: [{ kind: "depends-on", target: "plan:R2" }],
-        }),
-      ]),
-      registry("docs/imported-plan.json"),
-    ],
-    // A native ID made to equal the imported R1's conflict ID: the index
-    // lists that ID twice (native first), and readers keep the last.
-    repeatedIndexed: [
-      planDocument("architecture/plan.json", [
-        planRecord("R1", { title: "Native R1" }),
-        planRecord(crafted.slice(5), {
-          title: "Crafted",
-          links: [{ kind: "depends-on", target: "plan:R9" }],
-        }),
-      ]),
-      planDocument("docs/imported-plan.json", [
-        planRecord("R1", { title: "Imported R1" }),
-      ]),
-      registry("docs/imported-plan.json"),
-    ],
-    // A native record declaring the conflict ID the native R1 gets once an
-    // import repeats R1: both answer that ID.
-    declaredMatch: [
-      planDocument("architecture/plan.json", [
-        planRecord(nativeConflictId.slice(5), { title: "Declared match" }),
-        planRecord("R1", { title: "Native R1" }),
-      ]),
-      planDocument("docs/imported-plan.json", [
-        planRecord("R1", { title: "Imported R1" }),
-      ]),
-      registry("docs/imported-plan.json"),
-    ],
-    paged: [
-      headings,
-      reviews,
-      planDocument("architecture/plan/00001.json", native.slice(0, 2)),
-      planDocument("architecture/plan/00002.json", native.slice(2)),
-    ],
-  };
-};
-// What a view answers, against the same questions asked of the index.
-const assertViewMatchesIndex = (view, index, name) => {
-  assert.deepEqual([...view.entities()], index.entities, name);
-  assert.deepEqual([...view.edges()], index.edges, name);
-  assert.deepEqual(view.documents, index.documents, name);
-  assert.deepEqual(view.warnings, index.warnings, name);
-  for (const e of index.entities) {
-    assert.deepEqual(
-      view.entity(e.id),
-      index.entities.find((x) => x.id === e.id),
-    );
-    assert.deepEqual(
-      view.withId(e.id),
-      index.entities.filter((x) => x.id === e.id),
-      `${name}: records with ID ${e.id}`,
-    );
-    assert.deepEqual(
-      view.edgesFrom(e.id),
-      index.edges.filter((x) => x.from === e.id),
-      `${name}: edges from ${e.id}`,
-    );
-    assert.deepEqual(
-      view.edgesInto(e.id),
-      index.edges.filter((x) => x.to === e.id),
-      `${name}: edges into ${e.id}`,
-    );
-    assert.deepEqual(
-      view.byKey(e.key),
-      index.entities.filter((x) => x.key === e.key),
-      `${name}: records named ${e.key}`,
-    );
-  }
-};
 
 test("records keep unverified status, unknown fields and stable IDs across renames", () => {
   // The architecture view answers as the index does, on every view fixture.
