@@ -8,11 +8,7 @@
  * plan is `plan.json` when it has one, else its pages in path order
  * (`nativePlanDocuments`), its records in that order.
  */
-import {
-  nativePlanDocuments,
-  nativePlanPath,
-  sourceRegistryPath,
-} from "./import-merge.js";
+import { nativePlanDocuments, sourceRegistryPath } from "./import-merge.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import {
   readStoreDocument,

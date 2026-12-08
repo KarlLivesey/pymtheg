@@ -38,7 +38,7 @@ function nativeItemsAt(store: ArchitectureStore, revision: string): PlanItem[] {
 /** The plan's records at `revision` as plan versions read them
  * (plan-records-read.ts): the native plan's, then each record an imported
  * plan document alone defined then, with the document it was in. */
-function planItemsAt(store: ArchitectureStore, revision: string) {
+export function planItemsAt(store: ArchitectureStore, revision: string) {
   const items = nativeItemsAt(store, revision);
   const native = new Set(items.map((i) => i.id));
   const elsewhere = new Map<string, { document: string; item: PlanItem }[]>();

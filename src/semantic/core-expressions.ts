@@ -541,7 +541,16 @@ export function expression(
             primitive("Nat"),
             bound.span,
           );
-      if (owner.kind === "machine")
+      // A machine slices only List state, to drop its first element.
+      if (
+        owner.kind === "machine" &&
+        !(
+          e.base.kind === "name" &&
+          owner.states.some(
+            (s) => s.length && s.name === (e.base as { name: string }).name,
+          )
+        )
+      )
         add(ctx, "T005", "Machines cannot slice their state", e.span);
       else if (b.kind === "list") t = b;
       else if (b.kind !== "error")
@@ -769,8 +778,20 @@ export function expression(
           (x.kind === "call" &&
             !x.name.includes(".") &&
             !ctx.visible.get(x.span.file)?.has(x.name)));
+      // `Blue in colors`: the variant takes the list's element type.
+      const variantIn =
+        e.op === "in" && e.left.kind === "name" && !env.has(e.left.name);
       let a: Type, b: Type;
-      if (variantName(e.left) && !variantName(e.right)) {
+      if (variantIn) {
+        b = expression(ctx, e.right, env, owner);
+        a = expression(
+          ctx,
+          e.left,
+          env,
+          owner,
+          b.kind === "list" ? b.element : undefined,
+        );
+      } else if (variantName(e.left) && !variantName(e.right)) {
         b = expression(ctx, e.right, env, owner);
         a = expression(ctx, e.left, env, owner, b);
       } else {

@@ -136,6 +136,29 @@ test("a recovery draft survives restart and refuses a competing session", () =>
       "An unfinished decision",
     );
     assert.equal((await saveStoreDraft(first, 1, null)).draft, null);
+    // A store write under the write lock that does not commit its own
+    // transaction is refused, never silently dropped or kept open.
+    const { beginImmediate, withWriteLock } = await import(
+      "../dist/storage/write-lock.js"
+    );
+    const probe = (n) =>
+      first.db.exec(`INSERT INTO meta VALUES('lock-probe-${n}','1')`);
+    for (const [n, write] of [
+      [1, () => probe(1)],
+      [2, () => (beginImmediate(first.db), probe(2))],
+    ]) {
+      await assert.rejects(
+        withWriteLock(first.db, write),
+        /did not commit its own transaction/,
+      );
+      assert.equal(first.db.isTransaction, false);
+      assert.equal(
+        first.db
+          .prepare("SELECT value FROM meta WHERE key=?")
+          .get(`lock-probe-${n}`),
+        undefined,
+      );
+    }
     // Each Studio tab keeps its own draft: tab B saves beside tab A, and
     // is only offered A's draft, which it can take over in one move.
     assert.equal(
