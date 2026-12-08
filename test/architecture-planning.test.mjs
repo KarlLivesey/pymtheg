@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
+import { recordPickerPage } from "../dist/studio/service-record-picker.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
 
@@ -597,6 +598,61 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
     );
     assert.equal(conflicts(), 2);
     assert.ok(state.entities.some((e) => e.id === "plan:REQ-9"));
+    // The record picker's pages, as main answered them on this design:
+    // every record, the native plan's, those with their own identity, and
+    // a search.
+    const page = async (scope, query = "") =>
+      (
+        await recordPickerPage(app.architecture, {
+          scope,
+          query,
+          offset: 0,
+          limit: 100,
+        })
+      ).items.map((i) => [i.id, i.name, i.document]);
+    assert.deepEqual(
+      {
+        targets: await page("targets"),
+        plan: await page("plan"),
+        planning: await page("planning"),
+        search: await page("targets", "unrelated"),
+      },
+      {
+        targets: [
+          [
+            "document:architecture/plan.json",
+            "architecture/plan.json",
+            "architecture/plan.json",
+          ],
+          [
+            "plan:REQ-1@4bff6c2f294e002cbf3f1ff854bdf79a785c4f135b6dd1f0c0e2a68b332abc56",
+            "Keep accepted writes",
+            "architecture/plan.json",
+          ],
+          ["plan:REQ-9", "Unrelated", "architecture/plan.json"],
+          [
+            "document:notes/copied-plan.json",
+            "notes/copied-plan.json",
+            "notes/copied-plan.json",
+          ],
+          [
+            "plan:REQ-1@5fbae85923bb083fb1fdef777345551f67803c95af00efe3e9df25538b58b63a",
+            "Keep accepted writes",
+            "notes/copied-plan.json",
+          ],
+        ],
+        plan: [
+          [
+            "plan:REQ-1@4bff6c2f294e002cbf3f1ff854bdf79a785c4f135b6dd1f0c0e2a68b332abc56",
+            "Keep accepted writes",
+            "architecture/plan.json",
+          ],
+          ["plan:REQ-9", "Unrelated", "architecture/plan.json"],
+        ],
+        planning: [["plan:REQ-9", "Unrelated", "architecture/plan.json"]],
+        search: [["plan:REQ-9", "Unrelated", "architecture/plan.json"]],
+      },
+    );
     await assert.rejects(
       studioService.savePlanItem(
         app,

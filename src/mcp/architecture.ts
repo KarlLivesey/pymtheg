@@ -5,6 +5,7 @@ import {
   type ArchitectureEntity,
   type ArchitectureIndex,
 } from "../architecture/schema.js";
+import type { ArchitectureView } from "../architecture/view.js";
 import { statusFromCode } from "../architecture/plan-status.js";
 import { entitiesInIndexOrder } from "../architecture/plan-entities.js";
 import {
@@ -20,6 +21,13 @@ import * as studio from "../studio/service.js";
 import { designBoundary } from "../architecture/design-local.js";
 import { sourceRegistryPath } from "../architecture/import-merge.js";
 
+/** How many of `items` are `wanted`. */
+function count<T>(items: Iterable<T>, wanted: (item: T) => boolean) {
+  let n = 0;
+  for (const item of items) if (wanted(item)) n++;
+  return n;
+}
+
 /** Search text is an index detail, not part of a record's public shape. */
 function withoutSearchText<T extends { searchText?: string | undefined }>(
   entity: T,
@@ -34,7 +42,7 @@ function withoutSearchText<T extends { searchText?: string | undefined }>(
  * revision shows what it stored. */
 async function shownStatus(
   workspace: AgentWorkspace,
-  index: ArchitectureIndex,
+  index: ArchitectureIndex | ArchitectureView,
   revision: string | undefined,
 ): Promise<(e: ArchitectureEntity) => string> {
   const stored = (e: ArchitectureEntity) => e.status;
@@ -206,10 +214,7 @@ export function registerArchitectureTools(
         throw Error(
           "Continue search with the revision returned by its first page",
         );
-      const { index } = await studio.architectureOverview(
-        workspace.access,
-        a.revision,
-      );
+      const index = await studio.architectureView(workspace.access, a.revision);
       const boundary =
         "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
       if (!index)
@@ -325,10 +330,11 @@ export function registerArchitectureTools(
             },
             measurements: {
               ...index.measurements,
-              documents: index.entities.filter(
+              documents: count(
+                index.entities(),
                 (e) =>
                   e.kind === "document" && !planningDocuments.has(e.document),
-              ).length,
+              ),
               storedDocuments: index.documents.length,
             },
             warnings: index.warnings,
@@ -340,7 +346,7 @@ export function registerArchitectureTools(
           const shown = await shownStatus(workspace, index, a.revision);
           const records = await planningRecords();
           const query = a.query.toLowerCase();
-          function* matching(index: ArchitectureIndex) {
+          function* matching(index: ArchitectureView) {
             for (const entity of entitiesInIndexOrder(index, records)) {
               const e = { ...entity, status: shown(entity) };
               if (
@@ -442,9 +448,7 @@ export function registerArchitectureTools(
                 },
               ]),
             ),
-            outgoing: index.edges
-              .filter((e) => e.from === a.id)
-              .slice(a.offset, a.offset + a.limit),
+            outgoing: index.edgesFrom(a.id).slice(a.offset, a.offset + a.limit),
           });
         }
         case "model":
@@ -514,7 +518,7 @@ export function registerArchitectureTools(
         case "search": {
           const query = a.query.trim().toLowerCase();
           const records = await planningRecords();
-          function* matching(index: ArchitectureIndex) {
+          function* matching(index: ArchitectureView) {
             if (!query) return;
             for (const e of entitiesInIndexOrder(index, records))
               if (
