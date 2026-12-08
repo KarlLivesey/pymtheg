@@ -32,9 +32,9 @@ import {
   sharedDesign,
 } from "./design-local.js";
 import {
-  designChange,
   exportDesignData,
   exportDesignRows,
+  exportDesignRowsOf,
 } from "./store-design.js";
 import {
   readStoreDocument,
@@ -252,23 +252,46 @@ export function changedNext(
       }
     for (const [name, text] of files.made) made.set(name, text);
   }
-  // Versions, entries and links are made from their rows. History is
-  // made only for the recorded changes added or removed since the folder
-  // was held; the rest is kept as the folder holds it. When they are not
-  // tracked, every design change is read.
-  const rows = exportDesignRows(store.db);
+  // Versions, entries and links are made from their rows: when changes
+  // are tracked, only those of the versions and links they changed; the
+  // others are kept as the folder holds them. History is made only for the
+  // recorded changes added or removed since the folder was held; the rest
+  // is kept. When they are not tracked, every design change is read.
+  const body = store.db.prepare("SELECT body FROM recorded_changes WHERE id=?");
+  const change = (id: string) => {
+    const row = body.get(id);
+    return row ? (JSON.parse(String(row.body)) as Change) : undefined;
+  };
+  const kinds = recordKinds(store.db);
+  const touched = changed && touchedDesign(changed, change, kinds);
+  const rows = touched
+    ? exportDesignRowsOf(store.db, touched.versions, touched.links)
+    : exportDesignRows(store.db);
   const changes = changed === null ? exportDesignData(store.db).changes : [];
   for (const [name, text] of designDataText({ ...rows, changes }))
     made.set(name, text);
+  if (touched) {
+    let whole: DesignText | undefined;
+    const design = (path: string) =>
+      (whole ??= designDataText({
+        ...exportDesignRows(store.db),
+        changes: [],
+      })).get(path)!;
+    const versions = new Set([...touched.versions].map(fileName)),
+      links = new Set(
+        [...touched.links].map((id) => `links/${fileName(id)}.json`),
+      );
+    for (const [held, digest] of folder)
+      if (
+        (held.startsWith("versions/") &&
+          !versions.has(held.slice(9, held.indexOf("/", 9)))) ||
+        (held.startsWith("links/") && !links.has(held))
+      ) {
+        digests.set(held, digest);
+        kept.set(held, () => design(held));
+      }
+  }
   if (changed !== null) {
-    const ids = new Set(rows.records.map((r) => r.id));
-    const body = store.db.prepare(
-      "SELECT body FROM recorded_changes WHERE id=?",
-    );
-    const change = (id: string) => {
-      const row = body.get(id);
-      return row ? (JSON.parse(String(row.body)) as Change) : undefined;
-    };
     for (const [held, digest] of folder)
       if (held.startsWith("history/")) {
         digests.set(held, digest);
@@ -279,7 +302,7 @@ export function changedNext(
         file = `history/${fileName(id)}.json`;
       digests.delete(file);
       kept.delete(file);
-      if (now && designChange(now, ids)) {
+      if (now && now.changes.every((d) => designKinds.has(kinds(d.record)!))) {
         const { path, text } = historyText(now);
         made.set(path, text);
       }
@@ -291,7 +314,9 @@ export function changedNext(
     textOf: (path) => made.get(path) ?? kept.get(path)!(),
     empty:
       !hashes.size &&
-      Object.values(rows).every((list) => !list.length) &&
+      (touched
+        ? !designRowsIn(store.db)
+        : Object.values(rows).every((list) => !list.length)) &&
       (changed === null ? !changes.length : !hasDesignHistory(folder)),
     plan: nativePlanKey(native, hashes),
   };
@@ -404,6 +429,73 @@ function pageChanges(
 }
 
 type Change = DesignData["changes"][number];
+const designKinds = new Set(["plan-version", "code-link"]);
+
+/** Each record's kind, by its ID (a record replaced by another included),
+ * looked up as asked. */
+function recordKinds(db: Database) {
+  const current = db.prepare("SELECT kind FROM shared_record_ids WHERE id=?"),
+    earlier = db.prepare(
+      "SELECT kind FROM shared_record_lineage WHERE id=? LIMIT 1",
+    ),
+    key = db.prepare("SELECT key FROM shared_record_ids WHERE id=?"),
+    earlierKey = db.prepare(
+      "SELECT key FROM shared_record_lineage WHERE id=? LIMIT 1",
+    );
+  const kind = (id: string) => {
+    const row = current.get(id) ?? earlier.get(id);
+    return row ? String(row.kind) : undefined;
+  };
+  return Object.assign(kind, {
+    key: (id: string) => {
+      const row = key.get(id) ?? earlierKey.get(id);
+      return row ? String(row.key) : undefined;
+    },
+  });
+}
+
+/** The plan versions (by ID) and code links (by record ID, which is the
+ * link's) that the recorded changes `changed` changed; null when one of
+ * them cannot be read or names a record of no known kind, so every
+ * version and link is made. */
+function touchedDesign(
+  changed: readonly string[],
+  change: (id: string) => Change | undefined,
+  kinds: ReturnType<typeof recordKinds>,
+) {
+  const versions = new Set<string>(),
+    links = new Set<string>();
+  for (const id of changed) {
+    const now = change(id);
+    if (!now) return null;
+    for (const { record } of now.changes) {
+      const kind = kinds(record);
+      if (kind === undefined) return null;
+      if (kind === "code-link") links.add(record);
+      else if (kind === "plan-version") {
+        const version = kinds.key(record);
+        if (version === undefined) return null;
+        versions.add(version + "x");
+      }
+    }
+  }
+  return { versions, links };
+}
+
+/** Whether the store holds any plan version, entry, code link or design
+ * record. */
+function designRowsIn(db: Database) {
+  const any = (table: string, where = "") =>
+    !!db.prepare(`SELECT 1 FROM sqlite_master WHERE name=?`).get(table) &&
+    !!db.prepare(`SELECT 1 FROM ${table} ${where} LIMIT 1`).get();
+  return (
+    any("plan_versions") ||
+    any("plan_version_entries") ||
+    any("code_links") ||
+    any("shared_record_ids", "WHERE kind IN ('plan-version','code-link')") ||
+    any("shared_record_lineage", "WHERE kind IN ('plan-version','code-link')")
+  );
+}
 /** A recorded change's history file. */
 function historyText(change: Change) {
   const [entry] = designDataText({

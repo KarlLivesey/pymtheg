@@ -81,6 +81,57 @@ export function exportDesignRows(db: Database): Omit<DesignData, "changes"> {
   };
 }
 
+/** `exportDesignRows` of only the plan versions `versions` (with their
+ * entries) and the code links `links`, by ID, with the record identities
+ * their files name. */
+export function exportDesignRowsOf(
+  db: Database,
+  versions: ReadonlySet<string>,
+  links: ReadonlySet<string>,
+): Omit<DesignData, "changes"> {
+  const rows = (sql: string, ids: ReadonlySet<string>) =>
+    ids.size ? db.prepare(sql).all(JSON.stringify([...ids])) : [];
+  const among = "IN (SELECT value FROM json_each(?))";
+  const tables = hasPlanVersionTables(db),
+    linked = db
+      .prepare("SELECT name FROM sqlite_master WHERE name='code_links'")
+      .get();
+  return {
+    planVersions: tables
+      ? rows(
+          `SELECT * FROM plan_versions WHERE id ${among} ORDER BY ordinal`,
+          versions,
+        ).map(toVersion)
+      : [],
+    planVersionEntries: tables
+      ? rows(
+          `SELECT e.* FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.version ${among} ORDER BY v.ordinal, e.position, e.item`,
+          versions,
+        ).map(toEntry)
+      : [],
+    codeLinks: linked
+      ? rows(
+          `SELECT id,key,body,removed FROM code_links WHERE id ${among} ORDER BY rowid`,
+          links,
+        ).map((row) => ({
+          id: String(row.id),
+          key: String(row.key),
+          body: String(row.body),
+          removed: Number(row.removed) === 1,
+        }))
+      : [],
+    records: db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='recorded_changes'")
+      .get()
+      ? recordedRecords(db, [...designKinds])
+          .filter((r) =>
+            r.kind === "plan-version" ? versions.has(r.key) : links.has(r.id),
+          )
+          .map((r) => ({ ...r }) as SharedRecord)
+      : [],
+  };
+}
+
 /** Whether a recorded change is the design data's: every record it changes
  * is a design record (`ids`). */
 export const designChange = (
