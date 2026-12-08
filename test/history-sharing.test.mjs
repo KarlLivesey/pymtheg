@@ -337,9 +337,8 @@ test("record identities survive edits and reopen; removed and re-added records g
       sameHistory(exportStoreRecordedHistory(kept)),
       sameHistory(exportStoreRecordedHistory(reader)),
     );
-    // A writer of an older release saves between two of the kept store's
-    // and leaves the commit's mark as it was: the next save still records
-    // what changed since.
+    // Another writer (another process, or an older release) saves between
+    // two of a store's saves: the next still records what changed since.
     const first = await open("older", { writer: writer("machine-A") });
     await saveStoreCheckpoint(first, "one", "local", design("One"));
     const recorded = (path) =>
@@ -347,20 +346,11 @@ test("record identities survive edits and reopen; removed and re-added records g
         (r) => r.kind === "document" && r.key === path,
       )?.hash ?? null;
     const one = recorded("design.md");
-    const mark = first.db.prepare("SELECT * FROM recorded_index").get();
     const older = await open("older", { writer: writer("machine-B") });
     await saveStoreCheckpoint(older, "two", "local", [
       ...design("Two"),
       { path: "extra.md", text: "# Extra\n" },
     ]);
-    older.db.exec("DELETE FROM recorded_index");
-    older.db
-      .prepare(
-        `INSERT INTO recorded_index VALUES (${Object.keys(mark)
-          .map(() => "?")
-          .join(",")})`,
-      )
-      .run(...Object.values(mark));
     await saveStoreCheckpoint(first, "one again", "local", design("One"));
     assert.deepEqual(
       [recorded("design.md"), recorded("extra.md")],

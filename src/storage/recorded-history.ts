@@ -230,7 +230,6 @@ export function captureIndex(
     checkpoint,
     index.id,
     time,
-    null,
   );
 }
 
@@ -283,41 +282,22 @@ export function indexRecords(made: ArchitectureIndex): IndexRecords {
   return records;
 }
 
-/** The index records this process last committed to a database, with the
- * mark that commit left in it (`recorded_index`): a random token, the
- * sequence of its recorded change and its checkpoint. While the database
- * holds that mark, the checkpoint a save makes follows that one, and no
- * later recorded change touches a document, entity or link record, its
- * rows of those kinds hold exactly these records. A commit by another
- * process of this release leaves another token; a writer of an older
- * release, which leaves the mark as it is, makes another checkpoint and
- * records the records it changes; `adoptDigestForm` removes the mark; a
- * commit rolled back leaves the mark before. Then the next commit compares
- * the index with every row, as before. */
-const committedIndex = new WeakMap<
-  DatabaseSync,
-  { token: string; records: Map<string, IndexRecord> }
->();
 const indexKinds = new Set(["document", "entity", "link"]);
-const indexToken =
-  "CREATE TABLE IF NOT EXISTS recorded_index (one INTEGER PRIMARY KEY CHECK (one = 1), token TEXT NOT NULL, sequence INTEGER NOT NULL, checkpoint TEXT NOT NULL)";
-
-/** Whether a recorded change after `sequence` changed a document, entity
- * or link record. */
-function indexChangedSince(db: DatabaseSync, sequence: number) {
-  const kind = db.prepare(
-    "SELECT kind FROM shared_record_ids WHERE id=? UNION ALL SELECT kind FROM shared_record_lineage WHERE id=?",
-  );
+/** The store's document, entity and link records by kind and key, read in
+ * one pass: a commit of a whole index compares with these, instead of
+ * looking up each of its records. Read for that commit only, so nothing of
+ * the design is held between saves. */
+function indexRows(db: DatabaseSync) {
+  const rows = new Map<string, SharedRecord>();
   for (const row of db
-    .prepare("SELECT body FROM recorded_changes WHERE sequence > ?")
-    .iterate(sequence)) {
-    const change = JSON.parse(String(row.body)) as RecordedChange;
-    for (const { record } of change.changes) {
-      const found = kind.get(record, record)?.kind;
-      if (found === undefined || indexKinds.has(String(found))) return true;
-    }
+    .prepare(
+      "SELECT id,kind,key,hash FROM shared_record_ids WHERE kind IN ('document','entity','link')",
+    )
+    .iterate()) {
+    const record = row as unknown as SharedRecord;
+    rows.set(record.kind + "\0" + record.key, record);
   }
-  return false;
+  return rows;
 }
 /** The mark of a store whose recorded digests are all in the index
  * schema's form (`indexRecords`). */
@@ -360,9 +340,6 @@ export function adoptDigestForm(
     db.prepare(
       "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
     ).run(digestFormMark, digestForm);
-    // Rows changed outside `commitIndexRecords`: its next commit is full.
-    db.exec(indexToken);
-    db.exec("DELETE FROM recorded_index");
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -379,82 +356,47 @@ export function commitIndexRecords(
   checkpoint: string,
   snapshot: string,
   time: string,
-  /** The checkpoint `checkpoint` follows. */
-  parent: string | null,
 ) {
-  const db = history.db;
-  db.exec(indexToken);
-  const held = committedIndex.get(db),
-    mark = db
-      .prepare("SELECT token, sequence, checkpoint FROM recorded_index")
-      .get();
-  // The first record of each kind and key counts, as `commit` takes them.
-  const next = new Map<string, IndexRecord>();
-  for (const record of triples(records)) {
-    const at = record[0] + "\0" + record[1];
-    if (!next.has(at)) next.set(at, record);
+  function* values(): Generator<IndexRecord> {
+    yield* triples(records);
+    yield ["checkpoint", checkpoint, snapshot];
   }
-  const checkpointRecord: IndexRecord = ["checkpoint", checkpoint, snapshot];
-  if (
-    held &&
-    mark?.token === held.token &&
-    mark.checkpoint === parent &&
-    !indexChangedSince(db, Number(mark.sequence))
-  ) {
-    const changed: IndexRecord[] = [];
-    for (const [at, record] of next)
-      if (held.records.get(at)?.[2] !== record[2]) changed.push(record);
-    const gone: [string, string][] = [];
-    for (const [at, [kind, key]] of held.records)
-      if (!next.has(at)) gone.push([kind, key]);
-    commit(history, [...changed, checkpointRecord], checkpoint, gone, time);
-  } else
-    commit(
-      history,
-      [...triples(records), checkpointRecord],
-      checkpoint,
-      true,
-      time,
-    );
-  const token = randomUUID(),
-    sequence = Number(
-      db
-        .prepare("SELECT coalesce(max(sequence),0) AS n FROM recorded_changes")
-        .get()!.n,
-    );
-  db.prepare(
-    "INSERT INTO recorded_index VALUES (1, ?, ?, ?) ON CONFLICT(one) DO UPDATE SET token=excluded.token, sequence=excluded.sequence, checkpoint=excluded.checkpoint",
-  ).run(token, sequence, checkpoint);
-  committedIndex.set(db, { token, records: next });
+  commit(history, values(), checkpoint, true, time);
 }
 
 function commit(
   history: RecordedHistory,
   values: Iterable<readonly [string, string, string | null]>,
   checkpoint: string | null,
-  /** True: every document, entity and link record not in `values` is
-   * gone. Or the kind and key of each record known gone. */
-  replace: boolean | readonly [string, string][],
+  /** Whether every document, entity and link record not in `values` is
+   * gone. */
+  replace: boolean,
   time?: string,
   checkQuota = true,
 ) {
   if (!history.db.isTransaction)
     throw Error("Recorded changes require a transaction");
-  // Each value's record is looked up by its key: a change to one link reads
-  // that link's row, not every record the design holds.
+  // A few values' records are each looked up by key: a change to one link
+  // reads that link's row, not every record the design holds. A whole
+  // index's are read in one pass.
   const lookup = history.db.prepare(
     "SELECT * FROM shared_record_ids WHERE kind = ? AND key = ?",
   );
+  const rows = replace ? indexRows(history.db) : undefined;
+  const find = (kind: string, key: string) =>
+    rows && indexKinds.has(kind)
+      ? rows.get(kind + "\0" + key)
+      : (lookup.get(kind, key) as SharedRecord | undefined);
   const deltas: RecordedChange["changes"] = [];
   const retained = new Set<string>();
   const put = history.db.prepare(
     "INSERT INTO shared_record_ids VALUES(?,?,?,?) ON CONFLICT(kind,key) DO UPDATE SET id=excluded.id,hash=excluded.hash",
   );
   for (const [kind, key, hash] of values) {
-    const token = JSON.stringify([kind, key]);
+    const token = kind + "\0" + key;
     if (retained.has(token)) continue;
     retained.add(token);
-    const before = lookup.get(kind, key) as SharedRecord | undefined;
+    const before = find(kind, key);
     if (before?.hash === hash || (!before && hash === null)) continue;
     const id = before && before.hash !== null ? before.id : randomUUID();
     if (before && before.hash === null) {
@@ -474,21 +416,8 @@ function commit(
     // Records the index no longer holds. A record not in `values` was not
     // written above, so its row still holds its earlier state.
     const gone: SharedRecord[] = [];
-    if (replace === true)
-      for (const row of history.db
-        .prepare(
-          "SELECT * FROM shared_record_ids WHERE kind IN ('document','entity','link') AND hash IS NOT NULL",
-        )
-        .iterate()) {
-        const record = row as unknown as SharedRecord;
-        if (!retained.has(JSON.stringify([record.kind, record.key])))
-          gone.push(record);
-      }
-    else
-      for (const [kind, key] of replace) {
-        const record = lookup.get(kind, key) as SharedRecord | undefined;
-        if (record && record.hash !== null) gone.push(record);
-      }
+    for (const [token, record] of rows!)
+      if (record.hash !== null && !retained.has(token)) gone.push(record);
     const clear = history.db.prepare(
       "UPDATE shared_record_ids SET hash=NULL WHERE id=?",
     );
