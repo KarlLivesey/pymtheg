@@ -98,4 +98,5 @@ export const STATE_LABEL: Record<PlanVersionItem["state"], string> = {
   unverified: "linked, not verified",
   dropped: "dropped",
   carried: "carried to the next version",
+  disabled: "optional, disabled for this version",
 };

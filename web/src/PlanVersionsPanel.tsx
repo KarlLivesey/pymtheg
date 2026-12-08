@@ -23,6 +23,8 @@ interface Counts {
   unverified: number;
   dropped: number;
   carried: number;
+  /** Optional entries switched off: not in `total`. */
+  disabled?: number;
 }
 interface Item {
   item: string;
@@ -107,6 +109,7 @@ const stateLabel: Record<string, string> = {
   unverified: "Cannot be checked",
   dropped: "Dropped",
   carried: "Carried to next",
+  disabled: "Optional, disabled",
 };
 /** Built by code or accepted by the design: nothing left to drop or carry. */
 const done = (state: string) => state === "built" || state === "accepted";
@@ -115,6 +118,7 @@ const progressText = (c: Counts) =>
   (c.accepted ? `, ${c.accepted} accepted` : "") +
   (c.dropped ? `, ${c.dropped} dropped` : "") +
   (c.carried ? `, ${c.carried} carried` : "") +
+  (c.disabled ? `, ${c.disabled} optional disabled` : "") +
   (c.planned + c.unverified ? `, ${c.planned + c.unverified} to build` : "");
 
 /** Plan versions panel. `onChanged` refreshes the surrounding architecture
@@ -407,7 +411,20 @@ export function PlanVersionsPanel({
                   </td>
                   {open ? (
                     <td>
-                      {i.state === "dropped" || i.state === "carried" ? (
+                      {i.state === "disabled" ? (
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            void change({
+                              action: "select",
+                              item: i.item,
+                              expectedEntry: i.entry,
+                            })
+                          }
+                        >
+                          Select
+                        </button>
+                      ) : i.state === "dropped" || i.state === "carried" ? (
                         <button
                           disabled={busy}
                           onClick={() =>
@@ -482,9 +499,35 @@ export function PlanVersionsPanel({
                             }}
                           >
                             Drop
+                          </button>{" "}
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              void change({
+                                action: "disable",
+                                item: i.item,
+                                expectedEntry: i.entry,
+                              })
+                            }
+                          >
+                            Disable (optional)
                           </button>
                         </>
-                      ) : null}
+                      ) : (
+                        // Built or accepted: it may still be switched off.
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            void change({
+                              action: "disable",
+                              item: i.item,
+                              expectedEntry: i.entry,
+                            })
+                          }
+                        >
+                          Disable (optional)
+                        </button>
+                      )}
                     </td>
                   ) : null}
                 </tr>

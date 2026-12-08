@@ -487,7 +487,9 @@ plan document (`pymtheg.plan/v1`) defines is planned by its ID and read where it
 is (its status row names the document); changing it or reusing its ID in the
 native plan is refused, and so is an ID several imported documents define.
 One plan version is open at a time; each item is
-`planned`, `dropped` or `carried`. An item is built when a linked symbol is
+`planned`, `dropped`, `carried` or `disabled` (an optional item switched off for
+this version with `disable`, shown but not counted and never blocking finish;
+`select` counts it again). An item is built when a linked symbol is
 present and new or changed since the item entered the version, or when what
 satisfies it or all its parts are built (a requirement that needs several tests
 or fixtures together has one part per clause, each with its own links; status
