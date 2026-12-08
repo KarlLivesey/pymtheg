@@ -21,7 +21,10 @@ export interface PlanVersionEntry {
   item: string;
   /** Free grouping label (a module or area); progress is also given per group. */
   group: string;
-  state: "planned" | "dropped" | "carried" | "built" | "accepted";
+  /** `disabled`: an optional entry switched off for this version: shown,
+   * never counted towards progress or blocking a finish (`select` plans it
+   * again). */
+  state: "planned" | "dropped" | "carried" | "built" | "accepted" | "disabled";
   /** Why it was dropped or carried. */
   reason?: string;
   /** The item's code links when it entered the version, by link ID, with a
@@ -122,4 +125,5 @@ export type EntryProgressState =
   | "accepted"
   | "unverified"
   | "dropped"
-  | "carried";
+  | "carried"
+  | "disabled";

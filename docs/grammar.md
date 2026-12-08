@@ -204,7 +204,13 @@ Machine state may also be an enum (a union whose variants carry no data,
 compared and assigned by variant name) or a record whose fields are Bool,
 Int, Nat or enums; its numeric fields share the state's `in` range. Read a
 field as `r.a`, assign one as `r.a = e;` or the whole record with a record
-literal. Records are compared field by field. Lists are not machine state.
+literal. Records are compared field by field.
+A machine `List` of Bool, Int, Nat or enum values declares its most elements:
+`state waiting: List<Nat> in 0..7 max 4 = [];` (`in` ranges its elements). It
+is read as `waiting.count` and `x in waiting`, and changed only by
+`waiting = waiting + [x];` and `waiting = waiting[1..];`. Checking covers every
+list up to that length, and checks that an append is not reached when it is
+full or a removal when it is empty. Larger lists are not checked.
 
 A machine with `clock 5min;` counts time in whole clock steps (a duration
 that is not a whole number of steps is refused). Time passes by an implicit

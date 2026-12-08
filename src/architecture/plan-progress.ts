@@ -97,7 +97,11 @@ export function progressContext(
 
   const basis = (item: string): Basis => {
     const entry = entryOf(item);
-    if (entry?.state === "dropped" || entry?.state === "carried")
+    if (
+      entry?.state === "dropped" ||
+      entry?.state === "carried" ||
+      entry?.state === "disabled"
+    )
       return { state: entry.state };
     const record = records.record(item);
     // A finished version's outcome. One stored as built before `accepted`
@@ -139,7 +143,11 @@ export function progressContext(
   ): EntryProgressState => {
     // Built by code through either route wins over accepted through either.
     const by = node.by.map(value);
-    const live = node.parts.map(value).filter((p) => p !== "dropped");
+    // A dropped part, or an optional one disabled for this version, is not
+    // waited on.
+    const live = node.parts
+      .map(value)
+      .filter((p) => p !== "dropped" && p !== "disabled");
     const parts = (done: (p: EntryProgressState) => boolean) =>
       live.length > 0 && live.every(done);
     if (by.includes("built") || parts((p) => p === "built")) return "built";
