@@ -1035,6 +1035,20 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       "Reviewed",
       signal,
     );
+    // A revision's records page read while it is the head (from its rows)
+    // is the one read of it once it is not (a side made from its stored
+    // documents, nothing indexed whole).
+    const recordsOfReviewed = () =>
+      studio.architectureRecordsPage(
+        app,
+        reviewed.id,
+        {},
+        {
+          offset: 0,
+          limit: 100,
+        },
+      );
+    const asHead = await recordsOfReviewed();
     const named = await studio.nameArchitectureVersion(
       app,
       reviewed.id,
@@ -1046,6 +1060,7 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       named.snapshotHash,
       (await studio.architectureOverview(app, reviewed.id)).index.snapshotHash,
     );
+    assert.deepEqual(await recordsOfReviewed(), asHead);
     const diff = await studio.compareArchitecture(app, named.id, reviewed.id);
     assert.deepEqual([diff.changed, diff.added, diff.removed], [[], [], []]);
     assert.ok(

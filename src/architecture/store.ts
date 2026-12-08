@@ -838,7 +838,11 @@ export async function readStoreRevisionView(
   const { contentHash } = JSON.parse(record.json) as StoredIndexRecord;
   if (
     !rows.length ||
-    (contentHash !== undefined && documentSetHash(rows) !== contentHash)
+    (contentHash !== undefined && documentSetHash(rows) !== contentHash) ||
+    // A legacy snapshot this locale cannot rebuild is read with the
+    // warning a whole read gives it.
+    (contentHash === undefined &&
+      snapshotIdentityWarning(rows, record.snapshot, undefined))
   )
     return readStoreViewAsync(store, id);
   return storeRecordSide(store, id)?.side.view ?? null;
