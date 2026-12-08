@@ -298,9 +298,13 @@ export function typescriptAnalysis(
       } catch {
         declined("an exception");
       }
+      // The full analysis must not grow over what the session kept: let it
+      // go and have it collected first.
+      const held = !!(scoped.memo ?? scoped.parses ?? scoped.model);
       scoped.memo = undefined;
       scoped.parses = undefined;
       scoped.model = undefined;
+      if (held) context.kept?.release();
       // The full analysis reads the installed declarations afresh.
       if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
       note("full");
