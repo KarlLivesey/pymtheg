@@ -18,11 +18,8 @@ import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { loadProject } from "../language/project.js";
 import { typecheck } from "../semantic/core.js";
-import { readStoreIndexAsync } from "../architecture/store.js";
-import { StudioError } from "./errors.js";
-import * as architectureAccess from "./service-architecture-access.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
-import { recordModel } from "./service-record-model.js";
+import { modelContext, recordModelIn } from "./service-record-model.js";
 
 export type Agreement = "agrees" | "disagrees" | "unresolved";
 
@@ -86,25 +83,18 @@ export async function catalogueContracts(
   offset: number,
   limit: number,
 ): Promise<CatalogueContracts> {
-  const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreIndexAsync(store, revision) : undefined;
-  if (!store || !index)
-    throw new StudioError(404, "Architecture revision not found");
-  const callers = new Set(
-    index.edges
-      .filter((e) => e.pointer[2] === "edges" || e.pointer[2] === "calls")
-      .map((e) => e.from),
-  );
+  // One read of the revision for the page: every model shares it.
+  const context = await modelContext(architecture, revision);
+  const { index, entities } = context;
   // Only an imported catalogue's functions (`["functions", i]`), as the
   // model takes them.
   const functions = index.entities.filter(
     (e) =>
-      callers.has(e.id) &&
+      context.calls.has(e.id) &&
       e.kind === "function" &&
       e.pointer.length === 2 &&
       e.pointer[0] === "functions",
   );
-  const entities = new Map(index.entities.map((e) => [e.id, e]));
   const root = realpathSync(architecture.root);
   // The model is a buffer at a path nothing in the project holds (a file
   // or link there would be read instead), named record-model.pym in output.
@@ -122,7 +112,7 @@ export async function catalogueContracts(
   };
   const checked: FunctionContracts[] = [];
   for (const entity of page) {
-    const model = await recordModel(architecture, index.id, entity.id);
+    const model = recordModelIn(context, entity.id);
     const ir = typecheck(
       loadProject(file, { buffers: { [file]: model.source }, root }),
     );

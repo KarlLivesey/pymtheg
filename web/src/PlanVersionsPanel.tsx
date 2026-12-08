@@ -43,6 +43,11 @@ interface Item {
     title: string;
     links: { identity: string; path: string }[];
   }[];
+  /** Not built yet: the parts (clauses) it still waits on. */
+  missingParts?: { item: string; title: string; state: string }[];
+  missingPartsTotal?: number;
+  /** Only all its live parts build it. */
+  requires?: "parts";
 }
 interface Status {
   revision: string;
@@ -365,6 +370,24 @@ export function PlanVersionsPanel({
                         counts as built once that code changes.
                       </div>
                     )}
+                    {i.missingParts?.length ? (
+                      <div className="muted">
+                        Waits on parts:{" "}
+                        {i.missingParts
+                          .map(
+                            (p) =>
+                              `${shownRecordId(p.item)} ${p.title} (${stateLabel[p.state] ?? p.state})`,
+                          )
+                          .join(", ")}
+                        {(i.missingPartsTotal ?? 0) > i.missingParts.length
+                          ? `, … (${i.missingPartsTotal})`
+                          : ""}
+                      </div>
+                    ) : i.requires && i.state === "planned" ? (
+                      <div className="muted">
+                        Built only by its parts, and it has no live part
+                      </div>
+                    ) : null}
                   </td>
                   <td>
                     {i.links.length

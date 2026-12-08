@@ -11,6 +11,7 @@
  * validated. */
 import { nodeKey, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
+import type { Type } from "../semantic/core-types.js";
 import { stringBuiltin } from "../semantic/core-strings.js";
 import { callReceiver } from "./facts-core.js";
 import { result } from "../reporting/report.js";
@@ -35,6 +36,9 @@ interface Requirement {
   /** Its assumptions are the result's. */
   subject: Expr;
   codes: { violated: string; unshown: string };
+  /** The executor's violation code a replayed witness must give, when it
+   * differs from `mode` (a range result: `range`, not division's). */
+  replay?: "range";
   /** The definite finding: replayed `inputs`, reached, or if reached. */
   violated: (inputs: string | null, reached: boolean) => string;
   unshown: string;
@@ -100,6 +104,110 @@ export function requirement(ir: ProjectIR, e: Expr): Requirement | null {
     );
   return null;
 }
+/** A ranged type's values, as the type checker resolved them. */
+type Range = { min: bigint; max: bigint; name: string };
+const rangeOf = (t: Type | undefined): Range | undefined =>
+  t?.kind === "primitive" ? t.range : undefined;
+/** The range of an expression's value, or of a written type. */
+const valueRange = (ir: ProjectIR, e: Expr) =>
+  rangeOf(ir.info.get(nodeKey(e.span))?.type);
+const typeRange = (ir: ProjectIR, type: Span) =>
+  rangeOf(ir.types.get(nodeKey(type)));
+/** `value` within `range`: a ranged result of `+ - * / %`, or a value a
+ * typed let converts to a ranged type (C016 when it is not, C017 when it is
+ * not shown to be). */
+function withinRange(
+  value: Expr,
+  range: Range,
+  what: string,
+  hint: string,
+): Requirement {
+  const span = value.span,
+    bounds = `${range.name}'s range ${range.min}..${range.max}`;
+  return {
+    mode: "arithmetic",
+    property: "range",
+    condition: {
+      kind: "binary",
+      op: "&&",
+      left: compare(">=", value, literal(range.min, span)),
+      right: compare("<=", value, literal(range.max, span)),
+      span,
+    },
+    at: span,
+    subject: value,
+    codes: { violated: "C016", unshown: "C017" },
+    replay: "range",
+    violated: (inputs, reached) =>
+      inputs
+        ? `${what} leaves ${bounds} for source inputs ${inputs}. This example was replayed through the source executor.`
+        : reached
+          ? `${what} leaves ${bounds} here`
+          : `${what} leaves ${bounds} here if reached. Source-path reachability has not been validated.`,
+    unshown: `${what} is not shown to stay within ${bounds}. ${hint}`,
+    obligation: `Establish that ${what.toLowerCase()} stays within ${bounds}`,
+    reach: `Validate source-path reachability for this ${range.name} value`,
+  };
+}
+/** A guard on both factors that the interval facts prove keeps their
+ * product in `range`: each within the square root of its smaller bound. */
+function productGuard(range: Range): string {
+  const limit =
+      range.min < 0n && -range.min < range.max ? -range.min : range.max,
+    k = squareRoot(limit);
+  return range.min < 0n
+    ? `if -${k} <= a && a <= ${k} && -${k} <= b && b <= ${k}`
+    : `if a <= ${k} && b <= ${k}`;
+}
+/** The largest whole number whose square is at most `n` (n >= 0). */
+function squareRoot(n: bigint): bigint {
+  if (n < 2n) return n;
+  let x = n,
+    y = (x + 1n) / 2n;
+  while (y < x) {
+    x = y;
+    y = (x + n / x) / 2n;
+  }
+  return x;
+}
+/** The range a ranged result of `+ - * / %` must stay in, or null. */
+export function rangedArithmetic(ir: ProjectIR, e: Expr): Requirement | null {
+  if (e.kind !== "binary" || !["+", "-", "*", "/", "%"].includes(e.op))
+    return null;
+  const range = valueRange(ir, e);
+  return range
+    ? withinRange(
+        e,
+        range,
+        `The result of ${e.op}`,
+        e.op === "-"
+          ? "Add a guard, for example if b <= a."
+          : e.op === "*"
+            ? `Add a guard, for example ${productGuard(range)}.`
+            : e.op === "+"
+              ? `Add a guard, for example if a <= ${range.max} - b.`
+              : "Add a guard on its operands.",
+      )
+    : null;
+}
+/** A typed let's conversion of `value` to the ranged type at `type`, or
+ * null when the value is already of that range or a narrower one. */
+export function narrowing(
+  ir: ProjectIR,
+  value: Expr,
+  type: Span,
+): Requirement | null {
+  const range = typeRange(ir, type),
+    from = valueRange(ir, value);
+  if (!range || (from && from.min >= range.min && from.max <= range.max))
+    return null;
+  return withinRange(
+    value,
+    range,
+    `The value converted to ${range.name}`,
+    `Add a guard, for example if n <= ${range.max}.`,
+  );
+}
 /** A position `at`, or slice bounds, within a list or String of `size`. */
 function positions(
   e: Expr,
@@ -152,12 +260,14 @@ export function checkDefined(
   need: Requirement,
   span: Span,
   env: Facts,
+  /** The property's own position, when not `span`'s start. */
+  id: number = span.start,
 ): void {
   const { ir, owner, results, blocked, confirm, invalidSource } = scope;
   const valid = truth(ir, need.condition, env);
   const witness =
     valid !== true && !invalidSource.has(owner.id)
-      ? confirm(owner, env, span, need.condition, need.mode)
+      ? confirm(owner, env, span, need.condition, need.replay ?? need.mode)
       : null;
   const reached = !!witness || !env.has(conditionalPath);
   const diagnostics =
@@ -189,7 +299,7 @@ export function checkDefined(
         : [];
   const undefinedHere = !!witness || valid === false;
   results.push(
-    result(ir, `${owner.id}/${need.property}/${span.start}`, need.mode, {
+    result(ir, `${owner.id}/${need.property}/${id}`, need.mode, {
       outcome:
         undefinedHere && reached
           ? "counterexample"

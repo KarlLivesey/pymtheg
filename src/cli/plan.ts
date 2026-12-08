@@ -50,14 +50,17 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          only changed headings are written
   add RECORD [--group NAME] [--title TEXT] [--kind KIND] [--note TEXT]
       [--status STATUS] [--acceptance TEXT] [--owner NAME] [--parent RECORD|none]
-      [--path PATH] [--symbol NAME] [--signature TEXT]
+      [--requires parts|none] [--path PATH] [--symbol NAME] [--signature TEXT]
       [--connect KIND:RECORD]... [--disconnect KIND:RECORD]...
                                          create or change one record and plan it;
                                          --path, --symbol and --signature replace its location;
-                                         --status accepted settles a decision or risk
+                                         --status accepted settles a decision or risk;
+                                         --requires parts: only all its live parts build it,
+                                         not its own code links
   add --file FILE                        plan several records in one step: a JSON list of
                                          {item, group?, title?, kind?, note?, status?, acceptance?,
-                                         owner?, parent?, location?, connections?, disconnect?}
+                                         owner?, parent?, requires?, location?, connections?,
+                                         disconnect?}
                                          (MCP plan_versions items); connections may name
                                          records the same file creates
   drop|carry|replan RECORD [--reason TEXT]
@@ -109,6 +112,7 @@ const recordOptions = [
   "--acceptance",
   "--owner",
   "--parent",
+  "--requires",
   "--path",
   "--symbol",
   "--signature",
@@ -145,6 +149,9 @@ function recordFields(
       : {}),
   };
   const parent = values.get("--parent");
+  const requires = values.get("--requires");
+  if (requires !== undefined && requires !== "parts" && requires !== "none")
+    throw usage("--requires takes parts or none");
   const fields: Omit<PlanRecordInput, "item"> = {
     title: values.get("--title"),
     kind: kind as PlanKind | undefined,
@@ -153,6 +160,7 @@ function recordFields(
     acceptance: values.get("--acceptance"),
     owner: values.get("--owner"),
     parent: parent === "none" ? null : parent,
+    requires: requires === "none" ? null : requires,
     location: Object.keys(location).length ? location : undefined,
     connections: connections("--connect"),
     disconnect: connections("--disconnect"),
@@ -206,6 +214,11 @@ function statusText(s: PlanVersionStatus): string[] {
         i.links
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
+        (i.missingParts?.length
+          ? `\n    waits on parts: ${i.missingParts.map((p) => `${p.item} (${p.state})`).join(", ")}${(i.missingPartsTotal ?? 0) > i.missingParts.length ? `, … (${i.missingPartsTotal})` : ""}`
+          : i.requires && i.state === "planned"
+            ? "\n    requires parts, and has no live part to build it"
+            : "") +
         (i.proposal?.status === "proposed"
           ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
           : i.proposal

@@ -197,7 +197,12 @@ export function mergeArchitectureImport(
       sourceRegistryPath,
       headingRegistryPath,
     ]),
-    byPath = new Map(current.map((d) => [d.path, d]));
+    byPath = new Map(current.map((d) => [d.path, d])),
+    // The native plan is kept in pages (no plan.json, native pages).
+    pagedPlan = nativePlanDocuments(
+      current.map((d) => d.path),
+      () => current.find((d) => d.path === sourceRegistryPath)?.text,
+    ).some((path) => path !== nativePlanPath);
   const previous = registry.sources.find((s) => s.id === source.id),
     old = new Map(
       previous?.documents.map((d) => [d.sourcePath ?? d.path, d]) ?? [],
@@ -433,6 +438,20 @@ export function mergeArchitectureImport(
       }
       if (!owner.has(d.path)) adopted.push(d.path);
       changed.push(d.path);
+    } else if (d.path === nativePlanPath && pagedPlan) {
+      // An incoming plan.json would become the native plan in place of the
+      // pages: protected as a plan.json the project holds would be.
+      const choice = conflict(
+        d.path,
+        `${d.path} would replace the native plan kept in pages. Import cannot replace it.`,
+        null,
+        d.text,
+        true,
+      );
+      if (choice === "pending") continue;
+      if (choice === "keep-both") preserveBoth(d, sourcePath);
+      keptLocal.push(d.path);
+      continue;
     } else added.push(d.path);
     byPath.set(d.path, d);
     track(sourcePath, d.path, nextHash);

@@ -491,7 +491,10 @@ One plan version is open at a time; each item is
 this version with `disable`, shown but not counted and never blocking finish;
 `select` counts it again). An item is built when a linked symbol is
 present and new or changed since the item entered the version, or when what
-satisfies it or all its parts are built; a link the graph cannot confirm makes
+satisfies it or all its parts are built (a requirement that needs several tests
+or fixtures together has one part per clause, each with its own links; status
+names the parts it still waits on; with `requires: parts` on the record, CLI
+`--requires parts`, only all its live parts build it, never its own links); a link the graph cannot confirm makes
 it `unverified`. A decision, risk, actor or external system that its status
 settles is `accepted`, counted apart from built: built always rests on code. A
 linked symbol counts its members (a Go type its methods, a Rust struct its impl
