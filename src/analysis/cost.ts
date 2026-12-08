@@ -133,6 +133,8 @@ export function evaluate(
     }
   }
 }
+/** The binding that counts every value sent on `channel` so far. */
+const sentSoFar = (channel: string) => `\0sent ${channel}`;
 const containsUnknown = (c: Cost): boolean =>
   c.kind === "unknown" || ("terms" in c && c.terms.some(containsUnknown));
 /** Sizes a branch or loop body reassigns are no longer known after it. */
@@ -606,13 +608,18 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             // Branch blocks share channels: a loop receiving on one runs at
             // most once per value the block's branches send on it. A branch
             // may wait for another, so their times add rather than overlap.
+            // An earlier block's values may still be buffered, so a loop
+            // here may receive every value sent on the channel so far.
             const shared = s.body.some((b) => b.kind === "branch");
             if (shared)
-              for (const channel of sentChannels(s.body))
-                bindings.set(
-                  channel,
+              for (const channel of sentChannels(s.body)) {
+                const sent = add(
+                  bindings.get(sentSoFar(channel)) ?? zero,
                   sendsTo(channel, s.body, (e) => resolvedSize(e, bindings)),
                 );
+                bindings.set(sentSoFar(channel), sent);
+                bindings.set(channel, sent);
+              }
             const branches = s.body.map((b) =>
               b.kind === "branch"
                 ? walk(b.body, new Map(bindings))
