@@ -262,6 +262,18 @@ export function indexRecords(index: ArchitectureIndex): IndexRecord[] {
   return records;
 }
 
+/** The index records this process last committed to a database, and the
+ * token that commit left in it (`recorded_index`). While the database holds
+ * that token, its document, entity and link rows hold exactly these
+ * records: only `commitIndexRecords` writes those kinds, and a commit by
+ * any other writer, or one rolled back, leaves another token or the one
+ * before. The next commit then compares the index with these, not with
+ * every row. */
+const committedIndex = new WeakMap<
+  DatabaseSync,
+  { token: string; records: Map<string, IndexRecord> }
+>();
+
 /** Records checkpoint `checkpoint` of snapshot `snapshot` as holding
  * `records` (`indexRecords`, which it takes): what it no longer holds is
  * recorded gone. */
@@ -272,15 +284,43 @@ export function commitIndexRecords(
   snapshot: string,
   time: string,
 ) {
-  records.push(["checkpoint", checkpoint, snapshot]);
-  commit(history, records, checkpoint, true, time);
+  const db = history.db;
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS recorded_index (one INTEGER PRIMARY KEY CHECK (one = 1), token TEXT NOT NULL)",
+  );
+  const held = committedIndex.get(db),
+    token = db.prepare("SELECT token FROM recorded_index").get()?.token;
+  // The first record of each kind and key counts, as `commit` takes them.
+  const next = new Map<string, IndexRecord>();
+  for (const record of records) {
+    const at = record[0] + "\0" + record[1];
+    if (!next.has(at)) next.set(at, record);
+  }
+  const checkpointRecord: IndexRecord = ["checkpoint", checkpoint, snapshot];
+  if (held && held.token === token) {
+    const changed: IndexRecord[] = [];
+    for (const [at, record] of next)
+      if (held.records.get(at)?.[2] !== record[2]) changed.push(record);
+    const gone: [string, string][] = [];
+    for (const [at, [kind, key]] of held.records)
+      if (!next.has(at)) gone.push([kind, key]);
+    commit(history, [...changed, checkpointRecord], checkpoint, gone, time);
+  } else
+    commit(history, [...records, checkpointRecord], checkpoint, true, time);
+  const mark = randomUUID();
+  db.prepare(
+    "INSERT INTO recorded_index VALUES (1, ?) ON CONFLICT(one) DO UPDATE SET token=excluded.token",
+  ).run(mark);
+  committedIndex.set(db, { token: mark, records: next });
 }
 
 function commit(
   history: RecordedHistory,
   values: [string, string, string | null][],
   checkpoint: string | null,
-  replace: boolean,
+  /** True: every document, entity and link record not in `values` is
+   * gone. Or the kind and key of each record known gone. */
+  replace: boolean | readonly [string, string][],
   time?: string,
   checkQuota = true,
 ) {
@@ -320,15 +360,21 @@ function commit(
     // Records the index no longer holds. A record not in `values` was not
     // written above, so its row still holds its earlier state.
     const gone: SharedRecord[] = [];
-    for (const row of history.db
-      .prepare(
-        "SELECT * FROM shared_record_ids WHERE kind IN ('document','entity','link') AND hash IS NOT NULL",
-      )
-      .iterate()) {
-      const record = row as unknown as SharedRecord;
-      if (!retained.has(JSON.stringify([record.kind, record.key])))
-        gone.push(record);
-    }
+    if (replace === true)
+      for (const row of history.db
+        .prepare(
+          "SELECT * FROM shared_record_ids WHERE kind IN ('document','entity','link') AND hash IS NOT NULL",
+        )
+        .iterate()) {
+        const record = row as unknown as SharedRecord;
+        if (!retained.has(JSON.stringify([record.kind, record.key])))
+          gone.push(record);
+      }
+    else
+      for (const [kind, key] of replace) {
+        const record = lookup.get(kind, key) as SharedRecord | undefined;
+        if (record && record.hash !== null) gone.push(record);
+      }
     const clear = history.db.prepare(
       "UPDATE shared_record_ids SET hash=NULL WHERE id=?",
     );
