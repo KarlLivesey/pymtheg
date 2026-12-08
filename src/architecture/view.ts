@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: MIT
+/**
+ * One revision's architecture records as readers ask for them: a record by
+ * ID, a record's edges out and in, the records of a name, or every record
+ * and edge in index order. Readers ask the view, not the index's arrays, so
+ * the native plan's records can later be read from the planning rows on
+ * demand (through the one projection, plan-entity.ts) instead of being held
+ * in memory for every read; each answer stays the index's.
+ */
+import type {
+  ArchitectureEdge,
+  ArchitectureEntity,
+  ArchitectureIndex,
+} from "./schema.js";
+
+export interface ArchitectureView {
+  readonly id: string;
+  readonly documents: ArchitectureIndex["documents"];
+  readonly warnings: readonly string[];
+  /** The record with this ID (the first, as the index lists them). */
+  entity(id: string): ArchitectureEntity | undefined;
+  /** Every record with this ID, in index order: an ID the index lists more
+   * than once (one crafted to equal a conflict's renamed ID) has several. */
+  withId(id: string): readonly ArchitectureEntity[];
+  /** Every record, in index order. */
+  entities(): Iterable<ArchitectureEntity>;
+  /** Every edge, in index order. */
+  edges(): Iterable<ArchitectureEdge>;
+  /** The edges from this record, in index order. */
+  edgesFrom(id: string): readonly ArchitectureEdge[];
+  /** The edges to this record, in index order. */
+  edgesInto(id: string): readonly ArchitectureEdge[];
+  /** The records whose key (name) is `key`, in index order. */
+  byKey(key: string): readonly ArchitectureEntity[];
+}
+
+/** A view of a whole index held in memory. Each lookup table is built on
+ * its first use. */
+export function indexView(index: ArchitectureIndex): ArchitectureView {
+  let byId: Map<string, ArchitectureEntity[]> | undefined;
+  let byKey: Map<string, ArchitectureEntity[]> | undefined;
+  let from: Map<string, ArchitectureEdge[]> | undefined;
+  let into: Map<string, ArchitectureEdge[]> | undefined;
+  const group = <T>(items: readonly T[], keyOf: (item: T) => string) => {
+    const map = new Map<string, T[]>();
+    for (const item of items) {
+      const key = keyOf(item);
+      const list = map.get(key);
+      if (list) list.push(item);
+      else map.set(key, [item]);
+    }
+    return map;
+  };
+  return {
+    id: index.id,
+    documents: index.documents,
+    warnings: index.warnings,
+    entity: (id) => (byId ??= group(index.entities, (e) => e.id)).get(id)?.[0],
+    withId: (id) => (byId ??= group(index.entities, (e) => e.id)).get(id) ?? [],
+    entities: () => index.entities,
+    edges: () => index.edges,
+    edgesFrom: (id) =>
+      (from ??= group(index.edges, (e) => e.from)).get(id) ?? [],
+    edgesInto: (id) => (into ??= group(index.edges, (e) => e.to)).get(id) ?? [],
+    byKey: (key) =>
+      (byKey ??= group(index.entities, (e) => e.key)).get(key) ?? [],
+  };
+}
+
+/** A reader's source as a view: a view as it is, an index viewed whole. */
+export const asView = (
+  source: ArchitectureIndex | ArchitectureView,
+): ArchitectureView =>
+  typeof (source as ArchitectureView).entity === "function"
+    ? (source as ArchitectureView)
+    : indexView(source as ArchitectureIndex);

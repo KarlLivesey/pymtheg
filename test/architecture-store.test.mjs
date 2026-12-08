@@ -211,6 +211,31 @@ test("search is case-insensitive for Unicode and hides internal registry files",
         ["decision.md"],
         query,
       );
+    // A match whose stored text no longer has its hash is refused, not
+    // shown; so is a revision missing a document row its save recorded.
+    const later = await saveStoreCheckpoint(store, "Later", "test", [
+      { path: "kept.md", text: "Kept text" },
+      { path: "gone.md", text: "Gone text" },
+    ]);
+    store.db
+      .prepare("UPDATE blobs SET text = ? WHERE hash = ?")
+      .run(
+        "CAFÉ policy: altered. Searchneedle.",
+        hash("CAFÉ policy: retain résumé fields. Searchneedle."),
+      );
+    assert.throws(
+      () => searchStore(store, index.id, "searchneedle"),
+      /Stored architecture document is corrupt/,
+    );
+    store.db
+      .prepare(
+        "DELETE FROM documents WHERE path = 'gone.md' AND revision = (SELECT snapshot FROM checkpoints WHERE id = ?)",
+      )
+      .run(later.id);
+    assert.throws(
+      () => searchStore(store, later.id, "kept"),
+      /Stored architecture document identity mismatch/,
+    );
   }));
 
 test("an older database opens with its revision IDs, documents and draft intact", () =>
