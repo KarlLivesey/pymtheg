@@ -27,7 +27,14 @@ import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
 import { fileDigest, folderDigest, readFolderText } from "./design-folder.js";
-import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
+import {
+  ArchitectureConflict,
+  nativePlanDocuments,
+  nativePlanPath,
+  pageRecords,
+  planPagePath,
+  sourceRegistryPath,
+} from "./import-merge.js";
 import { planItemSchema, type ArchitectureDocument } from "./schema.js";
 
 /** Relative path in the design folder → file text. */
@@ -57,17 +64,25 @@ export function fileNameProblem(id: string, what: string, suffix = "") {
     : null;
 }
 /** Why a native plan record of this index cannot name its design file
- * (`plan/records/<ID>.json`), or null. */
+ * (`plan/records/<ID>.json`), or null. The native plan is `plan.json` or
+ * its pages among `documents` (plan-pages.ts). */
 export function planRecordNameProblem(
   entities: readonly {
     id: string;
     conflictOf?: string | undefined;
     document: string;
   }[],
+  documents: readonly ArchitectureDocument[],
 ): string | null {
+  const native = new Set(
+    nativePlanDocuments(
+      documents.map((d) => d.path),
+      () => documents.find((d) => d.path === sourceRegistryPath)?.text,
+    ),
+  );
   for (const entity of entities) {
     const id = entity.conflictOf ?? entity.id;
-    if (entity.document !== nativePlanPath || !id.startsWith("plan:")) continue;
+    if (!native.has(entity.document) || !id.startsWith("plan:")) continue;
     const record = id.slice("plan:".length);
     const problem = fileNameProblem(
       record,
@@ -85,33 +100,103 @@ const parseJson = (value: string | null) =>
 
 export function designText({ documents, design }: DesignContent): DesignText {
   const files: DesignText = new Map(Object.entries(designFolderFiles));
+  const plan = splitNativePlan(documents);
+  const split = new Set(plan?.paths);
   for (const document of documents)
-    for (const [path, text] of documentText(document)) files.set(path, text);
+    if (!split.has(document.path))
+      files.set("documents/" + document.path, document.text);
+  if (plan) for (const [path, text] of planFiles(plan)) files.set(path, text);
   for (const [path, text] of designDataText(design)) files.set(path, text);
   return files;
 }
 
-/** The files of one head document: the native plan split into its record
- * files when its text is canonical, any other document verbatim. */
+/** The files of one head document: the native plan in one document
+ * (`plan.json`) split into its record files when its text is canonical,
+ * any other document verbatim. */
 export function documentText(document: ArchitectureDocument): DesignText {
-  const files: DesignText = new Map();
   const plan =
     document.path === nativePlanPath ? splitPlan(document.text) : null;
-  if (!plan) {
-    files.set("documents/" + document.path, document.text);
-    return files;
-  }
+  return plan
+    ? planFiles(plan)
+    : new Map([["documents/" + document.path, document.text]]);
+}
+
+/** A native plan as its files hold it: its own fields (`items: []`) and
+ * its records in plan order. */
+export interface SplitPlan {
+  document: Record<string, unknown>;
+  items: { id: string }[];
+}
+
+/** The plan files of a split plan. */
+export function planFiles(plan: SplitPlan): DesignText {
+  const files: DesignText = new Map();
   files.set("plan/document.json", pretty(plan.document));
-  files.set(
-    "plan/order",
-    plan.items.map((i) => fileName(i.id) + "\n").join(""),
-  );
+  files.set("plan/order", planOrder(plan.items));
   for (const item of plan.items)
     files.set(
       `plan/records/${fileName(item.id)}.json`,
       pretty(canonicalPlanItem(item)),
     );
   return files;
+}
+/** The `plan/order` text of records in plan order. */
+export const planOrder = (items: readonly { id: string }[]) =>
+  items.map((i) => fileName(i.id) + "\n").join("");
+
+/**
+ * The native plan of a revision's `documents` (plan-pages.ts), split as one
+ * plan whether it is kept in `plan.json` or in pages, with the paths it was
+ * read from; null when it has none or is not split: a document not in its
+ * canonical text, pages whose own fields differ, or a record ID twice. The
+ * folder never holds page boundaries; loading it makes pages again
+ * (`nativePlanText`).
+ */
+export function splitNativePlan(
+  documents: readonly ArchitectureDocument[],
+): (SplitPlan & { paths: string[] }) | null {
+  const text = new Map(documents.map((d) => [d.path, d.text]));
+  const paths = nativePlanDocuments([...text.keys()], () =>
+    text.get(sourceRegistryPath),
+  );
+  if (!paths.length) return null;
+  const plan = joinPlans(paths.map((path) => splitPlan(text.get(path)!)));
+  return plan && { ...plan, paths };
+}
+
+/** One plan of the splits of a native plan's documents, in plan order;
+ * null unless each is split with the same own fields and no record ID
+ * repeats. */
+export function joinPlans(splits: readonly (SplitPlan | null)[]) {
+  if (!splits.length || splits.some((s) => !s)) return null;
+  const fields = JSON.stringify(splits[0]!.document);
+  if (splits.some((s) => JSON.stringify(s!.document) !== fields)) return null;
+  const items = splits.flatMap((s) => s!.items);
+  if (new Set(items.map((i) => fileName(i.id))).size !== items.length)
+    return null;
+  return { document: splits[0]!.document, items };
+}
+
+/** The native plan documents a split plan is kept in: `plan.json` up to
+ * one page of records, else pages of `pageRecords` in plan order, skipping
+ * page paths other documents (`taken`) hold. */
+export function nativePlanText(
+  plan: SplitPlan,
+  taken: ReadonlySet<string>,
+): ArchitectureDocument[] {
+  const text = (items: readonly unknown[]) =>
+    JSON.stringify({ ...plan.document, items }, null, 2);
+  if (plan.items.length <= pageRecords)
+    return [{ path: nativePlanPath, text: text(plan.items) }];
+  const pages: ArchitectureDocument[] = [];
+  for (let at = 0, n = 1; at < plan.items.length; at += pageRecords, n++) {
+    while (taken.has(planPagePath(n))) n++;
+    pages.push({
+      path: planPagePath(n),
+      text: text(plan.items.slice(at, at + pageRecords)),
+    });
+  }
+  return pages;
 }
 
 /** The files of the design data: plan versions, code links and history. */
@@ -171,7 +256,7 @@ function canonicalPlanItem(item: { id: string }) {
     : item;
 }
 
-function splitPlan(text: string) {
+export function splitPlan(text: string): SplitPlan | null {
   let plan: { items?: unknown };
   try {
     plan = JSON.parse(text) as { items?: unknown };
@@ -211,9 +296,8 @@ export function planTextChanges(
   const made: DesignText = new Map();
   if (JSON.stringify(a.document) !== JSON.stringify(b.document))
     made.set("plan/document.json", pretty(b.document));
-  const order = (items: { id: string }[]) =>
-    items.map((i) => fileName(i.id) + "\n").join("");
-  if (order(a.items) !== order(b.items)) made.set("plan/order", order(b.items));
+  if (planOrder(a.items) !== planOrder(b.items))
+    made.set("plan/order", planOrder(b.items));
   const held = new Map(a.items.map((i) => [i.id, JSON.stringify(i)]));
   for (const item of b.items)
     if (held.get(item.id) !== JSON.stringify(item))
@@ -282,7 +366,12 @@ const entry = (
 
 /** Rebuilds documents and design data from the text form. Throws on text
  * that is not a whole design (unreadable JSON, a missing record). */
-export function parseDesignText(files: DesignText): DesignContent {
+export function parseDesignText(
+  files: DesignText,
+  /** Paths the folder cannot show (a private source's documents): a plan
+   * loaded in pages skips them as it skips the folder's own. */
+  taken: ReadonlySet<string> = new Set(),
+): DesignContent {
   const documents: ArchitectureDocument[] = [];
   const read = (path: string) => {
     const text = files.get(path);
@@ -304,11 +393,17 @@ export function parseDesignText(files: DesignText): DesignContent {
     const order = read("plan/order").split("\n").filter(Boolean);
     if (new Set(order).size !== order.length)
       throw Error("Design text plan/order names a record twice");
-    plan.items = order.map((name) => json(`plan/records/${name}.json`));
-    documents.push({
-      path: nativePlanPath,
-      text: JSON.stringify(plan, null, 2),
-    });
+    documents.push(
+      ...nativePlanText(
+        {
+          document: plan,
+          items: order.map(
+            (name) => json(`plan/records/${name}.json`) as { id: string },
+          ),
+        },
+        new Set([...taken, ...documents.map((d) => d.path)]),
+      ),
+    );
   }
   documents.sort((a, b) => compareText(a.path, b.path));
   const design: DesignData = {

@@ -13,7 +13,11 @@ import {
   planningIntegrityRegression,
   removedRecords,
 } from "./planning-integrity.js";
-import { indexSchema, type ArchitectureIndex } from "./schema.js";
+import {
+  indexSchema,
+  type ArchitectureDocument,
+  type ArchitectureIndex,
+} from "./schema.js";
 
 export const preparedSaveSchema = z
   .object({
@@ -36,12 +40,14 @@ export type PreparedSave = z.infer<typeof preparedSaveSchema>;
 export function prepareSave(
   before: ArchitectureIndex | null,
   after: ArchitectureIndex,
+  /** The documents `after` indexes. */
+  documents: readonly ArchitectureDocument[],
 ): PreparedSave {
   return {
     id: after.snapshotHash ?? after.id,
     documents: after.documents,
     warnings: after.warnings,
-    nameProblem: planRecordNameProblem(after.entities),
+    nameProblem: planRecordNameProblem(after.entities, documents),
     // A first save is checked against an empty design, as any later save
     // is against its head: duplicate IDs and the other planning rules hold
     // from the start.
