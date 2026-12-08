@@ -7,6 +7,7 @@ import { StudioError } from "./service.js";
 import { draftKeySchema } from "../architecture/draft.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
+import { withVerificationRuns } from "./history-file.js";
 import {
   codeLinkDifference,
   listCodeLinks,
@@ -415,7 +416,15 @@ export async function architectureReadRoutes({
       ),
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/history")
-    return send(await studio.storageHooks.exportArchitectureHistory(service));
+    return send(
+      (
+        await withVerificationRuns(
+          service,
+          await studio.storageHooks.exportArchitectureHistory(service),
+          false,
+        )
+      ).archive,
+    );
   if (req.method === "GET" && url.pathname === "/api/architecture/export")
     return send(
       await studio.exportArchitecture(
