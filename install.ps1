@@ -141,7 +141,9 @@ function Remove-UnusedVersion($v) {
   if (-not (Test-Path -LiteralPath $d -PathType Container)) { return $true }
   # Windows renames a folder whose node.exe runs, then cannot delete it: a
   # running process is looked for first.
-  if ((Get-VersionHolders $v).Count) { return $false }
+  # Counted as an array: one holder alone is not unwrapped to an object
+  # without .Count (Windows PowerShell 5.1).
+  if (@(Get-VersionHolders $v).Count) { return $false }
   $aside = Join-Path $Versions (".prune-" + [guid]::NewGuid())
   try { [System.IO.Directory]::Move($d, $aside) } catch { return $false }
   [System.IO.Directory]::Delete($aside, $true)
@@ -162,17 +164,19 @@ if ($Uninstall) {
     if ($holders.Count) {
       # Windows cannot delete a running program's files: -Force stops them.
       Write-Host ("Stopping these processes, then removing:`n  " + ($holders -join "`n  "))
-      # Each is stopped, then waited for by its handle until it has exited.
-      # A process one of them started before it stopped (a sync child) is
-      # found by the next look: done when a look finds none.
+      # Each is stopped, then the ones stopped are waited for by their
+      # handles until they have exited (one Stop-Process could not stop is
+      # not waited for). A process one of them started before it stopped (a
+      # sync child) is found by the next look: done when a look finds none,
+      # and refused when it finds only processes already stopped.
       $tried = @{}
       while (($running = @(Get-VersionHolders '' | ForEach-Object { $_.Process })).Count) {
         if (-not @($running | Where-Object { -not $tried.ContainsKey($_.Id) }).Count) {
           throw ("Could not stop: " + (($running | ForEach-Object { "process $($_.Id)" }) -join ', ') + '; nothing more was removed.')
         }
         foreach ($held in $running) { $tried[$held.Id] = $true }
-        $running | Stop-Process -Force -ErrorAction SilentlyContinue
-        $running | Wait-Process -ErrorAction SilentlyContinue
+        $stopped = @($running | Stop-Process -Force -PassThru -ErrorAction SilentlyContinue)
+        $stopped | Wait-Process -ErrorAction SilentlyContinue
       }
     }
     # Agents started from the entries 'pymtheg install' added would fail once
