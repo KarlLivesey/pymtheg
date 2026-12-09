@@ -25,10 +25,10 @@ export function PlanProgress({
   const waiting = plan.toBuild;
   return (
     <section aria-label="Plan progress">
-      <h3>
+      <h2>
         Plan {version.title || version.id}
         {version.status === "finished" ? " (finished)" : ""}
-      </h3>
+      </h2>
       <p>
         {progress.built} of {progress.total} built
         {progress.unverified ? ` · ${progress.unverified} not verified` : ""}
@@ -48,7 +48,7 @@ export function PlanProgress({
       )}
       {waiting.length > 0 && (
         <>
-          <h4>Still to build</h4>
+          <h3>Still to build</h3>
           <ul className="code-graph-plan-items">
             {waiting.map((item) => (
               <li key={item.item}>
@@ -142,7 +142,7 @@ export function PlannedNotes({
     read.key === key || (read.shown === shown && !read.error) ? read : null;
   return (
     <section aria-label="Planned" aria-busy={!!key && read.key !== key}>
-      <h4>Planned</h4>
+      <h3>Planned</h3>
       {!items.length && !pending && (
         <p className="muted">No planned item links to this code.</p>
       )}
@@ -331,7 +331,7 @@ export function PlanDrift({
     !drift.unconfirmed.length;
   return (
     <section aria-label="Plan and code drift">
-      <h4>Drift</h4>
+      <h3>Drift</h3>
       {quiet && (
         <p className="muted">
           {drift.compared
