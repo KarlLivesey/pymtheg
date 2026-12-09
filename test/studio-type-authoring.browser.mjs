@@ -28,7 +28,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("type Request");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   await page
     .locator(".visual-definition")
     .filter({ hasText: "Request" })

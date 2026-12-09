@@ -33,7 +33,7 @@ async function open() {
 try {
   await writeFile(join(root, "main.pym"), source);
   let page = await open();
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   await page
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();

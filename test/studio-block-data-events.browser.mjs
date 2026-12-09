@@ -34,7 +34,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("machine Counter");
   await page.getByLabel("Check as I edit").uncheck();
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks
     .locator(".visual-definition")

@@ -34,7 +34,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("for i in 3");
   await page.getByLabel("Check as I edit").uncheck();
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const field = () => page.getByLabel("Number of repetitions", { exact: true });
   await expect(field()).toHaveValue("3");
   let release, fetched;
@@ -103,9 +103,7 @@ try {
   page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await expect(
-    page.getByRole("button", { name: "Blocks", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("switch", { name: "Blocks" })).toBeChecked();
   await expect(field()).toHaveValue("8");
   await expect(
     page.getByLabel("What still needs deciding?", { exact: true }),
