@@ -158,15 +158,23 @@ export function whileCurrent(
 
 /** Each plan document's owners by its text's hash (`plan_documents`): they
  * follow from its text alone, so a save, which reads the owners of a whole
- * plan, reads again only those of the documents it changed. At most a few
- * thousand documents' are kept. */
+ * plan, reads again only those of the documents it changed. At most
+ * `ownersKept` owner names are kept, the earliest read let go first. */
 const ownersByHash = new Map<string, readonly string[]>();
+const ownersKept = 65536;
+let ownersHeld = 0;
 const keepOwners = (hash: string, owners: readonly string[]) => {
-  ownersByHash.delete(hash);
+  if (ownersByHash.has(hash) || owners.length > ownersKept) return;
   ownersByHash.set(hash, owners);
-  if (ownersByHash.size > 4096)
-    ownersByHash.delete(ownersByHash.keys().next().value!);
+  ownersHeld += owners.length;
+  for (const [oldest, list] of ownersByHash) {
+    if (ownersHeld <= ownersKept) break;
+    ownersByHash.delete(oldest);
+    ownersHeld -= list.length;
+  }
 };
+/** For a test: called before a document's owners are read from the rows. */
+export const ownersReadHooks = { beforeRead: (_path: string) => {} };
 
 /** The rows of the native documents `paths` (a revision's native plan, in
  * index order). */
@@ -200,9 +208,19 @@ export function nativeRecordsOfRows(
       : null;
     return facts?.get(path, factsRule);
   };
-  const ownersIn = db.prepare(
-    "SELECT DISTINCT json_extract(body, '$.owner') AS owner FROM plan_records WHERE document = ?",
-  );
+  // A document's owners, each with the hash of the text its rows hold (none
+  // in a store without the facts table).
+  let ownersStatement: StatementSync | undefined;
+  const ownersOf = (path: string) => {
+    ownersStatement ??= db.prepare(
+      db
+        .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_documents'")
+        .get()
+        ? `SELECT (SELECT hash FROM plan_documents WHERE document = :path AND rule = '${factsRule}') AS hash, json_extract(body, '$.owner') AS owner FROM plan_records WHERE document = :path GROUP BY 2`
+        : "SELECT NULL AS hash, json_extract(body, '$.owner') AS owner FROM plan_records WHERE document = :path GROUP BY 2",
+    );
+    return ownersStatement.all({ path });
+  };
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
     byParent = select("parent = ?");
@@ -313,11 +331,17 @@ export function nativeRecordsOfRows(
       const found = new Set<string>();
       for (const path of paths) {
         const hash = factsOf(path)?.hash;
-        const key = hash === undefined ? undefined : String(hash);
-        let owners = key === undefined ? undefined : ownersByHash.get(key);
+        let owners =
+          hash === undefined ? undefined : ownersByHash.get(String(hash));
         if (!owners) {
-          owners = ownersIn.all(path).map((r) => String(r.owner));
-          if (key !== undefined) keepOwners(key, owners);
+          ownersReadHooks.beforeRead(path);
+          // Its hash and owners read by one statement, so of one state of
+          // the store: kept only under the hash of the text they come from.
+          const rows = ownersOf(path);
+          owners = rows.map((r) => String(r.owner));
+          const read = rows[0]?.hash;
+          if (read !== undefined && read !== null)
+            keepOwners(String(read), owners);
         }
         for (const owner of owners) found.add(owner);
       }
