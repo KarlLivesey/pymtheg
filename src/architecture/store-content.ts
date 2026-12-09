@@ -7,7 +7,7 @@ import { hash } from "../shared/identity.js";
 import { sharedProjectPath, sharedSourceLabel } from "../storage/paths.js";
 import {
   recordedNow,
-  commitIndexRecords,
+  commitIndexRecordStream,
   eachIndexRecord,
   type RecordedHistory,
 } from "../storage/recorded-history.js";
@@ -83,7 +83,7 @@ export function saveCheckpoint(
       id: index.id,
       documents: index.documents,
       record: (checkpoint, snapshot, time) =>
-        commitIndexRecords(
+        commitIndexRecordStream(
           recorded,
           eachIndexRecord(index),
           checkpoint,
