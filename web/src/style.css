@@ -3175,6 +3175,26 @@ select {
 .mode-switch[aria-checked="true"] .mode-switch-thumb {
   left: 14px;
 }
+/* Windows High Contrast: system colours that differ by state, so on and
+   off stay visible when author colours are replaced. */
+@media (forced-colors: active) {
+  .mode-switch-track {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+  .mode-switch-thumb {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+  .mode-switch[aria-checked="true"] .mode-switch-track {
+    background: Highlight;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .mode-switch[aria-checked="true"] .mode-switch-thumb {
+    background: HighlightText;
+  }
+}
 .text-editor-container {
   flex: 1;
   min-height: 0;
