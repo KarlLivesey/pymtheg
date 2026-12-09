@@ -115,6 +115,8 @@ export async function runCommandIndex(
   const inModule = <T>(call: () => T | Promise<T>): Promise<T> =>
     input.moduleCall(call);
   let rustRefresh: ToolchainRequest["rustRefresh"];
+  /** The settings of the completion the run's baseline read (`beginIndexRun`). */
+  let baselineSettings: string | undefined;
   const tracked = trackedRegistry(
     registry,
     signal,
@@ -145,6 +147,9 @@ export async function runCommandIndex(
             graphStore.baselineCommandState(currentStore),
             currentStore.projectId,
           );
+          // The settings the run's baseline completion was recorded under.
+          baselineSettings =
+            baseline === null ? undefined : JSON.stringify(baseline.settings);
           if (sessionRun) confirmRun(sessionRun, baseline?.fingerprint ?? null);
           const rust = baseline?.toolchain?.rust;
           const state =
@@ -187,6 +192,9 @@ export async function runCommandIndex(
     const live = toolchainOn ? undefined : options.inventory;
     const snapshot = live ? await live.capture(signal) : undefined;
     const indexed = await indexProject(root, tracked, adapter, {
+      settingsUnchanged: () =>
+        baselineSettings !== undefined &&
+        baselineSettings === JSON.stringify(input.checkpointSettings),
       ...(live && snapshot
         ? {
             inventory: {
