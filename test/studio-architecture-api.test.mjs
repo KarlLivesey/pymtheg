@@ -1028,10 +1028,15 @@ test("a planning record shows its requirement links to code and their state afte
   // projects are read in turn, at most a few keep answers.
   assert.equal(keptProjects(), 0);
   for (let i = 0; i <= keptProjectLimit + 2; i++)
-    keptAnswer(`/project-${i}`, "code statuses", "state", () => i);
+    keptAnswer(
+      `/project-${i}`,
+      "code statuses",
+      () => "state",
+      () => i,
+    );
   assert.equal(keptProjects(), keptProjectLimit);
   for (let i = 0; i <= keptProjectLimit + 2; i++)
-    forgetKeptAnswers(`/project-${i}`);
+    await forgetKeptAnswers(`/project-${i}`);
 });
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>

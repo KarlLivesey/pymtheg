@@ -16,7 +16,9 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync, renameSync } from "node:fs";
+import { keptAnswerHooks } from "../dist/architecture/plan-status-memo.js";
+import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -2631,6 +2633,77 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       alone[id] = (await planItemDetail({ ...options, item: id })).status;
     assert.ok(Object.keys(statuses).length >= 5, JSON.stringify(statuses));
     assert.deepEqual(statuses, alone);
+    // The pass is kept between calls (the same answer object) only while
+    // nothing it reads changed: a version change, a link change and an
+    // edit of the linked code, re-indexed, are each read afresh.
+    const fresh = await project();
+    try {
+      const at = { root: fresh, writer };
+      const read = async () => (await planCodeStatuses(at)).statuses;
+      await changePlanVersion({
+        ...at,
+        action: "start",
+        id: "v1",
+        items: [{ item: "F1", title: "start()", kind: "function" }],
+      });
+      const linked = await createCodeLink({
+        ...at,
+        record: "F1",
+        selector: "start",
+      });
+      const first = await read();
+      assert.equal(first.F1, "built");
+      assert.equal(await read(), first);
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: "F2", title: "stop()", kind: "function" }],
+      });
+      const versioned = await read();
+      assert.notEqual(versioned, first);
+      assert.deepEqual([versioned.F1, versioned.F2], ["built", "planned"]);
+      await removeCodeLink({ ...at, link: linked.link.id });
+      assert.equal((await read()).F1, "planned");
+      const relinked = await createCodeLink({
+        ...at,
+        record: "F1",
+        selector: "start",
+      });
+      assert.equal((await read()).F1, "built");
+      // The store's file replaced under a read that has opened it (a
+      // restore: the same revision with F1's link removed, F2's kept): what
+      // that read saw is not kept as the answer for the file now there.
+      await createCodeLink({ ...at, record: "F2", selector: "lookup" });
+      const db = storagePath(fresh, "planning");
+      copyFileSync(db, db + ".swap");
+      const { DatabaseSync: Sqlite } = await import("node:sqlite");
+      const swap = new Sqlite(db + ".swap");
+      swap
+        .prepare("UPDATE code_links SET removed = 1 WHERE id = ?")
+        .run(relinked.link.id);
+      swap.close();
+      keptAnswerHooks.beforeKey = () => {
+        keptAnswerHooks.beforeKey = undefined;
+        renameSync(db + ".swap", db);
+      };
+      try {
+        await read();
+        assert.equal(keptAnswerHooks.beforeKey, undefined);
+        assert.equal((await read()).F1, "planned");
+      } finally {
+        keptAnswerHooks.beforeKey = undefined;
+      }
+      await createCodeLink({ ...at, record: "F1", selector: "start" });
+      assert.equal((await read()).F1, "built");
+      await writeFile(
+        join(fresh, "ts", "app.ts"),
+        tsSource.replaceAll("start", "begin"),
+      );
+      await executeGraph({ command: "index", root: fresh });
+      assert.notEqual((await read()).F1, "built");
+    } finally {
+      await rm(fresh, { recursive: true, force: true });
+    }
     // An ID SQLite's json_each reads otherwise (a lone surrogate) is judged
     // as any other: the question an accepted decision satisfies is
     // answered, in the whole pass and in its detail.

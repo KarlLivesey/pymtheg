@@ -28,7 +28,7 @@ import {
 import { localHistoryWriter } from "../storage/writer.js";
 import { checkProjectFiles } from "../project/workspace.js";
 import { openDatabase } from "../storage/local.js";
-import { rmSync } from "node:fs";
+import { rmSync, statSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { architectureLimits } from "./limits.js";
@@ -154,6 +154,18 @@ export interface ArchitectureStore {
   /** Per-document index results of the documents other than the native
    * plan's (`indexResident`), kept between this thread's builds. */
   readonly residentCache: IndexCache;
+  /** The database file it opened (`fileIdentity`), or null when the file
+   * was replaced while it was opened. */
+  opened?: string | null;
+}
+/** A file's device and inode: which file a path names now, or null. */
+export function fileIdentity(path: string): string | null {
+  try {
+    const s = statSync(path, { bigint: true });
+    return `${s.dev}:${s.ino}`;
+  } catch {
+    return null;
+  }
 }
 function createStore(
   db: Database,
@@ -192,20 +204,27 @@ export async function openArchitectureStore(
   const project = (await checkProjectFiles(root))?.id;
   const { file, databaseFile, snapshotDirectory, snapshotSource } =
     await prepareStorageFile(root, options.readOnly);
+  // The file the connection reads: the same before and after opening, or
+  // unknown (replaced meanwhile), so nothing read from it is kept.
+  const before = fileIdentity(databaseFile);
   const db = openDatabase(databaseFile, {
     readOnly: options.readOnly ?? false,
   });
+  const opened = before === fileIdentity(databaseFile) ? before : null;
   try {
     const version = storedVersionOnOpen(db);
     if (options.readOnly) {
       if (project) checkStoreProject(db, project);
-      return createStore(
-        db,
-        true,
-        snapshotDirectory,
-        snapshotSource,
-        Number(version),
-        options.indexCache,
+      return Object.assign(
+        createStore(
+          db,
+          true,
+          snapshotDirectory,
+          snapshotSource,
+          Number(version),
+          options.indexCache,
+        ),
+        { opened },
       );
     }
     prepareJournal(db);
@@ -222,6 +241,7 @@ export async function openArchitectureStore(
       options.indexCache,
     );
     store.projectRoot = root;
+    store.opened = opened;
     store.recorded = createRecordedHistory(
       db,
       options.writer ?? localHistoryWriter(root),
