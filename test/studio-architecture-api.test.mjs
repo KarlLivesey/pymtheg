@@ -6,6 +6,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   chmod,
   cp,
+  mkdir,
   mkdtemp,
   readFile,
   rename,
@@ -27,8 +28,10 @@ import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  readStoreDocument,
   saveStoreCheckpoint,
   storeActiveRevisionId,
+  storeHasDocument,
   storeCodeLinkRows,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
@@ -1225,37 +1228,6 @@ test("a planning record shows its requirement links to code and their state afte
     await rename(designFolder + "-before", designFolder);
     await ok("overview");
     assert.equal(await storedTitle("R1"), "Totals");
-    // A folder inside it replaced the same way: its notice handled, a
-    // read's full check passes, yet no watch follows the new folder, so an
-    // edit in it is still read by the next read.
-    const records = join(designFolder, "plan/records");
-    // Every notice of a change handled, the change's own among them.
-    const handledAfter = (seen) => () =>
-      app.design.noticed > seen &&
-      app.design.noticed === app.design.handled &&
-      !app.design.loading;
-    await cp(records, replacement, { recursive: true });
-    let seen = app.design.noticed;
-    await rename(records, join(root, "records-before"));
-    await rename(replacement, records);
-    await until(handledAfter(seen));
-    await ok("overview");
-    await writeFile(
-      join(records, "R1.json"),
-      JSON.stringify(
-        { ...JSON.parse(original), title: "In the new folder" },
-        null,
-        2,
-      ) + "\n",
-    );
-    await ok("overview");
-    assert.equal(await storedTitle("R1"), "In the new folder");
-    seen = app.design.noticed;
-    await rm(records, { recursive: true, force: true });
-    await rename(join(root, "records-before"), records);
-    await until(handledAfter(seen));
-    await ok("overview");
-    assert.equal(await storedTitle("R1"), "Totals");
     // The design lock, held by another connection, keeps its order when a
     // queued waiter stops: A polls it, B queues and stops, C queues behind
     // A (it does not poll beside it), and A has it before C.
@@ -1693,7 +1665,7 @@ test("a planning record shows its requirement links to code and their state afte
   // within it a read is not checked, after it a read checks in full.
   await withStudio(
     async ({ app, ok, root }) => {
-      const { setVouchClock, vouchLifetimeMs } = await import(
+      const { setVouchClock, vouchLifetimeMs, vouchedReads } = await import(
         "../dist/architecture/design-vouch.js"
       );
       let now = 0;
@@ -1733,6 +1705,57 @@ test("a planning record shows its requirement links to code and their state afte
         now = vouchLifetimeMs;
         await ok("overview");
         assert.equal(await titleOf(), "Unnoticed");
+        // A folder made with its notice lost is read by the next full
+        // check, but not watched: no read is vouched for while it is there.
+        const design = join(root, ".pymtheg/design");
+        const notes = join(design, "documents/notes");
+        const noteText = async () => {
+          const reading = await openArchitectureStore(root, {
+            readOnly: true,
+          });
+          try {
+            const head = storeActiveRevisionId(reading);
+            return storeHasDocument(reading, "notes/a.md", head)
+              ? readStoreDocument(reading, head, "notes/a.md").text
+              : null;
+          } finally {
+            closeArchitectureStore(reading);
+          }
+        };
+        await mkdir(notes);
+        await writeFile(join(notes, "a.md"), "First\n");
+        now = 2 * vouchLifetimeMs;
+        await ok("overview");
+        assert.equal(await noteText(), "First\n");
+        await writeFile(join(notes, "a.md"), "Second\n");
+        await ok("overview");
+        assert.equal(await noteText(), "Second\n");
+        await rm(notes, { recursive: true });
+        await ok("overview");
+        assert.equal(await noteText(), null);
+        // With every folder watched again a read is vouched for; a folder
+        // then replaced unnoticed is not watched, and the next read checks.
+        const spared = vouchedReads(root);
+        await ok("overview");
+        assert.equal(vouchedReads(root), spared + 1);
+        const records = join(design, "plan/records");
+        const copy = join(root, "records-copy");
+        await cp(records, copy, { recursive: true });
+        await writeFile(
+          join(copy, "R1.json"),
+          JSON.stringify(
+            {
+              ...JSON.parse(await readFile(join(copy, "R1.json"), "utf8")),
+              title: "Swapped",
+            },
+            null,
+            2,
+          ) + "\n",
+        );
+        await rename(records, join(root, "records-before"));
+        await rename(copy, records);
+        await ok("overview");
+        assert.equal(await titleOf(), "Swapped");
       } finally {
         restoreClock();
       }

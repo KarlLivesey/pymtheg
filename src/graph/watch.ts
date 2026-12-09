@@ -88,7 +88,9 @@ export async function watchProject(
   try {
     if (process.platform === "linux") await watchTree(state, "", false);
     else watchRecursive(state);
-    watchSettings(state);
+    // A walk of every folder has no rules to follow, so none to watch; and
+    // a settings folder inside it is one of its own (`watchers` by path).
+    if (!everything) watchSettings(state);
   } catch (error) {
     closeWatch(state);
     return { unavailable: await refusal(error) };
