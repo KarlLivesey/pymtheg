@@ -1,5 +1,28 @@
 # Changes
 
+## 0.6.8
+
+Studio picks up design edits made outside it, saving one record in a large design is much faster, large designs open faster with less memory, and editing a record keeps Save and Cancel in view.
+
+### New
+
+- Open Studio screens update by themselves when the design files change outside Studio, for example after an editor save, a checkout or a CLI or MCP command (#1296)
+- Editing a planning record shows Save and Cancel beside its title, with the reason beside them when a save is refused, and Architecture no longer scrolls sideways on a phone (#1299)
+- A record's summary keeps its Markdown formatting when it comes from a Markdown document, and shows exactly as written otherwise (#1294)
+- Needs attention gives a kind's shared advice only when every gap of that kind shares it, shows true totals for plan drift, and lists 20,000 gaps quickly (#1293)
+- Saving one record in a 100,000-record design takes about 6 s: the first save after opening writes only that record's files, the planning checks read less, and Studio no longer re-reads the whole folder after its own save (#1300, #1301, #1307)
+- A large design's first open is faster: about 18 s instead of 21 s to load a 100,000-record folder, with less memory for its history (#1292, #1295, #1298)
+- The Overview's summary, progress, work and checks use far less memory on a large design, and opening a record's code links takes about 1 s instead of 2 s at 100,000 records (#1290, #1297, #1302, #1305)
+- Editing a TypeScript module that many files import no longer reads those files' records: about 18 s instead of 22 s to re-index after such an edit with 20,000 importers (#1306)
+- Studio, the CLI and MCP all say "record" for planning records (#1288, #1289)
+
+### Fixes
+
+- Plan versions keeps the chosen version when it is not on the first page of the list, and shows it while it loads (#1286)
+- A link to `PLAN:R1` no longer counts as a link to record R1 in the design graph (#1291)
+- The Overview's "used by" counts each record once, even when it lists the same dependency twice (#1303)
+- A plan answer is labelled with the revision it was read from, even when a save lands while it is read (#1304)
+
 ## 0.6.7
 
 Studio gains a design graph, its Overview shows its first card in under 2 s on a 10,000-record design, every view has one clear main action and plain wording, and large designs open and plan faster with less memory.
