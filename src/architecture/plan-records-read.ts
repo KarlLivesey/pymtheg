@@ -150,9 +150,10 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   // The three above for a set of records (a JSON array of bare IDs). Each
   // is driven by the IDs through an index, so a set costs its own rows, not
   // a walk of the plan; the caller puts the rows in plan order.
-  // A record's progress facts from its body, without parsing the rest.
+  // A record's progress facts from its row's columns (plan-rows.ts writes
+  // them as `json_extract` reads them from its body): no body is parsed.
   const facts = (r: string) =>
-    `json_extract(${r}.body, '$.kind') AS kind, json_extract(${r}.body, '$.status') AS status, json_extract(${r}.body, '$.requires') AS requires`;
+    `${r}.kind AS kind, ${r}.status AS status, ${r}.requires AS requires`;
   const factsOf = (
     kind: unknown,
     status: unknown,
@@ -244,7 +245,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     `SELECT r.body FROM plan_records AS r WHERE r.kind IN (SELECT value FROM json_each(?)) AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
   );
   const kindStatus = db.prepare(
-    `SELECT r.kind AS kind, json_extract(r.body, '$.status') AS status, COUNT(*) AS n FROM plan_records AS r WHERE ${recordVisible(native, "r")} GROUP BY 1, 2 ORDER BY 1, 2`,
+    `SELECT r.kind AS kind, r.status AS status, COUNT(*) AS n FROM plan_records AS r WHERE ${recordVisible(native, "r")} GROUP BY 1, 2 ORDER BY 1, 2`,
   );
   const partCount = db.prepare(
     `SELECT COUNT(*) AS n FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")}`,
