@@ -145,6 +145,18 @@ function nativePlanKey(
   return JSON.stringify(native.map((path) => [path, hashes.get(path)]));
 }
 
+/** The key (`heldPlan`) of the store head's native plan: what the folder's
+ * plan files hold once the folder has been loaded into the store, or found
+ * to hold the store's design, so the next save makes only the records that
+ * change from it. */
+export function headPlanKey(store: ArchitectureStore): string | null {
+  const head = storeActiveRevisionId(store);
+  const hashes = head
+    ? storeDocumentHashes(store, head)
+    : new Map<string, string>();
+  return nativePlanKey(nativeOf(store, head, hashes), hashes);
+}
+
 /** The pages a plan key names, by path; null for `plan.json`'s key. */
 function heldPages(key: string | undefined) {
   if (!key?.startsWith("[")) return null;

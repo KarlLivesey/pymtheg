@@ -55,6 +55,7 @@ import {
   empty,
   fullNext,
   forgetDesignChanges,
+  headPlanKey,
   storeDesignContent,
   storeHeadDocuments,
   trackDesignChanges,
@@ -870,7 +871,9 @@ async function reconcile(
     if (heldDigest === digest && meta(store, heldRule) === loadRule) {
       await holdFolder(store, manifest, state, seen, {
         [loading]: null,
-        [heldPlan]: null,
+        // The folder is the store's own text: the next save makes only
+        // what changes from its plan.
+        [heldPlan]: headPlanKey(store),
       });
       return "current" as const;
     }
@@ -939,7 +942,10 @@ async function reconcile(
       [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [loading]: null,
-      [heldPlan]: null,
+      // A folder that is the store's own text of the plan just loaded from
+      // it: the next save makes only what changes. Any other is made whole
+      // once, so a save leaves the folder as the store's text.
+      [heldPlan]: render === digest ? headPlanKey(store) : null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
       [heldRule]: loadRule,
       [heldRender]: render === digest ? null : render,
