@@ -12,7 +12,7 @@
  * back to the documents when they are behind (a read-only store opened
  * before any refresh). */
 import { beginImmediate } from "../storage/write-lock.js";
-import type { DatabaseSync as Database } from "node:sqlite";
+import type { DatabaseSync as Database, SQLInputValue } from "node:sqlite";
 import { planPathKey, type PlanItem } from "./schema.js";
 import { planItemForms, planItemsOf } from "./plan-text.js";
 import { planSearchListing } from "./plan-entity.js";
@@ -229,10 +229,26 @@ function applyPlanRows(
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();
   const record = db.prepare(
-    // `status`, `requires` and `owner` by SQLite's own reading of the body
-    // the index reads (`exactBody`), as a reader extracting them gets them.
-    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact, search_pre, search_post, status, requires, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, json_extract(?12, '$.status'), json_extract(?12, '$.requires'), json_extract(?12, '$.owner'))",
+    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact, search_pre, search_post, status, requires, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
+  // A record's `status`, `requires` and `owner` as SQLite's `json_extract`
+  // reads them from `text`, the body the index reads (`exactBody`), so a
+  // reader extracting them gets the same: from `item` (`text` read) where
+  // the two read them alike (each a string or absent, with no `\u` escape
+  // in the text), else by SQLite.
+  const extracted = db.prepare(
+    "SELECT json_extract(?1, '$.status') AS status, json_extract(?1, '$.requires') AS requires, json_extract(?1, '$.owner') AS owner",
+  );
+  const factsOf = (item: PlanItem, text: string): SQLInputValue[] => {
+    const values: unknown[] = [item.status, item.requires, item.owner];
+    if (
+      !text.includes("\\u") &&
+      values.every((v) => v === undefined || typeof v === "string")
+    )
+      return values.map((v) => v ?? null);
+    const r = extracted.get(text)!;
+    return [r.status ?? null, r.requires ?? null, r.owner ?? null];
+  };
   const link = db.prepare(
     "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
   );
@@ -297,6 +313,9 @@ function applyPlanRows(
       // indexed so children and the records planned in a folder or file page.
       const extra = item as { parent?: unknown; location?: unknown };
       const location = (extra.location ?? {}) as { path?: unknown };
+      // The record as the index reads it: its exact body where that differs.
+      const read =
+        exactBody === null ? item : (JSON.parse(exactBody) as PlanItem);
       record.run(
         path,
         position,
@@ -308,10 +327,8 @@ function applyPlanRows(
         body,
         exactBody,
         // As a reader lists the record: from the body the index reads.
-        ...searchColumns(
-          planSearchListing(JSON.parse(exactText) as PlanItem, path, position),
-        ),
-        exactText,
+        ...searchColumns(planSearchListing(read, path, position)),
+        ...factsOf(read, exactText),
       );
       item.links.forEach((l, ordinal) =>
         link.run(path, position, ordinal, "plan:" + item.id, l.kind, l.target),
