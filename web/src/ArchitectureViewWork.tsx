@@ -8,6 +8,14 @@ import {
 } from "../../src/architecture/schema";
 
 /** Loads the planning gaps of the shown revision while the work view is open. */
+/** Items grouped by kind, in the order each kind first appears. */
+function kindsOf<T extends { kind: string }>(items: T[]): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items)
+    groups.set(item.kind, [...(groups.get(item.kind) ?? []), item]);
+  return [...groups];
+}
+
 export function useArchitectureWork(indexId: string | undefined, view: string) {
   const [workLoading, setWorkLoading] = useState(false);
   const [workRevision, setWorkRevision] = useState<string | null>(null);
@@ -110,37 +118,56 @@ export function ArchitectureViewWork({
           const items = work.filter((issue) => issue.origin === origin);
           const content = (
             <>
-              {items.slice(0, visibleCount).map((issue, i) => (
-                <article key={i}>
-                  <h3>{issue.kind.replaceAll("-", " ")}</h3>
-                  <button
-                    className="text-link"
-                    onClick={() => {
-                      setView("records");
-                      void inspect(issue.id);
-                    }}
-                  >
-                    {byId.get(issue.id)?.name ?? issue.id}
-                  </button>
-                  <p>{issue.message}</p>
-                  {issue.kind === "diverged-target" &&
-                    issue.target &&
-                    byId.has(issue.target) && (
-                      <button
-                        className="text-link"
-                        onClick={() => {
-                          const target = byId.get(issue.target!);
-                          if (target) {
-                            setView("documents");
-                            void openDocument(target.document);
-                          }
-                        }}
-                      >
-                        Open tracked copy
-                      </button>
-                    )}
-                </article>
-              ))}
+              {/* Gaps of one kind together: its name, and its message once
+                  when every gap of that kind says the same. */}
+              {kindsOf(items.slice(0, visibleCount)).map(([kind, gaps]) => {
+                const shared = gaps.every((g) => g.message === gaps[0]!.message)
+                  ? gaps[0]!.message
+                  : "";
+                const name = kind.replaceAll("-", " ");
+                const label = name.charAt(0).toUpperCase() + name.slice(1);
+                const count = items.filter((g) => g.kind === kind).length;
+                return (
+                  <section key={kind} aria-label={label}>
+                    <h4>
+                      {label} ({count})
+                    </h4>
+                    {shared && <p>{shared}</p>}
+                    <ul className="attention-items" role="list">
+                      {gaps.map((issue, i) => (
+                        <li key={i}>
+                          <button
+                            className="text-link"
+                            onClick={() => {
+                              setView("records");
+                              void inspect(issue.id);
+                            }}
+                          >
+                            {byId.get(issue.id)?.name ?? issue.id}
+                          </button>
+                          {!shared && <p>{issue.message}</p>}
+                          {issue.kind === "diverged-target" &&
+                            issue.target &&
+                            byId.has(issue.target) && (
+                              <button
+                                className="text-link"
+                                onClick={() => {
+                                  const target = byId.get(issue.target!);
+                                  if (target) {
+                                    setView("documents");
+                                    void openDocument(target.document);
+                                  }
+                                }}
+                              >
+                                Open tracked copy
+                              </button>
+                            )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
               {items.length > visibleCount && (
                 <button onClick={() => setVisibleCount((n) => n + 100)}>
                   Show more items ({items.length - visibleCount} remaining)
@@ -154,9 +181,11 @@ export function ArchitectureViewWork({
               {items.length ? content : <p>No native planning gaps found.</p>}
             </section>
           ) : (
-            <details key={origin}>
+            // Its own heading, so its groups sit under it, not under the
+            // planning work above.
+            <details key={origin} className="attention-imported">
               <summary>
-                Imported records and mapping gaps ({items.length})
+                <h3>Imported records and mapping gaps ({items.length})</h3>
               </summary>
               <p>
                 These come from imported records. Unresolved type references may
