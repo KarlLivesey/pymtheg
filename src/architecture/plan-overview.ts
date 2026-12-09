@@ -70,7 +70,8 @@ export async function planOverview(
   return withPlan({ ...input, orEmpty: true }, false, (_store, plan, code) => {
     const stored = plan.records.kindStatusCounts();
     const byKind = new Map<string, number>();
-    for (const r of stored) byKind.set(r.kind, (byKind.get(r.kind) ?? 0) + r.count);
+    for (const r of stored)
+      byKind.set(r.kind, (byKind.get(r.kind) ?? 0) + r.count);
     const kinds = [...byKind].map(([kind, count]) => ({ kind, count }));
     const ofKind = (keep: (kind: string) => boolean) =>
       kinds.filter((k) => keep(k.kind)).reduce((n, k) => n + k.count, 0);
@@ -167,7 +168,7 @@ function shownCounts(
   const counts = new Map(
     stored.map((r) => [JSON.stringify([r.kind, r.status]), r.count]),
   );
-    const move = (kind: string, from: string, to: string) => {
+  const move = (kind: string, from: string, to: string) => {
     const was = JSON.stringify([kind, from]),
       now = JSON.stringify([kind, to]);
     counts.set(was, (counts.get(was) ?? 0) - 1);

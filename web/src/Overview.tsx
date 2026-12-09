@@ -249,10 +249,7 @@ export function Overview({
       <Pending rows={rows} error={error} />
     ) : (
       <p className="overview-line">
-        <button
-          className="button secondary"
-          onClick={() => setCounting(true)}
-        >
+        <button className="button secondary" onClick={() => setCounting(true)}>
           Count now
         </button>{" "}
         reads all {recordTotal.toLocaleString()} records
@@ -456,22 +453,24 @@ export function Overview({
                     filter. Links by state are counts only. */}
                 {records &&
                   (["built", "unverified", "planned"] as const).map((state) => (
-                  <Row
-                    key={state}
-                    label={
-                      state === "planned"
-                        ? "Planned, not built"
-                        : capital(state)
-                    }
-                    value={shownStatus(state)}
-                    tone={
-                      state === "unverified" && shownStatus(state) ? "warn" : ""
-                    }
-                    onClick={() =>
-                      onOpen({ to: "architecture", view: "records", state })
-                    }
-                  />
-                ))}
+                    <Row
+                      key={state}
+                      label={
+                        state === "planned"
+                          ? "Planned, not built"
+                          : capital(state)
+                      }
+                      value={shownStatus(state)}
+                      tone={
+                        state === "unverified" && shownStatus(state)
+                          ? "warn"
+                          : ""
+                      }
+                      onClick={() =>
+                        onOpen({ to: "architecture", view: "records", state })
+                      }
+                    />
+                  ))}
                 <Row label="Links that hold" value={code.links.ok} />
                 <Row
                   label="Links whose code changed"
