@@ -14,10 +14,13 @@
  * judges it); the list is paged. */
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
+import { batchedReads } from "./plan-status.js";
 import {
   planVersionsSchema,
   type EntryProgressState,
+  type PlanVersionEntry,
 } from "./plan-versions.js";
+import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
 import type { PlanLocation } from "./schema.js";
@@ -151,16 +154,27 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
       cyclesTotal: 0,
     };
     if (!open) return empty;
-    const judge = progressContext(plan.records, code.linksOf, (id) =>
-      table.versionEntry(db, open.id, id),
+    // Entries are judged a chunk at a time, their records, satisfiers,
+    // parts and code links read together as a status pass reads them
+    // (`batchedReads`); the judge is one for the whole version.
+    const reads = batchedReads(plan.records, code);
+    let entries = new Map<string, PlanVersionEntry>();
+    const judge = progressContext(
+      reads.records,
+      reads.linksOf,
+      (id) => entries.get(id) ?? table.versionEntry(db, open.id, id),
     );
     // The records still to build, in version order.
     const order: { item: string; group: string; state: EntryProgressState }[] =
       [];
-    for (const entry of table.versionEntries(db, open.id)) {
-      const state = judge.state(entry.item);
-      if (state === "planned" || state === "unverified")
-        order.push({ item: entry.item, group: entry.group, state });
+    for (const chunk of chunks(table.versionEntries(db, open.id))) {
+      reads.read(chunk.map((entry) => entry.item));
+      entries = new Map(chunk.map((entry) => [entry.item, entry]));
+      for (const entry of chunk) {
+        const state = judge.state(entry.item);
+        if (state === "planned" || state === "unverified")
+          order.push({ item: entry.item, group: entry.group, state });
+      }
     }
     const position = new Map(order.map((o, index) => [o.item, index]));
     // Who waits for whom (both still to build), and why.
@@ -171,17 +185,29 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
       if (who !== onWhat && position.has(who) && position.has(onWhat))
         if (!waits.get(who)!.has(onWhat)) waits.get(who)!.set(onWhat, because);
     };
-    for (const { item } of order) {
-      const record = plan.records.record(item);
-      if (!record) continue;
-      for (const link of record.links) {
-        if (!link.target.startsWith("plan:")) continue;
-        const target = bare(link.target);
-        if (waitsForTarget.has(link.kind)) wait(item, target, link.kind);
-        else if (link.kind === "satisfies") wait(target, item, "satisfied by");
-      }
-      if (record.parent) wait(bare(record.parent), item, "part");
+    // The plan's connections in one pass (no record read whole), applied
+    // in the order of the records making them in the version, each one's
+    // links before its parent, as reading the records in turn did: the
+    // reason kept for a pair is the same.
+    const made: { at: number; who: string; onWhat: string; because: string }[] =
+      [];
+    for (const { from, to, kind } of plan.records.planned()) {
+      const at = position.get(bare(from));
+      if (at === undefined) continue;
+      if (kind === "part-of")
+        made.push({ at, who: bare(to), onWhat: bare(from), because: "part" });
+      else if (waitsForTarget.has(kind))
+        made.push({ at, who: bare(from), onWhat: bare(to), because: kind });
+      else if (kind === "satisfies")
+        made.push({
+          at,
+          who: bare(to),
+          onWhat: bare(from),
+          because: "satisfied by",
+        });
     }
+    made.sort((a, b) => a.at - b.at);
+    for (const { who, onWhat, because } of made) wait(who, onWhat, because);
     // Kahn's order, the version's order breaking ties (by position).
     const waiting = order.map((o) => waits.get(o.item)!.size);
     const dependents = order.map((): number[] => []);

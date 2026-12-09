@@ -86,7 +86,7 @@ export function questionAnswers(
  * rather than a few per record. Only the latest batches are kept, so memory
  * stays bounded by them; a record whose batch was let go is read by itself,
  * with the same answer. */
-function batchedReads(
+export function batchedReads(
   records: PlanRecords,
   code: {
     linksOf: (item: string) => readonly ItemLink[];
