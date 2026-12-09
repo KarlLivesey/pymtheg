@@ -970,6 +970,8 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("architecture/code-links?record=plan:R1")).links,
       [],
     );
+    // The statuses read above are kept for this project while it is open.
+    assert.equal(keptProjects(), 1);
     // The Overview counts each record by the status Records shows, so a
     // count and the filter it opens agree: an accepted function with no
     // code is planned, a superseded one stays superseded.
@@ -1023,8 +1025,6 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
     );
     assert.equal((await ok("overview")).version.toBuild[0].item, "N2");
-    // The statuses read above are kept for this project while it is open.
-    assert.equal(keptProjects(), 1);
   });
   // Closing Studio drops the project's kept code statuses; however many
   // projects are read in turn, at most a few keep answers.
