@@ -201,6 +201,9 @@ test("gates: a source-only target the toolchain disagrees with is kept and count
   const { dump, decided } = await gateCase([GO], {
     vecNew: sym("a/helper()."),
     helper: sym("b/helper()."),
+    // An import (a surface link, parsed before the file's calls) written
+    // after the call: the sample is in written order.
+    later: sym("a/helper()."),
   });
   const made = dump.links.find(
     (l) => l.file === "src/lib.rs" && l.targetName === "Vec::new",
@@ -226,11 +229,13 @@ test("gates: a source-only target the toolchain disagrees with is kept and count
   assert.equal(helper.resolution, "resolved");
   assert.equal(helper.targetSymbol.file, "src/a.rs");
   assert.equal(helper.data.toolchain, undefined);
-  assert.equal(decided["kept:source-only-differs"], 1);
+  assert.equal(decided["kept:source-only-differs"], 2);
   const merged = note(dump.report, "merged");
-  assert.equal(merged.disagreements.length, 1);
-  assert.equal(merged.disagreements[0].name, "a::helper");
-  assert.equal(dump.state.disagreements, 1);
+  assert.deepEqual(
+    merged.disagreements.map((d) => d.name),
+    ["a::helper", "crate::b::helper"],
+  );
+  assert.equal(dump.state.disagreements, 2);
 });
 
 // ---------------------------------------------------------------- states
