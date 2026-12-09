@@ -486,6 +486,23 @@ test("plan versions: built comes from code links; finish needs every item built,
       db.close();
       assert.equal(dirty, undefined);
     }
+    // A refused command writes no file: with the design folder gone (the
+    // local store kept), a refused start leaves it gone.
+    {
+      const { renameSync } = await import("node:fs");
+      const design = join(root, ".pymtheg/design");
+      const aside = join(root, ".pymtheg/design-aside");
+      renameSync(design, aside);
+      try {
+        await assert.rejects(
+          changePlanVersion({ ...options, action: "start", id: "v9" }),
+          { code: "version-open" },
+        );
+        assert.equal(existsSync(design), false);
+      } finally {
+        renameSync(aside, design);
+      }
+    }
     // plan remove deletes a record nothing depends on, and refuses one that
     // another record connects to or a finished version holds.
     const removeRefused = async (item, reason) => {

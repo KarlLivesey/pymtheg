@@ -14,7 +14,11 @@ import {
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
-import { forgetDesignChanges, tracksDesignChanges } from "./design-next.js";
+import {
+  forgetDesignChanges,
+  trackedChanges,
+  tracksDesignChanges,
+} from "./design-next.js";
 import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
 /** The `tracked` mark of a folder held while design rows, version entries
@@ -71,6 +75,42 @@ export async function setMeta(
  * command compares the store with the folder. */
 export async function markDesignWrite(store: ArchitectureStore) {
   if (meta(store, dirty) === undefined) await setMeta(store, { [dirty]: "1" });
+}
+
+/** After a design write that failed (refused, or stopped part way): clears
+ * the mark `markDesignWrite` set, when the store holds nothing the folder
+ * lacks: no folder write under way, its changes tracked and none tracked
+ * since the folder was held, and the revision the folder was written at.
+ * The folder is never read or written here; otherwise the mark stays for
+ * the next command to compare. */
+export async function clearFailedWriteMark(
+  store: ArchitectureStore,
+  signal?: AbortSignal,
+) {
+  if (meta(store, dirty) === undefined) return;
+  await withWriteLock(
+    store.db,
+    () => {
+      beginImmediate(store.db);
+      try {
+        if (
+          meta(store, dirty) !== undefined &&
+          meta(store, writing) === undefined &&
+          meta(store, tracked) === trackedForm &&
+          tracksDesignChanges(store.db) &&
+          trackedChanges(store.db).length === 0 &&
+          meta(store, writtenRevision) ===
+            (storeActiveRevisionId(store) ?? undefined)
+        )
+          store.db.prepare("DELETE FROM meta WHERE key=?").run(dirty);
+        store.db.exec("COMMIT");
+      } catch (error) {
+        store.db.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    signal,
+  );
 }
 
 /** Records the folder's state as this store's: its digest and manifest,

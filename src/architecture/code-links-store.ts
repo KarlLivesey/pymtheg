@@ -23,6 +23,7 @@ import { storePrivateConflicts } from "./design-next.js";
 import {
   loadDesignText,
   loadDesignTextForRead,
+  clearFailedWriteMark,
   markDesignWrite,
   saveDesignText,
 } from "./design-sync.js";
@@ -120,10 +121,10 @@ async function storeAccess<T>(
     if (write) await saveDesignText(store);
     return result;
   } catch (error) {
-    // A write refused or stopped part way: the folder follows what the
-    // store holds now, which clears the mark set above. Left, the next
-    // command would compare the whole store with the folder to find out.
-    if (write) await saveDesignText(store).catch(() => undefined);
+    // A write refused or stopped part way writes no file: the mark set
+    // above is cleared when the store holds nothing the folder lacks.
+    // Left, the next command would compare the whole store with the folder.
+    if (write) await clearFailedWriteMark(store).catch(() => undefined);
     throw lockError(error);
   } finally {
     closeArchitectureStore(store);

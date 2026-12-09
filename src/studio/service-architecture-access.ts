@@ -13,6 +13,7 @@ import {
 import { withDesignLock } from "../architecture/design-lock.js";
 import {
   loadDesignText,
+  clearFailedWriteMark,
   markDesignWrite,
   saveDesignText,
 } from "../architecture/design-sync.js";
@@ -78,20 +79,22 @@ export async function write<T>(
     access.root,
     async () => {
       await loadDesignText(access.root);
-      const save = async () => {
-        if (access.architectureStore)
-          await saveDesignText(await access.architectureStore);
-      };
       let result: T;
       try {
         result = await operation(abort.signal);
       } catch (error) {
-        // A write refused or stopped part way: the folder follows what the
-        // store holds now, which clears the mark `open` set.
-        await save().catch(() => undefined);
+        // A write refused or stopped part way writes no file: the mark
+        // `open` set is cleared when the store holds nothing the folder
+        // lacks, under the request's signal; a cancelled one does nothing.
+        if (!abort.signal.aborted && access.architectureStore)
+          await clearFailedWriteMark(
+            await access.architectureStore,
+            abort.signal,
+          ).catch(() => undefined);
         throw error;
       }
-      await save();
+      if (access.architectureStore)
+        await saveDesignText(await access.architectureStore);
       return result;
     },
     abort.signal,
