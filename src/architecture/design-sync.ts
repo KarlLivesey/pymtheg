@@ -70,7 +70,10 @@ import { heldSave } from "./design-held-save.js";
 import {
   dirty,
   heldPlan,
+  heldRender,
+  heldRule,
   holdFolder,
+  loadRule,
   loading,
   meta,
   setMeta,
@@ -330,10 +333,12 @@ async function readCheck(
   let marks: Map<string, string> | undefined;
   let rows: ReturnType<ReturnType<typeof openDatabase>["prepare"]> | undefined;
   let manifestHeld = false;
+  let rule: string | undefined;
   try {
     if (await storeExists(root)) {
       db = openDatabase(storagePath(root, "planning"), { readOnly: true });
       marks = storeMarks(db);
+      rule = ruleOf(db);
       manifestHeld = manifestOfHeldDigest(db);
       if (
         db
@@ -360,11 +365,12 @@ async function readCheck(
     keys,
   });
   try {
-    // Without a folder digest the store holds (no store yet, say), the
+    // Without a folder digest the store holds (no store yet, say), or with
+    // one held under an earlier load rule (loaded again: `reconcile`), the
     // folder is loaded unless it is blank: that is all a walk could decide,
     // and it stops at the first file that is not blank.
     const held = marks?.size === 1 ? marks.get(written) : undefined;
-    if (held === undefined) {
+    if (held === undefined || rule !== loadRule) {
       const blank = blankFolder(root);
       return answer(
         blank === null || (blank && marks?.get(written) === undefined)
@@ -490,6 +496,13 @@ async function readCheck(
   }
 }
 const manifestCount = "SELECT count(*) AS files FROM design_text_files";
+/** The rule the store holds its folder under (`heldRule`). */
+const ruleOf = (db: ReturnType<typeof openDatabase>) => {
+  const value = db
+    .prepare("SELECT value FROM meta WHERE key=?")
+    .get(heldRule)?.value;
+  return typeof value === "string" ? value : undefined;
+};
 /** The store's design-text marks. */
 const storeMarks = (db: ReturnType<typeof openDatabase>) =>
   new Map(
@@ -506,6 +519,7 @@ async function storeView(root: string) {
     try {
       return {
         marks: storeMarks(db),
+        rule: ruleOf(db),
         manifest: readManifest(db),
         manifestHeld: manifestOfHeldDigest(db),
       };
@@ -614,6 +628,7 @@ async function keepKeysOf(
 /** Whether the store's marks say it already holds the folder `state`. */
 const holds = (view: StoreView, state: FolderState) =>
   view?.marks.size === 1 &&
+  view.rule === loadRule &&
   holdsFolder(
     view.marks.get(written),
     view.manifestHeld ? view.manifest : null,
@@ -813,6 +828,19 @@ async function loadUnderLock(
   }
 }
 
+/** A folder the load refuses (a file that does not parse or is invalid) is
+ * a conflict to resolve in the folder, as the other load refusals are. */
+function refusedAsConflict<T>(load: () => T): T {
+  try {
+    return load();
+  } catch (error) {
+    throw new ArchitectureConflict(
+      `${(error as Error).message} Fix it in the folder; the next command loads the folder again.`,
+      { cause: error },
+    );
+  }
+}
+
 async function reconcile(
   store: ArchitectureStore,
   state: FolderState,
@@ -827,20 +855,32 @@ async function reconcile(
     return "written" as const;
   }
   const last = meta(store, written);
-  if (meta(store, loading) !== digest) {
+  // Held under an earlier rule (an earlier release's load) with no write of
+  // this store's that the folder lacks: the folder is loaded again whole, as
+  // a store that holds none loads it, and checked as that load checks it.
+  // Nothing is written to the folder.
+  const reload =
+    last !== undefined &&
+    meta(store, heldRule) !== loadRule &&
+    meta(store, dirty) === undefined &&
+    !seen.length;
+  if (!reload && meta(store, loading) !== digest) {
     const held = storeDesignContent(store),
       heldDigest = designTextHash(designText(held));
-    if (heldDigest === digest) {
+    if (heldDigest === digest && meta(store, heldRule) === loadRule) {
       await holdFolder(store, manifest, state, seen, {
         [loading]: null,
         [heldPlan]: null,
       });
       return "current" as const;
     }
+    // Changed since it was held: compared with its own text of the folder
+    // it loaded when that differs from the folder's bytes (`heldRender`).
+    const heldAs = meta(store, heldRender) ?? last;
     const storeChanged =
       last === undefined
         ? !empty(held)
-        : heldDigest !== last && wholeTextDigest(designText(held)) !== last;
+        : heldDigest !== heldAs && wholeTextDigest(designText(held)) !== last;
     if (storeChanged && (digest === last || wholeTextDigest(text) === last)) {
       await saveDesignText(store);
       return "written" as const;
@@ -862,11 +902,13 @@ async function reconcile(
   // Private sources' documents are this store's own and stay
   // (design-local.ts); a plan loaded in pages leaves their paths to them.
   const local = storeHeadDocuments(store);
-  const content = parseDesignText(
-    text,
-    localPaths(
-      sourceRegistry(local),
-      local.map((d) => d.path),
+  const content = refusedAsConflict(() =>
+    parseDesignText(
+      text,
+      localPaths(
+        sourceRegistry(local),
+        local.map((d) => d.path),
+      ),
     ),
   );
   // A design has at least one document per revision, so a folder whose
@@ -877,6 +919,7 @@ async function reconcile(
       "The last design document was removed from .pymtheg/design/ (a pull, checkout or edit), and a design keeps at least one document. Nothing was changed. Restore it (git checkout -- .pymtheg/design) or replace it with another document, or move .pymtheg/shared/architecture.sqlite aside to start this checkout's design from the folder.",
     );
   await setMeta(store, { [loading]: digest });
+  const render = designTextHash(designText(content));
   if (content.documents.length)
     await saveStoreCheckpoint(
       store,
@@ -898,6 +941,8 @@ async function reconcile(
       [loading]: null,
       [heldPlan]: null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
+      [heldRule]: loadRule,
+      [heldRender]: render === digest ? null : render,
     },
     () => {
       replaceDesignData(store.db, content.design);

@@ -25,6 +25,7 @@ import { hash } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
+import { invalidPlanProblem, jsonProblem } from "./plan-text.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
 import { fileDigest, folderDigest, readFolderText } from "./design-folder.js";
 import {
@@ -35,7 +36,13 @@ import {
   planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
-import { canonicalPlanItem, type ArchitectureDocument } from "./schema.js";
+import type { z } from "zod";
+import {
+  canonicalPlanItem,
+  planItemSchema,
+  planSchema,
+  type ArchitectureDocument,
+} from "./schema.js";
 
 /** Relative path in the design folder → file text. */
 export type DesignText = Map<string, string>;
@@ -357,6 +364,21 @@ const entry = (
   links: e.links === undefined ? null : JSON.stringify(e.links),
 });
 
+/** A version entry row as the design data holds it. */
+const entrySchema = designDataSchema.shape.planVersionEntries.element;
+
+/** Refuses design file `path` when `schema` refuses its value, naming the
+ * file and the first problem. */
+function validFile(path: string, schema: z.ZodType, value: unknown) {
+  const valid = schema.safeParse(value);
+  if (valid.success) return;
+  const issue = valid.error.issues[0]!;
+  const field = issue.path.join(".");
+  throw Error(
+    `${designFolder}/${path} is not valid: ${field ? `${field}: ` : ""}${issue.message}. Nothing was loaded.`,
+  );
+}
+
 /** Rebuilds documents and design data from the text form. Throws on text
  * that is not a whole design (unreadable JSON, a missing record). */
 export function parseDesignText(
@@ -372,28 +394,51 @@ export function parseDesignText(
     return text;
   };
   const json = (path: string) => {
+    const text = read(path);
     try {
-      return JSON.parse(read(path)) as Record<string, unknown>;
+      return JSON.parse(text) as Record<string, unknown>;
     } catch (error) {
-      throw Error(`Design text ${path} is not valid JSON`, { cause: error });
+      throw Error(
+        `${designFolder}/${path} is not valid JSON${jsonProblem(text, error)}. Nothing was loaded.`,
+        { cause: error },
+      );
     }
   };
   for (const [path, text] of files)
-    if (path.startsWith("documents/"))
-      documents.push({ path: path.slice("documents/".length), text });
+    if (path.startsWith("documents/")) {
+      const document = path.slice("documents/".length);
+      // A document naming the plan schema is a plan: one invalid record
+      // would hide the rest.
+      const problem = invalidPlanProblem(path, text);
+      if (problem)
+        throw Error(`${designFolder}/${problem} Nothing was loaded.`);
+      documents.push({ path: document, text });
+    }
+  // Record files without the plan's own document would be no plan at all.
+  if (
+    !files.has("plan/document.json") &&
+    [...files.keys()].some((p) => p.startsWith("plan/"))
+  )
+    throw Error(
+      `${designFolder}/plan/document.json is missing, so the plan's records in ${designFolder}/plan/ cannot be read. Nothing was loaded.`,
+    );
   if (files.has("plan/document.json")) {
     const plan = json("plan/document.json");
     const order = read("plan/order").split("\n").filter(Boolean);
     if (new Set(order).size !== order.length)
       throw Error("Design text plan/order names a record twice");
+    // Each file is checked here, by its name: a record the plan schema
+    // refuses would make the whole plan document read as no plan.
+    validFile("plan/document.json", planSchema, { ...plan, items: [] });
+    const items = order.map((name) => {
+      const path = `plan/records/${name}.json`;
+      const record = json(path);
+      validFile(path, planItemSchema, record);
+      return record as { id: string };
+    });
     documents.push(
       ...nativePlanText(
-        {
-          document: plan,
-          items: order.map(
-            (name) => json(`plan/records/${name}.json`) as { id: string },
-          ),
-        },
+        { document: plan, items },
         new Set([...taken, ...documents.map((d) => d.path)]),
       ),
     );
@@ -409,7 +454,7 @@ export function parseDesignText(
   // Version folders: their version IDs, their entry files, and the
   // version records whose digest comes from the history.
   const versionIn = new Map<string, string>();
-  const entryFiles: [string, Record<string, unknown>][] = [];
+  const entryFiles: [string, Record<string, unknown>, string][] = [];
   const derived = new Set<string>();
   for (const path of [...files.keys()].sort(compareText)) {
     if (path.startsWith("history/"))
@@ -456,7 +501,7 @@ export function parseDesignText(
         derived.add(record);
       }
     } else if (/^versions\/[^/]+\/entries\/[^/]+\.json$/.test(path))
-      entryFiles.push([dirname(dirname(path)), json(path)]);
+      entryFiles.push([dirname(dirname(path)), json(path), path]);
     else if (path.startsWith("versions/")) {
       // Before version folders: a header line, then one entry per line.
       const [head, ...entries] = read(path)
@@ -488,11 +533,13 @@ export function parseDesignText(
         design.planVersionEntries.push(entry(version.id, e));
     }
   }
-  for (const [folder, e] of entryFiles) {
+  for (const [folder, e, path] of entryFiles) {
     const version = versionIn.get(folder);
     if (version === undefined)
       throw Error(`Design text is missing ${folder}/version.json`);
-    design.planVersionEntries.push(entry(version, e));
+    const row = entry(version, e);
+    validFile(path, entrySchema, row);
+    design.planVersionEntries.push(row);
   }
   // Versions and links in the order they were made: by the first recorded
   // change to each (the store's own insertion order), then by ID.

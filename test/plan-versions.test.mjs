@@ -89,6 +89,8 @@ import { mapDigests } from "../dist/architecture/design-folder.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
 import { writtenStat } from "../dist/architecture/design-held-save.js";
+import { holdFolder } from "../dist/architecture/design-marks.js";
+import { errorMessage } from "../dist/shared/error-message.js";
 import {
   designText,
   designTextHash,
@@ -96,6 +98,7 @@ import {
   readDesignText,
 } from "../dist/architecture/design-text.js";
 import {
+  checkDesignText,
   loadDesignText,
   saveDesignText,
   storeDesignContent,
@@ -1265,6 +1268,211 @@ test("plan versions: built comes from code links; finish needs every item built,
         /invalid status for "v1"/,
       );
       await writeFile(v1, header);
+      // A record file without a field the schema defaults (`links`) takes
+      // the default; a record that is really invalid is refused by its file
+      // name, never read as an empty plan, and no write runs on it.
+      const r2Text = await readFile(r2, "utf8");
+      const unlinked = JSON.parse(r2Text);
+      delete unlinked.links;
+      await writeFile(r2, JSON.stringify(unlinked, null, 2) + "\n");
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R2" })).title,
+        "Pulled title",
+      );
+      // A store an earlier release left holding this folder, its plan read
+      // as no plan (no rows, under that release's rules), reads the records
+      // after the upgrade: the folder is loaded again once.
+      const older = await openArchitectureStore(clone, { writer });
+      older.db.exec(
+        "DELETE FROM plan_records; DELETE FROM plan_record_links; UPDATE meta SET value = '5' WHERE key = 'plan_rows_rule'; DELETE FROM meta WHERE key = 'design-text-rule'",
+      );
+      closeArchitectureStore(older);
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R2" })).title,
+        "Pulled title",
+      );
+      const upgraded = await openArchitectureStore(clone, { readOnly: true });
+      assert.equal(
+        upgraded.db
+          .prepare("SELECT value FROM meta WHERE key = 'design-text-rule'")
+          .get()?.value,
+        "2",
+      );
+      closeArchitectureStore(upgraded);
+      // The default is not a change: a write to R1 beside it saves, and the
+      // next read finds no conflict.
+      await changePlanVersion({
+        ...cloned,
+        action: "plan",
+        items: [{ item: "R1", title: "Edited beside" }],
+      });
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R1" })).title,
+        "Edited beside",
+      );
+      // A version entry file without its `reason`, and a document naming the
+      // plan schema with one invalid record, are refused by name too, by a
+      // command and by doctor's check.
+      const entryPath = [...(await readDesignText(clone)).keys()].find((p) =>
+        /^versions\/[^/]+\/entries\//.test(p),
+      );
+      const entryFile = join(design, entryPath),
+        entryText = await readFile(entryFile, "utf8");
+      const unreasoned = JSON.parse(entryText);
+      delete unreasoned.reason;
+      await writeFile(entryFile, JSON.stringify(unreasoned) + "\n");
+      await assert.rejects(
+        () => planItemDetail({ ...cloned, item: "R1" }),
+        new RegExp(
+          `${entryPath.replace(/[.%]/g, "\\$&")} is not valid: reason`,
+        ),
+      );
+      await writeFile(entryFile, entryText);
+      const extra = join(design, "documents/extra-plan.json");
+      await mkdir(join(design, "documents"), { recursive: true });
+      await writeFile(
+        extra,
+        JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...newPlanItem("X1"), title: "Valid" },
+            { ...newPlanItem("X99"), title: "Invalid", status: "done" },
+          ],
+        }),
+      );
+      for (const run of [
+        () => planItemDetail({ ...cloned, item: "R1" }),
+        async () => checkDesignText(clone),
+      ])
+        await assert.rejects(
+          run,
+          /documents\/extra-plan\.json is not a valid plan: record X99, status/,
+        );
+      await rm(extra);
+      // A store an earlier release loaded (no rule mark) whose folder has a
+      // record file not in the form this release writes (minified): the
+      // next read loads the folder as a store holding none would, checks it
+      // as that load does, and never writes the folder. A valid plan
+      // document added since loads; an invalid one is refused by name.
+      await writeFile(r2, JSON.stringify(JSON.parse(await readFile(r2))));
+      await planItemDetail({ ...cloned, item: "R2" });
+      // Held so, the minified file is not a write of the store's: a later
+      // change to the folder loads, never a conflict.
+      const r1 = join(design, "plan/records/R1.json");
+      await writeFile(
+        r1,
+        JSON.stringify(
+          { ...JSON.parse(await readFile(r1, "utf8")), title: "Pulled one" },
+          null,
+          2,
+        ) + "\n",
+      );
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R1" })).title,
+        "Pulled one",
+      );
+      const ruleMark = async () => {
+        const s = await openArchitectureStore(clone, { readOnly: true });
+        try {
+          return s.db
+            .prepare("SELECT value FROM meta WHERE key = 'design-text-rule'")
+            .get()?.value;
+        } finally {
+          closeArchitectureStore(s);
+        }
+      };
+      const asEarlier = async () => {
+        const s = await openArchitectureStore(clone, { writer });
+        try {
+          await holdFolder(
+            s,
+            readManifest(s.db),
+            scanDesignFolder(clone, new Map(), true),
+            [],
+          );
+          s.db.exec("DELETE FROM meta WHERE key = 'design-text-rule'");
+        } finally {
+          closeArchitectureStore(s);
+        }
+      };
+      const xPlan = (status) =>
+        JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...newPlanItem("X1"), title: "Valid" },
+            { ...newPlanItem("X99"), title: "Second", status },
+          ],
+        });
+      await asEarlier();
+      await writeFile(extra, xPlan("proposed"));
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "X1" })).title,
+        "Valid",
+      );
+      assert.equal(await ruleMark(), "2");
+      await writeFile(extra, xPlan("done"));
+      await asEarlier();
+      const heldBefore = await readDesignText(clone);
+      await assert.rejects(
+        () => planItemDetail({ ...cloned, item: "X1" }),
+        /extra-plan\.json is not a valid plan: record X99, status/,
+      );
+      assert.deepEqual(await readDesignText(clone), heldBefore);
+      assert.equal(await ruleMark(), undefined);
+      // A plan document that does not parse (a trailing comma) is refused
+      // with its line and column, by a command and by doctor's check.
+      await writeFile(
+        extra,
+        '{\n  "schema": "pymtheg.plan/v1",\n  "items": [],\n}\n',
+      );
+      for (const run of [
+        () => planItemDetail({ ...cloned, item: "R1" }),
+        async () => checkDesignText(clone),
+        // As doctor shows it.
+        async () => {
+          try {
+            checkDesignText(clone);
+          } catch (error) {
+            throw Error(errorMessage(error), { cause: error });
+          }
+        },
+      ])
+        await assert.rejects(
+          run,
+          /extra-plan\.json is not valid JSON at line 4, column 1/,
+        );
+      await rm(extra);
+      // Record files without the plan's own document are refused by its
+      // name, never read as no plan.
+      const planHeader = join(design, "plan/document.json"),
+        headerAside = join(clone, "document-aside.json");
+      await writeFile(join(design, "documents/readme.md"), "# Readme\n");
+      await rename(planHeader, headerAside);
+      for (const run of [
+        () => planItemDetail({ ...cloned, item: "R1" }),
+        async () => checkDesignText(clone),
+      ])
+        await assert.rejects(run, /plan\/document\.json is missing/);
+      await rename(headerAside, planHeader);
+      await rm(join(design, "documents/readme.md"));
+      await writeFile(
+        r2,
+        JSON.stringify({ ...unlinked, status: "done" }, null, 2) + "\n",
+      );
+      const folderBefore = await readDesignText(clone);
+      for (const run of [
+        () => planItemDetail({ ...cloned, item: "R1" }),
+        () => changePlanVersion({ ...cloned, action: "drop", item: "R1" }),
+      ])
+        await assert.rejects(run, /plan\/records\/R2\.json .*status/);
+      assert.deepEqual(await readDesignText(clone), folderBefore);
+      await writeFile(r2, r2Text);
+      // Fixed in the folder, the next command loads it, under this rule.
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R2" })).title,
+        "Pulled title",
+      );
+      assert.equal(await ruleMark(), "2");
       await mkdir(join(design, "documents"), { recursive: true });
       const big = join(design, "documents/big.md");
       await writeFile(big, Buffer.alloc(16 * 1024 * 1024 + 1, 0x78));
