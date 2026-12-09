@@ -3884,7 +3884,9 @@ select {
 .top-actions .quiet-action {
   white-space: nowrap;
 }
-@media (min-width: 701px) and (max-width: 1200px) {
+/* Below 1600px the actions take their own row, so the project name keeps
+   its place beside the brand. */
+@media (min-width: 701px) and (max-width: 1600px) {
   .topbar {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
