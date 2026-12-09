@@ -441,7 +441,10 @@ export function openArchitectureWork(
           target,
         );
   }
-  for (const chunk of chunks(view.edges(), (e) => e.unresolved)) {
+  for (const chunk of chunks(
+    view.unresolvedEdges?.() ?? view.edges(),
+    (e) => e.unresolved,
+  )) {
     read.next();
     read.records(chunk.map((e) => e.from));
     for (const edge of chunk)
