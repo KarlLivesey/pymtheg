@@ -747,6 +747,13 @@ export async function loadDesignText(
   return withDesignLock(
     root,
     async () => {
+      // A read whose quick check met a write under way (its marks set), as
+      // a read the write's own folder changes start does: the write has
+      // ended now, and the store most often holds the folder it wrote.
+      if (!keepKeys) {
+        const again = (await readCheck(root)).result;
+        if (again) return again;
+      }
       const state = scanDesignFolder(root, noManifest(), true);
       // No folder, or the folder as init leaves it: nothing to load (a
       // store with design data fills the folder at its next write).

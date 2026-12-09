@@ -203,6 +203,16 @@ test("imported records, documents, versions, search and plans round-trip through
       item: { ...decision.data, title: "SQLite store" },
     });
     assert.deepEqual(await listed(resaved.id), before);
+    // Studio's save answers the new revision and the record, whatever the
+    // design's size: no index comes with it.
+    const lean = await ok("architecture/plan", {
+      revision: resaved.id,
+      label: "Retitle D again",
+      target: { document: decision.entity.document, originalId: "D" },
+      item: { ...decision.data, title: "SQLite store, kept" },
+      answer: "saved",
+    });
+    assert.deepEqual(Object.keys(lean).sort(), ["id", "record"]);
     const restored = await ok("architecture/import", {
       label: "Reimport older bundle",
       bundle: { ...full, index: { ...full.index, indexVersion: 2 } },
