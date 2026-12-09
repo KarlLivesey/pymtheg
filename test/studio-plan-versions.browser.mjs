@@ -85,6 +85,10 @@ try {
   await expect(
     overview.getByRole("article", { name: "Design to code" }),
   ).toContainText("Links that hold2");
+  // A planning record is a "record" wherever Studio names it.
+  await expect(
+    overview.getByRole("article", { name: "Design to code" }),
+  ).toContainText("code records linked");
   const findings = overview.getByRole("article", {
     name: "Findings and checks",
   });
@@ -168,6 +172,9 @@ try {
   await expect(
     panel.getByRole("list", { name: "Next to build" }).getByRole("listitem"),
   ).toHaveText(["Start (R1) — ready", "Total (R2) — ready"]);
+  await expect(panel).toContainText(
+    "2 of 2 ready now; each later record waits for the ones it names.",
+  );
   const items = panel.getByRole("table", { name: "Planned records" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",

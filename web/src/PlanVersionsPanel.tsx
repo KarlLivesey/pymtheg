@@ -650,7 +650,7 @@ export function PlanVersionsPanel({
           ) : (
             <>
               <p className="muted">
-                {toBuild.ready} of {toBuild.total} ready now; each later item
+                {toBuild.ready} of {toBuild.total} ready now; each later record
                 waits for the ones it names.
               </p>
               <ol aria-label="Next to build">
