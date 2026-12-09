@@ -2785,6 +2785,14 @@ select {
   .view-switch .quiet-action {
     padding: 6px 10px;
   }
+  .behaviour-controls {
+    flex-wrap: wrap;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .current-file {
+    flex-wrap: wrap;
+  }
   .workspace-toolbar {
     flex-wrap: wrap;
     gap: 0.75rem;
@@ -3893,6 +3901,10 @@ select {
   white-space: nowrap;
 }
 @media (min-width: 701px) and (max-width: 1200px) {
+  .behaviour-controls {
+    padding-left: 0;
+    border-left: 0;
+  }
   .topbar {
     flex-wrap: wrap;
     gap: 8px 20px;

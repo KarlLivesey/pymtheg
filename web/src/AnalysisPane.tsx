@@ -167,8 +167,7 @@ export function AnalysisPane({
           </div>
           {unchecked.length > 0 && (
             <div className="snapshot-banner">
-              Check covers types, effects and outcomes only. Use Verify all
-              states on{" "}
+              Check covers types, effects and outcomes only. Use Verify on{" "}
               {symbols
                 .filter((s) => unchecked.includes(s.id))
                 .map((s) => s.name)

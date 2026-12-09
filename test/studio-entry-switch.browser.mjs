@@ -81,7 +81,7 @@ try {
   // A clean check of a machine does not claim its behaviour was checked.
   await expect(page.locator(".run-state")).toHaveText("Behaviour not checked");
   await expect(page.locator(".snapshot-banner")).toContainText(
-    "Use Verify all states on Worker",
+    "Use Verify on Worker",
   );
   await page
     .getByRole("navigation", { name: "Source files" })

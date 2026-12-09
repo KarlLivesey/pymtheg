@@ -122,7 +122,7 @@ export function WorkspaceToolbar({
           }
           title="Exhaustive finite-state checking"
         >
-          Verify all states
+          Verify
         </button>
         </div>
         {active && (
