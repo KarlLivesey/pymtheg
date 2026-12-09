@@ -14,6 +14,11 @@ import {
   saveStoreCheckpoint,
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import { indexArchitecture } from "../dist/architecture/model.js";
+import {
+  entitiesInIndexOrder,
+  planningRecordsFor,
+} from "../dist/architecture/plan-entities.js";
 import { sourceCatalogue } from "../dist/architecture/source-contracts.js";
 import { analyseFile } from "../dist/analysis/index.js";
 
@@ -71,7 +76,7 @@ test("agents search every part of long records in a read-only store without chan
       root,
     );
     const store = await openArchitectureStore(root);
-    const index = await saveStoreCheckpoint(store, "Large records", "test", [
+    const documents = [
       {
         path: "requirements.md",
         text: "# R03 Durable plans\nKeep each accepted decision.\n",
@@ -410,7 +415,13 @@ test("agents search every part of long records in a read-only store without chan
           ...more,
         }),
       })),
-    ]);
+    ];
+    const index = await saveStoreCheckpoint(
+      store,
+      "Large records",
+      "test",
+      documents,
+    );
     closeArchitectureStore(store);
     const dir = join(root, ".pymtheg/shared"),
       file = join(dir, "architecture.sqlite");
@@ -448,6 +459,33 @@ test("agents search every part of long records in a read-only store without chan
         (await read({ section: "records", query: "evidenceRevision" })).items
           .length,
         0,
+      );
+      // Read as Studio's records page reads the revision (its rows), the
+      // listing is the one the whole index gives, page by page: the index
+      // as the store reads it back, its documents in path order.
+      const whole = indexArchitecture(
+        [...documents].sort((x, y) => (x.path < y.path ? -1 : 1)),
+      );
+      const listed = [];
+      for (let offset = 0; offset !== null; ) {
+        const page = await read({ section: "records", offset, limit: 50 });
+        listed.push(...page.items);
+        offset = page.nextOffset;
+      }
+      const shape = (e) => [
+        e.id,
+        e.key,
+        e.name,
+        e.kind,
+        e.owner,
+        e.status,
+        e.summary.slice(0, 1000),
+      ];
+      assert.deepEqual(
+        listed.map(shape),
+        [...entitiesInIndexOrder(whole, planningRecordsFor(null, whole))].map(
+          shape,
+        ),
       );
       // A command named in two independent catalogues makes them no
       // revisions of each other: svc.settle's call to pay.charge resolves.
