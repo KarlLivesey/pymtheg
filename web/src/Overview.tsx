@@ -6,7 +6,10 @@
 import { useEffect, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
-import type { StudioOverview } from "../../src/studio/overview-protocol";
+import type {
+  StudioOverview,
+  StudioOverviewChecks,
+} from "../../src/studio/overview-protocol";
 import { api } from "./api";
 import { reportCounts } from "./app-helpers";
 import { shownRecordId } from "./display";
@@ -44,17 +47,20 @@ export function Overview({
   onConnect: () => void;
 }) {
   const [data, setData] = useState<StudioOverview | null>(null);
+  // Issues and review checks read every record: asked for beside the rest,
+  // so the other tiles show first.
+  const [checks, setChecks] = useState<StudioOverviewChecks | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const request = new AbortController();
-    api("overview", undefined, request.signal)
-      .then((value) => {
-        setData(value as StudioOverview);
-        setError("");
-      })
-      .catch((e: unknown) => {
-        if (!request.signal.aborted) setError(String(e));
-      });
+    const read = <T,>(path: string, show: (value: T) => void) =>
+      api(path, undefined, request.signal)
+        .then((value) => show(value as T))
+        .catch((e: unknown) => {
+          if (!request.signal.aborted) setError(String(e));
+        });
+    void read<StudioOverview>("overview", setData);
+    void read<StudioOverviewChecks>("overview/checks", setChecks);
     return () => request.abort();
   }, [changes]);
   const checked = reportCounts(report);
@@ -81,10 +87,10 @@ export function Overview({
       <code>{shownRecordId(id)}</code> {label}
     </button>
   );
-  const failed = (part: string) =>
-    data.errors[part] && (
-      <p className="overview-error">Not read: {data.errors[part]}</p>
-    );
+  const failed = (part: string) => {
+    const why = data.errors[part] ?? checks?.errors[part];
+    return why && <p className="overview-error">Not read: {why}</p>;
+  };
   if (!data.available && !designFiles)
     return (
       <section className="overview" aria-label="Overview">
@@ -295,7 +301,10 @@ export function Overview({
         {failed("plan")}
       </article>
       <article className="overview-tile" aria-label="Issues and checks">
-        <h2>Issues and checks</h2>
+        <h2>
+          Issues and checks
+          {!checks && <span className="overview-sub">counting…</span>}
+        </h2>
         {report && (
           <div className="overview-counts" aria-label="Last check">
             <button
@@ -314,23 +323,23 @@ export function Overview({
         )}
         <div className="overview-counts">
           <button
-            className={data.issues?.total ? "overview-warn" : ""}
+            className={checks?.issues?.total ? "overview-warn" : ""}
             onClick={() => onOpen({ to: "architecture", view: "work" })}
           >
-            <strong>{data.issues?.total ?? 0}</strong> plan issues
+            <strong>{checks?.issues?.total ?? 0}</strong> plan issues
           </button>
           <button
-            className={data.checks?.open ? "overview-warn" : ""}
+            className={checks?.checks?.open ? "overview-warn" : ""}
             onClick={() => onOpen({ to: "architecture", view: "versions" })}
           >
-            <strong>{data.checks?.open ?? 0}</strong> of{" "}
-            {data.checks?.total ?? 0} review gates open
+            <strong>{checks?.checks?.open ?? 0}</strong> of{" "}
+            {checks?.checks?.total ?? 0} review gates open
           </button>
         </div>
-        {data.issues && data.issues.total > 0 && (
+        {checks?.issues && checks.issues.total > 0 && (
           <>
             <div className="overview-chips" aria-label="Issues by kind">
-              {Object.entries(data.issues.byKind).map(([kind, count]) => (
+              {Object.entries(checks.issues.byKind).map(([kind, count]) => (
                 <button
                   key={kind}
                   onClick={() => onOpen({ to: "architecture", view: "work" })}
@@ -340,7 +349,7 @@ export function Overview({
               ))}
             </div>
             <ul className="overview-list" aria-label="First issues">
-              {data.issues.first.map((i, n) => (
+              {checks.issues.first.map((i, n) => (
                 <li key={n}>{record(i.id, i.message)}</li>
               ))}
             </ul>

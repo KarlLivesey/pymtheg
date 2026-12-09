@@ -18,7 +18,7 @@ import type { RecoveryView } from "../../src/studio/recovery";
 import { unsavedBuffers } from "../../src/studio/unsaved-buffers";
 import { mergeRun } from "../../src/studio/state";
 import { AnalysisPane, AnalysisTabs } from "./AnalysisPane";
-import { api, openingView, run as readRun } from "./api";
+import { api, openingView, rememberView, run as readRun } from "./api";
 import {
   absolutePath,
   basename,
@@ -92,6 +92,18 @@ function App() {
     setOverviewOpen(false);
     setCodeGraphOpen(true);
   };
+  // The screen this tab shows, kept for a reload.
+  useEffect(() => {
+    rememberView(
+      codeGraphOpen
+        ? "code-graph"
+        : architectureOpen
+          ? "architecture"
+          : overviewOpen
+            ? "overview"
+            : "editor",
+    );
+  }, [overviewOpen, architectureOpen, codeGraphOpen]);
   // An Architecture tab the Overview asked for.
   const [openView, setOpenView] = useState<{
     view: string;

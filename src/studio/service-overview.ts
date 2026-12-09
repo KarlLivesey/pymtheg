@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: MIT
 /** Studio's Overview: what the design holds, the open version's progress,
- * how the design meets the code, open issues and review checks, and recent
- * changes. Each part is read in bounded pages from the store (no read holds
- * every record) and answers on its own: one that fails names its error and
- * leaves the rest. The design folder is checked once for the whole page. */
+ * how the design meets the code and recent changes (`studioOverview`), then
+ * open issues and review checks (`studioOverviewChecks`, a second request:
+ * they read every record, so the tiles before them do not wait). Each part
+ * is read from the store a page or chunk at a time and answers on its own:
+ * one that fails names its error and leaves the rest. The design folder is
+ * checked once for each request. */
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import { planOverview } from "../architecture/plan-overview.js";
 import { planVersionStatus } from "../architecture/plan-versions-store.js";
 import { reviewStatus } from "../architecture/review-gate-store.js";
 import type { OverviewSummary } from "../architecture/schema.js";
-import type { StudioOverview } from "./overview-protocol.js";
+import { reviewGateFolder } from "../architecture/review-gate.js";
+import { storeDocumentPaths } from "../architecture/store.js";
+import type {
+  StudioOverview,
+  StudioOverviewChecks,
+} from "./overview-protocol.js";
+import * as architectureAccess from "./service-architecture-access.js";
 import * as studio from "./service.js";
 
 /** Items each part lists; the rest are counted. */
@@ -59,17 +67,6 @@ export async function studioOverview(
       )
     : null;
   const version = status?.version ?? null;
-  const issues = active
-    ? await part(errors, "issues", () =>
-        studio.architectureWork(service, active, signal),
-      )
-    : null;
-  const gates = active
-    ? await part(errors, "checks", () => reviewStatus(options))
-    : null;
-  const byKind: Record<string, number> = {};
-  for (const issue of issues ?? [])
-    byKind[issue.kind] = (byKind[issue.kind] ?? 0) + 1;
   return {
     available: !!active,
     revision: active,
@@ -100,29 +97,6 @@ export async function studioOverview(
       worst: plan.worst,
       indexed: !!status?.graph,
     },
-    issues: issues && {
-      total: issues.length,
-      byKind,
-      first: issues.slice(0, listed).map((i) => ({
-        id: i.id,
-        kind: i.kind,
-        message: i.message,
-      })),
-    },
-    checks: gates && {
-      total: gates.gates.length,
-      open: gates.gates.filter((g) => g.accepted < g.targets).length,
-      first: gates.gates
-        .filter((g) => g.accepted < g.targets)
-        .slice(0, listed)
-        .map((g) => ({
-          id: g.id,
-          title: g.title,
-          accepted: g.accepted,
-          targets: g.targets,
-          next: g.next,
-        })),
-    },
     history: architecture
       ? {
           total: architecture.revisionTotal,
@@ -134,6 +108,69 @@ export async function studioOverview(
           })),
         }
       : null,
+    errors,
+  };
+}
+
+/** The open issues of the head revision (as Needs attention lists them) and
+ * its review gates, counted, with the first few of each. */
+export async function studioOverviewChecks(
+  service: studio.StudioService,
+  signal?: AbortSignal,
+): Promise<StudioOverviewChecks> {
+  const errors: Record<string, string> = {};
+  const loaded = await part(errors, "design", () =>
+    loadDesignTextForRead(service.root),
+  );
+  const active = await part(errors, "architecture", () =>
+    studio.architectureHead(service),
+  );
+  if (!active) return { issues: null, checks: null, errors };
+  const issues = await part(errors, "issues", () =>
+    studio.architectureWork(service, active, signal),
+  );
+  // Gates are read only when the head holds one: reading them reads every
+  // record's owner.
+  const store = await architectureAccess.open(service.architecture);
+  const hasGates =
+    !!store &&
+    storeDocumentPaths(store, active).some((p) =>
+      p.startsWith(reviewGateFolder),
+    );
+  const gates = hasGates
+    ? await part(errors, "checks", () =>
+        reviewStatus({
+          root: service.root,
+          designLoaded: loaded !== null,
+          ...(signal ? { signal } : {}),
+        }),
+      )
+    : { gates: [] };
+  const byKind: Record<string, number> = {};
+  for (const issue of issues ?? [])
+    byKind[issue.kind] = (byKind[issue.kind] ?? 0) + 1;
+  const open = gates?.gates.filter((g) => g.accepted < g.targets) ?? [];
+  return {
+    issues: issues && {
+      total: issues.length,
+      byKind,
+      first: issues.slice(0, listed).map((i) => ({
+        id: i.id,
+        kind: i.kind,
+        message: i.message,
+      })),
+    },
+    checks: gates && {
+      total: gates.gates.length,
+      open: open.length,
+      first: open.slice(0, listed).map((g) => ({
+        id: g.id,
+        title: g.title,
+        accepted: g.accepted,
+        targets: g.targets,
+        next: g.next,
+      })),
+    },
     errors,
   };
 }

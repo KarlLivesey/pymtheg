@@ -58,6 +58,16 @@ export interface StudioOverview {
     /** Whether the code has been indexed (links can be checked). */
     indexed: boolean;
   } | null;
+  history: {
+    total: number;
+    items: { id: string; label: string; created: string; source: string }[];
+  } | null;
+  /** Parts that could not be read, by part, with why. */
+  errors: Record<string, string>;
+}
+
+/** The Overview's issues and review checks (`GET /api/overview/checks`). */
+export interface StudioOverviewChecks {
   issues: {
     total: number;
     byKind: Record<string, number>;
@@ -75,10 +85,5 @@ export interface StudioOverview {
       next: string;
     }[];
   } | null;
-  history: {
-    total: number;
-    items: { id: string; label: string; created: string; source: string }[];
-  } | null;
-  /** Parts that could not be read, by part, with why. */
   errors: Record<string, string>;
 }
