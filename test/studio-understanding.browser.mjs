@@ -78,6 +78,24 @@ try {
     path: browserEvidence("rework/checked-design.png"),
     fullPage: true,
   });
+  // The design graph holds the design files' declarations as a group,
+  // drawn with their dependencies; one opens in the design editor.
+  await page.getByRole("button", { name: "Design graph", exact: true }).click();
+  const design = page.getByRole("region", { name: "Design graph" });
+  const designList = design.locator(".code-graph-list");
+  await designList.getByRole("button", { name: /^Design files/ }).click();
+  await design.getByRole("button", { name: "Show its records" }).click();
+  await expect(designList).toContainText("main");
+  await expect(designList).toContainText("save");
+  await page.screenshot({
+    path: browserEvidence("product-audit/design-graph-files.png"),
+    fullPage: true,
+  });
+  await designList.getByRole("button", { name: /^save/ }).click();
+  await design
+    .getByRole("button", { name: "Open in the design editor" })
+    .click();
+  await expect(page.locator(".current-file")).toContainText("library.pym");
   console.log(
     "Human workflow: understand mismatch, inspect declaration, correct unsaved source, recheck, and find real MCP configuration passed.",
   );

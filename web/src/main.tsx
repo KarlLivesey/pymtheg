@@ -537,6 +537,14 @@ function App() {
         {designGraphOpen && (
           <DesignGraphView
             planningChanges={planningChange.count}
+            symbols={symbols}
+            dependencies={report?.dependencies ?? []}
+            onOpenDeclaration={(span) => {
+              workspaceViewChosen.current = true;
+              setDesignGraphOpen(false);
+              setArchitectureOpen(false);
+              jump(span);
+            }}
             onOpenRecord={(item) => {
               workspaceViewChosen.current = true;
               setOpenRecord((ask) => ({

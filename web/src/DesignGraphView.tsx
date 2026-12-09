@@ -200,8 +200,7 @@ export function DesignGraphView({
     else if (node.type === "declaration") {
       const symbol = declared.find((s) => s.id === id);
       if (symbol) onOpenDeclaration(symbol.span);
-    }
-    else if (data.nextOffset !== null)
+    } else if (data.nextOffset !== null)
       setLevel({ ...level, offset: data.nextOffset });
     else if (level.offset > 0) setLevel({ ...level, offset: 0 });
   };
@@ -227,7 +226,7 @@ export function DesignGraphView({
           {data && (
             <p className="muted">
               {level.group
-                ? `Records ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
+                ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
                 : `${data.total} groups`}
             </p>
           )}
