@@ -27,3 +27,22 @@ export const settledKey = (
   modifiedNs: bigint,
   nowNs: bigint = BigInt(Date.now()) * 1_000_000n,
 ): string => (modifiedNs + racyNs >= nowNs ? "" : key);
+
+/** Whether `key` is `statKey(file)`, found without writing the whole key: a
+ * check of a large folder compares one per file. */
+export function sameStatKey(key: string, file: FileTimes): boolean {
+  let at = keyField(key, 0, file.size, false);
+  if (at >= 0) at = keyField(key, at, file.mtimeNs, false);
+  if (at >= 0) at = keyField(key, at, file.ctimeNs, false);
+  if (at >= 0) at = keyField(key, at, file.ino, true);
+  return at >= 0;
+}
+/** Where `key` goes on after `value`'s digits at `at` and the separator
+ * after them (the key's end after the last); -1 when they are not there. */
+function keyField(key: string, at: number, value: bigint, last: boolean) {
+  const digits = String(value);
+  if (!key.startsWith(digits, at)) return -1;
+  const end = at + digits.length;
+  if (last) return end === key.length ? end : -1;
+  return key.charCodeAt(end) === 58 /* ":" */ ? end + 1 : -1;
+}
