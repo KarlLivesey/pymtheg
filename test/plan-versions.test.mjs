@@ -79,6 +79,11 @@ import {
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
+  designChange,
+  exportDesignData,
+} from "../dist/architecture/store-design.js";
+import { recordedChangeList } from "../dist/storage/recorded-history.js";
+import {
   connectionsInto,
   planRecord,
   planRecordsPage,
@@ -1187,6 +1192,21 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       assert.deepEqual(await designAt(clone), await designAt(root));
+      // The design's changes are read without the index commits: the same
+      // as every recorded change filtered.
+      const held = await openArchitectureStore(root, { readOnly: true });
+      try {
+        const design = exportDesignData(held.db),
+          ids = new Set(design.records.map((r) => r.id)),
+          all = recordedChangeList(held.db);
+        assert.ok(design.changes.length && design.changes.length < all.length);
+        assert.deepEqual(
+          design.changes,
+          all.filter((c) => designChange(c, ids)),
+        );
+      } finally {
+        closeArchitectureStore(held);
+      }
       // The clone lacks the checkpoint finished v1 ended on; its rows keep
       // their records' titles.
       const titles = async (o) =>
