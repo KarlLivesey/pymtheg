@@ -26,10 +26,11 @@ try {
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  // A reload stays on the screen the tab showed.
   await page.reload();
-  await page
-    .getByRole("button", { name: "Open architecture workspace", exact: true })
-    .click();
+  await expect(
+    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Add planning record", exact: true }),
   ).toBeEnabled();

@@ -156,19 +156,6 @@ export function project(value: unknown): ProjectView {
   return value as unknown as ProjectView;
 }
 const viewKey = "pymtheg-view";
-/** The screen the page was opened on: the address's (`#view=editor`,
- * `architecture` or `code-graph`, read before `token` clears it), else the
- * one this tab last showed (a reload stays where it was), else the Overview. */
-export const openingView =
-  new URLSearchParams(location.hash.slice(1)).get("view") ??
-  (() => {
-    try {
-      return sessionStorage.getItem(viewKey);
-    } catch {
-      return null;
-    }
-  })() ??
-  "overview";
 /** Remembers the screen this tab shows, for a reload. */
 export function rememberView(view: string) {
   try {
@@ -177,6 +164,22 @@ export function rememberView(view: string) {
     // Storage refused: a reload opens the Overview.
   }
 }
+const addressView = new URLSearchParams(location.hash.slice(1)).get("view");
+// Kept at once: a reload before the first render shows the same screen.
+if (addressView) rememberView(addressView);
+/** The screen the page was opened on: the address's (`#view=editor`,
+ * `architecture` or `code-graph`, read before `token` clears it), else the
+ * one this tab last showed (a reload stays where it was), else the Overview. */
+export const openingView =
+  addressView ??
+  (() => {
+    try {
+      return sessionStorage.getItem(viewKey);
+    } catch {
+      return null;
+    }
+  })() ??
+  "overview";
 export function token(): string {
   const value = new URLSearchParams(location.hash.slice(1)).get("token");
   if (value) {
