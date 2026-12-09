@@ -15,6 +15,20 @@ import type { Found, Namespace, Place } from "./resolve-types.js";
 import { walk } from "./resolve-walk.js";
 import { posix as p } from "node:path";
 
+/**
+ * Reports each decided link's gates (`markConditions`), from the contexts
+ * setup reads. A kept setup (resolve-twice.ts) reports them again for its
+ * run's links.
+ */
+export function markLinkConditions(st: RustResolver) {
+  if (st.markConditions)
+    for (const link of st.ctx.links)
+      if (contextOf(st, link)?.implicit.length) {
+        const gates = conditionsFor(st, link);
+        if (decided(st, link.file)) st.markConditions(link, gates);
+      }
+}
+
 export function layoutCrates(st: RustResolver) {
   for (const crate of st.packages) {
     const place: Place = {
@@ -90,12 +104,7 @@ export function layoutCrates(st: RustResolver) {
     ];
   }
 
-  if (st.markConditions)
-    for (const link of st.ctx.links)
-      if (contextOf(st, link)?.implicit.length) {
-        const gates = conditionsFor(st, link);
-        if (decided(st, link.file)) st.markConditions(link, gates);
-      }
+  markLinkConditions(st);
 
   for (const loc of st.places)
     if (st.failedFiles.has(loc.file) && !loc.directoryUnverified) {

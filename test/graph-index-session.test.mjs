@@ -229,8 +229,12 @@ test("seeded edits through one production session each equal a cold index", asyn
     const kept = [];
     const rustFacts = () =>
       graphWork.counts["analyze.rust.residentFactsKept"] ?? 0;
+    // And whether its kept resolver setup stood for the edit's (step 3).
+    const reusedSetup = [];
+    const setups = () => graphWork.counts["analyze.rust.keptSetupReused"] ?? 0;
     for (const [path, text, memoHits] of edits) {
       const before = rustFacts();
+      const setupsBefore = setups();
       // A step writes one file, or several (null: removed) in one run.
       for (const [name, body] of Array.isArray(path) ? path : [[path, text]])
         if (body === null) rmSync(join(root, name));
@@ -238,7 +242,10 @@ test("seeded edits through one production session each equal a cold index", asyn
       const { renames, scans } = statistics.modelMemo;
       const keptParses = statistics.keptParses;
       assert.equal((await index(root, session)).sync.complete, true);
-      if (String(path).endsWith(".rs")) kept.push(rustFacts() - before);
+      if (String(path).endsWith(".rs")) {
+        kept.push(rustFacts() - before);
+        reusedSetup.push(setups() - setupsBefore);
+      }
       if (memoHits) {
         assert.ok(statistics.modelMemo.scans > scans, `scans after ${path}`);
         assert.ok(statistics.modelMemo.renames > renames, `renames, ${path}`);
@@ -254,6 +261,10 @@ test("seeded edits through one production session each equal a cold index", asyn
     // later one reads only what changed since (the edited file, and the one
     // the previous run wrote), so the unedited src/n.rs is kept.
     assert.deepEqual(kept, [0, 1, 0, 1, 1]);
+    // The first scoped edit makes the setup; an edit that keeps every
+    // edited file's surface reuses it (a fresh setup is compared under the
+    // test suite: setup-surface.ts); one that adds an item makes it anew.
+    assert.deepEqual(reusedSetup, [0, 1, 0, 1, 0]);
     // Positions as labels (positions.ts) do not move when the text does.
     for (const path of ["src/lib.rs", "src/m.rs", "src/n.rs"]) {
       const text = readFileSync(join(root, path), "utf8");

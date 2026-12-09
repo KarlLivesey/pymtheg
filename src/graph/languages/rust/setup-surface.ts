@@ -136,34 +136,63 @@ export function setupSurfaceDifferences(args: Args): string[] {
   for (const table of moduleTables()) table.clear();
   const full = fullRun.st,
     surface = surfaceRun.st;
-  // Each replay's state, its dependency reader, and every cache keyed by an
-  // object it reaches: the resolver's own weak maps and the modules' ones.
-  const fields = (st: RustResolver, held: readonly unknown[]) => {
-    const own = st as unknown as Record<string, unknown>;
-    const weak = [
-      ...Object.values(own).filter((v) => v instanceof WeakMap),
-      ...ownedCaches(),
-    ] as WeakMap<object, unknown>[];
-    const done = new Map<object, string>();
-    const text = (v: unknown) => canon(v, weak, done, new Set());
-    return new Map<string, string>([
-      ...Object.keys(own)
-        .filter((field) => field !== "ctx" && typeof own[field] !== "function")
-        .map((field): [string, string] => [field, text(own[field])]),
-      ["(dependency reader)", text(st.ctx.dependencyReader)],
-      // Caches keyed by the resolver itself (its own fields are above).
-      ...[...ownedCaches()].map((cache, i): [string, string] => [
-        `(cache ${i})`,
-        cache.has(st) ? text(cache.get(st)) : "",
-      ]),
-      ...moduleTables().map((table, i): [string, string] => [
-        `(module ${table.name})`,
-        text(held[i]),
-      ]),
-    ]);
-  };
-  const a = fields(full, fullRun.tables),
-    b = fields(surface, surfaceRun.tables);
+  const a = stateFields(full, true, fullRun.tables),
+    b = stateFields(surface, true, surfaceRun.tables);
+  return differences(a, b);
+}
+
+/** The run's own inputs: not setup's state. */
+const RUN_INPUTS = new Set(["ctx", "decide", "libraryAudit", "scopeAudit"]);
+
+/**
+ * A resolver's state as text, field by field, with every cache keyed by an
+ * object it reaches (the resolver's own weak maps and the modules' ones);
+ * with `run`, also its dependency reader, the caches keyed by the resolver
+ * itself, and the module-level tables `held` (as read after its setup).
+ */
+function stateFields(
+  st: RustResolver,
+  run: boolean,
+  held: readonly unknown[] = [],
+): Map<string, string> {
+  const own = st as unknown as Record<string, unknown>;
+  const weak = [
+    ...Object.values(own).filter((v) => v instanceof WeakMap),
+    ...ownedCaches(),
+  ] as WeakMap<object, unknown>[];
+  const done = new Map<object, string>();
+  const text = (v: unknown) => canon(v, weak, done, new Set());
+  return new Map<string, string>([
+    ...Object.keys(own)
+      .filter(
+        (field) => !RUN_INPUTS.has(field) && typeof own[field] !== "function",
+      )
+      .map((field): [string, string] => [field, text(own[field])]),
+    ...(run
+      ? [
+          ["(dependency reader)", text(st.ctx.dependencyReader)] as [
+            string,
+            string,
+          ],
+          // Caches keyed by the resolver itself (its own fields are above).
+          ...[...ownedCaches()].map((cache, i): [string, string] => [
+            `(cache ${i})`,
+            cache.has(st) ? text(cache.get(st)) : "",
+          ]),
+          ...moduleTables().map((table, i): [string, string] => [
+            `(module ${table.name})`,
+            text(held[i]),
+          ]),
+        ]
+      : []),
+  ]);
+}
+
+/** The fields whose text differs, each with where it first differs. */
+function differences(
+  a: ReadonlyMap<string, string>,
+  b: ReadonlyMap<string, string>,
+): string[] {
   const differing: string[] = [];
   for (const [field, x] of a) {
     const y = b.get(field) ?? "";
@@ -174,4 +203,16 @@ export function setupSurfaceDifferences(args: Args): string[] {
     differing.push(`${field} (${near(x)} | ${near(y)})`);
   }
   return differing;
+}
+
+/**
+ * The test suite's and the fuzzer's check of a kept setup (resolve-twice.ts):
+ * the restored state, with what it reported again, against a fresh setup
+ * from the same arguments. The run's inputs, its dependency reader and the
+ * caches built lazily from the resolver are not setup's kept state.
+ */
+export function keptSetupDifferences(st: RustResolver, args: Args): string[] {
+  const fresh = new RustResolver(...replay(args, false));
+  setUpResolver(fresh);
+  return differences(stateFields(st, false), stateFields(fresh, false));
 }
