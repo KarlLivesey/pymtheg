@@ -6,6 +6,7 @@ import {
   checkDependencyInputs,
   createDependencyInputs,
   dependencyRecords,
+  verifiedOnlyByModule,
 } from "./dependency-inputs.js";
 import { compare, contentHash, validateResult } from "./identity.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
@@ -94,7 +95,8 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
  * reuse it (the run's completion record, `reusing`), the run's settings
  * are those the stored graph was completed under (`settingsUnchanged`: a
  * toolchain route turned off leaves facts only a run can remove), it has
- * no toolchain route (whose facts are not in the snapshot), and none of its inputs
+ * no toolchain route (whose facts are not in the snapshot), no recorded
+ * input only it can check (`verifiedOnlyByModule`), and none of its inputs
  * changed: its claimed files are the ones it had, none changed or is held,
  * no context it owns changed or failed, and no dependency input changed.
  * Its stored results and decisions then stand as its own reuse would give
@@ -107,7 +109,7 @@ function unchangedModule(
   module: LanguageModule,
   claimed: readonly string[],
 ): boolean {
-  if (!run.reusing.has(module.id) || run.options.settingsUnchanged !== true)
+  if (!run.reusing.has(module.id) || run.options.settingsUnchanged?.() !== true)
     return false;
   const setting = run.options.toolchains?.[module.id];
   if (setting !== undefined && setting !== false && setting !== null)
@@ -125,11 +127,10 @@ function unchangedModule(
     )
   )
     return false;
-  const checked = checkDependencyInputs(
-    run.root,
-    run.dependencies.get(module.id) ?? [],
-    { retry: true },
-  );
+  const recorded = run.dependencies.get(module.id) ?? [];
+  // An input only the module can check (a lock it derived) needs its run.
+  if (verifiedOnlyByModule(recorded)) return false;
+  const checked = checkDependencyInputs(run.root, recorded, { retry: true });
   if (checked.changed.length) return false;
   if (checked.restamped) run.dependencies.set(module.id, checked.current);
   run.resolutionScopes.set(module.id, new Set());

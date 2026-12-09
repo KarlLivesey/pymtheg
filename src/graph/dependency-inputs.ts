@@ -472,6 +472,16 @@ export function derivedInput(
   return inputs.previous.get(path) !== stamp;
 }
 
+/**
+ * Whether any recorded input can be checked only by its module (a digest of
+ * what the module derived, `derivedInput`): `checkDependencyInputs` keeps
+ * such a record as recorded, so only a run of the module tells whether it
+ * still holds.
+ */
+export const verifiedOnlyByModule = (
+  inputs: readonly { dependency?: DependencyStamp }[],
+) => inputs.some((entry) => entry.dependency?.stamp.startsWith(DERIVED));
+
 /** Whether a recorded input waits for the next index run to retry it. */
 export const retryPending = (
   inputs: readonly { dependency?: DependencyStamp }[],

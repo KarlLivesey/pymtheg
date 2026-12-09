@@ -254,8 +254,9 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
         root,
       });
       assert.equal(fresh.sync.mode, "updated");
-      // Only Go's input changed: the other modules keep their analysis
-      // without reading their input.
+      // Only Go's input changed: TypeScript keeps its analysis without
+      // reading its input. Rust runs: its lock is derived (no Cargo.lock),
+      // which only its own run can check.
       const { counts } = graphWork;
       assert.deepEqual(
         ["go", "rust", "typescript"].map((id) => [
@@ -264,7 +265,7 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
         ]),
         [
           [0, true],
-          [1, false],
+          [0, true],
           [1, false],
         ],
       );

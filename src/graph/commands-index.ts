@@ -5,7 +5,6 @@ import { performance } from "node:perf_hooks";
 import {
   checkpointFrom,
   checkpointSchema,
-  readCheckpoint,
   readMetadata,
   type CommandMetadata,
 } from "./command-checkpoint.js";
@@ -116,6 +115,8 @@ export async function runCommandIndex(
   const inModule = <T>(call: () => T | Promise<T>): Promise<T> =>
     input.moduleCall(call);
   let rustRefresh: ToolchainRequest["rustRefresh"];
+  /** The settings of the completion the run's baseline read (`beginIndexRun`). */
+  let baselineSettings: string | undefined;
   const tracked = trackedRegistry(
     registry,
     signal,
@@ -146,6 +147,9 @@ export async function runCommandIndex(
             graphStore.baselineCommandState(currentStore),
             currentStore.projectId,
           );
+          // The settings the run's baseline completion was recorded under.
+          baselineSettings =
+            baseline === null ? undefined : JSON.stringify(baseline.settings);
           if (sessionRun) confirmRun(sessionRun, baseline?.fingerprint ?? null);
           const rust = baseline?.toolchain?.rust;
           const state =
@@ -187,12 +191,10 @@ export async function runCommandIndex(
     // toolchain route, which reads every source).
     const live = toolchainOn ? undefined : options.inventory;
     const snapshot = live ? await live.capture(signal) : undefined;
-    const recorded = readCheckpoint(currentStore);
     const indexed = await indexProject(root, tracked, adapter, {
-      settingsUnchanged:
-        recorded !== null &&
-        JSON.stringify(recorded.settings) ===
-          JSON.stringify(input.checkpointSettings),
+      settingsUnchanged: () =>
+        baselineSettings !== undefined &&
+        baselineSettings === JSON.stringify(input.checkpointSettings),
       ...(live && snapshot
         ? {
             inventory: {
