@@ -248,6 +248,18 @@ export function PlanVersionsPanel({
   };
 
   const v = status?.version ?? null;
+  // The version chosen last; until its read lands, no other version's
+  // details are shown under its name.
+  const choice = selected || v?.id || "";
+  const switching = !!selected && v?.id !== selected;
+  // The versions listed are the newest page: the chosen one is always a
+  // choice, added from its own details when it is older than that page.
+  const choices = status?.versions.some((ver) => ver.id === choice)
+    ? (status?.versions ?? [])
+    : [
+        ...(status?.versions ?? []),
+        v?.id === choice ? v : { id: choice, title: "", status: "" },
+      ];
   const open = v?.status === "open";
   const bare = (id: string) => id.replace(/^plan:/, "");
   const showMore = () => {
@@ -280,22 +292,29 @@ export function PlanVersionsPanel({
         onIndexed={() => readNow(versions.current, read)}
       />
       {status?.versions.length ? (
-        <nav aria-label="Versions" className="tabs">
-          {status.versions.map((ver) => (
-            <button
-              key={ver.id}
-              aria-pressed={v?.id === ver.id}
-              onClick={() => setSelected(ver.id)}
-            >
-              {ver.id}
-              {ver.title ? ` — ${ver.title}` : ""} ({ver.status})
-            </button>
-          ))}
-        </nav>
+        // One choice of version, however many there are; the view opens on
+        // the version the server picks (the open one).
+        <div className="version-picker">
+          <label htmlFor="plan-version-choice">Version</label>
+          <select
+            id="plan-version-choice"
+            value={choice}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            {choices.map((ver) => (
+              <option key={ver.id} value={ver.id}>
+                {ver.id}
+                {ver.title ? ` — ${ver.title}` : ""}
+                {ver.status ? ` (${ver.status})` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
       ) : status ? (
         <p className="muted">No plan version yet.</p>
       ) : null}
-      {v ? (
+      {switching ? <p role="status">Reading version {selected}…</p> : null}
+      {v && !switching ? (
         <>
           <h3>
             Version {v.id}
@@ -650,7 +669,7 @@ export function PlanVersionsPanel({
           ) : (
             <>
               <p className="muted">
-                {toBuild.ready} of {toBuild.total} ready now; each later item
+                {toBuild.ready} of {toBuild.total} ready now; each later record
                 waits for the ones it names.
               </p>
               <ol aria-label="Next to build">

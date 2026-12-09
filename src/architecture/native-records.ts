@@ -61,6 +61,9 @@ export interface NativeRecords {
   owners(): Iterable<string>;
   /** How many native records there are. */
   count(): number;
+  /** One document's records counted by kind, each kind where it first
+   * appears (in position order). */
+  kindsOf(path: string): readonly { kind: string; count: number }[];
   /** How many edges they have (`planEdges`). */
   edgeCount(): number;
   /** The index visits they cost (`planVisits`). */
@@ -135,6 +138,7 @@ export function mergeNative(
     },
     owners: () => new Set([...unchanged.owners(), ...changed.owners()]),
     count: () => unchanged.count() + changed.count(),
+    kindsOf: (path) => holder.get(path)?.kindsOf(path) ?? [],
     edgeCount: () => unchanged.edgeCount() + changed.edgeCount(),
     visits: () => unchanged.visits() + changed.visits(),
     withTargetPrefix: (prefix) =>
@@ -266,6 +270,12 @@ export function nativeRecordsOfDocuments(
       [...ids].filter(([, list]) => list.length > 1).map(([id]) => id),
     owners: () => new Set(all.map((r) => r.item.owner)),
     count: () => all.length,
+    kindsOf: (path) => {
+      const kinds = new Map<string, number>();
+      for (const r of byPath.get(path) ?? [])
+        kinds.set(r.item.kind, (kinds.get(r.item.kind) ?? 0) + 1);
+      return [...kinds].map(([kind, count]) => ({ kind, count }));
+    },
     edgeCount: () => edgeCount,
     visits: () => visits,
     linksInto: (target) => into.get(target) ?? [],

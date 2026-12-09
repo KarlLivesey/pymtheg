@@ -447,7 +447,7 @@ export function Overview({
                 <strong>
                   {code.codeItems.linked} of {code.codeItems.total}
                 </strong>{" "}
-                code items linked ·{" "}
+                code records linked ·{" "}
                 <span className={drifted ? "overview-warn" : ""}>
                   {drifted} drifted
                 </span>{" "}

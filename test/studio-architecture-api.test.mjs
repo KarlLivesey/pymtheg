@@ -15,7 +15,6 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
-import { progressAgrees } from "../dist/studio/service-overview.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   closeArchitectureStore,
@@ -933,6 +932,17 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         coded(`F${n}`);
         link(hub, `F${n}`);
       }
+      // "PLAN:" is not the plan prefix (it is case-sensitive, as the plan
+      // reader has it): a connection or code link so spelled counts for no
+      // record, so neither is in the model.
+      rows
+        .prepare(
+          "INSERT INTO plan_record_links VALUES (?, ?, 0, 'plan:x', 'depends-on', ?)",
+        )
+        .run(hub.document, hub.position, "PLAN:F01");
+      rows
+        .prepare("INSERT INTO code_links VALUES (?, 0)")
+        .run(JSON.stringify(["PLAN:P60", "x"]));
       try {
         checkPages(rows, model);
         // Both definitions of D1 count, each under its own entity ID.
@@ -1333,32 +1343,17 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
     );
     assert.equal((await ok("overview/progress")).version.toBuild[0].item, "N2");
-    // A version's status and its build order are one reading: another
-    // revision, or another open version, between the two is read again.
-    const status = (revision, id, state) => ({
-      revision,
-      version: id ? { id, status: state } : null,
-    });
+    // Progress and what to build next are one reading of the entries: a
+    // dropped entry leaves both together.
+    await changePlanVersion({ root, action: "drop", item: "N2" });
+    const dropped = (await ok("overview/progress")).version;
     assert.deepEqual(
+      [dropped.progress.planned, dropped.toBuildTotal, dropped.toBuild],
       [
-        progressAgrees(status("r1", "v1", "open"), {
-          revision: "r1",
-          version: "v1",
-        }),
-        progressAgrees(status("r1", "v1", "open"), {
-          revision: "r2",
-          version: "v1",
-        }),
-        progressAgrees(status("r1", "v1", "finished"), {
-          revision: "r1",
-          version: "v2",
-        }),
-        progressAgrees(status("r1", "v1", "open"), {
-          revision: "r1",
-          version: "v2",
-        }),
+        1,
+        1,
+        [{ item: "N1", title: "first planned", state: "planned", ready: true }],
       ],
-      [true, false, false, false],
     );
   });
   // Closing Studio drops the project's kept code statuses; however many
