@@ -12,6 +12,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { nativePlanPath } from "./import-merge.js";
 import { nativeSql } from "./plan-pages.js";
 import { jsonReadable, planRowsFresh } from "./plan-rows.js";
+import { statusSettled } from "./plan-progress.js";
 import { planPathKey, type PlanItem } from "./schema.js";
 
 export interface PlannedConnection {
@@ -38,10 +39,19 @@ export interface PlanRecords {
   partsOf(id: string): string[];
   /** This reader with the records, satisfiers and parts of `ids` read
    * together (one chunk of a version's entries: a few queries rather than a
-   * few per record). Every answer is the same; other IDs are read as before. */
-  near(ids: readonly string[]): PlanRecords;
+   * few per record). Every answer is the same; other IDs are read as before.
+   * Satisfiers and parts are read ahead only for `related` (by default all
+   * of `ids`) whose own facts leave their progress to them: not a record
+   * its status settles, or a superseded one. */
+  near(ids: readonly string[], related?: readonly string[]): PlanRecords;
   /** Planned connections into this record, parts included (`part-of`). */
   connectionsInto(id: string): { from: string; kind: string }[];
+  /** Each of `ids`' own planned connections, read together: its links to
+   * planning records, then its parent (`part-of`), from the definition
+   * `record` reads. An ID with no record has none. */
+  connectionsNear(
+    ids: readonly string[],
+  ): ReadonlyMap<string, PlannedConnection[]>;
   /** Every planned connection between records, in plan order: each
    * record's connections, then its parent (`part-of`). */
   planned(): Iterable<PlannedConnection>;
@@ -185,6 +195,17 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
         Number(a[3]) - Number(b[3])
       );
     });
+  // `connectionsNear`: each record's definition `record` reads (the first
+  // in plan order, as `one` orders them), then that definition's links.
+  const definitions = db.prepare(
+    `SELECT r.id, r.document, r.position, r.parent FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible(native, "r")}`,
+  );
+  definitions.setReturnArrays(true);
+  // By source (indexed); only the chosen definition's rows are kept.
+  const linksFrom = db.prepare(
+    "SELECT l.document, l.position, l.kind, l.target FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.source = 'plan:' || j.value ORDER BY l.document, l.position, l.ordinal",
+  );
+  linksFrom.setReturnArrays(true);
   const into = db.prepare(
     `SELECT NOT ${nativeSql(native, "l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind FROM plan_record_links AS l WHERE l.target = ? AND ${linkVisible(native, "l")} ` +
       `UNION ALL SELECT NOT ${nativeSql(native, "r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of' FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")} ` +
@@ -285,34 +306,50 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     satisfiersOf: (id) =>
       satisfiers.all("plan:" + bare(id)).map((r) => bare(String(r.source))),
     partsOf: (id) => parts.all("plan:" + bare(id)).map((r) => String(r.id)),
-    near: (ids) => {
+    near: (ids, related = ids) => {
       // An ID `json_each` would not read as stored (`jsonReadable`) is left
       // to the lookups by itself, bound as a parameter.
       const wanted = ids.map(bare).filter(jsonReadable);
-      const json = JSON.stringify(wanted);
+      const batch = new Set(wanted);
       // Each record's row and progress facts; its body is read only when
       // the whole record is asked for.
       const records = new Map<string, unknown[]>();
-      for (const r of inOrder(nearRecords.all(json) as unknown as unknown[][]))
-        if (!records.has(String(r[0]))) records.set(String(r[0]), r);
-      const satisfied = new Map(wanted.map((id) => [id, [] as string[]]));
       for (const r of inOrder(
-        nearSatisfiers.all(json) as unknown as unknown[][],
+        nearRecords.all(JSON.stringify(wanted)) as unknown as unknown[][],
       ))
-        satisfied.get(bare(String(r[0])))!.push(bare(String(r[4])));
-      const made = new Map(wanted.map((id) => [id, [] as string[]]));
-      for (const r of inOrder(nearParts.all(json) as unknown as unknown[][]))
-        made.get(bare(String(r[0])))!.push(String(r[4]));
+        if (!records.has(String(r[0]))) records.set(String(r[0]), r);
+      // Satisfiers and parts only of the records whose progress can ask for
+      // them (plan-progress.ts `basis`); any other is read when asked.
+      const leads = related
+        .map(bare)
+        .filter((id) => batch.has(id))
+        .filter((id) => {
+          const at = records.get(id);
+          return (
+            !!at && at[5] !== "superseded" && !statusSettled.has(String(at[4]))
+          );
+        });
+      const json = JSON.stringify(leads);
+      const satisfied = new Map(leads.map((id) => [id, [] as string[]]));
+      const made = new Map(leads.map((id) => [id, [] as string[]]));
+      if (leads.length) {
+        for (const r of inOrder(
+          nearSatisfiers.all(json) as unknown as unknown[][],
+        ))
+          satisfied.get(bare(String(r[0])))!.push(bare(String(r[4])));
+        for (const r of inOrder(nearParts.all(json) as unknown as unknown[][]))
+          made.get(bare(String(r[0])))!.push(String(r[4]));
+      }
       return {
         ...reader,
         record: (id) => {
-          if (!satisfied.has(bare(id))) return reader.record(id);
+          if (!batch.has(bare(id))) return reader.record(id);
           const at = records.get(bare(id));
           const row = at && bodyAt.get(String(at[1]), Number(at[2]));
           return row ? (JSON.parse(String(row.body)) as PlanItem) : undefined;
         },
         progressFacts: (id) => {
-          if (!satisfied.has(bare(id))) return reader.progressFacts(id);
+          if (!batch.has(bare(id))) return reader.progressFacts(id);
           const at = records.get(bare(id));
           return at && factsOf(at[4], at[5], at[6]);
         },
@@ -320,6 +357,60 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
           satisfied.get(bare(id))?.slice() ?? reader.satisfiersOf(id),
         partsOf: (id) => made.get(bare(id))?.slice() ?? reader.partsOf(id),
       };
+    },
+    connectionsNear: (ids) => {
+      const found = new Map<string, PlannedConnection[]>();
+      const wanted = ids.filter((id) => jsonReadable(bare(id)));
+      // The definition `record` reads: each ID's first row in plan order.
+      const chosen = new Map<string, unknown[]>();
+      for (const r of inOrder(
+        definitions.all(
+          JSON.stringify(wanted.map(bare)),
+        ) as unknown as unknown[][],
+      ))
+        if (!chosen.has(String(r[0]))) chosen.set(String(r[0]), r);
+      // Each chosen definition's links, by its document and position.
+      const linksOf = new Map<string, PlannedConnection[]>();
+      const place = (document: unknown, position: unknown) =>
+        JSON.stringify([document, position]);
+      const places = new Set(
+        [...chosen.values()].map((r) => place(r[1], r[2])),
+      );
+      if (chosen.size)
+        for (const [document, position, kind, target] of linksFrom.all(
+          JSON.stringify([...chosen.keys()]),
+        ) as unknown as [string, number, string, string][]) {
+          const key = place(document, position);
+          if (!target.startsWith("plan:") || !places.has(key)) continue;
+          const list = linksOf.get(key) ?? [];
+          list.push({ from: "", to: target, kind });
+          linksOf.set(key, list);
+        }
+      for (const id of wanted) {
+        const row = chosen.get(bare(id));
+        const from = "plan:" + bare(id);
+        found.set(
+          id,
+          row
+            ? [
+                ...(linksOf.get(place(row[1], row[2])) ?? []).map((c) => ({
+                  ...c,
+                  from,
+                })),
+                ...(typeof row[3] === "string"
+                  ? [{ from, to: row[3], kind: "part-of" }]
+                  : []),
+              ]
+            : [],
+        );
+      }
+      // An ID `json_each` would not read as stored is read by itself.
+      for (const id of ids)
+        if (!found.has(id)) {
+          const item = reader.record(id);
+          found.set(id, item ? ownConnections(item) : []);
+        }
+      return found;
     },
     connectionsInto: (id) => {
       const target = "plan:" + bare(id);
@@ -340,6 +431,17 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   return reader;
 }
 
+/** A record's own planned connections: its links to planning records, then
+ * its parent (`part-of`). */
+const ownConnections = (item: PlanItem): PlannedConnection[] => [
+  ...item.links
+    .filter((l) => l.target.startsWith("plan:"))
+    .map((l) => ({ from: "plan:" + item.id, to: l.target, kind: l.kind })),
+  ...(item.parent
+    ? [{ from: "plan:" + item.id, to: item.parent, kind: "part-of" }]
+    : []),
+];
+
 function fromItems(
   items: readonly PlanItem[],
   /** Records an imported plan document defined, by ID, with that document. */
@@ -347,14 +449,7 @@ function fromItems(
 ): PlanRecords {
   const byId = new Map<string, PlanItem>();
   for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item);
-  const connections = (item: PlanItem): PlannedConnection[] => [
-    ...item.links
-      .filter((l) => l.target.startsWith("plan:"))
-      .map((l) => ({ from: "plan:" + item.id, to: l.target, kind: l.kind })),
-    ...(item.parent
-      ? [{ from: "plan:" + item.id, to: item.parent, kind: "part-of" }]
-      : []),
-  ];
+  const connections = ownConnections;
   const page = (matching: PlanItem[], offset: number, limit: number) => ({
     total: matching.length,
     items: matching.slice(offset, offset + limit),
@@ -437,6 +532,13 @@ function fromItems(
     partsOf: (id) => [...(byParent().get("plan:" + bare(id)) ?? [])],
     // Every record is already in memory.
     near: () => reader,
+    connectionsNear: (ids) =>
+      new Map(
+        ids.map((id) => {
+          const item = byId.get(bare(id));
+          return [id, item ? connections(item) : []];
+        }),
+      ),
     connectionsInto: (id) =>
       items
         .flatMap(connections)

@@ -45,7 +45,10 @@ export function WorkspaceToolbar({
     <div className="workspace-toolbar">
       <div className="current-file">
         <span className="file-icon">p</span>
-        <strong title={file}>{basename(file) || "Open a specification"}</strong>
+        <h1 className="current-file-name" title={file}>
+          <span className="sr-only">Design editor: </span>
+          {basename(file) || "Open a specification"}
+        </h1>
         <span
           className="file-save-state muted"
           role={!modalOpen && lastSave?.path === file ? "status" : undefined}

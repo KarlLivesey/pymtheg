@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: MIT
+// A button that opens one menu of actions: the top bar's project actions,
+// an architecture view's less used ones.
+import type React from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+export interface MenuAction {
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean | undefined;
+  title?: string | undefined;
+}
+
+/** Opens below its button, moves with the arrow keys over the actions it
+ * offers now, closes with Escape, Tab or a click outside, and returns focus
+ * to its button when an action's dialog closes. */
+export function ActionMenu({
+  label,
+  className,
+  items,
+}: {
+  label: string;
+  /** The button's class (its look where the menu sits). */
+  className: string;
+  items: readonly MenuAction[];
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  // Opened right-aligned under its button; where that would leave the
+  // viewport (the button wraps to the left on a narrow screen), left-aligned.
+  useLayoutEffect(() => {
+    const list = menu.current;
+    if (open && list && list.getBoundingClientRect().left < 0)
+      list.classList.add("align-start");
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    menu.current
+      ?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")
+      ?.focus();
+    const outside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !button.current?.contains(target))
+        setOpen(false);
+    };
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [open]);
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const all = [
+      ...(menu.current?.querySelectorAll<HTMLButtonElement>(
+        "[role=menuitem]:not(:disabled)",
+      ) ?? []),
+    ];
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : all.length - 1;
+      all[(at + step) % all.length]?.focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      button.current?.focus();
+    } else if (event.key === "Tab") setOpen(false);
+  };
+  return (
+    <div className="top-menu">
+      <button
+        ref={button}
+        type="button"
+        className={className}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      >
+        {label} <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          role="menu"
+          aria-label={label}
+          className="top-menu-list"
+          onKeyDown={onKeyDown}
+        >
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              title={item.title}
+              onClick={() => {
+                setOpen(false);
+                // A dialog the action opens returns focus where it was: here.
+                button.current?.focus();
+                item.onSelect();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

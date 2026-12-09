@@ -27,23 +27,26 @@ export function HistoryView({
           Run history
         </h2>
       </div>
-      {runs.map((r) => (
-        <button
-          className={`history-card ${r.id === current?.id ? "selected" : ""}`}
-          key={r.id}
-          onClick={() => onInspect(r)}
-        >
-          <span className="history-icon">◷</span>
-          <span>
-            <strong>{basename(r.request.file)}</strong>
-            <small>
-              {r.request.kind} · revision {r.request.revision} ·{" "}
-              {r.report?.snapshot.id.slice(0, 8) ?? "building snapshot"}
-            </small>
-          </span>
-          <span className="badge">{r.status}</span>
-        </button>
-      ))}
+      <ul className="history-list" aria-label="Runs">
+        {runs.map((r) => (
+          <li key={r.id}>
+            <button
+              className={`history-card ${r.id === current?.id ? "selected" : ""}`}
+              onClick={() => onInspect(r)}
+            >
+              <span className="history-icon">◷</span>
+              <span>
+                <strong>{basename(r.request.file)}</strong>
+                <small>
+                  {r.request.kind} · revision {r.request.revision} ·{" "}
+                  {r.report?.snapshot.id.slice(0, 8) ?? "building snapshot"}
+                </small>
+              </span>
+              <span className="badge">{r.status}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
       <div className="export-box">
         <h3>Share an evidence report</h3>
         <p>

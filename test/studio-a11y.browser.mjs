@@ -123,7 +123,10 @@ try {
   app = await startStudio({ path: typed });
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".summary-strip")).toBeVisible();
-  await expect(page.locator(".current-file strong")).toHaveText("typed.pym");
+  // The page's heading is the file it edits.
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Design editor: typed.pym" }),
+  ).toBeVisible();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(page.locator(".cm-activeLine")).toContainText("Int");

@@ -41,8 +41,8 @@ export function AgentConnectionDialog({
         </pre>
         <p>
           The connection is local and limited to this project. Pymtheg does not
-          write source files or generate business logic. Configuration formats
-          vary by client; nothing is installed automatically.
+          write your code or generate business logic. Configuration formats vary
+          by client; nothing is installed automatically.
         </p>
         <p role="status">{connectionNotice}</p>
         <div className="modal-actions">

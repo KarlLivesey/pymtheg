@@ -290,6 +290,12 @@ kbd {
   overflow-wrap: anywhere;
   font-weight: 600;
 }
+.history-list,
+.file-folder-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .file-folder-name {
   padding: 10px 10px 4px;
   font-size: 14px;
@@ -351,9 +357,16 @@ kbd {
   min-width: 0;
   font-size: 14px;
 }
-.current-file strong {
+.current-file strong,
+.current-file-name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* The page's heading: the file being edited, as the toolbar shows it. */
+.current-file-name {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 700;
 }
 /* The behaviour controls, apart from the design check. */
 .behaviour-controls {
@@ -503,7 +516,12 @@ select {
   font-weight: 700;
   letter-spacing: 1.7px;
 }
-.analysis-heading h1 {
+/* A view's title written as its eyebrow (the design graph). */
+.graph-title {
+  margin: 0;
+  text-transform: uppercase;
+}
+.analysis-heading h2 {
   font-size: 20px;
   letter-spacing: -0.55px;
   font-weight: 650;

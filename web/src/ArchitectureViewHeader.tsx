@@ -6,6 +6,7 @@ import type {
 import { api } from "./api";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
+import { ActionMenu } from "./ActionMenu";
 
 /** The workspace title and the actions that start an edit or an export. */
 export function ArchitectureViewHeader({
@@ -130,37 +131,36 @@ export function ArchitectureViewHeader({
           Add document
         </button>
         {index && (
-          <>
-            <button
-              className="button secondary"
-              disabled={
-                busy ||
-                planning ||
-                editing ||
-                !!draft.restored ||
-                index.id !== activeRevision
-              }
-              onClick={() => {
-                setNaming(true);
-                setVersionName("");
-              }}
-            >
-              Name current version
-            </button>
-            <button
-              title="This revision's documents and planning records; plan versions and code links are in Export all history."
-              className="button secondary"
-              onClick={() => void exportBundle()}
-            >
-              Export documents and records
-            </button>
-            <button
-              className="button secondary"
-              onClick={() => void exportHistory()}
-            >
-              Export all history
-            </button>
-          </>
+          // Less used: naming a version and the exports, in one menu.
+          <ActionMenu
+            label="More"
+            className="button secondary"
+            items={[
+              {
+                label: "Name current version",
+                disabled:
+                  busy ||
+                  planning ||
+                  editing ||
+                  !!draft.restored ||
+                  index.id !== activeRevision,
+                onSelect: () => {
+                  setNaming(true);
+                  setVersionName("");
+                },
+              },
+              {
+                label: "Export documents and records",
+                title:
+                  "This revision's documents and planning records; plan versions and code links are in Export all history.",
+                onSelect: () => void exportBundle(),
+              },
+              {
+                label: "Export all history",
+                onSelect: () => void exportHistory(),
+              },
+            ]}
+          />
         )}
       </div>
     </header>

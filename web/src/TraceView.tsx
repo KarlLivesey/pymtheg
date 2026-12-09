@@ -194,9 +194,8 @@ export function TraceView({
           <span className="empty-symbol">↝</span>
           <h2>No counterexample selected</h2>
           <p>
-            Select a machine or supported flow and run Simulate or Verify. A
-            no-counterexample result describes its explored scope, not all
-            possible programs.
+            Choose an entry, then Simulate or Verify; results cover the explored
+            scope.
           </p>
         </div>
       )}

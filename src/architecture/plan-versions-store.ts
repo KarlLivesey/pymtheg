@@ -1203,7 +1203,7 @@ export async function saveRecords(
 }
 
 /** The checkpoint name for records planned into a version: the version and
- * how many items, never the items themselves (a checkpoint name has at
+ * how many records, never the records themselves (a checkpoint name has at
  * most 160 characters). */
 async function recordsLabel(
   input: ChangePlanVersionInput,
@@ -1227,7 +1227,7 @@ async function recordsLabel(
     : version.length > 60
       ? version.slice(0, 59) + "…"
       : version;
-  return `Plan version ${name}: ${count} item${count === 1 ? "" : "s"}`;
+  return `Plan version ${name}: ${count} record${count === 1 ? "" : "s"}`;
 }
 
 /** Refuses a change made for `expected` when it is no longer the open
@@ -1755,12 +1755,12 @@ export async function planQuestionAnswers(
       () => undefined,
     );
     const answers = new Map<string, string[]>();
-    for (const record of plan.records.all())
-      if (record.kind === "question")
-        answers.set(
-          "plan:" + record.id,
-          questionAnswers(plan.records, progress, record.id),
-        );
+    // The questions alone, read by kind in plan order.
+    for (const record of plan.records.ofKinds(new Set(["question"])))
+      answers.set(
+        "plan:" + record.id,
+        questionAnswers(plan.records, progress, record.id),
+      );
     return answers;
   });
 }
