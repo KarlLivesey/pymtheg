@@ -213,7 +213,10 @@ export async function architectureOverview(
   architecture: ArchitectureAccess,
   revision?: string,
   summary = false,
+  /** Check the design folder first (Load again after a repair). */
+  loadFolder = false,
 ) {
+  if (loadFolder) await loadDesignTextForRead(architecture.root);
   if (!summary) {
     const store = await architectureAccess.open(architecture);
     if (!store) return overviewOf(null, null, null);

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -688,6 +688,57 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         if (blocked) second.exec("ROLLBACK");
         second.close();
       }
+      // A record file the load refuses is a conflict to fix in the folder,
+      // not a server error: the overview and a save answer it by the file's
+      // name, and once the file is fixed the overview loads again.
+      // (The plan is in one document here, or in record files.)
+      const { existsSync } = await import("node:fs");
+      const split = existsSync(join(design, "plan/records/R1.json"));
+      const r1File = join(
+          design,
+          split ? "plan/records/R1.json" : "documents/architecture/plan.json",
+        ),
+        r1Text = await readFile(r1File, "utf8");
+      const done = JSON.parse(r1Text);
+      if (split) done.status = "done";
+      else done.items.find((i) => i.id === "R1").status = "done";
+      await writeFile(r1File, JSON.stringify(done));
+      // (The overview's work panel reads the plan, so it loads the folder.)
+      const refused = await call(`architecture/work?revision=${head}`);
+      assert.equal(refused.status, 409, JSON.stringify(refused.body));
+      assert.match(
+        refused.body.error,
+        /(R1\.json is not valid:|plan\.json is not a valid plan: record R1,) status/,
+      );
+      await assert.rejects(
+        studio.savePlanItem(
+          app.service,
+          head,
+          { ...held.data, title: "Edited while refused" },
+          "Edit",
+          new AbortController().signal,
+          { document: held.entity.document, originalId: "R1" },
+        ),
+        (error) =>
+          error.status === 409 && /not valid.* status/.test(error.message),
+      );
+      // A file that does not parse is named with its line and column.
+      await writeFile(r1File, r1Text.replace(/\}\s*$/, ",}"));
+      const unparsed = await call(`architecture/work?revision=${head}`);
+      assert.equal(unparsed.status, 409);
+      assert.match(
+        unparsed.body.error,
+        /\.json is not valid JSON at line \d+, column \d+/,
+      );
+      // Repaired (with a new title), Load again's overview loads the folder.
+      const repaired = JSON.parse(r1Text);
+      if (split) repaired.title = "Repaired";
+      else repaired.items.find((i) => i.id === "R1").title = "Repaired";
+      await writeFile(r1File, JSON.stringify(repaired, null, 2) + "\n");
+      const beforeLoad = await ok("architecture?summary=1");
+      const loaded = await ok("architecture?summary=1&load=1");
+      assert.notEqual(loaded.activeRevision, beforeLoad.activeRevision);
+      await ok(`architecture/work?revision=${loaded.activeRevision}`);
       // The design graph's pages keep two properties, checked on every page
       // of every level against a model of the stored rows: each edge ends at
       // nodes the page returns, and records, code links and connections are

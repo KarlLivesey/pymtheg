@@ -125,11 +125,16 @@ export function useArchitectureOverview({
     setBaseline("");
     setOverviewPending(true);
   }
-  async function fetchOverview(request: AbortController, revision?: string) {
+  async function fetchOverview(
+    request: AbortController,
+    revision?: string,
+    loadFolder = false,
+  ) {
     return overviewSchema.parse(
       await api(
         "architecture?summary=1" +
-          (revision ? "&revision=" + encodeURIComponent(revision) : ""),
+          (revision ? "&revision=" + encodeURIComponent(revision) : "") +
+          (loadFolder ? "&load=1" : ""),
         undefined,
         request.signal,
       ),
@@ -160,11 +165,14 @@ export function useArchitectureOverview({
   function overviewSettled(request: AbortController) {
     if (!request.signal.aborted) setOverviewPending(false);
   }
-  async function load(revision?: string) {
+  async function load(revision?: string, loadFolder = false) {
     const request = startLoad();
     clearOverviewView();
     try {
-      return showOverview(request, await fetchOverview(request, revision));
+      return showOverview(
+        request,
+        await fetchOverview(request, revision, loadFolder),
+      );
     } finally {
       overviewSettled(request);
     }

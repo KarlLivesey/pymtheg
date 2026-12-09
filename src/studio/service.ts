@@ -177,8 +177,14 @@ export async function architectureOverview(
   service: StudioService,
   revision?: string,
   summary = false,
+  loadFolder = false,
 ) {
-  return queries.architectureOverview(service.architecture, revision, summary);
+  return queries.architectureOverview(
+    service.architecture,
+    revision,
+    summary,
+    loadFolder,
+  );
 }
 
 export async function architecturePlanningRecords(
