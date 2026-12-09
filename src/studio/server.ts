@@ -33,6 +33,7 @@ import {
 } from "./server-code-index.js";
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
+import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
 import {
   holdPlanning,
   stopPlanningWatch,
@@ -217,6 +218,7 @@ export async function startStudio(options: {
       stopPlanningWatch(planning);
       stopCodeWatch(code);
       await studio.close(service);
+      await forgetKeptAnswers(service.root);
       if (sync) await stopGraphSync(sync);
       await closeCodeGraph(codeGraph);
       await closeCodeIndex(index);

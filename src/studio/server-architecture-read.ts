@@ -113,6 +113,7 @@ export async function architectureReadRoutes({
         service,
         url.searchParams.get("revision") ?? undefined,
         url.searchParams.get("summary") === "1",
+        url.searchParams.get("load") === "1",
       ),
     );
   }

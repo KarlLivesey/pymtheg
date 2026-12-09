@@ -45,7 +45,7 @@ export function WorkspaceToolbar({
     <div className="workspace-toolbar">
       <div className="current-file">
         <span className="file-icon">p</span>
-        <strong>{basename(file) || "Open a specification"}</strong>
+        <strong title={file}>{basename(file) || "Open a specification"}</strong>
         <span
           className="file-save-state muted"
           role={!modalOpen && lastSave?.path === file ? "status" : undefined}
@@ -64,32 +64,6 @@ export function WorkspaceToolbar({
           </span>
         </span>
         {frozen && <span className="badge snapshot">RUN SNAPSHOT</span>}
-      </div>
-      <div className="run-controls">
-        <select
-          aria-label="Behaviour entry point"
-          value={entry}
-          onChange={(e) => onEntry(e.target.value)}
-        >
-          <option value="">Select entry</option>
-          {entries.map((s) => (
-            <option key={s.id} value={s.name}>
-              {s.name} · {s.kind}
-            </option>
-          ))}
-        </select>
-        {selectedEntry?.kind === "flow" && (
-          <button
-            className="button secondary"
-            aria-pressed={tryOpen}
-            onClick={onTryToggle}
-          >
-            Try inputs
-          </button>
-        )}
-        <button className="button secondary" onClick={onScenario}>
-          Scenario
-        </button>
         <button
           className="button secondary"
           onClick={() => onSave()}
@@ -97,32 +71,60 @@ export function WorkspaceToolbar({
         >
           Save
         </button>
+      </div>
+      <div className="run-controls">
         <button
           className="button primary"
           onClick={() => onRun()}
           disabled={!file || !connected}
         >
-          ✓ Check design
+          Check design
         </button>
-        <button
-          className="button secondary"
-          onClick={() => onRun("simulate")}
-          disabled={
-            !file || !entries.some((s) => s.name === entry) || !connected
-          }
-        >
-          ▷ Simulate
-        </button>
-        <button
-          className="button secondary"
-          onClick={() => onRun("verify")}
-          disabled={
-            !file || !entries.some((s) => s.name === entry) || !connected
-          }
-          title="Exhaustive finite-state checking"
-        >
-          Verify
-        </button>
+        <div className="behaviour-controls" role="group" aria-label="Behaviour">
+          <select
+            aria-label="Behaviour entry point"
+            value={entry}
+            onChange={(e) => onEntry(e.target.value)}
+          >
+            <option value="">Select entry</option>
+            {entries.map((s) => (
+              <option key={s.id} value={s.name}>
+                {s.name} · {s.kind}
+              </option>
+            ))}
+          </select>
+          {selectedEntry?.kind === "flow" && (
+            <button
+              className="button secondary"
+              aria-pressed={tryOpen}
+              onClick={onTryToggle}
+            >
+              Try inputs
+            </button>
+          )}
+          <button className="button secondary" onClick={onScenario}>
+            Scenario
+          </button>
+          <button
+            className="button secondary"
+            onClick={() => onRun("simulate")}
+            disabled={
+              !file || !entries.some((s) => s.name === entry) || !connected
+            }
+          >
+            Simulate
+          </button>
+          <button
+            className="button secondary"
+            onClick={() => onRun("verify")}
+            disabled={
+              !file || !entries.some((s) => s.name === entry) || !connected
+            }
+            title="Exhaustive finite-state checking"
+          >
+            Verify
+          </button>
+        </div>
         {active && (
           <button className="button stop" onClick={() => onCancel(active)}>
             ■ Cancel

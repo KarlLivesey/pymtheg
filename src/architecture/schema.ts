@@ -579,7 +579,8 @@ export const planItemSchema = z
           target: z.string().min(1).max(8192),
         }),
       )
-      .max(1000),
+      .max(1000)
+      .default([]),
   })
   .passthrough();
 export type PlanItem = z.infer<typeof planItemSchema>;

@@ -1715,11 +1715,16 @@ export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
   return withPlan(input, false, (store, snapshot, code, root) => {
     // Kept while the store and the graph are as they were read: a status
     // pass walks every record's parts, which a large plan pays per read.
-    const state = code.graphKey === null ? null : storeStateKey(root, store);
     return keptAnswer(
       root,
       "code statuses",
-      state && `${state}\u0000${code.graphKey}\u0000${snapshot.revision}`,
+      () => {
+        if (code.graphKey === null) return null;
+        const state = storeStateKey(root, store);
+        return (
+          state && `${state}\u0000${code.graphKey}\u0000${snapshot.revision}`
+        );
+      },
       () => ({
         revision: snapshot.revision,
         statuses: Object.freeze(

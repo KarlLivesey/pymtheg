@@ -141,7 +141,9 @@ export function AnalysisPane({
                 setFilter("error");
               }}
             >
-              <strong className={issues ? "issue-number" : ""}>{issues}</strong>
+              <strong className={issues ? "issue-number" : "zero"}>
+                {issues}
+              </strong>
               <span>Design issues</span>
             </button>
             <button
@@ -149,7 +151,7 @@ export function AnalysisPane({
                 setTab("evidence");
               }}
             >
-              <strong className={pending ? "pending-number" : ""}>
+              <strong className={pending ? "pending-number" : "zero"}>
                 {pending}
               </strong>
               <span>Pending checks</span>
@@ -159,14 +161,15 @@ export function AnalysisPane({
                 setTab("costs");
               }}
             >
-              <strong>{costs.length}</strong>
+              <strong className={costs.length ? "" : "zero"}>
+                {costs.length}
+              </strong>
               <span>Work estimates</span>
             </button>
           </div>
           {unchecked.length > 0 && (
             <div className="snapshot-banner">
-              Behaviour not checked: check covers types, effects and outcomes
-              only. Run Verify on{" "}
+              Check covers types, effects and outcomes only. Use Verify on{" "}
               {symbols
                 .filter((s) => unchecked.includes(s.id))
                 .map((s) => s.name)
