@@ -221,10 +221,12 @@ test("seeded edits through one production session each equal a cold index", asyn
     // Positions as labels (positions.ts) do not move when the text does.
     for (const path of ["src/lib.rs", "src/m.rs", "src/n.rs"]) {
       const text = readFileSync(join(root, path), "utf8");
-      const label = async (source) =>
-        JSON.stringify(
-          labelPositions(await parseRust({ path, text: source }))?.result,
-        );
+      const label = async (source) => {
+        const labels = labelPositions(await parseRust({ path, text: source }));
+        // Labelled, not the raw-offset fallback, which would also compare equal.
+        assert.ok(labels, path);
+        return JSON.stringify(labels.result);
+      };
       assert.equal(await label(`   ${text}`), await label(text), path);
     }
     // The kept process is a recorded child process group (C-54), so a

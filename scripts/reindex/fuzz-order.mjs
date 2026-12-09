@@ -413,10 +413,13 @@ export async function fuzz({
     url("graph/languages/rust/positions.js")
   );
   const { parseRust } = await import(url("graph/languages/rust/parse.js"));
+  // Both parses must give labels: two raw-offset fallbacks (an overflow)
+  // would compare equal without labelling anything.
   const shifted = async (path, text) => {
     const label = async (source) =>
-      JSON.stringify(labelPositions(await parseRust({ path, text: source }))?.result);
-    return (await label(text)) === (await label(`   ${text}`));
+      labelPositions(await parseRust({ path, text: source }))?.result;
+    const [a, b] = [await label(text), await label(`   ${text}`)];
+    return !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
   };
   // Every Rust analysis here also checks that setup reads only the surface;
   // the flag is set inside the try that restores it as it was.
