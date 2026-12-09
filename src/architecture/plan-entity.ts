@@ -31,14 +31,14 @@ export const contentHash = (item: PlanItem): string =>
   hash(JSON.stringify(item));
 
 /** A record's hash as a code link reviews it (see lifecycleFields). */
-export const reviewHash = (item: PlanItem): string =>
-  hash(
-    JSON.stringify(
-      Object.fromEntries(
-        Object.entries(item).filter(([key]) => !lifecycleFields.has(key)),
-      ),
-    ),
-  );
+export const reviewHash = (item: PlanItem): string => {
+  // Its own fields in their order, but the lifecycle ones.
+  const said: Record<string, unknown> = {};
+  for (const key in item)
+    if (Object.hasOwn(item, key) && !lifecycleFields.has(key))
+      said[key] = (item as Record<string, unknown>)[key];
+  return hash(JSON.stringify(said));
+};
 
 /** The hash a code link records as reviewed for a record. */
 export const linkReviewHash = (record: ArchitectureEntity): string =>
