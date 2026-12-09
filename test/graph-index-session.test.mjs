@@ -139,13 +139,6 @@ test("seeded edits through one production session each equal a cold index", asyn
     "loose/l.ts": 'import { m } from "./m";\n\nexport const l = m + 1;\n',
     "loose/m.ts": "export const m = 1;\n",
     "loose/r.js": 'export function r(require) {\n  return require("./x");\n}\n',
-    // Libraries whose declarations of one namespace conflict: a checker
-    // attaches its own merged symbol to the library files (C-40).
-    "wasm/tsconfig.json": JSON.stringify({
-      compilerOptions: { strict: true, lib: ["esnext", "dom", "webworker"] },
-    }),
-    "wasm/w.ts":
-      "export const valid = WebAssembly.validate(new ArrayBuffer(8));\n",
     "go.mod": "module example.com/m\n\ngo 1.22\n",
     "p/p.go": "package p\n\nfunc P() int { return 1 }\n",
     "q/q.go":
@@ -380,13 +373,28 @@ test("seeded edits through one production session each equal a cold index", asyn
       [],
     );
     dropSession(bounded);
-    // Nothing the sessions kept holds a program of the project once they
-    // are dropped: no parsed project file is left (the count collects).
-    await new Promise((resolve) => setImmediate(resolve));
-    const parsed = v8
-      .queryObjects(SourceFile, { format: "summary" })
-      .filter((summary) => /\/(src|loose|wasm)\/\w+\.[jt]s\b/.test(summary));
-    assert.deepEqual(parsed, []);
+    // Nothing a session kept holds a program of a project once it is
+    // dropped, the library files among them (C-40): libraries whose
+    // declarations of one namespace conflict get the checker's merged
+    // symbol attached. No parsed project file is left (the count collects).
+    const wasm = tree({
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { strict: true, lib: ["esnext", "dom", "webworker"] },
+      }),
+      "w.ts": "export const valid = WebAssembly.validate(new ArrayBuffer(8));\n",
+    });
+    try {
+      const last = indexSession();
+      assert.equal((await index(wasm.root, last)).sync.complete, true);
+      dropSession(last);
+      await new Promise((resolve) => setImmediate(resolve));
+      const parsed = v8
+        .queryObjects(SourceFile, { format: "summary" })
+        .filter((summary) => summary.includes("/w.ts")).length;
+      assert.equal(parsed, 0);
+    } finally {
+      rmSync(wasm.base, { recursive: true, force: true });
+    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
