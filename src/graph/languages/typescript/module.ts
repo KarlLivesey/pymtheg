@@ -541,7 +541,8 @@ export function typescriptAnalysis(
   // again cost each edit's sync a quarter of a second.
   const analyze = module.analyze;
   module.analyze = (given) => {
-    // Taken: unless this analysis keeps them again, the session lets go.
+    // Taken: unless this analysis keeps them again, they are let go on
+    // every way out of it (`release`).
     given.kept?.take(LIBRARY_FILES, MODULE_VERSION);
     const release = (completed: boolean) => {
       const libraries = completed && given.kept && keptLibraryFiles();
@@ -594,10 +595,18 @@ export function typescriptAnalysis(
     // Only a scoped analysis reads other files' links (it needs the
     // previous records the core hands when it can reuse the analysis).
     if (!given.fullRecords || !given.previousFiles) return start();
-    return linkedRecords(given, paths).then((named) => {
-      namedRecords.set(context, named);
-      return start();
-    });
+    // A read that fails or is cancelled before the analysis starts lets the
+    // taken library files go as well.
+    return linkedRecords(given, paths).then(
+      (named) => {
+        namedRecords.set(context, named);
+        return start();
+      },
+      (error: unknown) => {
+        release(false);
+        throw error;
+      },
+    );
   };
   return module;
 }
