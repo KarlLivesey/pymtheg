@@ -25,10 +25,7 @@ import type {
 import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { recordPickerPage } from "./service-record-picker.js";
-import {
-  studioOverview,
-  studioOverviewChecks,
-} from "./service-overview.js";
+import { studioOverview, studioOverviewChecks } from "./service-overview.js";
 import { entitiesById, resolveTarget } from "./service-revision-index.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
