@@ -7,7 +7,12 @@ import type { CodeLinkOptions, CodeLinkState } from "./code-links-types.js";
 import { codeItemStatuses, codeKinds, statusKinds } from "./plan-status.js";
 import type { PlanCode } from "./plan-code.js";
 import type { PlanReading } from "./plan-version-shape.js";
-import { withPlan } from "./plan-versions-store.js";
+import { buildOrder, type PlanNext, type ToBuild } from "./plan-next.js";
+import {
+  statusFrom,
+  withPlan,
+  type PlanVersionStatus,
+} from "./plan-versions-store.js";
 import { chunks } from "./view.js";
 
 export interface PlanOverview {
@@ -15,10 +20,6 @@ export interface PlanOverview {
   /** Records of each kind, in kind order: read from the rows, a count
    * per kind. */
   kinds: { kind: string; count: number }[];
-  /** Records of each kind and status, as Records shows each status, in
-   * kind then status order: only when asked for (`shownStatuses`), since
-   * a code item's status is read from its code and its parts'. */
-  records: { kind: string; status: string; count: number }[] | null;
   /** Active code links by their state now. */
   links: Record<CodeLinkState, number>;
   /** Code items (module, type, function, …): how many, and how many have
@@ -63,9 +64,6 @@ const severity: Record<CodeLinkState, number> = {
 export async function planOverview(
   input: CodeLinkOptions,
   worstLimit = 5,
-  /** Count records by the status Records shows (`records`): reads every
-   * code item, question and component with its code and parts. */
-  shownStatuses = false,
 ): Promise<PlanOverview> {
   return withPlan({ ...input, orEmpty: true }, false, (_store, plan, code) => {
     const stored = plan.records.kindStatusCounts();
@@ -75,7 +73,6 @@ export async function planOverview(
     const kinds = [...byKind].map(([kind, count]) => ({ kind, count }));
     const ofKind = (keep: (kind: string) => boolean) =>
       kinds.filter((k) => keep(k.kind)).reduce((n, k) => n + k.count, 0);
-    const records = shownStatuses ? shownCounts(plan, code, stored) : null;
     const links: Record<CodeLinkState, number> = {
       ok: 0,
       changed: 0,
@@ -138,7 +135,6 @@ export async function planOverview(
     return {
       revision: plan.revision,
       kinds,
-      records,
       links,
       codeItems: { total, linked },
       indexed: !!code.graph,
@@ -154,6 +150,46 @@ export async function planOverview(
         items: components,
       },
     };
+  });
+}
+
+export interface PlanProgress {
+  /** The open version's status (else the latest's), one row listed. */
+  status: PlanVersionStatus;
+  /** The open version's first records to build, in build order, from the
+   * same pass over its entries as `status`; null with no open version. */
+  next: PlanNext | null;
+  /** Records of each kind and status, as Records shows each status, in
+   * kind then status order; null when they could not be read (`statusesError`). */
+  records: { kind: string; status: string; count: number }[] | null;
+  statusesError?: string;
+}
+
+/** The Overview's progress in one read of the plan: the version's status
+ * and its build order from one pass over its entries (so they cannot pair
+ * entries read at two moments), and records by the status Records shows. */
+export async function planProgress(
+  input: CodeLinkOptions,
+  listed: number,
+): Promise<PlanProgress> {
+  return withPlan({ ...input, orEmpty: true }, false, (store, plan, code) => {
+    const order: ToBuild[] = [];
+    const status = statusFrom(store, plan, code, { limit: 1 }, (entry) =>
+      order.push(entry),
+    );
+    const open = status.version?.status === "open" ? status.version.id : null;
+    const next = open ? buildOrder(plan, open, order, 0, listed) : null;
+    try {
+      const stored = plan.records.kindStatusCounts();
+      return { status, next, records: shownCounts(plan, code, stored) };
+    } catch (error) {
+      return {
+        status,
+        next,
+        records: null,
+        statusesError: error instanceof Error ? error.message : String(error),
+      };
+    }
   });
 }
 

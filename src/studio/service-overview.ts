@@ -7,9 +7,7 @@
  * and leaves the rest. The design folder is checked once for the requests
  * arriving together (`loadDesignTextForRead`). */
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
-import { planOverview } from "../architecture/plan-overview.js";
-import { planBuildOrder } from "../architecture/plan-next.js";
-import { planVersionStatus } from "../architecture/plan-versions-store.js";
+import { planOverview, planProgress } from "../architecture/plan-overview.js";
 import { reviewStatus } from "../architecture/review-gate-store.js";
 import type { OverviewSummary } from "../architecture/schema.js";
 import { reviewGateFolder } from "../architecture/review-gate.js";
@@ -139,37 +137,12 @@ export async function studioOverviewProgress(
   // Present when the revision was read (`summary` asked for).
   const summary =
     (architecture as { summary?: OverviewSummary } | null)?.summary ?? null;
-  // The version's progress and its build order, read as one: a version
-  // started or finished between the two reads (another revision, another
-  // open version) is read again once; if they still differ, what to build
-  // next is left out rather than taken from another version.
-  const readVersion = async () => {
-    const status = await read("version", () =>
-      planVersionStatus({ ...options, limit: 1 }),
-    );
-    const version = status?.version ?? null;
-    const next =
-      version?.status === "open"
-        ? await read("version", () =>
-            planBuildOrder({ ...options, limit: listed }),
-          )
-        : null;
-    return { status, version, next };
-  };
-  let reading = active ? await readVersion() : null;
-  if (reading && !progressAgrees(reading.status, reading.next))
-    reading = await readVersion();
-  const status = reading?.status ?? null;
-  const version = reading?.version ?? null;
-  const next =
-    reading && progressAgrees(reading.status, reading.next)
-      ? reading.next
-      : null;
-  // Records by the status Records shows: reads every code item, question
-  // and component with its code and parts (as Records' statuses do).
-  const shown = active
-    ? await read("statuses", () =>
-        planOverview(
+  // The version's progress, what to build next and the statuses Records
+  // shows, in one read of the plan: progress and build order come from
+  // one pass over the version's entries, so they always agree.
+  const progress = active
+    ? await read("version", () =>
+        planProgress(
           {
             root: options.root,
             noSync: true,
@@ -177,12 +150,15 @@ export async function studioOverviewProgress(
             ...(signal ? { signal } : {}),
           },
           listed,
-          true,
         ),
       )
     : null;
+  if (progress?.statusesError) errors.statuses = progress.statusesError;
+  const status = progress?.status ?? null;
+  const version = status?.version ?? null;
+  const next = progress?.next ?? null;
   const answer: StudioOverviewProgress = {
-    records: shown?.records ?? null,
+    records: progress?.records ?? null,
     design: summary && {
       documents: summary.designDocumentCount,
       headings: summary.headings.total,
@@ -205,21 +181,6 @@ export async function studioOverviewProgress(
     errors,
   };
   return answer;
-}
-
-/** Whether a version's status and its build order were read from the
- * same plan: one revision, and the open version the status shows (none
- * when the status shows a finished one or none). */
-export function progressAgrees(
-  status: {
-    revision: string;
-    version: { id: string; status: string } | null;
-  } | null,
-  next: { revision: string; version: string | null } | null,
-): boolean {
-  if (!status || !next) return true;
-  const open = status.version?.status === "open" ? status.version.id : null;
-  return next.revision === status.revision && next.version === open;
 }
 
 /** The open issues of the head revision (as Needs attention lists them) and
