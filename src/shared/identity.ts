@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { createHash } from "node:crypto";
+import { createHash, hash as oneShot } from "node:crypto";
 export { identity } from "./identity-values.js";
-export const hash = (s: string): string =>
-  createHash("sha256").update(s).digest("hex");
+/** SHA-256 of a text, as hex. The one-shot form gives the same digest for
+ * less work. */
+export const hash = (s: string): string => oneShot("sha256", s, "hex");
 /** SHA-256 of the parts, each followed by a NUL byte, as hex. */
 export const hashParts = (...parts: (string | Uint8Array)[]): string =>
   hashPartsOf(parts);

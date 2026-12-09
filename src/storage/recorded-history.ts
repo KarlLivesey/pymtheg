@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Additive shared identities and immutable change receipts. No archive migration or sync. */
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID, hash as oneShot } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   architectureIndexVersion,
@@ -33,7 +33,7 @@ export interface RecordedChange {
   changes: { record: string; before: string | null; after: string | null }[];
 }
 const digest = (value: unknown) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  oneShot("sha256", JSON.stringify(value), "hex");
 
 /** Digests of indexed entities kept from the latest index recorded, so the
  * next one digests only what changed. An entity's large text (a document's
