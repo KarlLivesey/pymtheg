@@ -1,29 +1,134 @@
 // SPDX-License-Identifier: MIT
-// Studio's first screen: the design at a glance. One dense page of tiles,
-// each opening the view that holds its detail. Every count comes from one
-// bounded read (`GET /api/overview`); the design files and declarations come
-// from the workspace and its latest check.
-import { useEffect, useState } from "react";
+// Studio's first screen: the design at a glance. Cards of compact rows, each
+// opening the view that holds its detail, with colour only where something
+// needs attention. Three parts are read together and shown as each arrives
+// (overview-protocol.ts); rows still to come show as placeholders, and a
+// part that could not be read says why. The design files and
+// declarations come from the workspace and its latest check.
+import { useEffect, useState, type ReactNode } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import type {
   StudioOverview,
   StudioOverviewChecks,
+  StudioOverviewProgress,
 } from "../../src/studio/overview-protocol";
 import { api } from "./api";
 import { reportCounts } from "./app-helpers";
 import { shownRecordId } from "./display";
 
-/** Where a tile leads: an Architecture tab (optionally filtered by record
- * kind or state), one record, the code graph, or the design editor. */
+/** Where a row leads: an Architecture tab (optionally filtered by record
+ * kind or state), one record, the code or design graph, or the design
+ * editor. */
 export type OverviewTarget =
   | { to: "architecture"; view: string; kind?: string; state?: string }
   | { to: "record"; id: string }
   | { to: "code-graph" }
-  /** The design editor, optionally on one of its analysis tabs. */
-  | { to: "editor"; tab?: "structure" };
+  | { to: "design-graph" }
+  | { to: "editor" };
 
 const words = (s: string) => s.replaceAll("_", " ").replaceAll("-", " ");
+/** Declaration kinds as a sentence names them. */
+const kindWords: Record<string, string> = { op: "operation" };
+/** "1 flow", "4 flows", "2 processes". */
+export function counted(count: number, kind: string) {
+  const word = kindWords[kind] ?? words(kind);
+  if (count === 1) return `${count} ${word}`;
+  return `${count} ${/(s|x|ch|sh)$/.test(word) ? word + "es" : word + "s"}`;
+}
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "2 min ago", "yesterday", from an ISO time. */
+export function ago(iso: string, now = Date.now()) {
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+  const say = new Intl.RelativeTimeFormat(undefined, {
+    numeric: "auto",
+    style: "short",
+  });
+  for (const [unit, size] of [
+    ["day", 86400],
+    ["hour", 3600],
+    ["minute", 60],
+  ] as const)
+    if (Math.abs(seconds) >= size)
+      return say.format(Math.round(seconds / size), unit);
+  return say.format(seconds, "second");
+}
+
+/** Reads one part once `ready`, again on each planning change: its
+ * answer, or why it could not be read, and the change (`round`) that
+ * answer belongs to, so parts read together are shown only together. */
+function usePart<T>(path: string, changes: number, ready = true) {
+  const [part, setPart] = useState<{
+    value: T | null;
+    error: string;
+    round: number;
+  }>({ value: null, error: "", round: -1 });
+  useEffect(() => {
+    if (!ready) return;
+    const request = new AbortController();
+    api(path, undefined, request.signal)
+      .then((answer) =>
+        setPart({ value: answer as T, error: "", round: changes }),
+      )
+      .catch((e: unknown) => {
+        if (request.signal.aborted) return;
+        // A failed read leaves no older answer on show.
+        setPart({ value: null, error: String(e), round: changes });
+      });
+    return () => request.abort();
+  }, [path, changes, ready]);
+  return part;
+}
+
+/** One row: a label, an optional note, and its number on the right. */
+function Row({
+  label,
+  note,
+  value,
+  tone,
+  onClick,
+}: {
+  label: ReactNode;
+  note?: ReactNode;
+  value: ReactNode;
+  tone?: "warn" | "bad" | "" | undefined;
+  /** Opens the view listing exactly what the row counts; without it the
+   * row is a count only. */
+  onClick?: (() => void) | undefined;
+}) {
+  const content = (
+    <>
+      <span>
+        {label}
+        {note && <small>{note}</small>}
+      </span>
+      <strong>{value}</strong>
+    </>
+  );
+  return (
+    <li>
+      {onClick ? (
+        <button className={`overview-row ${tone ?? ""}`} onClick={onClick}>
+          {content}
+        </button>
+      ) : (
+        <div className={`overview-row ${tone ?? ""}`}>{content}</div>
+      )}
+    </li>
+  );
+}
+/** Placeholder rows while a part is read; why it was not, when it failed
+ * (nothing older is shown in its place). */
+const Pending = ({ rows = 3, error }: { rows?: number; error: string }) =>
+  error ? (
+    <p className="overview-error">Not read: {error}</p>
+  ) : (
+    <ul className="overview-rows" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="overview-skeleton" />
+      ))}
+    </ul>
+  );
 
 export function Overview({
   designFiles,
@@ -47,151 +152,188 @@ export function Overview({
   onSetup?: (() => void) | undefined;
   onConnect: () => void;
 }) {
-  const [data, setData] = useState<StudioOverview | null>(null);
-  // Issues and review checks read every record: asked for beside the rest,
-  // so the other tiles show first.
-  const [checks, setChecks] = useState<StudioOverviewChecks | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const request = new AbortController();
-    const read = <T,>(path: string, show: (value: T) => void) =>
-      api(path, undefined, request.signal)
-        .then((value) => show(value as T))
-        .catch((e: unknown) => {
-          if (!request.signal.aborted) setError(String(e));
-        });
-    void read<StudioOverview>("overview", setData);
-    void read<StudioOverviewChecks>("overview/checks", setChecks);
-    return () => request.abort();
-  }, [changes]);
+  const overview = usePart<StudioOverview>("overview", changes);
+  const data = overview.value;
+  const recordTotal = (data?.kinds ?? []).reduce((n, k) => n + k.count, 0);
+  // The parts that read every record (statuses from code, version
+  // progress, issues) are asked for as soon as the counts have answered,
+  // whatever the design's size: the server reads one at a time, so the
+  // counts paint first, and each card fills when its own part answers.
+  const countsRead = !!data || !!overview.error;
+  const progressRead = usePart<StudioOverviewProgress>(
+    "overview/progress",
+    changes,
+    countsRead,
+  );
+  // Statuses and version progress go with the counts of the same planning
+  // change: while one has answered for a newer change than the other,
+  // they wait as placeholders rather than show old beside new.
+  const progress =
+    progressRead.round === overview.round
+      ? progressRead
+      : { value: null, error: "", round: overview.round };
+  const checks = usePart<StudioOverviewChecks>(
+    "overview/checks",
+    changes,
+    countsRead,
+  );
   const checked = reportCounts(report);
   const declarations = new Map<string, number>();
   for (const s of symbols)
     declarations.set(s.kind, (declarations.get(s.kind) ?? 0) + 1);
-  if (error)
-    return (
-      <section className="overview" aria-label="Overview">
-        <p className="message error-message">{error}</p>
-      </section>
-    );
-  if (!data)
-    return (
-      <section className="overview" aria-label="Overview" aria-busy="true">
-        <p role="status">Loading overview…</p>
-      </section>
-    );
-  const record = (id: string, label: string) => (
-    <button
-      className="overview-link"
-      onClick={() => onOpen({ to: "record", id })}
-    >
-      <code>{shownRecordId(id)}</code> {label}
-    </button>
-  );
   const failed = (part: string) => {
-    const why = data.errors[part] ?? checks?.errors[part];
+    const why =
+      data?.errors[part] ??
+      progress.value?.errors[part] ??
+      checks.value?.errors[part];
     return why && <p className="overview-error">Not read: {why}</p>;
   };
-  if (!data.available && !designFiles)
+  const record = (id: string, label: string, note?: string) => (
+    <li>
+      <button
+        className="overview-link"
+        onClick={() => onOpen({ to: "record", id })}
+      >
+        <code>{shownRecordId(id)}</code> {label}
+      </button>
+      {note && <small> {note}</small>}
+    </li>
+  );
+  if (data && !data.available && !designFiles)
     return (
-      <section className="overview" aria-label="Overview">
-        <div className="overview-tile overview-first-steps">
-          <h2>Get started</h2>
-          <div className="overview-actions">
-            {onSetup && (
-              <button className="button primary" onClick={onSetup}>
-                Set up this project
+      <section className="overview overview-empty" aria-label="Overview">
+        <article className="overview-card" aria-label="Get started">
+          <h1 className="overview-title">Get started</h1>
+          <p>
+            Pymtheg needs a project to keep the design in, an agent to work with
+            it, and a design to check.
+          </p>
+          <ol className="overview-steps">
+            <li>
+              {onSetup ? (
+                <button className="button primary" onClick={onSetup}>
+                  Set up this project
+                </button>
+              ) : (
+                <span>Project set up</span>
+              )}
+            </li>
+            <li>
+              <button className="button secondary" onClick={onConnect}>
+                Connect agent
               </button>
-            )}
-            <button className="button secondary" onClick={onConnect}>
-              Connect agent
-            </button>
-            <button
-              className="button secondary"
-              onClick={() => onOpen({ to: "architecture", view: "records" })}
-            >
-              Import or add documents
-            </button>
-            <button
-              className="button secondary"
-              onClick={() => onOpen({ to: "editor" })}
-            >
-              New design file
-            </button>
-          </div>
-        </div>
+            </li>
+            <li>
+              <button
+                className="button secondary"
+                onClick={() => onOpen({ to: "architecture", view: "records" })}
+              >
+                Import documents
+              </button>{" "}
+              or{" "}
+              <button
+                className="button secondary"
+                onClick={() => onOpen({ to: "editor" })}
+              >
+                write a design
+              </button>
+            </li>
+          </ol>
+        </article>
       </section>
     );
-  const records = data.design?.records ?? [];
-  const recordTotal = records.reduce((n, r) => n + r.count, 0);
-  const byKind = new Map<string, { count: number; statuses: string[] }>();
-  for (const r of records) {
-    const shown = byKind.get(r.kind) ?? { count: 0, statuses: [] };
-    shown.count += r.count;
-    shown.statuses.push(`${r.count} ${words(r.status)}`);
-    byKind.set(r.kind, shown);
-  }
-  const version = data.version;
-  const code = data.code;
-  // Records shown as planned, as Records' Planned filter lists them.
-  const shownPlanned = records
-    .filter((r) => r.status === "planned")
-    .reduce((n, r) => n + r.count, 0);
+  // Each kind's count, and its statuses as Records shows them once read.
+  const records = progress.value?.records ?? null;
+  const byKind = new Map<string, { count: number; statuses: string[] }>(
+    (data?.kinds ?? []).map((k) => [k.kind, { count: k.count, statuses: [] }]),
+  );
+  for (const r of records ?? [])
+    byKind.get(r.kind)?.statuses.push(`${r.count} ${words(r.status)}`);
+  const version = progress.value?.version ?? null;
+  const done = version ? version.progress.built + version.progress.accepted : 0;
+  const code = data?.code ?? null;
+  // Records shown with `state`, as Records' filter for it lists them.
+  const shownStatus = (state: string) =>
+    (records ?? [])
+      .filter((r) => r.status === state)
+      .reduce((n, r) => n + r.count, 0);
   const drifted = code
     ? code.links.changed + code.links.moved + code.links.ambiguous
     : 0;
+  const gates = checks.value?.checks;
+  const issues = checks.value?.issues;
   return (
     <section className="overview" aria-label="Overview">
-      <article className="overview-tile" aria-label="Design">
+      <h1 className="view-title overview-title">Overview</h1>
+      <article className="overview-card" aria-label="Design">
         <h2>Design</h2>
-        <div className="overview-counts">
-          <button onClick={() => onOpen({ to: "editor" })}>
-            <strong>{designFiles}</strong> design files
-          </button>
-          <button
-            onClick={() => onOpen({ to: "architecture", view: "documents" })}
-          >
-            <strong>{data.design?.documents ?? 0}</strong> documents
-          </button>
-          <button
-            onClick={() => onOpen({ to: "architecture", view: "records" })}
-          >
-            <strong>{recordTotal}</strong> records
-          </button>
-        </div>
-        {byKind.size > 0 && (
-          <div className="overview-chips" aria-label="Records by kind">
-            {[...byKind].map(([kind, shown]) => (
-              <button
-                key={kind}
-                title={shown.statuses.join(", ")}
-                onClick={() =>
-                  onOpen({ to: "architecture", view: "records", kind })
-                }
-              >
-                <strong>{shown.count}</strong> {words(kind)}
-                <small>{shown.statuses.join(" · ")}</small>
-              </button>
-            ))}
-          </div>
+        {data && !data.errors.plan ? (
+          // What the design holds, each figure opening where it is listed.
+          <p className="overview-headline">
+            <button
+              className="overview-link"
+              onClick={() => onOpen({ to: "architecture", view: "records" })}
+            >
+              <strong>{recordTotal}</strong> records
+            </button>
+            {" · "}
+            <button
+              className="overview-link"
+              onClick={() => onOpen({ to: "editor" })}
+            >
+              <strong>{designFiles}</strong>{" "}
+              {designFiles === 1 ? "design file" : "design files"}
+            </button>
+            {!progress.error && !progress.value?.errors.documents && (
+              <>
+                {" · "}
+                <button
+                  className="overview-link"
+                  onClick={() =>
+                    onOpen({ to: "architecture", view: "documents" })
+                  }
+                >
+                  <strong>{progress.value?.design?.documents ?? "…"}</strong>{" "}
+                  {progress.value?.design?.documents === 1
+                    ? "document"
+                    : "documents"}
+                </button>
+              </>
+            )}
+          </p>
+        ) : (
+          !data &&
+          !overview.error && (
+            <div className="overview-skeleton overview-headline" />
+          )
         )}
+        <ul className="overview-rows">
+          {[...byKind].map(([kind, shown]) => (
+            <Row
+              key={kind}
+              label={capital(counted(shown.count, kind).replace(/^\d+ /, ""))}
+              note={shown.statuses.join(" · ")}
+              value={shown.count}
+              onClick={() =>
+                onOpen({ to: "architecture", view: "records", kind })
+              }
+            />
+          ))}
+        </ul>
+        {!data && <Pending error={overview.error} />}
         {declarations.size > 0 && (
-          <div className="overview-chips" aria-label="Declarations checked">
-            <span className="overview-sub">Last check</span>
-            {[...declarations].map(([kind, count]) => (
-              <button
-                key={kind}
-                title="Where each one sits: its dependencies and consumers"
-                onClick={() => onOpen({ to: "editor", tab: "structure" })}
-              >
-                <strong>{count}</strong> {words(kind)}
-              </button>
-            ))}
-          </div>
+          <p className="overview-line">
+            Last check:{" "}
+            {[...declarations]
+              .map(([kind, count]) => counted(count, kind))
+              .join(", ")}
+          </p>
         )}
-        {failed("architecture")}
+        {failed("plan")}
+        {failed("documents")}
+        {failed("statuses")}
       </article>
-      <article className="overview-tile" aria-label="Plan version">
+      <article className="overview-card" aria-label="Plan version">
         <h2>
           Plan version
           {version && (
@@ -200,12 +342,20 @@ export function Overview({
             </span>
           )}
         </h2>
-        {version ? (
+        {!progress.value ? (
+          <Pending error={progress.error} />
+        ) : version ? (
           <>
+            <p className="overview-headline">
+              <strong>
+                {done} of {version.progress.total}
+              </strong>{" "}
+              done
+            </p>
             <div
               className="overview-bar"
               role="img"
-              aria-label={`${version.progress.built} built, ${version.progress.accepted} accepted, ${version.progress.planned} planned, ${version.progress.unverified} unverified of ${version.progress.total}`}
+              aria-label={`${version.progress.built} built, ${version.progress.accepted} accepted, ${version.progress.unverified} unverified, ${version.progress.planned} planned`}
             >
               {(["built", "accepted", "unverified", "planned"] as const).map(
                 (state) =>
@@ -218,193 +368,275 @@ export function Overview({
                   ),
               )}
             </div>
-            <div className="overview-counts">
+            <ul className="overview-rows">
               {(["built", "accepted", "unverified", "planned"] as const).map(
                 (state) => (
-                  <button
+                  <Row
                     key={state}
+                    label={capital(state)}
+                    value={version.progress[state]}
+                    tone={
+                      state === "unverified" && version.progress[state]
+                        ? "warn"
+                        : ""
+                    }
                     onClick={() =>
                       onOpen({ to: "architecture", view: "versions" })
                     }
-                  >
-                    <strong>{version.progress[state]}</strong> {state}
-                  </button>
+                  />
                 ),
               )}
-            </div>
+            </ul>
+            <button
+              className="button primary"
+              onClick={() => onOpen({ to: "architecture", view: "versions" })}
+            >
+              Open plan versions
+            </button>
             {version.toBuild.length > 0 && (
-              <ul className="overview-list" aria-label="Next to build">
-                {version.toBuild.map((i) => (
-                  <li key={i.item}>
-                    {record("plan:" + i.item, i.title)}
-                    {!i.ready && <small> waits</small>}
-                  </li>
-                ))}
-                {version.toBuildTotal > version.toBuild.length && (
-                  <li className="muted">
-                    +{version.toBuildTotal - version.toBuild.length} more
-                  </li>
-                )}
-              </ul>
+              <>
+                <h3>Next to build</h3>
+                <ul className="overview-list" aria-label="Next to build">
+                  {version.toBuild.map((i) =>
+                    record("plan:" + i.item, i.title, i.ready ? "" : "waits"),
+                  )}
+                  {version.toBuildTotal > version.toBuild.length && (
+                    <li className="muted">
+                      and {version.toBuildTotal - version.toBuild.length} more
+                    </li>
+                  )}
+                </ul>
+              </>
             )}
           </>
         ) : (
           // Plan versions needs a stored plan: without one, a first record.
-          <button
-            className="overview-link"
-            onClick={() =>
-              onOpen({
-                to: "architecture",
-                view: data.available ? "versions" : "records",
-              })
-            }
-          >
-            {data.available
-              ? "No version yet: start one"
-              : "No plan yet: add a planning record"}
-          </button>
+          // When the version or the counts could not be read, only why.
+          data &&
+          !progress.value.errors.version && (
+            <button
+              className="button primary"
+              onClick={() =>
+                onOpen({
+                  to: "architecture",
+                  view: data?.available ? "versions" : "records",
+                })
+              }
+            >
+              {data?.available
+                ? "No version yet: start one"
+                : "No plan yet: add a planning record"}
+            </button>
+          )
         )}
         {failed("version")}
       </article>
-      <article className="overview-tile" aria-label="Design to code">
+      <article className="overview-card" aria-label="Design to code">
         <h2>
           Design to code
           {code && !code.indexed && (
             <span className="overview-sub">code not indexed</span>
           )}
         </h2>
-        {code && (
-          <>
-            <div className="overview-counts">
-              {/* Links by state: counts only (each one listed below or in
-                  Needs attention). */}
-              <span className="overview-count">
-                <strong>{code.links.ok}</strong> linked
-              </span>
+        {!data ? (
+          <Pending error={overview.error} />
+        ) : (
+          code && (
+            <>
+              <p className="overview-headline">
+                <strong>
+                  {code.codeItems.linked} of {code.codeItems.total}
+                </strong>{" "}
+                code items linked ·{" "}
+                <span className={drifted ? "overview-warn" : ""}>
+                  {drifted} drifted
+                </span>{" "}
+                ·{" "}
+                <span className={code.links.missing ? "overview-bad" : ""}>
+                  {code.links.missing} broken
+                </span>{" "}
+                links
+              </p>
+              <ul className="overview-rows">
+                {/* Records by the status Records shows: each opens that
+                    filter. Links by state are counts only. */}
+                {records &&
+                  (["built", "unverified", "planned"] as const).map((state) => (
+                    <Row
+                      key={state}
+                      label={
+                        state === "planned"
+                          ? "Planned, not built"
+                          : capital(state)
+                      }
+                      value={shownStatus(state)}
+                      tone={
+                        state === "unverified" && shownStatus(state)
+                          ? "warn"
+                          : ""
+                      }
+                      onClick={() =>
+                        onOpen({ to: "architecture", view: "records", state })
+                      }
+                    />
+                  ))}
+                <Row label="Links that hold" value={code.links.ok} />
+                <Row
+                  label="Links whose code changed"
+                  value={drifted}
+                  tone={drifted ? "warn" : ""}
+                />
+                <Row
+                  label="Links whose code is missing"
+                  value={code.links.missing}
+                  tone={code.links.missing ? "bad" : ""}
+                />
+              </ul>
+              {code.worst.length > 0 && (
+                <ul className="overview-list" aria-label="Links to check">
+                  {code.worst.map((w) =>
+                    record("plan:" + w.item, w.title, `${w.state} · ${w.path}`),
+                  )}
+                </ul>
+              )}
+            </>
+          )
+        )}
+      </article>
+      <article className="overview-card" aria-label="Findings and checks">
+        <h2>Findings and checks</h2>
+        {issues ? (
+          <p className="overview-headline">
+            <strong className={issues.total ? "overview-warn" : ""}>
+              {issues.total}
+            </strong>{" "}
+            need attention
+          </p>
+        ) : (
+          !checks.value &&
+          !checks.error && (
+            <div className="overview-skeleton overview-headline" />
+          )
+        )}
+        {report && (
+          // The last check's findings, as the editor's Findings tab lists them.
+          <p className="overview-line">
+            Last check:{" "}
+            <button
+              className="overview-link"
+              onClick={() => onOpen({ to: "editor" })}
+            >
               <span
-                className={`overview-count ${drifted ? "overview-warn" : ""}`}
-              >
-                <strong>{drifted}</strong> drifted
-              </span>
-              <span
-                className={`overview-count ${code.links.missing ? "overview-bad" : ""}`}
-              >
-                <strong>{code.links.missing}</strong> broken
-              </span>
-              {/* The records Records shows as planned: its Planned filter. */}
-              <button
-                onClick={() =>
-                  onOpen({
-                    to: "architecture",
-                    view: "records",
-                    state: "planned",
-                  })
+                className={
+                  checked.issues
+                    ? "overview-bad"
+                    : checked.findings
+                      ? "overview-warn"
+                      : ""
                 }
               >
-                <strong>{shownPlanned}</strong> planned, not built
-              </button>
-            </div>
-            {code.worst.length > 0 && (
-              <ul className="overview-list" aria-label="Links to check">
-                {code.worst.map((w, i) => (
-                  <li key={i}>
-                    <span className={`overview-state ${w.state}`}>
-                      {w.state}
-                    </span>{" "}
-                    {record("plan:" + w.item, w.title)} <small>{w.path}</small>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-        {failed("plan")}
-      </article>
-      <article className="overview-tile" aria-label="Findings and checks">
-        <h2>
-          Findings and checks
-          {!checks && <span className="overview-sub">counting…</span>}
-        </h2>
-        {report && (
-          <div className="overview-counts" aria-label="Last check">
-            <button
-              className={
-                checked.issues
-                  ? "overview-bad"
-                  : checked.findings
-                    ? "overview-warn"
-                    : ""
-              }
-              onClick={() => onOpen({ to: "editor" })}
-            >
-              <strong>{checked.findings}</strong> design findings
+                {checked.findings} design{" "}
+                {checked.findings === 1 ? "finding" : "findings"}
+              </span>{" "}
+              ·{" "}
+              <span className={checked.pending ? "overview-warn" : ""}>
+                {checked.pending} pending{" "}
+                {checked.pending === 1 ? "check" : "checks"}
+              </span>
             </button>
-            <button
-              className={checked.pending ? "overview-warn" : ""}
-              onClick={() => onOpen({ to: "editor" })}
-            >
-              <strong>{checked.pending}</strong> pending checks
-            </button>
-          </div>
+          </p>
         )}
-        <div className="overview-counts">
-          <button
-            className={checks?.issues?.total ? "overview-warn" : ""}
-            onClick={() => onOpen({ to: "architecture", view: "work" })}
-          >
-            <strong>{checks?.issues?.total ?? 0}</strong> need attention
-          </button>
-          <button
-            className={checks?.checks?.open ? "overview-warn" : ""}
-            onClick={() => onOpen({ to: "architecture", view: "versions" })}
-          >
-            <strong>{checks?.checks?.open ?? 0}</strong> of{" "}
-            {checks?.checks?.total ?? 0} review gates open
-          </button>
-        </div>
-        {checks?.issues && checks.issues.total > 0 && (
-          <>
-            <div
-              className="overview-chips"
-              aria-label="Needing attention, by kind"
-            >
-              {/* Counts only: Needs attention lists them all. */}
-              {Object.entries(checks.issues.byKind).map(([kind, count]) => (
-                <span key={kind} className="overview-count">
-                  <strong>{count}</strong> {words(kind)}
-                </span>
-              ))}
-            </div>
-            <ul className="overview-list" aria-label="First needing attention">
-              {checks.issues.first.map((i, n) => (
-                <li key={n}>{record(i.id, i.message)}</li>
-              ))}
-            </ul>
-          </>
+        <ul className="overview-rows">
+          {issues &&
+            Object.entries(issues.byKind).map(([kind, count]) => (
+              <Row key={kind} label={capital(words(kind))} value={count} />
+            ))}
+          {!!gates?.total && (
+            <Row
+              label={`Review gates not yet accepted (of ${gates.total})`}
+              value={gates.open}
+              tone={gates.open ? "warn" : ""}
+              onClick={() => onOpen({ to: "architecture", view: "versions" })}
+            />
+          )}
+        </ul>
+        {!checks.value && <Pending rows={2} error={checks.error} />}
+        {issues && issues.first.length > 0 && (
+          <ul className="overview-list" aria-label="First needing attention">
+            {issues.first.map((i) => record(i.id, i.message))}
+          </ul>
         )}
         {failed("issues")}
         {failed("checks")}
       </article>
-      <article className="overview-tile" aria-label="Recent changes">
+      <article className="overview-card" aria-label="Recent changes">
         <h2>
           Recent changes
-          {data.history && (
+          {data?.history && (
             <span className="overview-sub">{data.history.total} saved</span>
           )}
         </h2>
-        <ul className="overview-list">
-          {data.history?.items.map((r) => (
-            <li key={r.id}>
-              <button
-                className="overview-link"
-                onClick={() => onOpen({ to: "architecture", view: "changes" })}
-              >
-                {r.label}
-              </button>{" "}
-              <small>{new Date(r.created).toLocaleString()}</small>
-            </li>
-          ))}
-        </ul>
+        {!data ? (
+          <Pending error={overview.error} />
+        ) : (
+          <ul className="overview-list">
+            {data.history?.items.map((r) => (
+              <li key={r.id}>
+                <button
+                  className="overview-link"
+                  onClick={() =>
+                    onOpen({ to: "architecture", view: "changes" })
+                  }
+                >
+                  {r.label}
+                </button>
+                <small>
+                  {" "}
+                  {r.source} · {ago(r.created)}
+                </small>
+              </li>
+            ))}
+          </ul>
+        )}
+        {failed("history")}
+      </article>
+      <article className="overview-card" aria-label="Components">
+        <h2>
+          Where components sit
+          {data && data.components.total > data.components.items.length && (
+            <span className="overview-sub">
+              {data.components.items.length} of {data.components.total}
+            </span>
+          )}
+        </h2>
+        {!data ? (
+          <Pending error={overview.error} />
+        ) : (
+          <ul className="overview-rows">
+            {data.components.items.map((c) => (
+              <Row
+                key={c.item}
+                label={c.title || c.item}
+                note={[
+                  c.dependsOn.length
+                    ? "depends on " + c.dependsOn.join(", ")
+                    : "depends on nothing planned",
+                  c.parts ? counted(c.parts, "part") : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                value={c.usedBy ? `used by ${c.usedBy}` : ""}
+                onClick={() => onOpen({ to: "record", id: "plan:" + c.item })}
+              />
+            ))}
+          </ul>
+        )}
+        <button
+          className="overview-link"
+          onClick={() => onOpen({ to: "design-graph" })}
+        >
+          Open the design graph
+        </button>
       </article>
     </section>
   );

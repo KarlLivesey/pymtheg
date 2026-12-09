@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-/** Studio's Overview: what the design holds, the open version's progress,
- * how the design meets the code and recent changes (`studioOverview`), then
- * open issues and review checks (`studioOverviewChecks`, a second request:
- * they read every record, so the tiles before them do not wait). Each part
- * is read from the store a page or chunk at a time and answers on its own:
- * one that fails names its error and leaves the rest. The design folder is
- * checked once for each request. */
+/** Studio's Overview, in three parts asked for together and shown as each
+ * arrives (overview-protocol.ts): records, code and recent changes (cheap,
+ * from the rows); the plan version and the documents; issues and review
+ * gates (they read every record). Each part is read from the store a page
+ * or chunk at a time and answers on its own: one that fails names its error
+ * and leaves the rest. The design folder is checked once for the requests
+ * arriving together (`loadDesignTextForRead`). */
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import { planOverview } from "../architecture/plan-overview.js";
 import { planBuildOrder } from "../architecture/plan-next.js";
@@ -17,6 +17,7 @@ import { storeDocumentPaths } from "../architecture/store.js";
 import type {
   StudioOverview,
   StudioOverviewChecks,
+  StudioOverviewProgress,
 } from "./overview-protocol.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import * as studio from "./service.js";
@@ -37,6 +38,32 @@ async function part<T>(
   }
 }
 
+/** The design folder checked once for a request, and the read options
+ * that take the store as the check loaded it. */
+async function checked(
+  service: studio.StudioService,
+  errors: Record<string, string>,
+  signal?: AbortSignal,
+) {
+  const loaded = await part(errors, "design", () =>
+    loadDesignTextForRead(service.root),
+  );
+  const active = await part(errors, "architecture", () =>
+    studio.architectureHead(service),
+  );
+  return {
+    active,
+    options: {
+      root: service.root,
+      storedGraph: true as const,
+      designLoaded: loaded !== null,
+      ...(signal ? { signal } : {}),
+    },
+  };
+}
+
+/** Records by kind and status and how the design meets the code (from the
+ * rows, a chunk at a time), and the latest saves: the cheap part. */
 export async function studioOverview(
   service: studio.StudioService,
   signal?: AbortSignal,
@@ -47,66 +74,110 @@ export async function studioOverview(
   const now = await studio.architectureHead(service).catch(() => null);
   return now === first.revision ? first : readOverview(service, signal);
 }
-
 async function readOverview(
   service: studio.StudioService,
   signal?: AbortSignal,
 ): Promise<StudioOverview> {
-  const root = service.root;
   const errors: Record<string, string> = {};
-  const loaded = await part(errors, "design", () =>
-    loadDesignTextForRead(root),
-  );
-  const options = {
-    root,
-    storedGraph: true as const,
-    designLoaded: loaded !== null,
-    ...(signal ? { signal } : {}),
+  const { active, options } = await checked(service, errors, signal);
+  // Counts from the rows and links as last indexed: nothing here reads
+  // every record (statuses from code are the progress part's).
+  const plan = active
+    ? await part(errors, "plan", () => planOverview(options, listed))
+    : null;
+  const history = active
+    ? await part(errors, "history", () =>
+        studio.architectureRevisionPage(service, 0, listed),
+      )
+    : null;
+  const answer: StudioOverview = {
+    available: !!active,
+    revision: active,
+    kinds: plan?.kinds ?? [],
+    code: plan && {
+      links: plan.links,
+      codeItems: plan.codeItems,
+      worst: plan.worst,
+      indexed: plan.indexed,
+    },
+    components: plan?.components ?? { total: 0, items: [] },
+    history: history && {
+      total: history.total,
+      items: history.items.map((r) => ({
+        id: r.id,
+        label: r.label,
+        created: r.created,
+        source: r.source,
+      })),
+    },
+    errors,
   };
-  const architecture = await part(errors, "architecture", () =>
-    studio.architectureOverview(service, undefined, true),
-  );
-  const active = architecture?.activeRevision ?? null;
+  return answer;
+}
+
+/** The plan version's progress and the design's documents. */
+export async function studioOverviewProgress(
+  service: studio.StudioService,
+  signal?: AbortSignal,
+): Promise<StudioOverviewProgress> {
+  const errors: Record<string, string> = {};
+  const { active, options } = await checked(service, errors, signal);
+  const architecture = active
+    ? await part(errors, "documents", () =>
+        studio.architectureOverview(service, undefined, true),
+      )
+    : null;
   // Present when the revision was read (`summary` asked for).
   const summary =
     (architecture as { summary?: OverviewSummary } | null)?.summary ?? null;
-  // Statuses as Records reads them (its code statuses read the graph so).
-  const plan = active
-    ? await part(errors, "plan", () =>
+  // The version's progress and its build order, read as one: a version
+  // started or finished between the two reads (another revision, another
+  // open version) is read again once; if they still differ, what to build
+  // next is left out rather than taken from another version.
+  const read = async () => {
+    const status = await part(errors, "version", () =>
+      planVersionStatus({ ...options, limit: 1 }),
+    );
+    const version = status?.version ?? null;
+    const next =
+      version?.status === "open"
+        ? await part(errors, "version", () =>
+            planBuildOrder({ ...options, limit: listed }),
+          )
+        : null;
+    return { status, version, next };
+  };
+  let reading = active ? await read() : null;
+  if (reading && !progressAgrees(reading.status, reading.next))
+    reading = await read();
+  const status = reading?.status ?? null;
+  const version = reading?.version ?? null;
+  const next =
+    reading && progressAgrees(reading.status, reading.next)
+      ? reading.next
+      : null;
+  // Records by the status Records shows: reads every code item, question
+  // and component with its code and parts (as Records' statuses do).
+  const shown = active
+    ? await part(errors, "statuses", () =>
         planOverview(
           {
-            root,
+            root: options.root,
             noSync: true,
             designLoaded: options.designLoaded,
             ...(signal ? { signal } : {}),
           },
           listed,
+          true,
         ),
       )
     : null;
-  const status = active
-    ? await part(errors, "version", () =>
-        planVersionStatus({ ...options, limit: 1 }),
-      )
-    : null;
-  const version = status?.version ?? null;
-  // What to build next, as Plan versions orders it (waiting last).
-  const next =
-    version?.status === "open"
-      ? await part(errors, "version", () =>
-          planBuildOrder({ ...options, limit: listed }),
-        )
-      : null;
-  return {
-    available: !!active,
-    revision: active,
-    design: summary
-      ? {
-          documents: summary.designDocumentCount,
-          records: plan?.records ?? [],
-          headings: summary.headings.total,
-        }
-      : null,
+  const answer: StudioOverviewProgress = {
+    records: shown?.records ?? null,
+    design: summary && {
+      documents: summary.designDocumentCount,
+      headings: summary.headings.total,
+    },
     version: version && {
       id: version.id,
       title: version.title,
@@ -122,25 +193,24 @@ async function readOverview(
       missingCodeTotal: version.missingCodeTotal,
     },
     versionsTotal: status?.versionsTotal ?? 0,
-    code: plan && {
-      links: plan.links,
-      codeItems: plan.codeItems,
-      worst: plan.worst,
-      indexed: !!status?.graph,
-    },
-    history: architecture
-      ? {
-          total: architecture.revisionTotal,
-          items: architecture.revisions.slice(0, listed).map((r) => ({
-            id: r.id,
-            label: r.label,
-            created: r.created,
-            source: r.source,
-          })),
-        }
-      : null,
     errors,
   };
+  return answer;
+}
+
+/** Whether a version's status and its build order were read from the
+ * same plan: one revision, and the open version the status shows (none
+ * when the status shows a finished one or none). */
+export function progressAgrees(
+  status: {
+    revision: string;
+    version: { id: string; status: string } | null;
+  } | null,
+  next: { revision: string; version: string | null } | null,
+): boolean {
+  if (!status || !next) return true;
+  const open = status.version?.status === "open" ? status.version.id : null;
+  return next.revision === status.revision && next.version === open;
 }
 
 /** The open issues of the head revision (as Needs attention lists them) and
@@ -150,15 +220,10 @@ export async function studioOverviewChecks(
   signal?: AbortSignal,
 ): Promise<StudioOverviewChecks> {
   const errors: Record<string, string> = {};
-  const loaded = await part(errors, "design", () =>
-    loadDesignTextForRead(service.root),
-  );
-  const active = await part(errors, "architecture", () =>
-    studio.architectureHead(service),
-  );
+  const { active, options } = await checked(service, errors, signal);
   if (!active) return { issues: null, checks: null, errors };
   const issues = await part(errors, "issues", () =>
-    studio.architectureWork(service, active, signal),
+    studio.architectureWork(service, active, signal, options.designLoaded),
   );
   // Gates are read only when the head holds one: reading them reads every
   // record's owner.
@@ -169,19 +234,13 @@ export async function studioOverviewChecks(
       p.startsWith(reviewGateFolder),
     );
   const gates = hasGates
-    ? await part(errors, "checks", () =>
-        reviewStatus({
-          root: service.root,
-          designLoaded: loaded !== null,
-          ...(signal ? { signal } : {}),
-        }),
-      )
+    ? await part(errors, "checks", () => reviewStatus(options))
     : { gates: [] };
   const byKind: Record<string, number> = {};
   for (const issue of issues ?? [])
     byKind[issue.kind] = (byKind[issue.kind] ?? 0) + 1;
   const open = gates?.gates.filter((g) => g.accepted < g.targets) ?? [];
-  return {
+  const answer: StudioOverviewChecks = {
     issues: issues && {
       total: issues.length,
       byKind,
@@ -204,4 +263,5 @@ export async function studioOverviewChecks(
     },
     errors,
   };
+  return answer;
 }

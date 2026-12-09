@@ -5,19 +5,27 @@
  * as it is read, a chunk at a time, so no read holds every record. */
 import type { CodeLinkOptions, CodeLinkState } from "./code-links-types.js";
 import { codeItemStatuses, codeKinds, statusKinds } from "./plan-status.js";
+import type { PlanCode } from "./plan-code.js";
+import type { PlanReading } from "./plan-version-shape.js";
 import { withPlan } from "./plan-versions-store.js";
 import { chunks } from "./view.js";
 
 export interface PlanOverview {
   revision: string;
+  /** Records of each kind, in kind order: read from the rows, a count
+   * per kind. */
+  kinds: { kind: string; count: number }[];
   /** Records of each kind and status, as Records shows each status, in
-   * kind then status order. */
-  records: { kind: string; status: string; count: number }[];
+   * kind then status order: only when asked for (`shownStatuses`), since
+   * a code item's status is read from its code and its parts'. */
+  records: { kind: string; status: string; count: number }[] | null;
   /** Active code links by their state now. */
   links: Record<CodeLinkState, number>;
   /** Code items (module, type, function, …): how many, and how many have
    * a code link. */
   codeItems: { total: number; linked: number };
+  /** Whether the code has been indexed (links can be checked). */
+  indexed: boolean;
   /** The links most in need of attention (missing first, then changed,
    * moved, ambiguous and unverifiable), up to `worstLimit`. */
   worst: {
@@ -27,6 +35,19 @@ export interface PlanOverview {
     identity: string;
     path: string;
   }[];
+  /** Where the first components (in plan order, up to `worstLimit` + 1)
+   * sit: what each depends on, how many depend on it, and its parts; and
+   * how many components there are. */
+  components: {
+    total: number;
+    items: {
+      item: string;
+      title: string;
+      dependsOn: string[];
+      usedBy: number;
+      parts: number;
+    }[];
+  };
 }
 
 /** Most in need of attention first; `ok` never listed. */
@@ -42,46 +63,19 @@ const severity: Record<CodeLinkState, number> = {
 export async function planOverview(
   input: CodeLinkOptions,
   worstLimit = 5,
+  /** Count records by the status Records shows (`records`): reads every
+   * code item, question and component with its code and parts. */
+  shownStatuses = false,
 ): Promise<PlanOverview> {
   return withPlan({ ...input, orEmpty: true }, false, (_store, plan, code) => {
-    // Each record counted by the status Records shows (`codeItemStatuses`,
-    // as `planCodeStatuses` gives it): a code item by its code, a question
-    // by its answers, a built component as built; any other by its own.
-    const counts = new Map(
-      plan.records
-        .kindStatusCounts()
-        .map((r) => [JSON.stringify([r.kind, r.status]), r.count]),
-    );
-    const move = (kind: string, from: string, to: string) => {
-      const was = JSON.stringify([kind, from]),
-        now = JSON.stringify([kind, to]);
-      counts.set(was, (counts.get(was) ?? 0) - 1);
-      counts.set(now, (counts.get(now) ?? 0) + 1);
-    };
-    for (const chunk of chunks(plan.records.ofKinds(statusKinds))) {
-      const byId = new Map(chunk.map((item) => [item.id, item]));
-      for (const [id, shown] of codeItemStatuses(plan.records, code, chunk)) {
-        const item = byId.get(id);
-        if (item && item.status !== shown) move(item.kind, item.status, shown);
-      }
-    }
-    const records = [...counts]
-      .filter(([, count]) => count > 0)
-      .map(([key, count]) => {
-        const [kind, status] = JSON.parse(key) as [string, string];
-        return { kind, status, count };
-      })
-      .sort((a, b) =>
-        a.kind < b.kind
-          ? -1
-          : a.kind > b.kind
-            ? 1
-            : a.status < b.status
-              ? -1
-              : a.status > b.status
-                ? 1
-                : 0,
-      );
+    const stored = plan.records.kindStatusCounts();
+    const byKind = new Map<string, number>();
+    for (const r of stored)
+      byKind.set(r.kind, (byKind.get(r.kind) ?? 0) + r.count);
+    const kinds = [...byKind].map(([kind, count]) => ({ kind, count }));
+    const ofKind = (keep: (kind: string) => boolean) =>
+      kinds.filter((k) => keep(k.kind)).reduce((n, k) => n + k.count, 0);
+    const records = shownStatuses ? shownCounts(plan, code, stored) : null;
     const links: Record<CodeLinkState, number> = {
       ok: 0,
       changed: 0,
@@ -117,14 +111,37 @@ export async function planOverview(
         }
       }
     }
-    const total = records
-      .filter((r) => codeKinds.has(r.kind))
-      .reduce((n, r) => n + r.count, 0);
+    const total = ofKind((kind) => codeKinds.has(kind));
+    // The first components, read one at a time from the plan (the rest are
+    // counted above).
+    const components: PlanOverview["components"]["items"] = [];
+    for (const item of plan.records.ofKinds(new Set(["component"]))) {
+      if (components.length > worstLimit) break;
+      components.push({
+        item: item.id,
+        title: item.title,
+        dependsOn: item.links
+          .filter(
+            (l) => l.kind === "depends-on" && l.target.startsWith("plan:"),
+          )
+          .map(
+            (l) =>
+              plan.records.record(l.target.slice(5))?.title ||
+              l.target.slice(5),
+          ),
+        usedBy: plan.records
+          .connectionsInto(item.id)
+          .filter((c) => c.kind === "depends-on").length,
+        parts: plan.records.partsCount(item.id),
+      });
+    }
     return {
       revision: plan.revision,
+      kinds,
       records,
       links,
       codeItems: { total, linked },
+      indexed: !!code.graph,
       worst: worst.map(({ item, state, identity, path }) => ({
         item,
         title: plan.records.record(item)?.title ?? "",
@@ -132,6 +149,53 @@ export async function planOverview(
         identity,
         path,
       })),
+      components: {
+        total: ofKind((kind) => kind === "component"),
+        items: components,
+      },
     };
   });
+}
+
+/** Each record counted by the status Records shows (`codeItemStatuses`,
+ * as `planCodeStatuses` gives it): a code item by its code, a question by
+ * its answers, a built component as built; any other by its own. */
+function shownCounts(
+  plan: PlanReading,
+  code: PlanCode,
+  stored: readonly { kind: string; status: string; count: number }[],
+) {
+  const counts = new Map(
+    stored.map((r) => [JSON.stringify([r.kind, r.status]), r.count]),
+  );
+  const move = (kind: string, from: string, to: string) => {
+    const was = JSON.stringify([kind, from]),
+      now = JSON.stringify([kind, to]);
+    counts.set(was, (counts.get(was) ?? 0) - 1);
+    counts.set(now, (counts.get(now) ?? 0) + 1);
+  };
+  for (const chunk of chunks(plan.records.ofKinds(statusKinds))) {
+    const byId = new Map(chunk.map((item) => [item.id, item]));
+    for (const [id, shown] of codeItemStatuses(plan.records, code, chunk)) {
+      const item = byId.get(id);
+      if (item && item.status !== shown) move(item.kind, item.status, shown);
+    }
+  }
+  return [...counts]
+    .filter(([, count]) => count > 0)
+    .map(([key, count]) => {
+      const [kind, status] = JSON.parse(key) as [string, string];
+      return { kind, status, count };
+    })
+    .sort((a, b) =>
+      a.kind < b.kind
+        ? -1
+        : a.kind > b.kind
+          ? 1
+          : a.status < b.status
+            ? -1
+            : a.status > b.status
+              ? 1
+              : 0,
+    );
 }
