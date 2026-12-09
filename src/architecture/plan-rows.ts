@@ -116,7 +116,8 @@ export function planRowsFresh(db: Database): boolean {
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
 // "5": a plan whose schema value is spelled with an escape has rows.
-const rowsRule = "5";
+// "6": a record without `links` takes its default, so its plan has rows.
+const rowsRule = "6";
 
 /** Beside the rows, what reading each plan document gave: the content hash
  * it was read at and how many numbers the index keeps as literals
