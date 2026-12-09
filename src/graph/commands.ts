@@ -46,6 +46,7 @@ import {
   type RouteInputs,
 } from "./commands-freshness.js";
 import { runCommandIndex } from "./commands-index.js";
+import { warmModules } from "./warm.js";
 import { retryAfterTakeOver } from "./commands-retry.js";
 import { retryPending } from "./dependency-inputs.js";
 import { commandResponse } from "./commands-response.js";
@@ -208,6 +209,12 @@ export interface GraphExecutionOptions {
    * runs (see IndexSession).
    */
   session?: IndexSession;
+  /**
+   * With `session`, on a store that is current: the session's modules warm
+   * up from it instead of the command indexing anything (warm.ts). Only for
+   * a request that does not sync (`noSync`), which writes nothing.
+   */
+  warm?: boolean;
   /**
    * C-48: told when a call into a language module (or a toolchain) begins
    * (true), when the call has returned a promise that is being awaited
@@ -559,6 +566,34 @@ async function executeGraphOnce(
         previousState?.toolchain,
       ));
     const shouldIndex = wouldIndex || !toolchainCurrent;
+    if (
+      options.warm &&
+      options.session &&
+      request.noSync &&
+      store &&
+      previousState &&
+      complete &&
+      !shouldIndex &&
+      !retryable &&
+      !restamped &&
+      stale.length === 0
+    )
+      await warmModules({
+        session: options.session,
+        scope: {
+          root,
+          store: path,
+          projectId: store.projectId,
+          configuration,
+          settings: recordedSettings,
+        },
+        completion: previousState.fingerprint,
+        registry,
+        store: graphStore.graphStorage(store),
+        root,
+        claims: inventory,
+        signal,
+      });
     let report: IndexReport | null = null;
     let reportedToolchain: ToolchainState | undefined;
     let durationMs: number | null = null;

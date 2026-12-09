@@ -52,6 +52,12 @@ export interface GraphWorkerOptions {
   /** The memory shared with its parent (default: `workerData`). */
   shared?: { control: SharedArrayBuffer; childGroups?: SharedArrayBuffer };
   /**
+   * Auto-sync's worker: once idle after a sync, with a session that keeps
+   * nothing, its modules warm up from the index it left (warm.ts). A
+   * request that arrives meanwhile stops the warm-up and runs after it.
+   */
+  warm?: boolean;
+  /**
    * The bound on a program its session may keep (KeptState.programBytes):
    * given only to the sync child process, which ends when idle. The MCP
    * server's worker keeps no program.
@@ -147,6 +153,8 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       : {}),
   });
   let running = false;
+  /** The warm-up running while the worker is idle, if one is. */
+  let warming: { controller: AbortController; done: Promise<void> } | undefined;
   port.on((message) => {
     if (!isMessage(message)) return;
     if (message.kind === "abort") {
@@ -155,10 +163,42 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     }
     if (message.kind !== "request" || running) return;
     running = true;
-    void run(message.id, message.request, message.inventory).finally(() => {
-      running = false;
-    });
+    const start = () =>
+      void run(message.id, message.request, message.inventory).finally(() => {
+        running = false;
+      });
+    // The request waits only for the warm-up's next abort check.
+    if (warming) {
+      warming.controller.abort();
+      void warming.done.then(start);
+    } else start();
   });
+  /** Warms the session from the index a sync left (see `warm`). */
+  const warm = (root: string | undefined, inventory: WorkerInventory) => {
+    const controller = new AbortController();
+    const done = executeGraph(
+      { command: "sync", noSync: true, ...(root ? { root } : {}) },
+      {
+        inventory: fixedSource(
+          inventory.snapshot,
+          inventory.counter,
+          inventory.noticesFile,
+        ),
+        signal: controller.signal,
+        session,
+        warm: true,
+      },
+    ).then(
+      () => undefined,
+      // A stopped or failed warm-up keeps nothing; the next sync runs as
+      // it would have without it.
+      () => undefined,
+    );
+    warming = { controller, done };
+    void done.then(() => {
+      if (warming?.controller === controller) warming = undefined;
+    });
+  };
   async function run(
     id: string,
     request: GraphRequest,
@@ -295,6 +335,13 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     // and ends a worker that keeps more than its bound (GraphJobs).
     port.post({ ...answer, memoryFollows: true });
     port.post({ kind: "memory", id, memory: resting() });
+    if (
+      options.warm &&
+      inventory &&
+      answer.kind === "result" &&
+      session.kept.size === 0
+    )
+      warm(request.root, inventory);
   }
   port.post({ kind: "ready" });
 }

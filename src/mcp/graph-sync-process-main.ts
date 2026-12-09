@@ -29,6 +29,8 @@ serveGraphRequests({
   // tenth of memory. Above it nothing is kept and each sync runs as before.
   // This process ends when idle, and its memory with it.
   programBytes: Math.floor(totalmem() / 64),
+  // Idle after a sync, its modules prepare the next sync's analysis.
+  warm: true,
   port: {
     on: (listener) => process.on("message", listener),
     post: (message) => process.send!(message),

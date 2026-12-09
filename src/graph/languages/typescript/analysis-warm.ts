@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+// The module's warm-up (LanguageModule.warm): an idle session builds each
+// project's program from the stored index and keeps what a first scoped
+// analysis would have kept, so the session's first edit reuses parsed and
+// bound files instead of parsing the whole project.
+import ts from "typescript";
+import type { WarmContext } from "../../types.js";
+import { MODULE_VERSION, type TypeScriptModuleOptions } from "./analysis-common.js";
+import {
+  KEPT_PARSES,
+  LIBRARY_FILES,
+  MODEL_MEMO,
+  MODEL_MEMO_BYTES,
+  readable,
+} from "./module.js";
+import {
+  keptLibraryFiles,
+  libraryFilesFor,
+  projectModel,
+  releaseLibraryFiles,
+} from "./project.js";
+import { libraryFilesKey } from "./project-parses.js";
+
+const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * Builds and binds each project's program, as the session program of a
+ * scoped analysis is built, recording the files it parses. Kept parses are
+ * matched by text when reused, so files edited meanwhile are parsed again.
+ * Between programs it yields and stops at the signal.
+ */
+export async function warmTypeScript(
+  context: WarmContext,
+  hooks: TypeScriptModuleOptions,
+): Promise<void> {
+  const { kept, signal } = context;
+  if (kept.get(KEPT_PARSES, MODULE_VERSION)) return;
+  try {
+    const model = projectModel(
+      context.files.filter(readable),
+      context.contextFiles,
+      context.dependencyInputs,
+      hooks.programCharacters,
+      undefined,
+      { previous: undefined },
+      { kept: undefined },
+    );
+    for (const group of model.groups) {
+      await yieldTurn();
+      signal.throwIfAborted();
+      if (!group.roots.length) continue;
+      libraryFilesFor(libraryFilesKey(group));
+      const program = ts.createProgram({
+        rootNames: group.roots.filter(
+          (root) => !model.parseFailures.has(root.slice(1)),
+        ),
+        options: group.options,
+        host: model.host(group),
+        ...(group.references?.length
+          ? { projectReferences: group.references }
+          : {}),
+      });
+      // Binding happens when the checker is made: the kept files are bound.
+      program.getTypeChecker();
+    }
+    signal.throwIfAborted();
+    const memo = model.memo;
+    if (memo && memo.bytes <= MODEL_MEMO_BYTES)
+      kept.set(MODEL_MEMO, MODULE_VERSION, memo);
+    const parses = model.keptParses();
+    if (parses) kept.set(KEPT_PARSES, MODULE_VERSION, parses);
+    const libraries = keptLibraryFiles();
+    if (libraries) kept.set(LIBRARY_FILES, MODULE_VERSION, libraries);
+  } catch (error) {
+    releaseLibraryFiles();
+    throw error;
+  }
+}

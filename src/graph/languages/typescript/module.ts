@@ -116,11 +116,11 @@ const recordedPaths = (file: GraphFile): string[] | undefined => {
 };
 
 /** The kept state name of the project model's per-file memo. */
-const MODEL_MEMO = "project-model-memo";
+export const MODEL_MEMO = "project-model-memo";
 /** The kept state name of the last scoped run's parsed files. */
-const KEPT_PARSES = "scoped-parses";
+export const KEPT_PARSES = "scoped-parses";
 /** The kept state name of the parsed library files (keptLibraryFiles). */
-const LIBRARY_FILES = "library-files";
+export const LIBRARY_FILES = "library-files";
 /** Above this estimate (ModelMemo.bytes) the memo is not kept. */
 export const MODEL_MEMO_BYTES = 64 * 1024 * 1024;
 import { receiverStatistics } from "./receiver-arms.js";
@@ -159,7 +159,7 @@ export { receiverStatistics };
 // Unreadable files keep their byte hash but have no text. The decoder
 // preserves a UTF-16 byte-order mark, so either byte order can be verified
 // against the original hash without adding an encoding field to the store.
-function readable(file: GraphFile): boolean {
+export function readable(file: GraphFile): boolean {
   if (contentHash(Buffer.from(file.text, "utf8")) === file.hash) return true;
   if (!file.text.startsWith("\uFEFF")) return false;
   const bytes = Buffer.from(file.text, "utf16le");

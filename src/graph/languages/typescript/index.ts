@@ -73,6 +73,13 @@ export function typescriptModule(
       (await import("./symbols-declared.js")).outlineSource(path, text),
     resolve: async (context) =>
       context.links.length ? (await analysis()).resolve(context) : [],
+    // An idle session's first edit starts from parsed and bound files
+    // (analysis-warm.ts).
+    warm: async (context) => {
+      if (!context.files.length) return;
+      const { warmTypeScript } = await import("./analysis-warm.js");
+      await warmTypeScript(context, hooks);
+    },
   };
 }
 const analysisOf = async (hooks: TypeScriptModuleOptions) =>

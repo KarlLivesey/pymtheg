@@ -584,6 +584,27 @@ export interface LanguageModule {
     | readonly LinkResolution[]
     | ResolutionResult
     | Promise<readonly LinkResolution[] | ResolutionResult>;
+  /**
+   * Optional: prepares, from the completed index as the store holds it,
+   * what the module's next analysis would otherwise build first (a
+   * compiler's parsed files), and keeps it in `kept`. Called by an idle
+   * session that keeps nothing for the module (warm.ts); it returns no
+   * results and writes nothing, and stops at `signal`. What it keeps must
+   * be valid for any later input (matched by content), since the tree may
+   * change while it runs.
+   */
+  warm?: (context: WarmContext) => void | Promise<void>;
+}
+/** What a module's `warm` reads: the stored index of its files. */
+export interface WarmContext {
+  projectId: string;
+  root: string;
+  signal: AbortSignal;
+  /** The module's stored files, each with its source text. */
+  files: readonly GraphFile[];
+  contextFiles: readonly ContextFile[];
+  dependencyInputs?: import("./dependency-inputs.js").DependencyInputs;
+  kept: import("./session.js").KeptState;
 }
 export interface SymbolQuery {
   name?: string;
