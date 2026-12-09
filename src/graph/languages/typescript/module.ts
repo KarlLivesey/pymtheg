@@ -9,7 +9,7 @@ import type {
   LibraryTarget,
   LinkResolution,
 } from "../../types.js";
-import type { TargetFact } from "./extract.js";
+import { linkTargets } from "./link-targets.js";
 import {
   projectModel,
   type ProjectModel,
@@ -367,13 +367,13 @@ export function typescriptAnalysis(
       for (const link of links) {
         const data = link.data as
           | {
-              targets?: TargetFact[];
               libraryFacts?: LibraryTarget[];
               reason?: string;
               assumes?: string[];
             }
           | undefined;
-        const facts = data?.targets ?? [];
+        // Only these places' symbols are read (`targetFiles`).
+        const facts = linkTargets(link);
         const ids = [
           ...new Set(
             facts
