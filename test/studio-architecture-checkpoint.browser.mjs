@@ -34,7 +34,9 @@ try {
     .getByRole("menuitem", { name: "Name current version", exact: true })
     .click();
   const form = page.getByRole("form", { name: "Name current version" });
-  await form.getByRole("button", { name: "Cancel naming", exact: true }).click();
+  await form
+    .getByRole("button", { name: "Cancel naming", exact: true })
+    .click();
   await expect(form).toHaveCount(0);
   await expect(more).toBeFocused();
   await more.click();
