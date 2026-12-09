@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
-/** Studio's Overview answer (`GET /api/overview`, service-overview.ts), as
- * the browser reads it. Plain types only, so the browser imports none of the
- * server's modules. */
+/** Studio's Overview answers (service-overview.ts), as the browser reads
+ * them. Plain types only, so the browser imports none of the server's
+ * modules. Three parts, asked for together, each shown as it arrives:
+ * `GET /api/overview` (records and code, from the rows, and recent changes),
+ * `GET /api/overview/progress` (the plan version and the documents) and
+ * `GET /api/overview/checks` (issues and review gates). With `?cached=1`
+ * each answers at once with the last answer it gave, or null. */
 
 export type OverviewLinkState =
   | "ok"
@@ -26,25 +30,8 @@ export interface StudioOverview {
   /** Whether the project has a stored design (an architecture revision). */
   available: boolean;
   revision: string | null;
-  design: {
-    /** Design documents (not counting the plan's own pages). */
-    documents: number;
-    /** Planning records of each kind and status. */
-    records: { kind: string; status: string; count: number }[];
-    /** Imported document sections. */
-    headings: number;
-  } | null;
-  /** The open version (else the latest), with the first items to build. */
-  version: {
-    id: string;
-    title: string;
-    status: "open" | "finished";
-    progress: OverviewProgress;
-    toBuild: { item: string; title: string; state: string }[];
-    toBuildTotal: number;
-    missingCodeTotal: number;
-  } | null;
-  versionsTotal: number;
+  /** Planning records of each kind and status. */
+  records: { kind: string; status: string; count: number }[];
   code: {
     links: Record<OverviewLinkState, number>;
     codeItems: { total: number; linked: number };
@@ -60,9 +47,29 @@ export interface StudioOverview {
   } | null;
   history: {
     total: number;
+    /** The latest saves: what made each (`source`) and when. */
     items: { id: string; label: string; created: string; source: string }[];
   } | null;
   /** Parts that could not be read, by part, with why. */
+  errors: Record<string, string>;
+}
+
+/** The plan version and the design documents (`GET /api/overview/progress`). */
+export interface StudioOverviewProgress {
+  /** Design documents (not counting the plan's own pages), and imported
+   * document sections. */
+  design: { documents: number; headings: number } | null;
+  /** The open version (else the latest), with the first items to build. */
+  version: {
+    id: string;
+    title: string;
+    status: "open" | "finished";
+    progress: OverviewProgress;
+    toBuild: { item: string; title: string; state: string }[];
+    toBuildTotal: number;
+    missingCodeTotal: number;
+  } | null;
+  versionsTotal: number;
   errors: Record<string, string>;
 }
 

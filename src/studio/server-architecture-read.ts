@@ -148,13 +148,24 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 20),
       ),
     );
-  if (req.method === "GET" && url.pathname === "/api/overview") {
+  const overviewPart = (
+    {
+      "/api/overview": "overview",
+      "/api/overview/progress": "progress",
+      "/api/overview/checks": "checks",
+    } as const
+  )[url.pathname as "/api/overview"];
+  if (req.method === "GET" && overviewPart) {
+    // The last answer, at once, while the checked one is read.
+    if (url.searchParams.get("cached") === "1")
+      return send(cachedOverview(service, overviewPart));
     const cancel = abortOnClose(res);
-    return send(await studioOverview(service, cancel.signal));
-  }
-  if (req.method === "GET" && url.pathname === "/api/overview/checks") {
-    const cancel = abortOnClose(res);
-    return send(await studioOverviewChecks(service, cancel.signal));
+    const read = {
+      overview: studioOverview,
+      progress: studioOverviewProgress,
+      checks: studioOverviewChecks,
+    }[overviewPart];
+    return send(await read(service, cancel.signal));
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/work") {
     const cancel = abortOnClose(res);

@@ -19,6 +19,8 @@ export interface PlanOverview {
   codeItems: { total: number; linked: number };
   /** The links most in need of attention (missing first, then changed,
    * moved, ambiguous and unverifiable), up to `worstLimit`. */
+  /** Whether the code has been indexed (links can be checked). */
+  indexed: boolean;
   worst: {
     item: string;
     title: string;
@@ -87,6 +89,7 @@ export async function planOverview(
       records,
       links,
       codeItems: { total, linked },
+      indexed: !!code.graph,
       worst: worst.map(({ item, state, identity, path }) => ({
         item,
         title: plan.records.record(item)?.title ?? "",
