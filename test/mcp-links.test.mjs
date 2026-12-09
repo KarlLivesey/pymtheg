@@ -3,7 +3,14 @@ import "./isolated-config.mjs";
 import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, writeFile, rm, rename } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  writeFile,
+  rm,
+  rename,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -89,7 +96,10 @@ async function subdirectoryReadSeesOutsideEdit() {
       }),
     );
     return async (args) => {
-      const r = await client.callTool({ name: "plan_versions", arguments: args });
+      const r = await client.callTool({
+        name: "plan_versions",
+        arguments: args,
+      });
       assert.equal(r.isError, undefined, JSON.stringify(r));
       return r.structuredContent;
     };
