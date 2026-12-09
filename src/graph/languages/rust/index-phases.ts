@@ -19,6 +19,7 @@ import {
 } from "./setup-surface.js";
 import type { RustResolver } from "./resolve-state.js";
 import { FILE_LOCAL_LINKS, labelPositions } from "./positions.js";
+import { withoutBodyDigest } from "../../token-fingerprint.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { decisionDigest, rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
@@ -164,7 +165,9 @@ function scopedAnalysis(request: ScopedRequest):
         scope,
         handOverScope: true,
         ...(perFile ? { perFile } : {}),
-        ...(keptSetup ? { keptSetup } : {}),
+        // The restored records may use the kept setup but do not replace
+        // it: the next edit starts from this one's files, not the old ones.
+        ...(keptSetup ? { keptSetup: { ...keptSetup } } : {}),
       }),
     )
   )
@@ -359,10 +362,12 @@ export const rustPhases = {
       const result = labels[i]?.result ?? updated[i]!.result;
       const data = { ...((result.data ?? {}) as Record<string, Json>) };
       delete data.decisions;
+      // A body's token digest (token-fingerprint.ts) is for requirement
+      // links: setup never reads it (the guard replays setup without it).
       const text = JSON.stringify([
         result.status,
         data,
-        result.symbols,
+        result.symbols.map(withoutBodyDigest),
         result.links.filter((l) => !FILE_LOCAL_LINKS.has(l.kind)),
       ]);
       if (entry) entry.surface = text;

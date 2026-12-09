@@ -77,7 +77,7 @@ export function resolveRustTwice(
     setup.check?.(st);
   } else {
     setUpResolver(st);
-    setup?.keep?.(saveState(st));
+    setup?.keep?.(saveSetup(st));
   }
   st.bothTails = true;
   decideLoop(st);
@@ -145,8 +145,32 @@ type LookupMemoLike = {
   stored: number;
 };
 type Saved = Map<string, { ref: unknown; copy: unknown }>;
-/** The state setup left (saveState), kept for a later run's resolver. */
-export type SetupSnapshot = Saved;
+/**
+ * The state setup left (saveState), kept for a later run's resolver, and
+ * what the resolver's weak maps hold for its own
+ * containers (the lazy caches' traces and heights): a weak map cannot be
+ * listed, so its other entries are not kept (setup makes none: the
+ * kept-setup compare checks it).
+ */
+export interface SetupSnapshot {
+  fields: Saved;
+  weak: Map<string, Map<object, unknown>>;
+}
+
+function saveSetup(st: RustResolver): SetupSnapshot {
+  const fields = saveState(st);
+  const weak = new Map<string, Map<object, unknown>>();
+  const own = Object.entries(st) as [string, unknown][];
+  for (const [key, map] of own) {
+    if (!(map instanceof WeakMap)) continue;
+    const held = new Map<object, unknown>();
+    for (const [, value] of own)
+      if (value && typeof value === "object" && map.has(value))
+        held.set(value, member(map.get(value)));
+    weak.set(key, held);
+  }
+  return { fields, weak };
+}
 
 /**
  * The resolver's own inputs: a kept setup stands for another run, whose
@@ -173,9 +197,16 @@ function restoreSetup(st: RustResolver, snapshot: SetupSnapshot) {
       (st as unknown as Record<string, unknown>)[key],
     ]),
   );
-  restoreState(st, snapshot);
+  restoreState(st, snapshot.fields);
   const fields = st as unknown as Record<string, unknown>;
   for (const [key, value] of own) fields[key] = value;
+  // The kept weak maps also hold what the last run's decisions added: this
+  // run's start with only what setup left.
+  for (const [key, held] of snapshot.weak) {
+    const map = new WeakMap<object, unknown>();
+    for (const [container, value] of held) map.set(container, member(value));
+    fields[key] = map;
+  }
 }
 
 const isMemo = (value: unknown): value is LookupMemoLike =>

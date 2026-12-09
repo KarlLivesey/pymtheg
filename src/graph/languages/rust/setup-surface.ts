@@ -17,6 +17,7 @@
 import type { GraphSymbol } from "../../types.js";
 import { openDependencySources } from "./dependency-source.js";
 import { FILE_LOCAL_LINKS } from "./incremental.js";
+import { withoutBodyDigest } from "../../token-fingerprint.js";
 import { moduleTables, ownedCaches } from "./owned-caches.js";
 import { setUpResolver, type resolveRust } from "./resolve.js";
 import { RustResolver } from "./resolve-state.js";
@@ -27,7 +28,7 @@ type Args = Parameters<typeof resolveRust>;
  * The run's arguments for one replay: callbacks as no-ops, the decision
  * scope copied, a dependency reader of its own (nothing a replay caches is
  * shared), and with `surface` no file-local link anywhere, neither in the
- * links nor in the file records.
+ * links nor in the file records, and no symbol's body token digest.
  */
 function replay(args: Args, surface: boolean): Args {
   const ctx = args[0];
@@ -38,6 +39,7 @@ function replay(args: Args, surface: boolean): Args {
       ? {
           ...ctx,
           links: ctx.links.filter(keep),
+          symbols: surface ? ctx.symbols.map(withoutBodyDigest) : ctx.symbols,
           // The records' type leaves their links out; they still carry them.
           files: ctx.files.map((file) => {
             const { links } = file.result as { links?: { kind: string }[] };
