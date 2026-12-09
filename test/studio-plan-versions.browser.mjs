@@ -68,14 +68,19 @@ try {
   await page.goto(app.url);
   const overview = page.getByRole("region", { name: "Overview" });
   const versionTile = overview.getByRole("article", { name: "Plan version" });
-  await expect(
-    versionTile.getByRole("button", { name: /^\d+ (built|planned)$/ }),
-  ).toHaveText(["0 built", "2 planned"]);
+  await expect(versionTile.locator(".overview-headline")).toHaveText(
+    "0 of 2 done",
+  );
   await expect(
     overview
       .getByRole("article", { name: "Design to code" })
-      .getByRole("button", { name: "2 linked", exact: true }),
-  ).toBeVisible();
+      .getByRole("button", { name: /^Links that hold/ }),
+  ).toContainText("2");
+  // A second opening shows the last answer at once, before the checked one.
+  const last = await fetch(new URL("/api/overview?cached=1", app.url), {
+    headers: { Authorization: "Bearer " + app.token },
+  }).then((r) => r.json());
+  assert.equal(last.code.links.ok, 2);
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Overview"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -85,7 +90,7 @@ try {
     [],
     "The Overview passes the automated accessibility scan",
   );
-  await versionTile.getByRole("button", { name: "2 planned" }).click();
+  await versionTile.getByRole("button", { name: /^Planned/ }).click();
   await expect(
     page.getByRole("region", { name: "Plan versions" }),
   ).toBeVisible();
