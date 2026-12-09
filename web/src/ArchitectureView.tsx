@@ -413,7 +413,15 @@ export function ArchitectureView({
       )}
       {error && (
         <p className="message error-message" role="alert">
-          {error}
+          {error}{" "}
+          <button
+            onClick={() => {
+              setError("");
+              void load().catch((e) => setError(String(e)));
+            }}
+          >
+            Load again
+          </button>
         </p>
       )}
       {notice && (

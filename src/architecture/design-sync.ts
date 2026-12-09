@@ -815,6 +815,19 @@ async function loadUnderLock(
   }
 }
 
+/** A folder the load refuses (a file that does not parse or is invalid) is
+ * a conflict to resolve in the folder, as the other load refusals are. */
+function refusedAsConflict<T>(load: () => T): T {
+  try {
+    return load();
+  } catch (error) {
+    throw new ArchitectureConflict(
+      `${(error as Error).message} Fix it in the folder; the next command loads the folder again.`,
+      { cause: error },
+    );
+  }
+}
+
 async function reconcile(
   store: ArchitectureStore,
   state: FolderState,
@@ -829,10 +842,18 @@ async function reconcile(
     return "written" as const;
   }
   const last = meta(store, written);
-  if (meta(store, loading) !== digest) {
+  // Held under an earlier rule (an earlier release's load) with no write of
+  // this store's that the folder lacks: the folder is loaded again whole, as
+  // a store that holds none loads it, and checked as that load checks it.
+  // Nothing is written to the folder.
+  const reload =
+    last !== undefined &&
+    meta(store, heldRule) !== loadRule &&
+    meta(store, dirty) === undefined &&
+    !seen.length;
+  if (!reload && meta(store, loading) !== digest) {
     const held = storeDesignContent(store),
       heldDigest = designTextHash(designText(held));
-    // Held under an earlier rule, the folder is loaded again.
     if (heldDigest === digest && meta(store, heldRule) === loadRule) {
       await holdFolder(store, manifest, state, seen, {
         [loading]: null,
@@ -865,11 +886,13 @@ async function reconcile(
   // Private sources' documents are this store's own and stay
   // (design-local.ts); a plan loaded in pages leaves their paths to them.
   const local = storeHeadDocuments(store);
-  const content = parseDesignText(
-    text,
-    localPaths(
-      sourceRegistry(local),
-      local.map((d) => d.path),
+  const content = refusedAsConflict(() =>
+    parseDesignText(
+      text,
+      localPaths(
+        sourceRegistry(local),
+        local.map((d) => d.path),
+      ),
     ),
   );
   // A design has at least one document per revision, so a folder whose

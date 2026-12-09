@@ -31,8 +31,12 @@ export function invalidPlanProblem(path: string, text: string): string | null {
   let raw: unknown;
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ""));
-  } catch {
-    return null;
+  } catch (error) {
+    // Text that names the plan schema but does not parse is a plan with an
+    // error, not some other document.
+    return text.includes('"pymtheg.plan/v1"')
+      ? `${path} is not valid JSON${jsonErrorPlace(text, error)}: ${(error as Error).message}.`
+      : null;
   }
   if ((raw as { schema?: unknown } | null)?.schema !== "pymtheg.plan/v1")
     return null;
@@ -48,6 +52,17 @@ export function invalidPlanProblem(path: string, text: string): string | null {
     ? `record ${typeof record.id === "string" ? record.id : `at position ${Number(at) + 1}`}${field.length ? `, ${field.join(".")}` : ""}`
     : issue.path.join(".");
   return `${path} is not a valid plan: ${where ? `${where}: ` : ""}${issue.message}.`;
+}
+
+/** Where `JSON.parse` stopped in `text`, as " at line L, column C", when its
+ * error gives the position; otherwise "". */
+export function jsonErrorPlace(text: string, error: unknown): string {
+  const at = /position (\d+)/.exec(String((error as Error)?.message ?? ""));
+  if (!at) return "";
+  const before = text.replace(/^\uFEFF/, "").slice(0, Number(at[1]));
+  const line = before.split("\n").length;
+  const column = before.length - before.lastIndexOf("\n");
+  return ` at line ${line}, column ${column}`;
 }
 
 /** `invalidPlanProblem` of the first of `documents` that has one. */

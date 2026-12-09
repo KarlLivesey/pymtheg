@@ -41,8 +41,10 @@ export const written = heldDigestMark,
   heldRule = "design-text-rule";
 /** How a folder is loaded: a store holding a folder under another rule
  * (an earlier release's) loads it again once, so what that rule read
- * wrongly is read again. "2": each record file is checked against the plan
- * schema, and a record without `links` takes its default. */
+ * wrongly is read again. Only a load sets it: a folder a write left is
+ * checked by the next load, unless it is the first folder the store
+ * holds. "2": each record file is checked against the
+ * plan schema, and a record without `links` takes its default. */
 export const loadRule = "2";
 
 export function meta(store: ArchitectureStore, key: string) {
@@ -174,7 +176,8 @@ function hold(
       [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
-      [heldRule]: loadRule,
+      // The first folder a store holds is this release's own text.
+      ...(meta(store, written) === undefined ? { [heldRule]: loadRule } : {}),
       ...also,
     },
     () => {

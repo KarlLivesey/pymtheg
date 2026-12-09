@@ -89,6 +89,7 @@ import { mapDigests } from "../dist/architecture/design-folder.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
 import { writtenStat } from "../dist/architecture/design-held-save.js";
+import { holdFolder } from "../dist/architecture/design-marks.js";
 import {
   designText,
   designTextHash,
@@ -1345,6 +1346,76 @@ test("plan versions: built comes from code links; finish needs every item built,
         await assert.rejects(
           run,
           /documents\/extra-plan\.json is not a valid plan: record X99, status/,
+        );
+      await rm(extra);
+      // A store an earlier release loaded (no rule mark) whose folder has a
+      // record file not in the form this release writes (minified): the
+      // next read loads the folder as a store holding none would, checks it
+      // as that load does, and never writes the folder. A valid plan
+      // document added since loads; an invalid one is refused by name.
+      await writeFile(r2, JSON.stringify(JSON.parse(await readFile(r2))));
+      await planItemDetail({ ...cloned, item: "R2" });
+      const ruleMark = async () => {
+        const s = await openArchitectureStore(clone, { readOnly: true });
+        try {
+          return s.db
+            .prepare("SELECT value FROM meta WHERE key = 'design-text-rule'")
+            .get()?.value;
+        } finally {
+          closeArchitectureStore(s);
+        }
+      };
+      const asEarlier = async () => {
+        const s = await openArchitectureStore(clone, { writer });
+        try {
+          await holdFolder(
+            s,
+            readManifest(s.db),
+            scanDesignFolder(clone, new Map(), true),
+            [],
+          );
+          s.db.exec("DELETE FROM meta WHERE key = 'design-text-rule'");
+        } finally {
+          closeArchitectureStore(s);
+        }
+      };
+      const xPlan = (status) =>
+        JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...newPlanItem("X1"), title: "Valid" },
+            { ...newPlanItem("X99"), title: "Second", status },
+          ],
+        });
+      await asEarlier();
+      await writeFile(extra, xPlan("proposed"));
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "X1" })).title,
+        "Valid",
+      );
+      assert.equal(await ruleMark(), "2");
+      await writeFile(extra, xPlan("done"));
+      await asEarlier();
+      const heldBefore = await readDesignText(clone);
+      await assert.rejects(
+        () => planItemDetail({ ...cloned, item: "X1" }),
+        /extra-plan\.json is not a valid plan: record X99, status/,
+      );
+      assert.deepEqual(await readDesignText(clone), heldBefore);
+      assert.equal(await ruleMark(), undefined);
+      // A plan document that does not parse (a trailing comma) is refused
+      // with its line and column, by a command and by doctor's check.
+      await writeFile(
+        extra,
+        '{\n  "schema": "pymtheg.plan/v1",\n  "items": [],\n}\n',
+      );
+      for (const run of [
+        () => planItemDetail({ ...cloned, item: "R1" }),
+        async () => checkDesignText(clone),
+      ])
+        await assert.rejects(
+          run,
+          /extra-plan\.json is not valid JSON at line 4, column 1/,
         );
       await rm(extra);
       await writeFile(

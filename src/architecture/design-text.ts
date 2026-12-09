@@ -25,7 +25,7 @@ import { hash } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
-import { invalidPlanProblem } from "./plan-text.js";
+import { invalidPlanProblem, jsonErrorPlace } from "./plan-text.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
 import { fileDigest, folderDigest, readFolderText } from "./design-folder.js";
 import {
@@ -394,10 +394,14 @@ export function parseDesignText(
     return text;
   };
   const json = (path: string) => {
+    const text = read(path);
     try {
-      return JSON.parse(read(path)) as Record<string, unknown>;
+      return JSON.parse(text) as Record<string, unknown>;
     } catch (error) {
-      throw Error(`Design text ${path} is not valid JSON`, { cause: error });
+      throw Error(
+        `${designFolder}/${path} is not valid JSON${jsonErrorPlace(text, error)}: ${(error as Error).message}. Nothing was loaded.`,
+        { cause: error },
+      );
     }
   };
   for (const [path, text] of files)
