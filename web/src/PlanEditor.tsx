@@ -125,8 +125,15 @@ export function PlanEditor({
         "&target=" +
         encodeURIComponent(text),
     )) as { ok: true; id: string } | { ok: false; message: string };
-  const change = (field: keyof PlanItem, value: unknown) =>
+  // A refusal is about the inputs as they were: a change clears it.
+  const change = (field: keyof PlanItem, value: unknown) => {
+    setError("");
     setItem((old) => ({ ...old, [field]: value }));
+  };
+  // The title takes focus as the form opens, which shows the title alone:
+  // its header row, with Save and Cancel, is brought into view with it.
+  const head = useRef<HTMLDivElement>(null);
+  useEffect(() => head.current?.scrollIntoView({ block: "nearest" }), []);
   return (
     <section
       className="architecture-import"
@@ -134,9 +141,94 @@ export function PlanEditor({
       inert={busy}
       aria-busy={busy}
     >
-      <h2>
-        {editing ? "Edit planning record" : "What does this design need?"}
-      </h2>
+      {/* Save and Cancel sit with the title, in view when the form opens at
+          any width; a refused save says why beside them. */}
+      <div className="plan-editor-head" ref={head}>
+        <h2>
+          {editing ? "Edit planning record" : "What does this design need?"}
+        </h2>
+        <div className="plan-editor-actions">
+          <button
+            className="button primary"
+            disabled={
+              busy ||
+              sourceBusy ||
+              idConflict ||
+              (editing && !item.id.trim()) ||
+              !item.title.trim() ||
+              !item.owner.trim()
+            }
+            onClick={() => {
+              if (target.trim()) {
+                setError(
+                  "There is an unfinished link. Choose Add link, or clear its target, before saving this record.",
+                );
+                return;
+              }
+              setBusy(true);
+              setError("");
+              void api("architecture/plan", {
+                revision,
+                target: targetRecord,
+                item: item.id.trim()
+                  ? planItemSchema.parse(item)
+                  : {
+                      id: "",
+                      ...planItemSchema
+                        .omit({ id: true })
+                        .parse(
+                          Object.fromEntries(
+                            Object.entries(item).filter(
+                              ([key]) => key !== "id",
+                            ),
+                          ),
+                        ),
+                    },
+                label:
+                  (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
+                answer: "saved",
+              })
+                .then((raw) => onSaved((raw as { record: string }).record))
+                .catch((e) => {
+                  setError(String(e));
+                  if (
+                    e instanceof ApiError &&
+                    e.status === 409 &&
+                    e.conflictKind !== "request"
+                  )
+                    setConflict(true);
+                })
+                .finally(() => setBusy(false));
+            }}
+          >
+            {busy ? "Saving record…" : "Save planning record"}
+          </button>
+          <button
+            className="button secondary"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </div>
+      {conflict && (
+        <ArchitectureConflictReview
+          path={targetRecord?.document ?? "architecture/plan.json"}
+          recordId={targetRecord?.originalId ?? item.id}
+          itemIndex={targetRecord?.itemIndex}
+          baseRevision={revision}
+          local={item}
+          onChoose={(revision, current, useCurrent) => {
+            onBaseChanged(revision);
+            if (useCurrent && current && typeof current !== "string")
+              setItem(current);
+            setError("");
+            setConflict(false);
+          }}
+        />
+      )}
       <p>
         Keep one requirement, decision or open question here. Link it to the
         parts it affects. Saving keeps the previous revision.
@@ -289,8 +381,14 @@ export function PlanEditor({
           scope="targets"
           revision={revision}
           value={target}
-          onChange={setTarget}
-          onPick={(r) => setTarget(r.id)}
+          onChange={(value) => {
+            setError("");
+            setTarget(value);
+          }}
+          onPick={(r) => {
+            setError("");
+            setTarget(r.id);
+          }}
           placeholder="Find a planning record or document"
         />
         <button
@@ -509,79 +607,6 @@ export function PlanEditor({
           Changing this field never loads an existing record.
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
-      {conflict && (
-        <ArchitectureConflictReview
-          path={targetRecord?.document ?? "architecture/plan.json"}
-          recordId={targetRecord?.originalId ?? item.id}
-          itemIndex={targetRecord?.itemIndex}
-          baseRevision={revision}
-          local={item}
-          onChoose={(revision, current, useCurrent) => {
-            onBaseChanged(revision);
-            if (useCurrent && current && typeof current !== "string")
-              setItem(current);
-            setError("");
-            setConflict(false);
-          }}
-        />
-      )}
-
-      <button
-        className="button primary"
-        disabled={
-          busy ||
-          sourceBusy ||
-          idConflict ||
-          (editing && !item.id.trim()) ||
-          !item.title.trim() ||
-          !item.owner.trim()
-        }
-        onClick={() => {
-          if (target.trim()) {
-            setError(
-              "There is an unfinished link. Choose Add link, or clear its target, before saving this record.",
-            );
-            return;
-          }
-          setBusy(true);
-          setError("");
-          void api("architecture/plan", {
-            revision,
-            target: targetRecord,
-            item: item.id.trim()
-              ? planItemSchema.parse(item)
-              : {
-                  id: "",
-                  ...planItemSchema
-                    .omit({ id: true })
-                    .parse(
-                      Object.fromEntries(
-                        Object.entries(item).filter(([key]) => key !== "id"),
-                      ),
-                    ),
-                },
-            label: (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
-            answer: "saved",
-          })
-            .then((raw) => onSaved((raw as { record: string }).record))
-            .catch((e) => {
-              setError(String(e));
-              if (
-                e instanceof ApiError &&
-                e.status === 409 &&
-                e.conflictKind !== "request"
-              )
-                setConflict(true);
-            })
-            .finally(() => setBusy(false));
-        }}
-      >
-        {busy ? "Saving record…" : "Save planning record"}
-      </button>
-      <button className="button secondary" disabled={busy} onClick={onCancel}>
-        Cancel
-      </button>
     </section>
   );
 }

@@ -17,6 +17,7 @@ import {
   type NativeRecord,
   type NativeRecords,
 } from "./native-records.js";
+import { jsonReadable } from "./plan-rows.js";
 import type { ArchitectureEdge, ArchitectureEntity } from "./schema.js";
 import { indexView, type ArchitectureView } from "./view.js";
 
@@ -285,6 +286,25 @@ export function overlayView(
       }
     },
     residentEdges: () => resident.index.edges,
+    // Only the native records whose edges may not resolve are made (every
+    // record's, when an ID SQLite would read otherwise is asked about).
+    unresolvedEdges: function* () {
+      const known = [
+        ...resident.index.entities.map((e) => e.id),
+        ...renamedTo.keys(),
+      ];
+      const conflicted = [...renamedFrom.keys()];
+      const some = [...known, ...conflicted].every(jsonReadable)
+        ? (path: string) => native.linkingOutside(path, known, conflicted)
+        : (path: string) => [...native.ofDocument(path)];
+      const edges = resident.index.edges;
+      for (let i = 0; i <= edges.length; i++) {
+        for (const path of edgeStarts.get(i) ?? [])
+          for (const list of edgesOfAll(some(path)))
+            for (const e of list) if (e.unresolved) yield e;
+        if (i < edges.length && edges[i]!.unresolved) yield edges[i]!;
+      }
+    },
     edges: function* () {
       const edges = resident.index.edges;
       for (let i = 0; i <= edges.length; i++) {

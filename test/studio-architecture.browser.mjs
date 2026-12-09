@@ -98,10 +98,48 @@ try {
     .click();
   // A record saved without an ID got the first readable one.
   await expect(form.getByLabel("Record ID")).toHaveValue("R1");
+  // Save and Cancel are with the title, in view when the form opens at
+  // desktop, phone width and 200% zoom (720×450); the page never scrolls
+  // sideways; and a refused save says why beside them until the input that
+  // caused it changes.
+  const save = form.getByRole("button", {
+      name: "Save planning record",
+      exact: true,
+    }),
+    link = form.getByLabel("Planning record or document"),
+    sideways = () =>
+      page.evaluate(() =>
+        Math.max(
+          ...[
+            document.scrollingElement,
+            document.querySelector(".main-workspace"),
+          ].map((e) => e.scrollWidth - e.clientWidth),
+        ),
+      );
+  for (const [width, height] of [
+    [390, 844],
+    [720, 450],
+    [320, 700],
+    [1500, 1050],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Edit planning record", exact: true })
+      .click();
+    if (width !== 320) await expect(save).toBeInViewport({ ratio: 1 });
+    if (width <= 390) expect(await sideways()).toBeLessThanOrEqual(0);
+    if (width !== 390 && width !== 1500) continue;
+    await link.fill("R404");
+    await save.click();
+    const refused = form.locator(".plan-editor-head").getByRole("alert");
+    await expect(refused).toContainText("unfinished link");
+    await expect(refused).toBeInViewport({ ratio: 1 });
+    await link.fill("");
+    await expect(refused).toHaveCount(0);
+  }
   await form.getByLabel("Status", { exact: true }).selectOption("accepted");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
+  await save.click();
   await expect(form).toHaveCount(0);
   await page
     .getByRole("button", { name: "Revision changes", exact: true })
