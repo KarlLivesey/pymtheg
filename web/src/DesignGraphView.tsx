@@ -236,7 +236,7 @@ export function DesignGraphView({
     <section className="code-graph-view" aria-label="Design graph">
       <header className="code-graph-header">
         <div>
-          <span className="eyebrow">THE DESIGN AS A GRAPH</span>
+          <h1 className="eyebrow graph-title">Design graph</h1>
           <nav aria-label="Graph level" className="code-graph-crumbs">
             {level.group ? (
               <>
@@ -291,10 +291,14 @@ export function DesignGraphView({
             </p>
           )
         )}
-        <aside className="code-graph-panel" aria-label="Design graph nodes">
+        <div
+          className="code-graph-panel"
+          role="region"
+          aria-label="Design graph nodes"
+        >
           {chosen && (
             <div className="code-graph-selected">
-              <h3>{chosen.label}</h3>
+              <h2>{chosen.label}</h2>
               <p className="muted">{chosen.detail}</p>
               {chosen.codeLinks > 0 && (
                 <p>
@@ -351,7 +355,7 @@ export function DesignGraphView({
               Back to the first page
             </button>
           )}
-        </aside>
+        </div>
       </div>
     </section>
   );

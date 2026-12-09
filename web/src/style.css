@@ -290,6 +290,12 @@ kbd {
   overflow-wrap: anywhere;
   font-weight: 600;
 }
+.history-list,
+.file-folder-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .file-folder-name {
   padding: 10px 10px 4px;
   font-size: 14px;
@@ -502,6 +508,11 @@ select {
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 1.7px;
+}
+/* A view's title written as its eyebrow (the design graph). */
+.graph-title {
+  margin: 0;
+  text-transform: uppercase;
 }
 .analysis-heading h1 {
   font-size: 20px;

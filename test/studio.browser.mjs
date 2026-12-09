@@ -47,7 +47,7 @@ try {
     ),
   );
   await expect(
-    page.getByText("This result is from an earlier buffer revision.", {
+    page.getByText("This result is from an earlier version of your edits.", {
       exact: false,
     }),
   ).toBeVisible();
