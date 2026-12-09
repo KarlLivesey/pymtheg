@@ -1114,7 +1114,9 @@ test("a planning record shows its requirement links to code and their state afte
         JSON.stringify({ ...JSON.parse(original), title }, null, 2) + "\n",
       );
     await retitle("Totals from outside");
-    await storeHolds(async () => (await storedTitle("R1")) === "Totals from outside");
+    await storeHolds(
+      async () => (await storedTitle("R1")) === "Totals from outside",
+    );
     // A burst of edits ends with the last one loaded.
     for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
@@ -1136,7 +1138,9 @@ test("a planning record shows its requirement links to code and their state afte
       title: "Removed outside",
       trust: "source-only",
     });
-    await storeHolds(async () => (await storedTitle("R9")) === "Removed outside");
+    await storeHolds(
+      async () => (await storedTitle("R9")) === "Removed outside",
+    );
     const beforeRemoval = planningEvents.length;
     await rm(recordFile("R9"));
     await planningAfter(beforeRemoval);
