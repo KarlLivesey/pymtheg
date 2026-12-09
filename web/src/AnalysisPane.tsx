@@ -9,7 +9,12 @@ import type {
   SymbolView,
 } from "../../src/studio/protocol";
 import { api } from "./api";
-import { analysisViews, object, type RunCheck } from "./app-helpers";
+import {
+  analysisViews,
+  object,
+  reportCounts,
+  type RunCheck,
+} from "./app-helpers";
 import { CompareView } from "./CompareView";
 import { CostsView } from "./CostsView";
 import { EvidenceView } from "./EvidenceView";
@@ -94,10 +99,7 @@ export function AnalysisPane({
   } = selection;
   const report = current?.report ?? null;
   const costs = report?.results.filter((r) => r.analysisKind === "cost") ?? [];
-  const issues =
-    report?.diagnostics.filter((d) => d.severity === "error").length ?? 0;
-  const pending =
-    report?.results.filter((r) => r.completion !== "complete").length ?? 0;
+  const { issues, pending } = reportCounts(report);
   // A check runs no machine events, so a clean check says nothing about behaviour.
   const unchecked = report
     ? uncheckedMachines(

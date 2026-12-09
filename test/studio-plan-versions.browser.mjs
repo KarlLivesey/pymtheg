@@ -8,6 +8,7 @@ import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 import { until } from "./until.mjs";
 import { expect as baseExpect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -75,6 +76,15 @@ try {
       .getByRole("article", { name: "Design to code" })
       .getByRole("button", { name: "2 linked", exact: true }),
   ).toBeVisible();
+  const audit = await new AxeBuilder({ page })
+    .include('[aria-label="Overview"]')
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  assert.deepEqual(
+    audit.violations.map((v) => v.id),
+    [],
+    "The Overview passes the automated accessibility scan",
+  );
   await versionTile.getByRole("button", { name: "2 planned" }).click();
   await expect(
     page.getByRole("region", { name: "Plan versions" }),

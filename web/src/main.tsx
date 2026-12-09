@@ -543,6 +543,7 @@ function App() {
           <Overview
             designFiles={project?.files.length ?? 0}
             symbols={symbols}
+            report={report}
             changes={planningChange.count}
             onSetup={
               project && !project.workspace ? () => setSetupOpen(true) : undefined

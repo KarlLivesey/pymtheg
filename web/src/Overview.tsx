@@ -4,9 +4,11 @@
 // bounded read (`GET /api/overview`); the design files and declarations come
 // from the workspace and its latest check.
 import { useEffect, useState } from "react";
+import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import type { StudioOverview } from "../../src/studio/overview-protocol";
 import { api } from "./api";
+import { reportCounts } from "./app-helpers";
 import { shownRecordId } from "./display";
 
 /** Where a tile leads: an Architecture tab (optionally filtered by record
@@ -22,6 +24,7 @@ const words = (s: string) => s.replaceAll("_", " ").replaceAll("-", " ");
 export function Overview({
   designFiles,
   symbols,
+  report,
   changes,
   onOpen,
   onSetup,
@@ -31,6 +34,8 @@ export function Overview({
   designFiles: number;
   /** Declarations of the latest check. */
   symbols: readonly SymbolView[];
+  /** The latest check's report: its design issues and pending checks. */
+  report: Report | null;
   /** Counts planning store changes: each reads the overview again. */
   changes: number;
   onOpen: (target: OverviewTarget) => void;
@@ -52,6 +57,7 @@ export function Overview({
       });
     return () => request.abort();
   }, [changes]);
+  const checked = reportCounts(report);
   const declarations = new Map<string, number>();
   for (const s of symbols)
     declarations.set(s.kind, (declarations.get(s.kind) ?? 0) + 1);
@@ -291,12 +297,28 @@ export function Overview({
       </article>
       <article className="overview-tile" aria-label="Issues and checks">
         <h2>Issues and checks</h2>
+        {report && (
+          <div className="overview-counts" aria-label="Last check">
+            <button
+              className={checked.issues ? "overview-bad" : ""}
+              onClick={() => onOpen({ to: "editor" })}
+            >
+              <strong>{checked.issues}</strong> design issues
+            </button>
+            <button
+              className={checked.pending ? "overview-warn" : ""}
+              onClick={() => onOpen({ to: "editor" })}
+            >
+              <strong>{checked.pending}</strong> pending checks
+            </button>
+          </div>
+        )}
         <div className="overview-counts">
           <button
             className={data.issues?.total ? "overview-warn" : ""}
             onClick={() => onOpen({ to: "architecture", view: "work" })}
           >
-            <strong>{data.issues?.total ?? 0}</strong> issues
+            <strong>{data.issues?.total ?? 0}</strong> plan issues
           </button>
           <button
             className={data.checks?.open ? "overview-warn" : ""}
