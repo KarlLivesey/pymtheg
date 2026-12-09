@@ -34,6 +34,7 @@ import {
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
+import { vouchForReads } from "../architecture/design-vouch.js";
 import {
   holdPlanning,
   stopPlanningWatch,
@@ -47,6 +48,21 @@ import {
   type DesignOutcome,
   type DesignWatch,
 } from "./design-watch.js";
+/** The design watch's word for reads (design-vouch.ts): its count of
+ * notices and its folders' identities while it watches, is starting or
+ * loading nothing, has handled every notice and its last load was not
+ * refused; else null. */
+const designWord = (design: DesignWatch) =>
+  !design.closed &&
+  design.watch &&
+  !design.watch.closed &&
+  !design.starting &&
+  !design.loading &&
+  design.noticed === design.handled &&
+  design.outcome !== "refused"
+    ? { notices: design.noticed, folders: design.watch.identities }
+    : null;
+
 export async function startStudio(options: {
   path: string;
   port?: number;
@@ -99,7 +115,7 @@ export async function startStudio(options: {
   ];
   const streams = new Set<ServerResponse>();
   // The design folder's watch, once started (below).
-  const designWatched: { watch?: DesignWatch } = {};
+  const designWatched: { watch?: DesignWatch; withdraw?: () => void } = {};
   // Set once Studio starts closing: nothing more is read or announced.
   let closing = false;
   // A planning store change by any process tells open screens the head
@@ -220,6 +236,7 @@ export async function startStudio(options: {
   /** Ends what startup made: on close, and on a startup that fails. */
   const release = async () => {
     closing = true;
+    designWatched.withdraw?.();
     if (designWatched.watch) await stopDesignWatch(designWatched.watch);
     stopPlanningWatch(planning);
     stopCodeWatch(code);
@@ -257,6 +274,9 @@ export async function startStudio(options: {
       announcePlanning({ designFiles }),
     );
     designWatched.watch = design;
+    // Reads in this process take the watch's word that the folder has not
+    // changed, while it can give one (design-vouch.ts).
+    designWatched.withdraw = vouchForReads(root, () => designWord(design));
   } catch (error) {
     // A port in use, say: nothing startup made is left running.
     await release();

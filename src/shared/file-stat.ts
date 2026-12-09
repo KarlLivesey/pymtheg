@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { lstatSync } from "node:fs";
 /**
  * A file taken as unchanged by its stat, unread (the design folder's
  * manifest, #857; a warm graph capture). The key is its size, times and
@@ -45,4 +46,14 @@ function keyField(key: string, at: number, value: bigint, last: boolean) {
   const end = at + digits.length;
   if (last) return end === key.length ? end : -1;
   return key.charCodeAt(end) === 58 /* ":" */ ? end + 1 : -1;
+}
+
+/** A folder's identity (device and inode); null when it is not one. */
+export function folderIdentity(path: string): string | null {
+  try {
+    const info = lstatSync(path, { bigint: true });
+    return info.isDirectory() ? `${info.dev}:${info.ino}` : null;
+  } catch {
+    return null;
+  }
 }

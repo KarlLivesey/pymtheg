@@ -20,6 +20,7 @@ import {
   type BigIntStats,
   type Dirent,
 } from "node:fs";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sameStatKey, settledKey, statKey } from "../shared/file-stat.js";
@@ -50,6 +51,10 @@ export interface ManifestEntry {
 }
 /** Relative path → entry. */
 export type Manifest = Map<string, ManifestEntry>;
+
+/** The folders a check's walks read (by path in the design folder, "" for
+ * the folder itself), collected for the check that asks (design-vouch.ts). */
+export const walkedFolders = new AsyncLocalStorage<Set<string>>();
 
 /** A manifest knowing no file: every file is read. */
 export const noManifest = (): Manifest => new Map();
@@ -145,6 +150,7 @@ function* walkFolder(
     const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink())
       throw Error(`${relative(root, directory)} must be a real directory`);
+    walkedFolders.getStore()?.add(prefix.slice(0, -1));
     const key = (entry: Dirent) =>
       entry.isDirectory() ? entry.name + "/" : entry.name;
     const entries = readdirSync(directory, { withFileTypes: true }).sort(
@@ -344,6 +350,7 @@ export function heldFolderCheck(
   const count = (directory: string, prefix: string) => {
     const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink()) throw inOrder();
+    walkedFolders.getStore()?.add(prefix.slice(0, -1));
     const entries = opendirSync(directory);
     try {
       for (let entry; (entry = entries.readSync()); ) {
