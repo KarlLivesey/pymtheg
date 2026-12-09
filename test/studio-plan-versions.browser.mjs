@@ -85,9 +85,11 @@ try {
   await expect(
     overview.getByRole("article", { name: "Design to code" }),
   ).toContainText("Links that hold2");
-  await expect(
-    overview.getByRole("article", { name: "Findings and checks" }),
-  ).toContainText("Not read:");
+  const findings = overview.getByRole("article", {
+    name: "Findings and checks",
+  });
+  await expect(findings).toContainText("Not read:");
+  await expect(findings.locator(".overview-skeleton")).toHaveCount(0);
   await page.unroute("**/api/overview/checks");
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Overview"]')
@@ -97,6 +99,45 @@ try {
     audit.violations.map((v) => v.id),
     [],
     "The Overview passes the automated accessibility scan",
+  );
+  // A part read with one piece failed shows only why for that piece: no
+  // zero count and no start action in its place.
+  const refused = "refused for this check";
+  const overviewPart = (path) => (url) => url.pathname === path;
+  const failPiece = (path, change) =>
+    page.route(overviewPart(path), async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      change(json);
+      await route.fulfill({ response, json });
+    });
+  await failPiece("/api/overview", (part) => {
+    part.kinds = [];
+    part.code = null;
+    part.errors.plan = refused;
+  });
+  await failPiece("/api/overview/progress", (part) => {
+    part.version = null;
+    part.errors.version = refused;
+  });
+  await page.reload();
+  const designCard = overview.getByRole("article", {
+    name: "Design",
+    exact: true,
+  });
+  await expect(designCard).toContainText(`Not read: ${refused}`);
+  await expect(versionTile).toContainText(`Not read: ${refused}`);
+  await expect(
+    designCard.getByRole("button", { name: /records$/ }),
+  ).toHaveCount(0);
+  await expect(
+    versionTile.getByRole("button", { name: /^No (version|plan) yet/ }),
+  ).toHaveCount(0);
+  await page.unroute(overviewPart("/api/overview"));
+  await page.unroute(overviewPart("/api/overview/progress"));
+  await page.reload();
+  await expect(versionTile.locator(".overview-headline")).toHaveText(
+    "0 of 2 done",
   );
   // Where components sit leads to the design graph.
   await overview
@@ -626,6 +667,37 @@ try {
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
+  // A planning change reads the Overview again: the new counts never show
+  // beside the old progress; it waits as a placeholder for its own answer.
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(versionTile.locator(".overview-headline")).toHaveText(
+    / of \d+ done/,
+  );
+  const shownTotal = Number(
+    (
+      await designCard.getByRole("button", { name: /records$/ }).innerText()
+    ).match(/\d+/)[0],
+  );
+  let releaseProgress;
+  const progressHeld = new Promise((resolve) => (releaseProgress = resolve));
+  await page.route(overviewPart("/api/overview/progress"), async (route) => {
+    await progressHeld;
+    await route.continue().catch(() => {});
+  });
+  await createRequirement({ ...options, id: "R90", title: "Refresh" });
+  await expect(
+    designCard.getByRole("button", {
+      name: `${shownTotal + 1} records`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(versionTile.locator(".overview-headline")).toHaveCount(0);
+  await expect(versionTile.locator(".overview-skeleton").first()).toBeVisible();
+  releaseProgress();
+  await page.unroute(overviewPart("/api/overview/progress"));
+  await expect(versionTile.locator(".overview-headline")).toHaveText(
+    / of \d+ done/,
+  );
   // Auto-sync: an edit on disk reaches the open record's links with no click,
   // and no re-index button is offered while the index keeps itself current.
   // A machine whose watches are used up cannot show it (it syncs on demand).

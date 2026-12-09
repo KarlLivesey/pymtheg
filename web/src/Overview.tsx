@@ -55,27 +55,29 @@ export function ago(iso: string, now = Date.now()) {
 }
 
 /** Reads one part once `ready`, again on each planning change: its
- * answer, or why it could not be read. */
+ * answer, or why it could not be read, and the change (`round`) that
+ * answer belongs to, so parts read together are shown only together. */
 function usePart<T>(path: string, changes: number, ready = true) {
-  const [value, setValue] = useState<T | null>(null);
-  const [error, setError] = useState("");
+  const [part, setPart] = useState<{
+    value: T | null;
+    error: string;
+    round: number;
+  }>({ value: null, error: "", round: -1 });
   useEffect(() => {
     if (!ready) return;
     const request = new AbortController();
     api(path, undefined, request.signal)
-      .then((answer) => {
-        setValue(answer as T);
-        setError("");
-      })
+      .then((answer) =>
+        setPart({ value: answer as T, error: "", round: changes }),
+      )
       .catch((e: unknown) => {
         if (request.signal.aborted) return;
         // A failed read leaves no older answer on show.
-        setValue(null);
-        setError(String(e));
+        setPart({ value: null, error: String(e), round: changes });
       });
     return () => request.abort();
   }, [path, changes, ready]);
-  return { value, error };
+  return part;
 }
 
 /** One row: a label, an optional note, and its number on the right. */
@@ -158,11 +160,18 @@ export function Overview({
   // whatever the design's size: the server reads one at a time, so the
   // counts paint first, and each card fills when its own part answers.
   const countsRead = !!data || !!overview.error;
-  const progress = usePart<StudioOverviewProgress>(
+  const progressRead = usePart<StudioOverviewProgress>(
     "overview/progress",
     changes,
     countsRead,
   );
+  // Statuses and version progress go with the counts of the same planning
+  // change: while one has answered for a newer change than the other,
+  // they wait as placeholders rather than show old beside new.
+  const progress =
+    progressRead.round === overview.round
+      ? progressRead
+      : { value: null, error: "", round: overview.round };
   const checks = usePart<StudioOverviewChecks>(
     "overview/checks",
     changes,
@@ -258,7 +267,7 @@ export function Overview({
       <h1 className="overview-title">Overview</h1>
       <article className="overview-card" aria-label="Design">
         <h2>Design</h2>
-        {data ? (
+        {data && !data.errors.plan ? (
           // What the design holds, each figure opening where it is listed.
           <p className="overview-headline">
             <button
@@ -275,19 +284,28 @@ export function Overview({
               <strong>{designFiles}</strong>{" "}
               {designFiles === 1 ? "design file" : "design files"}
             </button>
-            {" · "}
-            <button
-              className="overview-link"
-              onClick={() => onOpen({ to: "architecture", view: "documents" })}
-            >
-              <strong>{progress.value?.design?.documents ?? "…"}</strong>{" "}
-              {progress.value?.design?.documents === 1
-                ? "document"
-                : "documents"}
-            </button>
+            {!progress.error && !progress.value?.errors.documents && (
+              <>
+                {" · "}
+                <button
+                  className="overview-link"
+                  onClick={() =>
+                    onOpen({ to: "architecture", view: "documents" })
+                  }
+                >
+                  <strong>{progress.value?.design?.documents ?? "…"}</strong>{" "}
+                  {progress.value?.design?.documents === 1
+                    ? "document"
+                    : "documents"}
+                </button>
+              </>
+            )}
           </p>
         ) : (
-          <div className="overview-skeleton overview-headline" />
+          !data &&
+          !overview.error && (
+            <div className="overview-skeleton overview-headline" />
+          )
         )}
         <ul className="overview-rows">
           {[...byKind].map(([kind, shown]) => (
@@ -313,6 +331,7 @@ export function Overview({
         )}
         {failed("plan")}
         {failed("documents")}
+        {failed("statuses")}
       </article>
       <article className="overview-card" aria-label="Plan version">
         <h2>
@@ -392,19 +411,23 @@ export function Overview({
           </>
         ) : (
           // Plan versions needs a stored plan: without one, a first record.
-          <button
-            className="button primary"
-            onClick={() =>
-              onOpen({
-                to: "architecture",
-                view: data?.available ? "versions" : "records",
-              })
-            }
-          >
-            {data?.available
-              ? "No version yet: start one"
-              : "No plan yet: add a planning record"}
-          </button>
+          // When the version or the counts could not be read, only why.
+          data &&
+          !progress.value.errors.version && (
+            <button
+              className="button primary"
+              onClick={() =>
+                onOpen({
+                  to: "architecture",
+                  view: data?.available ? "versions" : "records",
+                })
+              }
+            >
+              {data?.available
+                ? "No version yet: start one"
+                : "No plan yet: add a planning record"}
+            </button>
+          )
         )}
         {failed("version")}
       </article>
@@ -490,7 +513,10 @@ export function Overview({
             need attention
           </p>
         ) : (
-          <div className="overview-skeleton overview-headline" />
+          !checks.value &&
+          !checks.error && (
+            <div className="overview-skeleton overview-headline" />
+          )
         )}
         {report && (
           // The last check's findings, as the editor's Findings tab lists them.
