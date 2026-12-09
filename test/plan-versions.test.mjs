@@ -1265,6 +1265,29 @@ test("plan versions: built comes from code links; finish needs every item built,
         /invalid status for "v1"/,
       );
       await writeFile(v1, header);
+      // A record file without a field the schema defaults (`links`) takes
+      // the default; a record that is really invalid is refused by its file
+      // name, never read as an empty plan, and no write runs on it.
+      const r2Text = await readFile(r2, "utf8");
+      const unlinked = JSON.parse(r2Text);
+      delete unlinked.links;
+      await writeFile(r2, JSON.stringify(unlinked, null, 2) + "\n");
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R2" })).title,
+        "Pulled title",
+      );
+      await writeFile(
+        r2,
+        JSON.stringify({ ...unlinked, status: "done" }, null, 2) + "\n",
+      );
+      const folderBefore = await readDesignText(clone);
+      for (const run of [
+        () => planItemDetail({ ...cloned, item: "R1" }),
+        () => changePlanVersion({ ...cloned, action: "drop", item: "R1" }),
+      ])
+        await assert.rejects(run, /plan\/records\/R2\.json .*status/);
+      assert.deepEqual(await readDesignText(clone), folderBefore);
+      await writeFile(r2, r2Text);
       await mkdir(join(design, "documents"), { recursive: true });
       const big = join(design, "documents/big.md");
       await writeFile(big, Buffer.alloc(16 * 1024 * 1024 + 1, 0x78));

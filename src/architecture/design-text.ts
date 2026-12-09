@@ -35,7 +35,13 @@ import {
   planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
-import { canonicalPlanItem, type ArchitectureDocument } from "./schema.js";
+import type { z } from "zod";
+import {
+  canonicalPlanItem,
+  planItemSchema,
+  planSchema,
+  type ArchitectureDocument,
+} from "./schema.js";
 
 /** Relative path in the design folder → file text. */
 export type DesignText = Map<string, string>;
@@ -353,9 +359,22 @@ const entry = (
 ): DesignData["planVersionEntries"][number] => ({
   ...(e as unknown as DesignData["planVersionEntries"][number]),
   version,
+  reason: e.reason === undefined ? null : (e.reason as string | null),
   baseline: e.baseline === undefined ? null : JSON.stringify(e.baseline),
   links: e.links === undefined ? null : JSON.stringify(e.links),
 });
+
+/** Refuses design file `path` when `schema` refuses its value, naming the
+ * file and the first problem. */
+function validFile(path: string, schema: z.ZodType, value: unknown) {
+  const valid = schema.safeParse(value);
+  if (valid.success) return;
+  const issue = valid.error.issues[0]!;
+  const field = issue.path.join(".");
+  throw Error(
+    `${designFolder}/${path} is not valid: ${field ? `${field}: ` : ""}${issue.message}. Nothing was loaded.`,
+  );
+}
 
 /** Rebuilds documents and design data from the text form. Throws on text
  * that is not a whole design (unreadable JSON, a missing record). */
@@ -386,14 +405,18 @@ export function parseDesignText(
     const order = read("plan/order").split("\n").filter(Boolean);
     if (new Set(order).size !== order.length)
       throw Error("Design text plan/order names a record twice");
+    // Each file is checked here, by its name: a record the plan schema
+    // refuses would make the whole plan document read as no plan.
+    validFile("plan/document.json", planSchema, { ...plan, items: [] });
+    const items = order.map((name) => {
+      const path = `plan/records/${name}.json`;
+      const record = json(path);
+      validFile(path, planItemSchema, record);
+      return record as { id: string };
+    });
     documents.push(
       ...nativePlanText(
-        {
-          document: plan,
-          items: order.map(
-            (name) => json(`plan/records/${name}.json`) as { id: string },
-          ),
-        },
+        { document: plan, items },
         new Set([...taken, ...documents.map((d) => d.path)]),
       ),
     );
