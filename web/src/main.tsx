@@ -92,7 +92,8 @@ function App() {
     setOverviewOpen(false);
     setCodeGraphOpen(true);
   };
-  // The screen this tab shows, kept for a reload.
+  // The screen this tab shows, kept for a reload, in the address and the
+  // tab's storage alike: a reload opens the screen that was showing.
   useEffect(() => {
     rememberView(
       codeGraphOpen
@@ -102,6 +103,7 @@ function App() {
           : overviewOpen
             ? "overview"
             : "editor",
+      true,
     );
   }, [overviewOpen, architectureOpen, codeGraphOpen]);
   // An Architecture tab the Overview asked for.

@@ -156,13 +156,20 @@ export function project(value: unknown): ProjectView {
   return value as unknown as ProjectView;
 }
 const viewKey = "pymtheg-view";
-/** Remembers the screen this tab shows, for a reload. */
-export function rememberView(view: string) {
+/** Remembers the screen this tab shows, for a reload; with `address`, in
+ * the address too (`#view=`), so the two never disagree. */
+export function rememberView(view: string, address = false) {
   try {
     sessionStorage.setItem(viewKey, view);
   } catch {
-    // Storage refused: a reload opens the Overview.
+    // Storage refused: the address keeps it.
   }
+  if (address)
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + location.search + "#view=" + view,
+    );
 }
 const addressView = new URLSearchParams(location.hash.slice(1)).get("view");
 // Kept at once: a reload before the first render shows the same screen.

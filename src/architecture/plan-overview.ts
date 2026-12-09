@@ -4,13 +4,14 @@
  * or not, and the links most in need of attention). Everything is counted
  * as it is read, a chunk at a time, so no read holds every record. */
 import type { CodeLinkOptions, CodeLinkState } from "./code-links-types.js";
-import { codeKinds } from "./plan-status.js";
+import { codeItemStatuses, codeKinds, statusKinds } from "./plan-status.js";
 import { withPlan } from "./plan-versions-store.js";
 import { chunks } from "./view.js";
 
 export interface PlanOverview {
   revision: string;
-  /** Records of each kind and status, in kind then status order. */
+  /** Records of each kind and status, as Records shows each status, in
+   * kind then status order. */
   records: { kind: string; status: string; count: number }[];
   /** Active code links by their state now. */
   links: Record<CodeLinkState, number>;
@@ -43,7 +44,44 @@ export async function planOverview(
   worstLimit = 5,
 ): Promise<PlanOverview> {
   return withPlan({ ...input, orEmpty: true }, false, (_store, plan, code) => {
-    const records = plan.records.kindStatusCounts();
+    // Each record counted by the status Records shows (`codeItemStatuses`,
+    // as `planCodeStatuses` gives it): a code item by its code, a question
+    // by its answers, a built component as built; any other by its own.
+    const counts = new Map(
+      plan.records
+        .kindStatusCounts()
+        .map((r) => [JSON.stringify([r.kind, r.status]), r.count]),
+    );
+    const move = (kind: string, from: string, to: string) => {
+      const was = JSON.stringify([kind, from]),
+        now = JSON.stringify([kind, to]);
+      counts.set(was, (counts.get(was) ?? 0) - 1);
+      counts.set(now, (counts.get(now) ?? 0) + 1);
+    };
+    for (const chunk of chunks(plan.records.ofKinds(statusKinds))) {
+      const byId = new Map(chunk.map((item) => [item.id, item]));
+      for (const [id, shown] of codeItemStatuses(plan.records, code, chunk)) {
+        const item = byId.get(id);
+        if (item && item.status !== shown) move(item.kind, item.status, shown);
+      }
+    }
+    const records = [...counts]
+      .filter(([, count]) => count > 0)
+      .map(([key, count]) => {
+        const [kind, status] = JSON.parse(key) as [string, string];
+        return { kind, status, count };
+      })
+      .sort((a, b) =>
+        a.kind < b.kind
+          ? -1
+          : a.kind > b.kind
+            ? 1
+            : a.status < b.status
+              ? -1
+              : a.status > b.status
+                ? 1
+                : 0,
+      );
     const links: Record<CodeLinkState, number> = {
       ok: 0,
       changed: 0,

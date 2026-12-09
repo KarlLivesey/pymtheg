@@ -4360,7 +4360,8 @@ select {
   gap: var(--space-2);
 }
 .overview-counts button,
-.overview-chips button {
+.overview-chips button,
+.overview-count {
   border: 1px solid #bed6d0;
   background: #eff7f4;
   border-radius: 6px;
@@ -4377,7 +4378,8 @@ select {
   color: var(--ink-muted);
   font-size: 12px;
 }
-.overview-counts .overview-warn {
+.overview-counts .overview-warn,
+.overview-chips .overview-warn {
   border-color: #e0c27a;
   background: #fdf6e3;
   color: #6b4d00;

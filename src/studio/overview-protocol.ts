@@ -34,13 +34,16 @@ export interface StudioOverview {
     /** Imported document sections. */
     headings: number;
   } | null;
-  /** The open version (else the latest), with the first items to build. */
+  /** The open version (else the latest), with the first items to build
+   * when it is open. */
   version: {
     id: string;
     title: string;
     status: "open" | "finished";
     progress: OverviewProgress;
-    toBuild: { item: string; title: string; state: string }[];
+    /** The first items to build, as Plan versions orders them: what is
+     * ready first, what waits after (`ready` false). */
+    toBuild: { item: string; title: string; state: string; ready: boolean }[];
     toBuildTotal: number;
     missingCodeTotal: number;
   } | null;

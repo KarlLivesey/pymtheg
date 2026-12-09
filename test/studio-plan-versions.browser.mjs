@@ -89,6 +89,15 @@ try {
   await expect(
     page.getByRole("region", { name: "Plan versions" }),
   ).toBeVisible();
+  // A reload opens the screen that was showing, whatever the address said
+  // when the page was loaded.
+  await page.goto(new URL("/#view=editor", app.url).href);
+  await page.reload();
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   await page
     .getByRole("button", { name: "Plan versions", exact: true })

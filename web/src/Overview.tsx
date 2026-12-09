@@ -133,6 +133,10 @@ export function Overview({
   }
   const version = data.version;
   const code = data.code;
+  // Records shown as planned, as Records' Planned filter lists them.
+  const shownPlanned = records
+    .filter((r) => r.status === "planned")
+    .reduce((n, r) => n + r.count, 0);
   const drifted = code
     ? code.links.changed + code.links.moved + code.links.ambiguous
     : 0;
@@ -231,7 +235,10 @@ export function Overview({
             {version.toBuild.length > 0 && (
               <ul className="overview-list" aria-label="Next to build">
                 {version.toBuild.map((i) => (
-                  <li key={i.item}>{record("plan:" + i.item, i.title)}</li>
+                  <li key={i.item}>
+                    {record("plan:" + i.item, i.title)}
+                    {!i.ready && <small> waits</small>}
+                  </li>
                 ))}
                 {version.toBuildTotal > version.toBuild.length && (
                   <li className="muted">
@@ -242,11 +249,19 @@ export function Overview({
             )}
           </>
         ) : (
+          // Plan versions needs a stored plan: without one, a first record.
           <button
             className="overview-link"
-            onClick={() => onOpen({ to: "architecture", view: "versions" })}
+            onClick={() =>
+              onOpen({
+                to: "architecture",
+                view: data.available ? "versions" : "records",
+              })
+            }
           >
-            No version yet: start one
+            {data.available
+              ? "No version yet: start one"
+              : "No plan yet: add a planning record"}
           </button>
         )}
         {failed("version")}
@@ -261,21 +276,20 @@ export function Overview({
         {code && (
           <>
             <div className="overview-counts">
-              <button onClick={() => onOpen({ to: "code-graph" })}>
+              {/* Links by state: counts only (each one listed below or in
+                  Needs attention). */}
+              <span className="overview-count">
                 <strong>{code.links.ok}</strong> linked
-              </button>
-              <button
-                className={drifted ? "overview-warn" : ""}
-                onClick={() => onOpen({ to: "architecture", view: "work" })}
-              >
+              </span>
+              <span className={`overview-count ${drifted ? "overview-warn" : ""}`}>
                 <strong>{drifted}</strong> drifted
-              </button>
-              <button
-                className={code.links.missing ? "overview-bad" : ""}
-                onClick={() => onOpen({ to: "architecture", view: "work" })}
+              </span>
+              <span
+                className={`overview-count ${code.links.missing ? "overview-bad" : ""}`}
               >
                 <strong>{code.links.missing}</strong> broken
-              </button>
+              </span>
+              {/* The records Records shows as planned: its Planned filter. */}
               <button
                 onClick={() =>
                   onOpen({
@@ -285,8 +299,7 @@ export function Overview({
                   })
                 }
               >
-                <strong>{code.codeItems.total - code.codeItems.linked}</strong>{" "}
-                unlinked code items
+                <strong>{shownPlanned}</strong> planned, not built
               </button>
             </div>
             {code.worst.length > 0 && (
@@ -344,13 +357,11 @@ export function Overview({
         {checks?.issues && checks.issues.total > 0 && (
           <>
             <div className="overview-chips" aria-label="Issues by kind">
+              {/* Counts only: Needs attention lists them all. */}
               {Object.entries(checks.issues.byKind).map(([kind, count]) => (
-                <button
-                  key={kind}
-                  onClick={() => onOpen({ to: "architecture", view: "work" })}
-                >
+                <span key={kind} className="overview-count">
                   <strong>{count}</strong> {words(kind)}
-                </button>
+                </span>
               ))}
             </div>
             <ul className="overview-list" aria-label="First issues">
