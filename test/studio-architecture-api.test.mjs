@@ -1510,6 +1510,35 @@ test("a planning record shows its requirement links to code and their state afte
         [...records.all()].filter((item) => statusKinds.has(item.kind)),
       );
       assert.ok(ofKinds.some((item) => item.id === "F1"));
+      // An earlier version's write after the reader opened (its rows of
+      // another rule, without the fact columns) leaves its facts and counts
+      // as the records' bodies give them.
+      const facts = () => [
+        records.kindStatusCounts(),
+        ofKinds.map((item) => records.progressFacts(item.id)),
+        ofKinds.map((item) =>
+          records.near(ofKinds.map((i) => i.id)).progressFacts(item.id),
+        ),
+      ];
+      const before = facts();
+      const writer = new DatabaseSync(storagePath(root, "planning"));
+      const rule = writer
+        .prepare("SELECT value FROM meta WHERE key = 'plan_rows_rule'")
+        .get().value;
+      writer.exec(
+        "UPDATE meta SET value = 'earlier' WHERE key = 'plan_rows_rule'; UPDATE plan_records SET status = NULL, requires = NULL",
+      );
+      try {
+        assert.deepEqual(facts(), before);
+      } finally {
+        writer
+          .prepare("UPDATE meta SET value = ? WHERE key = 'plan_rows_rule'")
+          .run(rule);
+        writer.exec(
+          "UPDATE plan_records SET status = json_extract(COALESCE(exact, body), '$.status'), requires = json_extract(COALESCE(exact, body), '$.requires')",
+        );
+        writer.close();
+      }
     } finally {
       closeArchitectureStore(reading);
     }

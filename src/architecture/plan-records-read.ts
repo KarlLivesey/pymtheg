@@ -150,10 +150,28 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   // The three above for a set of records (a JSON array of bare IDs). Each
   // is driven by the IDs through an index, so a set costs its own rows, not
   // a walk of the plan; the caller puts the rows in plan order.
-  // A record's progress facts from its row's columns (plan-rows.ts writes
-  // them as `json_extract` reads them from its body): no body is parsed.
-  const facts = (r: string) =>
-    `${r}.kind AS kind, ${r}.status AS status, ${r}.requires AS requires`;
+  // A record's progress facts: from its row's columns while the rows are of
+  // this version's rule (plan-rows.ts writes them as `json_extract` reads
+  // them from its body), so no body is parsed; else (rows an earlier
+  // version wrote since this reader opened) from its body. Decided in the
+  // read that uses them (`factsRead`).
+  const facts = (r: string, columns: boolean) =>
+    columns
+      ? `${r}.kind AS kind, ${r}.status AS status, ${r}.requires AS requires`
+      : `json_extract(${r}.body, '$.kind') AS kind, json_extract(${r}.body, '$.status') AS status, json_extract(${r}.body, '$.requires') AS requires`;
+  const factsRead = <T>(read: (columns: boolean) => T): T => {
+    if (db.isTransaction) return read(planRowsFresh(db));
+    db.exec("BEGIN");
+    try {
+      return read(planRowsFresh(db));
+    } finally {
+      db.exec("COMMIT");
+    }
+  };
+  const byColumns = <T>(make: (columns: boolean) => T) => {
+    const [columns, bodies] = [make(true), make(false)];
+    return (use: boolean) => (use ? columns : bodies);
+  };
   const factsOf = (
     kind: unknown,
     status: unknown,
@@ -166,13 +184,19 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     if (requires !== null) found.requires = requires as "parts";
     return found;
   };
-  const oneFacts = db.prepare(
-    `SELECT ${facts("r")} FROM plan_records AS r WHERE r.id = ? AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")} LIMIT 1`,
+  const oneFacts = byColumns((columns) =>
+    db.prepare(
+      `SELECT ${facts("r", columns)} FROM plan_records AS r WHERE r.id = ? AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")} LIMIT 1`,
+    ),
   );
   // Each row an array: [the record it answers for, document, position, …].
-  const nearRecords = db.prepare(
-    `SELECT r.id, r.document, r.position, 0, ${facts("r")} FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible(native, "r")}`,
-  );
+  const nearRecords = byColumns((columns) => {
+    const statement = db.prepare(
+      `SELECT r.id, r.document, r.position, 0, ${facts("r", columns)} FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible(native, "r")}`,
+    );
+    statement.setReturnArrays(true);
+    return statement;
+  });
   const bodyAt = db.prepare(
     "SELECT body FROM plan_records WHERE document = ? AND position = ?",
   );
@@ -182,7 +206,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   const nearParts = db.prepare(
     `SELECT r.parent, r.document, r.position, 0, r.id FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible(native, "r")}`,
   );
-  for (const statement of [nearRecords, nearSatisfiers, nearParts])
+  for (const statement of [nearSatisfiers, nearParts])
     statement.setReturnArrays(true);
   /** `near`'s rows ([record, document, position, ordinal, …]) in plan
    * order: native first, then by document, position and ordinal. */
@@ -244,8 +268,10 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   const ofKinds = db.prepare(
     `SELECT r.body FROM plan_records AS r WHERE r.kind IN (SELECT value FROM json_each(?)) AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
   );
-  const kindStatus = db.prepare(
-    `SELECT r.kind AS kind, r.status AS status, COUNT(*) AS n FROM plan_records AS r WHERE ${recordVisible(native, "r")} GROUP BY 1, 2 ORDER BY 1, 2`,
+  const kindStatus = byColumns((columns) =>
+    db.prepare(
+      `SELECT r.kind AS kind, ${columns ? "r.status" : "json_extract(r.body, '$.status')"} AS status, COUNT(*) AS n FROM plan_records AS r WHERE ${recordVisible(native, "r")} GROUP BY 1, 2 ORDER BY 1, 2`,
+    ),
   );
   const partCount = db.prepare(
     `SELECT COUNT(*) AS n FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")}`,
@@ -272,7 +298,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
         yield JSON.parse(String(r.body)) as PlanItem;
     },
     kindStatusCounts: () =>
-      kindStatus.all().map((r) => ({
+      factsRead((columns) => kindStatus(columns).all()).map((r) => ({
         kind: String(r.kind),
         status: String(r.status),
         count: Number(r.n),
@@ -296,7 +322,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       return row ? (JSON.parse(String(row.body)) as PlanItem) : undefined;
     },
     progressFacts: (id) => {
-      const row = oneFacts.get(bare(id));
+      const row = factsRead((columns) => oneFacts(columns).get(bare(id)));
       return row ? factsOf(row.kind, row.status, row.requires) : undefined;
     },
     documentOf: (id) => {
@@ -316,7 +342,9 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       // the whole record is asked for.
       const records = new Map<string, unknown[]>();
       for (const r of inOrder(
-        nearRecords.all(JSON.stringify(wanted)) as unknown as unknown[][],
+        factsRead((columns) =>
+          nearRecords(columns).all(JSON.stringify(wanted)),
+        ) as unknown as unknown[][],
       ))
         if (!records.has(String(r[0]))) records.set(String(r[0]), r);
       // Satisfiers and parts only of the records whose progress can ask for
