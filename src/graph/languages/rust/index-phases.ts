@@ -390,7 +390,11 @@ export const rustPhases = {
     const setupKey =
       keptSetup && !toolchain
         ? contentHash(
-            JSON.stringify([projectId, contextFiles, dependencySources ?? null]),
+            JSON.stringify([
+              projectId,
+              contextFiles,
+              dependencySources ?? null,
+            ]),
           )
         : undefined;
     const kept = keptSetup?.files;
@@ -404,7 +408,9 @@ export const rustPhases = {
         if (!before || !labels[i]) return false;
         if (before.facts === facts[i]) return true;
         if (before.surface !== surfaceOf(i)) return false;
-        const local = facts[i]!.links.filter((l) => FILE_LOCAL_LINKS.has(l.kind));
+        const local = facts[i]!.links.filter((l) =>
+          FILE_LOCAL_LINKS.has(l.kind),
+        );
         return before.facts.links
           .slice(0, facts[i]!.links.length - local.length)
           .every((l, j) => l.id === facts[i]!.links[j]!.id);
@@ -428,7 +434,10 @@ export const rustPhases = {
     if (keptSetup && setupKey !== undefined) {
       keptSetup.key = setupKey;
       keptSetup.files = new Map(
-        files.map((f, i) => [f.path, { surface: surfaceOf(i), facts: facts[i]! }]),
+        files.map((f, i) => [
+          f.path,
+          { surface: surfaceOf(i), facts: facts[i]! },
+        ]),
       );
       if (!reuse) delete keptSetup.snapshot;
     }
