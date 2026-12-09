@@ -49,7 +49,9 @@ export async function withDesignLock<T>(
   const tail = before.then(() => mine);
   queues.set(root, tail);
   try {
-    await before;
+    // A wait that is stopped stops here too: those queued after it still
+    // wait for the ones before it (`tail`).
+    await (signal ? untilAborted(before, signal) : before);
     // Beside the planning database; made on first use and kept, a lock
     // file rather than a project store.
     const db = openDatabase(
@@ -69,4 +71,17 @@ export async function withDesignLock<T>(
     done();
     if (queues.get(root) === tail) queues.delete(root);
   }
+}
+
+/** `waiting`, or the abort of `signal`, whichever comes first. */
+function untilAborted(waiting: Promise<void>, signal: AbortSignal) {
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const stop = () => reject(signal.reason as Error);
+    signal.addEventListener("abort", stop, { once: true });
+    void waiting.then(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    });
+  });
 }

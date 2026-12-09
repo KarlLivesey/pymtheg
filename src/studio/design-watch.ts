@@ -5,19 +5,32 @@
  * read would (`loadDesignTextForRead`), with the planning watch held, as
  * for Studio's own writes, so the store change the load makes is announced
  * by the planning refresh. A folder the load refuses (a file that does not
- * parse, say) changes no store: the screens are told anyway, and their own
- * checked reads report why. Notices during a load ask for one more load
- * after it, so a burst of edits costs at most two loads. Where the folder
- * cannot be watched, reads still load it before answering. */
+ * parse, say) changes no store: the screens are told anyway (`announce`,
+ * "refused"), and their own checked reads report why; the first load that
+ * succeeds after one is announced too ("loaded"), changed store or not, so
+ * an undone edit clears the error. Notices during a load ask for one more
+ * load after it, so a burst of edits costs at most two loads. A load
+ * waiting for the design lock (another process writing) is abandoned when
+ * Studio closes. Where the folder cannot be watched, reads still load it
+ * before answering. */
 import { join } from "node:path";
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { loadDesignText } from "../architecture/design-sync.js";
 import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
 import { designFolder } from "../storage/layout.js";
 import { holdPlanning, type PlanningWatch } from "./planning-watch.js";
 
+/** What a watch load found, as announced. */
+export type DesignOutcome = "loaded" | "refused";
+
 export interface DesignWatch {
   root: string;
   planning: PlanningWatch;
+  /** Tells open screens of a load's outcome (a planning event). */
+  announce: (outcome: DesignOutcome) => Promise<void>;
+  /** The last load's outcome; null before the first. */
+  outcome: DesignOutcome | null;
+  /** Stops a load's wait for the design lock when Studio closes. */
+  abort: AbortController;
   /** The folder's watch; none while the folder is missing or unwatchable. */
   watch: ProjectWatch | null;
   /** Why the folder is not watched (missing, or the watch refused or
@@ -41,10 +54,14 @@ export interface DesignWatch {
 export async function watchDesign(
   root: string,
   planning: PlanningWatch,
+  announce: (outcome: DesignOutcome) => Promise<void>,
 ): Promise<DesignWatch> {
   const design: DesignWatch = {
     root,
     planning,
+    announce,
+    outcome: null,
+    abort: new AbortController(),
     watch: null,
     unavailable: null,
     noticed: 0,
@@ -113,21 +130,28 @@ function noticed(design: DesignWatch): void {
 
 async function load(design: DesignWatch): Promise<void> {
   const settle = holdPlanning(design.planning);
-  let refused = false;
+  let outcome: DesignOutcome = "loaded";
   try {
-    await loadDesignTextForRead(design.root);
+    // As a read loads it (keeping no stat keys), its lock wait stoppable.
+    await loadDesignText(design.root, undefined, false, design.abort.signal);
   } catch {
-    refused = true;
+    outcome = "refused";
   } finally {
     // Announces the store change the load made, if any.
     await settle();
   }
-  if (refused && !design.closed) await design.planning.changed();
+  if (design.closed) return;
+  const before = design.outcome;
+  design.outcome = outcome;
+  if (outcome === "refused" || before === "refused")
+    await design.announce(outcome);
 }
 
-/** Stops watching; resolves once a load under way has ended. */
+/** Stops watching; resolves once a load under way has ended (one waiting
+ * for the design lock stops waiting). */
 export async function stopDesignWatch(design: DesignWatch): Promise<void> {
   design.closed = true;
+  design.abort.abort();
   if (design.watch) closeWatch(design.watch);
   design.watch = null;
   design.unavailable = "Studio closed";

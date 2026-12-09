@@ -705,6 +705,8 @@ export async function loadDesignText(
   /** Keep stat keys the check had to read files for: a write's check only,
    * so a read never writes to the store (a read-only or backup open). */
   keepKeys = true,
+  /** Stops a wait for the design lock (another process may hold it). */
+  signal?: AbortSignal,
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
   // The quick check needs no lock and reads only the files changed since
   // the store's manifest: the store says it holds this folder and no write
@@ -736,13 +738,17 @@ export async function loadDesignText(
       return "current";
     }
   }
-  return withDesignLock(root, async () => {
-    const state = scanDesignFolder(root, noManifest(), true);
-    // No folder, or the folder as init leaves it: nothing to load (a store
-    // with design data fills the folder at its next write).
-    if (nothingToLoad(state, await storeView(root))) return "none";
-    return loadUnderLock(root, state!, writer);
-  });
+  return withDesignLock(
+    root,
+    async () => {
+      const state = scanDesignFolder(root, noManifest(), true);
+      // No folder, or the folder as init leaves it: nothing to load (a
+      // store with design data fills the folder at its next write).
+      if (nothingToLoad(state, await storeView(root))) return "none";
+      return loadUnderLock(root, state!, writer);
+    },
+    signal,
+  );
 }
 
 type LoadResult = Awaited<ReturnType<typeof loadDesignText>>;
