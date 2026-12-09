@@ -662,11 +662,15 @@ export function scopedAnalysis(
       variants.push([neutralTexts, false, "without the bundler assumption"]);
     if (routed && neutralTexts.size)
       variants.push([neutralTexts, true, "without either assumption"]);
+    // As the full analysis's differential programs do, each variant reuses
+    // the loading program's parse (and binding) of every file whose text it
+    // does not replace.
+    const sharedSources = model.parsedFiles(host);
     for (const [texts, plainWorkspaceEntries, why] of variants) {
       const failures = new Map(model.parseFailures);
       const variantHost = model.host(group, {
         texts,
-        sharedSources: undefined,
+        sharedSources,
         failures,
         plainWorkspaceEntries,
       });

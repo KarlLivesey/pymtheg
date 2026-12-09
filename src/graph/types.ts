@@ -542,7 +542,9 @@ export interface LanguageModule {
   /**
    * The files whose symbols this resolver decides `links` against. When
    * declared (and its input is not kept), the resolver is handed only those
-   * of its files' symbols: its decisions must read no other symbol.
+   * of its files' symbols: its decisions must read no other symbol. The test
+   * suite checks that by calling the resolver a second time with the same
+   * context and every symbol, so it must support a repeated call.
    */
   resolutionSymbolFiles?: (links: readonly GraphLink[]) => Iterable<string>;
   parse?: (source: SourceInput) => ParseResult | Promise<ParseResult>;
