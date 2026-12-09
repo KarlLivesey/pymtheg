@@ -74,6 +74,15 @@ export interface NativeRecords {
   /** The records with an edge (a link or their parent) whose target starts
    * with `prefix`, in document and position order. */
   withTargetPrefix(prefix: string): readonly NativeRecord[];
+  /** One document's records, in position order, with an edge (a link or
+   * their parent) whose target may not resolve: not among `known` and not
+   * a native record's ID (`plan:<ID>`) unless among `conflicted`. Every
+   * record with such an edge is among them; others may be too. */
+  linkingOutside(
+    path: string,
+    known: readonly string[],
+    conflicted: readonly string[],
+  ): readonly NativeRecord[];
   /** Every record ID, when this holds few records (a save's changed pages);
    * absent for the rows. */
   ids?(): Iterable<string>;
@@ -139,6 +148,8 @@ export function mergeNative(
     owners: () => new Set([...unchanged.owners(), ...changed.owners()]),
     count: () => unchanged.count() + changed.count(),
     kindsOf: (path) => holder.get(path)?.kindsOf(path) ?? [],
+    linkingOutside: (path, known, conflicted) =>
+      holder.get(path)?.linkingOutside(path, known, conflicted) ?? [],
     edgeCount: () => unchanged.edgeCount() + changed.edgeCount(),
     visits: () => unchanged.visits() + changed.visits(),
     withTargetPrefix: (prefix) =>
@@ -285,6 +296,16 @@ export function nativeRecordsOfDocuments(
           e.to.startsWith(prefix),
         ),
       ),
+    linkingOutside: (path, known, conflicted) => {
+      const resolves = new Set(known);
+      const asked = new Set(conflicted);
+      const outside = (to: string) =>
+        !resolves.has(to) &&
+        (!to.startsWith("plan:") || asked.has(to) || !ids.has(to.slice(5)));
+      return (byPath.get(path) ?? []).filter((r) =>
+        planEdges(r.item, r.path, r.position).some((e) => outside(e.to)),
+      );
+    },
     ids: () => ids.keys(),
   };
 }

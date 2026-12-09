@@ -92,7 +92,13 @@ import { mapDigests } from "../dist/architecture/design-folder.js";
 import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
 import { writtenStat } from "../dist/architecture/design-held-save.js";
-import { holdFolder } from "../dist/architecture/design-marks.js";
+import {
+  dirty,
+  holdFolder,
+  setMeta,
+} from "../dist/architecture/design-marks.js";
+import { withDesignLock } from "../dist/architecture/design-lock.js";
+import { AsyncResource } from "node:async_hooks";
 import { errorMessage } from "../dist/shared/error-message.js";
 import {
   designText,
@@ -103,6 +109,7 @@ import {
 import {
   checkDesignText,
   loadDesignText,
+  loadDesignTextForRead,
   saveDesignText,
   storeDesignContent,
 } from "../dist/architecture/design-sync.js";
@@ -1205,6 +1212,28 @@ test("plan versions: built comes from code links; finish needs every item built,
           ).text,
         ).items.find((i) => i.id === "R2").title;
       assert.equal(await titleOf(), "Pulled title");
+      // A read that meets a write under way waits for it: a file edited
+      // outside before that write ends is loaded, not taken as the write's.
+      const during = await openArchitectureStore(clone, { writer });
+      // Started as another request would: outside the writer's hold.
+      const read = AsyncResource.bind(() =>
+        loadDesignTextForRead(clone, writer),
+      );
+      let reading;
+      try {
+        await withDesignLock(clone, async () => {
+          await setMeta(during, { [dirty]: "1" });
+          reading = read();
+          await edit("Edited during a write");
+          await setMeta(during, { [dirty]: null });
+        });
+      } finally {
+        closeArchitectureStore(during);
+      }
+      assert.equal(await reading, "rebuilt");
+      assert.equal(await titleOf(), "Edited during a write");
+      await edit("Pulled title");
+      await codeLinkHistory(cloned);
       // A merge left Git's conflict markers in a record: reported, not loaded.
       const merged = await readFile(r2, "utf8");
       await writeFile(

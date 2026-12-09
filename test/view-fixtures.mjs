@@ -302,6 +302,12 @@ export const changedPaths = (head, next) => {
 export const assertViewMatchesIndex = (view, index, name) => {
   assert.deepEqual([...view.entities()], index.entities, name);
   assert.deepEqual([...view.edges()], index.edges, name);
+  if (view.unresolvedEdges)
+    assert.deepEqual(
+      [...view.unresolvedEdges()],
+      index.edges.filter((e) => e.unresolved),
+      name,
+    );
   assert.deepEqual(view.documents, index.documents, name);
   assert.deepEqual(view.warnings, index.warnings, name);
   for (const { path } of index.documents)
