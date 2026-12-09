@@ -137,8 +137,10 @@ async function load(design: DesignWatch): Promise<void> {
   } catch {
     outcome = "refused";
   } finally {
-    // Announces the store change the load made, if any.
-    await settle();
+    // Announces the store change the load made, if any; once Studio is
+    // closing, nothing is announced and close does not wait for it.
+    if (design.closed) void settle();
+    else await settle();
   }
   if (design.closed) return;
   const before = design.outcome;

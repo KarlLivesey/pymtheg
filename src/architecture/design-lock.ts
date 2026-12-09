@@ -48,17 +48,36 @@ export async function withDesignLock<T>(
   const mine = new Promise<void>((resolve) => (done = resolve));
   const tail = before.then(() => mine);
   queues.set(root, tail);
+  // Its turn is passed on once, when it ends (or, stopped while queued,
+  // when it reaches the front: it keeps its place in the queue).
+  const passOn = () => {
+    done();
+    if (queues.get(root) === tail) queues.delete(root);
+  };
   try {
-    // A wait that is stopped stops here too: those queued after it still
-    // wait for the ones before it (`tail`).
-    await (signal ? untilAborted(before, signal) : before);
+    count(root, "queued", 1);
+    try {
+      await (signal ? untilAborted(before, signal) : before);
+    } finally {
+      count(root, "queued", -1);
+    }
+  } catch (error) {
+    void before.then(passOn);
+    throw error;
+  }
+  try {
     // Beside the planning database; made on first use and kept, a lock
     // file rather than a project store.
     const db = openDatabase(
       join(storageDirectory(root, "planning", true), "design.lock"),
     );
     try {
-      await takeWriteLock(db, signal);
+      count(root, "polling", 1);
+      try {
+        await takeWriteLock(db, signal);
+      } finally {
+        count(root, "polling", -1);
+      }
       try {
         return await held.run(new Set([...(holding ?? []), root]), use);
       } finally {
@@ -68,9 +87,54 @@ export async function withDesignLock<T>(
       db.close();
     }
   } finally {
-    done();
-    if (queues.get(root) === tail) queues.delete(root);
+    passOn();
   }
+}
+
+/** This process's waiters for a checkout's design lock: queued behind
+ * another of its own, or polling the lock (another process may hold it). */
+export interface DesignLockWaiters {
+  queued: number;
+  polling: number;
+}
+const waiters = new Map<
+  string,
+  DesignLockWaiters & { watchers: Set<() => void> }
+>();
+function entryOf(root: string) {
+  let entry = waiters.get(root);
+  if (!entry)
+    waiters.set(root, (entry = { queued: 0, polling: 0, watchers: new Set() }));
+  return entry;
+}
+function count(root: string, phase: keyof DesignLockWaiters, by: number) {
+  const entry = entryOf(root);
+  entry[phase] += by;
+  for (const watcher of [...entry.watchers]) watcher();
+  if (!entry.queued && !entry.polling && !entry.watchers.size)
+    waiters.delete(root);
+}
+export function designLockWaiters(checkout: string): DesignLockWaiters {
+  const entry = waiters.get(realpathSync(checkout));
+  return { queued: entry?.queued ?? 0, polling: entry?.polling ?? 0 };
+}
+/** Resolves once this process's waiters for `checkout`'s lock satisfy
+ * `ready`: a handshake for a wait that cannot be observed from outside. */
+export function designLockWaited(
+  checkout: string,
+  ready: (waiting: DesignLockWaiters) => boolean,
+): Promise<void> {
+  const root = realpathSync(checkout);
+  return new Promise((resolve) => {
+    if (ready(designLockWaiters(root))) return resolve();
+    const entry = entryOf(root);
+    const watcher = () => {
+      if (!ready(designLockWaiters(root))) return;
+      entry.watchers.delete(watcher);
+      resolve();
+    };
+    entry.watchers.add(watcher);
+  });
 }
 
 /** `waiting`, or the abort of `signal`, whichever comes first. */

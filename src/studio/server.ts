@@ -100,20 +100,22 @@ export async function startStudio(options: {
   const streams = new Set<ServerResponse>();
   // The design folder's watch, once started (below).
   const designWatched: { watch?: DesignWatch } = {};
+  // Set once Studio starts closing: nothing more is read or announced.
+  let closing = false;
   // A planning store change by any process tells open screens the head
-  // revision, so they refresh records, versions and code links.
-  // A planning change, with the head revision; from the design folder's
-  // watch, with what its load found (`designFiles`).
-  const announcePlanning = (extra: { designFiles?: DesignOutcome } = {}) =>
-    studio
-      .architectureHead(service)
-      .catch(() => null)
-      .then((revision) => {
-        const line =
-          JSON.stringify({ kind: "planning", revision, ...extra }) + "\n";
-        for (const stream of streams) if (!stream.destroyed) stream.write(line);
-      });
+  // revision, so they refresh records, versions and code links; from the
+  // design folder's watch, with what its load found (`designFiles`).
+  const announcePlanning = async (
+    extra: { designFiles?: DesignOutcome } = {},
+  ) => {
+    if (closing) return;
+    const revision = await studio.architectureHead(service).catch(() => null);
+    const line =
+      JSON.stringify({ kind: "planning", revision, ...extra }) + "\n";
+    for (const stream of streams) if (!stream.destroyed) stream.write(line);
+  };
   const planning = watchPlanning(root, async () => {
+    if (closing) return;
     // The first design write makes the design folder: it is watched before
     // the change is announced, so an edit made after is noticed.
     if (designWatched.watch) await startDesignWatch(designWatched.watch);
@@ -215,46 +217,60 @@ export async function startStudio(options: {
       res.end(content);
     })().catch((error) => announced().then(() => sendError(res, error)));
   });
-  // Clients are served only once both watchers hold the state they compare
-  // with, so a change made after any read a client can make is announced.
-  await Promise.all([planning.ready, code.ready]);
-  await new Promise<void>((yes, no) => {
-    server.once("error", no);
-    server.listen(options.port ?? 0, "127.0.0.1", () => {
-      server.removeListener("error", no);
-      yes();
+  /** Ends what startup made: on close, and on a startup that fails. */
+  const release = async () => {
+    closing = true;
+    if (designWatched.watch) await stopDesignWatch(designWatched.watch);
+    stopPlanningWatch(planning);
+    stopCodeWatch(code);
+    await studio.close(service);
+    await forgetKeptAnswers(service.root);
+    if (sync) await stopGraphSync(sync);
+    await closeCodeGraph(codeGraph);
+    await closeCodeIndex(index);
+    for (const stream of streams) stream.end();
+    server.closeAllConnections();
+  };
+  const stopServer = () =>
+    new Promise<void>((yes, no) => server.close((e) => (e ? no(e) : yes())));
+  let design: DesignWatch;
+  try {
+    // Clients are served only once both watchers hold the state they
+    // compare with, so a change made after any read a client can make is
+    // announced.
+    await Promise.all([planning.ready, code.ready]);
+    await new Promise<void>((yes, no) => {
+      server.once("error", no);
+      server.listen(options.port ?? 0, "127.0.0.1", () => {
+        server.removeListener("error", no);
+        yes();
+      });
     });
-  });
-  const address = server.address();
-  if (!address || typeof address === "string")
-    throw Error("Missing server address");
-  origin = `http://127.0.0.1:${address.port}`;
-  // An edit to the design files outside Studio is loaded and announced as
-  // a planning change (design-watch.ts). Watched once the server listens
-  // (a refused port leaves no watch), before anyone has its address.
-  const design = await watchDesign(root, planning, (designFiles) =>
-    announcePlanning({ designFiles }),
-  );
-  designWatched.watch = design;
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw Error("Missing server address");
+    origin = `http://127.0.0.1:${address.port}`;
+    // An edit to the design files outside Studio is loaded and announced
+    // as a planning change (design-watch.ts). Watched once the server
+    // listens, before anyone has its address.
+    design = await watchDesign(root, planning, (designFiles) =>
+      announcePlanning({ designFiles }),
+    );
+    designWatched.watch = design;
+  } catch (error) {
+    // A port in use, say: nothing startup made is left running.
+    await release();
+    if (server.listening) await stopServer();
+    throw error;
+  }
   return {
     url: origin + "/#token=" + token,
     token,
     service,
     design,
     close: async () => {
-      await stopDesignWatch(design);
-      stopPlanningWatch(planning);
-      stopCodeWatch(code);
-      await studio.close(service);
-      await forgetKeptAnswers(service.root);
-      if (sync) await stopGraphSync(sync);
-      await closeCodeGraph(codeGraph);
-      await closeCodeIndex(index);
-      for (const stream of streams) stream.end();
-      server.closeAllConnections();
-      await new Promise<void>((yes, no) =>
-        server.close((e) => (e ? no(e) : yes())),
-      );
+      await release();
+      await stopServer();
     },
   };
 }

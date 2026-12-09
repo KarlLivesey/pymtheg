@@ -1172,17 +1172,46 @@ test("a planning record shows its requirement links to code and their state afte
       (await readFile(order, "utf8")).replace(/^R9\n/m, ""),
     );
     await storeHolds(async () => (await storedTitle("R9")) === undefined);
-    // Closing Studio ends a load waiting for the design lock another
-    // process holds: a second Studio's load is under way, lock held, and
-    // it closes.
+    // The design lock, held by another connection, keeps its order when a
+    // queued waiter stops: A polls it, B queues and stops, C queues behind
+    // A (it does not poll beside it), and A has it before C.
+    const { withDesignLock, designLockWaiters, designLockWaited } =
+      await import("../dist/architecture/design-lock.js");
     const lockHolder = new DatabaseSync(
       join(dirname(storagePath(root, "planning")), "design.lock"),
     );
+    lockHolder.exec("BEGIN IMMEDIATE");
+    const lockOrder = [];
+    const a = withDesignLock(root, async () => lockOrder.push("A"));
+    await designLockWaited(root, (w) => w.polling === 1);
+    const stopB = new AbortController();
+    const b = withDesignLock(
+      root,
+      async () => lockOrder.push("B"),
+      stopB.signal,
+    );
+    await designLockWaited(root, (w) => w.queued === 1);
+    stopB.abort();
+    await assert.rejects(b);
+    const c = withDesignLock(root, async () => lockOrder.push("C"));
+    await designLockWaited(root, (w) => w.queued + w.polling === 2);
+    assert.deepEqual(designLockWaiters(root), { queued: 1, polling: 1 });
+    lockHolder.exec("ROLLBACK");
+    await Promise.all([a, c]);
+    assert.deepEqual(lockOrder, ["A", "C"]);
+    // Closing Studio ends a load waiting for the design lock another
+    // process holds, and starts no other: a second Studio's load waits
+    // (both Studios' loads are waiting, as the lock says), the planning
+    // store changes meanwhile, and the second Studio closes.
     const second = await startStudio({ path: root });
     try {
       lockHolder.exec("BEGIN IMMEDIATE");
       await retitle("Held");
-      await until(() => second.design.noticed > second.design.handled);
+      await designLockWaited(root, (w) => w.queued + w.polling === 2);
+      const touch = new DatabaseSync(storagePath(root, "planning"));
+      touch.exec("INSERT INTO meta VALUES ('test-touch', '1')");
+      touch.exec("DELETE FROM meta WHERE key = 'test-touch'");
+      touch.close();
     } finally {
       await second.close();
       lockHolder.exec("ROLLBACK");
@@ -1197,7 +1226,11 @@ test("a planning record shows its requirement links to code and their state afte
         .length;
     const watchesBefore = watches();
     await assert.rejects(
-      startStudio({ path: root, port: Number(new URL(app.url).port) }),
+      startStudio({
+        path: root,
+        port: Number(new URL(app.url).port),
+        autoSync: true,
+      }),
       /EADDRINUSE/,
     );
     assert.equal(watches(), watchesBefore);
