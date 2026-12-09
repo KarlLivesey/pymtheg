@@ -31,6 +31,7 @@ export {
   type AttributeRule,
   type MacroUseImport,
 } from "./parse-attribute-rules.js";
+import { FILE_LOCAL_LINKS } from "./positions.js";
 
 type Helper = Awaited<ReturnType<typeof createTagsParser>>;
 let sharedHelper: Promise<Helper> | undefined;
@@ -174,6 +175,15 @@ function mapTree(root: Node, result: ParseResult): void {
     opaqueAttributes,
     attributeInputs,
   };
+  // Surface links first, each group in the order it was met: a link's id is
+  // its index in this list (identity.ts), so a surface link's id depends
+  // only on the surface links before it, and an edit that adds or removes a
+  // file-local link (a call in a body) leaves every surface link's id as it
+  // was. The resolver orders links by position, never by this list.
+  result.links = [
+    ...result.links.filter((link) => !FILE_LOCAL_LINKS.has(link.kind)),
+    ...result.links.filter((link) => FILE_LOCAL_LINKS.has(link.kind)),
+  ];
   addNotes(result.symbols, text);
 }
 /** Rust doc comments: `///` lines, outer doc blocks and `#[doc = "…"]` above an item, past its attributes. */
