@@ -198,13 +198,21 @@ export function designGraphTop(db: DatabaseSync, offset = 0): DesignLevel {
   return withGroups(db, () => topLevel(db, offset));
 }
 function topLevel(db: DatabaseSync, offset: number): DesignLevel {
-  const sized = db
+  // The page's groups, and the totals, from SQL: nothing per group beyond
+  // the page is read.
+  const shown = db
     .prepare(
-      "SELECT grp, COUNT(*) AS n FROM temp.design_groups GROUP BY grp ORDER BY n DESC, grp",
+      "SELECT grp, COUNT(*) AS n FROM temp.design_groups GROUP BY grp ORDER BY n DESC, grp LIMIT ? OFFSET ?",
     )
-    .all()
+    .all(GROUP_LIMIT, offset)
     .map((r) => [String(r.grp), Number(r.n)] as const);
-  const shown = sized.slice(offset, offset + GROUP_LIMIT);
+  const totals = db
+    .prepare(
+      "SELECT COUNT(DISTINCT grp) AS groups, COUNT(*) AS records FROM temp.design_groups",
+    )
+    .get();
+  const groups = Number(totals?.groups ?? 0),
+    records = Number(totals?.records ?? 0);
   db.exec(
     "CREATE TEMP TABLE design_shown (grp TEXT PRIMARY KEY) WITHOUT ROWID",
   );
@@ -219,7 +227,7 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
   const nodes = shown.map(([grp, n]) =>
     groupNode(db, grp, n, code.get(grp) ?? 0),
   );
-  const folded = sized.length - shown.length;
+  const folded = groups - shown.length;
   const edges = new Map<string, DesignEdge>();
   let among = 0;
   for (const r of db
@@ -247,19 +255,16 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
         `${offset > 0 ? "Earlier and later" : "Later"} groups` +
         (among ? ` · ${among} connections among them` : ""),
       type: "more",
-      records:
-        sized.reduce((t, [, n]) => t + n, 0) -
-        shown.reduce((t, [, n]) => t + n, 0),
+      records: records - shown.reduce((t, [, n]) => t + n, 0),
       codeLinks: code.get(OTHERS) ?? 0,
     });
   return {
     group: null,
     nodes,
     edges: [...edges.values()],
-    total: sized.length,
+    total: groups,
     offset,
-    nextOffset:
-      offset + GROUP_LIMIT < sized.length ? offset + GROUP_LIMIT : null,
+    nextOffset: offset + GROUP_LIMIT < groups ? offset + GROUP_LIMIT : null,
   };
 }
 

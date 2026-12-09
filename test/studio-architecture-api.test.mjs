@@ -688,49 +688,182 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         if (blocked) second.exec("ROLLBACK");
         second.close();
       }
-      // The design graph draws everything a level does not show as a node
-      // standing for it, never dropping an edge or a count.
-      const { designGraphTop, designGraphGroup, MORE, OTHERS } = await import(
-        "../dist/studio/design-graph.js"
-      );
-      const rows = new DatabaseSync(":memory:");
-      rows.exec(
-        "CREATE TABLE plan_records (document TEXT, position INTEGER, id TEXT, kind TEXT, title TEXT, parent TEXT, location TEXT, body TEXT);" +
-          "CREATE TABLE plan_record_links (document TEXT, position INTEGER, ordinal INTEGER, source TEXT, kind TEXT, target TEXT);" +
-          "CREATE TABLE code_links (key TEXT, removed INTEGER);",
-      );
-      const at = new Map();
-      const add = (document, id, parent = null) => {
-        const position = at.get(document) ?? 0;
-        at.set(document, position + 1);
-        rows
-          .prepare(
+      // The design graph's pages keep two properties, checked on every page
+      // of every level against a model of the stored rows: each edge ends at
+      // nodes the page returns, and records, code links and connections are
+      // each counted once, on the page or on the node standing for them.
+      const {
+        designGraphTop,
+        designGraphGroup,
+        MORE,
+        OTHERS,
+        GROUP_LIMIT,
+        PAGE,
+      } = await import("../dist/studio/design-graph.js");
+      const store = () => {
+        const db = new DatabaseSync(":memory:");
+        db.exec(
+          "CREATE TABLE plan_records (document TEXT, position INTEGER, id TEXT, kind TEXT, title TEXT, parent TEXT, location TEXT, body TEXT);" +
+            "CREATE TABLE plan_record_links (document TEXT, position INTEGER, ordinal INTEGER, source TEXT, kind TEXT, target TEXT);" +
+            "CREATE TABLE code_links (key TEXT, removed INTEGER);",
+        );
+        const model = { records: [], links: [], codes: [] };
+        const at = new Map();
+        const add = (document, id, group, parent = null) => {
+          const position = at.get(document) ?? 0;
+          at.set(document, position + 1);
+          db.prepare(
             "INSERT INTO plan_records VALUES (?, ?, ?, 'component', ?, ?, NULL, '{}')",
-          )
-          .run(document, position, id, "Title " + id, parent);
-        return [document, position];
+          ).run(document, position, id, "Title " + id, parent);
+          const record = { document, position, id, group, parent };
+          model.records.push(record);
+          return record;
+        };
+        const link = (source, target) => {
+          db.prepare(
+            "INSERT INTO plan_record_links VALUES (?, ?, 0, 'plan:x', 'depends-on', ?)",
+          ).run(source.document, source.position, "plan:" + target);
+          model.links.push({ source, target });
+        };
+        const coded = (id) => {
+          db.prepare("INSERT INTO code_links VALUES (?, 0)").run(
+            JSON.stringify(["plan:" + id, "x"]),
+          );
+          model.codes.push(id);
+        };
+        return { db, model, add, link, coded };
       };
-      const link = ([document, position], target) =>
-        rows
-          .prepare(
-            "INSERT INTO plan_record_links VALUES (?, ?, 0, ?, 'depends-on', ?)",
-          )
-          .run(document, position, "plan:x", "plan:" + target);
+      /** Every page of every level of `db`, checked against `model`. */
+      const checkPages = (db, model) => {
+        const defined = (id) => model.records.filter((r) => r.id === id);
+        const once = (id) => {
+          const found = defined(id);
+          return found.length === 1 ? found[0] : undefined;
+        };
+        const groupOf = new Map();
+        for (const r of model.records) {
+          const g = groupOf.get(r.group) ?? { records: 0, codeLinks: 0 };
+          g.records++;
+          groupOf.set(r.group, g);
+        }
+        for (const id of model.codes) {
+          const r = once(id);
+          if (r) groupOf.get(r.group).codeLinks++;
+        }
+        const links = model.links
+          .map((l) => ({ source: l.source, target: once(l.target) }))
+          .filter((l) => l.target);
+        const ends = (level) => {
+          const ids = new Set(level.nodes.map((n) => n.id));
+          for (const e of level.edges)
+            assert.ok(
+              ids.has(e.from) && ids.has(e.to),
+              `${level.group ?? "top"}@${level.offset}: ${JSON.stringify(e)}`,
+            );
+        };
+        const sum = (nodes, key) => nodes.reduce((t, n) => t + n[key], 0);
+        const count = (edges, kind) =>
+          edges.reduce(
+            (t, e) =>
+              t +
+              Object.entries(e.kinds)
+                .filter(([k]) => (kind ? k === kind : k !== "part of"))
+                .reduce((s, [, n]) => s + n, 0),
+            0,
+          );
+        for (let offset = 0; offset !== null; ) {
+          const top = designGraphTop(db, offset);
+          ends(top);
+          const where = `top@${offset}`;
+          assert.equal(sum(top.nodes, "records"), model.records.length, where);
+          assert.equal(
+            sum(top.nodes, "codeLinks"),
+            [...groupOf.values()].reduce((t, g) => t + g.codeLinks, 0),
+            where,
+          );
+          for (const n of top.nodes)
+            if (n.type === "group")
+              assert.deepEqual(
+                [n.records, n.codeLinks],
+                [groupOf.get(n.id).records, groupOf.get(n.id).codeLinks],
+                `${where} ${n.id}`,
+              );
+          const among = Number(
+            /(\d+) connections among them/.exec(
+              top.nodes.find((n) => n.id === OTHERS)?.detail ?? "",
+            )?.[1] ?? 0,
+          );
+          assert.equal(
+            count(top.edges) + among,
+            links.filter((l) => l.source.group !== l.target.group).length,
+            where,
+          );
+          offset = top.nextOffset;
+        }
+        for (const [group, totals] of groupOf) {
+          const members = model.records
+            .filter((r) => r.group === group)
+            .sort(
+              (a, b) =>
+                (a.document < b.document
+                  ? -1
+                  : a.document > b.document
+                    ? 1
+                    : 0) || a.position - b.position,
+            );
+          for (let offset = 0; offset !== null; ) {
+            const level = designGraphGroup(db, group, offset);
+            ends(level);
+            const where = `${group}@${offset}`;
+            const page = new Set(members.slice(offset, offset + PAGE));
+            const own = level.nodes.filter(
+              (n) => n.type === "record" || n.id === MORE,
+            );
+            assert.equal(sum(own, "records"), totals.records, where);
+            assert.equal(sum(own, "codeLinks"), totals.codeLinks, where);
+            const touching = links.filter(
+              (l) => page.has(l.source) || page.has(l.target),
+            );
+            assert.equal(count(level.edges), touching.length, where);
+            // The other groups those links reach: drawn, or in OTHERS.
+            const reached = new Set(
+              touching
+                .flatMap((l) => [l.source.group, l.target.group])
+                .filter((g) => g !== group),
+            );
+            const outside = level.nodes.filter(
+              (n) => n.type === "group" || n.id === OTHERS,
+            );
+            for (const key of ["records", "codeLinks"])
+              assert.equal(
+                sum(outside, key),
+                [...reached].reduce((t, g) => t + groupOf.get(g)[key], 0),
+                `${where} ${key}`,
+              );
+            const parts = model.records.filter((r) => {
+              const parent = r.parent && once(r.parent.slice(5));
+              return parent && (page.has(r) || page.has(parent));
+            });
+            assert.equal(count(level.edges, "part of"), parts.length, where);
+            offset = level.nextOffset;
+          }
+        }
+      };
+      const { db: rows, model, add, link, coded } = store();
       // A root with 61 parts: two pages.
-      add("architecture/plan.json", "ROOT");
+      add("architecture/plan.json", "ROOT", "plan:ROOT");
       for (let i = 1; i <= 61; i++)
-        add("architecture/plan.json", `C${i}`, "plan:ROOT");
+        add("architecture/plan.json", `C${i}`, "plan:ROOT", "plan:ROOT");
       // 65 more groups of two: the last six are folded at the top level.
       const part = new Map();
       for (let i = 1; i <= 65; i++) {
         const n = String(i).padStart(2, "0");
-        add("architecture/groups.json", `G${n}`);
-        part.set(i, add("architecture/groups.json", `P${n}`, `plan:G${n}`));
+        add("architecture/groups.json", `G${n}`, `plan:G${n}`);
+        part.set(
+          i,
+          add("architecture/groups.json", `P${n}`, `plan:G${n}`, `plan:G${n}`),
+        );
       }
-      const coded = (id) =>
-        rows
-          .prepare("INSERT INTO code_links VALUES (?, 0)")
-          .run(JSON.stringify(["plan:" + id, "x"]));
       for (const id of ["P60", "P02", "P36", "C61", "D1"]) coded(id);
       link(part.get(61), "P62");
       link(part.get(1), "P65");
@@ -738,71 +871,22 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       for (let i = 2; i <= 36; i++)
         link(part.get(1), `P${String(i).padStart(2, "0")}`);
       // One ID defined in two documents.
-      add("architecture/plan.json", "D1");
-      add("architecture/extra.json", "D1");
+      add("architecture/plan.json", "D1", "folder:architecture/");
+      add("architecture/extra.json", "D1", "folder:architecture/");
+      // A record linked to 31 other folders, each with one code link.
+      const hub = add("hub/plan.json", "HUB", "folder:hub/");
+      for (let i = 1; i <= 31; i++) {
+        const n = String(i).padStart(2, "0");
+        add(`f${n}/plan.json`, `F${n}`, `folder:f${n}/`);
+        coded(`F${n}`);
+        link(hub, `F${n}`);
+      }
       try {
-        // Parts on the second page keep their edges, to the first page's.
-        const second = designGraphGroup(rows, "plan:ROOT", 60);
-        assert.deepEqual(
-          second.edges.map((e) => [e.to, e.kinds["part of"]]),
-          [
-            [MORE, 1],
-            [MORE, 1],
-          ],
-        );
-        // Page one stands for the parts on page two: their code link and
-        // their edges to the root.
-        const first = designGraphGroup(rows, "plan:ROOT");
-        const more = first.nodes.find((n) => n.id === MORE);
-        assert.equal(more.codeLinks, 1);
-        assert.ok(
-          first.edges.some(
-            (e) =>
-              e.from === MORE &&
-              e.to === "plan:ROOT" &&
-              e.kinds["part of"] === 2,
-          ),
-          JSON.stringify(first.edges),
-        );
-        // A page's links to other groups: every edge ends at a node; drawn
-        // groups and the folded rest carry their records and code links.
-        const g01 = designGraphGroup(rows, "plan:G01");
-        const shownIds = new Set(g01.nodes.map((n) => n.id));
-        assert.ok(
-          g01.edges.every((e) => shownIds.has(e.from) && shownIds.has(e.to)),
-          JSON.stringify(g01.edges.filter((e) => !shownIds.has(e.to))),
-        );
-        assert.equal(g01.nodes.find((n) => n.id === "plan:G02").codeLinks, 1);
-        const rest = g01.nodes.find((n) => n.id === OTHERS);
-        assert.deepEqual(
-          [rest.label, rest.records, rest.codeLinks],
-          ["6 other groups", 12, 1],
-        );
-        // Folded groups keep their code links and their connections.
-        const top = designGraphTop(rows);
-        const others = top.nodes.find((n) => n.id === OTHERS);
-        assert.deepEqual(
-          [others.records, others.codeLinks, others.detail],
-          [14, 1, "Later groups · 1 connections among them"],
-        );
-        assert.ok(
-          top.edges.some((e) => e.from === "plan:G01" && e.to === OTHERS),
-        );
-        const later = designGraphTop(rows, 60);
-        assert.ok(
-          later.edges.some((e) => e.from === OTHERS && e.to === "plan:G65"),
-          JSON.stringify(later.edges),
-        );
+        checkPages(rows, model);
         // Both definitions of D1 count, each under its own entity ID.
-        const loose = designGraphGroup(rows, "folder:architecture/");
-        assert.equal(loose.total, 2);
-        // A code link to an ID defined twice is unresolved: it counts for
-        // neither definition.
-        assert.deepEqual(
-          loose.nodes.map((n) => n.codeLinks),
-          [0, 0],
+        const ids = designGraphGroup(rows, "folder:architecture/").nodes.map(
+          (n) => n.id,
         );
-        const ids = loose.nodes.map((n) => n.id);
         assert.ok(
           ids.length === 2 &&
             new Set(ids).size === 2 &&
@@ -811,6 +895,42 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         );
       } finally {
         rows.close();
+      }
+      // What a top level reads is bounded by its page, not the graph: 122
+      // groups linked each to each (14,762 links) return no more rows than
+      // the page's pairs of nodes.
+      const full = store();
+      const parts = [];
+      for (let i = 1; i <= 122; i++) {
+        full.add("all/plan.json", `T${i}`, `plan:T${i}`);
+        parts.push(
+          full.add("all/plan.json", `U${i}`, `plan:T${i}`, `plan:T${i}`),
+        );
+      }
+      for (const from of parts)
+        for (const to of parts) if (from !== to) full.link(from, to.id);
+      try {
+        let read = 0;
+        const counting = {
+          exec: (sql) => full.db.exec(sql),
+          prepare: (sql) => {
+            const statement = full.db.prepare(sql);
+            return {
+              run: (...args) => statement.run(...args),
+              get: (...args) => (read++, statement.get(...args)),
+              all: (...args) => {
+                const found = statement.all(...args);
+                read += found.length;
+                return found;
+              },
+            };
+          },
+        };
+        designGraphTop(counting);
+        const nodes = GROUP_LIMIT + 1;
+        assert.ok(read <= nodes * nodes + 3 * nodes, `${read} rows read`);
+      } finally {
+        full.db.close();
       }
       // A store whose plan rows' tables are not there yet is not current,
       // never an error or an empty plan.
