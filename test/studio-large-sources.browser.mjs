@@ -66,7 +66,7 @@ try {
     .filter((f) => f.loaded === false)
     .at(-1);
   assert.ok(lazy);
-  await page.getByLabel("Find source files", { exact: true }).fill(lazy.path);
+  await page.getByLabel("Find design files", { exact: true }).fill(lazy.path);
   await page
     .getByRole("button", { name: new RegExp(lazy.path.replace(".", "\\.")) })
     .click();

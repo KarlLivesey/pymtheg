@@ -28,7 +28,7 @@ try {
     page.getByRole("button", { name: "Edit inputs and output", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Create source file", exact: true })
+    .getByRole("button", { name: "New design file", exact: true })
     .click();
   await page
     .getByRole("button", { name: /Describe inputs and outputs/ })
