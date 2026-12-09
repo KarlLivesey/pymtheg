@@ -13,9 +13,13 @@ import {
 import { resolve, basename, join } from "node:path";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
+// --direct runs each journey as a plain child process, ended after a hang
+// backstop; for disposable machines such as CI runners, which need no
+// helper to stop what a journey leaves behind.
+const direct = process.argv.includes("--direct");
 const helper =
   process.env.PYM_HEADLESS_HELPER ?? "/home/user/.local/bin/pc-tools";
-if (!existsSync(helper)) {
+if (!direct && !existsSync(helper)) {
   console.error(
     "GUI checks require the configured bounded headless helper. See docs/studio.md.",
   );
@@ -138,7 +142,26 @@ const countArg = process.argv.indexOf("--count");
 const count = countArg < 0 ? files.length : Number(process.argv[countArg + 1]);
 if (!Number.isSafeInteger(count) || count < 1 || count > files.length)
   throw Error("Choose a positive --count within the registered journey list.");
-const selected = files.slice(start, start + count);
+const unregistered = readdirSync("test")
+  .filter((name) => name.endsWith(".browser.mjs"))
+  .map((name) => "test/" + name)
+  .filter((file) => !files.includes(file));
+if (unregistered.length)
+  throw Error("Register these GUI journeys: " + unregistered.join(", "));
+// --shard=k/n: every n-th journey from the k-th, for parallel CI jobs.
+const shardArg = process.argv.find((arg) => arg.startsWith("--shard="));
+const [shard, shards] = shardArg
+  ? shardArg.slice("--shard=".length).split("/").map(Number)
+  : [1, 1];
+if (
+  !Number.isSafeInteger(shards) ||
+  shards < 1 ||
+  !(shard >= 1 && shard <= shards)
+)
+  throw Error("Choose --shard=k/n with 1 <= k <= n.");
+const selected = files
+  .slice(start, start + count)
+  .filter((_, index) => index % shards === shard - 1);
 const evidenceArg = process.argv.indexOf("--evidence-dir");
 const evidenceRoot =
   evidenceArg < 0
@@ -190,36 +213,48 @@ publish();
 let failed = false;
 for (const file of selected) {
   const started = new Date().toISOString();
-  const result = spawnSync(
-    helper,
-    [
-      "headless",
-      "--seconds",
-      "60",
-      "--",
-      "env",
-      "GOMAXPROCS=1",
-      "UV_THREADPOOL_SIZE=1",
-      "PYM_TEST_ENGINE=" + engine,
-      "PYM_BROWSER_ENGINE=" + engine,
-      ...(process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE
-        ? [
-            "PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=" +
-              process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE,
-          ]
-        : []),
-      "PYM_BROWSER_EVIDENCE_DIR=" + evidenceRoot,
-      "PYM_" + engine.toUpperCase() + "=" + configuredBrowser,
-      process.execPath,
-      "test/browser-journey.mjs",
-      file,
-    ],
-    {
-      encoding: "utf8",
-      maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, PYM_BROWSER_EVIDENCE_DIR: evidenceRoot },
-    },
-  );
+  const environment = {
+    GOMAXPROCS: "1",
+    UV_THREADPOOL_SIZE: "1",
+    PYM_TEST_ENGINE: engine,
+    PYM_BROWSER_ENGINE: engine,
+    ...(process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE
+      ? {
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:
+            process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE,
+        }
+      : {}),
+    PYM_BROWSER_EVIDENCE_DIR: evidenceRoot,
+    ["PYM_" + engine.toUpperCase()]: configuredBrowser,
+  };
+  const journey = ["test/browser-journey.mjs", file];
+  const options = {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, PYM_BROWSER_EVIDENCE_DIR: evidenceRoot },
+  };
+  const result = direct
+    ? spawnSync(process.execPath, journey, {
+        ...options,
+        env: { ...options.env, ...environment },
+        // A hang backstop only: a journey finishes in seconds.
+        timeout: 300_000,
+        killSignal: "SIGKILL",
+      })
+    : spawnSync(
+        helper,
+        [
+          "headless",
+          "--seconds",
+          "60",
+          "--",
+          "env",
+          ...Object.entries(environment).map(([k, v]) => `${k}=${v}`),
+          process.execPath,
+          ...journey,
+        ],
+        options,
+      );
   const output = (result.stdout ?? "") + (result.stderr ?? "");
   writeFileSync(join(evidenceRoot, basename(file) + ".log"), output);
   process.stdout.write(output);

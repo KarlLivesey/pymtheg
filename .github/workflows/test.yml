@@ -1,7 +1,8 @@
 # The full test tier (npm run test:full) on every pull request and every push
 # to main, as parallel shards balanced by measured duration
-# (scripts/test/shard.mjs), beside a build and format job and a lint job. The
-# release workflow calls it and publishes only when it passes.
+# (scripts/test/shard.mjs), beside a build and format job, a lint job and the
+# Studio browser journeys. The release workflow calls it and publishes only
+# when it passes.
 name: Tests
 
 on:
@@ -123,4 +124,39 @@ jobs:
         with:
           name: durations-${{ matrix.shard }}
           path: durations-${{ matrix.shard }}.ndjson
+          if-no-files-found: ignore
+
+  # Every Studio browser journey (scripts/gui-check.mjs) in headless
+  # Chromium, the build the pinned Playwright installs, as parallel shards.
+  browser:
+    name: Browser journeys ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - run: npm ci
+      - run: node node_modules/playwright/cli.js install --with-deps chromium
+      - run: npm run build:outputs
+      - name: Browser journeys (shard ${{ matrix.shard }} of 4)
+        run: >-
+          node scripts/gui-check.mjs --direct --shard=${{ matrix.shard }}/4
+          --evidence-dir "$RUNNER_TEMP/gui"
+      - name: Keep the journey logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-journeys-${{ matrix.shard }}
+          path: ${{ runner.temp }}/gui
           if-no-files-found: ignore
