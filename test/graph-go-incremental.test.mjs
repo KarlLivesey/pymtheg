@@ -61,6 +61,24 @@ const files = {
     'package cgu\n\nimport p "example.com/m/cg"\n\nfunc F() int { return p.Result() }\n',
   "loc/loc.go":
     "package loc\n\nfunc Closure() int {\n\tf := func(x int) int { return x }\n\treturn f(1)\n}\n",
+  // Two types of one package, each with a member of the same name that
+  // reads a changed alias: each member brings its own owner.
+  "sq/result.go":
+    "package sq\n\ntype Old struct{ Field int }\n\ntype New struct{ Field int }\n\ntype Result = Old\n\ntype Answer = Old\n",
+  "sf/a.go":
+    'package sf\n\nimport "example.com/m/sq"\n\ntype A struct{ Payload sq.Result }\n',
+  "sf/b.go":
+    'package sf\n\nimport "example.com/m/sq"\n\ntype B struct{ Payload sq.Result }\n\nfunc Make() B { return B{} }\n',
+  "sf/value.go": "package sf\n\nvar Value = Make().Payload\n",
+  "sfu/use.go":
+    'package sfu\n\nimport "example.com/m/sf"\n\nfunc Use() int { return sf.Value.Field }\n',
+  "sm/a.go":
+    'package sm\n\nimport "example.com/m/sq"\n\ntype A struct{}\n\nfunc (A) Get() sq.Answer { return sq.Answer{} }\n',
+  "sm/b.go":
+    'package sm\n\nimport "example.com/m/sq"\n\ntype B struct{}\n\nfunc (B) Get() sq.Answer { return sq.Answer{} }\n\nfunc Make() B { return B{} }\n',
+  "sm/value.go": "package sm\n\nvar Value = Make().Get()\n",
+  "smu/use.go":
+    'package smu\n\nimport "example.com/m/sm"\n\nfunc Use() int { return sm.Value.Field }\n',
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
   "zz/present.go": "package box\n\nfunc Present() {}\n",
 };
@@ -76,6 +94,10 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
   const edit = (path, from, to) => write(path, files[path].replace(from, to));
   const steps = [
     ["a body edit", () => edit("box/box.go", "{1, 2}", "{3, 4}")],
+    [
+      "the body edit is reverted",
+      () => write("box/box.go", files["box/box.go"]),
+    ],
     [
       "a file declaring an implementer",
       () =>
@@ -140,6 +162,20 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     ],
     ["a file is deleted", () => rmSync(join(root, "tri/triangle.go"))],
     [
+      "an alias two same-named fields read changes",
+      () => edit("sq/result.go", "Result = Old", "Result = New"),
+    ],
+    [
+      "an alias two same-named methods return changes",
+      () =>
+        write(
+          "sq/result.go",
+          files["sq/result.go"]
+            .replace("Result = Old", "Result = New")
+            .replace("Answer = Old", "Answer = New"),
+        ),
+    ],
+    [
       "go.mod's module path changes",
       () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),
     ],
@@ -155,15 +191,17 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       resetGraphWork();
       assert.equal((await index()).sync.complete, true, name);
       // A body edit changes no declaration's resolution data: the session
-      // keeps the implements decisions (checked against a remake under the
-      // tests, C-56).
-      if (step === 0)
+      // keeps the implements decisions. Once the previous run wrote only
+      // that file, the key hashes only it again, once per build (each kept
+      // value checked against a remake under the tests, C-56).
+      if (step < 2)
         assert.deepEqual(
           [
             graphWork.counts["go.implementsMade"] ?? 0,
             (graphWork.counts["go.implementsReused"] ?? 0) > 0,
+            step === 1 ? graphWork.counts["go.implementsKeyParts"] : 2,
           ],
-          [0, true],
+          [0, true, 2],
           name,
         );
       const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));

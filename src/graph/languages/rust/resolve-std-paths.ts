@@ -41,6 +41,7 @@ import { scopedMembers, unknownMethods } from "./resolve-members.js";
 import { declarationPlace, isGap } from "./resolve-typing-steps.js";
 import { typing } from "./resolve-typing.js";
 import { rustStdTable, stableBy, stdTraitItems } from "./std-table.js";
+import { ownedCache } from "./owned-caches.js";
 
 /** The language's primitive types; a checkout item of the name shadows one. */
 const primitives = new Set(
@@ -366,7 +367,7 @@ function foreignTraitElsewhere(
   });
 }
 
-const renamed = new WeakMap<RustResolver, ReadonlySet<string>>();
+const renamed = ownedCache<RustResolver, ReadonlySet<string>>();
 /**
  * Names that can mean a type other than by its own name: import aliases
  * and type aliases anywhere in the checkout.
