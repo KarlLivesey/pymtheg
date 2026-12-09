@@ -1947,29 +1947,31 @@ select {
   margin-bottom: 6px;
 }
 
-/* A planning record's Save and Cancel stay at the bottom of the view while
-   its long form scrolls. */
-.plan-editor-actions {
-  position: sticky;
-  bottom: 0;
+/* A planning record's title with its Save and Cancel, and a refusal's
+   reason beneath them; each wraps rather than widening the page. */
+.plan-editor-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 12px 0;
-  background: #fff;
-  border-top: 1px solid #d8e3e6;
-  z-index: 2;
+  gap: 8px 16px;
 }
-.plan-editor-actions > [role="alert"] {
+.plan-editor-head h2 {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.plan-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan-editor-head > [role="alert"] {
   flex-basis: 100%;
   margin: 0;
 }
-/* While the row is pinned, a control taking focus scrolls clear of it,
-   whichever element scrolls (PlanEditor sets the height). */
-:root:has(.plan-editor-actions),
-.main-workspace:has(.plan-editor-actions) {
-  scroll-padding-bottom: calc(var(--plan-actions-height, 0px) + 8px);
+/* A fieldset is at least as wide as its widest line by default: in the
+   form it shrinks with the screen. */
+.architecture-import fieldset {
+  min-width: 0;
 }
 
 /* Keep the scenario action reachable while reviewing long finite domains. */
@@ -2485,6 +2487,13 @@ select {
 
 .architecture-browser.documents-mode {
   grid-template-columns: minmax(270px, 0.7fr) minmax(450px, 1.3fr);
+}
+/* At phone width the owners sit above the records, not beside them: two
+   columns are wider than the screen. */
+@media (max-width: 700px) {
+  .architecture-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 900px) {
   .architecture-browser.documents-mode {
@@ -4195,8 +4204,7 @@ select {
   }
 }
 @media (max-width: 700px) {
-  .main-workspace,
-  .architecture-mode .main-workspace {
+  .main-workspace {
     overflow: visible;
   }
   .work-area {
@@ -4231,8 +4239,7 @@ select {
     height: auto;
     min-height: 100vh;
   }
-  .main-workspace,
-  .architecture-mode .main-workspace {
+  .main-workspace {
     overflow: visible;
   }
   .work-area {
