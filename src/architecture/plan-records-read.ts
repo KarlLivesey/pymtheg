@@ -42,6 +42,12 @@ export interface PlanRecords {
   near(ids: readonly string[]): PlanRecords;
   /** Planned connections into this record, parts included (`part-of`). */
   connectionsInto(id: string): { from: string; kind: string }[];
+  /** Each of `ids`' own planned connections, read together: its links to
+   * planning records, then its parent (`part-of`), from the definition
+   * `record` reads. An ID with no record has none. */
+  connectionsNear(
+    ids: readonly string[],
+  ): ReadonlyMap<string, PlannedConnection[]>;
   /** Every planned connection between records, in plan order: each
    * record's connections, then its parent (`part-of`). */
   planned(): Iterable<PlannedConnection>;
@@ -185,6 +191,17 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
         Number(a[3]) - Number(b[3])
       );
     });
+  // `connectionsNear`: each record's definition `record` reads (the first
+  // in plan order, as `one` orders them), then that definition's links.
+  const definitions = db.prepare(
+    `SELECT r.id, r.document, r.position, r.parent FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE ${recordVisible(native, "r")}`,
+  );
+  definitions.setReturnArrays(true);
+  // By source (indexed); only the chosen definition's rows are kept.
+  const linksFrom = db.prepare(
+    "SELECT l.document, l.position, l.kind, l.target FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.source = 'plan:' || j.value ORDER BY l.document, l.position, l.ordinal",
+  );
+  linksFrom.setReturnArrays(true);
   const into = db.prepare(
     `SELECT NOT ${nativeSql(native, "l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind FROM plan_record_links AS l WHERE l.target = ? AND ${linkVisible(native, "l")} ` +
       `UNION ALL SELECT NOT ${nativeSql(native, "r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of' FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")} ` +
@@ -321,6 +338,60 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
         partsOf: (id) => made.get(bare(id))?.slice() ?? reader.partsOf(id),
       };
     },
+    connectionsNear: (ids) => {
+      const found = new Map<string, PlannedConnection[]>();
+      const wanted = ids.filter((id) => jsonReadable(bare(id)));
+      // The definition `record` reads: each ID's first row in plan order.
+      const chosen = new Map<string, unknown[]>();
+      for (const r of inOrder(
+        definitions.all(
+          JSON.stringify(wanted.map(bare)),
+        ) as unknown as unknown[][],
+      ))
+        if (!chosen.has(String(r[0]))) chosen.set(String(r[0]), r);
+      // Each chosen definition's links, by its document and position.
+      const linksOf = new Map<string, PlannedConnection[]>();
+      const place = (document: unknown, position: unknown) =>
+        JSON.stringify([document, position]);
+      const places = new Set(
+        [...chosen.values()].map((r) => place(r[1], r[2])),
+      );
+      if (chosen.size)
+        for (const [document, position, kind, target] of linksFrom.all(
+          JSON.stringify([...chosen.keys()]),
+        ) as unknown as [string, number, string, string][]) {
+          const key = place(document, position);
+          if (!target.startsWith("plan:") || !places.has(key)) continue;
+          const list = linksOf.get(key) ?? [];
+          list.push({ from: "", to: target, kind });
+          linksOf.set(key, list);
+        }
+      for (const id of wanted) {
+        const row = chosen.get(bare(id));
+        const from = "plan:" + bare(id);
+        found.set(
+          id,
+          row
+            ? [
+                ...(linksOf.get(place(row[1], row[2])) ?? []).map((c) => ({
+                  ...c,
+                  from,
+                })),
+                ...(typeof row[3] === "string"
+                  ? [{ from, to: row[3], kind: "part-of" }]
+                  : []),
+              ]
+            : [],
+        );
+      }
+      // An ID `json_each` would not read as stored is read by itself.
+      for (const id of ids)
+        if (!found.has(id)) {
+          const item = reader.record(id);
+          found.set(id, item ? ownConnections(item) : []);
+        }
+      return found;
+    },
     connectionsInto: (id) => {
       const target = "plan:" + bare(id);
       return into.all(target, target).map((r) => ({
@@ -340,6 +411,17 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   return reader;
 }
 
+/** A record's own planned connections: its links to planning records, then
+ * its parent (`part-of`). */
+const ownConnections = (item: PlanItem): PlannedConnection[] => [
+  ...item.links
+    .filter((l) => l.target.startsWith("plan:"))
+    .map((l) => ({ from: "plan:" + item.id, to: l.target, kind: l.kind })),
+  ...(item.parent
+    ? [{ from: "plan:" + item.id, to: item.parent, kind: "part-of" }]
+    : []),
+];
+
 function fromItems(
   items: readonly PlanItem[],
   /** Records an imported plan document defined, by ID, with that document. */
@@ -347,14 +429,7 @@ function fromItems(
 ): PlanRecords {
   const byId = new Map<string, PlanItem>();
   for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item);
-  const connections = (item: PlanItem): PlannedConnection[] => [
-    ...item.links
-      .filter((l) => l.target.startsWith("plan:"))
-      .map((l) => ({ from: "plan:" + item.id, to: l.target, kind: l.kind })),
-    ...(item.parent
-      ? [{ from: "plan:" + item.id, to: item.parent, kind: "part-of" }]
-      : []),
-  ];
+  const connections = ownConnections;
   const page = (matching: PlanItem[], offset: number, limit: number) => ({
     total: matching.length,
     items: matching.slice(offset, offset + limit),
@@ -437,6 +512,13 @@ function fromItems(
     partsOf: (id) => [...(byParent().get("plan:" + bare(id)) ?? [])],
     // Every record is already in memory.
     near: () => reader,
+    connectionsNear: (ids) =>
+      new Map(
+        ids.map((id) => {
+          const item = byId.get(bare(id));
+          return [id, item ? connections(item) : []];
+        }),
+      ),
     connectionsInto: (id) =>
       items
         .flatMap(connections)
