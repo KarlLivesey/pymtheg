@@ -2347,6 +2347,39 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       streamedDigest(root, () => undefined).digest,
       stateDigest(scanDesignFolder(root, new Map(), false)),
     );
+    // A folder keeping its plan whole in one document (not in record files)
+    // is loaded, and an edit of it later is loaded too, not taken for one
+    // of the store's own.
+    const whole = await project();
+    try {
+      const planFile = join(
+        whole,
+        ".pymtheg/design/documents/architecture/plan.json",
+      );
+      const planWith = (title) =>
+        JSON.stringify(
+          {
+            schema: "pymtheg.plan/v1",
+            items: [{ ...newPlanItem("W1"), title }],
+          },
+          null,
+          2,
+        );
+      await mkdir(join(planFile, ".."), { recursive: true });
+      await writeFile(planFile, planWith("Whole"));
+      const at = { root: whole, writer };
+      assert.equal(
+        (await planItemDetail({ ...at, item: "W1" })).title,
+        "Whole",
+      );
+      await writeFile(planFile, planWith("Whole, edited"));
+      assert.equal(
+        (await planItemDetail({ ...at, item: "W1" })).title,
+        "Whole, edited",
+      );
+    } finally {
+      await rm(whole, { recursive: true, force: true });
+    }
     // A pulled folder sharing an import that this store keeps private under
     // the same source (claiming its own document only): the loaded plan has
     // the import's page as its own, which the folder does not.

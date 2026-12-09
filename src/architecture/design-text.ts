@@ -323,7 +323,9 @@ export function planTextChanges(
  * the order with no file, or a file holding another record's ID. Each is
  * a sentence naming the file and how to fix it; none when they agree. */
 /** Record files parsed once for a folder's text, by path: the check of the
- * plan's files and its parse read each record file once. */
+ * plan's files and its parse read each record file once. A folder's text
+ * is not changed once read (each load reads it into a new map), so the
+ * parses kept for a map stay its own. */
 const parsedFiles = new WeakMap<DesignText, Map<string, unknown>>();
 
 export function planFileProblems(files: DesignText): string[] {

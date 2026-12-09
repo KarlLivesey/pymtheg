@@ -956,7 +956,9 @@ async function reconcile(
   // The store's own text of what it loads, from the plan the parse joined:
   // the folder's digest when that text is the folder's, file by file, and
   // only otherwise its own digest.
-  const own = designText(content, plan);
+  // A plan the parse did not join (one kept whole in a document) is found
+  // as the render always finds it.
+  const own = plan ? designText(content, plan) : designText(content);
   const render = sameText(own, text) ? digest : designTextHash(own);
   if (content.documents.length)
     await saveStoreCheckpoint(
