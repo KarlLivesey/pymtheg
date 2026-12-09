@@ -95,6 +95,7 @@ import {
   recordHistory,
 } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
+import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import {
   nativeSql,
   pageText,
@@ -1707,20 +1708,33 @@ export interface PlanItemDetailInput extends CodeLinkOptions {
 const partOf = (item: PlanItem) => (item.parent ? [item.parent] : []);
 /** The shown status of each code item (module, type, function, …): built,
  * planned or unverified from its code links, or superseded. */
-export async function planCodeStatuses(
-  input: CodeLinkOptions,
-): Promise<{ revision: string; statuses: Record<string, CodeItemStatus> }> {
-  return withPlan(input, false, (_store, snapshot, code) => ({
-    revision: snapshot.revision,
-    statuses: Object.fromEntries(
-      codeItemStatuses(
-        snapshot.records,
-        code,
-        // Only the kinds a status is given for: on rows, read by kind.
-        snapshot.records.ofKinds(statusKinds),
-      ),
-    ),
-  }));
+export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
+  revision: string;
+  statuses: Readonly<Record<string, CodeItemStatus>>;
+}> {
+  return withPlan(input, false, (store, snapshot, code, root) => {
+    // Kept while the store and the graph are as they were read: a status
+    // pass walks every record's parts, which a large plan pays per read.
+    const state = code.graphKey === null ? null : storeStateKey(root, store);
+    return keptAnswer(
+      root,
+      "code statuses",
+      state && `${state}\u0000${code.graphKey}\u0000${snapshot.revision}`,
+      () => ({
+        revision: snapshot.revision,
+        statuses: Object.freeze(
+          Object.fromEntries(
+            codeItemStatuses(
+              snapshot.records,
+              code,
+              // Only the kinds a status is given for: on rows, read by kind.
+              snapshot.records.ofKinds(statusKinds),
+            ),
+          ),
+        ),
+      }),
+    );
+  });
 }
 
 /** Every question's answers in the current plan (`questionAnswers`), by
