@@ -133,7 +133,7 @@ export function ArchitectureViewWork({
                       {label} ({count})
                     </h4>
                     {shared && <p>{shared}</p>}
-                    <ul className="attention-items">
+                    <ul className="attention-items" role="list">
                       {gaps.map((issue, i) => (
                         <li key={i}>
                           <button
@@ -181,9 +181,11 @@ export function ArchitectureViewWork({
               {items.length ? content : <p>No native planning gaps found.</p>}
             </section>
           ) : (
-            <details key={origin}>
+            // Its own heading, so its groups sit under it, not under the
+            // planning work above.
+            <details key={origin} className="attention-imported">
               <summary>
-                Imported records and mapping gaps ({items.length})
+                <h3>Imported records and mapping gaps ({items.length})</h3>
               </summary>
               <p>
                 These come from imported records. Unresolved type references may

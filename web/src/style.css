@@ -2549,6 +2549,12 @@ select {
   font-weight: 600;
   color: #49616e;
 }
+/* Needs attention: the imported gaps' heading reads as its disclosure. */
+.attention-imported > summary h3 {
+  display: inline;
+  font-size: inherit;
+  margin: 0;
+}
 /* Needs attention: the records with one kind of gap. */
 .attention-items {
   list-style: none;
