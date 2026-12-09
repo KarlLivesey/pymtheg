@@ -74,19 +74,34 @@ function childGroupLeaders() {
  * group, waits for the test process to go and then kills the browser's group;
  * once the browser has exited by itself it just ends.
  */
+// The watchdog, run by Node rather than a shell: `kill -- -group` is not
+// portable (dash, the usual /bin/sh, rejects it), process.kill(-group) is.
+const watchdog = `
+const [test, group] = process.argv.slice(1).map(Number);
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+};
+setInterval(() => {
+  if (!alive(group)) process.exit(0);
+  if (alive(test)) return;
+  try {
+    process.kill(-group, "SIGKILL");
+  } catch {}
+  process.exit(0);
+}, 1000);
+`;
 export function guardBrowser(browser) {
   for (const pid of childGroupLeaders()) {
     if (guarded.has(pid)) continue;
     guarded.add(pid);
     spawn(
-      "sh",
-      [
-        "-c",
-        'while kill -0 "$1" 2>/dev/null; do kill -0 "$2" 2>/dev/null || exit 0; sleep 1; done; kill -KILL -- "-$2" 2>/dev/null; exit 0',
-        "browser-watchdog",
-        String(process.pid),
-        String(pid),
-      ],
+      process.execPath,
+      ["-e", watchdog, String(process.pid), String(pid)],
       { detached: true, stdio: "ignore" },
     ).unref();
   }
