@@ -55,6 +55,7 @@ import {
   empty,
   fullNext,
   forgetDesignChanges,
+  headPlanKey,
   storeDesignContent,
   storeHeadDocuments,
   trackDesignChanges,
@@ -98,6 +99,11 @@ export { clearFailedWriteMark, markDesignWrite } from "./design-marks.js";
 /** The texts of a folder state read with its text. */
 const texts = (state: FolderState): DesignText =>
   new Map([...state].map(([path, file]) => [path, file.text!]));
+
+/** Whether a store's head holds a private source's documents, which the
+ * folder does not: its plan is then more than the folder's. */
+const holdsPrivate = (documents: Parameters<typeof sourceRegistry>[0]) =>
+  sourceRegistry(documents).sources.some((source) => source.private);
 
 /** The folder's digest as stores before per-file digests kept it: written
  * by such a store, it is this store's own text. */
@@ -705,6 +711,8 @@ export async function loadDesignText(
   /** Keep stat keys the check had to read files for: a write's check only,
    * so a read never writes to the store (a read-only or backup open). */
   keepKeys = true,
+  /** Stops a wait for the design lock (another process may hold it). */
+  signal?: AbortSignal,
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
   // The quick check needs no lock and reads only the files changed since
   // the store's manifest: the store says it holds this folder and no write
@@ -736,13 +744,17 @@ export async function loadDesignText(
       return "current";
     }
   }
-  return withDesignLock(root, async () => {
-    const state = scanDesignFolder(root, noManifest(), true);
-    // No folder, or the folder as init leaves it: nothing to load (a store
-    // with design data fills the folder at its next write).
-    if (nothingToLoad(state, await storeView(root))) return "none";
-    return loadUnderLock(root, state!, writer);
-  });
+  return withDesignLock(
+    root,
+    async () => {
+      const state = scanDesignFolder(root, noManifest(), true);
+      // No folder, or the folder as init leaves it: nothing to load (a
+      // store with design data fills the folder at its next write).
+      if (nothingToLoad(state, await storeView(root))) return "none";
+      return loadUnderLock(root, state!, writer);
+    },
+    signal,
+  );
 }
 
 type LoadResult = Awaited<ReturnType<typeof loadDesignText>>;
@@ -870,7 +882,12 @@ async function reconcile(
     if (heldDigest === digest && meta(store, heldRule) === loadRule) {
       await holdFolder(store, manifest, state, seen, {
         [loading]: null,
-        [heldPlan]: null,
+        // The folder is the store's own text, with no private sources'
+        // documents beside it: the next save makes only what changes from
+        // its plan.
+        [heldPlan]: holdsPrivate(storeHeadDocuments(store))
+          ? null
+          : headPlanKey(store),
       });
       return "current" as const;
     }
@@ -939,7 +956,13 @@ async function reconcile(
       [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [loading]: null,
-      [heldPlan]: null,
+      // A folder that is the store's own text of the plan just loaded from
+      // it, and nothing else: the next save makes only what changes. Any
+      // other (another layout, or private sources' documents loaded beside
+      // it) is made whole once, so a save leaves the folder as the store's
+      // text.
+      [heldPlan]:
+        render === digest && !holdsPrivate(local) ? headPlanKey(store) : null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
       [heldRule]: loadRule,
       [heldRender]: render === digest ? null : render,

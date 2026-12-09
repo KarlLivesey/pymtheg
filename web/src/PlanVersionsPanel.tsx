@@ -143,6 +143,9 @@ export function PlanVersionsPanel({
   // Drift names records by title (by ID when the record has none).
   const named = (id: string) => drift?.titles?.[id] ?? id.replace(/^plan:/, "");
   const [error, setError] = useState("");
+  // Why the last read failed, until a read succeeds (a design folder fixed
+  // outside Studio, say); a save's own error stays in `error`.
+  const [readError, setReadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [nextId, setNextId] = useState("");
   const [nextTitle, setNextTitle] = useState("");
@@ -184,8 +187,9 @@ export function PlanVersionsPanel({
       setDrift(d as Drift);
       setToBuild(n as NextToBuild);
       setReads((r) => r + 1);
+      setReadError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setReadError(e instanceof Error ? e.message : String(e));
     }
     return true;
   };
@@ -284,8 +288,10 @@ export function PlanVersionsPanel({
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
       <h2 id="plan-versions-heading">Plan versions</h2>
-      {error ? <p role="alert">{error}</p> : null}
-      {!status && !error ? <p role="status">Reading plan versions…</p> : null}
+      {error || readError ? <p role="alert">{error || readError}</p> : null}
+      {!status && !error && !readError ? (
+        <p role="status">Reading plan versions…</p>
+      ) : null}
       <CodeIndexNotice
         index={codeIndex}
         staleFiles={stale.length}
