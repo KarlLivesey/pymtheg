@@ -1285,13 +1285,21 @@ select {
   gap: 8px;
   margin-top: 22px;
 }
-/* A long dialog keeps its action in view while it scrolls. */
-.modal-actions.sticky-actions {
-  position: sticky;
-  bottom: 0;
-  margin: 22px calc(-1 * var(--space-8)) calc(-1 * var(--space-8));
+/* The guide's text scrolls inside the dialog; its action stays below it. */
+.modal.guide-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.guide-body {
+  overflow: auto;
+  min-height: 0;
+  padding: var(--space-8) var(--space-8) 0;
+}
+.guide-modal .modal-actions {
+  margin: 0;
   padding: 14px var(--space-8) var(--space-8);
-  background: #fff;
   border-top: 1px solid #e3eaee;
 }
 @media (max-width: 1150px) {

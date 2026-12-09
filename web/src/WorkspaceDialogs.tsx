@@ -219,7 +219,7 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <section
-        className="modal"
+        className="modal guide-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="guide-title"
@@ -232,56 +232,58 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
         >
           ×
         </button>
-        <span className="eyebrow">GETTING STARTED</span>
-        <h2 id="guide-title">Design with the consequences in view.</h2>
-        <ol className="guide-steps">
-          <li>
-            <b>Describe the boundaries.</b> Define types, operations, outcomes
-            and effects in a {publicIdentity.extension} file.
-          </li>
-          <li>
-            <b>Check the design.</b> Follow a finding to its source. Use Work,
-            Structure and Evidence to understand why it matters.
-          </li>
-          <li>
-            <b>Explore behaviour.</b> Select an entry, run a bounded simulation,
-            and step through a counterexample.
-          </li>
-          <li>
-            <b>Refine and repeat.</b> Edit the model, check again, and save when
-            you are ready. Old evidence stays tied to its source.
-          </li>
-        </ol>
-        <div className="shortcut-grid">
-          <span>Check current file</span>
-          <kbd>Ctrl / ⌘ Enter</kbd>
-          <span>Save</span>
-          <kbd>Ctrl / ⌘ S</kbd>
-          <span>Completion</span>
-          <kbd>Ctrl / ⌘ Space</kbd>
+        {/* The text scrolls; its one action stays in view below it. */}
+        <div className="guide-body">
+          <span className="eyebrow">GETTING STARTED</span>
+          <h2 id="guide-title">Design with the consequences in view.</h2>
+          <ol className="guide-steps">
+            <li>
+              <b>Describe the boundaries.</b> Define types, operations, outcomes
+              and effects in a {publicIdentity.extension} file.
+            </li>
+            <li>
+              <b>Check the design.</b> Follow a finding to its source. Use Work,
+              Structure and Evidence to understand why it matters.
+            </li>
+            <li>
+              <b>Explore behaviour.</b> Select an entry, run a bounded
+              simulation, and step through a counterexample.
+            </li>
+            <li>
+              <b>Refine and repeat.</b> Edit the model, check again, and save
+              when you are ready. Old evidence stays tied to its source.
+            </li>
+          </ol>
+          <div className="shortcut-grid">
+            <span>Check current file</span>
+            <kbd>Ctrl / ⌘ Enter</kbd>
+            <span>Save</span>
+            <kbd>Ctrl / ⌘ S</kbd>
+            <span>Completion</span>
+            <kbd>Ctrl / ⌘ Space</kbd>
+          </div>
+          <h3>Reading results</h3>
+          <ul className="guide-notes">
+            <li>
+              Unknowns and unsupported checks stay visible. A completed run is
+              not a universal correctness proof.
+            </li>
+            <li>
+              Structure arrows follow calls and declared dependencies. They do
+              not prove that every consumer breaks after a change.
+            </li>
+            <li>
+              Work counts are structural counters under declared assumptions,
+              not elapsed-time predictions.
+            </li>
+            <li>
+              A finding that disappears between runs does not prove what it
+              found is fixed.
+            </li>
+            <li>Importing documents and records does not check them.</li>
+          </ul>
         </div>
-        <h3>Reading results</h3>
-        <ul className="guide-notes">
-          <li>
-            Unknowns and unsupported checks stay visible. A completed run is not
-            a universal correctness proof.
-          </li>
-          <li>
-            Structure arrows follow calls and declared dependencies. They do not
-            prove that every consumer breaks after a change.
-          </li>
-          <li>
-            Work counts are structural counters under declared assumptions, not
-            elapsed-time predictions.
-          </li>
-          <li>
-            A finding that disappears between runs does not prove what it found
-            is fixed.
-          </li>
-          <li>Importing documents and records does not check them.</li>
-        </ul>
-        {/* The guide's one action: back to the design. */}
-        <div className="modal-actions sticky-actions">
+        <div className="modal-actions">
           <button className="button primary" onClick={onClose}>
             Got it
           </button>
