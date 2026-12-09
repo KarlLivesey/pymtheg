@@ -982,7 +982,7 @@ test("a planning record shows its requirement links to code and their state afte
     const overview = await ok("overview");
     const counted = (keep) =>
       Object.fromEntries(
-        overview.design.records
+        overview.records
           .filter((r) => keep(r))
           .map((r) => [r.status, r.count]),
       );
@@ -992,7 +992,7 @@ test("a planning record shows its requirement links to code and their state afte
     );
     assert.equal(shownFunctions.superseded, 1);
     assert.equal(
-      overview.design.records
+      overview.records
         .filter((r) => r.status === "planned")
         .reduce((n, r) => n + r.count, 0),
       (await ok("architecture/records-page?state=planned")).total,
@@ -1013,10 +1013,10 @@ test("a planning record shows its requirement links to code and their state afte
       ],
     });
     assert.deepEqual(
-      (await ok("overview")).version.toBuild.map((i) => [i.item, i.ready]),
+      (await ok("overview/progress")).version.toBuild.map((i) => [i.item, i.ready]),
       (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
     );
-    assert.equal((await ok("overview")).version.toBuild[0].item, "N2");
+    assert.equal((await ok("overview/progress")).version.toBuild[0].item, "N2");
   }));
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>
