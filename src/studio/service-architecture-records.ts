@@ -35,6 +35,9 @@ export interface RecordRow {
   owner: string;
   status: string;
   summary: string;
+  /** The document that defines it: a section of a Markdown document has
+   * prose for its summary, any other record literal text. */
+  document: string;
   conflictOf?: string;
 }
 
@@ -111,6 +114,7 @@ export function recordsPage(
       owner: e.owner,
       status,
       summary: named?.summary ?? "",
+      document: e.document,
       ...(e.conflictOf ? { conflictOf: e.conflictOf } : {}),
     };
   });
