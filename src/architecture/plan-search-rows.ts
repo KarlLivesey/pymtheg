@@ -9,10 +9,12 @@
  * SQL could answer otherwise it does not answer, and the records are read:
  * a document holding a record whose text SQLite stores otherwise than
  * JavaScript holds it (a lone surrogate, or a `\u` escape its owner or
- * status may hold), a query holding a lone surrogate, a status SQLite would
+ * status may hold) or whose exact body differs from its body (the owner and
+ * status kept beside a row are read from the exact one), a query holding a
+ * lone surrogate, a status SQLite would
  * lower-case otherwise (outside ASCII), and a query that could run across a
  * shown status into the text either side of it (`crossesStatus`). */
-import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
+import type { DatabaseSync as Database } from "node:sqlite";
 import type { SearchListing } from "./plan-entity.js";
 import { exactBody } from "./plan-rows.js";
 
@@ -127,56 +129,51 @@ export function searchRows(
   db: Database,
   duplicates: ReadonlySet<string>,
   toSearchListing: (row: Record<string, unknown>) => SearchListing,
+  /** A document's records read whole, for one SQL could read otherwise. */
+  listings: (path: string) => Iterable<SearchListing>,
   ask: RecordsAsk,
-): ((path: string) => RowsBlock | undefined) | undefined {
+): ((path: string) => RowsBlock) | undefined {
   if (/\p{Cs}/u.test(ask.query)) return undefined;
   const codes = Object.entries(ask.codeStatuses);
-  if (codes.some(([, status]) => !ascii(status))) return undefined;
-  const own = "IFNULL(CAST(json_extract(r.body, '$.status') AS TEXT), 'null')";
   // Only ASCII statuses are lower-cased in SQL.
-  if (
-    db
-      .prepare(
-        `SELECT 1 FROM plan_records AS r WHERE ${own} GLOB '*[^ -~]*' LIMIT 1`,
-      )
-      .get()
-  )
-    return undefined;
-  if (ask.query.includes(" ")) {
-    const shown = new Set(codes.map(([, status]) => status));
-    for (const r of db
-      .prepare(`SELECT DISTINCT ${own} AS status FROM plan_records AS r`)
-      .all())
-      shown.add(String(r.status));
-    for (const status of shown)
-      if (crossesStatus(ask.query, status.toLowerCase())) return undefined;
+  if (codes.some(([, status]) => !ascii(status))) return undefined;
+  // The row's own status and owner, as its brief reads them from its body
+  // (plan-rows.ts keeps them beside it; a document whose exact body differs
+  // from its body is read whole, below).
+  const own = "IFNULL(CAST(r.status AS TEXT), 'null')";
+  // The request's code statuses and the repeated IDs, joined only when
+  // there are any; this connection's own tables, replaced for each request.
+  const codesJoined = codes.length > 0,
+    repeatedJoined = duplicates.size > 0;
+  if (codesJoined || repeatedJoined)
+    db.exec(
+      "CREATE TEMP TABLE IF NOT EXISTS search_codes (id TEXT PRIMARY KEY, status TEXT NOT NULL) WITHOUT ROWID;" +
+        "CREATE TEMP TABLE IF NOT EXISTS search_repeated (id TEXT PRIMARY KEY) WITHOUT ROWID;" +
+        "DELETE FROM temp.search_codes; DELETE FROM temp.search_repeated;",
+    );
+  if (codesJoined) {
+    const code = db.prepare("INSERT INTO temp.search_codes VALUES (?, ?)");
+    for (const [id, status] of codes) code.run(id, status);
   }
-  // The request's code statuses and the repeated IDs, for every statement
-  // below; this connection's own, replaced for each request.
-  db.exec(
-    "CREATE TEMP TABLE IF NOT EXISTS search_codes (id TEXT PRIMARY KEY, status TEXT NOT NULL) WITHOUT ROWID;" +
-      "CREATE TEMP TABLE IF NOT EXISTS search_repeated (id TEXT PRIMARY KEY) WITHOUT ROWID;" +
-      "DELETE FROM temp.search_codes; DELETE FROM temp.search_repeated;",
-  );
-  const code = db.prepare("INSERT INTO temp.search_codes VALUES (?, ?)");
-  for (const [id, status] of codes) code.run(id, status);
-  const repeated = db.prepare("INSERT INTO temp.search_repeated VALUES (?)");
-  for (const id of duplicates) repeated.run(id);
-  // Documents whose records are read: SQL could read them otherwise.
-  const unread = new Set(
-    db
-      .prepare(
-        "SELECT DISTINCT document FROM plan_records WHERE search_pre IS NULL OR instr(body, '\\u') > 0",
-      )
-      .all()
-      .map((r) => String(r.document)),
-  );
+  if (repeatedJoined) {
+    const repeated = db.prepare("INSERT INTO temp.search_repeated VALUES (?)");
+    for (const id of duplicates) repeated.run(id);
+  }
   // A repeated ID's record is listed under another ID, which no code status
   // names (`shownStatus`): its own status is shown.
-  const shown = `CASE WHEN d.id IS NOT NULL THEN ${own} ELSE COALESCE(c.status, ${own}) END`;
+  const shown = !codesJoined
+    ? own
+    : repeatedJoined
+      ? `CASE WHEN d.id IS NOT NULL THEN ${own} ELSE COALESCE(c.status, ${own}) END`
+      : `COALESCE(c.status, ${own})`;
   const from =
-    "FROM plan_records AS r LEFT JOIN temp.search_repeated AS d ON d.id = r.id LEFT JOIN temp.search_codes AS c ON c.id = r.id WHERE r.document = ? AND r.kind <> 'owner'";
-  const owner = "IFNULL(CAST(json_extract(r.body, '$.owner') AS TEXT), 'null')";
+    "FROM plan_records AS r" +
+    (repeatedJoined
+      ? " LEFT JOIN temp.search_repeated AS d ON d.id = r.id"
+      : "") +
+    (codesJoined ? " LEFT JOIN temp.search_codes AS c ON c.id = r.id" : "") +
+    " WHERE r.document = ? AND r.kind <> 'owner'";
+  const owner = "IFNULL(CAST(r.owner AS TEXT), 'null')";
   // Each condition with its arguments, in the order they are bound.
   const conditions: [string, ...string[]][] = [];
   if (ask.owner) conditions.push([`${owner} = ?`, ask.owner]);
@@ -184,7 +181,8 @@ export function searchRows(
     ask.kind ? ["r.kind = ?", ask.kind] : ["r.kind <> 'document'"],
   );
   if (ask.state) conditions.push([`${shown} = ?`, ask.state]);
-  if (ask.conflicts) conditions.push(["d.id IS NOT NULL"]);
+  if (ask.conflicts)
+    conditions.push([repeatedJoined ? "d.id IS NOT NULL" : "0"]);
   if (ask.query)
     conditions.push([
       `(instr(r.search_pre, ?) > 0 OR instr(lower(${shown}), ?) > 0 OR instr(r.search_post, ?) > 0)`,
@@ -192,40 +190,73 @@ export function searchRows(
       ask.query,
       ask.query,
     ]);
-  const where = conditions.map(([sql]) => sql),
+  const where = conditions.map(([sql]) => sql).join(" AND "),
     args = conditions.flatMap(([, ...bound]) => bound);
-  const matching = `${from} AND ${where.join(" AND ")}`;
-  const statements: Record<string, StatementSync> = {
-    owners: db.prepare(
-      `SELECT ${owner} AS owner, COUNT(*) AS n, MIN(r.position) AS first ${from} GROUP BY 1 ORDER BY first`,
-    ),
-    statuses: db.prepare(
-      `SELECT ${shown} AS status, MIN(r.position) AS first ${from} GROUP BY 1 ORDER BY first`,
-    ),
-    matched: db.prepare(`SELECT COUNT(*) AS n ${matching}`),
-    page: db.prepare(
-      `SELECT r.document, r.position, ${exactBody("r")} AS body ${matching} ORDER BY r.position LIMIT ? OFFSET ?`,
-    ),
+  // One pass over a document's rows: its records by owner and shown status,
+  // with where each pair first appears, how many of them match, and how many
+  // SQLite reads otherwise than JavaScript (a lone surrogate in its text, a
+  // `\u` escape, an exact body that differs).
+  const groups = db.prepare(
+    `SELECT ${owner} AS owner, ${shown} AS status, COUNT(*) AS n, MIN(r.position) AS first, SUM(${where}) AS matched, SUM(r.search_pre IS NULL OR r.exact IS NOT NULL OR instr(r.body, '\\u') > 0) AS unread ${from} GROUP BY 1, 2`,
+  );
+  const page = db.prepare(
+    `SELECT r.document, r.position, ${exactBody("r")} AS body ${from} AND ${where} ORDER BY r.position LIMIT ? OFFSET ?`,
+  );
+  const inOrder = <K>(firsts: Map<K, number>) =>
+    [...firsts].sort(([, a], [, b]) => a - b).map(([key]) => key);
+  /** The document's tally in SQL, or undefined when its records must be
+   * read: one SQL reads otherwise, a shown status outside ASCII, or one a
+   * query could run across (`crossesStatus`). */
+  const tallied = (
+    path: string,
+  ): ReturnType<RowsBlock["tally"]> | undefined => {
+    const owners = new Map<string, number>(),
+      counts = new Map<string, number>(),
+      statuses = new Map<string, number>();
+    let matched = 0;
+    for (const r of groups.all(...args, path)) {
+      const name = String(r.owner),
+        status = String(r.status),
+        first = Number(r.first);
+      if (
+        Number(r.unread) > 0 ||
+        !ascii(status) ||
+        (ask.query.includes(" ") &&
+          crossesStatus(ask.query, status.toLowerCase()))
+      )
+        return undefined;
+      owners.set(name, Math.min(owners.get(name) ?? first, first));
+      counts.set(name, (counts.get(name) ?? 0) + Number(r.n));
+      statuses.set(status, Math.min(statuses.get(status) ?? first, first));
+      matched += Number(r.matched ?? 0);
+    }
+    return {
+      owners: inOrder(owners).map((name) => [name, counts.get(name)!]),
+      statuses: inOrder(statuses),
+      matched,
+    };
   };
-  return (path) =>
-    unread.has(path)
-      ? undefined
-      : {
-          document: path,
-          tally: () => ({
-            owners: statements
-              .owners!.all(path)
-              .map((r) => [String(r.owner), Number(r.n)]),
-            statuses: statements
-              .statuses!.all(path)
-              .map((r) => String(r.status)),
-            matched: Number(statements.matched!.get(path, ...args)?.n ?? 0),
-          }),
-          page: (offset, limit) =>
-            statements
-              .page!.all(path, ...args, limit, offset)
-              .map(toSearchListing),
-        };
+  return (path) => {
+    // Decided by the document's tally, which the browser asks first.
+    let answer: RowsBlock | undefined;
+    const decided = () => {
+      if (answer) return answer;
+      const tally = tallied(path);
+      return (answer = tally
+        ? {
+            document: path,
+            tally: () => tally,
+            page: (offset, limit) =>
+              page.all(path, ...args, limit, offset).map(toSearchListing),
+          }
+        : readBlock(path, () => listings(path), ask));
+    };
+    return {
+      document: path,
+      tally: () => decided().tally(),
+      page: (offset, limit) => decided().page(offset, limit),
+    };
+  };
 }
 
 /** `RowsBlock` from a document's records read whole (a revision's own,

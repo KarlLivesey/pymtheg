@@ -337,12 +337,12 @@ test("saved versions keep their exact documents, names and order across reopen",
             .get().value,
           "7",
         );
-        // Each row keeps its status and what it requires as SQLite reads them
-        // from the body the index reads.
+        // Each row keeps its status, what it requires and its owner as SQLite
+        // reads them from the body the index reads.
         assert.equal(
           store.db
             .prepare(
-              "SELECT COUNT(*) AS n FROM plan_records WHERE status IS NOT json_extract(COALESCE(exact, body), '$.status') OR requires IS NOT json_extract(COALESCE(exact, body), '$.requires')",
+              "SELECT COUNT(*) AS n FROM plan_records WHERE status IS NOT json_extract(COALESCE(exact, body), '$.status') OR requires IS NOT json_extract(COALESCE(exact, body), '$.requires') OR owner IS NOT json_extract(COALESCE(exact, body), '$.owner')",
             )
             .get().n,
           0,

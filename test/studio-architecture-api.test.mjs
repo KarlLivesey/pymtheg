@@ -341,6 +341,7 @@ test("imported records, documents, versions, search and plans round-trip through
         "d built",
         "\ud800",
         "zzz",
+        "lone",
       ])
         for (const filter of [
           {},
@@ -376,18 +377,16 @@ test("imported records, documents, versions, search and plans round-trip through
               JSON.stringify(filters) + JSON.stringify(codeStatuses),
             );
           }
-    // SQL answered the native plan's pages; it left the document holding a
-    // lone surrogate, a query holding one and one that could run across a
-    // status to reading the records.
+    // SQL answers the native plan's pages (a document it would read
+    // otherwise, or whose status a query could run across, is read whole as
+    // it answers); a query holding a lone surrogate is read whole.
     const answered = (query) =>
       records.searchRows({ query, codeStatuses: codes });
     const blocks = answered("paged");
     assert.ok(
       records.documents().some((path) => blocks?.(path)?.document === path),
     );
-    assert.equal(blocks("odd/plan.json"), undefined);
     assert.equal(answered("\ud800"), undefined);
-    assert.equal(answered("d built"), undefined);
   }));
 
 test("invalid requests, missing content and busy stores return actionable errors", () =>

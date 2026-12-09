@@ -66,16 +66,17 @@ function ensureTables(db: Database) {
     );
   if (!hasFactColumns(db))
     db.exec(
-      "ALTER TABLE plan_records ADD COLUMN status; ALTER TABLE plan_records ADD COLUMN requires",
+      "ALTER TABLE plan_records ADD COLUMN status; ALTER TABLE plan_records ADD COLUMN requires; ALTER TABLE plan_records ADD COLUMN owner",
     );
 }
-/** Each record's `status` and `requires` as `json_extract` reads them from
- * the body the index reads, written so a reader of a record's progress facts
- * need not extract them from its body. Rows of rule 7 or later have them. */
+/** Each record's `status`, `requires` and `owner` as `json_extract` reads
+ * them from the body the index reads, written so a reader of a record's
+ * facts need not extract them from its body. Rows of rule 7 or later have
+ * them. */
 const hasFactColumns = (db: Database) =>
   db
     .prepare("SELECT 1 FROM pragma_table_info('plan_records') WHERE name = ?")
-    .get("requires") !== undefined;
+    .get("owner") !== undefined;
 /** Each record's text as the record browser matches a query against it
  * (service-architecture-records.ts): the lower-cased text before its shown
  * status and after it, which a query's SQL reads without parsing the
@@ -172,8 +173,8 @@ export function planRowsFresh(db: Database): boolean {
  * another are rebuilt in full once. */
 // "5": a plan whose schema value is spelled with an escape has rows.
 // "6": a record without `links` takes its default, so its plan has rows.
-// "7": each record keeps its search text (`searchColumns`), its status and
-// what it requires (`hasFactColumns`).
+// "7": each record keeps its search text (`searchColumns`), its status, what
+// it requires and its owner (`hasFactColumns`).
 const rowsRule = "7";
 
 /** Beside the rows, what reading each plan document gave: the content hash
@@ -228,9 +229,9 @@ function applyPlanRows(
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();
   const record = db.prepare(
-    // `status` and `requires` by SQLite's own reading of the body the index
-    // reads (`exactBody`), as a reader extracting them gets them.
-    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact, search_pre, search_post, status, requires) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, json_extract(?, '$.status'), json_extract(?, '$.requires'))",
+    // `status`, `requires` and `owner` by SQLite's own reading of the body
+    // the index reads (`exactBody`), as a reader extracting them gets them.
+    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact, search_pre, search_post, status, requires, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, json_extract(?12, '$.status'), json_extract(?12, '$.requires'), json_extract(?12, '$.owner'))",
   );
   const link = db.prepare(
     "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
@@ -310,7 +311,6 @@ function applyPlanRows(
         ...searchColumns(
           planSearchListing(JSON.parse(exactText) as PlanItem, path, position),
         ),
-        exactText,
         exactText,
       );
       item.links.forEach((l, ordinal) =>

@@ -170,7 +170,17 @@ function fromRows(db: Database): PlanningRecords {
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
   return {
-    searchRows: (ask) => searchRows(db, duplicates, toSearchListing, ask),
+    searchRows: (ask) =>
+      searchRows(
+        db,
+        duplicates,
+        toSearchListing,
+        function* (path) {
+          for (const row of inDocument.iterate(path))
+            yield toSearchListing(row);
+        },
+        ask,
+      ),
     documents: () =>
       db
         .prepare("SELECT DISTINCT document FROM plan_records ORDER BY document")
