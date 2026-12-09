@@ -267,6 +267,75 @@ test("a live inventory fed change notices captures what a full walk does", async
     } finally {
       await graphJobs.close(jobs);
     }
+    // A Go edit in a Go and Rust project skips the unchanged Rust analysis:
+    // its only recorded reason to run, the Cargo resolution it derived,
+    // still holds (derivedInputsCurrent). The store equals a cold index.
+    const mixed = join(root, "mixed");
+    write(mixed, ".pymtheg/rebuildable/.keep", "");
+    write(mixed, "go.mod", "module example.com/m\n\ngo 1.22\n");
+    write(mixed, "p/p.go", "package p\n\nfunc P() int { return 1 }\n");
+    write(
+      mixed,
+      "Cargo.toml",
+      '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n',
+    );
+    write(mixed, "src/lib.rs", "pub fn a() -> u32 {\n    1\n}\n");
+    const mixedTree = liveInventory(mixed, registry, () =>
+      projectSourceFilter(mixed),
+    );
+    mixedTree.noticesFile = join(mixed, ".pymtheg/rebuildable/notices");
+    writeNotices(mixedTree.noticesFile, 0);
+    const mixedJobs = graphJobs.createGraphJobs(mixed, {
+      separateProcess: true,
+    });
+    const mixedSync = async () => {
+      const job = graphJobs.start(
+        mixedJobs,
+        { command: "sync" },
+        {
+          snapshot: await captureLive(mixedTree, signal),
+          counter: mixedTree.counter,
+          noticesFile: mixedTree.noticesFile,
+        },
+      );
+      await job.done;
+      assert.equal(job.view?.summary?.sync?.complete, true);
+      return job.work?.counts ?? {};
+    };
+    try {
+      await mixedSync();
+      write(mixed, "p/p.go", "package p\n\nfunc P() int { return 2 }\n");
+      noticeChange(mixedTree, "p/p.go");
+      const counts = await mixedSync();
+      assert.deepEqual(
+        [
+          counts["analyze.rust.derivedInputsHold"],
+          counts["analyze.rust.unchanged"],
+        ],
+        [1, 1],
+        JSON.stringify(counts),
+      );
+    } finally {
+      await graphJobs.close(mixedJobs);
+    }
+    const mixedGraph = join(mixed, ".pymtheg/rebuildable/graph.sqlite");
+    const stored = openSqliteGraphStore(mixedGraph, undefined, {
+      readOnly: true,
+    });
+    const coldPath = join(root, "mixed-cold.sqlite");
+    const cold = openSqliteGraphStore(coldPath, stored.projectId);
+    graphStore.close(stored);
+    try {
+      await indexProject(mixed, registry, graphStore.graphStorage(cold), {
+        excludeDirectories: [".pymtheg"],
+      });
+    } finally {
+      graphStore.close(cold);
+    }
+    assert.deepEqual(
+      compareRows(storeRows(mixedGraph), storeRows(coldPath)),
+      [],
+    );
     // Each auto-sync owns its notice file: another session on the project
     // starting never writes over the count the first one's sync reads.
     const switched = process.env.PYMTHEG_AUTO_SYNC;

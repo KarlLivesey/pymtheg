@@ -2,6 +2,7 @@
 import type {
   AnalyzedFile,
   ContextFile,
+  DerivedInputCheck,
   LanguageModule,
   ModuleNotice,
   ResolutionContext,
@@ -34,13 +35,14 @@ import {
 } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { usedDependencyFactsFolder } from "./dependency-cache.js";
-import { withDerivedLocks } from "./cargo-derived-lock.js";
+import { knownDerivedLocks, withDerivedLocks } from "./cargo-derived-lock.js";
 import { hostCargo } from "./cargo-run.js";
 import { standardMacroFacts } from "./std-macro-facts.js";
 import { shippedNeutralMacros } from "./std-macro-table.js";
 import {
   type DependencyInputs,
   derivedInput,
+  derivedStamp,
   retryNextRun,
 } from "../../dependency-inputs.js";
 import { contentHash } from "../../identity.js";
@@ -123,19 +125,14 @@ async function rustContexts(
   const resolutionChanged = analysis?.inputs
     ? derivedInput(
         analysis.inputs,
-        "#cargo-resolution",
-        contentHash(
-          JSON.stringify([
-            resolution,
-            absentSources(
-              (locks ??= {
-                text: resolution,
-                home,
-                sources: dependencySources(contexts, home),
-              }).sources,
-              false,
-            ).absent,
-          ]),
+        CARGO_RESOLUTION,
+        resolutionDigest(
+          resolution,
+          (locks ??= {
+            text: resolution,
+            home,
+            sources: dependencySources(contexts, home),
+          }).sources,
         ),
       )
     : true;
@@ -158,6 +155,47 @@ async function rustContexts(
   };
   return { contexts, resolutionChanged };
 }
+/** The derived input of the Cargo resolution a run reads. */
+const CARGO_RESOLUTION = "#cargo-resolution";
+/** Its digest: the Cargo files as read, and which locked packages' sources
+ * the cache lacks. */
+const resolutionDigest = (resolution: string, sources: DependencySources) =>
+  contentHash(JSON.stringify([resolution, absentSources(sources, false).absent]));
+
+/**
+ * `derivedInputsCurrent`: whether the Cargo resolution a sync's analysis
+ * would read is the recorded one, known without asking Cargo
+ * (`knownDerivedLocks`). The module is not trusted here: one with a
+ * toolchain route always runs, so no rustc is asked either.
+ */
+async function cargoResolutionHolds({
+  root,
+  contextFiles,
+  recorded,
+  fetchDependencies,
+}: DerivedInputCheck): Promise<boolean> {
+  const derived = recorded.filter((entry) =>
+    entry.dependency?.stamp.startsWith(derivedStamp("")),
+  );
+  if (derived.length !== 1 || derived[0]!.path !== CARGO_RESOLUTION)
+    return false;
+  const home = cargoHome(process.env);
+  const contexts = await knownDerivedLocks(
+    cargoInputs(contextFiles),
+    home,
+    await hostCargo(root, false),
+    fetchDependencies,
+  );
+  if (!contexts) return false;
+  const resolution = JSON.stringify(
+    contexts.map((c) => [c.path, c.status, c.text]),
+  );
+  return (
+    derived[0]!.dependency!.stamp ===
+    derivedStamp(resolutionDigest(resolution, dependencySources(contexts, home)))
+  );
+}
+
 let current:
   | {
       key: string;
@@ -220,6 +258,9 @@ const rust: LanguageModule = {
       sources,
       signal,
     ),
+  // A sync with no Rust change skips the analysis while the Cargo
+  // resolution it reads still holds.
+  derivedInputsCurrent: cargoResolutionHolds,
   async analyze({
     projectId,
     root,

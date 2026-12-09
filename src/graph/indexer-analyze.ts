@@ -97,7 +97,8 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
  * are those the stored graph was completed under (`settingsUnchanged`: a
  * toolchain route turned off leaves facts only a run can remove), it has
  * no toolchain route (whose facts are not in the snapshot), no recorded
- * input only it can check (`verifiedOnlyByModule`), and none of its inputs
+ * input only it can check (`verifiedOnlyByModule`) unless, in a sync, it
+ * says those still hold (`derivedInputsCurrent`), and none of its inputs
  * changed: its claimed files are the ones it had, none changed or is held,
  * no context it owns changed or failed, and no dependency input changed.
  * Its stored results and decisions then stand as its own reuse would give
@@ -105,11 +106,11 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
  * module's edit does not reach it: every resolver reads other modules'
  * files for their paths at most (indexer-resolve-input.ts).
  */
-function unchangedModule(
+async function unchangedModule(
   run: AnalysisRun,
   module: LanguageModule,
   claimed: readonly string[],
-): boolean {
+): Promise<boolean> {
   if (!run.reusing.has(module.id) || run.options.settingsUnchanged?.() !== true)
     return false;
   const setting = run.options.toolchains?.[module.id];
@@ -129,8 +130,13 @@ function unchangedModule(
   )
     return false;
   const recorded = run.dependencies.get(module.id) ?? [];
-  // An input only the module can check (a lock it derived) needs its run.
-  if (verifiedOnlyByModule(recorded)) return false;
+  // An input only the module can check (a lock it derived) needs its run,
+  // unless a sync's module confirms it holds.
+  if (
+    verifiedOnlyByModule(recorded) &&
+    !(await derivedInputsHold(run, module, recorded))
+  )
+    return false;
   const checked = checkDependencyInputs(run.root, recorded, { retry: true });
   if (checked.changed.length) return false;
   if (checked.restamped) run.dependencies.set(module.id, checked.current);
@@ -142,6 +148,33 @@ function unchangedModule(
     });
   count(`analyze.${module.id}.unchanged`);
   return true;
+}
+
+/**
+ * Whether a sync's module confirms its recorded derived inputs still hold
+ * (`derivedInputsCurrent`). An explicit index asks the package managers
+ * again, so it runs the module; so does any answer but `true`.
+ */
+async function derivedInputsHold(
+  run: AnalysisRun,
+  module: LanguageModule,
+  recorded: readonly ContextFile[],
+): Promise<boolean> {
+  if (run.options.refreshDependencies !== false || !module.derivedInputsCurrent)
+    return false;
+  try {
+    const holds =
+      (await module.derivedInputsCurrent({
+        root: run.root,
+        contextFiles: run.contexts.filter((file) => ownsContext(module, file)),
+        recorded,
+        fetchDependencies: run.options.fetchDependencies !== false,
+      })) === true;
+    if (holds) count(`analyze.${module.id}.derivedInputsHold`);
+    return holds;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -158,7 +191,7 @@ export async function analyzeModule(
   const claimed = [...run.claims]
     .filter(([, owner]) => owner.id === module.id)
     .map(([path]) => path);
-  if (unchangedModule(run, module, claimed)) return;
+  if (await unchangedModule(run, module, claimed)) return;
   // A module that reads its input by path is handed no records: each is
   // read when a page of them is needed.
   const reader = module.readsAnalysisInput
