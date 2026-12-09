@@ -31,6 +31,7 @@ import {
   absentSources,
   cargoHome,
   dependencySources,
+  readsHold,
   type DependencySources,
 } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
@@ -133,6 +134,10 @@ async function rustContexts(
             home,
             sources: dependencySources(contexts, home),
           }).sources,
+          {
+            fetch: analysis.fetch !== false,
+            trusted: analysis.trusted === true,
+          },
         ),
       )
     : true;
@@ -157,10 +162,33 @@ async function rustContexts(
 }
 /** The derived input of the Cargo resolution a run reads. */
 const CARGO_RESOLUTION = "#cargo-resolution";
-/** Its digest: the Cargo files as read, and which locked packages' sources
- * the cache lacks. */
-const resolutionDigest = (resolution: string, sources: DependencySources) =>
-  contentHash(JSON.stringify([resolution, absentSources(sources, false).absent]));
+/**
+ * Its digest: the Cargo files as read, which locked packages' sources the
+ * cache lacks, and the settings the run read them under (whether missing
+ * packages are fetched, whether the toolchain is trusted).
+ */
+const resolutionDigest = (
+  resolution: string,
+  sources: DependencySources,
+  settings: { fetch: boolean; trusted: boolean },
+) =>
+  contentHash(
+    JSON.stringify([
+      resolution,
+      absentSources(sources, false).absent,
+      settings.fetch,
+      settings.trusted,
+    ]),
+  );
+/**
+ * The derived input of what a run read from Cargo's cache (DependencyReads):
+ * complete only after a full analysis that also made the resolution, which
+ * read everything the stored analysis rests on; otherwise partial.
+ */
+const CARGO_SOURCES = "#cargo-sources";
+const PARTIAL = "partial";
+const readsRecord = (reads: readonly (readonly [string, string])[]) =>
+  `sources:${JSON.stringify([...reads].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)))}`;
 
 /**
  * `derivedInputsCurrent`: whether the Cargo resolution a sync's analysis
@@ -174,10 +202,23 @@ async function cargoResolutionHolds({
   recorded,
   fetchDependencies,
 }: DerivedInputCheck): Promise<boolean> {
-  const derived = recorded.filter((entry) =>
-    entry.dependency?.stamp.startsWith(derivedStamp("")),
+  const derived = new Map(
+    recorded
+      .filter((entry) => entry.dependency?.stamp.startsWith(derivedStamp("")))
+      .map((entry) => [entry.path, entry.dependency!.stamp]),
   );
-  if (derived.length !== 1 || derived[0]!.path !== CARGO_RESOLUTION)
+  const resolutionStamp = derived.get(CARGO_RESOLUTION);
+  const sourcesStamp = derived.get(CARGO_SOURCES);
+  if (derived.size !== 2 || !resolutionStamp || !sourcesStamp) return false;
+  // What the last run read from Cargo's cache reads the same now (a
+  // partial record means it may not have read all of it).
+  const complete = derivedStamp("sources:");
+  if (
+    !sourcesStamp.startsWith(complete) ||
+    !readsHold(
+      JSON.parse(sourcesStamp.slice(complete.length)) as [string, string][],
+    )
+  )
     return false;
   const home = cargoHome(process.env);
   const contexts = await knownDerivedLocks(
@@ -191,8 +232,13 @@ async function cargoResolutionHolds({
     contexts.map((c) => [c.path, c.status, c.text]),
   );
   return (
-    derived[0]!.dependency!.stamp ===
-    derivedStamp(resolutionDigest(resolution, dependencySources(contexts, home)))
+    resolutionStamp ===
+    derivedStamp(
+      resolutionDigest(resolution, dependencySources(contexts, home), {
+        fetch: fetchDependencies,
+        trusted: false,
+      }),
+    )
   );
 }
 
@@ -307,6 +353,10 @@ const rust: LanguageModule = {
             trusted: toolchain !== undefined,
           },
     );
+    // What this run reads from Cargo's cache is recorded once a full pass
+    // has read all of it (below); until then the record says it is partial.
+    if (dependencyInputs)
+      derivedInput(dependencyInputs, CARGO_SOURCES, PARTIAL);
     // A changed manifest, lock or Cargo configuration, or a different Cargo
     // resolution of the same files (a lock derived from a changed registry
     // cache), leaves no stored analysis standing.
@@ -512,6 +562,14 @@ const rust: LanguageModule = {
         )
       : rustPhases.analyze(context);
     count("analyze.rust.lookupCuts", output.cuts);
+    if (dependencyInputs && output.resolution && output.dependencyReads) {
+      derivedInput(
+        dependencyInputs,
+        CARGO_SOURCES,
+        readsRecord(output.dependencyReads),
+      );
+      count("analyze.rust.dependencyReads", output.dependencyReads.length);
+    }
     if (toolchain && output.toolchain)
       toolchain.note({
         status: "merged",
