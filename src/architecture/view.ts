@@ -70,6 +70,9 @@ export interface ArchitectureView {
   residentEdges?(): Iterable<ArchitectureEdge>;
   /** Every edge, in index order. */
   edges(): Iterable<ArchitectureEdge>;
+  /** `edges` that do not resolve (`unresolved`), in index order: made
+   * without the others when it can be. */
+  unresolvedEdges?(): Iterable<ArchitectureEdge>;
   /** The edges whose target starts with `prefix`, in index order (`edges`
    * filtered): a native record's edges are made only when one does. */
   edgesWithTargetPrefix(prefix: string): readonly ArchitectureEdge[];
