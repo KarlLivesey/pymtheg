@@ -4337,6 +4337,24 @@ select {
   margin: 0 0 4px;
   font-size: var(--font-caption);
 }
+/* Narrow: the side panel below the canvas; at phone width the view keeps
+   the 16px gutter and its header wraps. */
+@media (max-width: 900px) {
+  .code-graph-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .code-graph-view {
+    padding: 16px;
+  }
+  .code-graph-header {
+    flex-wrap: wrap;
+  }
+  .code-graph-search {
+    width: 100%;
+  }
+}
 .code-graph-panel {
   overflow: auto;
   border: 1px solid #c9d9dc;
