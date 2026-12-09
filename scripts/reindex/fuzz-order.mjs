@@ -407,6 +407,17 @@ export async function fuzz({
     {};
   const { graphWork, resetGraphWork } = await import(url("graph/work.js"));
   const sessions = await import(url("graph/session.js"));
+  // Positions as labels (positions.ts) are the same however far a file's
+  // text moves: each Rust file is also checked moved by a few spaces.
+  const { labelPositions } = await import(
+    url("graph/languages/rust/positions.js")
+  );
+  const { parseRust } = await import(url("graph/languages/rust/parse.js"));
+  const shifted = async (path, text) => {
+    const label = async (source) =>
+      JSON.stringify(labelPositions(await parseRust({ path, text: source }))?.result);
+    return (await label(text)) === (await label(`   ${text}`));
+  };
   // Every Rust analysis here also checks that setup reads only the surface;
   // the flag is set inside the try that restores it as it was.
   const setupCheck = process.env.PYMTHEG_RUST_SETUP_CHECK;
@@ -426,6 +437,8 @@ export async function fuzz({
     orders: Object.fromEntries(ORDERS.map((o) => [o, 0])),
     // Decision loops the order hook permuted (0 would mean it never ran).
     permutedLoops: 0,
+    // Rust files whose labelled facts were checked unmoved by a shift.
+    shiftChecks: 0,
     // With --session: Rust facts the kept analysis worker supplied.
     residentFactsKept: 0,
   };
@@ -504,18 +517,23 @@ export async function fuzz({
       for (const s of model.shapes) counts.shapes[s]++;
       const root = join(base, `case-${c}`);
       let written = {};
-      const sync = () => {
+      const sync = async () => {
         const files = render(model);
         for (const [path, text] of Object.entries(files))
           if (written[path] !== text) {
             mkdirSync(dirname(join(root, path)), { recursive: true });
             writeFileSync(join(root, path), text);
+            if (path.endsWith(".rs")) {
+              counts.shiftChecks++;
+              if (!(await shifted(path, text)))
+                mismatches.push({ seed, case: c, edit: "shift", path });
+            }
           }
         for (const path of Object.keys(written))
           if (!(path in files)) rmSync(join(root, path), { force: true });
         written = files;
       };
-      sync();
+      await sync();
       const incrementalPath = join(base, `case-${c}.sqlite`);
       const incremental = openSqliteGraphStore(incrementalPath);
       if (inSession) {
@@ -551,7 +569,7 @@ export async function fuzz({
           const kind = edit(model, r);
           counts.edits++;
           counts.kinds[kind] = (counts.kinds[kind] ?? 0) + 1;
-          sync();
+          await sync();
           const [incOrder, coldOrder] =
             PAIRS[(counts.edits - 1) % PAIRS.length];
           const work = await index(root, incremental, incOrder, inSession);

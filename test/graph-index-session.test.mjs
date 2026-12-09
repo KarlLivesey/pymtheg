@@ -37,6 +37,8 @@ import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork } from "../dist/graph/work.js";
 import { liveChildGroups } from "../dist/backends/child-groups.js";
+import { parseRust } from "../dist/graph/languages/rust/parse.js";
+import { labelPositions } from "../dist/graph/languages/rust/positions.js";
 import { until } from "./until.mjs";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
 
@@ -216,6 +218,15 @@ test("seeded edits through one production session each equal a cold index", asyn
     // later one reads only what changed since (the edited file, and the one
     // the previous run wrote), so the unedited src/n.rs is kept.
     assert.deepEqual(kept, [0, 1, 0, 1, 1]);
+    // Positions as labels (positions.ts) do not move when the text does.
+    for (const path of ["src/lib.rs", "src/m.rs", "src/n.rs"]) {
+      const text = readFileSync(join(root, path), "utf8");
+      const label = async (source) =>
+        JSON.stringify(
+          labelPositions(await parseRust({ path, text: source }))?.result,
+        );
+      assert.equal(await label(`   ${text}`), await label(text), path);
+    }
     // The kept process is a recorded child process group (C-54), so a
     // cancel or this process's exit kills it; it is forgotten once ended.
     assert.equal(liveChildGroups().length, 1);
