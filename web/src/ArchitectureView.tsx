@@ -417,7 +417,8 @@ export function ArchitectureView({
           <button
             onClick={() => {
               setError("");
-              void load().catch((e) => setError(String(e)));
+              // The design folder is checked again: a repaired file loads.
+              void load(undefined, true).catch((e) => setError(String(e)));
             }}
           >
             Load again

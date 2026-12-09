@@ -70,6 +70,7 @@ import { heldSave } from "./design-held-save.js";
 import {
   dirty,
   heldPlan,
+  heldRender,
   heldRule,
   holdFolder,
   loadRule,
@@ -873,10 +874,13 @@ async function reconcile(
       });
       return "current" as const;
     }
+    // Changed since it was held: compared with its own text of the folder
+    // it loaded when that differs from the folder's bytes (`heldRender`).
+    const heldAs = meta(store, heldRender) ?? last;
     const storeChanged =
       last === undefined
         ? !empty(held)
-        : heldDigest !== last && wholeTextDigest(designText(held)) !== last;
+        : heldDigest !== heldAs && wholeTextDigest(designText(held)) !== last;
     if (storeChanged && (digest === last || wholeTextDigest(text) === last)) {
       await saveDesignText(store);
       return "written" as const;
@@ -915,6 +919,7 @@ async function reconcile(
       "The last design document was removed from .pymtheg/design/ (a pull, checkout or edit), and a design keeps at least one document. Nothing was changed. Restore it (git checkout -- .pymtheg/design) or replace it with another document, or move .pymtheg/shared/architecture.sqlite aside to start this checkout's design from the folder.",
     );
   await setMeta(store, { [loading]: digest });
+  const render = designTextHash(designText(content));
   if (content.documents.length)
     await saveStoreCheckpoint(
       store,
@@ -937,6 +942,7 @@ async function reconcile(
       [heldPlan]: null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
       [heldRule]: loadRule,
+      [heldRender]: render === digest ? null : render,
     },
     () => {
       replaceDesignData(store.db, content.design);

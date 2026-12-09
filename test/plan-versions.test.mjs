@@ -90,6 +90,7 @@ import { hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
 import { writtenStat } from "../dist/architecture/design-held-save.js";
 import { holdFolder } from "../dist/architecture/design-marks.js";
+import { errorMessage } from "../dist/shared/error-message.js";
 import {
   designText,
   designTextHash,
@@ -1355,6 +1356,21 @@ test("plan versions: built comes from code links; finish needs every item built,
       // document added since loads; an invalid one is refused by name.
       await writeFile(r2, JSON.stringify(JSON.parse(await readFile(r2))));
       await planItemDetail({ ...cloned, item: "R2" });
+      // Held so, the minified file is not a write of the store's: a later
+      // change to the folder loads, never a conflict.
+      const r1 = join(design, "plan/records/R1.json");
+      await writeFile(
+        r1,
+        JSON.stringify(
+          { ...JSON.parse(await readFile(r1, "utf8")), title: "Pulled one" },
+          null,
+          2,
+        ) + "\n",
+      );
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R1" })).title,
+        "Pulled one",
+      );
       const ruleMark = async () => {
         const s = await openArchitectureStore(clone, { readOnly: true });
         try {
@@ -1412,12 +1428,33 @@ test("plan versions: built comes from code links; finish needs every item built,
       for (const run of [
         () => planItemDetail({ ...cloned, item: "R1" }),
         async () => checkDesignText(clone),
+        // As doctor shows it.
+        async () => {
+          try {
+            checkDesignText(clone);
+          } catch (error) {
+            throw Error(errorMessage(error), { cause: error });
+          }
+        },
       ])
         await assert.rejects(
           run,
           /extra-plan\.json is not valid JSON at line 4, column 1/,
         );
       await rm(extra);
+      // Record files without the plan's own document are refused by its
+      // name, never read as no plan.
+      const planHeader = join(design, "plan/document.json"),
+        headerAside = join(clone, "document-aside.json");
+      await writeFile(join(design, "documents/readme.md"), "# Readme\n");
+      await rename(planHeader, headerAside);
+      for (const run of [
+        () => planItemDetail({ ...cloned, item: "R1" }),
+        async () => checkDesignText(clone),
+      ])
+        await assert.rejects(run, /plan\/document\.json is missing/);
+      await rename(headerAside, planHeader);
+      await rm(join(design, "documents/readme.md"));
       await writeFile(
         r2,
         JSON.stringify({ ...unlinked, status: "done" }, null, 2) + "\n",

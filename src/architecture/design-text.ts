@@ -25,7 +25,7 @@ import { hash } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
-import { invalidPlanProblem, jsonErrorPlace } from "./plan-text.js";
+import { invalidPlanProblem, jsonProblem } from "./plan-text.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
 import { fileDigest, folderDigest, readFolderText } from "./design-folder.js";
 import {
@@ -399,7 +399,7 @@ export function parseDesignText(
       return JSON.parse(text) as Record<string, unknown>;
     } catch (error) {
       throw Error(
-        `${designFolder}/${path} is not valid JSON${jsonErrorPlace(text, error)}: ${(error as Error).message}. Nothing was loaded.`,
+        `${designFolder}/${path} is not valid JSON${jsonProblem(text, error)}. Nothing was loaded.`,
         { cause: error },
       );
     }
@@ -414,6 +414,14 @@ export function parseDesignText(
         throw Error(`${designFolder}/${problem} Nothing was loaded.`);
       documents.push({ path: document, text });
     }
+  // Record files without the plan's own document would be no plan at all.
+  if (
+    !files.has("plan/document.json") &&
+    [...files.keys()].some((p) => p.startsWith("plan/"))
+  )
+    throw Error(
+      `${designFolder}/plan/document.json is missing, so the plan's records in ${designFolder}/plan/ cannot be read. Nothing was loaded.`,
+    );
   if (files.has("plan/document.json")) {
     const plan = json("plan/document.json");
     const order = read("plan/order").split("\n").filter(Boolean);

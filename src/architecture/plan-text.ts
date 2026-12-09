@@ -35,7 +35,7 @@ export function invalidPlanProblem(path: string, text: string): string | null {
     // Text that names the plan schema but does not parse is a plan with an
     // error, not some other document.
     return text.includes('"pymtheg.plan/v1"')
-      ? `${path} is not valid JSON${jsonErrorPlace(text, error)}: ${(error as Error).message}.`
+      ? `${path} is not valid JSON${jsonProblem(text, error)}.`
       : null;
   }
   if ((raw as { schema?: unknown } | null)?.schema !== "pymtheg.plan/v1")
@@ -54,15 +54,20 @@ export function invalidPlanProblem(path: string, text: string): string | null {
   return `${path} is not a valid plan: ${where ? `${where}: ` : ""}${issue.message}.`;
 }
 
-/** Where `JSON.parse` stopped in `text`, as " at line L, column C", when its
- * error gives the position; otherwise "". */
-export function jsonErrorPlace(text: string, error: unknown): string {
-  const at = /position (\d+)/.exec(String((error as Error)?.message ?? ""));
-  if (!at) return "";
+/** Why `JSON.parse` refused `text`, as " at line L, column C: reason":
+ * the reason without the parser's own position wording, so a message that
+ * names a file reads as that file's problem wherever it is shown. */
+export function jsonProblem(text: string, error: unknown): string {
+  const message = String((error as Error)?.message ?? error);
+  const reason = message
+    .replace(/\s*in JSON at position \d+.*$/s, "")
+    .replace(/\s*\(line \d+ column \d+\)/, "");
+  const at = /position (\d+)/.exec(message);
+  if (!at) return `: ${reason}`;
   const before = text.replace(/^\uFEFF/, "").slice(0, Number(at[1]));
   const line = before.split("\n").length;
   const column = before.length - before.lastIndexOf("\n");
-  return ` at line ${line}, column ${column}`;
+  return ` at line ${line}, column ${column}: ${reason}`;
 }
 
 /** `invalidPlanProblem` of the first of `documents` that has one. */
