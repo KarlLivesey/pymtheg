@@ -88,11 +88,9 @@ export function ArchitectureViewWork({
       className="architecture-import"
       aria-label="Architecture work to review"
     >
-      <h2>What needs attention?</h2>
-      <p>
-        These are gaps in the stored design and its evidence. Imported claims
-        have not been proved.
-      </p>
+      <h2 title="Gaps in the stored design and its evidence. Imported claims have not been proved.">
+        What needs attention?
+      </h2>
       {workLoading || workRevision !== indexId ? (
         <p role="status">Checking recorded planning gaps…</p>
       ) : workError ? (

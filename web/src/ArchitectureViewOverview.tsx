@@ -63,8 +63,7 @@ export function ArchitectureViewOverview({
               {planningCount} planning{" "}
               {planningCount === 1 ? "record" : "records"} alongside{" "}
               {designDocumentCount} design{" "}
-              {designDocumentCount === 1 ? "document" : "documents"}. Select a
-              category to see the work it describes.
+              {designDocumentCount === 1 ? "document" : "documents"}.
             </p>
           </div>
           <div className="planning-counts">

@@ -454,12 +454,14 @@ test("conflicting catalogues, exact numbers, a BOM and invalid plans stay visibl
         kind: "task",
         status: "in_progress",
         owner: "review",
+        // An absent `links` takes its default: not one of the problems.
         links: undefined,
       },
     ],
   });
   const message = indexArchitecture([plan]).warnings.join(" ");
-  for (const field of ["kind", "status", "links"])
+  assert.doesNotMatch(message, /items\.0\.links/);
+  for (const field of ["kind", "status"])
     assert.match(message, new RegExp(`items\\.0\\.${field}`));
 });
 
