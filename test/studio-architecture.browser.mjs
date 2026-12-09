@@ -106,6 +106,55 @@ try {
     exact: true,
   });
   await expect(save).toBeInViewport({ ratio: 1 });
+  // So it does at phone width, at 200% zoom (720×450) and in forced colors;
+  // a control taking focus from the keyboard never ends under the pinned
+  // row; and a refused save says why beside it.
+  const status = form.getByLabel("Status", { exact: true }),
+    row = form.locator(".plan-editor-actions"),
+    link = form.getByLabel("Planning record or document");
+  for (const [width, height, forcedColors] of [
+    [1500, 1050, "none"],
+    [390, 844, "none"],
+    [720, 450, "none"],
+    [390, 844, "active"],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ forcedColors });
+    await status.focus();
+    await expect(save).toBeInViewport({ ratio: 1 });
+    if (forcedColors !== "none" || width === 720) continue;
+    expect(
+      await page.evaluate(() => {
+        const e = document.scrollingElement;
+        return e.scrollWidth - e.clientWidth;
+      }),
+    ).toBeLessThanOrEqual(0);
+    // Each control the keyboard reaches, once it has taken focus: its
+    // bottom against the pinned row's top (null at the row itself).
+    const under = () =>
+      page.evaluate(() => {
+        const e = document.activeElement,
+          r = document.querySelector(".plan-editor-actions");
+        if (!e || !r || r.contains(e)) return null;
+        const label = `${e.tagName} ${e.getAttribute("aria-label") || e.getAttribute("placeholder") || e.textContent?.trim().slice(0, 40)}`;
+        const by =
+          e.getBoundingClientRect().bottom - r.getBoundingClientRect().top;
+        return by > 1 ? `${label} ends ${Math.round(by)} px under the row` : "";
+      });
+    for (let tab = 0; tab < 120; tab++) {
+      await page.keyboard.press("Tab");
+      if ((await under()) === null) break;
+      await expect.poll(under, { message: `at ${width} px` }).toBe("");
+    }
+    await link.fill("R404");
+    await save.click();
+    const refused = row.getByRole("alert");
+    await expect(refused).toContainText("unfinished link");
+    await expect(refused).toBeInViewport({ ratio: 1 });
+    await link.fill("");
+  }
+  await page.setViewportSize({ width: 1500, height: 1050 });
+  await page.emulateMedia({ forcedColors: "none" });
   await save.click();
   await expect(form).toHaveCount(0);
   await page

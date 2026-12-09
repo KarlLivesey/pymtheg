@@ -1953,11 +1953,23 @@ select {
   position: sticky;
   bottom: 0;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   padding: 12px 0;
   background: #fff;
   border-top: 1px solid #d8e3e6;
   z-index: 2;
+}
+.plan-editor-actions > [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* While the row is pinned, a control taking focus scrolls clear of it,
+   whichever element scrolls (PlanEditor sets the height). */
+:root:has(.plan-editor-actions),
+.main-workspace:has(.plan-editor-actions) {
+  scroll-padding-bottom: calc(var(--plan-actions-height, 0px) + 8px);
 }
 
 /* Keep the scenario action reachable while reviewing long finite domains. */
@@ -4183,7 +4195,8 @@ select {
   }
 }
 @media (max-width: 700px) {
-  .main-workspace {
+  .main-workspace,
+  .architecture-mode .main-workspace {
     overflow: visible;
   }
   .work-area {
@@ -4218,7 +4231,8 @@ select {
     height: auto;
     min-height: 100vh;
   }
-  .main-workspace {
+  .main-workspace,
+  .architecture-mode .main-workspace {
     overflow: visible;
   }
   .work-area {

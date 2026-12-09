@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { newPlanItem } from "../../src/architecture/planning";
-import { useState, useEffect, useEffectEvent, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { RecordPicker } from "./RecordPicker";
 import type { EntityLookup } from "./useEntityLookup";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
@@ -127,8 +133,42 @@ export function PlanEditor({
     )) as { ok: true; id: string } | { ok: false; message: string };
   const change = (field: keyof PlanItem, value: unknown) =>
     setItem((old) => ({ ...old, [field]: value }));
+  // The pinned Save row's height, kept on the page while the form is open:
+  // whichever element scrolls leaves that much at its bottom when it brings
+  // a focused control into view (`--plan-actions-height`, style.css).
+  const actions = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = actions.current,
+      page = document.documentElement;
+    if (!row) return;
+    const keep = () =>
+      page.style.setProperty("--plan-actions-height", `${row.offsetHeight}px`);
+    keep();
+    const watch = new ResizeObserver(keep);
+    watch.observe(row);
+    return () => {
+      watch.disconnect();
+      page.style.removeProperty("--plan-actions-height");
+    };
+  }, []);
   return (
     <section
+      // A browser scrolls a focused control only when it is wholly out of
+      // view: one partly under the pinned row moves clear of it, once the
+      // browser's own focus scrolling is done.
+      onFocus={(event) => {
+        const row = actions.current,
+          target = event.target;
+        if (!row || row.contains(target)) return;
+        requestAnimationFrame(() => {
+          if (
+            document.activeElement === target &&
+            target.getBoundingClientRect().bottom >
+              row.getBoundingClientRect().top
+          )
+            target.scrollIntoView({ block: "nearest" });
+        });
+      }}
       className="architecture-import"
       aria-label="Planning record"
       inert={busy}
@@ -509,7 +549,6 @@ export function PlanEditor({
           Changing this field never loads an existing record.
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
       {conflict && (
         <ArchitectureConflictReview
           path={targetRecord?.document ?? "architecture/plan.json"}
@@ -528,7 +567,9 @@ export function PlanEditor({
       )}
       {/* Save and Cancel stay in view at the bottom of the form, beside
           whichever field was just changed. */}
-      <div className="plan-editor-actions">
+      <div className="plan-editor-actions" ref={actions}>
+        {/* Why a save failed, where Save was pressed. */}
+        {error && <p role="alert">{error}</p>}
         <button
           className="button primary"
           disabled={
