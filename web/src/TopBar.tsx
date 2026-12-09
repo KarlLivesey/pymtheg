@@ -3,7 +3,7 @@
 // architecture, code graph), the trust question, one menu of project actions
 // (setup, report import, agent connection), the guide and connection state.
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
 
@@ -139,6 +139,13 @@ function ProjectMenu({
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  // Opened right-aligned under its button; where that would leave the
+  // viewport (the button wraps to the left on a narrow screen), left-aligned.
+  useLayoutEffect(() => {
+    const list = menu.current;
+    if (open && list && list.getBoundingClientRect().left < 0)
+      list.classList.add("align-start");
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
@@ -194,6 +201,8 @@ function ProjectMenu({
               role="menuitem"
               onClick={() => {
                 setOpen(false);
+                // A dialog the action opens returns focus where it was: here.
+                button.current?.focus();
                 item.onSelect();
               }}
             >

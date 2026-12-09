@@ -123,8 +123,14 @@ export function DependencyMap({
       </div>
       {(incoming.length > 6 || outgoing.length > 6) && (
         <p className="map-note">
-          Showing 6 of {incoming.length} incoming and 6 of {outgoing.length}{" "}
-          outgoing.
+          Showing{" "}
+          {[
+            incoming.length > 6 && `6 of ${incoming.length} incoming`,
+            outgoing.length > 6 && `6 of ${outgoing.length} outgoing`,
+          ]
+            .filter(Boolean)
+            .join(" and ")}
+          .
         </p>
       )}
     </section>

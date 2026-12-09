@@ -131,7 +131,9 @@ a {
   gap: 4px;
 }
 .view-switch .quiet-action {
+  flex-shrink: 0;
   padding: 0 12px;
+  white-space: nowrap;
   border-bottom: 2px solid transparent;
 }
 .view-switch .quiet-action[aria-pressed="true"] {
@@ -151,12 +153,17 @@ a {
   display: flex;
   flex-direction: column;
   min-width: 200px;
+  max-width: calc(100vw - 16px);
   padding: 4px;
   background: #fff;
   color: #1e2d35;
   border: 1px solid #d7e1e5;
   border-radius: 6px;
   box-shadow: 0 6px 18px rgb(20 35 45 / 18%);
+}
+.top-menu-list.align-start {
+  right: auto;
+  left: 0;
 }
 .top-menu-list [role="menuitem"] {
   background: none;
@@ -3482,6 +3489,15 @@ select {
     max-height: 150px;
     min-height: 0;
     padding: 0;
+  }
+  .sidebar .workspace-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sidebar .file-list {
+    min-width: 50%;
   }
   .sidebar .file-search {
     margin: 0 0 6px;
