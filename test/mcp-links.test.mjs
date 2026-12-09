@@ -3,7 +3,7 @@ import "./isolated-config.mjs";
 import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm, rename } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -228,6 +228,22 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     });
     assert.equal(planned.graph.asIndexed, undefined, JSON.stringify(planned));
     const status = await call("plan_versions", {});
+    // A read checks the design folder once per call, and still sees a
+    // change made to it outside Pymtheg (a pull) since the last call.
+    const clauseFile = join(root, ".pymtheg/design/plan/records/W2.json");
+    await writeFile(
+      clauseFile,
+      (await readFile(clauseFile, "utf8")).replace(
+        '"title": "Clause"',
+        '"title": "Clause changed outside"',
+      ),
+    );
+    assert.equal(
+      (await call("plan_versions", {})).version.items.find(
+        (i) => i.item === "W2",
+      ).title,
+      "Clause changed outside",
+    );
     // A record made of parts names, over MCP too, the parts it waits on.
     const whole = status.version.items.find((i) => i.item === "W1");
     assert.deepEqual(
