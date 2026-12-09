@@ -54,12 +54,13 @@ export function ago(iso: string, now = Date.now()) {
   return say.format(seconds, "second");
 }
 
-/** Reads one part, again on each planning change: its answer, or why it
- * could not be read. */
-function usePart<T>(path: string, changes: number) {
+/** Reads one part once `ready`, again on each planning change: its
+ * answer, or why it could not be read. */
+function usePart<T>(path: string, changes: number, ready = true) {
   const [value, setValue] = useState<T | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!ready) return;
     const request = new AbortController();
     api(path, undefined, request.signal)
       .then((answer) => {
@@ -73,7 +74,7 @@ function usePart<T>(path: string, changes: number) {
         setError(String(e));
       });
     return () => request.abort();
-  }, [path, changes]);
+  }, [path, changes, ready]);
   return { value, error };
 }
 
@@ -153,13 +154,20 @@ export function Overview({
   const data = overview.value;
   const recordTotal = (data?.kinds ?? []).reduce((n, k) => n + k.count, 0);
   // The parts that read every record (statuses from code, version
-  // progress, issues) are asked for together with it; each card fills when
-  // its own part answers.
+  // progress, issues) are asked for as soon as the counts have answered,
+  // whatever the design's size: the server reads one at a time, so the
+  // counts paint first, and each card fills when its own part answers.
+  const counted = !!data || !!overview.error;
   const progress = usePart<StudioOverviewProgress>(
     "overview/progress",
     changes,
+    counted,
   );
-  const checks = usePart<StudioOverviewChecks>("overview/checks", changes);
+  const checks = usePart<StudioOverviewChecks>(
+    "overview/checks",
+    changes,
+    counted,
+  );
   const checked = reportCounts(report);
   const declarations = new Map<string, number>();
   for (const s of symbols)
