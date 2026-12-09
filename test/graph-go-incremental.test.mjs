@@ -27,6 +27,9 @@ import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 
 const files = {
   "go.mod": "module example.com/m\n\ngo 1.22\n",
+  // Another module's file in a directory with no Go file: the resolution
+  // build sees its directory, and the analysis's notes build must too.
+  "web/app.ts": "export const app = 1;\n",
   "shape/shape.go":
     "package shape\n\ntype Shape interface{ Area() int }\n\ntype Named interface{ Name() string }\n",
   "box/box.go":
@@ -204,6 +207,13 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
           [0, true, 2],
           name,
         );
+      // What the notes build makes, the resolution build, which sees the
+      // same files, takes (one key, both builds): nothing is made twice.
+      assert.ok(
+        (graphWork.counts["go.implementsMade"] ?? 0) <=
+          (graphWork.counts["go.implementsHandedOver"] ?? 0),
+        name,
+      );
       const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));
       const path = join(base, `cold-${step}.sqlite`);
       const cold = openSqliteGraphStore(path, rows.project[0]);

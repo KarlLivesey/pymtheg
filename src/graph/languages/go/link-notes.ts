@@ -90,6 +90,8 @@ export function linkNotes(
   resolutionFiles?: ReadonlySet<string>,
   kept?: KeptState,
   source?: DependencySource,
+  /** Other modules' files, by path (the resolution build's too). */
+  otherFiles: readonly { path: string; module: string }[] = [],
 ): Map<string, Map<number, LinkNote>> {
   const symbols: GraphSymbol[] = [];
   const links: GraphLink[] = [];
@@ -132,13 +134,22 @@ export function linkNotes(
     moduleId,
     {
       projectId,
-      files,
+      // Other modules' files by path, as the resolution build is given
+      // them: the directory facts, and with them the implements decisions'
+      // key, are the same in both builds (resolve-implements.ts).
+      files: [
+        ...files,
+        ...otherFiles.map(({ path, module }) => ({
+          path,
+          module,
+          result: { status: "clean" as const, diagnostics: [], links: [] },
+        })),
+      ],
       contextFiles,
       symbols,
       links,
       ...(resolutionFiles ? { resolutionFiles } : {}),
-      // C-56: the notes build's own values (it is given only Go files, so its
-      // directory facts differ from the resolution build's).
+      // C-56: the notes build's own kept values.
       ...(kept
         ? {
             kept: {

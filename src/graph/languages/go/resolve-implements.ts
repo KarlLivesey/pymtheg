@@ -42,23 +42,34 @@ export interface ImplementsDecisions {
   ][];
 }
 
+/**
+ * The decisions this process made last in each resolver mode, under their
+ * key: the next build with the same key (the resolution build after the
+ * notes build of one run, which see the same files) takes them instead of
+ * making them again, and they are not held after that.
+ */
+const lastMade = new Map<
+  string,
+  { key: string; decisions: ImplementsDecisions }
+>();
+
 export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
-  // C-56: a session keeps the decisions under a key of everything they
-  // are made from; a different key returns nothing, and they are made
-  // again. Each build keeps its own: the notes build sees only Go files,
-  // the resolution build every stored file, so their directory facts (in
-  // the key) differ wherever a directory holds no Go file. The resolver
-  // that ignores lossy packages keeps its own as well (its decisions
-  // differ).
+  // C-56: the decisions are used again under a key of everything they are
+  // made from (a session keeps them; within a run, `lastMade` hands them
+  // from one build to the next); a different key finds nothing, and they
+  // are made again. The resolver that ignores lossy packages has its own
+  // (the mode is in the key; its decisions differ).
   const kept = r.context.kept;
   const name = r.ignoreLossy ? IMPLEMENTS_LOSSLESS : IMPLEMENTS;
-  const key = kept ? implementsKey(r) : undefined;
-  const held = key
-    ? (kept!.get(name, key) as ImplementsDecisions | undefined)
-    : undefined;
+  const key = implementsKey(r);
+  const fromKept = kept?.get(name, key) as ImplementsDecisions | undefined;
+  const made = lastMade.get(name);
+  lastMade.delete(name);
+  const handed = made?.key === key ? made.decisions : undefined;
+  const held = fromKept ?? handed;
   let decisions: ImplementsDecisions;
   if (held && knowsAll(r, held)) {
-    count("go.implementsReused");
+    count(fromKept ? "go.implementsReused" : "go.implementsHandedOver");
     decisions = held;
     // Under the tests, and when asked (seeded edits), the kept value is
     // made again and must be identical, or the run fails.
@@ -73,7 +84,9 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
     count("go.implementsMade");
     decisions = implementsDecisions(r);
   }
-  if (key) kept!.set(name, key, decisions);
+  kept?.set(name, key, decisions);
+  // Handed on to the next build, unless they were taken from the last one.
+  if (decisions !== handed) lastMade.set(name, { key, decisions });
   // Under the test suite the decisions cross JSON before they are used, so
   // every Go test shows they are plain data, as a kept value must be.
   applyImplements(

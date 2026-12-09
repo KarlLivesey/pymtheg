@@ -370,6 +370,10 @@ export async function analyzeModule(
           ...(emits ? { emit, reviseEmitted } : {}),
           ...(light ? { fullRecords } : {}),
           contextFiles: ownContexts,
+          otherFiles: [...run.claims]
+            .filter(([, owner]) => owner.id !== module.id)
+            .map(([path, owner]) => ({ path, module: owner.id }))
+            .sort((a, b) => compare(a.path, b.path)),
           changedFiles: [...run.changed]
             .filter((path) => inputSet.has(path) || oldPaths.has(path))
             .sort(compare),

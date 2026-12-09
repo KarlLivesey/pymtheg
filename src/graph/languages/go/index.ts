@@ -483,6 +483,7 @@ async function analyze(
         scope,
         context.kept,
         dependencySource,
+        context.otherFiles,
       ),
     ),
   );

@@ -374,6 +374,13 @@ export interface ProjectAnalysisContext {
   reviseEmitted?: (revise: (file: AnalyzedFile) => AnalyzedFile) => void;
   /** All matching declared context files, including unchanged ones. Missing files are absent. */
   contextFiles: readonly ContextFile[];
+  /**
+   * The captured files other modules claim, by path and module, in path
+   * order (nothing of them is read): the files a resolver is handed for
+   * their paths, so an analysis that decides as its resolver does sees the
+   * same tree.
+   */
+  otherFiles?: readonly { path: string; module: string }[];
   changedFiles: readonly string[];
   /** Prior facts for every edited file. Present only when a scoped result can be used. */
   previousFiles?: ReadonlyMap<string, GraphFile>;
