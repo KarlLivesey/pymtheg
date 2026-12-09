@@ -564,30 +564,35 @@ function commit(
   );
   for (const [kind, key, hash] of values) value.run(kind, key, hash);
   if (marks) indexRecordTriggers(db, false);
-  // Each value its record holds otherwise. One with no record, or whose
-  // record is gone, is a new record: a gone one is its previous.
-  db.exec(
-    `INSERT INTO temp.commit_changes SELECT CASE WHEN s.hash IS NULL THEN ${newId} ELSE s.id END,v.kind,v.key,s.hash,v.hash,CASE WHEN s.hash IS NULL THEN s.id END FROM temp.commit_values v LEFT JOIN shared_record_ids s ON s.kind=v.kind AND s.key=v.key WHERE s.hash IS NOT v.hash AND NOT (s.id IS NULL AND v.hash IS NULL);` +
-      "INSERT OR IGNORE INTO shared_record_lineage SELECT previous,kind,key,NULL FROM temp.commit_changes WHERE previous IS NOT NULL;" +
-      "INSERT INTO shared_record_lineage SELECT record,kind,key,previous FROM temp.commit_changes WHERE previous IS NOT NULL;" +
-      "INSERT INTO shared_record_ids SELECT kind,key,record,after FROM temp.commit_changes WHERE true ON CONFLICT(kind,key) DO UPDATE SET id=excluded.id,hash=excluded.hash;",
-  );
-  // Every value's record now holds its digest, so records the values no
-  // longer hold are the store's live index records past the values' own.
-  const live = (table: string) =>
-    Number(
-      db
-        .prepare(
-          `SELECT count(*) AS n FROM ${table} WHERE kind IN ('document','entity','link') AND hash IS NOT NULL`,
-        )
-        .get()!.n,
-    );
-  if (replace && live("shared_record_ids") > live("temp.commit_values"))
+  // Made again however this ends: a write refused part way leaves the
+  // transaction open to its caller, who may go on with it.
+  try {
+    // Each value its record holds otherwise. One with no record, or whose
+    // record is gone, is a new record: a gone one is its previous.
     db.exec(
-      "INSERT INTO temp.commit_changes SELECT id,NULL,NULL,hash,NULL,NULL FROM shared_record_ids s WHERE kind IN ('document','entity','link') AND hash IS NOT NULL AND NOT EXISTS (SELECT 1 FROM temp.commit_values v WHERE v.kind=s.kind AND v.key=s.key);" +
-        "UPDATE shared_record_ids SET hash=NULL WHERE id IN (SELECT record FROM temp.commit_changes WHERE kind IS NULL);",
+      `INSERT INTO temp.commit_changes SELECT CASE WHEN s.hash IS NULL THEN ${newId} ELSE s.id END,v.kind,v.key,s.hash,v.hash,CASE WHEN s.hash IS NULL THEN s.id END FROM temp.commit_values v LEFT JOIN shared_record_ids s ON s.kind=v.kind AND s.key=v.key WHERE s.hash IS NOT v.hash AND NOT (s.id IS NULL AND v.hash IS NULL);` +
+        "INSERT OR IGNORE INTO shared_record_lineage SELECT previous,kind,key,NULL FROM temp.commit_changes WHERE previous IS NOT NULL;" +
+        "INSERT INTO shared_record_lineage SELECT record,kind,key,previous FROM temp.commit_changes WHERE previous IS NOT NULL;" +
+        "INSERT INTO shared_record_ids SELECT kind,key,record,after FROM temp.commit_changes WHERE true ON CONFLICT(kind,key) DO UPDATE SET id=excluded.id,hash=excluded.hash;",
     );
-  if (marks) indexRecordTriggers(db, true);
+    // Every value's record now holds its digest, so records the values no
+    // longer hold are the store's live index records past the values' own.
+    const live = (table: string) =>
+      Number(
+        db
+          .prepare(
+            `SELECT count(*) AS n FROM ${table} WHERE kind IN ('document','entity','link') AND hash IS NOT NULL`,
+          )
+          .get()!.n,
+      );
+    if (replace && live("shared_record_ids") > live("temp.commit_values"))
+      db.exec(
+        "INSERT INTO temp.commit_changes SELECT id,NULL,NULL,hash,NULL,NULL FROM shared_record_ids s WHERE kind IN ('document','entity','link') AND hash IS NOT NULL AND NOT EXISTS (SELECT 1 FROM temp.commit_values v WHERE v.kind=s.kind AND v.key=s.key);" +
+          "UPDATE shared_record_ids SET hash=NULL WHERE id IN (SELECT record FROM temp.commit_changes WHERE kind IS NULL);",
+      );
+  } finally {
+    if (marks) indexRecordTriggers(db, true);
+  }
   const clear = () =>
     db.exec("DELETE FROM temp.commit_values;DELETE FROM temp.commit_changes;");
   if (!db.prepare("SELECT 1 FROM temp.commit_changes LIMIT 1").get())

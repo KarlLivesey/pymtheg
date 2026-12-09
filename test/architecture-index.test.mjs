@@ -290,6 +290,29 @@ test("records keep unverified status, unknown fields and stable IDs across renam
         commitIndexRecords(history, headRecords, "c1", "s1", time),
       );
       if (touched) db.exec("UPDATE shared_record_ids SET hash = hash");
+      if (touched) {
+        // A commit refused part way, after it set the mark's triggers
+        // aside, leaves them in place, before its rollback and after.
+        const triggers = () =>
+          db
+            .prepare(
+              "SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'index_records_%'",
+            )
+            .get().n;
+        db.exec(
+          "CREATE TEMP TRIGGER refuse BEFORE INSERT ON shared_record_ids BEGIN SELECT RAISE(ABORT, 'refused'); END",
+        );
+        db.exec("BEGIN");
+        assert.throws(
+          () =>
+            commitIndexRecords(history, ["entity", "new", "x"], "c", "s", time),
+          /refused/,
+        );
+        assert.equal(triggers(), 3);
+        db.exec("ROLLBACK");
+        db.exec("DROP TRIGGER refuse");
+        assert.equal(triggers(), 3);
+      }
       let full = false;
       inTransaction(() =>
         touched === undefined
