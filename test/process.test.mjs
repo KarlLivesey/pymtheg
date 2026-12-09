@@ -89,6 +89,40 @@ test("exiting leader cannot leave a child holding output pipes", async () => {
   assert.equal(r.kind, "exited");
   assert.match(r.stdout, /CHILD_READY/);
   assert.match(r.stdout, /CHILD_EXITING/);
+  // Once the exit grace has ended (the descendant keeps the pipes open), the
+  // leader's exit is the outcome: an abort or timeout after it changes
+  // nothing. The test owns every deadline and orders them.
+  const holder = `process.on('SIGTERM',()=>{});process.send('READY');setInterval(()=>{},1000);`;
+  const exiting = `const c=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(holder)}],{stdio:['ignore','inherit','inherit','ipc']});c.once('message',()=>{c.disconnect();c.unref();});`;
+  for (const late of ["abort", "timeout"]) {
+    const controller = new AbortController();
+    const deadlines = [];
+    const clock = {
+      schedule(callback, milliseconds) {
+        deadlines.push({ callback, milliseconds });
+        if (milliseconds === 120)
+          queueMicrotask(() => {
+            callback();
+            if (late === "abort") controller.abort();
+            else deadlines.find((d) => d.milliseconds === 2000).callback();
+          });
+        return deadlines.length;
+      },
+      cancel() {},
+    };
+    const ended = await productionRunProcess(
+      process.execPath,
+      ["-e", exiting],
+      {
+        cwd: process.cwd(),
+        clock,
+        ...(late === "abort"
+          ? { signal: controller.signal }
+          : { timeoutMs: opts.timeoutMs }),
+      },
+    );
+    assert.deepEqual([ended.kind, ended.code], ["exited", 0], late);
+  }
 });
 
 test("output limits are explicit failures", async () => {
