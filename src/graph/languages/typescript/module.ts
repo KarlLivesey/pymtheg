@@ -19,6 +19,51 @@ import {
   type ModelMemo,
 } from "./project.js";
 import type { KeptParses } from "./project-parses.js";
+import { checkSummaries, names, summarized } from "./stored-summary.js";
+
+/**
+ * The complete records naming each edited or failed file, read for a light
+ * input before its analysis (`linkedRecords`), by analysis context.
+ */
+const namedRecords = new WeakMap<
+  object,
+  (path: string) => readonly GraphFile[]
+>();
+
+/**
+ * The complete records of the files whose stored summary names an edited
+ * file or a failed one (the paths a scoped analysis asks about: targets to
+ * move, `quiet`), each path's among them. Under the test suite, every
+ * light record's summary is checked against its complete record first.
+ */
+async function linkedRecords(
+  context: {
+    files: readonly GraphFile[];
+    changedFiles: readonly string[];
+    fullRecords?: (paths: readonly string[]) => Promise<GraphFile[]>;
+  },
+  paths: ReadonlySet<string>,
+): Promise<(path: string) => readonly GraphFile[]> {
+  const asked = new Set(context.changedFiles);
+  for (const file of context.files)
+    if (file.result.status === "failed") asked.add(file.path);
+  if (process.env.PYMTHEG_TEST === "1")
+    checkSummaries(
+      context.files.filter(
+        (file) =>
+          (file.result.data as { analyzer?: unknown } | undefined)?.analyzer ===
+          MODULE_VERSION,
+      ),
+      await context.fullRecords!([...paths]),
+      paths,
+      asked,
+    );
+  const naming = context.files
+    .filter((file) => [...asked].some((path) => names(file, path)))
+    .map((file) => file.path);
+  const whole = naming.length ? await context.fullRecords!(naming) : [];
+  return (path) => whole.filter((file) => names(file, path));
+}
 
 /** The kept state name of the project model's per-file memo. */
 const MODEL_MEMO = "project-model-memo";
@@ -164,6 +209,17 @@ export function typescriptAnalysis(
               files: checked,
               resolutionFiles: checked.map((file) => file.path),
             };
+          // A light input holds no links: the stored records are read whole.
+          if (context.fullRecords)
+            return context
+              .fullRecords(kept.map((file) => file.path))
+              .then((whole) => [
+                ...whole.map((file) => ({
+                  path: file.path,
+                  result: file.result,
+                })),
+                ...checked,
+              ]);
           return [
             ...kept.map((file) => ({ path: file.path, result: file.result })),
             ...checked,
@@ -212,11 +268,20 @@ export function typescriptAnalysis(
        */
       const quietFailures = new Map<string, boolean>();
       let storedResults: { item: GraphFile; links: string }[] | undefined;
-      const resultLinks = () =>
-        (storedResults ??= [
-          ...files,
-          ...(context.previousFiles?.values() ?? []),
-        ].map((item) => ({ item, links: JSON.stringify(item.result.links) })));
+      /** The complete records that name a path (light input), if known. */
+      const named = namedRecords.get(context);
+      const resultLinks = (path: string) =>
+        named
+          ? [...named(path), ...(context.previousFiles?.values() ?? [])].map(
+              (item) => ({ item, links: JSON.stringify(item.result.links) }),
+            )
+          : (storedResults ??= [
+              ...files,
+              ...(context.previousFiles?.values() ?? []),
+            ].map((item) => ({
+              item,
+              links: JSON.stringify(item.result.links),
+            })));
       const sideEffectImport = (file: GraphFile, start: number) => {
         const source = ts.createSourceFile(
           toVirtual(file.path),
@@ -245,7 +310,7 @@ export function typescriptAnalysis(
         const answer =
           !!failure &&
           !failure.names.length &&
-          resultLinks().every(
+          resultLinks(path).every(
             ({ item, links }) =>
               !links.includes(named) ||
               item.result.links.every(
@@ -270,6 +335,7 @@ export function typescriptAnalysis(
           quiet,
           buildModel: () => buildModel(true),
           run,
+          ...(named ? { named } : {}),
         };
         const candidate = scopedCandidate(attempt);
         if (candidate) {
@@ -410,21 +476,51 @@ export function typescriptAnalysis(
   // C-40: an analysis leaves no program behind (see releaseLibraryFiles),
   // nor the last node a checker was asked about, which holds its file.
   const analyze = module.analyze;
-  module.analyze = (context) => {
+  module.analyze = (given) => {
     const release = () => {
       releaseLibraryFiles();
       forgetAsked();
     };
-    let result: ReturnType<typeof analyze>;
-    try {
-      result = analyze(context);
-    } catch (error) {
+    // Each result records what other files' analyses read of its links
+    // (stored-summary.ts), so a later scoped run reads light records.
+    const paths = new Set(given.files.map((file) => file.path));
+    const summary = (file: AnalyzedFile): AnalyzedFile => {
+      const result = summarized(file.result, paths);
+      return result === file.result ? file : { ...file, result };
+    };
+    const { emit, reviseEmitted } = given;
+    const context: typeof given = {
+      ...given,
+      ...(emit && { emit: (file) => emit(summary(file)) }),
+      ...(reviseEmitted && {
+        reviseEmitted: (revise) =>
+          reviseEmitted((file) => summary(revise(file))),
+      }),
+    };
+    const summarizedOutput = (output: Awaited<ReturnType<typeof analyze>>) =>
+      "files" in output
+        ? { ...output, files: output.files.map(summary) }
+        : output.map(summary);
+    const start = () => {
+      let result: ReturnType<typeof analyze>;
+      try {
+        result = analyze(context);
+      } catch (error) {
+        release();
+        throw error;
+      }
+      if (result instanceof Promise)
+        return result.then(summarizedOutput).finally(release);
       release();
-      throw error;
-    }
-    if (result instanceof Promise) return result.finally(release);
-    release();
-    return result;
+      return summarizedOutput(result);
+    };
+    // Only a scoped analysis reads other files' links (it needs the
+    // previous records the core hands when it can reuse the analysis).
+    if (!given.fullRecords || !given.previousFiles) return start();
+    return linkedRecords(given, paths).then((named) => {
+      namedRecords.set(context, named);
+      return start();
+    });
   };
   return module;
 }

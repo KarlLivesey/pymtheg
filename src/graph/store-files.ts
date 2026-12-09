@@ -57,6 +57,26 @@ export function factsText(
   return facts;
 }
 
+/**
+ * The stored records of these paths without their results' symbols and
+ * links (empty arrays), in path order: the rest is decoded as stored.
+ */
+export function lightFiles(
+  db: DatabaseSync,
+  paths: readonly string[],
+): GraphFile[] {
+  const select = db.prepare(
+    "SELECT json_set(body,'$.result.symbols',json('[]'),'$.result.links',json('[]')) AS body FROM graph_files WHERE path=?",
+  );
+  const files: GraphFile[] = [];
+  for (const path of [...new Set(paths)].sort(compare)) {
+    const row = select.get(path);
+    if (row) files.push(decodeFile(row.body as string));
+  }
+  count("store.lightRecordsRead", files.length);
+  return files;
+}
+
 /** The stored record of one file, decoded. */
 export function readFile(
   db: DatabaseSync,

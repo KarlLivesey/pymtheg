@@ -17,6 +17,7 @@ import {
   type ProjectModel,
 } from "./project.js";
 import { neutralizeAssumed } from "./untrusted.js";
+import { compilerLimited, taintLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
   checkerSurface,
@@ -55,6 +56,11 @@ export interface ScopedAttempt {
   readonly quiet: (path: string) => boolean;
   readonly buildModel: () => ProjectModel;
   readonly run: (model: ProjectModel, scope: Scope) => AnalyzedFile[];
+  /**
+   * The complete records of the files whose stored record names `path`
+   * (light input: `files` holds no links). Absent, every file in `files`.
+   */
+  readonly named?: (path: string) => readonly GraphFile[];
 }
 
 /**
@@ -74,11 +80,7 @@ export function complete(result: ParseResult): boolean {
     !result.diagnostics.some((item) =>
       /exhausted its stack|overflowed/.test(item.message),
     ) &&
-    !result.links.some(
-      (link) =>
-        (link.data as { reason?: unknown } | undefined)?.reason ===
-        "compiler-limit",
-    )
+    !compilerLimited(result)
   );
 }
 /** A complete stored result with the programs that loaded it. */
@@ -113,22 +115,7 @@ export function recoveredBaseline(result: ParseResult): boolean {
     data.compilerBaseline !== undefined
   );
 }
-export function taintLimited(result: ParseResult): boolean {
-  return result.links.some((link) => {
-    const data = link.data as
-      | {
-          reason?: unknown;
-          byProject?: Record<string, { reason?: unknown }>;
-        }
-      | undefined;
-    return (
-      data?.reason === "taint-budget-exhausted" ||
-      Object.values(data?.byProject ?? {}).some(
-        (variant) => variant.reason === "taint-budget-exhausted",
-      )
-    );
-  });
-}
+export { taintLimited };
 /**
  * Whether this file's receiver walks in `project` may have read the file at
  * `path`: its recorded reads (receiver-arms-walk.ts) name it, or it walked
@@ -709,7 +696,8 @@ export function scopedAnalysis(
   const keys = rekey(previous.result.symbols, item.result.symbols);
   if (!keys && !hooks.trustSurface) return declined("declarations do not pair");
   const moved: AnalyzedFile[] = [];
-  for (const file of keys ? files : []) {
+  // Only a file whose facts name the edited file can have one to move.
+  for (const file of keys ? (attempt.named?.(path) ?? files) : []) {
     if (file.path === path || walkers.has(file.path)) continue;
     const next = moveTargets(file.result, path, keys!);
     if (!next) return declined("unknown target key");
