@@ -227,6 +227,7 @@ pub fn talk() {
 pub fn make() -> Vec<u8> {
     Vec::new()
 }
+use crate::b::helper as later;
 `,
   // Sol review of 3d7fe37e, item 2: an item under an attribute macro the
   // route cannot see through, in its own module.
@@ -310,6 +311,9 @@ export function gateScip(answer = [GO], overrides = {}) {
         : []),
       ...(overrides.vecNew
         ? [[...at(lib, "Vec::new()", "new"), overrides.vecNew, false]]
+        : []),
+      ...(overrides.later
+        ? [[...at(lib, "helper as later", "helper"), overrides.later, false]]
         : []),
     ],
     // Every module of the crate is indexed, as rust-analyzer would.

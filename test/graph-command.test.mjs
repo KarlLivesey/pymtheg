@@ -134,6 +134,13 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     broken(file);
     assert.ok(file.data.symbols.some((s) => s.name === "LeafGo"));
     assert.ok(file.data.links.some((l) => l.certainty === "unresolved"));
+    // In written order, not by link id: a limited preview is the first.
+    const written = file.data.links.map((l) => [l.line, l.column]);
+    assert.ok(written.length > 1);
+    assert.deepEqual(
+      written,
+      [...written].sort((x, y) => x[0] - y[0] || x[1] - y[1]),
+    );
     // Every subcommand's JSON answer and its text (formatGraph, which the
     // CLI prints) name the failed file; the CLI itself is run for an index
     // (progress on stderr) and a query, in JSON and in text.

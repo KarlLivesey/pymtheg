@@ -413,10 +413,13 @@ export async function fuzz({
     url("graph/languages/rust/positions.js")
   );
   const { parseRust } = await import(url("graph/languages/rust/parse.js"));
+  // Both parses must give labels: two raw-offset fallbacks (an overflow)
+  // would compare equal without labelling anything.
   const shifted = async (path, text) => {
     const label = async (source) =>
-      JSON.stringify(labelPositions(await parseRust({ path, text: source }))?.result);
-    return (await label(text)) === (await label(`   ${text}`));
+      labelPositions(await parseRust({ path, text: source }))?.result;
+    const [a, b] = [await label(text), await label(`   ${text}`)];
+    return !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
   };
   // Every Rust analysis here also checks that setup reads only the surface;
   // the flag is set inside the try that restores it as it was.
@@ -441,6 +444,8 @@ export async function fuzz({
     shiftChecks: 0,
     // With --session: Rust facts the kept analysis worker supplied.
     residentFactsKept: 0,
+    // With --session: runs whose kept resolver setup stood for theirs.
+    keptSetupReused: 0,
   };
   const mismatches = [];
   const setOrder = (order) => {
@@ -488,6 +493,8 @@ export async function fuzz({
       if (run) sessions.completeRun(run, (completed = `run-${counts.edits}`));
       counts.residentFactsKept +=
         graphWork.counts["analyze.rust.residentFactsKept"] ?? 0;
+      counts.keptSetupReused +=
+        graphWork.counts["analyze.rust.keptSetupReused"] ?? 0;
       return { ...graphWork.counts };
     } catch (error) {
       if (run) sessions.abandonRun(run);

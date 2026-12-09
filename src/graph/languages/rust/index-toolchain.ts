@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // C-43: the toolchain route's answers, decided against the source-only ones.
+import { compare } from "../../identity.js";
 import type {
   AnalyzedFile,
   GraphLink,
@@ -19,6 +20,28 @@ import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
 import { ALL_FEATURES_SETTING } from "./toolchain-feature-gates.js";
 
 const DISAGREEMENT_LIMIT = 50;
+
+type Disagreement = {
+  file: string;
+  range: [number, number];
+  kind: string;
+  name: string;
+  sourceOnly: string;
+  toolchain: string;
+};
+/** Where a disagreement is written: by file, then position. */
+const byPosition = (x: Disagreement, y: Disagreement) =>
+  compare(x.file, y.file) ||
+  x.range[0] - y.range[0] ||
+  x.range[1] - y.range[1] ||
+  compare(x.kind, y.kind) ||
+  compare(x.name, y.name);
+/** The first `DISAGREEMENT_LIMIT` by position, whatever order they came in. */
+function firstByPosition(found: Disagreement[]): Disagreement[] {
+  found.sort(byPosition);
+  found.length = Math.min(found.length, DISAGREEMENT_LIMIT);
+  return found;
+}
 
 /**
  * C-43: decide each link the strict join answered. An answer is definite for
@@ -45,7 +68,9 @@ export function decideToolchain(
   void moduleGated;
   void moduleTwin;
   const counts: Record<string, number> = {};
-  const disagreements: Json[] = [];
+  // A file's links come surface first (parse.ts), not in written order:
+  // the sample is the first by position (pruned as it grows).
+  let disagreements: Disagreement[] = [];
   const bump = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
   /**
    * D24: a library answer is offered here and decided in the resolve phase.
@@ -219,15 +244,16 @@ export function decideToolchain(
       let from: "definite" | "candidates" | "unresolved";
       if (r?.targetId) {
         if (r.targetId !== target) {
-          if (disagreements.length < DISAGREEMENT_LIMIT)
-            disagreements.push({
-              file: f.path,
-              range: [l.range.start, l.range.end],
-              kind: l.kind,
-              name: l.targetName,
-              sourceOnly: r.targetId,
-              toolchain: target,
-            });
+          if (disagreements.length >= 4 * DISAGREEMENT_LIMIT)
+            disagreements = firstByPosition(disagreements);
+          disagreements.push({
+            file: f.path,
+            range: [l.range.start, l.range.end],
+            kind: l.kind,
+            name: l.targetName,
+            sourceOnly: r.targetId,
+            toolchain: target,
+          });
           return kept("kept:source-only-differs");
         }
         from = "definite";
@@ -292,5 +318,5 @@ export function decideToolchain(
       return { ...l, data: decided };
     });
   });
-  return { counts, disagreements };
+  return { counts, disagreements: firstByPosition(disagreements) };
 }

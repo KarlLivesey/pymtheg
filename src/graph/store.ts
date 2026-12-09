@@ -757,7 +757,8 @@ export function linksForFile(
 ): GraphLink[] {
   store.readCheckpoint?.();
   if (limit !== undefined) symbolRows.queryLimit(limit);
-  return selectLinks(store, "l.file=?", [path], limit);
+  // Where each is written: a preview is the file's first links.
+  return selectLinks(store, "l.file=?", [path], limit, sourceOrder);
 }
 export function callLinks(
   store: SqliteGraphStore,
