@@ -15,6 +15,7 @@ import {
   stdTraitItems,
   type StdPath,
 } from "./std-table.js";
+import { moduleTable } from "./owned-caches.js";
 
 type PreludeNamespace = "type" | "value" | "macro" | "derive";
 
@@ -39,6 +40,7 @@ type Preludes = {
   homes: Map<string, string>;
 };
 let preludes: Preludes | undefined;
+moduleTable("library-std.preludes", () => preludes, () => (preludes = undefined));
 
 /**
  * The standard preludes, `{std,core}::prelude::rust_20xx` and the root bang
@@ -183,6 +185,7 @@ export function standardValuePathKind(
 }
 
 let traitsByItem: Map<string, string[]> | undefined;
+moduleTable("library-std.traitsByItem", () => traitsByItem, () => (traitsByItem = undefined));
 /**
  * For a std type path's function the type declares no inherent item of
  * (`String::from`): the std traits that declare a stable function of the
@@ -225,6 +228,7 @@ export function standardHome(unit: string, key: string): string | undefined {
 }
 
 const preludeTraits = new Map<string, Set<string>>();
+moduleTable("library-std.preludeTraits", () => preludeTraits, () => preludeTraits.clear());
 /** The traits the std and core preludes of an edition bring into scope. */
 export function preludeTraitKeys(edition: Edition): ReadonlySet<string> {
   let keys = preludeTraits.get(edition);
@@ -240,6 +244,7 @@ export function preludeTraitKeys(edition: Edition): ReadonlySet<string> {
 }
 
 let rootMacros: Map<string, Set<string>> | undefined;
+moduleTable("library-std.rootMacros", () => rootMacros, () => (rootMacros = undefined));
 /**
  * The standard crates (`core`, `alloc`, `std`) whose root exports a stable
  * bang macro of this name, from the generated table.
@@ -263,6 +268,7 @@ export function standardMacroUnits(name: string): ReadonlySet<string> {
 }
 
 let traitsByName: Map<string, string[]> | undefined;
+moduleTable("library-std.traitsByName", () => traitsByName, () => (traitsByName = undefined));
 /** Keys of the standard traits whose public paths end in `name`. */
 export function standardTraitsNamed(name: string): readonly string[] {
   if (!traitsByName) {

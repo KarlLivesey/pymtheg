@@ -8,14 +8,16 @@
  * caches, so nothing is shared. Everything setup leaves is then compared:
  * every field of the resolver but its context, the dependency reader, and
  * what any cache holds for an object they reach (the resolver's weak maps,
- * and the modules' caches, owned-caches.ts). A kept setup can then stand
+ * and the modules' caches, owned-caches.ts), and each module-level table
+ * (owned-caches.ts), cleared before each replay so each builds its own. A
+ * kept setup can then stand
  * for any edit that leaves the surface unchanged. Callbacks are not
  * compared: they report to the analysis, and are no-ops here.
  */
 import type { GraphSymbol } from "../../types.js";
 import { openDependencySources } from "./dependency-source.js";
 import { FILE_LOCAL_LINKS } from "./incremental.js";
-import { ownedCaches } from "./owned-caches.js";
+import { moduleTables, ownedCaches } from "./owned-caches.js";
 import { setUpResolver, type resolveRust } from "./resolve.js";
 import { RustResolver } from "./resolve-state.js";
 
@@ -121,13 +123,22 @@ function canon(
  * each with where its text first differs (the full, then the surface one).
  */
 export function setupSurfaceDifferences(args: Args): string[] {
-  const full = new RustResolver(...replay(args, false));
-  const surface = new RustResolver(...replay(args, true));
-  setUpResolver(full);
-  setUpResolver(surface);
+  // Module-level tables are cleared before each replay and read after it,
+  // then cleared again: the run's own setup builds them anew.
+  const run = (surface: boolean) => {
+    for (const table of moduleTables()) table.clear();
+    const st = new RustResolver(...replay(args, surface));
+    setUpResolver(st);
+    return { st, tables: moduleTables().map((table) => table.read()) };
+  };
+  const fullRun = run(false);
+  const surfaceRun = run(true);
+  for (const table of moduleTables()) table.clear();
+  const full = fullRun.st,
+    surface = surfaceRun.st;
   // Each replay's state, its dependency reader, and every cache keyed by an
   // object it reaches: the resolver's own weak maps and the modules' ones.
-  const fields = (st: RustResolver) => {
+  const fields = (st: RustResolver, held: readonly unknown[]) => {
     const own = st as unknown as Record<string, unknown>;
     const weak = [
       ...Object.values(own).filter((v) => v instanceof WeakMap),
@@ -145,10 +156,14 @@ export function setupSurfaceDifferences(args: Args): string[] {
         `(cache ${i})`,
         cache.has(st) ? text(cache.get(st)) : "",
       ]),
+      ...moduleTables().map((table, i): [string, string] => [
+        `(module ${table.name})`,
+        text(held[i]),
+      ]),
     ]);
   };
-  const a = fields(full),
-    b = fields(surface);
+  const a = fields(full, fullRun.tables),
+    b = fields(surface, surfaceRun.tables);
   const differing: string[] = [];
   for (const [field, x] of a) {
     const y = b.get(field) ?? "";

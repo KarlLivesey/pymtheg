@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { moduleTable } from "./owned-caches.js";
 
 export const RUST_STD_TABLE = fileURLToPath(
   new URL(
@@ -259,6 +260,7 @@ export function parseRustStdTable(text: string): RustStdTable {
 }
 
 let loaded: RustStdTable | undefined;
+moduleTable("std-table.loaded", () => loaded, () => (loaded = undefined));
 
 export function rustStdTable(): RustStdTable {
   loaded ??= parseRustStdTable(
@@ -322,6 +324,7 @@ export function stdMayImplement(owner: string, trait: string): boolean {
 }
 
 let members: Map<string, StdTraitItem[]> | undefined;
+moduleTable("std-table.members", () => members, () => (members = undefined));
 /** A trait's associated items; none when the table is uncertain about one. */
 export function stdTraitMembers(trait: string): readonly StdTraitItem[] {
   if (!members) {
@@ -335,6 +338,7 @@ export function stdTraitMembers(trait: string): readonly StdTraitItem[] {
 }
 
 let stableKeys: Set<string> | undefined;
+moduleTable("std-table.stableKeys", () => stableKeys, () => (stableKeys = undefined));
 /** Whether some public path names this key as a stable item. */
 export function stdKeyStable(key: string): boolean {
   if (!stableKeys) {
