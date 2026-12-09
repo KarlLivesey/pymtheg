@@ -118,7 +118,7 @@ export function batchedReads(
   const of = (id: string) => holder.get(id)?.records ?? records;
   /** A list of IDs the pass will judge next, read together. */
   const listed = (ids: string[]) => {
-    read(ids);
+    if (ids.length) read(ids);
     return ids;
   };
   return {
