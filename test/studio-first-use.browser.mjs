@@ -110,7 +110,7 @@ try {
   await page.keyboard.press("Escape");
   // With a design file and no plan yet, the Overview's plan card leads to
   // where a plan starts: adding a planning record.
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Pymtheg: Overview" }).click();
   await page
     .getByRole("region", { name: "Overview" })
     .getByRole("button", { name: "No plan yet: add a planning record" })

@@ -13,7 +13,6 @@ export function TopBar({
   architectureOpen,
   codeGraphOpen,
   modalOpen,
-  onHome,
   onSetup,
   onImport,
   onConnect,
@@ -29,7 +28,6 @@ export function TopBar({
   architectureOpen: boolean;
   codeGraphOpen: boolean;
   modalOpen: boolean;
-  onHome: () => void;
   onSetup: () => void;
   onImport: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onConnect: () => void;
@@ -42,12 +40,16 @@ export function TopBar({
   const reportInput = useRef<HTMLInputElement>(null);
   return (
     <header className="topbar" inert={modalOpen}>
+      {/* The brand opens the Overview, Studio's home screen. */}
       <a
         href="#"
         className="brand"
+        aria-label="Pymtheg: Overview"
+        title="Overview"
+        aria-current={overviewOpen ? "page" : undefined}
         onClick={(e) => {
           e.preventDefault();
-          onHome();
+          onOverview();
         }}
       >
         <span className="brand-mark" aria-hidden="true">
@@ -102,13 +104,6 @@ export function TopBar({
         />
         <button className="quiet-action" onClick={onConnect}>
           Connect agent
-        </button>
-        <button
-          className="quiet-action"
-          aria-pressed={overviewOpen}
-          onClick={onOverview}
-        >
-          Overview
         </button>
         <button
           className="quiet-action"

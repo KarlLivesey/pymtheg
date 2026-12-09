@@ -88,7 +88,7 @@ try {
   ).toBeDisabled();
   // The Overview counts the current architecture: its links open that, not
   // the historical revision on show.
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Pymtheg: Overview" }).click();
   await page
     .getByRole("region", { name: "Overview" })
     .getByRole("article", { name: "Design" })
