@@ -36,10 +36,9 @@ export function StatusBar({
             ? `${current.status} · ${current.request.kind}`
             : "Ready"}
       </span>
-      <span>
-        {report ? `Snapshot ${report.snapshot.id.slice(0, 12)}` : "No run yet"}{" "}
-        · Buffer revision {revision}
-        <span className="status-separator">|</span>
+      <span
+        title={`${report ? `Snapshot ${report.snapshot.id.slice(0, 12)}` : "No run yet"} · buffer revision ${revision}`}
+      >
         <span aria-live="polite">
           {recovery.status === "saved"
             ? hasUnsavedWork

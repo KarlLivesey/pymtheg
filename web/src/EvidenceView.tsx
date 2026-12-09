@@ -45,11 +45,9 @@ export function EvidenceView({
   return (
     <>
       <div className="view-intro">
-        <h2>Know what was actually checked</h2>
-        <p>
-          Each claim keeps its method, scope, assumptions and unresolved work. A
-          finished check is not a proof of the whole program.
-        </p>
+        <h2 title="Each claim keeps its method, scope, assumptions and unresolved work; a finished check is not a proof of the whole program.">
+          Evidence
+        </h2>
         <details>
           <summary>What do the methods mean?</summary>
           <ul>

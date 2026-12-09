@@ -26,17 +26,15 @@ export function CostsView({
   return (
     <>
       <div className="view-intro">
-        <h2>Understand the work</h2>
+        <h2 title="Structural counters under declared assumptions, not elapsed-time predictions.">
+          Work
+        </h2>
         {costs.length > 200 && (
           <p>
             Showing the first 200 work results. Export the full report for every
             property.
           </p>
         )}
-        <p>
-          Structural counters under declared assumptions. These are not
-          elapsed-time predictions.
-        </p>
         <select
           aria-label="Compare work with run"
           value={baseline}

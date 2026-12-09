@@ -13,7 +13,6 @@ export function FileExplorer({
   architectureOpen,
   onNewDesign,
   onOpen,
-  onGuide,
 }: {
   project: ProjectView | null;
   file: string;
@@ -22,7 +21,6 @@ export function FileExplorer({
   architectureOpen: boolean;
   onNewDesign: () => void;
   onOpen: (path: string) => void;
-  onGuide: () => void;
 }) {
   const [fileQuery, setFileQuery] = useState(""),
     [fileLimit, setFileLimit] = useState(200);
@@ -92,16 +90,6 @@ export function FileExplorer({
             Show 200 more files
           </button>
         )}
-      </div>
-      <div className="sidebar-bottom">
-        <span className="section-label">YOUR DESIGN, EARLIER</span>
-        <p>
-          Find missing cases, multiplied work and unfinished lifecycles while
-          the design is still easy to change.
-        </p>
-        <button className="text-link" onClick={onGuide}>
-          How this workspace works ↗
-        </button>
       </div>
     </aside>
   );

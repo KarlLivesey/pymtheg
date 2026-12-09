@@ -48,11 +48,17 @@ try {
     ).click();
     await page.getByRole("dialog").first().waitFor();
   };
+  // The project's one-off actions sit in the top bar's Project menu.
+  const fromMenu = async (name) => {
+    await button("Project").click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+    await page.getByRole("dialog").first().waitFor();
+  };
   // A screen that loads after opening is audited in its settled state: this
   // project stores no architecture and has no code graph index.
   const screen = async (name, settled) => {
     await button(name).click();
-    await expect(page.getByRole("heading", { name: settled })).toBeVisible();
+    await expect(settled).toBeVisible();
   };
   const views = [
     ["workspace", async () => {}],
@@ -67,13 +73,24 @@ try {
     ].map((tab) => [tab.toLowerCase(), () => button(tab).click()]),
     ["scenario", () => dialog("Scenario")],
     ["guide", () => dialog(/Guide/)],
-    ["agent", () => dialog("Connect agent")],
-    ["project-setup", () => dialog("Project setup")],
+    ["agent", () => fromMenu("Connect agent")],
+    ["project-setup", () => fromMenu("Project setup")],
     [
       "architecture",
-      () => screen("Architecture", "Start with a requirement or decision"),
+      () =>
+        screen(
+          "Architecture",
+          page.getByText("No records or documents yet.", { exact: true }),
+        ),
     ],
-    ["code-graph", () => screen("Code graph", "No code graph yet")],
+    [
+      "code-graph",
+      () =>
+        screen(
+          "Code graph",
+          page.getByRole("heading", { name: "No code graph yet" }),
+        ),
+    ],
   ];
   for (const [view, open] of views) {
     await open();

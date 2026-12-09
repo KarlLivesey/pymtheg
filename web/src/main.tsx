@@ -506,7 +506,6 @@ function App() {
         architectureOpen={architectureOpen}
         onNewDesign={openNewDesign}
         onOpen={(path) => void openFile(path)}
-        onGuide={() => setHelp(true)}
       />
       <main className="main-workspace" inert={modalOpen}>
         {!!project?.inventoryWarnings?.length && (

@@ -94,13 +94,6 @@ a {
   display: flex;
   flex-direction: column;
 }
-.brand small {
-  font-size: 14px;
-  letter-spacing: 2px;
-  color: #8ca6b4;
-  font-weight: 600;
-  margin-top: 3px;
-}
 .brand-mark {
   position: relative;
   display: flex;
@@ -131,13 +124,60 @@ a {
   background: #6c8695;
   border-radius: 2px;
 }
-.local-pill {
-  font-size: 14px;
-  letter-spacing: 1px;
-  border: 1px solid #3a4f59;
+/* The views: the current one is underlined. */
+.view-switch {
+  display: flex;
+  align-self: stretch;
+  gap: 4px;
+}
+.view-switch .quiet-action {
+  flex-shrink: 0;
+  padding: 0 12px;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+}
+.view-switch .quiet-action[aria-pressed="true"] {
+  color: #fff;
+  font-weight: 600;
+  border-bottom-color: #40cbb5;
+}
+/* One menu of project actions, below its button. */
+.top-menu {
+  position: relative;
+}
+.top-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  background: #fff;
+  color: #1e2d35;
+  border: 1px solid #d7e1e5;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgb(20 35 45 / 18%);
+}
+.top-menu-list.align-start {
+  right: auto;
+  left: 0;
+}
+.top-menu-list [role="menuitem"] {
+  background: none;
+  border: 0;
   border-radius: 4px;
-  padding: 3px 5px;
-  color: #9db2bd;
+  padding: 8px 10px;
+  color: inherit;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+.top-menu-list [role="menuitem"]:hover,
+.top-menu-list [role="menuitem"]:focus-visible {
+  background: #eef4f6;
 }
 .top-actions {
   margin-left: auto;
@@ -283,21 +323,7 @@ kbd {
   margin-left: auto;
   flex-shrink: 0;
 }
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 20px 19px 25px;
-  border-top: 1px solid #e2e9ec;
-}
-.sidebar-bottom .section-label {
-  padding: 0;
-  font-size: 14px;
-}
-.sidebar-bottom p {
-  font-size: 14px;
-  line-height: 1.8;
-  color: #80939e;
-  margin: 12px 0;
-}
+
 .text-link {
   border: 0;
   background: none;
@@ -1176,6 +1202,13 @@ select {
   font-size: 25px;
   color: #9babb4;
 }
+.guide-notes {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: #50636d;
+  font-size: 14px;
+  line-height: 1.6;
+}
 .guide-steps {
   padding-left: 18px;
   color: #536976;
@@ -1287,9 +1320,7 @@ select {
   .project-breadcrumb {
     display: none;
   }
-  .sidebar-bottom {
-    padding: 14px;
-  }
+
   .editor-footer {
     display: none;
   }
@@ -1372,12 +1403,7 @@ select {
 .run-state {
   color: #286653;
 }
-.sidebar-bottom p {
-  color: #506774;
-}
-.sidebar-bottom .section-label {
-  font-size: 14px;
-}
+
 .cost-card small,
 .symbol-main small {
   color: #506774;
@@ -2773,6 +2799,13 @@ select {
     width: 100%;
     gap: 0.75rem;
   }
+  .view-switch {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .view-switch .quiet-action {
+    padding: 6px 10px;
+  }
   .workspace-toolbar {
     flex-wrap: wrap;
     gap: 0.75rem;
@@ -3451,14 +3484,20 @@ select {
     gap: 12px;
   }
   .sidebar .workspace-name,
-  .sidebar-bottom {
-    display: none;
-  }
   .sidebar .file-list {
     flex: 1;
     max-height: 150px;
     min-height: 0;
     padding: 0;
+  }
+  .sidebar .workspace-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sidebar .file-list {
+    min-width: 50%;
   }
   .sidebar .file-search {
     margin: 0 0 6px;
@@ -3880,33 +3919,19 @@ select {
 }
 
 /* Keep workspace actions inside the viewport, wrapping when needed. */
-.brand small,
 .top-actions .quiet-action {
   white-space: nowrap;
 }
-/* Below 1600px the actions take their own row, so the project name keeps
-   its place beside the brand. */
-@media (min-width: 701px) and (max-width: 1600px) {
+@media (min-width: 701px) and (max-width: 1200px) {
   .topbar {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 12px 24px;
-    padding: 14px 20px;
-  }
-  .topbar .project-breadcrumb {
-    display: flex;
-    justify-self: end;
-    max-width: 100%;
-  }
-  .topbar .project-title {
-    max-width: none;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    padding: 10px 20px;
   }
   .topbar .top-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
     flex-wrap: wrap;
     min-width: 0;
-    gap: 12px 24px;
+    gap: 8px 16px;
   }
 }
 
