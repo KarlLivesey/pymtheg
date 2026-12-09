@@ -40,7 +40,10 @@ function replay(args: Args, surface: boolean): Args {
           files: ctx.files.map((file) => {
             const { links } = file.result as { links?: { kind: string }[] };
             return links
-              ? { ...file, result: { ...file.result, links: links.filter(keep) } }
+              ? {
+                  ...file,
+                  result: { ...file.result, links: links.filter(keep) },
+                }
               : file;
           }),
           ...(ctx.dependencyReader
