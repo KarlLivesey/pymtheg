@@ -64,7 +64,15 @@ try {
     await browser.newContext({ viewport: { width: 1920, height: 1080 } })
   ).newPage();
   // Studio opens on the Overview: the open version's progress and the
-  // design's links to code, each tile opening the view that holds it.
+  // design's links to code, each tile opening the view that holds it. A
+  // part that cannot be read says so in its card, with nothing older shown.
+  await page.route("**/api/overview/checks", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "refused for this check" }),
+    }),
+  );
   await page.goto(app.url);
   const overview = page.getByRole("region", { name: "Overview" });
   const versionTile = overview.getByRole("article", { name: "Plan version" });
@@ -74,11 +82,10 @@ try {
   await expect(
     overview.getByRole("article", { name: "Design to code" }),
   ).toContainText("Links that hold2");
-  // A second opening shows the last answer at once, before the checked one.
-  const last = await fetch(new URL("/api/overview?cached=1", app.url), {
-    headers: { Authorization: "Bearer " + app.token },
-  }).then((r) => r.json());
-  assert.equal(last.code.links.ok, 2);
+  await expect(
+    overview.getByRole("article", { name: "Issues and checks" }),
+  ).toContainText("Not read:");
+  await page.unroute("**/api/overview/checks");
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Overview"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -88,6 +95,13 @@ try {
     [],
     "The Overview passes the automated accessibility scan",
   );
+  // Where components sit leads to the design graph.
+  await overview
+    .getByRole("article", { name: "Components" })
+    .getByRole("button", { name: "Open the design graph" })
+    .click();
+  await expect(page.getByRole("region", { name: "Design graph" })).toBeVisible();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
   await versionTile.getByRole("button", { name: /^Planned/ }).click();
   await expect(
     page.getByRole("region", { name: "Plan versions" }),

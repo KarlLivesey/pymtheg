@@ -38,28 +38,6 @@ async function part<T>(
   }
 }
 
-/** The last answer of each part, per Studio, for `?cached=1`: a second
- * opening shows it at once, while the checked answer is read. */
-const lastAnswers = new WeakMap<
-  studio.StudioService,
-  {
-    overview?: StudioOverview;
-    progress?: StudioOverviewProgress;
-    checks?: StudioOverviewChecks;
-  }
->();
-const kept = (service: studio.StudioService) => {
-  let answers = lastAnswers.get(service);
-  if (!answers) lastAnswers.set(service, (answers = {}));
-  return answers;
-};
-export function cachedOverview(
-  service: studio.StudioService,
-  part: "overview" | "progress" | "checks",
-) {
-  return lastAnswers.get(service)?.[part] ?? null;
-}
-
 /** The design folder checked once for a request, and the read options
  * that take the store as the check loaded it. */
 async function checked(
@@ -94,10 +72,7 @@ export async function studioOverview(
   // of the newer one.
   const first = await readOverview(service, signal);
   const now = await studio.architectureHead(service).catch(() => null);
-  const answer =
-    now === first.revision ? first : await readOverview(service, signal);
-  kept(service).overview = answer;
-  return answer;
+  return now === first.revision ? first : readOverview(service, signal);
 }
 async function readOverview(
   service: studio.StudioService,
@@ -164,18 +139,31 @@ export async function studioOverviewProgress(
   // Present when the revision was read (`summary` asked for).
   const summary =
     (architecture as { summary?: OverviewSummary } | null)?.summary ?? null;
-  const status = active
-    ? await part(errors, "version", () =>
-        planVersionStatus({ ...options, limit: 1 }),
-      )
-    : null;
-  const version = status?.version ?? null;
-  // What to build next, as Plan versions orders it (waiting last).
+  // The version's progress and its build order, read as one: a version
+  // started or finished between the two reads (another revision, another
+  // open version) is read again once; if they still differ, what to build
+  // next is left out rather than taken from another version.
+  const read = async () => {
+    const status = await part(errors, "version", () =>
+      planVersionStatus({ ...options, limit: 1 }),
+    );
+    const version = status?.version ?? null;
+    const next =
+      version?.status === "open"
+        ? await part(errors, "version", () =>
+            planBuildOrder({ ...options, limit: listed }),
+          )
+        : null;
+    return { status, version, next };
+  };
+  let reading = active ? await read() : null;
+  if (reading && !progressAgrees(reading.status, reading.next))
+    reading = await read();
+  const status = reading?.status ?? null;
+  const version = reading?.version ?? null;
   const next =
-    version?.status === "open"
-      ? await part(errors, "version", () =>
-          planBuildOrder({ ...options, limit: listed }),
-        )
+    reading && progressAgrees(reading.status, reading.next)
+      ? reading.next
       : null;
   const answer: StudioOverviewProgress = {
     design: summary && {
@@ -199,8 +187,19 @@ export async function studioOverviewProgress(
     versionsTotal: status?.versionsTotal ?? 0,
     errors,
   };
-  kept(service).progress = answer;
   return answer;
+}
+
+/** Whether a version's status and its build order were read from the
+ * same plan: one revision, and the open version the status shows (none
+ * when the status shows a finished one or none). */
+export function progressAgrees(
+  status: { revision: string; version: { id: string; status: string } | null } | null,
+  next: { revision: string; version: string | null } | null,
+): boolean {
+  if (!status || !next) return true;
+  const open = status.version?.status === "open" ? status.version.id : null;
+  return next.revision === status.revision && next.version === open;
 }
 
 /** The open issues of the head revision (as Needs attention lists them) and
@@ -253,6 +252,5 @@ export async function studioOverviewChecks(
     },
     errors,
   };
-  kept(service).checks = answer;
   return answer;
 }

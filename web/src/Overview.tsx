@@ -2,8 +2,8 @@
 // Studio's first screen: the design at a glance. Cards of compact rows, each
 // opening the view that holds its detail, with colour only where something
 // needs attention. Three parts are read together and shown as each arrives
-// (overview-protocol.ts): the last answer at once, then the checked one;
-// rows still to come show as placeholders. The design files and
+// (overview-protocol.ts); rows still to come show as placeholders, and a
+// part that could not be read says why. The design files and
 // declarations come from the workspace and its latest check.
 import { useEffect, useState, type ReactNode } from "react";
 import type { Report } from "../../src/reporting/report";
@@ -54,29 +54,23 @@ export function ago(iso: string, now = Date.now()) {
   return say.format(seconds, "second");
 }
 
-/** Reads one part: its last answer at once (when there is one), then the
- * checked answer. */
+/** Reads one part, again on each planning change: its answer, or why it
+ * could not be read. */
 function usePart<T>(path: string, changes: number) {
   const [value, setValue] = useState<T | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     const request = new AbortController();
-    let checked = false;
-    void api(path + "?cached=1", undefined, request.signal)
-      .then((cached) => {
-        if (cached && !checked) setValue(cached as T);
-      })
-      .catch(() => {
-        // No last answer: the checked one fills the card.
-      });
     api(path, undefined, request.signal)
       .then((answer) => {
-        checked = true;
         setValue(answer as T);
         setError("");
       })
       .catch((e: unknown) => {
-        if (!request.signal.aborted) setError(String(e));
+        if (request.signal.aborted) return;
+        // A failed read leaves no older answer on show.
+        setValue(null);
+        setError(String(e));
       });
     return () => request.abort();
   }, [path, changes]);
@@ -120,14 +114,18 @@ function Row({
     </li>
   );
 }
-/** Placeholder rows while a part is read. */
-const Pending = ({ rows = 3 }: { rows?: number }) => (
-  <ul className="overview-rows" aria-hidden="true">
-    {Array.from({ length: rows }, (_, i) => (
-      <li key={i} className="overview-skeleton" />
-    ))}
-  </ul>
-);
+/** Placeholder rows while a part is read; why it was not, when it failed
+ * (nothing older is shown in its place). */
+const Pending = ({ rows = 3, error }: { rows?: number; error: string }) =>
+  error ? (
+    <p className="overview-error">Not read: {error}</p>
+  ) : (
+    <ul className="overview-rows" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="overview-skeleton" />
+      ))}
+    </ul>
+  );
 
 export function Overview({
   designFiles,
@@ -162,7 +160,6 @@ export function Overview({
   const declarations = new Map<string, number>();
   for (const s of symbols)
     declarations.set(s.kind, (declarations.get(s.kind) ?? 0) + 1);
-  const error = overview.error || progress.error || checks.error;
   const failed = (part: string) => {
     const why =
       data?.errors[part] ??
@@ -246,7 +243,6 @@ export function Overview({
   const issues = checks.value?.issues;
   return (
     <section className="overview" aria-label="Overview">
-      {error && <p className="message error-message">{error}</p>}
       <article className="overview-card" aria-label="Design">
         <h2>Design</h2>
         {data ? (
@@ -293,7 +289,7 @@ export function Overview({
             />
           ))}
         </ul>
-        {!data && <Pending />}
+        {!data && <Pending error={overview.error} />}
         {declarations.size > 0 && (
           <p className="overview-line">
             Last check:{" "}
@@ -315,7 +311,7 @@ export function Overview({
           )}
         </h2>
         {!progress.value ? (
-          <Pending />
+          <Pending error={progress.error} />
         ) : version ? (
           <>
             <p className="overview-headline">
@@ -407,7 +403,7 @@ export function Overview({
           )}
         </h2>
         {!data ? (
-          <Pending />
+          <Pending error={overview.error} />
         ) : (
           code && (
             <>
@@ -510,7 +506,7 @@ export function Overview({
             />
           )}
         </ul>
-        {!checks.value && <Pending rows={2} />}
+        {!checks.value && <Pending rows={2} error={checks.error} />}
         {issues && issues.first.length > 0 && (
           <ul className="overview-list" aria-label="First issues">
             {issues.first.map((i) => record(i.id, i.message))}
@@ -527,7 +523,7 @@ export function Overview({
           )}
         </h2>
         {!data ? (
-          <Pending />
+          <Pending error={overview.error} />
         ) : (
           <ul className="overview-list">
             {data.history?.items.map((r) => (
@@ -560,7 +556,7 @@ export function Overview({
           )}
         </h2>
         {!data ? (
-          <Pending />
+          <Pending error={overview.error} />
         ) : (
           <ul className="overview-rows">
             {data.components.items.map((c) => (

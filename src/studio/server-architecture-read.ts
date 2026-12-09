@@ -26,7 +26,6 @@ import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import {
-  cachedOverview,
   studioOverview,
   studioOverviewChecks,
   studioOverviewProgress,
@@ -177,9 +176,6 @@ export async function architectureReadRoutes({
     } as const
   )[url.pathname as "/api/overview"];
   if (req.method === "GET" && overviewPart) {
-    // The last answer, at once, while the checked one is read.
-    if (url.searchParams.get("cached") === "1")
-      return send(cachedOverview(service, overviewPart));
     const cancel = abortOnClose(res);
     const read = {
       overview: studioOverview,

@@ -4,8 +4,7 @@
  * modules. Three parts, asked for together, each shown as it arrives:
  * `GET /api/overview` (records and code, from the rows, and recent changes),
  * `GET /api/overview/progress` (the plan version and the documents) and
- * `GET /api/overview/checks` (issues and review gates). With `?cached=1`
- * each answers at once with the last answer it gave, or null. */
+ * `GET /api/overview/checks` (issues and review gates). */
 
 export type OverviewLinkState =
   | "ok"
