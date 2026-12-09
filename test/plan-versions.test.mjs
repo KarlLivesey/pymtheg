@@ -2387,6 +2387,31 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       alone[id] = (await planItemDetail({ ...options, item: id })).status;
     assert.ok(Object.keys(statuses).length >= 5, JSON.stringify(statuses));
     assert.deepEqual(statuses, alone);
+    // An ID SQLite's json_each reads otherwise (a lone surrogate) is judged
+    // as any other: the question an accepted decision satisfies is
+    // answered, in the whole pass and in its detail.
+    const odd = "Q\uD800";
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: odd, title: "Which odd clock?", kind: "question" },
+        {
+          item: "D9",
+          title: "Use the odd clock",
+          kind: "decision",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: odd }],
+        },
+      ],
+    });
+    assert.deepEqual(
+      [
+        (await planCodeStatuses(options)).statuses[odd],
+        (await planItemDetail({ ...options, item: odd })).status,
+      ],
+      ["answered", "answered"],
+    );
     // A Markdown design's headings with IDs become records in one call,
     // each linked to its heading; planning it again writes only changes,
     // and a record whose heading went is reported, not deleted.
