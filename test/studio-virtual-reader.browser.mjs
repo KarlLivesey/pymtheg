@@ -137,7 +137,7 @@ try {
   assert.match(modal, /Preview interface changes/);
   assert.match(modal, /Apply to editor and check/);
   assert.ok(
-    !modal.includes("Project setup"),
+    !modal.includes("Code graph"),
     "Inert background must not enter virtual reading order",
   );
   const ax = await page._channel.accessibilitySnapshot({
@@ -153,7 +153,7 @@ try {
     ),
   );
   assert.ok(
-    !realTree.some((n) => n.role === "button" && n.name === "Project setup"),
+    !realTree.some((n) => n.role === "button" && n.name === "Code graph"),
     "Native browser accessibility tree must also exclude background controls",
   );
   await act("Component name", "input", "quoteReady");
@@ -188,7 +188,7 @@ try {
   const creation = await read("New declaration choices");
   assert.match(creation, /External operation/);
   assert.match(creation, /Data shape/);
-  assert.ok(!creation.includes("Project setup"));
+  assert.ok(!creation.includes("Code graph"));
   await act("Close");
   await expect(declaration).toHaveCount(0);
   assert.equal(

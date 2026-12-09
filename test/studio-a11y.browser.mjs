@@ -38,7 +38,12 @@ try {
   await expect(page.locator(".statusbar")).toContainText("completed");
   const results = [];
   for (const view of ["workspace", "structure", "scenario", "guide", "agent"]) {
-    if (view !== "workspace")
+    if (view === "agent") {
+      await page.getByRole("button", { name: "Project", exact: true }).click();
+      await page
+        .getByRole("menuitem", { name: "Connect agent", exact: true })
+        .click();
+    } else if (view !== "workspace")
       await page
         .getByRole("button", {
           name:
@@ -46,9 +51,7 @@ try {
               ? "Structure"
               : view === "scenario"
                 ? "Scenario"
-                : view === "agent"
-                  ? "Connect agent"
-                  : /Guide/,
+                : /Guide/,
         })
         .click();
     const audit = await new AxeBuilder({ page })

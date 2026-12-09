@@ -86,12 +86,7 @@ export function ArchitectureViewHeader({
   return (
     <header className="architecture-heading">
       <div>
-        <span className="eyebrow">THE WHOLE DESIGN</span>
         <h1>Architecture workspace</h1>
-        <p>
-          Keep contracts, decisions, source documents and review history
-          together. Importing information does not prove it correct.
-        </p>
       </div>
       <div className="architecture-actions">
         <button

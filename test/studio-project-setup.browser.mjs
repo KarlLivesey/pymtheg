@@ -26,8 +26,9 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url);
+  await page.getByRole("button", { name: "Project", exact: true }).click();
   await page
-    .getByRole("button", { name: "Project setup", exact: true })
+    .getByRole("menuitem", { name: "Project setup", exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: "Set up this project" });
   await dialog
@@ -75,7 +76,7 @@ try {
   );
   await page.setViewportSize({ width: 850, height: 1000 });
   await expect(
-    page.getByRole("button", { name: "Project setup", exact: true }),
+    page.getByRole("button", { name: "Project", exact: true }),
   ).toBeVisible();
   assert.equal(
     await page.evaluate(

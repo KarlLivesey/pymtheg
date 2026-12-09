@@ -196,20 +196,7 @@ export function ArchitectureViewEmpty({
           </p>
         </>
       ) : (
-        <>
-          <h2>Start with a requirement or decision</h2>
-          <p>
-            Use <strong>Add planning record</strong> to describe what this
-            project needs, why it matters, and how you will check it. You can
-            connect it to components and add documents as the design grows. To
-            write a design document first, use <strong>Add document</strong>.
-          </p>
-          <p>
-            Already have documentation? Choose <strong>Import documents</strong>
-            , then <strong>Choose a folder</strong> to preview it. You can start
-            without importing anything.
-          </p>
-        </>
+        <p>No records or documents yet.</p>
       )}
     </div>
   );

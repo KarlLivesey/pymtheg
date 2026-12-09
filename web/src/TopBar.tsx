@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-// The Studio top bar: project name, setup and trust, report import, agent
-// connection, the editor/architecture switch, the guide and connection state.
+// The Studio top bar: the project name, the views (design editor,
+// architecture, code graph), the trust question, one menu of project actions
+// (setup, report import, agent connection), the guide and connection state.
 import type React from "react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
 
@@ -49,9 +50,7 @@ export function TopBar({
         <span className="brand-mark" aria-hidden="true">
           P<span>15</span>
         </span>
-        <span>
-          Pymtheg<small>DESIGN WORKSPACE</small>
-        </span>
+        <span>Pymtheg</span>
       </a>
       <div className="project-breadcrumb">
         <span className="breadcrumb-dot" />
@@ -63,42 +62,8 @@ export function TopBar({
             ? (project.workspace?.name ?? basename(project.root))
             : "Opening workspace"}
         </span>
-        <span className="local-pill">LOCAL</span>
       </div>
-      <div className="top-actions">
-        {project && (
-          <button className="quiet-action" onClick={onSetup}>
-            Project setup
-          </button>
-        )}
-        {project?.trust === "unanswered" && (
-          // D22: a checkout with no trust answer on this machine (a clone)
-          // runs nothing until the question is answered.
-          <button
-            className="quiet-action trust-unanswered"
-            title="No build tool runs on this repository until you answer."
-            onClick={onSetup}
-          >
-            Do you trust this repository? Answer
-          </button>
-        )}
-        <button
-          type="button"
-          className="quiet-action"
-          onClick={() => reportInput.current?.click()}
-        >
-          Import check report
-        </button>
-        <input
-          ref={reportInput}
-          hidden
-          type="file"
-          accept=".json"
-          onChange={onImport}
-        />
-        <button className="quiet-action" onClick={onConnect}>
-          Connect agent
-        </button>
+      <nav className="view-switch" aria-label="Views">
         <button
           className="quiet-action"
           aria-pressed={!architectureOpen && !codeGraphOpen}
@@ -120,6 +85,36 @@ export function TopBar({
         >
           Code graph
         </button>
+      </nav>
+      <div className="top-actions">
+        {project?.trust === "unanswered" && (
+          // D22: a checkout with no trust answer on this machine (a clone)
+          // runs nothing until the question is answered.
+          <button
+            className="quiet-action trust-unanswered"
+            title="No build tool runs on this repository until you answer."
+            onClick={onSetup}
+          >
+            Do you trust this repository? Answer
+          </button>
+        )}
+        <ProjectMenu
+          items={[
+            ...(project ? [{ label: "Project setup", onSelect: onSetup }] : []),
+            {
+              label: "Import check report",
+              onSelect: () => reportInput.current?.click(),
+            },
+            { label: "Connect agent", onSelect: onConnect },
+          ]}
+        />
+        <input
+          ref={reportInput}
+          hidden
+          type="file"
+          accept=".json"
+          onChange={onImport}
+        />
         <button className="quiet-action" onClick={onGuide}>
           Guide <kbd>?</kbd>
         </button>
@@ -131,5 +126,82 @@ export function TopBar({
         </span>
       </div>
     </header>
+  );
+}
+
+/** One menu of the project's one-off actions: opens below its button, moves
+ * with the arrow keys, closes with Escape, Tab or a click outside. */
+function ProjectMenu({
+  items,
+}: {
+  items: readonly { label: string; onSelect: () => void }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    const outside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !button.current?.contains(target))
+        setOpen(false);
+    };
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [open]);
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const all = [
+      ...(menu.current?.querySelectorAll<HTMLButtonElement>(
+        "[role=menuitem]",
+      ) ?? []),
+    ];
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : all.length - 1;
+      all[(at + step) % all.length]?.focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setOpen(false);
+      button.current?.focus();
+    } else if (event.key === "Tab") setOpen(false);
+  };
+  return (
+    <div className="top-menu">
+      <button
+        ref={button}
+        type="button"
+        className="quiet-action"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      >
+        Project <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          role="menu"
+          aria-label="Project"
+          className="top-menu-list"
+          onKeyDown={onKeyDown}
+        >
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                item.onSelect();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

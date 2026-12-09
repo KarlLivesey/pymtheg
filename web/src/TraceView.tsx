@@ -66,11 +66,7 @@ export function TraceView({
   return (
     <>
       <div className="view-intro">
-        <h2>Walk the counterexample</h2>
-        <p>
-          Inspect what happened, what changed, and where it happened in the
-          source.
-        </p>
+        <h2>Counterexample trace</h2>
       </div>
       {behaviour.length > 0 && (
         <select

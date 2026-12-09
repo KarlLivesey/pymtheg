@@ -261,10 +261,26 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
           <span>Completion</span>
           <kbd>Ctrl / ⌘ Space</kbd>
         </div>
-        <p className="muted">
-          Unknowns and unsupported checks are visible obligations. A completed
-          run is not a universal correctness proof.
-        </p>
+        <h3>Reading results</h3>
+        <ul className="guide-notes">
+          <li>
+            Unknowns and unsupported checks stay visible. A completed run is not
+            a universal correctness proof.
+          </li>
+          <li>
+            Structure arrows follow calls and declared dependencies. They do not
+            prove that every consumer breaks after a change.
+          </li>
+          <li>
+            Work counts are structural counters under declared assumptions, not
+            elapsed-time predictions.
+          </li>
+          <li>
+            A finding that disappears between runs does not prove the problem is
+            fixed.
+          </li>
+          <li>Importing documents and records does not check them.</li>
+        </ul>
       </section>
     </div>
   );
