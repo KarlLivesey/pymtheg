@@ -49,7 +49,11 @@ import {
   mergeNative,
   nativeRecordsOfDocuments,
 } from "../dist/architecture/native-records.js";
-import { nativeRecordsOfRows } from "../dist/architecture/native-rows.js";
+import {
+  nativeRecordsOfRows,
+  ownersReadHooks,
+} from "../dist/architecture/native-rows.js";
+import { factsRule } from "../dist/architecture/plan-rows.js";
 import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { indexRecordChanges } from "../dist/architecture/record-changes.js";
 import {
@@ -501,6 +505,53 @@ test("saved versions keep their exact documents, names and order across reopen",
           ),
           `${name} (rows)`,
         );
+      }
+      // A document's owners are kept by the hash of the text they were read
+      // from: a writer committing just before they are read (owner Alice
+      // to Bob) leaves Bob kept under Bob's text, and another store holding
+      // Alice's text still reads Alice.
+      {
+        const dir = await mkdtemp(join(tmpdir(), "pymtheg-owners-"));
+        const path = "architecture/plan.json";
+        const [alice, bob] = ["alice", "bob"].map(
+          (name) => `${name}-${Math.random()}`,
+        );
+        const put = (db, owner, hash) => {
+          db.exec(
+            "CREATE TABLE IF NOT EXISTS plan_records (document TEXT, position INTEGER, id TEXT, kind TEXT, title TEXT, parent TEXT, location TEXT, body TEXT, exact TEXT); CREATE TABLE IF NOT EXISTS plan_documents (document TEXT PRIMARY KEY, hash TEXT, rule TEXT, exact_numbers INTEGER); CREATE TABLE IF NOT EXISTS plan_record_links (document TEXT, position INTEGER, ordinal INTEGER, source TEXT, kind TEXT, target TEXT); DELETE FROM plan_records; DELETE FROM plan_documents;",
+          );
+          db.prepare(
+            "INSERT INTO plan_records VALUES (?, 0, 'R1', 'requirement', 'R', NULL, NULL, ?, NULL)",
+          ).run(path, JSON.stringify({ id: "R1", owner }));
+          db.prepare("INSERT INTO plan_documents VALUES (?, ?, ?, 0)").run(
+            path,
+            hash,
+            factsRule,
+          );
+        };
+        const open = (file) => new DatabaseSync(join(dir, file));
+        const reader = open("a.sqlite"),
+          writer = open("a.sqlite"),
+          other = open("b.sqlite");
+        put(writer, "Alice", alice);
+        put(other, "Alice", alice);
+        ownersReadHooks.beforeRead = () => {
+          ownersReadHooks.beforeRead = () => {};
+          put(writer, "Bob", bob);
+        };
+        try {
+          assert.deepEqual(
+            [
+              [...nativeRecordsOfRows(reader, [path]).owners()],
+              [...nativeRecordsOfRows(other, [path]).owners()],
+            ],
+            [["Bob"], ["Alice"]],
+          );
+        } finally {
+          ownersReadHooks.beforeRead = () => {};
+          for (const db of [reader, writer, other]) db.close();
+          await rm(dir, { recursive: true, force: true });
+        }
       }
       // Saved through the save itself (prepared-save.ts) over a head whose
       // records the store holds: its checks refuse as the whole designs'
