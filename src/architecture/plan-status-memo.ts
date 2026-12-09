@@ -42,8 +42,12 @@ export function storeStateKey(
   }
 }
 
-/** The latest answer of each kind per project: one entry each. */
-const kept = new Map<string, { key: string; value: unknown }>();
+/** How many projects keep answers: the most recently used ones. */
+export const keptProjectLimit = 4;
+/** The latest answer of one kind and the key it was read under. */
+type Kept = Map<string, { key: string; value: unknown }>;
+/** Per project, most recently used last, the latest answer of each kind. */
+const kept = new Map<string, Kept>();
 
 /** `make()`, or the answer it gave last for this project and `name` while
  * `key` is the same; a null key reads afresh and keeps nothing. */
@@ -53,11 +57,29 @@ export function keptAnswer<T>(
   key: string | null,
   make: () => T,
 ): T {
-  const slot = root + "\u0000" + name;
-  const found = kept.get(slot);
-  if (key !== null && found?.key === key) return found.value as T;
+  const answers = kept.get(root);
+  const found = answers?.get(name);
+  if (key !== null && found?.key === key) {
+    kept.delete(root);
+    kept.set(root, answers!);
+    return found.value as T;
+  }
   const value = make();
-  if (key === null) kept.delete(slot);
-  else kept.set(slot, { key, value });
+  if (key === null) {
+    answers?.delete(name);
+    if (answers?.size === 0) kept.delete(root);
+    return value;
+  }
+  kept.delete(root);
+  kept.set(root, (answers ?? (new Map() as Kept)).set(name, { key, value }));
+  if (kept.size > keptProjectLimit) kept.delete(kept.keys().next().value!);
   return value;
 }
+
+/** Drops what a project keeps: its Studio or agent workspace closed. */
+export function forgetKeptAnswers(root: string) {
+  kept.delete(root);
+}
+
+/** How many projects keep answers (tests). */
+export const keptProjects = () => kept.size;
