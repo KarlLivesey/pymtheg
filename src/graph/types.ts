@@ -224,6 +224,11 @@ export interface ResolutionInput {
 }
 export interface ResolutionContext {
   projectId: string;
+  /**
+   * This index run's own values for this module, shared by its analysis
+   * and its resolution and dropped when the run ends, however it ends.
+   */
+  runState?: Map<string, unknown>;
   signal?: AbortSignal;
   /**
    * Present, for an unscoped resolution, to a module that declares
@@ -341,6 +346,11 @@ export interface FactsText {
 }
 export interface ProjectAnalysisContext {
   projectId: string;
+  /**
+   * This index run's own values for this module, shared by its analysis
+   * and its resolution and dropped when the run ends, however it ends.
+   */
+  runState?: Map<string, unknown>;
   /** Absolute project root on disk, for running the language's own tools. */
   root?: string;
   signal?: AbortSignal;

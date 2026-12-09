@@ -16,6 +16,7 @@ import {
   ownsContext,
   placeholder,
   read,
+  runStateOf,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
 import {
@@ -76,6 +77,8 @@ export interface AnalysisRun {
   resolutionScopes: Map<string, ReadonlySet<string>>;
   /** Filled with an analysis's own resolution of its scope or project. */
   handedResolutions: Map<string, ResolutionResult>;
+  /** Each module's values for this run alone, by module id. */
+  runStates: Map<string, Map<string, unknown>>;
   writeParsed: (file: GraphFile) => Promise<void>;
   batched: <T>(action: () => Promise<T>) => Promise<T>;
 }
@@ -370,6 +373,7 @@ export async function analyzeModule(
           ...(emits ? { emit, reviseEmitted } : {}),
           ...(light ? { fullRecords } : {}),
           contextFiles: ownContexts,
+          runState: runStateOf(run.runStates, module.id),
           otherFiles: [...run.claims]
             .filter(([, owner]) => owner.id !== module.id)
             .map(([path, owner]) => ({ path, module: owner.id }))

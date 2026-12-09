@@ -484,6 +484,7 @@ async function analyze(
         context.kept,
         dependencySource,
         context.otherFiles,
+        context.runState,
       ),
     ),
   );

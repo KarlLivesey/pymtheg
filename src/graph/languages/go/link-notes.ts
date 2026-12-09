@@ -92,6 +92,8 @@ export function linkNotes(
   source?: DependencySource,
   /** Other modules' files, by path (the resolution build's too). */
   otherFiles: readonly { path: string; module: string }[] = [],
+  /** The run's own values, shared with its resolution build. */
+  runState?: Map<string, unknown>,
 ): Map<string, Map<number, LinkNote>> {
   const symbols: GraphSymbol[] = [];
   const links: GraphLink[] = [];
@@ -149,6 +151,7 @@ export function linkNotes(
       symbols,
       links,
       ...(resolutionFiles ? { resolutionFiles } : {}),
+      ...(runState ? { runState } : {}),
       // C-56: the notes build's own kept values.
       ...(kept
         ? {

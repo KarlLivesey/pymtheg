@@ -42,29 +42,26 @@ export interface ImplementsDecisions {
   ][];
 }
 
-/**
- * The decisions this process made last in each resolver mode, under their
- * key: the next build with the same key (the resolution build after the
- * notes build of one run, which see the same files) takes them instead of
- * making them again, and they are not held after that.
- */
-const lastMade = new Map<
-  string,
-  { key: string; decisions: ImplementsDecisions }
->();
+/** Where a build leaves its decisions in the run's own state (`runState`). */
+const HANDED = "go:implements:handed:";
 
 export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
   // C-56: the decisions are used again under a key of everything they are
-  // made from (a session keeps them; within a run, `lastMade` hands them
-  // from one build to the next); a different key finds nothing, and they
-  // are made again. The resolver that ignores lossy packages has its own
-  // (the mode is in the key; its decisions differ).
+  // made from: a session keeps them, and within one index run a build hands
+  // them to the next (the notes build to the resolution build, which see
+  // the same files) through the run's own state, which ends with the run.
+  // A different key finds nothing, and they are made again. The resolver
+  // that ignores lossy packages has its own (the mode is in the key; its
+  // decisions differ).
   const kept = r.context.kept;
   const name = r.ignoreLossy ? IMPLEMENTS_LOSSLESS : IMPLEMENTS;
   const key = implementsKey(r);
   const fromKept = kept?.get(name, key) as ImplementsDecisions | undefined;
-  const made = lastMade.get(name);
-  lastMade.delete(name);
+  const run = r.context.runState;
+  const made = run?.get(HANDED + name) as
+    | { key: string; decisions: ImplementsDecisions }
+    | undefined;
+  run?.delete(HANDED + name);
   const handed = made?.key === key ? made.decisions : undefined;
   const held = fromKept ?? handed;
   let decisions: ImplementsDecisions;
@@ -86,7 +83,7 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
   }
   kept?.set(name, key, decisions);
   // Handed on to the next build, unless they were taken from the last one.
-  if (decisions !== handed) lastMade.set(name, { key, decisions });
+  if (decisions !== handed) run?.set(HANDED + name, { key, decisions });
   // Under the test suite the decisions cross JSON before they are used, so
   // every Go test shows they are plain data, as a kept value must be.
   applyImplements(
