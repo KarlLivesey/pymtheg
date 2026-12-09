@@ -90,31 +90,38 @@ export async function reviewStatus(
   input: RecordWriteInput & { gate?: string | undefined },
 ): Promise<{ gates: GateStatus[] }> {
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, (store) => {
-    if (!store) return { gates: [] };
-    const head = headReview(store);
-    const chosen = input.gate
-      ? head.gates.filter((g) => g.gate.id === input.gate)
-      : head.gates;
-    if (input.gate && !chosen.length)
-      throw new PlanVersionError(
-        "invalid-input",
-        `No review gate ${input.gate}. Define it first (review define).`,
-      );
-    return {
-      gates: chosen.map(({ path, gate }) => {
-        const now = head.input(gate.inputs);
-        return gateStatus(
-          gate,
-          path,
-          now.hash,
-          now.missing,
-          (t) => head.owners.get(t),
-          (t) => head.owners.has(t),
+  return withStore(
+    root,
+    false,
+    input.writer,
+    (store) => {
+      if (!store) return { gates: [] };
+      const head = headReview(store);
+      const chosen = input.gate
+        ? head.gates.filter((g) => g.gate.id === input.gate)
+        : head.gates;
+      if (input.gate && !chosen.length)
+        throw new PlanVersionError(
+          "invalid-input",
+          `No review gate ${input.gate}. Define it first (review define).`,
         );
-      }),
-    };
-  });
+      return {
+        gates: chosen.map(({ path, gate }) => {
+          const now = head.input(gate.inputs);
+          return gateStatus(
+            gate,
+            path,
+            now.hash,
+            now.missing,
+            (t) => head.owners.get(t),
+            (t) => head.owners.has(t),
+          );
+        }),
+      };
+    },
+    false,
+    input.designLoaded,
+  );
 }
 
 export type ReviewChange =

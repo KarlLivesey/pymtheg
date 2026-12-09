@@ -25,11 +25,15 @@
 //                        unmarked code until released (gate[1]), then enters
 //                        a marked stretch, raising gate[2], which runs until
 //                        gate[3] is set
+//         "pause-memory" the synthetic module; the worker stops after it has
+//                        answered, before it reports its memory, until
+//                        released (once); with gate[2] set by then, it
+//                        throws there instead of reporting (and exits)
 //         "table-race"   the table module (C-45 review); while gate[2] is 1,
 //                        the next run's baseline is preceded by another
 //                        process's complete `graph index` (once)
 // A stopped worker sets gate[0] to 1 and waits for gate[1].
-import { workerData } from "node:worker_threads";
+import { parentPort, workerData } from "node:worker_threads";
 import { serveGraphRequests } from "../../../dist/mcp/graph-worker.js";
 import { synchronousStretch } from "../../../dist/graph/sections.js";
 import { languageRegistry, storeHooks } from "../../../dist/graph/index.js";
@@ -186,6 +190,20 @@ if (workerData.mode === "table-race") {
       if (other.status !== 0) throw Error(other.stderr);
     }
     return beginIndexRun(...args);
+  };
+}
+if (workerData.mode === "pause-memory") {
+  registry = languageRegistry([synthetic]);
+  const post = parentPort.postMessage.bind(parentPort);
+  let stopped = false;
+  parentPort.postMessage = (message) => {
+    if (message?.kind === "memory" && !stopped) {
+      stopped = true;
+      stop();
+      if (Atomics.load(gate, 2) === 1)
+        throw Error("A worker fault before its memory report");
+    }
+    post(message);
   };
 }
 if (workerData.mode === "keeping")
