@@ -14,6 +14,7 @@ import { guard } from "../../kept-input.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
 import { resolveRustTwice } from "./resolve-twice.js";
 import { setupSurfaceDifferences } from "./setup-surface.js";
+import { labelPositions } from "./positions.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { decisionDigest, rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
@@ -326,11 +327,42 @@ export const rustPhases = {
       ...f,
       result: byPath.get(f.path)?.result ?? f.result,
     }));
-    const facts = updated.map((f, i) => {
+    // Without the toolchain route, the resolver sees each file's positions as
+    // labels (positions.ts): the same for every edit that leaves its surface
+    // unchanged. What it hands back is mapped to raw offsets below. The route
+    // joins rust-analyzer's raw offsets, so with it positions stay raw.
+    const labels = updated.map((f, i) => {
+      if (toolchain) return undefined;
+      const entry = entries[i];
+      if (!entry) return labelPositions(f.result);
+      if (entry.labels === undefined)
+        entry.labels = labelPositions(f.result) ?? null;
+      return entry.labels ?? undefined;
+    });
+    const resolverFiles = updated.map((f, i) =>
+      labels[i] ? { ...f, result: labels[i].result } : f,
+    );
+    const facts = resolverFiles.map((f, i) => {
       const entry = entries[i];
       if (!entry) return fileFacts(projectId, f);
       return (entry.facts ??= fileFacts(projectId, f));
     });
+    const rawOf = new Map(
+      updated.flatMap((f, i) => (labels[i] ? [[f.path, labels[i].raw]] : [])),
+    );
+    /** A derived link's range at the raw offsets of its file. */
+    const rawLink = (link: AddedLink): AddedLink => {
+      const raw = rawOf.get(link.file);
+      return raw
+        ? {
+            ...link,
+            range: {
+              start: raw.get(link.range.start) ?? link.range.start,
+              end: raw.get(link.range.end) ?? link.range.end,
+            },
+          }
+        : link;
+    };
     const unknown = new Map<
       string,
       {
@@ -363,7 +395,7 @@ export const rustPhases = {
     const args: Parameters<typeof resolveRust> = [
       {
         projectId,
-        files: updated,
+        files: resolverFiles,
         contextFiles,
         ...(dependencyReader
           ? { dependencyReader }
@@ -417,7 +449,9 @@ export const rustPhases = {
     if (handOver && inScope)
       files.forEach((file, i) => {
         if (inScope.has(file.path)) return;
-        file.result.links.forEach((link, j) =>
+        // As stored, labelled as the resolver sees this file.
+        const stored = labels[i]?.apply(file.result) ?? file.result;
+        stored.links.forEach((link, j) =>
           outside.set(facts[i]!.links[j]!, resolvedData(link.data)),
         );
       });
@@ -505,7 +539,7 @@ export const rustPhases = {
     }
     const handedOver = twice && {
       resolutions: withToolchainAnswers(answered, twice.resolved),
-      links: twice.derived,
+      links: twice.derived.map(rawLink),
       missingLinkReason: "analysis-resolution-disagreement",
     };
     // Each analysed file records a digest of its decisions, which a later

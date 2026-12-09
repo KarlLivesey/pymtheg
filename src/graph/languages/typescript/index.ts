@@ -13,6 +13,7 @@ import {
   MODULE_VERSION,
   statistics,
 } from "./module-claims.js";
+import { targetFiles } from "./link-targets.js";
 import { followedConfigs } from "./project-follow.js";
 
 export {
@@ -46,6 +47,8 @@ export function typescriptModule(
     // A full analysis hands each project's results over as it finishes.
     emitsAnalysisResults: true,
     resolutionNeedsFiles: false,
+    // Its resolver reads only the symbols its links' target facts name.
+    resolutionSymbolFiles: targetFiles,
     // The indexer asks every module, so a project with no TypeScript or
     // JavaScript gets the analysis's own answers to an empty input here:
     // nothing changed, so its stored (no) results are reused, and no link

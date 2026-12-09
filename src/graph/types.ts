@@ -526,6 +526,12 @@ export interface LanguageModule {
   scopedFileLinkKinds?: readonly string[];
   /** This resolver uses symbol and link facts without reading file records. */
   resolutionNeedsFiles?: false;
+  /**
+   * The files whose symbols this resolver decides `links` against. When
+   * declared (and its input is not kept), the resolver is handed only those
+   * of its files' symbols: its decisions must read no other symbol.
+   */
+  resolutionSymbolFiles?: (links: readonly GraphLink[]) => Iterable<string>;
   parse?: (source: SourceInput) => ParseResult | Promise<ParseResult>;
   /**
    * Parses many files, each as `parse` would, yielding one outcome per

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One module's resolver input, read afresh from the store for that module:
 // its own files and symbols, and the other modules' files as paths only.
+import { isDeepStrictEqual } from "node:util";
 import { compare } from "./identity.js";
 import { filesAt, parsedLinks, read, summaries } from "./indexer-common.js";
 import {
@@ -229,9 +230,72 @@ export async function runResolve(
         return value;
       })
     : undefined;
+  // The parsed links, then the symbols: of only the files the module names
+  // for those links (`resolutionSymbolFiles`), else of every file. Read in
+  // a frame of their own, which ends before the module runs.
+  const linksAndSymbols = async () => {
+    // Only the parsed link records, presented unresolved: no target,
+    // candidates or library targets from the previous run.
+    const links = unresolvedLinks(
+      await input("Links", async () =>
+        own(
+          await read(async () =>
+            resolutionFiles
+              ? await store.moduleInputLinksAt!(module.id, resolutionFiles)
+              : ((await store.moduleInputLinks?.(module.id)) ??
+                (await parsedLinks(store, module.id))),
+          ),
+        ),
+      ),
+    );
+    if (fromKept) return { links, symbols: fromKept.symbols };
+    const named = module.resolutionSymbolFiles
+      ? new Set(module.resolutionSymbolFiles(links))
+      : undefined;
+    const symbols = await input("Symbols", async () =>
+      frozenFor(
+        module,
+        own(
+          await read(async () =>
+            named
+              ? (
+                  await symbolsOf(
+                    store,
+                    module.id,
+                    ownPaths.filter((path) => named.has(path)),
+                  )
+                ).filter((symbol) => named.has(symbol.file))
+              : await symbolsOf(store, module.id, ownPaths),
+          ),
+        ),
+      ),
+    );
+    return { links, symbols };
+  };
+  // Under the test suite, a module that names its symbol files decides
+  // the same with every symbol of its files: it read no other symbol.
+  const resolveWith = async (context: ResolutionContext) => {
+    const result = await module.resolve!(context);
+    if (
+      process.env.PYMTHEG_TEST !== "1" ||
+      !module.resolutionSymbolFiles ||
+      module.emitsResolutions ||
+      fromKept
+    )
+      return result;
+    const every = await module.resolve!({
+      ...context,
+      symbols: await read(() => symbolsOf(store, module.id, ownPaths)),
+    });
+    if (!isDeepStrictEqual(every, result))
+      throw Error(
+        `The ${module.id} resolver read a symbol outside resolutionSymbolFiles`,
+      );
+    return result;
+  };
   return (
     (await stage(`resolve.${module.id}.withInput`, async () =>
-      module.resolve!({
+      resolveWith({
         projectId: store.projectId,
         ...(root ? { root } : {}),
         ...(signal ? { signal } : {}),
@@ -285,29 +349,7 @@ export async function runResolve(
                     ),
                   ),
         contextFiles: structuredClone(contexts),
-        symbols:
-          fromKept?.symbols ??
-          (await input("Symbols", async () =>
-            frozenFor(
-              module,
-              own(await read(() => symbolsOf(store, module.id, ownPaths))),
-            ),
-          )),
-        // Only the parsed link records: their targets are cleared below anyway.
-        // Presented unresolved: no target, candidates or library targets
-        // from the previous run.
-        links: unresolvedLinks(
-          await input("Links", async () =>
-            own(
-              await read(async () =>
-                resolutionFiles
-                  ? await store.moduleInputLinksAt!(module.id, resolutionFiles)
-                  : ((await store.moduleInputLinks?.(module.id)) ??
-                    (await parsedLinks(store, module.id))),
-              ),
-            ),
-          ),
-        ),
+        ...(await linksAndSymbols()),
       }),
     )) ?? []
   );
