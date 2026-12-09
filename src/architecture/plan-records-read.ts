@@ -212,7 +212,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       "ORDER BY imported, document, position, part, ordinal",
   );
   const planned = db.prepare(
-    `SELECT NOT ${nativeSql(native, "l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE l.target LIKE 'plan:%' AND ${linkVisible(native, "l")} ` +
+    `SELECT NOT ${nativeSql(native, "l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE substr(l.target, 1, 5) = 'plan:' AND ${linkVisible(native, "l")} ` +
       `UNION ALL SELECT NOT ${nativeSql(native, "r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of', r.parent FROM plan_records AS r WHERE r.parent IS NOT NULL AND ${recordVisible(native, "r")} ` +
       "ORDER BY imported, document, position, part, ordinal",
   );

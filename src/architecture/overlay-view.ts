@@ -116,6 +116,14 @@ export function overlayView(
       }),
     );
   };
+  // The identities each native document's renamed records conflict on.
+  const conflictsIn = new Map<string, string[]>();
+  for (const [key, { conflictOf }] of renamed) {
+    const path = key.slice(0, key.lastIndexOf("\0"));
+    const list = conflictsIn.get(path);
+    if (list) list.push(conflictOf);
+    else conflictsIn.set(path, [conflictOf]);
+  }
   // How many native records a conflict renamed away from each ID.
   const renamedFrom = new Map<string, number>();
   for (const { conflictOf } of renamed.values())
@@ -264,6 +272,19 @@ export function overlayView(
     contentListing: () => placed(contentOf),
     contentWithIdMany: (ids) => withIdManyOf(ids, contentOf),
     residentEntities: () => resident.index.entities,
+    counted: function* () {
+      const entities = resident.index.entities;
+      for (let i = 0; i <= entities.length; i++) {
+        for (const path of entityStarts.get(i) ?? [])
+          yield {
+            document: path,
+            kinds: native.kindsOf(path),
+            conflicts: conflictsIn.get(path) ?? [],
+          };
+        if (i < entities.length) yield entities[i]!;
+      }
+    },
+    residentEdges: () => resident.index.edges,
     edges: function* () {
       const edges = resident.index.edges;
       for (let i = 0; i <= edges.length; i++) {

@@ -932,6 +932,17 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         coded(`F${n}`);
         link(hub, `F${n}`);
       }
+      // "PLAN:" is not the plan prefix (it is case-sensitive, as the plan
+      // reader has it): a connection or code link so spelled counts for no
+      // record, so neither is in the model.
+      rows
+        .prepare(
+          "INSERT INTO plan_record_links VALUES (?, ?, 0, 'plan:x', 'depends-on', ?)",
+        )
+        .run(hub.document, hub.position, "PLAN:F01");
+      rows
+        .prepare("INSERT INTO code_links VALUES (?, 0)")
+        .run(JSON.stringify(["PLAN:P60", "x"]));
       try {
         checkPages(rows, model);
         // Both definitions of D1 count, each under its own entity ID.
@@ -1343,6 +1354,44 @@ test("a planning record shows its requirement links to code and their state afte
         1,
         [{ item: "N1", title: "first planned", state: "planned", ready: true }],
       ],
+    );
+    // Drift is read one page at a time (100 of a kind, a hang backstop):
+    // the gaps it lists say how many there are in all. D0 supports 101
+    // records, each with its own code, and no code connects them.
+    await writeFile(
+      join(root, "drift.ts"),
+      Array.from(
+        { length: 102 },
+        (_, i) => `export function d${i}() { return ${i}; }\n`,
+      ).join(""),
+    );
+    await reindex();
+    await changePlanVersion({
+      root,
+      action: "plan",
+      items: Array.from({ length: 102 }, (_, i) => ({
+        item: `D${i}`,
+        title: `d${i}`,
+        kind: "module",
+        code: [`d${i}`],
+        ...(i === 0
+          ? {
+              connections: Array.from({ length: 101 }, (_, j) => ({
+                kind: "supports",
+                to: `D${j + 1}`,
+              })),
+            }
+          : {}),
+      })),
+    });
+    const drift = (
+      await ok(
+        "architecture/work?revision=" + (await ok("architecture")).index.id,
+      )
+    ).filter((i) => i.kind === "plan-drift");
+    assert.deepEqual(
+      [drift.length, [...new Set(drift.map((i) => i.kindTotal))]],
+      [100, [101]],
     );
   });
   // Closing Studio drops the project's kept code statuses; however many

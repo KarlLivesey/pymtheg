@@ -23,9 +23,22 @@ try {
         path: "design.md",
         text:
           "# Project design\n\nRetain the **decision** in `log.db`, e.g. per [entry](https://example.com).\n\n" +
-          "## D1 Keep history\n",
+          "## D1 Keep history\n\n" +
+          "| Record | Owner | Status | Acceptance | Evidence | Revision |\n" +
+          "|---|---|---|---|---|---|\n" +
+          "| D1 | documents | retained-unverified | history-kept | decision-log-entry | first-revision-identifier |\n",
       },
-      { path: "notes.rst", text: "Notes\n=====\n\nKept as written.\n" },
+      {
+        path: "notes.rst",
+        text: "Notes\n=====\n\n0 <= width*height*depth < limit\n",
+      },
+      {
+        path: "catalogue.json",
+        text: JSON.stringify({
+          functions: [],
+          types: { Box: { rule: "0 <= width*height*depth < limit" } },
+        }),
+      },
     ],
     signal,
   );
@@ -66,10 +79,12 @@ try {
   await expect(
     page.locator(".architecture-workspace .button.primary:visible"),
   ).toHaveText(["Add planning record"]);
-  // Browsing them lists each section by name and its first paragraph as
-  // plain text, whatever the markup: emphasis, code, links and an "e.g."
-  // whole, a reStructuredText underline not taken for text, and a declared
-  // ID keeping its title.
+  // Browsing them lists each section by name and, for a Markdown section,
+  // its first paragraph as plain text, whatever the markup: emphasis, code,
+  // links and an "e.g." whole, and a declared ID keeping its title. Any
+  // other summary (a reStructuredText section's) is its text exactly: the
+  // rule keeps its stars.
+  const rule = "0 <= width*height*depth < limit";
   await page
     .getByRole("button", { name: "Browse all imported sections" })
     .click();
@@ -82,14 +97,46 @@ try {
     "D1 Keep history",
     "",
     "Notes",
-    "Kept as written.",
+    new RegExp(rule.replace(/[*]/g, "\\*")),
   ]);
+  // A section's detail shows its summary whole, read the same way: its
+  // markup rendered, never shown as characters.
+  await sections.first().click();
+  const summary = page.locator(".architecture-detail .record-summary");
+  await expect(summary.getByRole("heading")).toHaveText([
+    "Project design",
+    "D1 Keep history",
+  ]);
+  await expect(summary.locator("p").first()).toHaveText(
+    "Retain the decision in log.db, e.g. per entry.",
+  );
+  await expect(summary.locator("strong")).toHaveText("decision");
+  // A wide table scrolls on its own at phone width: the panel keeps its.
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await expect(summary.locator(".document-table table")).toHaveCount(1);
+  const [wide, shown] = await page
+    .locator(".architecture-detail")
+    .evaluate((e) => [e.scrollWidth, e.clientWidth]);
+  assert.ok(wide <= shown, `the detail panel is ${wide} px wide in ${shown}`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // A summary from structured source is its text exactly: a catalogue
+  // rule's "*" is multiplication, never emphasis.
+  await page
+    .getByRole("combobox")
+    .filter({ hasText: "All design records" })
+    .selectOption({ label: "All design records" });
+  const box = sections.filter({ hasText: "Box" });
+  await expect(box.locator(".row-gist")).toHaveText(rule);
+  await box.click();
+  // Its summary itself (not the raw type definition below it).
+  await expect(summary).toHaveText(rule);
+  await expect(summary.locator("em")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   assert.equal(
     await rows.count(),
-    2,
+    3,
     "Only the user's design documents belong in the default list",
   );
   await page.getByText("Workspace data files", { exact: false }).click();

@@ -6,7 +6,7 @@ import {
   documentCountsWithinLimits,
 } from "./limits.js";
 import { z } from "zod";
-import { sortedJson } from "../shared/order.js";
+import { sameSortedJson } from "../shared/order.js";
 import { sourceSelectionSchema } from "../shared/source-contracts.js";
 /** A project-relative folder or file path, with "/" separators. */
 const projectPath = (message: string) =>
@@ -592,7 +592,7 @@ export type PlanItem = z.infer<typeof planItemSchema>;
  * order. */
 export function canonicalPlanItem<T extends { id: string }>(item: T): T {
   const parsed = planItemSchema.safeParse(item);
-  return parsed.success && sortedJson(parsed.data) === sortedJson(item)
+  return parsed.success && sameSortedJson(parsed.data, item)
     ? (parsed.data as unknown as T)
     : item;
 }
@@ -676,6 +676,9 @@ export const workIssueSchema = z
     target: z.string().optional(),
     /** For link findings: compared with an explicit review, or with the baseline recorded when the never-reviewed link was added. */
     linkReview: z.enum(["reviewed", "never-reviewed"]).optional(),
+    /** A kind read one page at a time (plan drift): how many gaps of this
+     * kind there are in all, when the list holds fewer. */
+    kindTotal: z.number().int().optional(),
   })
   .strict();
 export const workIssuesSchema = z.array(workIssueSchema);

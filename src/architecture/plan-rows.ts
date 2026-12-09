@@ -21,24 +21,35 @@ function hasRows(db: Database) {
     .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'")
     .get();
 }
+/** The rows' lookup indexes, by name. */
+const rowIndexes: [name: string, on: string][] = [
+  ["plan_records_id", "plan_records (id)"],
+  ["plan_records_parent", "plan_records (parent, document, position)"],
+  ["plan_records_location", "plan_records (location)"],
+  ["plan_records_kind", "plan_records (kind, id)"],
+  ["plan_record_links_source", "plan_record_links (source)"],
+  ["plan_record_links_target", "plan_record_links (target)"],
+  // Lookups scoped to one plan document (plan-records-read.ts) lead with
+  // the document and the looked-up column, so a lookup reads its own
+  // rows instead of walking the document in position order.
+  ["plan_records_doc_id", "plan_records (document, id, position)"],
+  ["plan_records_doc_parent", "plan_records (document, parent, position)"],
+  ["plan_records_doc_location", "plan_records (document, location, position)"],
+  [
+    "plan_record_links_doc_target",
+    "plan_record_links (document, target, kind, position, ordinal)",
+  ],
+  ["plan_records_title", "plan_records (title)"],
+];
+const createRowIndexes = () =>
+  rowIndexes
+    .map(([name, on]) => `CREATE INDEX IF NOT EXISTS ${name} ON ${on};`)
+    .join("");
 function ensureTables(db: Database) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS plan_records (document TEXT NOT NULL, position INTEGER NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, parent TEXT, location TEXT, body TEXT NOT NULL, PRIMARY KEY (document, position));" +
-      "CREATE INDEX IF NOT EXISTS plan_records_id ON plan_records (id);" +
-      "CREATE INDEX IF NOT EXISTS plan_records_parent ON plan_records (parent, document, position);" +
-      "CREATE INDEX IF NOT EXISTS plan_records_location ON plan_records (location);" +
-      "CREATE INDEX IF NOT EXISTS plan_records_kind ON plan_records (kind, id);" +
       "CREATE TABLE IF NOT EXISTS plan_record_links (document TEXT NOT NULL, position INTEGER NOT NULL, ordinal INTEGER NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (document, position, ordinal));" +
-      "CREATE INDEX IF NOT EXISTS plan_record_links_source ON plan_record_links (source);" +
-      "CREATE INDEX IF NOT EXISTS plan_record_links_target ON plan_record_links (target);" +
-      // Lookups scoped to one plan document (plan-records-read.ts) lead with
-      // the document and the looked-up column, so a lookup reads its own
-      // rows instead of walking the document in position order.
-      "CREATE INDEX IF NOT EXISTS plan_records_doc_id ON plan_records (document, id, position);" +
-      "CREATE INDEX IF NOT EXISTS plan_records_doc_parent ON plan_records (document, parent, position);" +
-      "CREATE INDEX IF NOT EXISTS plan_records_doc_location ON plan_records (document, location, position);" +
-      "CREATE INDEX IF NOT EXISTS plan_record_links_doc_target ON plan_record_links (document, target, kind, position, ordinal);" +
-      "CREATE INDEX IF NOT EXISTS plan_records_title ON plan_records (title);" +
+      createRowIndexes() +
       // Each record's changes, one row per added, changed or removed record
       // in a checkpoint save (the body as saved; none when removed).
       "CREATE TABLE IF NOT EXISTS plan_record_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT NOT NULL, document TEXT NOT NULL, id TEXT NOT NULL, change TEXT NOT NULL, body TEXT);" +
@@ -157,6 +168,16 @@ function applyPlanRows(
     db.exec(
       "DELETE FROM plan_records; DELETE FROM plan_record_links; DELETE FROM plan_documents;",
     );
+  // Rows written into empty tables (a rebuild, a first load) are written
+  // without their lookup indexes, each built once from them at the end (a
+  // sort) rather than kept up row by row; all in the caller's transaction.
+  const bulk =
+    !db.prepare("SELECT 1 FROM plan_records LIMIT 1").get() &&
+    !db.prepare("SELECT 1 FROM plan_record_links LIMIT 1").get();
+  if (bulk)
+    db.exec(
+      rowIndexes.map(([name]) => `DROP INDEX IF EXISTS ${name};`).join(""),
+    );
   const before = incremental
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();
@@ -201,15 +222,19 @@ function applyPlanRows(
         JSON.stringify([String(r.body), r.exact ?? null]),
       ]),
     );
+    const itemBodies = items.map((item) => JSON.stringify(item));
     if (recording)
       recordChanges(
         rows.map((r) => ({ id: String(r.id), body: String(r.body) })),
-        items.map((item) => ({ id: item.id, body: JSON.stringify(item) })),
+        items.map((item, position) => ({
+          id: item.id,
+          body: itemBodies[position]!,
+        })),
         (id, change, body) =>
           addHistory.run(checkpoint, path, id, change, body),
       );
     items.forEach((item, position) => {
-      const body = JSON.stringify(item);
+      const body = itemBodies[position]!;
       const exactText = exact ? JSON.stringify(exact[position]) : body;
       const exactBody = exactText === body ? null : exactText;
       const old = held.get(position);
@@ -244,6 +269,7 @@ function applyPlanRows(
       removeLinks.run(path, position);
     }
   }
+  if (bulk) db.exec(createRowIndexes());
   setMeta.run("plan_rows", snapshot);
   setMeta.run("plan_rows_rule", rowsRule);
 }
@@ -466,7 +492,7 @@ export function* plannedConnections(
 ): Generator<{ source: string; kind: string; target: string }> {
   for (const r of db
     .prepare(
-      "SELECT source, kind, target FROM plan_record_links WHERE target LIKE 'plan:%' ORDER BY document, position, ordinal",
+      "SELECT source, kind, target FROM plan_record_links WHERE substr(target, 1, 5) = 'plan:' ORDER BY document, position, ordinal",
     )
     .iterate())
     yield {

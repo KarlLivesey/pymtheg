@@ -95,8 +95,19 @@ export function overviewSummary(
   let headings = 0,
     entityCount = 0;
   // Each record's listing: the counts read nothing a record's hashes or
-  // search text hold, so a native record's are not made.
-  for (const e of view.listing()) {
+  // search text hold, so a native record's are not made; a view that can
+  // counts each native document's records by kind instead.
+  for (const e of view.counted?.() ?? view.listing()) {
+    if ("kinds" in e) {
+      if (e.kinds.length) planningDocuments.add(e.document);
+      for (const { kind, count } of e.kinds) {
+        entityCount += count;
+        if (kind !== "owner") kinds[kind] = (kinds[kind] ?? 0) + count;
+        planningKinds[kind] = (planningKinds[kind] ?? 0) + count;
+      }
+      for (const conflict of e.conflicts) conflicts.add(conflict);
+      continue;
+    }
     entityCount++;
     if (e.planning) planningDocuments.add(e.document);
     if (e.conflictOf) conflicts.add(e.conflictOf);
@@ -114,7 +125,8 @@ export function overviewSummary(
     (document) => !planningDocuments.has(document),
   ).length;
   let partialBindings = 0;
-  for (const e of view.edges())
+  // A native record's edges carry no binding: a view that can leaves them.
+  for (const e of view.residentEdges?.() ?? view.edges())
     if (e.binding === "missing" || e.binding === "partial") partialBindings++;
   return {
     kinds,

@@ -67,5 +67,12 @@ export async function codeAttention(
       origin: "authored",
       target: d.to,
     });
+  // Drift is read one page at a time (a hang backstop): when the page holds
+  // fewer than there are, each listed gap says how many there are in all.
+  const listed = (drift?.missing.length ?? 0) + (drift?.unplanned.length ?? 0);
+  const total = drift ? drift.missingTotal + drift.unplannedTotal : 0;
+  if (total > listed)
+    for (const issue of issues)
+      if (issue.kind === "plan-drift") issue.kindTotal = total;
   return issues;
 }

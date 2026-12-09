@@ -51,6 +51,18 @@ try {
     "Review",
     signal,
   );
+  // Two requirements with no acceptance check: gaps of one kind.
+  for (const [id, title] of [
+    ["R10", "Keep orders"],
+    ["R11", "Keep payments"],
+  ])
+    state = await studio.savePlanItem(
+      app.service,
+      state.id,
+      { ...newPlanItem(id), title },
+      "Plan",
+      signal,
+    );
   await studio.editArchitectureDocument(
     app.service,
     state.id,
@@ -74,8 +86,11 @@ try {
     release = resolve;
   });
   let attempts = 0;
+  // A list of gaps to answer a later read with, when set.
+  let answerWith = null;
   await page.route("**/api/architecture/work?*", async (route) => {
-    if (++attempts === 1) {
+    if (answerWith) await route.fulfill({ json: answerWith });
+    else if (++attempts === 1) {
       markReached();
       await gate;
       await route.fulfill({
@@ -108,6 +123,77 @@ try {
     .click();
   await expect(work).toContainText("Linked target “api” changed");
   await expect(work).toContainText("API review");
+  // Gaps of one kind are listed together, their shared advice said once.
+  const missing = work
+    .getByRole("region", { name: "Your planning work" })
+    .getByRole("region", { name: "Missing criteria" });
+  await expect(missing.getByRole("heading")).toHaveText("Missing criteria (2)");
+  await expect(
+    missing.getByText("Describe an observable acceptance check."),
+  ).toHaveCount(1);
+  await expect(missing.getByRole("listitem")).toHaveCount(2);
+  await expect(missing).toContainText("Keep orders");
+  await expect(missing).toContainText("Keep payments");
+  // A kind shares its advice only when every gap of it does, not just the
+  // shown page: 101 gaps, the last saying something else.
+  answerWith = Array.from({ length: 101 }, (_, i) => ({
+    id: "plan:API-review",
+    kind: "stale-evidence",
+    origin: "authored",
+    target: "function:api",
+    message: i < 100 ? "Review A." : "Review B.",
+  }));
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Needs attention", exact: true })
+    .click();
+  const stale = work
+    .getByRole("region", { name: "Your planning work" })
+    .getByRole("region", { name: "Stale evidence" });
+  await expect(stale.getByRole("heading")).toHaveText("Stale evidence (101)");
+  await expect(stale.locator(":scope > p")).toHaveCount(0);
+  await expect(stale.getByRole("listitem")).toHaveCount(100);
+  await expect(stale.getByRole("listitem").first()).toContainText("Review A.");
+  // A kind the server lists only a page of (plan drift) counts all of it,
+  // in its group and in the list's heading, claims no shared advice, and
+  // says how many are listed and how many were not sent: 101 of 102 sent,
+  // 100 on the first page.
+  answerWith = Array.from({ length: 101 }, () => ({
+    id: "plan:API-review",
+    kind: "plan-drift",
+    origin: "authored",
+    target: "plan:R03",
+    message: "The plan says it, but the code does not show it.",
+    kindTotal: 102,
+  }));
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Needs attention", exact: true })
+    .click();
+  const drift = work
+    .getByRole("region", { name: "Your planning work" })
+    .getByRole("region", { name: "Plan drift" });
+  await expect(drift.getByRole("heading")).toHaveText("Plan drift (102)");
+  await expect(drift.locator(":scope > p")).toHaveText([
+    "100 of 102 listed here; 1 not read into this view.",
+  ]);
+  await expect(
+    work
+      .getByRole("region", { name: "Your planning work" })
+      .getByRole("heading", { level: 3 }),
+  ).toHaveText("Your planning work (102)");
+  answerWith = null;
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Needs attention", exact: true })
+    .click();
+  await expect(missing).toContainText("Keep payments");
   await page.screenshot({
     path: browserEvidence("product-audit/planning-needs-attention.png"),
     fullPage: true,
