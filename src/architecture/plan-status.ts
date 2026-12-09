@@ -18,6 +18,7 @@ import { progressContext } from "./plan-progress.js";
 import type { ItemLink, PlanVersionEntry } from "./plan-versions.js";
 import type { PlanRecords } from "./plan-records-read.js";
 import type { PlanItem, PlanKind } from "./schema.js";
+import { chunks } from "./view.js";
 
 export const codeKinds: ReadonlySet<string> = new Set<PlanKind>([
   "module",
@@ -78,44 +79,108 @@ export function questionAnswers(
     .map((s) => "plan:" + s);
 }
 
+/** What a status pass reads about the records it reaches, a batch at a
+ * time: each list of IDs it is given (a chunk of items, or the satisfiers
+ * or parts of one) is read together, the records' progress facts,
+ * satisfiers, parts and code links in a few queries (`near`, `linksNear`)
+ * rather than a few per record. Only the latest batches are kept, so memory
+ * stays bounded by them; a record whose batch was let go is read by itself,
+ * with the same answer. */
+function batchedReads(
+  records: PlanRecords,
+  code: {
+    linksOf: (item: string) => readonly ItemLink[];
+    linksNear?: (items: readonly string[]) => ReadonlyMap<string, ItemLink[]>;
+  },
+) {
+  type Batch = {
+    ids: readonly string[];
+    records: PlanRecords;
+    links: ReadonlyMap<string, readonly ItemLink[]>;
+  };
+  const kept: Batch[] = [];
+  const holder = new Map<string, Batch>();
+  const read = (ids: readonly string[]) => {
+    for (const chunk of chunks(new Set(ids), (id) => !holder.has(id))) {
+      const batch: Batch = {
+        ids: chunk,
+        records: records.near(chunk),
+        links: code.linksNear?.(chunk) ?? new Map(),
+      };
+      kept.push(batch);
+      for (const id of chunk) holder.set(id, batch);
+      if (kept.length > 16)
+        for (const id of kept.shift()!.ids) holder.delete(id);
+    }
+  };
+  const of = (id: string) => holder.get(id)?.records ?? records;
+  /** A list of IDs the pass will judge next, read together. */
+  const listed = (ids: string[]) => {
+    read(ids);
+    return ids;
+  };
+  return {
+    read,
+    records: {
+      record: (id: string) => of(id).progressFacts(id),
+      satisfiersOf: (id: string) => listed(of(id).satisfiersOf(id)),
+      partsOf: (id: string) => listed(of(id).partsOf(id)),
+    },
+    linksOf: (id: string) => holder.get(id)?.links.get(id) ?? code.linksOf(id),
+  };
+}
+
 /** Each code item's shown status among `items`, from its links and the
- * plan's satisfies and parent connections (read through `records`), one at
- * a time, and each built component's. Other records are skipped. */
+ * plan's satisfies and parent connections (read through `records`, a batch
+ * at a time: `batchedReads`), and each built component's. Other records
+ * are skipped. */
 export function* codeItemStatuses(
   records: PlanRecords,
-  linksOf: (item: string) => readonly ItemLink[],
+  code: {
+    linksOf: (item: string) => readonly ItemLink[];
+    /** `linksOf` of several items read together. */
+    linksNear?: (items: readonly string[]) => ReadonlyMap<string, ItemLink[]>;
+  },
   items: Iterable<PlanItem>,
   /** A version's entries, to read the statuses in that version (its
    * baselines); by default, outside any version. */
   entryOf: (item: string) => PlanVersionEntry | undefined = () => undefined,
 ): Generator<[string, CodeItemStatus]> {
-  const progress = progressContext(records, linksOf, entryOf);
-  for (const r of items)
-    if (codeKinds.has(r.kind)) {
-      const state = progress.state(r.id);
-      yield [
-        r.id,
-        r.status === "superseded"
-          ? "superseded"
-          : state === "built" || state === "unverified"
-            ? state
-            : "planned",
-      ];
-    } else if (r.kind === "question")
-      yield [
-        r.id,
-        r.status === "superseded"
-          ? "superseded"
-          : questionAnswers(records, progress, r.id, entryOf).length
-            ? "answered"
-            : "open",
-      ];
-    else if (
-      r.kind === "component" &&
-      r.status !== "superseded" &&
-      progress.state(r.id) === "built"
-    )
-      yield [r.id, "built"];
+  const reads = batchedReads(records, code);
+  const progress = progressContext(reads.records, reads.linksOf, entryOf);
+  const answers = {
+    ...reads.records,
+    record: (id: string) => records.record(id),
+  };
+  for (const chunk of chunks(items)) {
+    reads.read(chunk.map((r) => r.id));
+    for (const r of chunk)
+      if (codeKinds.has(r.kind)) {
+        const state = progress.state(r.id);
+        yield [
+          r.id,
+          r.status === "superseded"
+            ? "superseded"
+            : state === "built" || state === "unverified"
+              ? state
+              : "planned",
+        ];
+      } else if (r.kind === "question")
+        yield [
+          r.id,
+          r.status === "superseded"
+            ? "superseded"
+            : questionAnswers(answers, progress, r.id, entryOf).length
+              ? "answered"
+              : "open",
+        ];
+      else if (
+        r.kind === "component" &&
+        r.status !== "superseded" &&
+        progress.state(r.id) === "built"
+      )
+        yield [r.id, "built"];
+  }
 }
 
 /** Why a status cannot be written on a record, or null. */

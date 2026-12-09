@@ -393,8 +393,16 @@ export function finishSetup(st: RustResolver) {
 
   st.capturedHelperExports = captureExports(st, true);
 
-  st.helperImportProviders = st.capturedImportProviders;
+  markSymbolPresence(st);
+}
 
+/**
+ * Reports each decided symbol's presence attributes and gates
+ * (`markPresence`), with the captured import providers in place. A kept
+ * setup (resolve-twice.ts) reports them again for its run.
+ */
+export function markSymbolPresence(st: RustResolver) {
+  st.helperImportProviders = st.capturedImportProviders;
   if (st.markPresence)
     for (const symbol of st.symbols) {
       const attributes = itemPresence(st, symbol);
@@ -402,7 +410,6 @@ export function finishSetup(st: RustResolver) {
       if (decided(st, symbol.file))
         st.markPresence(symbol, attributes, gates, moduleGates(st, symbol));
     }
-
   st.helperImportProviders = undefined;
 }
 
