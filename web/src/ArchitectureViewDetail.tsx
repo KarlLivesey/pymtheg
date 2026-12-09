@@ -114,7 +114,7 @@ export function ArchitectureViewDetail({
           {proseSummary(detail.entity) ? (
             <TextBody text={detail.entity.summary} />
           ) : (
-            <p>{detail.entity.summary}</p>
+            <p className="record-summary">{detail.entity.summary}</p>
           )}
           <p className="badge pending">{status(shown(detail.entity))}</p>
           {!detail.entity.id.startsWith("plan:") && (

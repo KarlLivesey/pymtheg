@@ -11,7 +11,7 @@ import {
 } from "../../src/architecture/schema";
 import { useRecordsPage } from "./useRecordsPage";
 import { status, type Detail } from "./ArchitectureViewData";
-import { TextGist } from "./TextGist";
+import { proseSummary, TextGist } from "./TextGist";
 
 /** A record's status as shown: a code item's comes from its code links
  * (built, planned, unverified, superseded) at the head revision, read once
@@ -356,10 +356,10 @@ export function ArchitectureViewBrowser({
                         ? e.name
                         : e.key}
                     </strong>
-                    {/* A document section's gist is its prose (Markdown or
-                        reStructuredText); any other summary is literal. */}
+                    {/* A Markdown section's gist is its prose; any other
+                        summary is literal, as the detail shows it. */}
                     <span className="row-gist" title={e.summary}>
-                      {e.kind === "heading" ? (
+                      {proseSummary(e) ? (
                         <TextGist text={e.summary} />
                       ) : (
                         e.summary

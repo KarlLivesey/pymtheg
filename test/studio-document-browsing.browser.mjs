@@ -28,7 +28,10 @@ try {
           "|---|---|---|---|---|---|\n" +
           "| D1 | documents | retained-unverified | history-kept | decision-log-entry | first-revision-identifier |\n",
       },
-      { path: "notes.rst", text: "Notes\n=====\n\nKept as written.\n" },
+      {
+        path: "notes.rst",
+        text: "Notes\n=====\n\n0 <= width*height*depth < limit\n",
+      },
       {
         path: "catalogue.json",
         text: JSON.stringify({
@@ -76,10 +79,12 @@ try {
   await expect(
     page.locator(".architecture-workspace .button.primary:visible"),
   ).toHaveText(["Add planning record"]);
-  // Browsing them lists each section by name and its first paragraph as
-  // plain text, whatever the markup: emphasis, code, links and an "e.g."
-  // whole, a reStructuredText underline not taken for text, and a declared
-  // ID keeping its title.
+  // Browsing them lists each section by name and, for a Markdown section,
+  // its first paragraph as plain text, whatever the markup: emphasis, code,
+  // links and an "e.g." whole, and a declared ID keeping its title. Any
+  // other summary (a reStructuredText section's) is its text exactly: the
+  // rule keeps its stars.
+  const rule = "0 <= width*height*depth < limit";
   await page
     .getByRole("button", { name: "Browse all imported sections" })
     .click();
@@ -92,7 +97,7 @@ try {
     "D1 Keep history",
     "",
     "Notes",
-    "Kept as written.",
+    new RegExp(rule.replace(/[*]/g, "\\*")),
   ]);
   // A section's detail shows its summary whole, read the same way: its
   // markup rendered, never shown as characters.
@@ -116,7 +121,6 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   // A summary from structured source is its text exactly: a catalogue
   // rule's "*" is multiplication, never emphasis.
-  const rule = "0 <= width*height*depth < limit";
   await page
     .getByRole("combobox")
     .filter({ hasText: "All design records" })
@@ -124,8 +128,9 @@ try {
   const box = sections.filter({ hasText: "Box" });
   await expect(box.locator(".row-gist")).toHaveText(rule);
   await box.click();
-  await expect(page.locator(".architecture-detail")).toContainText(rule);
-  await expect(summary).toHaveCount(0);
+  // Its summary itself (not the raw type definition below it).
+  await expect(summary).toHaveText(rule);
+  await expect(summary.locator("em")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
