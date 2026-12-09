@@ -192,22 +192,19 @@ export function openArchitectureWork(
         new Map(prior.entities.map((e) => [e.id, e])),
       ]),
     );
-  const answeredBy = new Set<string>();
-  // Read only without answers: a chunk of satisfiers at a time.
-  if (!answers)
-    for (const chunk of chunks(view.edges(), (e) => e.kind === "satisfies")) {
-      read.next();
-      read.records(chunk.map((e) => e.from));
-      for (const e of chunk)
-        if (
-          // Here a record counts by its status only when its status settles
-          // it (an accepted decision); built code is not read here.
-          settledByStatus(current.get(e.from) ?? { kind: "", status: "" })
-        )
-          answeredBy.add(e.to);
-    }
+  // Without answers, a question is answered by a satisfier its status
+  // settles (an accepted decision); built code is not read here. A
+  // question's satisfiers are read when the walk meets it.
   const answered = (id: string) =>
-    answers ? !!answers.get(id)?.length : answeredBy.has(id);
+    answers
+      ? !!answers.get(id)?.length
+      : view
+          .edgesInto(id)
+          .some(
+            (e) =>
+              e.kind === "satisfies" &&
+              settledByStatus(current.get(e.from) ?? { kind: "", status: "" }),
+          );
   // A record's links are compared only through a fork of their target, its
   // evidence, or a revision to compare them with: without any, the walk
   // finds nothing in them, and they are not read.
@@ -444,7 +441,10 @@ export function openArchitectureWork(
           target,
         );
   }
-  for (const chunk of chunks(view.edges(), (e) => e.unresolved)) {
+  for (const chunk of chunks(
+    view.unresolvedEdges?.() ?? view.edges(),
+    (e) => e.unresolved,
+  )) {
     read.next();
     read.records(chunk.map((e) => e.from));
     for (const edge of chunk)

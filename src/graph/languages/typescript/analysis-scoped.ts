@@ -57,10 +57,17 @@ export interface ScopedAttempt {
   readonly buildModel: () => ProjectModel;
   readonly run: (model: ProjectModel, scope: Scope) => AnalyzedFile[];
   /**
-   * The complete records of the files whose stored record names `path`
-   * (light input: `files` holds no links). Absent, every file in `files`.
+   * The files whose stored record names a path (light input: `files`
+   * holds no links). Absent, every file in `files`.
    */
-  readonly named?: (path: string) => readonly GraphFile[];
+  readonly named?: Named;
+}
+
+/** The files whose stored record names an asked path (module.ts). */
+export interface Named {
+  /** Their complete records, when read: for a path `quiet` may read
+   * links for (a failed one, or an edited one that no longer parses). */
+  records(path: string): readonly GraphFile[] | undefined;
 }
 
 /**
@@ -700,8 +707,19 @@ export function scopedAnalysis(
   const keys = rekey(previous.result.symbols, item.result.symbols);
   if (!keys && !hooks.trustSurface) return declined("declarations do not pair");
   const moved: AnalyzedFile[] = [];
-  // Only a file whose facts name the edited file can have one to move.
-  for (const file of keys ? (attempt.named?.(path) ?? files) : []) {
+  // Only a file whose facts name the edited file can have one to move, and
+  // none has one when no key moved (an edit inside the file's bodies).
+  const moving =
+    keys !== undefined && [...keys].some(([from, to]) => from !== to);
+  const namers = moving
+    ? attempt.named
+      ? attempt.named.records(path)
+      : files
+    : [];
+  // Not read (light input): the keys of today's declarations never move
+  // (kind, identity and ordinal), so the full analysis takes this case.
+  if (namers === undefined) return declined("declarations moved");
+  for (const file of namers ?? []) {
     if (file.path === path || walkers.has(file.path)) continue;
     const next = moveTargets(file.result, path, keys!);
     if (!next) return declined("unknown target key");
