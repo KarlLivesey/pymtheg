@@ -58,6 +58,20 @@ try {
   await expect(
     page.locator(".architecture-workspace .button.primary:visible"),
   ).toHaveText(["Add planning record"]);
+  // Browsing them lists each section by its first line of text, not its
+  // markdown.
+  await page
+    .getByRole("button", { name: "Browse all imported sections" })
+    .click();
+  const section = page
+    .getByRole("list", { name: "Design records" })
+    .getByRole("listitem")
+    .filter({ hasText: "Project design" });
+  await expect(section).toContainText("Retain the decision.");
+  await expect(section).not.toContainText("#");
+  await page
+    .getByRole("button", { name: "Documents and decisions", exact: true })
+    .click();
   assert.equal(
     await rows.count(),
     1,
