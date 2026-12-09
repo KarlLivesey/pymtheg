@@ -96,12 +96,6 @@ export function summarized(
     : next;
 }
 
-/** Whether a record names `path`: by its recorded summary, or its links. */
-export const names = (file: GraphFile, path: string): boolean =>
-  ((dataOf(file.result).linkPaths as string[] | undefined) ?? []).includes(
-    path,
-  ) || JSON.stringify(file.result.links).includes(JSON.stringify(path));
-
 /**
  * Under the test suite: every light record's recorded summary is what its
  * complete record gives, so each decision taken from it (a compiler or
@@ -132,10 +126,15 @@ export function checkSummaries(
       taintLimited(file.result) !== taintLimited(whole.result)
     )
       throw Error(`A limit decision of ${file.path} differs from its links`);
-    for (const path of asked)
-      if (names(file, path) !== names(whole, path))
-        throw Error(
-          `Whether ${file.path} names ${path} differs from its links`,
-        );
+    // The decision itself: which asked paths it names, by its summary and
+    // by its links (linear: each record's paths are read once).
+    const named = (paths: Json | undefined) =>
+      JSON.stringify(
+        (Array.isArray(paths) ? paths : []).filter((path) =>
+          asked.has(path as string),
+        ),
+      );
+    if (named(recorded.linkPaths) !== named(expected.linkPaths))
+      throw Error(`The paths ${file.path} names differ from its links`);
   }
 }
