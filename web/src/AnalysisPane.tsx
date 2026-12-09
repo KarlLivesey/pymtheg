@@ -99,7 +99,7 @@ export function AnalysisPane({
   } = selection;
   const report = current?.report ?? null;
   const costs = report?.results.filter((r) => r.analysisKind === "cost") ?? [];
-  const { issues, pending } = reportCounts(report);
+  const { findings, issues, pending } = reportCounts(report);
   // A check runs no machine events, so a clean check says nothing about behaviour.
   const unchecked = report
     ? uncheckedMachines(
@@ -138,13 +138,15 @@ export function AnalysisPane({
             <button
               onClick={() => {
                 setTab("findings");
-                setFilter("error");
+                setFilter("all");
               }}
             >
-              <strong className={issues ? "issue-number" : "zero"}>
-                {issues}
+              <strong
+                className={issues ? "issue-number" : findings ? "" : "zero"}
+              >
+                {findings}
               </strong>
-              <span>Design issues</span>
+              <span>Findings</span>
             </button>
             <button
               onClick={() => {

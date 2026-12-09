@@ -77,7 +77,7 @@ export function RecipeCoach({
         <>
           <p>
             {!budgetKnown ? (
-              "The budget cannot be checked yet. Resolve the highlighted problem or unknown work before relying on a total."
+              "The budget cannot be checked yet. Resolve the highlighted finding or unknown work before relying on a total."
             ) : (
               <>
                 The calculated work bound is {maximum} external calls under the

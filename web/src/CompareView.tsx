@@ -39,7 +39,7 @@ export function CompareView({
   return (
     <>
       <div className="view-intro">
-        <h2 title="A finding that disappears does not prove the underlying problem is fixed.">
+        <h2 title="A finding that disappears does not prove what it found is fixed.">
           Compare runs
         </h2>
         <label>

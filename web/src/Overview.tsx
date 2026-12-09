@@ -143,7 +143,7 @@ export function Overview({
   designFiles: number;
   /** Declarations of the latest check. */
   symbols: readonly SymbolView[];
-  /** The latest check's report: its design issues and pending checks. */
+  /** The latest check's report: its design findings and pending checks. */
   report: Report | null;
   /** Counts planning store changes: each reads the overview again. */
   changes: number;
@@ -526,9 +526,17 @@ export function Overview({
               className="overview-link"
               onClick={() => onOpen({ to: "editor" })}
             >
-              <span className={checked.issues ? "overview-bad" : ""}>
-                {checked.issues} design{" "}
-                {checked.issues === 1 ? "finding" : "findings"}
+              <span
+                className={
+                  checked.issues
+                    ? "overview-bad"
+                    : checked.findings
+                      ? "overview-warn"
+                      : ""
+                }
+              >
+                {checked.findings} design{" "}
+                {checked.findings === 1 ? "finding" : "findings"}
               </span>{" "}
               ·{" "}
               <span className={checked.pending ? "overview-warn" : ""}>
@@ -554,7 +562,7 @@ export function Overview({
         </ul>
         {!checks.value && <Pending rows={2} error={checks.error} />}
         {issues && issues.first.length > 0 && (
-          <ul className="overview-list" aria-label="First issues">
+          <ul className="overview-list" aria-label="First needing attention">
             {issues.first.map((i) => record(i.id, i.message))}
           </ul>
         )}

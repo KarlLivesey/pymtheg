@@ -24,6 +24,7 @@ export function ArchitectureViewHeader({
   setNaming,
   setVersionName,
   setError,
+  moreButton,
 }: {
   index: ArchitectureIndex | null;
   activeRevision: string;
@@ -47,6 +48,8 @@ export function ArchitectureViewHeader({
   setNaming: (naming: boolean) => void;
   setVersionName: (name: string) => void;
   setError: (message: string) => void;
+  /** The More menu's button: where focus returns when naming ends. */
+  moreButton?: React.MutableRefObject<HTMLButtonElement | null>;
 }) {
   async function exportHistory() {
     try {
@@ -135,6 +138,7 @@ export function ArchitectureViewHeader({
           <ActionMenu
             label="More"
             className="button secondary"
+            buttonRef={moreButton}
             items={[
               {
                 label: "Name current version",

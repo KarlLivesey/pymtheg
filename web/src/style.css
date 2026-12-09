@@ -965,7 +965,7 @@ select {
 .data-table thead {
   font-size: 14px;
   letter-spacing: 0.7px;
-  color: #8ba1ad;
+  color: #50636d;
   background: #f0f5f7;
 }
 .data-table tbody th {
@@ -2299,6 +2299,12 @@ select {
 }
 .architecture-owners button span {
   font-size: 14px;
+}
+/* The records or documents, a list for assistive technology. */
+.architecture-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 .architecture-row {
   display: block;

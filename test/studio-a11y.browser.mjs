@@ -34,7 +34,19 @@ try {
       });
     });
   });
+  // While the project is still loading, the editor is named by a heading.
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route("**/api/project", async (route) => {
+    await held;
+    await route.continue();
+  });
   await page.goto(app.url + "&view=editor");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Design editor" }),
+  ).toBeAttached();
+  // Released, the route lets every later request through at once.
+  release();
   await expect(page.locator(".statusbar")).toContainText("completed");
   const results = [];
   // Every main screen: the design editor and its analysis views, its
@@ -118,7 +130,11 @@ try {
   // A realistic first/current line must exercise the coloured type tokens.
   typedRoot = await mkdtemp(join(tmpdir(), "pym-a11y-typed-"));
   const typed = join(typedRoot, "typed.pym");
-  await writeFile(typed, "op typed(value: Int) -> Bool;\n");
+  // With a repeated stable call: a warning finding.
+  await writeFile(
+    typed,
+    "op typed(value: Int) -> Bool;\nop read() -> Unit effects(remote.Store) stable;\nflow f(N: Nat) -> Unit effects(remote.Store) bound N <= 3 { for i in N { call read(); } }\n",
+  );
   await app.close();
   app = await startStudio({ path: typed });
   await page.goto(app.url + "&view=editor");
@@ -127,6 +143,15 @@ try {
   await expect(
     page.getByRole("heading", { level: 1, name: "Design editor: typed.pym" }),
   ).toBeVisible();
+  // The summary counts every finding, warnings too, and opens the list of
+  // just those.
+  const summaryFindings = page
+    .locator(".summary-strip button")
+    .filter({ hasText: "Findings" });
+  const counted = Number(await summaryFindings.locator("strong").innerText());
+  if (counted < 1) throw Error(`Findings counted ${counted}, with a warning`);
+  await summaryFindings.click();
+  await expect(page.locator(".finding-card")).toHaveCount(counted);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(page.locator(".cm-activeLine")).toContainText("Int");

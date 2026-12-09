@@ -174,6 +174,15 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Its linked code is unchanged since it was planned",
   );
+  // The version's tables, their headings included, meet text contrast.
+  const tables = await new AxeBuilder({ page })
+    .include(".data-table")
+    .withRules(["color-contrast"])
+    .analyze();
+  assert.deepEqual(
+    tables.violations.flatMap((v) => v.nodes.map((n) => n.target.join(" "))),
+    [],
+  );
   // At 1080p the first item is on the first screen, under the tabs, not
   // pushed below it by the planning overview and revision picker.
   const first = await items
@@ -492,7 +501,7 @@ try {
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   await page
-    .locator(".architecture-list > .architecture-row")
+    .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
     .click();
   // Planned from what the page shows: once it shows the heading.
@@ -595,7 +604,7 @@ try {
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   await page
-    .locator(".architecture-list > .architecture-row")
+    .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
     .click();
   await expect(reader).toContainText("R22 Check totals");
@@ -647,7 +656,7 @@ try {
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   await page
-    .locator(".architecture-list > .architecture-row")
+    .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
     .click();
   await expect(reader).toContainText("R23 Sum totals");
