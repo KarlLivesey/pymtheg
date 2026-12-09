@@ -78,9 +78,20 @@ export async function write<T>(
     access.root,
     async () => {
       await loadDesignText(access.root);
-      const result = await operation(abort.signal);
-      if (access.architectureStore)
-        await saveDesignText(await access.architectureStore);
+      const save = async () => {
+        if (access.architectureStore)
+          await saveDesignText(await access.architectureStore);
+      };
+      let result: T;
+      try {
+        result = await operation(abort.signal);
+      } catch (error) {
+        // A write refused or stopped part way: the folder follows what the
+        // store holds now, which clears the mark `open` set.
+        await save().catch(() => undefined);
+        throw error;
+      }
+      await save();
       return result;
     },
     abort.signal,

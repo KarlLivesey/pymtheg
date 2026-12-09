@@ -120,6 +120,10 @@ async function storeAccess<T>(
     if (write) await saveDesignText(store);
     return result;
   } catch (error) {
+    // A write refused or stopped part way: the folder follows what the
+    // store holds now, which clears the mark set above. Left, the next
+    // command would compare the whole store with the folder to find out.
+    if (write) await saveDesignText(store).catch(() => undefined);
     throw lockError(error);
   } finally {
     closeArchitectureStore(store);
