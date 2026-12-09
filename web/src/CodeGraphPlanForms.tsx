@@ -5,6 +5,7 @@
 import { useState } from "react";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
+import { useOneAction } from "./OneAction";
 
 /** What a planned item is: the code it will be, or what the design states. */
 const KINDS = [
@@ -77,6 +78,7 @@ export function PlanHereForm({
   items: PlanVersionItem[];
   onPlanned: (item: string) => void;
 }) {
+  const action = useOneAction();
   const [form, setForm] = useState({
     title: "",
     kind: "module",
@@ -107,7 +109,12 @@ export function PlanHereForm({
     }
   }
   return (
-    <details className="code-graph-plan-form">
+    <details
+      className="code-graph-plan-form"
+      onToggle={(e) =>
+        e.currentTarget.open ? action.claim() : action.release()
+      }
+    >
       <summary>Plan something here</summary>
       <form onSubmit={(e) => void submit(e)}>
         <label>
@@ -149,7 +156,10 @@ export function PlanHereForm({
           ; added to the open plan version.
         </p>
         {state.error && <p className="message error-message">{state.error}</p>}
-        <button className="button primary" disabled={state.busy || !form.title}>
+        <button
+          className={`button ${action.primary ? "primary" : "secondary"}`}
+          disabled={state.busy || !form.title}
+        >
           {state.busy ? "Planning…" : "Add to the plan"}
         </button>
       </form>
@@ -168,6 +178,7 @@ export function PlannedEdit({
   items: PlanVersionItem[];
   onSaved: () => void;
 }) {
+  const action = useOneAction();
   const [text, setText] = useState(note);
   const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
   const [state, setState] = useState<{ busy: boolean; error: string }>({
@@ -193,7 +204,12 @@ export function PlannedEdit({
     }
   }
   return (
-    <details className="code-graph-plan-form">
+    <details
+      className="code-graph-plan-form"
+      onToggle={(e) =>
+        e.currentTarget.open ? action.claim() : action.release()
+      }
+    >
       <summary>Write the note or connect it</summary>
       <form onSubmit={(e) => void save(e)}>
         <label>
@@ -210,7 +226,10 @@ export function PlannedEdit({
           onChange={setConnect}
         />
         {state.error && <p className="message error-message">{state.error}</p>}
-        <button className="button primary" disabled={state.busy}>
+        <button
+          className={`button ${action.primary ? "primary" : "secondary"}`}
+          disabled={state.busy}
+        >
           {state.busy ? "Saving…" : "Save"}
         </button>
       </form>

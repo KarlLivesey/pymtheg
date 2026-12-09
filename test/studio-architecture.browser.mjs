@@ -53,9 +53,23 @@ try {
   await expect(form).toHaveCount(0);
   const planning = page.getByRole("region", { name: "Planning overview" });
   await expect(planning).toContainText("1 planning record");
-  await planning
+  // The records by kind sit in the views' row: one row of toggles under the
+  // top bar, the kind one click away.
+  const views = page.getByRole("navigation", { name: "Architecture views" });
+  await expect(views.getByRole("button")).toHaveText([
+    "Design records",
+    "Documents and decisions",
+    "Revision changes",
+    "Needs attention",
+    "Plan versions",
+    "1 Requirement",
+  ]);
+  await views
     .getByRole("button", { name: "1 Requirement", exact: true })
     .click();
+  await expect(
+    views.getByRole("button", { name: "1 Requirement", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.getByLabel("Record status").selectOption("proposed");
   // The records are a list, each record one item of it.
   await page

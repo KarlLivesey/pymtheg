@@ -123,14 +123,29 @@ try {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(guide).toBeFocused();
-  // Its one action, "Got it", closes it the same way.
+  // Its one action, "Got it", is in view at 1440×900 without scrolling;
+  // scrolled to the end, the last note ends above it. It closes the guide
+  // the same way.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await guide.click();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Got it" })
-    .click();
+  const guideDialog = page.getByRole("dialog");
+  const gotIt = guideDialog.getByRole("button", { name: "Got it" });
+  await expect(gotIt).toBeInViewport({ ratio: 1 });
+  const hidden = await guideDialog.evaluate((dialog) => {
+    const body = dialog.querySelector(".guide-body");
+    body.scrollTop = body.scrollHeight;
+    const last = dialog.querySelector(".guide-notes li:last-child");
+    const bar = dialog.querySelector(".modal-actions");
+    return (
+      last.getBoundingClientRect().bottom - bar.getBoundingClientRect().top
+    );
+  });
+  if (hidden > 0)
+    throw Error(`The guide's last note is ${hidden}px under its actions`);
+  await gotIt.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(guide).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page
     .getByRole("button", { name: /checkout.pym/, exact: false })
     .first()
