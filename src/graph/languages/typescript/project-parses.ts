@@ -138,12 +138,14 @@ export const optionsKey = (group: ProjectGroup): string =>
 /**
  * The key of programs that may share parsed library files (C-69): the
  * options files are parsed with, and the options that choose the library
- * and global type files.
+ * and global type files. Libraries a file's `/// <reference lib>` or a
+ * referenced project adds are not in it: what a checker attaches to any
+ * cached library file is found when the analysis ends (keptLibraryFiles).
  */
 export const libraryFilesKey = (group: ProjectGroup): string =>
   JSON.stringify([
     optionsKey(group),
-    ...(["lib", "noLib", "types", "typeRoots"] as const).map(
+    ...(["lib", "noLib", "libReplacement", "types", "typeRoots"] as const).map(
       (name) => group.options[name] ?? null,
     ),
   ]);
