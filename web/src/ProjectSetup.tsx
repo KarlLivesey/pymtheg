@@ -80,8 +80,8 @@ export function ProjectSetup({
         </p>
         <p>Project identity and design files can be committed.</p>
         <p>
-          Planning history stays local until you export it (Architecture →
-          Export all history).
+          Planning history stays local; Architecture → Export all history saves
+          a file to share.
         </p>
         <label>
           Project name
