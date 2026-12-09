@@ -288,12 +288,14 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       Atomics.store(control, CONTROL.section, 0);
       current = undefined;
     }
-    // Between jobs the worker keeps only what its session keeps: the job's
-    // own objects are released here, before it answers, and what is still
-    // alive afterwards is measured. The server ends a worker that keeps more
-    // than its bound (GraphJobs).
-    answer.memory = resting();
-    port.post(answer);
+    // The answer goes first: the collection below is off its path. Between
+    // jobs the worker keeps only what its session keeps: the job's own
+    // objects are released by then, and what is still alive is measured
+    // and reported. The server holds the next request until that report
+    // and ends a worker that keeps more than its bound (GraphJobs).
+    port.post({ ...answer, memoryFollows: true });
+    answer = { kind: "done" };
+    port.post({ kind: "memory", id, memory: resting() });
   }
   port.post({ kind: "ready" });
 }

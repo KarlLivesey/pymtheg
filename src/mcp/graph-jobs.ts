@@ -51,6 +51,11 @@ export interface GraphJob {
   session?: { loads: number; runs: number; dropped: number };
   /** The worker's live heap after the job, after a full collection. */
   memory?: { liveBytes: number; heapBytes: number };
+  /**
+   * Settles once the worker has reported `memory` after its answer, or
+   * has exited without (graph-worker.ts collects after it answers).
+   */
+  rested: Promise<void>;
   /** The server ended the worker when the job finished: it kept more than its bound. */
   workerEnded?: boolean;
   /** The job's work counters and stage times (observations). */
@@ -143,6 +148,8 @@ type WorkerMessage = {
   session?: GraphJob["session"];
   work?: GraphJob["work"];
   memory?: GraphJob["memory"];
+  /** On an answer: a `memory` message follows, once the worker has collected. */
+  memoryFollows?: true;
   abortedAt?: number;
 };
 /**
@@ -196,12 +203,22 @@ export interface GraphJobs {
   worker: JobWorker | undefined;
   control: Int32Array | undefined;
   current: GraphJob | undefined;
+  /**
+   * The worker that answered and is collecting before its `memory`
+   * message: the next job's request waits until it settles (the message,
+   * or the worker's exit), so a worker it retires never takes a job.
+   */
+  resting: { worker: JobWorker; settled: Promise<void> } | undefined;
+  /** The job waiting for `resting` to settle, not yet sent to a worker. */
+  queued: GraphJob | undefined;
   finishedAt: number | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Workers started so far: a job that reuses the worker leaves it unchanged. */
   generation: number;
   readonly root: string;
   readonly settlers: WeakMap<GraphJob, () => void>;
+  /** Settles a job's `rested`, and the resting worker's wait. */
+  readonly resters: WeakMap<object, () => void>;
   /** The Rust route run after a source-first sync (rust-upgrade.ts). */
   readonly upgrade: RustUpgrade;
 }
@@ -244,11 +261,14 @@ export function createGraphJobs(
     worker: undefined,
     control: undefined,
     current: undefined,
+    resting: undefined,
+    queued: undefined,
     finishedAt: undefined,
     timer: undefined,
     generation: 0,
     root,
     settlers: new WeakMap<GraphJob, () => void>(),
+    resters: new WeakMap<object, () => void>(),
     upgrade: createRustUpgrade(root, options.launchUpgrade),
   };
 }
@@ -280,33 +300,57 @@ export function start(
       },
     );
   releaseIfIdle(jobs);
-  // A worker started under other code (an upgrade or rebuild on disk) is
-  // ended; the job starts one with the code installed now.
-  const code = jobs.codeVersion();
-  if (jobs.worker && jobs.workerCode !== code) void retire(jobs);
-  const worker = jobs.worker ?? startWorker(jobs, code);
-  Atomics.store(jobs.control!, CONTROL.cancel, 0);
   let settle!: () => void;
+  let rested!: () => void;
   const job: GraphJob = {
     id: randomUUID(),
     command: request.command,
     state: "running",
     progress: null,
     exited: false,
-    worker,
+    // Until it is sent: the worker it waits for, if any (`cancel` ends or
+    // flags that one; the job then finishes cancelled, unsent).
+    worker: (jobs.resting?.worker ?? jobs.worker)!,
     done: new Promise((r) => {
       settle = r;
+    }),
+    rested: new Promise((r) => {
+      rested = r;
     }),
     listeners: new Set(),
   };
   jobs.settlers.set(job, settle);
+  jobs.resters.set(job, rested);
   jobs.current = job;
-  worker.postMessage({
-    kind: "request",
-    id: job.id,
-    request: { ...request, root: jobs.root, rustSourceFirst: true },
-    ...(inventory ? { inventory } : {}),
-  });
+  const send = () => {
+    if (jobs.queued === job) jobs.queued = undefined;
+    if (job.exited) return;
+    if (job.state === "cancelled" || jobs.closed) {
+      job.state = "cancelled";
+      finish(jobs, job);
+      rested();
+      return;
+    }
+    // A worker started under other code (an upgrade or rebuild on disk) is
+    // ended; the job starts one with the code installed now.
+    const code = jobs.codeVersion();
+    if (jobs.worker && jobs.workerCode !== code) void retire(jobs);
+    const worker = jobs.worker ?? startWorker(jobs, code);
+    job.worker = worker;
+    Atomics.store(jobs.control!, CONTROL.cancel, 0);
+    worker.postMessage({
+      kind: "request",
+      id: job.id,
+      request: { ...request, root: jobs.root, rustSourceFirst: true },
+      ...(inventory ? { inventory } : {}),
+    });
+  };
+  // The last job's worker is still collecting: this one is sent once it
+  // has reported (and perhaps been retired) or has exited.
+  if (jobs.resting) {
+    jobs.queued = job;
+    void jobs.resting.settled.then(send);
+  } else send();
   jobs.jobs.set(job.id, job);
   while (jobs.jobs.size > agentLimits.graphJobs)
     jobs.jobs.delete(jobs.jobs.keys().next().value!);
@@ -342,6 +386,28 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
   worker.stdout?.resume();
   worker.stderr?.resume();
   worker.on("message", (m: WorkerMessage) => {
+    if (m.kind === "memory") {
+      // After an answer: the worker's live heap once it has collected.
+      const answered = m.id === undefined ? undefined : jobs.jobs.get(m.id);
+      if (answered && answered.worker === worker && m.memory) {
+        answered.memory = m.memory;
+        // A worker that keeps more than its bound between jobs is ended
+        // now, not when it has been idle: only the next job's start-up is
+        // lost. No job has been sent to it since (`resting`).
+        if (
+          jobs.worker === worker &&
+          (jobs.retireAfter
+            ? jobs.retireAfter(m.memory)
+            : m.memory.liveBytes > jobs.restingBytes)
+        ) {
+          answered.workerEnded = true;
+          void retire(jobs);
+        }
+        jobs.resters.get(answered)?.();
+      }
+      settleResting(jobs, worker);
+      return;
+    }
     const job = jobs.current;
     if (!job || job.worker !== worker || m.id !== job.id) return;
     if (m.kind === "progress") {
@@ -367,18 +433,9 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
     }
     if (m.session) job.session = m.session;
     if (m.work) job.work = m.work;
-    if (m.memory) job.memory = m.memory;
-    // A worker that keeps more than its bound between jobs is ended now,
-    // not when it has been idle: only the next job's start-up is lost.
-    if (
-      m.memory &&
-      (jobs.retireAfter
-        ? jobs.retireAfter(m.memory)
-        : m.memory.liveBytes > jobs.restingBytes)
-    ) {
-      job.workerEnded = true;
-      void retire(jobs);
-    }
+    // The worker collects after it answers, and reports its memory then.
+    if (m.memoryFollows) rest(jobs, worker);
+    else jobs.resters.get(job)?.();
     finish(jobs, job);
     if (m.kind === "result")
       upgradeAfter(
@@ -398,13 +455,18 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
   worker.on("exit", (code) => {
     // Whatever the worker left running, this server kills (C-54).
     releaseJobChildGroups(childGroups);
+    // Its answered jobs report no memory now; a queued job goes to a new
+    // worker.
+    for (const answered of jobs.jobs.values())
+      if (answered.worker === worker) jobs.resters.get(answered)?.();
+    settleResting(jobs, worker);
     if (jobs.worker === worker) {
       jobs.worker = undefined;
       jobs.control = undefined;
       jobs.childGroups = undefined;
     }
     const job = jobs.current;
-    if (job && job.worker === worker) {
+    if (job && job.worker === worker && job !== jobs.queued) {
       if (job.state === "running") {
         job.state = "error";
         job.error ??= `Graph worker exited (${code}); restart indexing. Completion may be missing.`;
@@ -413,6 +475,23 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
     }
   });
   return worker;
+}
+
+/** `worker` answered and collects: the next job waits for its report. */
+function rest(jobs: GraphJobs, worker: JobWorker): void {
+  let settle!: () => void;
+  const settled = new Promise<void>((resolve) => (settle = resolve));
+  const resting = { worker, settled };
+  jobs.resters.set(resting, settle);
+  jobs.resting = resting;
+}
+
+/** The resting worker has reported, or exited: the queued job may go. */
+function settleResting(jobs: GraphJobs, worker: JobWorker): void {
+  const resting = jobs.resting;
+  if (!resting || resting.worker !== worker) return;
+  jobs.resting = undefined;
+  jobs.resters.get(resting)?.();
 }
 
 /** Ends the worker, and with it its session. */
