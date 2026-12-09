@@ -1947,6 +1947,33 @@ select {
   margin-bottom: 6px;
 }
 
+/* A planning record's title with its Save and Cancel, and a refusal's
+   reason beneath them; each wraps rather than widening the page. */
+.plan-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.plan-editor-head h2 {
+  flex: 1 1 auto;
+  margin: 0;
+}
+.plan-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan-editor-head > [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* A fieldset is at least as wide as its widest line by default: in the
+   form it shrinks with the screen. */
+.architecture-import fieldset {
+  min-width: 0;
+}
+
 /* Keep the scenario action reachable while reviewing long finite domains. */
 .scenario-modal .modal-actions {
   position: sticky;
@@ -2460,6 +2487,13 @@ select {
 
 .architecture-browser.documents-mode {
   grid-template-columns: minmax(270px, 0.7fr) minmax(450px, 1.3fr);
+}
+/* At phone width the owners sit above the records, not beside them: two
+   columns are wider than the screen. */
+@media (max-width: 700px) {
+  .architecture-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 900px) {
   .architecture-browser.documents-mode {

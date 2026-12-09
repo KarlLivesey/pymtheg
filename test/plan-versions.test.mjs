@@ -42,6 +42,7 @@ import {
   plannedUnplaced,
   planVersionConnections,
   planVersionStatus,
+  planReadHooks,
   requirePlanSnapshot,
   saveRecords,
 } from "../dist/architecture/plan-versions-store.js";
@@ -2316,6 +2317,104 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       streamedDigest(root, () => undefined).digest,
       stateDigest(scanDesignFolder(root, new Map(), false)),
     );
+    // A pulled folder sharing an import that this store keeps private under
+    // the same source (claiming its own document only): the loaded plan has
+    // the import's page as its own, which the folder does not.
+    const pulled = await project();
+    try {
+      const at = { root: pulled, writer };
+      await createRequirement({ ...at, id: "R1", title: "Start" });
+      await changePlanVersion({ ...at, action: "start", id: "v1" });
+      let documents;
+      const registered = async (change) => {
+        const s = await openArchitectureStore(pulled, { writer });
+        try {
+          const head = storeActiveRevisionId(s);
+          documents = storeDocumentPaths(s, head).map((path) =>
+            readStoreDocument(s, head, path),
+          );
+          const registry = sourceRegistry(documents);
+          const extra = change(registry);
+          await saveStoreCheckpoint(s, "Sources", "test", [
+            ...documents.filter(
+              (d) => d.path !== registryDocument(registry).path,
+            ),
+            ...extra,
+            registryDocument(registry),
+          ]);
+        } finally {
+          closeArchitectureStore(s);
+        }
+      };
+      await registered((registry) => {
+        registry.sources.push({
+          id: "folder:shared",
+          label: "shared",
+          kind: "folder",
+          documents: [
+            { path: "architecture/plan/00001.json", baselineHash: "x" },
+          ],
+        });
+        // The plan's own fields on the imported page too, as a page of
+        // the plan has them.
+        const plan = JSON.parse(
+          documents.find((d) => d.path === "architecture/plan.json").text,
+        );
+        return [
+          {
+            path: "architecture/plan/00001.json",
+            text: JSON.stringify({
+              ...plan,
+              items: [{ ...newPlanItem("I1"), title: "Imported" }],
+            }),
+          },
+        ];
+      });
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: Array.from({ length: 1000 }, (_, i) => ({
+          item: "P" + i,
+          title: "Page " + i,
+        })),
+      });
+      const design = join(pulled, ".pymtheg/design");
+      const shared = join(pulled, "design-shared");
+      await cp(design, shared, { recursive: true });
+      await registered((registry) => {
+        const source = registry.sources.find((s) => s.id === "folder:shared");
+        source.private = true;
+        source.documents = [{ path: "local.md", baselineHash: "x" }];
+        return [{ path: "local.md", text: "Kept here" }];
+      });
+      // Written to the folder by a write, then the shared folder pulled.
+      await changePlanVersion({
+        ...at,
+        action: "plan",
+        items: [{ item: "R1", note: "Here" }],
+      });
+      await rm(design, { recursive: true, force: true });
+      await cp(shared, design, { recursive: true });
+      await planItemDetail({ ...at, item: "P0" });
+      // Loaded beside the private source, the folder's plan is not the
+      // store's: no plan key is held, so the next save makes it whole.
+      const { DatabaseSync } = await import("node:sqlite");
+      const db = new DatabaseSync(storagePath(pulled, "planning"), {
+        readOnly: true,
+      });
+      try {
+        assert.equal(
+          db
+            .prepare("SELECT value FROM meta WHERE key = 'design-text-plan'")
+            .get(),
+          undefined,
+        );
+      } finally {
+        db.close();
+      }
+    } finally {
+      await rm(pulled, { recursive: true, force: true });
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -2621,6 +2720,24 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ["B", []],
         ],
       );
+      // A save landing after the plan is opened and before it is read is
+      // in the answer, labelled with its revision.
+      planReadHooks.opened = async () => {
+        planReadHooks.opened = undefined;
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: "N9", title: "Later" }],
+        });
+      };
+      let late;
+      try {
+        late = await planBuildOrder(at);
+      } finally {
+        planReadHooks.opened = undefined;
+      }
+      assert.ok(late.items.some((i) => i.item === "N9"));
+      assert.equal(late.revision, (await planBuildOrder(at)).revision);
     } finally {
       await rm(twice, { recursive: true, force: true });
     }
