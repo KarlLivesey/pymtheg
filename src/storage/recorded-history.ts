@@ -616,11 +616,28 @@ function stageAndWrite(
       "DELETE FROM temp.commit_values;DELETE FROM temp.commit_changes;",
   );
   staged.add(db);
-  // A key given twice counts once, its first.
-  const value = db.prepare(
+  // A key given twice counts once, its first. Staged a batch of values per
+  // statement (its rows in order) once there are that many; the rest a row
+  // at a time.
+  const batch = 100;
+  const one = db.prepare(
     "INSERT OR IGNORE INTO temp.commit_values VALUES(?,?,?)",
   );
-  for (const [kind, key, hash] of values) value.run(kind, key, hash);
+  let many: ReturnType<DatabaseSync["prepare"]> | undefined;
+  let pending: (string | null)[] = [];
+  for (const [kind, key, hash] of values) {
+    pending.push(kind, key, hash);
+    if (pending.length === batch * 3) {
+      many ??= db.prepare(
+        "INSERT OR IGNORE INTO temp.commit_values VALUES" +
+          Array<string>(batch).fill("(?,?,?)").join(","),
+      );
+      many.run(...pending);
+      pending = [];
+    }
+  }
+  for (let i = 0; i < pending.length; i += 3)
+    one.run(pending[i]!, pending[i + 1]!, pending[i + 2] ?? null);
   // Whether any record could be gone: the store held a live index record
   // before this commit's writes. A first commit's never could.
   const held =
@@ -637,8 +654,10 @@ function stageAndWrite(
     if (marks) indexRecordTriggers(db, false);
     // Each value its record holds otherwise. One with no record, or whose
     // record is gone, is a new record: a gone one is its previous.
+    // Made once (`MATERIALIZED`), then written in record order: the
+    // change table, keyed by record, is appended to.
     db.exec(
-      `INSERT INTO temp.commit_changes SELECT CASE WHEN s.hash IS NULL THEN ${newId} ELSE s.id END,v.kind,v.key,s.hash,v.hash,CASE WHEN s.hash IS NULL THEN s.id END FROM temp.commit_values v LEFT JOIN shared_record_ids s ON s.kind=v.kind AND s.key=v.key WHERE s.hash IS NOT v.hash AND NOT (s.id IS NULL AND v.hash IS NULL);` +
+      `WITH c AS MATERIALIZED (SELECT CASE WHEN s.hash IS NULL THEN ${newId} ELSE s.id END AS record,v.kind,v.key,s.hash AS before,v.hash AS after,CASE WHEN s.hash IS NULL THEN s.id END AS previous FROM temp.commit_values v LEFT JOIN shared_record_ids s ON s.kind=v.kind AND s.key=v.key WHERE s.hash IS NOT v.hash AND NOT (s.id IS NULL AND v.hash IS NULL)) INSERT INTO temp.commit_changes SELECT record,kind,key,before,after,previous FROM c ORDER BY record;` +
         "INSERT OR IGNORE INTO shared_record_lineage SELECT previous,kind,key,NULL FROM temp.commit_changes WHERE previous IS NOT NULL;" +
         "INSERT INTO shared_record_lineage SELECT record,kind,key,previous FROM temp.commit_changes WHERE previous IS NOT NULL;" +
         "INSERT INTO shared_record_ids SELECT kind,key,record,after FROM temp.commit_changes WHERE true ON CONFLICT(kind,key) DO UPDATE SET id=excluded.id,hash=excluded.hash;",
