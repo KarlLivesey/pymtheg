@@ -507,7 +507,6 @@ function App() {
         architectureOpen={architectureOpen}
         codeGraphOpen={codeGraphOpen}
         modalOpen={modalOpen}
-        onHome={() => setTab("findings")}
         onSetup={() => setSetupOpen(true)}
         onImport={(e) => void importReport(e)}
         onConnect={() => setConnectHelp(true)}
