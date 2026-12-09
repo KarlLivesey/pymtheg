@@ -288,9 +288,23 @@ export function ArchitectureView({
     planningChange.revision !== activeRevision &&
     (!index || index.id === activeRevision);
   const editOpen = planning || editing || naming || importing;
+  // What a reload in flight restores: a reload that starts before it has
+  // (a second change announced meanwhile) restores the same, not the empty
+  // view the first leaves while it loads.
+  const restoring = useRef<{
+    record: string | undefined;
+    document: typeof openedDocument;
+    reloads: number;
+  } | null>(null);
   const reloadFromStore = useEffectEvent(() => {
-    const record = detail?.entity.id,
-      document = openedDocument;
+    const keep = restoring.current ?? {
+      record: detail?.entity.id,
+      document: openedDocument,
+      reloads: 0,
+    };
+    keep.reloads++;
+    restoring.current = keep;
+    const { record, document } = keep;
     void refreshLatest()
       .then(async (loaded) => {
         if (!loaded) return;
@@ -315,6 +329,10 @@ export function ArchitectureView({
       .catch((e: unknown) => {
         if (!(e instanceof Error && e.name === "AbortError"))
           setError(String(e));
+      })
+      .finally(() => {
+        if (--keep.reloads === 0 && restoring.current === keep)
+          restoring.current = null;
       });
   });
   useEffect(() => {

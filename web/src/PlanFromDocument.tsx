@@ -3,12 +3,28 @@ import { useEffect, useState } from "react";
 import type { DocumentRecords } from "../../src/architecture/plan-from-document";
 import { api } from "./api";
 
+type Outcome =
+  | { phase: "idle" }
+  | { phase: "busy" }
+  | { phase: "done"; report: DocumentRecords | undefined }
+  | { phase: "failed"; message: string };
+/** The last outcome for each document path, this page's life, and the
+ * mounted buttons told when it changes: a reply that arrives after the view
+ * mounted the button again reaches the button shown. */
+const outcomes = new Map<string, Outcome>();
+const listeners = new Set<(path: string, outcome: Outcome) => void>();
+function keepOutcome(path: string, outcome: Outcome) {
+  outcomes.set(path, outcome);
+  for (const listener of listeners) listener(path, outcome);
+}
+
 /**
  * Plans a design document's headings as records in the open plan version,
  * as the CLI's `plan add --from-document` and MCP's `fromDocument` do: the
  * same change, and the same report, the warning for a private source's
- * document included. `revision` is the one the page shows the document at:
- * a document changed since is refused, as an edit begun from it would be.
+ * document included. `revision` is the one the shown text was read at (never
+ * a newer overview's): a document changed since is refused, as an edit
+ * begun from it would be.
  */
 export function PlanFromDocument({
   path,
@@ -17,12 +33,24 @@ export function PlanFromDocument({
   path: string;
   revision: string;
 }) {
-  const [state, setState] = useState<
-    | { phase: "idle" }
-    | { phase: "busy" }
-    | { phase: "done"; report: DocumentRecords | undefined }
-    | { phase: "failed"; message: string }
-  >({ phase: "idle" });
+  const [state, setLocal] = useState<Outcome>(
+    () => outcomes.get(path) ?? { phase: "idle" },
+  );
+  // Kept for the document's path too: planning saves a revision, and the
+  // view's refresh that follows mounts this again, which shows it still.
+  useEffect(() => {
+    const listener = (at: string, outcome: Outcome) => {
+      if (at === path) setLocal(outcome);
+    };
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, [path]);
+  const setState = (next: Outcome) =>
+    next.phase === "done" || next.phase === "failed"
+      ? keepOutcome(path, next)
+      : setLocal(next);
   // Records are planned into the open version: none open, nothing to plan
   // into (as the Plan versions panel offers "Add records" only then).
   const [open, setOpen] = useState<boolean | null>(null);

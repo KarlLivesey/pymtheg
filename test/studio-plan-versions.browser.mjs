@@ -406,6 +406,9 @@ try {
     .locator(".architecture-list > .architecture-row")
     .filter({ hasText: "requirements.md" })
     .click();
+  // Planned from what the page shows: once it shows the heading.
+  const reader = page.getByRole("region", { name: "Retained document" });
+  await expect(reader).toContainText("R20 Export totals");
   await page
     .getByRole("button", { name: "Plan records from this document" })
     .click();
@@ -416,6 +419,61 @@ try {
     await readFile(join(root, ".pymtheg/design/plan/records/R20.json"), "utf8"),
     /Export totals/,
   );
+  // The document changes while the view still shows its earlier text (the
+  // refreshed read held back): planning from what is shown is refused and
+  // nothing is planned; once the new text shows, it plans.
+  let release, held;
+  const released = new Promise((resolve) => (release = resolve)),
+    heldRead = new Promise((resolve) => (held = resolve));
+  // Only the read of the new revision is held: the view reads the document
+  // again only after its overview has moved to that revision.
+  const headNow = async () =>
+    (
+      await (
+        await fetch(new URL("/api/plan-versions", app.url), {
+          headers: { authorization: `Bearer ${app.token}` },
+        })
+      ).json()
+    ).revision;
+  let changedTo;
+  const changed = new Promise((resolve) => (changedTo = resolve));
+  const documentRead = /\/api\/architecture\/document\?/;
+  await page.route(documentRead, async (route) => {
+    const revision = new URL(route.request().url()).searchParams.get(
+      "revision",
+    );
+    if (revision !== (await changed)) return route.continue();
+    held();
+    await released;
+    // Studio may have dropped this read for a newer one meanwhile.
+    await route.continue().catch(() => {});
+  });
+  await document(
+    "# Design\n\nStart counting.\n\n## R20 Export totals\n\nWrites them out.\n\n## R21 Import totals\n\nReads them in.\n",
+  );
+  changedTo(await headNow());
+  await heldRead;
+  await expect(reader).not.toContainText("R21 Import totals");
+  await page
+    .getByRole("button", { name: "Plan records from this document" })
+    .click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "changed since revision" }),
+  ).toBeVisible();
+  assert.equal(
+    existsSync(join(root, ".pymtheg/design/plan/records/R21.json")),
+    false,
+  );
+  release();
+  await page.unroute(documentRead);
+  await expect(reader).toContainText("R21 Import totals");
+  await page
+    .getByRole("button", { name: "Plan records from this document" })
+    .click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Planned from" }),
+  ).toContainText("created 1, unchanged 1");
+  assert.ok(existsSync(join(root, ".pymtheg/design/plan/records/R21.json")));
   await page.screenshot({
     path: browserEvidence("plan-versions/plan-from-document.png"),
   });
