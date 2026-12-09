@@ -290,6 +290,11 @@ kbd {
   overflow-wrap: anywhere;
   font-weight: 600;
 }
+.file-folder-files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .file-folder-name {
   padding: 10px 10px 4px;
   font-size: 14px;

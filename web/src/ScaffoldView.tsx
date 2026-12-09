@@ -43,8 +43,8 @@ export function ScaffoldView({
       </h2>
       <p>
         {scaffoldMode === "contracts"
-          ? "Download data types and an interface to implement in a separate file. Compare a saved baseline to see which contracts changed."
-          : "Download types and signatures. Every default stub stops with “Not implemented” when called. This does not generate working business logic."}
+          ? "Download types and an interface to implement. A saved baseline shows changed contracts."
+          : "Download types and stubs. Each stub stops with “Not implemented”; no logic is generated."}
       </p>
       <label>
         Output language
@@ -219,9 +219,8 @@ export function ScaffoldView({
         </section>
       )}
       <p className="muted">
-        Uses the selected run’s checked contracts. Older restored runs may need
-        a fresh check. Other languages are available when the workspace is
-        launched with a trusted output plugin.
+        From the selected run’s checked contracts; a trusted output plugin adds
+        languages.
       </p>
       {scaffoldPreview?.runId === current?.id &&
         scaffoldPreview?.target === scaffoldTarget &&

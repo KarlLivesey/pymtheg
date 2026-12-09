@@ -141,7 +141,7 @@ for (const width of [1440, 768, 390]) {
     await page.locator(".cm-content").press("ControlOrMeta+a");
     await page.keyboard.insertText("op decide(value: String) -> String;");
     const stale = page.getByText(
-      "This result is from an earlier buffer revision.",
+      "This result is from an earlier version of your edits.",
       { exact: false },
     );
     await expect(stale).toBeVisible();
