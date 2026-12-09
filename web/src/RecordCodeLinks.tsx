@@ -280,11 +280,8 @@ export function RecordCodeLinks({
         ) : candidates.found?.candidates.length ? (
           <section aria-label="Candidate code">
             <h4>Code that may be this record&apos;s</h4>
-            <p className="muted">
-              Suggested from the record&apos;s words and the code linked to its
-              parent, parts and planned connections. Nothing is linked until you
-              choose.
-            </p>
+            {/* Each suggestion says why it is suggested (its reason). */}
+            <p className="muted">Nothing is linked until you choose.</p>
             <ul>
               {candidates.found.candidates.map((c) => (
                 <li key={c.ref}>

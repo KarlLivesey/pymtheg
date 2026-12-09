@@ -350,6 +350,8 @@ export async function architectureReadRoutes({
           root: service.root,
           record: url.searchParams.get("record") ?? "",
           storedGraph: true,
+          // The list just read checked the design folder for this request.
+          designLoaded: true,
           signal: cancel.signal,
         });
     const proposed = proposal?.status === "proposed" ? proposal.symbol : null;
