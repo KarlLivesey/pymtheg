@@ -27,7 +27,8 @@ export function HistoryView({
           Run history
         </h2>
       </div>
-      <ul className="history-list" aria-label="Runs">
+      {/* role: Safari drops the list role of a list without markers. */}
+      <ul className="history-list" role="list" aria-label="Runs">
         {runs.map((r) => (
           <li key={r.id}>
             <button

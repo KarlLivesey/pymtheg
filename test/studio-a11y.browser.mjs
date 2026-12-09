@@ -34,7 +34,19 @@ try {
       });
     });
   });
+  // While the project is still loading, the editor is named by a heading.
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route("**/api/project", async (route) => {
+    await held;
+    await route.continue();
+  });
   await page.goto(app.url + "&view=editor");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Design editor" }),
+  ).toBeAttached();
+  // Released, the route lets every later request through at once.
+  release();
   await expect(page.locator(".statusbar")).toContainText("completed");
   const results = [];
   // Every main screen: the design editor and its analysis views, its
