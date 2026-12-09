@@ -30,6 +30,12 @@ import { statusKinds } from "../dist/architecture/plan-status.js";
 import { storeNativePlan } from "../dist/architecture/plan-pages.js";
 import { createRequirement } from "../dist/architecture/code-links.js";
 import { withDesignLock } from "../dist/architecture/design-lock.js";
+import {
+  forgetKeptAnswers,
+  keptAnswer,
+  keptProjectLimit,
+  keptProjects,
+} from "../dist/architecture/plan-status-memo.js";
 
 async function withStudio(run, prepare = async () => {}) {
   const root = await mkdtemp(join(tmpdir(), "pym-arch-api-"));
@@ -690,8 +696,8 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       ),
   ));
 
-test("a planning record shows its requirement links to code and their state after a re-index", () =>
-  withStudio(async ({ app, ok, root }) => {
+test("a planning record shows its requirement links to code and their state after a re-index", async () => {
+  await withStudio(async ({ app, ok, root }) => {
     const file = join(root, "total.ts");
     await writeFile(
       file,
@@ -1017,7 +1023,18 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
     );
     assert.equal((await ok("overview")).version.toBuild[0].item, "N2");
-  }));
+    // The statuses read above are kept for this project while it is open.
+    assert.equal(keptProjects(), 1);
+  });
+  // Closing Studio drops the project's kept code statuses; however many
+  // projects are read in turn, at most a few keep answers.
+  assert.equal(keptProjects(), 0);
+  for (let i = 0; i <= keptProjectLimit + 2; i++)
+    keptAnswer(`/project-${i}`, "code statuses", "state", () => i);
+  assert.equal(keptProjects(), keptProjectLimit);
+  for (let i = 0; i <= keptProjectLimit + 2; i++)
+    forgetKeptAnswers(`/project-${i}`);
+});
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>
   withStudio(
