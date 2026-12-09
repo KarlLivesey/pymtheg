@@ -1297,6 +1297,10 @@ select {
   min-height: 0;
   padding: var(--space-8) var(--space-8) 0;
 }
+/* The dialog clips its edges, so the focus ring is drawn inside. */
+.guide-body:focus-visible {
+  outline-offset: -2px;
+}
 .guide-modal .modal-actions {
   margin: 0;
   padding: 14px var(--space-8) var(--space-8);

@@ -232,8 +232,14 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
         >
           ×
         </button>
-        {/* The text scrolls; its one action stays in view below it. */}
-        <div className="guide-body">
+        {/* The text scrolls (focusable, so the keyboard can scroll it); its
+            one action stays in view below it. */}
+        <div
+          className="guide-body"
+          role="region"
+          aria-label="Guide"
+          tabIndex={0}
+        >
           <span className="eyebrow">GETTING STARTED</span>
           <h2 id="guide-title">Design with the consequences in view.</h2>
           <ol className="guide-steps">
