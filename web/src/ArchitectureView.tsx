@@ -359,18 +359,19 @@ export function ArchitectureView({
   useEffect(() => {
     if (!editOpen) showAsked();
   }, [openRecord?.count, index, editOpen]);
-  const viewAsk = useRef(0);
-  const showView = useEffectEvent(() => {
-    if (!openView || openView.count === viewAsk.current) return;
-    viewAsk.current = openView.count;
-    clearFilters();
+  // A tab another screen asked for (the Overview), with its filters:
+  // applied as the ask arrives, once no edit is open.
+  const [viewAsk, setViewAsk] = useState(0);
+  if (openView && openView.count !== viewAsk && !editOpen) {
+    setViewAsk(openView.count);
+    setOwner("");
+    setKind(openView.kind ?? "");
+    setStateFilter(openView.state ?? "");
+    setConflictsOnly(false);
+    setQuery("");
+    setDetail(null);
     setView(openView.view);
-    if (openView.kind) setKind(openView.kind);
-    if (openView.state) setStateFilter(openView.state);
-  });
-  useEffect(() => {
-    if (!editOpen) showView();
-  }, [openView?.count, editOpen]);
+  }
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>

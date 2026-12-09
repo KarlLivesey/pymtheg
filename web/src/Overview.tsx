@@ -285,8 +285,7 @@ export function Overview({
                     <span className={`overview-state ${w.state}`}>
                       {w.state}
                     </span>{" "}
-                    {record("plan:" + w.item, w.title)}{" "}
-                    <small>{w.path}</small>
+                    {record("plan:" + w.item, w.title)} <small>{w.path}</small>
                   </li>
                 ))}
               </ul>

@@ -396,7 +396,15 @@ function fromItems(
           return { kind, status, count };
         })
         .sort((a, b) =>
-          a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.status < b.status ? -1 : a.status > b.status ? 1 : 0,
+          a.kind < b.kind
+            ? -1
+            : a.kind > b.kind
+              ? 1
+              : a.status < b.status
+                ? -1
+                : a.status > b.status
+                  ? 1
+                  : 0,
         );
     },
     atPath: (path, offset, limit, exact) =>

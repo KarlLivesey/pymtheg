@@ -72,9 +72,7 @@ function App() {
   // The first screen is the Overview unless the address names another
   // (`#view=`); the editor, the architecture workspace and the code graph
   // are opened from it or from the top bar.
-  const [overviewOpen, setOverviewOpen] = useState(
-    openingView === "overview",
-  );
+  const [overviewOpen, setOverviewOpen] = useState(openingView === "overview");
   const [architectureOpen, setArchitectureOpen] = useState(
     openingView === "architecture",
   );
@@ -85,10 +83,15 @@ function App() {
   const [codeGraphOpen, setCodeGraphOpen] = useState(
     openingView === "code-graph",
   );
-  // Another screen opened: the Overview gives way to it.
-  useEffect(() => {
-    if (architectureOpen || codeGraphOpen) setOverviewOpen(false);
-  }, [architectureOpen, codeGraphOpen]);
+  // Opening the architecture workspace or the code graph leaves the Overview.
+  const openArchitectureScreen = () => {
+    setOverviewOpen(false);
+    setArchitectureOpen(true);
+  };
+  const openCodeGraphScreen = () => {
+    setOverviewOpen(false);
+    setCodeGraphOpen(true);
+  };
   // An Architecture tab the Overview asked for.
   const [openView, setOpenView] = useState<{
     view: string;
@@ -347,7 +350,7 @@ function App() {
     setFrozen,
     showArchitecture: () => {
       setArchitectureVisited(true);
-      setArchitectureOpen(true);
+      openArchitectureScreen();
     },
     restoreContext: (context) => {
       setEntry(context.entry);
@@ -510,11 +513,11 @@ function App() {
           workspaceViewChosen.current = true;
           setCodeGraphOpen(false);
           setArchitectureVisited(true);
-          setArchitectureOpen(true);
+          openArchitectureScreen();
         }}
         onCodeGraph={() => {
           workspaceViewChosen.current = true;
-          setCodeGraphOpen(true);
+          openCodeGraphScreen();
         }}
         onGuide={() => setHelp(true)}
       />
@@ -546,7 +549,9 @@ function App() {
             report={report}
             changes={planningChange.count}
             onSetup={
-              project && !project.workspace ? () => setSetupOpen(true) : undefined
+              project && !project.workspace
+                ? () => setSetupOpen(true)
+                : undefined
             }
             onConnect={() => setConnectHelp(true)}
             onOpen={(target: OverviewTarget) => {
@@ -556,7 +561,7 @@ function App() {
                 return;
               }
               if (target.to === "code-graph") {
-                setCodeGraphOpen(true);
+                openCodeGraphScreen();
                 return;
               }
               if (target.to === "record")
@@ -572,7 +577,7 @@ function App() {
                   count: (ask?.count ?? 0) + 1,
                 }));
               setArchitectureVisited(true);
-              setArchitectureOpen(true);
+              openArchitectureScreen();
             }}
           />
         )}
@@ -587,7 +592,7 @@ function App() {
               }));
               setCodeGraphOpen(false);
               setArchitectureVisited(true);
-              setArchitectureOpen(true);
+              openArchitectureScreen();
             }}
           />
         )}
@@ -670,7 +675,7 @@ function App() {
             {!file && project && project.files.length === 0 ? (
               <FirstUse
                 onArchitecture={() => {
-                  setArchitectureOpen(true);
+                  openArchitectureScreen();
                   setArchitectureVisited(true);
                 }}
                 onNewDesign={openNewDesign}
@@ -866,7 +871,7 @@ function App() {
             );
             if (value.documentation.status === "imported") {
               setArchitectureVisited(true);
-              setArchitectureOpen(true);
+              openArchitectureScreen();
               setArchitectureRefresh((old) => old + 1);
             }
           }}
