@@ -43,6 +43,13 @@ import { labelPositions } from "../dist/graph/languages/rust/positions.js";
 import { until } from "./until.mjs";
 import { registrySource } from "./graph-rust-macro-lock.mjs";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
+import ts from "typescript";
+import v8 from "node:v8";
+
+/** The compiler's parsed file objects, to count the live ones. */
+const SourceFile = Object.getPrototypeOf(
+  ts.createSourceFile("count.ts", "", ts.ScriptTarget.Latest),
+).constructor;
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
 function tree(files) {
@@ -366,6 +373,65 @@ test("seeded edits through one production session each equal a cold index", asyn
       [],
     );
     dropSession(bounded);
+    // Nothing a session keeps holds a program of a project, the library
+    // files among them (C-40): not after a completed sync, where libraries
+    // whose declarations of one namespace conflict get the checker's merged
+    // symbol attached; not after a sync cancelled before its analysis began;
+    // and not once the session is dropped. Counted live (the count collects).
+    const live = async (name) => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return v8
+        .queryObjects(SourceFile, { format: "summary" })
+        .filter((summary) => summary.includes(name)).length;
+    };
+    const wasm = tree({
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { strict: true, lib: ["esnext", "dom", "webworker"] },
+      }),
+      "w.ts":
+        "export const valid = WebAssembly.validate(new ArrayBuffer(8));\n",
+    });
+    // An edit's scoped analysis reads the stored record of a file that
+    // imports a failed one; the sync is cancelled at that read.
+    const cancelled = tree({
+      "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
+      "owner.ts": 'import { ok } from "./broken";\n\nexport const o = ok;\n',
+      "broken.ts": "export function ok(: void {\n",
+      "third.ts": "export const t = 1;\n",
+    });
+    try {
+      const last = indexSession();
+      assert.equal((await index(wasm.root, last)).sync.complete, true);
+      assert.equal(await live("/w.ts"), 0);
+      dropSession(last);
+      assert.equal(await live("/w.ts"), 0);
+      const session = indexSession();
+      assert.equal((await index(cancelled.root, session)).sync.complete, true);
+      cancelled.write("third.ts", "export const t = 2;\n");
+      const controller = new AbortController();
+      let analyzing = false;
+      await assert.rejects(
+        executeGraph(
+          { command: "index", root: cancelled.root },
+          {
+            session,
+            signal: controller.signal,
+            progress: (progress) => {
+              if (progress.phase === "analyze") analyzing = true;
+            },
+            onModuleCall: (inside) => {
+              if (analyzing && inside === "awaiting") controller.abort();
+            },
+          },
+        ),
+      );
+      assert.ok(analyzing);
+      assert.equal(await live("lib.dom.d.ts"), 0);
+      dropSession(session);
+    } finally {
+      rmSync(wasm.base, { recursive: true, force: true });
+      rmSync(cancelled.base, { recursive: true, force: true });
+    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
