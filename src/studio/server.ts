@@ -40,6 +40,12 @@ import {
   watchPlanning,
 } from "./planning-watch.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
+import {
+  startDesignWatch,
+  stopDesignWatch,
+  watchDesign,
+  type DesignWatch,
+} from "./design-watch.js";
 export async function startStudio(options: {
   path: string;
   port?: number;
@@ -89,17 +95,26 @@ export async function startStudio(options: {
     ),
   ];
   const streams = new Set<ServerResponse>();
+  // The design folder's watch, once started (below).
+  const designWatched: { watch?: DesignWatch } = {};
   // A planning store change by any process tells open screens the head
   // revision, so they refresh records, versions and code links.
-  const planning = watchPlanning(root, () =>
-    studio
+  const planning = watchPlanning(root, async () => {
+    // The first design write makes the design folder: it is watched before
+    // the change is announced, so an edit made after is noticed.
+    if (designWatched.watch) await startDesignWatch(designWatched.watch);
+    return studio
       .architectureHead(service)
       .catch(() => null)
       .then((revision) => {
         const line = JSON.stringify({ kind: "planning", revision }) + "\n";
         for (const stream of streams) if (!stream.destroyed) stream.write(line);
-      }),
-  );
+      });
+  });
+  // An edit to the design files outside Studio is loaded and announced as
+  // a planning change (design-watch.ts).
+  const design = await watchDesign(root, planning);
+  designWatched.watch = design;
   // A new code index revision (auto-sync, or any index) tells open screens
   // to read code-link states and graph views again.
   const code = watchCode(root, (revision) => {
@@ -215,6 +230,7 @@ export async function startStudio(options: {
     token,
     service,
     close: async () => {
+      await stopDesignWatch(design);
       stopPlanningWatch(planning);
       stopCodeWatch(code);
       await studio.close(service);

@@ -1052,6 +1052,106 @@ test("a planning record shows its requirement links to code and their state afte
     });
     assert.equal(await firstPlanning, true);
     watching.abort();
+    // Design files edited outside Studio (an editor, a checkout, the CLI)
+    // reach open screens: Studio loads the folder and announces it. Titles
+    // are read from the store alone, never by a checked read, so only
+    // Studio's watch of the folder can have loaded an edit.
+    const outside = new AbortController();
+    const planningEvents = [];
+    let heard = () => {};
+    const eventStream = await fetch(new URL("/api/events", app.url), {
+      headers: { Authorization: "Bearer " + app.token },
+      signal: outside.signal,
+    });
+    void (async () => {
+      let text = "";
+      for await (const chunk of eventStream.body.pipeThrough(
+        new TextDecoderStream(),
+      ))
+        for (text += chunk; text.includes("\n"); ) {
+          const line = text.slice(0, text.indexOf("\n"));
+          text = text.slice(line.length + 1);
+          if (JSON.parse(line).kind === "planning") {
+            planningEvents.push(line);
+            heard();
+          }
+        }
+    })().catch(() => {});
+    /** Resolves once more than `count` planning events were heard. */
+    const planningAfter = (count) =>
+      new Promise((resolve) => {
+        heard = () => planningEvents.length > count && resolve();
+        heard();
+      });
+    /** Waits, event by event, until `holds` is true of the store. */
+    const storeHolds = async (holds) => {
+      for (;;) {
+        const count = planningEvents.length;
+        if (await holds()) return;
+        await planningAfter(count);
+      }
+    };
+    const storedTitle = async (id) => {
+      const reading = await openArchitectureStore(root, { readOnly: true });
+      try {
+        return planRecordsReader(
+          reading.db,
+          () => {
+            throw Error("The rows are current");
+          },
+          storeNativePlan(reading, storeActiveRevisionId(reading)),
+        ).record(id)?.title;
+      } finally {
+        closeArchitectureStore(reading);
+      }
+    };
+    const recordFile = (id) =>
+      join(root, ".pymtheg/design/plan/records", id + ".json");
+    const original = await readFile(recordFile("R1"), "utf8");
+    const retitle = (title) =>
+      writeFile(
+        recordFile("R1"),
+        JSON.stringify({ ...JSON.parse(original), title }, null, 2) + "\n",
+      );
+    await retitle("Totals from outside");
+    await storeHolds(async () => (await storedTitle("R1")) === "Totals from outside");
+    // A burst of edits ends with the last one loaded.
+    for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
+    await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    // A file that does not parse mid-edit loads nothing: the store keeps the
+    // last design it held, and the screens told of it read why.
+    const before = planningEvents.length;
+    await writeFile(recordFile("R1"), "{ unfinished");
+    await planningAfter(before);
+    assert.ok((await ok("overview")).errors.design);
+    assert.equal(await storedTitle("R1"), "Totals 20");
+    await writeFile(recordFile("R1"), original);
+    await storeHolds(async () => (await storedTitle("R1")) === "Totals");
+    // A record deleted outside Studio, as a checkout deletes it (its file
+    // and its line in the plan's order), is removed; its file alone leaves
+    // the plan inconsistent, which the screens told of report.
+    await createRequirement({
+      root,
+      id: "R9",
+      title: "Removed outside",
+      trust: "source-only",
+    });
+    await storeHolds(async () => (await storedTitle("R9")) === "Removed outside");
+    const beforeRemoval = planningEvents.length;
+    await rm(recordFile("R9"));
+    await planningAfter(beforeRemoval);
+    assert.match(
+      (await ok("overview")).errors.design,
+      /plan\/order names R9 but plan\/records\/R9\.json is missing/,
+    );
+    assert.equal(await storedTitle("R9"), "Removed outside");
+    const order = join(root, ".pymtheg/design/plan/order");
+    await writeFile(
+      order,
+      (await readFile(order, "utf8")).replace(/^R9\n/m, ""),
+    );
+    await storeHolds(async () => (await storedTitle("R9")) === undefined);
+    outside.abort();
     // Before any code index exists the record simply has no linked code.
     assert.deepEqual(
       (await ok("architecture/code-links?record=plan:R1")).links,
