@@ -84,7 +84,10 @@ export function TopBar({
         <button
           className="quiet-action"
           aria-pressed={
-            !overviewOpen && !architectureOpen && !codeGraphOpen && !designGraphOpen
+            !overviewOpen &&
+            !architectureOpen &&
+            !codeGraphOpen &&
+            !designGraphOpen
           }
           onClick={onDesignEditor}
         >
