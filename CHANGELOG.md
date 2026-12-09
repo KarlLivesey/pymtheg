@@ -1,5 +1,36 @@
 # Changes
 
+## 0.6.6
+
+Studio now opens on an overview of your design, its screens are quieter and easier to use, and large designs and one-file code edits are much faster.
+
+After upgrading, each project re-analyses its TypeScript and Rust code once, and reloads its plan records once.
+
+### New
+
+- Studio opens on an Overview of the design: what it holds, the open version's progress and what to build next, design-to-code health, issues and checks, and recent changes, each opening its own view (#1250)
+- Studio can plan records from a design document, as the CLI and MCP do (#1239)
+- Studio's working screens drop their help text, project actions move into one Project menu, each thing has one name everywhere, and revision IDs can be copied from the keyboard (#1253, #1260, #1261)
+- Studio's explorer groups files by folder with their whole names, the editor toolbar has one main action, and each status shows once (#1262)
+- Studio's main screens meet WCAG AA contrast, and every action shows a visible focus ring (#1251)
+- Rust: in a running session a body edit reuses the resolver's setup: about 9 s instead of 15 s on Vector (#1243)
+- TypeScript: a one-file edit reads other files' stored results without their links: about 10 s instead of 15 s on the TypeScript compiler (#1242)
+- MCP: `plan_versions` status checks the design folder once per call, about 4 s instead of 6 s at 100,000 records (#1244)
+- MCP: records pages read only the page, so the server stays at about 0.25 GiB instead of 1 GiB at 100,000 records (#1246)
+- Studio's records page and code status are faster on large designs: about 2 s instead of 7.5 s at 100,000 records (#1249, #1258, #1259)
+- Opening a large design for the first time reads its folder once: about 29 s instead of 35 s at 100,000 records (#1257)
+- Go, Rust and TypeScript edits do less repeated work: per-file interface keys, narrower Go mentions, Rust links ordered surface-first, and unchanged TypeScript modules skipped (#1230, #1232, #1233, #1235, #1237, #1238, #1240, #1241)
+- The code graph worker answers before it frees memory, so each answer comes 0.1–0.2 s sooner (#1245)
+
+### Fixes
+
+- A plan no longer loads silently empty: a record without links takes the default, and an invalid record or document file is refused with its name and place (#1256)
+- The first `plan add` after a refused write no longer rebuilds the whole design: about 9 s and 190 MiB instead of 23 s and 1.3 GiB at 100,000 records (#1247)
+- Rust: dependencies downloaded while a session runs (for example by `cargo build` elsewhere) are picked up on the next edit (#1243)
+- A toolchain run's output is read in full before its result is decided, so a late write no longer changes the answer (#1236)
+- Pruning old cache entries only touches Pymtheg's own cache folders (#1234)
+- `graph file` lists a file's links in source order, and the Rust disagreement sample shows the first by position (#1248)
+
 ## 0.6.5
 
 One-file edits re-index much faster in Go, Rust and TypeScript projects, large TypeScript projects use less memory, and big designs open, compare and save quickly in Studio and the CLI.
