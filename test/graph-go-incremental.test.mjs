@@ -23,6 +23,7 @@ import {
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 
 const files = {
   "go.mod": "module example.com/m\n\ngo 1.22\n",
@@ -151,7 +152,20 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     assert.equal((await index()).sync.complete, true);
     for (const [step, [name, change]] of steps.entries()) {
       change();
+      resetGraphWork();
       assert.equal((await index()).sync.complete, true, name);
+      // A body edit changes no declaration's resolution data: the session
+      // keeps the implements decisions (checked against a remake under the
+      // tests, C-56).
+      if (step === 0)
+        assert.deepEqual(
+          [
+            graphWork.counts["go.implementsMade"] ?? 0,
+            (graphWork.counts["go.implementsReused"] ?? 0) > 0,
+          ],
+          [0, true],
+          name,
+        );
       const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));
       const path = join(base, `cold-${step}.sqlite`);
       const cold = openSqliteGraphStore(path, rows.project[0]);

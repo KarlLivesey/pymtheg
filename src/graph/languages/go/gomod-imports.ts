@@ -37,39 +37,40 @@ import { stdTable } from "./stdlib.js";
  * file) is for the caller to decide: two that have it are an ambiguous
  * import, which Go rejects.
  */
+/** Shared answers (`directoryOfImport` keeps them): read only. */
 export interface ImportProvider {
   /** The module path. */
-  path: string;
+  readonly path: string;
   /** Possible project directories of the package in this module. */
-  directories: string[];
+  readonly directories: readonly string[];
   /**
    * Not proven: the package may come from outside the project (module cache,
    * a destination outside it, or no captured go.mod at the replacement), or
    * the module may not be in the build at all. Several `directories` without
    * this: which captured replacement applies is unproven (a candidate set).
    */
-  uncertain: boolean;
+  readonly uncertain: boolean;
   /** A main module of the build requires this module path. */
-  required?: boolean;
+  readonly required?: boolean;
   /** A `replace` applies, so the package is not the required module version. */
-  replaced?: boolean;
+  readonly replaced?: boolean;
   /** A destination of the module is a directory inside the project. */
-  local?: boolean;
+  readonly local?: boolean;
   /**
    * The selected version, when proven (required, not replaced, see
    * `selectedVersion`), and the main go.mod that states it.
    */
-  version?: string;
-  versionSource?: string;
+  readonly version?: string;
+  readonly versionSource?: string;
 }
 export interface ImportDestinations {
   /** Every possible project directory of the package (all providers). */
-  directories: string[];
+  readonly directories: readonly string[];
   /** A possible destination is outside the project, or one is not proven. */
-  outside: boolean;
-  providers: ImportProvider[];
+  readonly outside: boolean;
+  readonly providers: readonly ImportProvider[];
   /** Every main module has module graph pruning (go 1.17 or later). */
-  pruned?: boolean;
+  readonly pruned?: boolean;
 }
 
 /**

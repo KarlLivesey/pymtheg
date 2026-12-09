@@ -9,6 +9,7 @@
 // the project (which versions, which qualifiers) is kept. It lives in the
 // user's cache folder like the Rust dependency facts (D22), never in the
 // checkout: a cache folder that resolves inside the checkout is not used.
+// Folders of other builds and interrupted writes are pruned (cache-prune.ts).
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -18,6 +19,7 @@ import {
   insideCheckout,
   userCacheDirectory,
 } from "../../../project/local-trust.js";
+import { useAndPrune } from "../../cache-prune.js";
 import { contentHash } from "../../identity.js";
 import { count } from "../../work.js";
 import type { ParseResult } from "../../types.js";
@@ -73,8 +75,10 @@ export async function dependencyReadsFolder(
   if (await insideCheckout(cache, root)) return undefined;
   const key = contentHash(
     JSON.stringify([GO_MODULE_VERSION, runtime, process.versions.v8]),
-  );
-  return join(cache, "go-dependency-files", key.slice(0, 24));
+  ).slice(0, 24);
+  // Other builds' folders and interrupted writes go (cache-prune.ts).
+  await useAndPrune(cache, "go-dependency-files", key);
+  return join(cache, "go-dependency-files", key);
 }
 
 /**
