@@ -87,7 +87,8 @@ export function readyOrder(
   less: (a: number, b: number) => boolean = (a, b) => a < b,
 ): number[] {
   const heap: number[] = [];
-  const before = (i: number, j: number) => less(keys[heap[i]!]!, keys[heap[j]!]!);
+  const before = (i: number, j: number) =>
+    less(keys[heap[i]!]!, keys[heap[j]!]!);
   const swap = (i: number, j: number) => {
     [heap[i], heap[j]] = [heap[j]!, heap[i]!];
   };

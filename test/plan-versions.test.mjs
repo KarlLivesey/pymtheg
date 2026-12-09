@@ -62,10 +62,7 @@ import {
 } from "../dist/architecture/import-merge.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
-import {
-  planBuildOrder,
-  readyOrder,
-} from "../dist/architecture/plan-next.js";
+import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
 import {
   closeArchitectureStore,
