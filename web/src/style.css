@@ -4367,6 +4367,10 @@ select {
   font-size: var(--font-body);
   color: var(--ink-muted);
 }
+button.overview-headline {
+  font-size: var(--font-body);
+  color: var(--ink-muted);
+}
 .overview-headline strong {
   font-size: 26px;
   color: var(--ink);

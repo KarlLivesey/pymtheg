@@ -256,9 +256,12 @@ export function Overview({
       <article className="overview-card" aria-label="Design">
         <h2>Design</h2>
         {data ? (
-          <p className="overview-headline">
+          <button
+            className="overview-headline overview-link"
+            onClick={() => onOpen({ to: "architecture", view: "records" })}
+          >
             <strong>{recordTotal}</strong> records
-          </p>
+          </button>
         ) : (
           <div className="overview-skeleton overview-headline" />
         )}
