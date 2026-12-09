@@ -128,6 +128,11 @@ export function whileCurrent(
         () => rows.count(),
         () => own().count(),
       ),
+    kindsOf: (path) =>
+      read(
+        () => rows.kindsOf(path),
+        () => own().kindsOf(path),
+      ),
     edgeCount: () =>
       read(
         () => rows.edgeCount(),
@@ -210,6 +215,10 @@ export function nativeRecordsOfRows(
     `SELECT r.document, r.position, ${exactBody("r")} AS body FROM plan_records AS r WHERE ${nativeSql(paths, "r.document")} AND ((r.document, r.position) IN (SELECT l.document, l.position FROM plan_record_links AS l WHERE l.target GLOB ?) OR r.parent GLOB ?)`,
   );
   const count = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
+  // A document's kinds, each where it first appears.
+  const kindsOf = db.prepare(
+    "SELECT kind, count(*) AS n FROM plan_records WHERE document = ? GROUP BY kind ORDER BY min(position)",
+  );
   const counts = db.prepare(
     `SELECT plan_records.id, count(*) AS n FROM ${asked} CROSS JOIN plan_records ON plan_records.id = asked.value WHERE ${nativeOnly} GROUP BY plan_records.id`,
   );
@@ -293,6 +302,10 @@ export function nativeRecordsOfRows(
         .map((r) => String(r.owner)),
     count: () =>
       count(`SELECT count(*) AS n FROM plan_records WHERE ${native}`),
+    kindsOf: (path) =>
+      kindsOf
+        .all(path)
+        .map((r) => ({ kind: String(r.kind), count: Number(r.n) })),
     // A record's edges are its links and, when it has one, its parent.
     edgeCount: () =>
       count(`SELECT count(*) AS n FROM plan_record_links WHERE ${native}`) +
