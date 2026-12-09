@@ -250,6 +250,8 @@ try {
   await page.getByRole("button", { name: "Code graph", exact: true }).click();
   const drift = page.getByRole("region", { name: "Plan and code drift" });
   await expect(drift).toContainText("Compute the total → Tax");
+  // The hint for an agent is behind "What to do".
+  await drift.getByText("What to do").first().click();
   await expect(drift).toContainText(
     "plan the connection (calls; it is in the offered change)",
   );

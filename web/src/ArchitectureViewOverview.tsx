@@ -121,9 +121,8 @@ export function ArchitectureViewOverview({
           <h2>Imported design context</h2>
           <p>
             {sections.total} document{" "}
-            {sections.total === 1 ? "section" : "sections"} retained, including
-            requirements and decisions where recorded. These are imported
-            claims, not checked native plans.
+            {sections.total === 1 ? "section" : "sections"} retained: imported
+            claims, not checked plans.
           </p>
           <div className="planning-counts">
             {sections.first.map((section) => (
