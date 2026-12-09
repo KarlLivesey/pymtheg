@@ -285,8 +285,7 @@ export function CodeGraphView({
     <section className="code-graph-view" aria-label="Code graph">
       <header className="code-graph-header">
         <div>
-          <h1 className="sr-only">Code graph</h1>
-          <span className="eyebrow">THE CODE AS A GRAPH</span>
+          <h1 className="view-title">Code graph</h1>
           <nav aria-label="Graph level" className="code-graph-crumbs">
             {crumbs.map((crumb, i) => (
               <span key={i}>

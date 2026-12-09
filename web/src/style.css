@@ -516,10 +516,11 @@ select {
   font-weight: 700;
   letter-spacing: 1.7px;
 }
-/* A view's title written as its eyebrow (the design graph). */
-.graph-title {
-  margin: 0;
-  text-transform: uppercase;
+/* Every view's title: its level-one heading, first at the top left of the
+   view, as the Architecture workspace's. */
+.view-title {
+  font-size: 28px;
+  margin: 10px 0;
 }
 .analysis-heading h2 {
   font-size: 20px;
@@ -4139,7 +4140,7 @@ select {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: 20px 28px;
+  padding: 26px 34px;
   min-height: 0;
   height: 100%;
 }
