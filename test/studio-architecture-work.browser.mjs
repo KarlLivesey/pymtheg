@@ -157,14 +157,16 @@ try {
   await expect(stale.getByRole("listitem")).toHaveCount(100);
   await expect(stale.getByRole("listitem").first()).toContainText("Review A.");
   // A kind the server lists only a page of (plan drift) counts all of it,
-  // claims no shared advice, and says how many are listed.
-  answerWith = Array.from({ length: 100 }, () => ({
+  // in its group and in the list's heading, claims no shared advice, and
+  // says how many are listed and how many were not sent: 101 of 102 sent,
+  // 100 on the first page.
+  answerWith = Array.from({ length: 101 }, () => ({
     id: "plan:API-review",
     kind: "plan-drift",
     origin: "authored",
     target: "plan:R03",
     message: "The plan says it, but the code does not show it.",
-    kindTotal: 101,
+    kindTotal: 102,
   }));
   await page
     .getByRole("button", { name: "Design records", exact: true })
@@ -175,10 +177,15 @@ try {
   const drift = work
     .getByRole("region", { name: "Your planning work" })
     .getByRole("region", { name: "Plan drift" });
-  await expect(drift.getByRole("heading")).toHaveText("Plan drift (101)");
+  await expect(drift.getByRole("heading")).toHaveText("Plan drift (102)");
   await expect(drift.locator(":scope > p")).toHaveText([
-    "The first 100 of 101 are listed here.",
+    "100 of 102 listed here; 1 not read into this view.",
   ]);
+  await expect(
+    work
+      .getByRole("region", { name: "Your planning work" })
+      .getByRole("heading", { level: 3 }),
+  ).toHaveText("Your planning work (102)");
   answerWith = null;
   await page
     .getByRole("button", { name: "Design records", exact: true })

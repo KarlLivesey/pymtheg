@@ -123,15 +123,22 @@ export function ArchitectureViewWork({
           // pages it here): a kind's count and shared message are its own,
           // not its shown page's.
           const everyOfKind = new Map(kindsOf(items));
+          // A kind the server reads a page at a time says how many there
+          // are in all (`kindTotal`): counts are those totals.
+          const totalOf = (all: typeof items) =>
+            Math.max(all.length, all[0]!.kindTotal ?? 0);
+          const total = [...everyOfKind.values()].reduce(
+            (sum, all) => sum + totalOf(all),
+            0,
+          );
           const content = (
             <>
               {/* Gaps of one kind together: its name, and its message once
                   when every gap of that kind says the same. */}
               {kindsOf(items.slice(0, visibleCount)).map(([kind, gaps]) => {
                 const all = everyOfKind.get(kind)!;
-                // A kind the server reads a page at a time says how many
-                // there are; with some not here, no advice is claimed shared.
-                const count = Math.max(all.length, all[0]!.kindTotal ?? 0);
+                // With some of the kind not here, no advice is claimed shared.
+                const count = totalOf(all);
                 const shared =
                   count === all.length &&
                   all.every((g) => g.message === all[0]!.message)
@@ -146,8 +153,11 @@ export function ArchitectureViewWork({
                     </h4>
                     {shared && <p>{shared}</p>}
                     {count > all.length && (
+                      // What is listed, and how many Studio was not sent
+                      // (no "Show more" brings those).
                       <p className="muted">
-                        The first {all.length} of {count} are listed here.
+                        {gaps.length} of {count} listed here;{" "}
+                        {count - all.length} not read into this view.
                       </p>
                     )}
                     <ul className="attention-items" role="list">
@@ -194,7 +204,7 @@ export function ArchitectureViewWork({
           );
           return origin === "authored" ? (
             <section key={origin} aria-label="Your planning work">
-              <h3>Your planning work ({items.length})</h3>
+              <h3>Your planning work ({total})</h3>
               {items.length ? content : <p>No native planning gaps found.</p>}
             </section>
           ) : (
@@ -202,7 +212,7 @@ export function ArchitectureViewWork({
             // planning work above.
             <details key={origin} className="attention-imported">
               <summary>
-                <h3>Imported records and mapping gaps ({items.length})</h3>
+                <h3>Imported records and mapping gaps ({total})</h3>
               </summary>
               <p>
                 These come from imported records. Unresolved type references may
