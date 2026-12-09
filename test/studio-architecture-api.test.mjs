@@ -1210,8 +1210,50 @@ test("a planning record shows its requirement links to code and their state afte
     await rename(replacement, designFolder);
     await ok("overview");
     assert.equal(await storedTitle("R1"), "Replaced whole");
+    // No watch follows it there: the next read checks it in full again.
+    await writeFile(
+      join(designFolder, "plan/records/R1.json"),
+      JSON.stringify(
+        { ...JSON.parse(original), title: "Replaced again" },
+        null,
+        2,
+      ) + "\n",
+    );
+    await ok("overview");
+    assert.equal(await storedTitle("R1"), "Replaced again");
     await rm(designFolder, { recursive: true, force: true });
     await rename(designFolder + "-before", designFolder);
+    await ok("overview");
+    assert.equal(await storedTitle("R1"), "Totals");
+    // A folder inside it replaced the same way: its notice handled, a
+    // read's full check passes, yet no watch follows the new folder, so an
+    // edit in it is still read by the next read.
+    const records = join(designFolder, "plan/records");
+    // Every notice of a change handled, the change's own among them.
+    const handledAfter = (seen) => () =>
+      app.design.noticed > seen &&
+      app.design.noticed === app.design.handled &&
+      !app.design.loading;
+    await cp(records, replacement, { recursive: true });
+    let seen = app.design.noticed;
+    await rename(records, join(root, "records-before"));
+    await rename(replacement, records);
+    await until(handledAfter(seen));
+    await ok("overview");
+    await writeFile(
+      join(records, "R1.json"),
+      JSON.stringify(
+        { ...JSON.parse(original), title: "In the new folder" },
+        null,
+        2,
+      ) + "\n",
+    );
+    await ok("overview");
+    assert.equal(await storedTitle("R1"), "In the new folder");
+    seen = app.design.noticed;
+    await rm(records, { recursive: true, force: true });
+    await rename(join(root, "records-before"), records);
+    await until(handledAfter(seen));
     await ok("overview");
     assert.equal(await storedTitle("R1"), "Totals");
     // The design lock, held by another connection, keeps its order when a
@@ -1646,6 +1688,63 @@ test("a planning record shows its requirement links to code and their state afte
       [100, [101]],
     );
   });
+  // A notice the kernel drops (a full event queue, which Node does not
+  // report) leaves reads to the watch's word no longer than its lifetime:
+  // within it a read is not checked, after it a read checks in full.
+  await withStudio(
+    async ({ app, ok, root }) => {
+      const { setVouchClock, vouchLifetimeMs } = await import(
+        "../dist/architecture/design-vouch.js"
+      );
+      let now = 0;
+      const restoreClock = setVouchClock(() => now);
+      try {
+        const titleOf = async () => {
+          const reading = await openArchitectureStore(root, {
+            readOnly: true,
+          });
+          try {
+            return planRecordsReader(
+              reading.db,
+              () => {
+                throw Error("The rows are current");
+              },
+              storeNativePlan(reading, storeActiveRevisionId(reading)),
+            ).record("R1")?.title;
+          } finally {
+            closeArchitectureStore(reading);
+          }
+        };
+        await ok("overview");
+        // The watch's events lost, as a full kernel queue loses them.
+        for (const watcher of app.design.watch.watchers.values())
+          watcher.close();
+        const r1 = join(root, ".pymtheg/design/plan/records/R1.json");
+        await writeFile(
+          r1,
+          JSON.stringify(
+            { ...JSON.parse(await readFile(r1, "utf8")), title: "Unnoticed" },
+            null,
+            2,
+          ) + "\n",
+        );
+        await ok("overview");
+        assert.equal(await titleOf(), "Kept");
+        now = vouchLifetimeMs;
+        await ok("overview");
+        assert.equal(await titleOf(), "Unnoticed");
+      } finally {
+        restoreClock();
+      }
+    },
+    (root) =>
+      createRequirement({
+        root,
+        id: "R1",
+        title: "Kept",
+        trust: "source-only",
+      }),
+  );
   // Closing Studio drops the project's kept code statuses; however many
   // projects are read in turn, at most a few keep answers.
   assert.equal(keptProjects(), 0);

@@ -7,16 +7,18 @@
  * A read is vouched for only when all of these hold; any doubt is a full
  * check, as without a watch:
  *  - the watch watches, has handled every notice it had and its last load
- *    was not refused (its `word`, the count of its notices), and that count
- *    is the one a full read check started and ended with;
- *  - the design folder is the same folder (its device and inode): a folder
- *    replaced or removed whole is not watched by the old folder's watch;
+ *    was not refused (its `word`), with the count of notices a full read
+ *    check started and ended with, no more than `vouchLifetimeMs` ago;
+ *  - every folder it watches is still the folder its watch was set on (its
+ *    device and inode): a folder replaced at a path is not watched, so
+ *    reads check in full until it is watched again;
  *  - the store holds exactly the folder digest that check found, under this
  *    release's load rule, with no write or load under way.
- * A read may lag an edit outside until the watch's notice of it arrives,
- * as the planning watch's screens do. */
-import { lstatSync } from "node:fs";
+ * A read may lag an edit outside until the watch's notice of it arrives;
+ * when a notice is lost (a full kernel event queue, which Node does not
+ * report), by at most `vouchLifetimeMs`. */
 import { join } from "node:path";
+import { folderIdentity } from "../shared/file-stat.js";
 import { openDatabase, storagePath } from "../storage/local.js";
 import { designFolder } from "../storage/layout.js";
 import {
@@ -28,20 +30,34 @@ import {
   written,
 } from "./design-marks.js";
 
-/** The count of a watch's notices while it can vouch (watching, every
- * notice handled, its last load not refused); null when it cannot. */
-export type FolderWord = () => number | null;
+/** How long a full read check vouches for reads at most. */
+export const vouchLifetimeMs = 5000;
 
-interface Verified {
+/** The watch's word: its count of notices and the identity of each folder
+ * it watches (by path in the design folder, "" for the folder itself),
+ * while it can vouch (watching, every notice handled, its last load not
+ * refused); null when it cannot. */
+export type FolderWord = () => {
   notices: number;
-  folder: string;
-  digest: string;
-}
+  folders: ReadonlyMap<string, string>;
+} | null;
+
 interface Vouch {
   word: FolderWord;
-  verified: Verified | null;
+  verified: { notices: number; at: number; digest: string } | null;
 }
 const vouches = new Map<string, Vouch>();
+
+/** The clock a vouch's age is read from: monotonic, set by tests. */
+let clock = () => performance.now();
+/** Sets the vouches' clock; returns the function that puts it back. */
+export function setVouchClock(now: () => number): () => void {
+  const before = clock;
+  clock = now;
+  return () => {
+    clock = before;
+  };
+}
 
 /** Lets `word` vouch for reads of `root` in this process; returns the
  * function that withdraws it. */
@@ -53,14 +69,15 @@ export function vouchForReads(root: string, word: FolderWord): () => void {
   };
 }
 
-/** The design folder's identity (device and inode); null when missing. */
-function folderIdentity(root: string): string | null {
-  try {
-    const info = lstatSync(join(root, designFolder), { bigint: true });
-    return info.isDirectory() ? `${info.dev}:${info.ino}` : null;
-  } catch {
-    return null;
-  }
+/** The watch's count of notices when it can vouch and every folder it
+ * watches is still the one its watch was set on; null otherwise. */
+function watched(root: string, word: FolderWord): number | null {
+  const now = word();
+  if (!now || !now.folders.has("")) return null;
+  const top = join(root, designFolder);
+  for (const [path, identity] of now.folders)
+    if (folderIdentity(path ? join(top, path) : top) !== identity) return null;
+  return now.notices;
 }
 
 /** The folder digest the store holds with no write or load under way,
@@ -92,34 +109,32 @@ export function vouched(root: string): boolean {
   const verified = vouch?.verified;
   if (!vouch || !verified) return false;
   return (
-    vouch.word() === verified.notices &&
-    folderIdentity(root) === verified.folder &&
+    clock() - verified.at < vouchLifetimeMs &&
+    watched(root, vouch.word) === verified.notices &&
     heldDigest(root) === verified.digest
   );
 }
 
-/** Runs a full read check of `root` and, when it ends well with the
- * watch's word unchanged from its start to its end, the same folder and
- * the store holding the digest it checked, records that for later reads. */
+/** Runs a full read check of `root` and, when it ends well with the watch
+ * vouching the same count from its start to its end and the store holding
+ * the digest it checked, records that for later reads. */
 export async function verifying<T>(
   root: string,
   check: () => Promise<T>,
 ): Promise<T> {
   const vouch = vouches.get(root);
   if (!vouch) return check();
-  const notices = vouch.word(),
-    folder = folderIdentity(root);
+  const notices = watched(root, vouch.word),
+    at = clock();
   vouch.verified = null;
   const result = await check();
   const digest = heldDigest(root);
   if (
     notices !== null &&
-    folder !== null &&
     digest !== null &&
-    vouch.word() === notices &&
-    folderIdentity(root) === folder &&
+    watched(root, vouch.word) === notices &&
     vouches.get(root) === vouch
   )
-    vouch.verified = { notices, folder, digest };
+    vouch.verified = { notices, at, digest };
   return result;
 }

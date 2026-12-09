@@ -49,16 +49,18 @@ import {
   type DesignWatch,
 } from "./design-watch.js";
 /** The design watch's word for reads (design-vouch.ts): its count of
- * notices while it watches, is starting or loading nothing, has handled
- * every notice and its last load was not refused; else null. */
+ * notices and its folders' identities while it watches, is starting or
+ * loading nothing, has handled every notice and its last load was not
+ * refused; else null. */
 const designWord = (design: DesignWatch) =>
   !design.closed &&
   design.watch &&
+  !design.watch.closed &&
   !design.starting &&
   !design.loading &&
   design.noticed === design.handled &&
   design.outcome !== "refused"
-    ? design.noticed
+    ? { notices: design.noticed, folders: design.watch.identities }
     : null;
 
 export async function startStudio(options: {
