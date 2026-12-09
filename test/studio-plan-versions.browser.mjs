@@ -103,20 +103,23 @@ try {
   // A part read with one piece failed shows only why for that piece: no
   // zero count and no start action in its place.
   const refused = "refused for this check";
+  // One matcher per part: unroute finds a route by the same matcher.
   const overviewPart = (path) => (url) => url.pathname === path;
-  const failPiece = (path, change) =>
-    page.route(overviewPart(path), async (route) => {
+  const countsPart = overviewPart("/api/overview"),
+    progressPart = overviewPart("/api/overview/progress");
+  const failPiece = (part, change) =>
+    page.route(part, async (route) => {
       const response = await route.fetch();
       const json = await response.json();
       change(json);
       await route.fulfill({ response, json });
     });
-  await failPiece("/api/overview", (part) => {
+  await failPiece(countsPart, (part) => {
     part.kinds = [];
     part.code = null;
     part.errors.plan = refused;
   });
-  await failPiece("/api/overview/progress", (part) => {
+  await failPiece(progressPart, (part) => {
     part.version = null;
     part.errors.version = refused;
   });
@@ -133,8 +136,8 @@ try {
   await expect(
     versionTile.getByRole("button", { name: /^No (version|plan) yet/ }),
   ).toHaveCount(0);
-  await page.unroute(overviewPart("/api/overview"));
-  await page.unroute(overviewPart("/api/overview/progress"));
+  await page.unroute(countsPart);
+  await page.unroute(progressPart);
   await page.reload();
   await expect(versionTile.locator(".overview-headline")).toHaveText(
     "0 of 2 done",
@@ -689,7 +692,7 @@ try {
   );
   let releaseProgress;
   const progressHeld = new Promise((resolve) => (releaseProgress = resolve));
-  await page.route(overviewPart("/api/overview/progress"), async (route) => {
+  await page.route(progressPart, async (route) => {
     await progressHeld;
     await route.continue().catch(() => {});
   });
@@ -703,10 +706,11 @@ try {
   await expect(versionTile.locator(".overview-headline")).toHaveCount(0);
   await expect(versionTile.locator(".overview-skeleton").first()).toBeVisible();
   releaseProgress();
-  await page.unroute(overviewPart("/api/overview/progress"));
+  await page.unroute(progressPart);
   await expect(versionTile.locator(".overview-headline")).toHaveText(
     / of \d+ done/,
   );
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
   // Auto-sync: an edit on disk reaches the open record's links with no click,
   // and no re-index button is offered while the index keeps itself current.
   // A machine whose watches are used up cannot show it (it syncs on demand).
