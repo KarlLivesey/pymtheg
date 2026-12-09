@@ -298,7 +298,7 @@ export function DesignGraphView({
         >
           {chosen && (
             <div className="code-graph-selected">
-              <h3>{chosen.label}</h3>
+              <h2>{chosen.label}</h2>
               <p className="muted">{chosen.detail}</p>
               {chosen.codeLinks > 0 && (
                 <p>
