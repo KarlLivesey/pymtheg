@@ -52,10 +52,10 @@ input,
 select {
   outline-offset: 3px;
 }
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid #00a493;
+/* A visible focus ring on everything keyboard focus can reach, at least 3:1
+   against every surface; a component may draw its own (lower specificity). */
+:where(button, input, select, textarea, a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
 }
 button {
   color: inherit;
@@ -687,14 +687,14 @@ select {
   margin: 0 25px 5px;
   font-size: 14px;
   line-height: 1.7;
-  color: #ad8541;
+  color: #7a5a1f;
   background: #fbf5e8;
   border: 1px solid #efe4c9;
   border-radius: 5px;
   padding: 8px 10px;
 }
 .snapshot-banner button {
-  color: #997333;
+  color: #6e5016;
   border: 0;
   background: none;
   text-decoration: underline;
@@ -705,7 +705,7 @@ select {
   display: inline-block;
   background: #eff4f6;
   border: 1px solid #dce6ea;
-  color: #708994;
+  color: #506774;
   border-radius: 4px;
   padding: 3px 6px;
   font-size: 14px;
@@ -719,7 +719,7 @@ select {
 }
 .badge.snapshot {
   font-size: 14px;
-  color: #986f40;
+  color: #7a5a1f;
   background: #fff5e5;
   border-color: #f0dfc6;
 }
@@ -732,7 +732,7 @@ select {
   text-align: center;
   max-width: 320px;
   margin: 60px auto;
-  color: #8d9ea8;
+  color: var(--ink-muted);
 }
 .empty-symbol {
   font-size: 32px;
@@ -742,7 +742,7 @@ select {
 }
 .empty-state h2 {
   font-size: 16px;
-  color: #5b7482;
+  color: var(--ink-muted);
   font-weight: 550;
   margin: 10px 0;
 }
@@ -801,7 +801,7 @@ select {
 }
 .cost-card > strong {
   font-size: 14px;
-  color: #6c8591;
+  color: var(--ink-muted);
 }
 .cost-card p,
 .evidence-card p,
@@ -852,7 +852,7 @@ select {
   padding: 10px 10px 10px 25px;
   border-radius: 4px;
   font-size: 14px;
-  color: #aa8644;
+  color: #7a5a1f;
   line-height: 1.8;
 }
 .trace-controls {
@@ -1892,9 +1892,15 @@ select {
   padding: 18px;
   margin: 0 0 22px;
 }
-.scaffold-export h3 {
+.scaffold-export > h2 {
   margin: 0 0 10px;
   font-size: 16px;
+}
+.scaffold-export h3 {
+  font-size: 1em;
+}
+.scaffold-export h4 {
+  font-size: 0.83em;
 }
 .scaffold-export p {
   font-size: 14px;
@@ -4207,11 +4213,13 @@ select {
   padding: var(--space-3) var(--space-4);
   background: white;
 }
-.code-graph-panel h3 {
+.code-graph-panel h2 {
+  font-size: 1.17em;
   margin: 4px 0 6px;
   overflow-wrap: anywhere;
 }
-.code-graph-panel h4 {
+.code-graph-panel h3 {
+  font-size: 1em;
   margin: 14px 0 4px;
 }
 .code-graph-note {

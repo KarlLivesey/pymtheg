@@ -15,7 +15,7 @@ let app, browser;
 try {
   await writeFile(
     join(root, "main.pym"),
-    "type Reader = { suspended: Bool, remaining: Nat }; type Choice = Keep(String) | Stop; flow main(reader: Reader, books: List<Nat>, label: String, choice: Choice) -> Unit bound books <= 3 { assert !reader.suspended; assert books.count <= reader.remaining; }",
+    "type Reader = { suspended: Bool, remaining: Nat }; type Choice = Keep(String) | Stop; op shelve(label: String) -> Bool; flow main(reader: Reader, books: List<Nat>, label: String, choice: Choice) -> Unit bound books <= 3 { assert !reader.suspended; assert books.count <= reader.remaining; }",
   );
   app = await startStudio({ path: join(root, "main.pym") });
   browser = await browserType().launch({
@@ -130,8 +130,13 @@ try {
     const stream = await download.createReadStream();
     let source = "";
     for await (const chunk of stream) source += String(chunk);
+    // The flow's body is generated code; the abstract op is a fail-fast stub.
+    if (!/assertion failed/i.test(source))
+      throw Error(`Downloaded ${target} scaffold lacks the flow's body`);
     if (!source.includes("Not implemented"))
-      throw Error("Downloaded scaffold does not contain fail-fast stubs");
+      throw Error(
+        `Downloaded ${target} scaffold lacks the op's fail-fast stub`,
+      );
     if (await download.failure()) throw Error("Scaffold download failed");
   }
 
