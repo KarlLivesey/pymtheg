@@ -4,6 +4,7 @@
  * show the state they were read from. */
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { storagePath } from "../storage/local.js";
+import { projectRoot } from "./code-links-store.js";
 import type { ArchitectureStore } from "./store.js";
 
 /**
@@ -76,9 +77,12 @@ export function keptAnswer<T>(
   return value;
 }
 
-/** Drops what a project keeps: its Studio or agent workspace closed. */
-export function forgetKeptAnswers(root: string) {
+/** Drops what a project keeps: its Studio or agent workspace closed (a
+ * command's short-lived service does not, so a write keeps them). Both the
+ * root as given and as resolved (`projectRoot`, the key reads use). */
+export async function forgetKeptAnswers(root: string) {
   kept.delete(root);
+  kept.delete(await projectRoot(root).catch(() => root));
 }
 
 /** How many projects keep answers (tests). */
