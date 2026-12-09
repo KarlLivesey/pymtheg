@@ -982,9 +982,7 @@ test("a planning record shows its requirement links to code and their state afte
     const overview = await ok("overview");
     const counted = (keep) =>
       Object.fromEntries(
-        overview.records
-          .filter((r) => keep(r))
-          .map((r) => [r.status, r.count]),
+        overview.records.filter((r) => keep(r)).map((r) => [r.status, r.count]),
       );
     assert.deepEqual(
       counted((r) => r.kind === "function"),
@@ -1013,7 +1011,10 @@ test("a planning record shows its requirement links to code and their state afte
       ],
     });
     assert.deepEqual(
-      (await ok("overview/progress")).version.toBuild.map((i) => [i.item, i.ready]),
+      (await ok("overview/progress")).version.toBuild.map((i) => [
+        i.item,
+        i.ready,
+      ]),
       (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
     );
     assert.equal((await ok("overview/progress")).version.toBuild[0].item, "N2");

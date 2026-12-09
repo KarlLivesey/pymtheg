@@ -182,15 +182,12 @@ export function Overview({
   );
   if (data && !data.available && !designFiles)
     return (
-      <section
-        className="overview overview-empty"
-        aria-label="Overview"
-      >
+      <section className="overview overview-empty" aria-label="Overview">
         <article className="overview-card" aria-label="Get started">
           <h2>Get started</h2>
           <p>
-            Pymtheg needs a project to keep the design in, an agent to work
-            with it, and a design to check.
+            Pymtheg needs a project to keep the design in, an agent to work with
+            it, and a design to check.
           </p>
           <ol className="overview-steps">
             <li>
@@ -236,15 +233,11 @@ export function Overview({
     byKind.set(r.kind, shown);
   }
   const version = progress.value?.version ?? null;
-  const done = version
-    ? version.progress.built + version.progress.accepted
-    : 0;
+  const done = version ? version.progress.built + version.progress.accepted : 0;
   const code = data?.code ?? null;
   // Records shown with `state`, as Records' filter for it lists them.
   const shownStatus = (state: string) =>
-    records
-      .filter((r) => r.status === state)
-      .reduce((n, r) => n + r.count, 0);
+    records.filter((r) => r.status === state).reduce((n, r) => n + r.count, 0);
   const drifted = code
     ? code.links.changed + code.links.moved + code.links.ambiguous
     : 0;
@@ -409,27 +402,23 @@ export function Overview({
               <ul className="overview-rows">
                 {/* Records by the status Records shows: each opens that
                     filter. Links by state are counts only. */}
-                {(["built", "unverified", "planned"] as const).map(
-                  (state) => (
-                    <Row
-                      key={state}
-                      label={
-                        state === "planned"
-                          ? "Planned, not built"
-                          : capital(state)
-                      }
-                      value={shownStatus(state)}
-                      tone={
-                        state === "unverified" && shownStatus(state)
-                          ? "warn"
-                          : ""
-                      }
-                      onClick={() =>
-                        onOpen({ to: "architecture", view: "records", state })
-                      }
-                    />
-                  ),
-                )}
+                {(["built", "unverified", "planned"] as const).map((state) => (
+                  <Row
+                    key={state}
+                    label={
+                      state === "planned"
+                        ? "Planned, not built"
+                        : capital(state)
+                    }
+                    value={shownStatus(state)}
+                    tone={
+                      state === "unverified" && shownStatus(state) ? "warn" : ""
+                    }
+                    onClick={() =>
+                      onOpen({ to: "architecture", view: "records", state })
+                    }
+                  />
+                ))}
                 <Row label="Links that hold" value={code.links.ok} />
                 <Row
                   label="Links whose code changed"
