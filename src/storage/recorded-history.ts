@@ -280,7 +280,7 @@ export function captureIndex(
   checkpoint: string,
   time: string,
 ) {
-  commitIndexRecords(
+  commitIndexRecordStream(
     history,
     eachIndexRecord(index),
     checkpoint,
@@ -466,15 +466,32 @@ export function adoptDigestForm(
  * recorded gone. */
 export function commitIndexRecords(
   history: RecordedHistory,
-  records: IndexRecords | Iterable<IndexRecord>,
+  records: IndexRecords,
   checkpoint: string,
   snapshot: string,
   time: string,
 ) {
-  // Read once, a record at a time; its documents' paths kept as they pass.
+  commitIndexRecordStream(
+    history,
+    triples(records),
+    checkpoint,
+    snapshot,
+    time,
+  );
+}
+/** `commitIndexRecords` of records read once, a record at a time (a whole
+ * index's, `eachIndexRecord`): none of them is held. */
+export function commitIndexRecordStream(
+  history: RecordedHistory,
+  records: Iterable<IndexRecord>,
+  checkpoint: string,
+  snapshot: string,
+  time: string,
+) {
+  // Its documents' paths are kept as they pass.
   const paths: string[] = [];
   function* values(): Generator<IndexRecord> {
-    for (const record of Array.isArray(records) ? triples(records) : records) {
+    for (const record of records) {
       if (record[0] === "document") paths.push(record[1]);
       yield record;
     }
