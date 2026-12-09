@@ -38,7 +38,7 @@ export function Overview({
   designFiles: number;
   /** Declarations of the latest check. */
   symbols: readonly SymbolView[];
-  /** The latest check's report: its design issues and pending checks. */
+  /** The latest check's report: its design findings and pending checks. */
   report: Report | null;
   /** Counts planning store changes: each reads the overview again. */
   changes: number;
@@ -320,18 +320,24 @@ export function Overview({
         )}
         {failed("plan")}
       </article>
-      <article className="overview-tile" aria-label="Issues and checks">
+      <article className="overview-tile" aria-label="Findings and checks">
         <h2>
-          Issues and checks
+          Findings and checks
           {!checks && <span className="overview-sub">counting…</span>}
         </h2>
         {report && (
           <div className="overview-counts" aria-label="Last check">
             <button
-              className={checked.issues ? "overview-bad" : ""}
+              className={
+                checked.issues
+                  ? "overview-bad"
+                  : checked.findings
+                    ? "overview-warn"
+                    : ""
+              }
               onClick={() => onOpen({ to: "editor" })}
             >
-              <strong>{checked.issues}</strong> design issues
+              <strong>{checked.findings}</strong> design findings
             </button>
             <button
               className={checked.pending ? "overview-warn" : ""}
@@ -346,7 +352,7 @@ export function Overview({
             className={checks?.issues?.total ? "overview-warn" : ""}
             onClick={() => onOpen({ to: "architecture", view: "work" })}
           >
-            <strong>{checks?.issues?.total ?? 0}</strong> plan issues
+            <strong>{checks?.issues?.total ?? 0}</strong> need attention
           </button>
           <button
             className={checks?.checks?.open ? "overview-warn" : ""}
@@ -358,7 +364,10 @@ export function Overview({
         </div>
         {checks?.issues && checks.issues.total > 0 && (
           <>
-            <div className="overview-chips" aria-label="Issues by kind">
+            <div
+              className="overview-chips"
+              aria-label="Needing attention, by kind"
+            >
               {/* Counts only: Needs attention lists them all. */}
               {Object.entries(checks.issues.byKind).map(([kind, count]) => (
                 <span key={kind} className="overview-count">
@@ -366,7 +375,7 @@ export function Overview({
                 </span>
               ))}
             </div>
-            <ul className="overview-list" aria-label="First issues">
+            <ul className="overview-list" aria-label="First needing attention">
               {checks.issues.first.map((i, n) => (
                 <li key={n}>{record(i.id, i.message)}</li>
               ))}
