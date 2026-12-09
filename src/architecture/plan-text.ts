@@ -95,17 +95,24 @@ export function planItemForms(text: string): {
   if (!mayBePlan(text)) return none;
   let raw: unknown, read: ReturnType<typeof parseArchitectureJson>;
   try {
-    raw = JSON.parse(text.replace(/^\uFEFF/, ""));
     read = parseArchitectureJson(text);
+    // Without exact numbers the two readings are one value: parsed and
+    // checked once.
+    raw = read.exactNumbers
+      ? JSON.parse(text.replace(/^\uFEFF/, ""))
+      : read.value;
   } catch {
     return none;
   }
-  const plan = planSchema.safeParse(raw),
-    exact = planSchema.safeParse(read.value);
-  if (!plan.success || !exact.success) return none;
+  const plan = planSchema.safeParse(raw);
+  if (!plan.success) return none;
+  if (!read.exactNumbers)
+    return { items: plan.data.items, exact: null, exactNumbers: 0 };
+  const exact = planSchema.safeParse(read.value);
+  if (!exact.success) return none;
   return {
     items: plan.data.items,
-    exact: read.exactNumbers ? exact.data.items : null,
+    exact: exact.data.items,
     exactNumbers: read.exactNumbers,
   };
 }
