@@ -45,8 +45,13 @@ export function WorkspaceToolbar({
     <div className="workspace-toolbar">
       <div className="current-file">
         <span className="file-icon">p</span>
-        <h1 className="current-file-name" title={file}>
-          <span className="sr-only">Design editor: </span>
+        {/* Named for a screen reader in full; no hidden text, which reads
+            as a clipped name. */}
+        <h1
+          className="current-file-name"
+          title={file}
+          aria-label={`Design editor: ${basename(file) || "Open a specification"}`}
+        >
           {basename(file) || "Open a specification"}
         </h1>
         <span

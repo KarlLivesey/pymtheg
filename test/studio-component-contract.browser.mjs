@@ -32,7 +32,7 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   console.log("Ready for component authoring");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const definition = page.locator(".visual-flow").filter({
     has: page.getByRole("button", {
       name: "Edit component rules, budgets and bounds",

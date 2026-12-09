@@ -31,7 +31,7 @@ try {
   console.log("Loaded Studio");
   await expect(page.locator(".statusbar")).toContainText("completed");
   console.log("Initial check completed");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   const dialog = page.getByRole("dialog", {
     name: "Add to this design",
