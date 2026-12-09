@@ -15,6 +15,8 @@ export interface RecordRow {
   /** The status as shown (a code item's from its code links). */
   status: string;
   summary: string;
+  /** The document that defines it (`proseSummary`). */
+  document: string;
   conflictOf?: string;
 }
 interface Page {
