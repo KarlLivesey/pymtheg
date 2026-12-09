@@ -69,7 +69,9 @@ import { heldSave } from "./design-held-save.js";
 import {
   dirty,
   heldPlan,
+  heldRule,
   holdFolder,
+  loadRule,
   loading,
   meta,
   setMeta,
@@ -329,10 +331,12 @@ async function readCheck(
   let marks: Map<string, string> | undefined;
   let rows: ReturnType<ReturnType<typeof openDatabase>["prepare"]> | undefined;
   let manifestHeld = false;
+  let rule: string | undefined;
   try {
     if (await storeExists(root)) {
       db = openDatabase(storagePath(root, "planning"), { readOnly: true });
       marks = storeMarks(db);
+      rule = ruleOf(db);
       manifestHeld = manifestOfHeldDigest(db);
       if (
         db
@@ -467,7 +471,7 @@ async function readCheck(
     // digest, file by file (every file as the manifest has it, and as many);
     // otherwise by the folder's digest.
     const held = marks?.size === 1 ? marks.get(written) : undefined;
-    if (held === undefined) return answer(undefined);
+    if (held === undefined || rule !== loadRule) return answer(undefined);
     const holds = manifestHeld
       ? folder.known === folder.files &&
         folder.files ===
@@ -479,6 +483,13 @@ async function readCheck(
   }
 }
 const manifestCount = "SELECT count(*) AS files FROM design_text_files";
+/** The rule the store holds its folder under (`heldRule`). */
+const ruleOf = (db: ReturnType<typeof openDatabase>) => {
+  const value = db
+    .prepare("SELECT value FROM meta WHERE key=?")
+    .get(heldRule)?.value;
+  return typeof value === "string" ? value : undefined;
+};
 /** The store's design-text marks. */
 const storeMarks = (db: ReturnType<typeof openDatabase>) =>
   new Map(
@@ -495,6 +506,7 @@ async function storeView(root: string) {
     try {
       return {
         marks: storeMarks(db),
+        rule: ruleOf(db),
         manifest: readManifest(db),
         manifestHeld: manifestOfHeldDigest(db),
       };
@@ -603,6 +615,7 @@ async function keepKeysOf(
 /** Whether the store's marks say it already holds the folder `state`. */
 const holds = (view: StoreView, state: FolderState) =>
   view?.marks.size === 1 &&
+  view.rule === loadRule &&
   holdsFolder(
     view.marks.get(written),
     view.manifestHeld ? view.manifest : null,
@@ -819,7 +832,8 @@ async function reconcile(
   if (meta(store, loading) !== digest) {
     const held = storeDesignContent(store),
       heldDigest = designTextHash(designText(held));
-    if (heldDigest === digest) {
+    // Held under an earlier rule, the folder is loaded again.
+    if (heldDigest === digest && meta(store, heldRule) === loadRule) {
       await holdFolder(store, manifest, state, seen, {
         [loading]: null,
         [heldPlan]: null,
@@ -887,6 +901,7 @@ async function reconcile(
       [loading]: null,
       [heldPlan]: null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
+      [heldRule]: loadRule,
     },
     () => {
       replaceDesignData(store.db, content.design);

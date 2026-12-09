@@ -25,6 +25,7 @@ import { hash } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
+import { invalidPlanProblem } from "./plan-text.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
 import { fileDigest, folderDigest, readFolderText } from "./design-folder.js";
 import {
@@ -359,10 +360,12 @@ const entry = (
 ): DesignData["planVersionEntries"][number] => ({
   ...(e as unknown as DesignData["planVersionEntries"][number]),
   version,
-  reason: e.reason === undefined ? null : (e.reason as string | null),
   baseline: e.baseline === undefined ? null : JSON.stringify(e.baseline),
   links: e.links === undefined ? null : JSON.stringify(e.links),
 });
+
+/** A version entry row as the design data holds it. */
+const entrySchema = designDataSchema.shape.planVersionEntries.element;
 
 /** Refuses design file `path` when `schema` refuses its value, naming the
  * file and the first problem. */
@@ -398,8 +401,15 @@ export function parseDesignText(
     }
   };
   for (const [path, text] of files)
-    if (path.startsWith("documents/"))
-      documents.push({ path: path.slice("documents/".length), text });
+    if (path.startsWith("documents/")) {
+      const document = path.slice("documents/".length);
+      // A document naming the plan schema is a plan: one invalid record
+      // would hide the rest.
+      const problem = invalidPlanProblem(path, text);
+      if (problem)
+        throw Error(`${designFolder}/${problem} Nothing was loaded.`);
+      documents.push({ path: document, text });
+    }
   if (files.has("plan/document.json")) {
     const plan = json("plan/document.json");
     const order = read("plan/order").split("\n").filter(Boolean);
@@ -432,7 +442,7 @@ export function parseDesignText(
   // Version folders: their version IDs, their entry files, and the
   // version records whose digest comes from the history.
   const versionIn = new Map<string, string>();
-  const entryFiles: [string, Record<string, unknown>][] = [];
+  const entryFiles: [string, Record<string, unknown>, string][] = [];
   const derived = new Set<string>();
   for (const path of [...files.keys()].sort(compareText)) {
     if (path.startsWith("history/"))
@@ -479,7 +489,7 @@ export function parseDesignText(
         derived.add(record);
       }
     } else if (/^versions\/[^/]+\/entries\/[^/]+\.json$/.test(path))
-      entryFiles.push([dirname(dirname(path)), json(path)]);
+      entryFiles.push([dirname(dirname(path)), json(path), path]);
     else if (path.startsWith("versions/")) {
       // Before version folders: a header line, then one entry per line.
       const [head, ...entries] = read(path)
@@ -511,11 +521,13 @@ export function parseDesignText(
         design.planVersionEntries.push(entry(version.id, e));
     }
   }
-  for (const [folder, e] of entryFiles) {
+  for (const [folder, e, path] of entryFiles) {
     const version = versionIn.get(folder);
     if (version === undefined)
       throw Error(`Design text is missing ${folder}/version.json`);
-    design.planVersionEntries.push(entry(version, e));
+    const row = entry(version, e);
+    validFile(path, entrySchema, row);
+    design.planVersionEntries.push(row);
   }
   // Versions and links in the order they were made: by the first recorded
   // change to each (the store's own insertion order), then by ID.
