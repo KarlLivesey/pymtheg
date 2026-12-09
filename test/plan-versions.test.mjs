@@ -9,6 +9,7 @@ import {
   mkdir,
   readFile,
   readdir,
+  realpath,
   rename,
   rm,
   stat,
@@ -2722,19 +2723,20 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       );
       // A save landing after the plan is opened and before it is read is
       // in the answer, labelled with its revision.
-      planReadHooks.opened = async () => {
-        planReadHooks.opened = undefined;
+      const hooked = await realpath(twice);
+      planReadHooks.set(hooked, async () => {
+        planReadHooks.delete(hooked);
         await changePlanVersion({
           ...at,
           action: "plan",
           items: [{ item: "N9", title: "Later" }],
         });
-      };
+      });
       let late;
       try {
         late = await planBuildOrder(at);
       } finally {
-        planReadHooks.opened = undefined;
+        planReadHooks.delete(hooked);
       }
       assert.ok(late.items.some((i) => i.item === "N9"));
       assert.equal(late.revision, (await planBuildOrder(at)).revision);
