@@ -45,7 +45,7 @@ export function WorkspaceToolbar({
     <div className="workspace-toolbar">
       <div className="current-file">
         <span className="file-icon">p</span>
-        <strong>{basename(file) || "Open a specification"}</strong>
+        <strong title={file}>{basename(file) || "Open a specification"}</strong>
         <span
           className="file-save-state muted"
           role={!modalOpen && lastSave?.path === file ? "status" : undefined}
@@ -64,8 +64,23 @@ export function WorkspaceToolbar({
           </span>
         </span>
         {frozen && <span className="badge snapshot">RUN SNAPSHOT</span>}
+        <button
+          className="button secondary"
+          onClick={() => onSave()}
+          disabled={!dirty || frozen}
+        >
+          Save
+        </button>
       </div>
       <div className="run-controls">
+        <button
+          className="button primary"
+          onClick={() => onRun()}
+          disabled={!file || !connected}
+        >
+          Check design
+        </button>
+        <div className="behaviour-controls" role="group" aria-label="Behaviour">
         <select
           aria-label="Behaviour entry point"
           value={entry}
@@ -92,26 +107,12 @@ export function WorkspaceToolbar({
         </button>
         <button
           className="button secondary"
-          onClick={() => onSave()}
-          disabled={!dirty || frozen}
-        >
-          Save
-        </button>
-        <button
-          className="button primary"
-          onClick={() => onRun()}
-          disabled={!file || !connected}
-        >
-          ✓ Check design
-        </button>
-        <button
-          className="button secondary"
           onClick={() => onRun("simulate")}
           disabled={
             !file || !entries.some((s) => s.name === entry) || !connected
           }
         >
-          ▷ Simulate
+          Simulate
         </button>
         <button
           className="button secondary"
@@ -121,8 +122,9 @@ export function WorkspaceToolbar({
           }
           title="Exhaustive finite-state checking"
         >
-          Verify
+          Verify all states
         </button>
+        </div>
         {active && (
           <button className="button stop" onClick={() => onCancel(active)}>
             ■ Cancel

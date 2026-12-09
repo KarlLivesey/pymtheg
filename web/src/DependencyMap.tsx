@@ -60,12 +60,22 @@ export function DependencyMap({
       <span>{symbol.kind}</span>
     </button>
   );
+  if (!left.length && !right.length)
+    return (
+      <section className="dependency-map" aria-label="Component dependencies">
+        <p className="map-empty">
+          {root.name} has no direct consumers or dependencies.{" "}
+          <button className="text-link" onClick={() => onOpen(root)}>
+            Open {root.name} source ↗
+          </button>
+        </p>
+      </section>
+    );
   return (
     <section className="dependency-map" aria-label="Component dependencies">
       <div className="map-heading">
         <div>
           <h3>How {root.name} fits into the design</h3>
-          <p>Choose a component to follow its direct relationships.</p>
         </div>
         <button className="text-link" onClick={() => onOpen(root)}>
           Open {root.name} source ↗
@@ -111,14 +121,12 @@ export function DependencyMap({
         </svg>
         <div className="map-column">
           {left.map((s) => card(s))}
-          {!left.length && <p className="no-relations">No direct consumers</p>}
+          {!left.length && <p className="no-relations">None</p>}
         </div>
         <div className="map-column center-column">{card(root, true)}</div>
         <div className="map-column">
           {right.map((s) => card(s))}
-          {!right.length && (
-            <p className="no-relations">No direct dependencies</p>
-          )}
+          {!right.length && <p className="no-relations">None</p>}
         </div>
       </div>
       {(incoming.length > 6 || outgoing.length > 6) && (
