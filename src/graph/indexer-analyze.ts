@@ -6,6 +6,7 @@ import {
   checkDependencyInputs,
   createDependencyInputs,
   dependencyRecords,
+  verifiedOnlyByModule,
 } from "./dependency-inputs.js";
 import { compare, contentHash, validateResult } from "./identity.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
@@ -24,6 +25,7 @@ import {
 } from "./indexer-analysis-input.js";
 import {
   clearResults,
+  heldModulePaths,
   heldRecord,
   heldRecords,
   releaseHeld,
@@ -77,6 +79,70 @@ export interface AnalysisRun {
   batched: <T>(action: () => Promise<T>) => Promise<T>;
 }
 
+/** The changed context files `module` owns or follows. */
+const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
+  run.changedContexts.filter((path) =>
+    ownsContext(module, {
+      path,
+      ...(run.followedContexts.has(path) && {
+        followedBy: run.followedContexts.get(path)!,
+      }),
+    }),
+  );
+
+/**
+ * Whether `module` keeps its stored analysis without being run: it may
+ * reuse it (the run's completion record, `reusing`), the run's settings
+ * are those the stored graph was completed under (`settingsUnchanged`: a
+ * toolchain route turned off leaves facts only a run can remove), it has
+ * no toolchain route (whose facts are not in the snapshot), no recorded
+ * input only it can check (`verifiedOnlyByModule`), and none of its inputs
+ * changed: its claimed files are the ones it had, none changed or is held,
+ * no context it owns changed or failed, and no dependency input changed.
+ * Its stored results and decisions then stand as its own reuse would give
+ * them (an empty resolution scope), without reading its input. Another
+ * module's edit does not reach it: every resolver reads other modules'
+ * files for their paths at most (indexer-resolve-input.ts).
+ */
+function unchangedModule(
+  run: AnalysisRun,
+  module: LanguageModule,
+  claimed: readonly string[],
+): boolean {
+  if (!run.reusing.has(module.id) || run.options.settingsUnchanged?.() !== true)
+    return false;
+  const setting = run.options.toolchains?.[module.id];
+  if (setting !== undefined && setting !== false && setting !== null)
+    return false;
+  const claimedPaths = new Set(claimed);
+  const old = run.oldFiles.filter((file) => file.module === module.id);
+  if (
+    old.length !== claimed.length ||
+    old.some((file) => !claimedPaths.has(file.path)) ||
+    claimed.some((path) => run.changed.has(path)) ||
+    heldModulePaths(run.staging, module.id).length > 0 ||
+    changedOwnContexts(run, module).length > 0 ||
+    run.contexts.some(
+      (file) => file.status === "failed" && ownsContext(module, file),
+    )
+  )
+    return false;
+  const recorded = run.dependencies.get(module.id) ?? [];
+  // An input only the module can check (a lock it derived) needs its run.
+  if (verifiedOnlyByModule(recorded)) return false;
+  const checked = checkDependencyInputs(run.root, recorded, { retry: true });
+  if (checked.changed.length) return false;
+  if (checked.restamped) run.dependencies.set(module.id, checked.current);
+  run.resolutionScopes.set(module.id, new Set());
+  if (module.reportsAnalysisPath && claimed.length > 0)
+    (run.report.analysisPaths ??= []).push({
+      module: module.id,
+      path: "reused",
+    });
+  count(`analyze.${module.id}.unchanged`);
+  return true;
+}
+
 /**
  * Each module's analysis runs in its own frame, so its input files and
  * results are released when it returns instead of lingering in the index
@@ -91,6 +157,7 @@ export async function analyzeModule(
   const claimed = [...run.claims]
     .filter(([, owner]) => owner.id === module.id)
     .map(([path]) => path);
+  if (unchangedModule(run, module, claimed)) return;
   // A module that reads its input by path is handed no records: each is
   // read when a page of them is needed.
   const reader = module.readsAnalysisInput
@@ -292,14 +359,7 @@ export async function analyzeModule(
               }
             : {}),
           changedContextFiles: [
-            ...run.changedContexts.filter((path) =>
-              ownsContext(module, {
-                path,
-                ...(run.followedContexts.has(path) && {
-                  followedBy: run.followedContexts.get(path)!,
-                }),
-              }),
-            ),
+            ...changedOwnContexts(run, module),
             ...checkedInputs.changed,
           ],
           firstIndex: !run.indexedBefore,
