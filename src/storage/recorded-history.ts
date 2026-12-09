@@ -85,7 +85,9 @@ export function initializeRecordedHistory(db: DatabaseSync): void {
   db.exec(`CREATE TABLE IF NOT EXISTS shared_record_ids(kind TEXT,key TEXT,id TEXT NOT NULL UNIQUE,hash TEXT,PRIMARY KEY(kind,key));
     CREATE TABLE IF NOT EXISTS shared_record_lineage(id TEXT PRIMARY KEY,kind TEXT NOT NULL,key TEXT NOT NULL,previous TEXT);
     CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS recorded_changes_sequence ON recorded_changes(sequence);`);
+    CREATE INDEX IF NOT EXISTS recorded_changes_sequence ON recorded_changes(sequence);
+    CREATE TABLE IF NOT EXISTS recorded_change_parts(change TEXT NOT NULL,part INTEGER NOT NULL,text TEXT NOT NULL,PRIMARY KEY(change,part)) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS recorded_change_parts_gone AFTER DELETE ON recorded_changes BEGIN DELETE FROM recorded_change_parts WHERE change = OLD.id; END;`);
   indexRecordTriggers(db, true);
 }
 /** Any write to the index records but a commit of them (which sets or
@@ -166,6 +168,15 @@ export function recordedHistoryBytes(db: DatabaseSync): number {
         )
         .get()!.n,
     ) +
+    (hasParts(db)
+      ? Number(
+          db
+            .prepare(
+              "SELECT coalesce(sum(length(CAST(text AS BLOB))),0) AS n FROM recorded_change_parts",
+            )
+            .get()!.n,
+        )
+      : 0) +
     Number(
       db
         .prepare(
@@ -232,12 +243,59 @@ export function exportRecordedHistory(db: DatabaseSync) {
  * design's own export reads by its kinds alone). */
 export function recordedChangeList(db: DatabaseSync): RecordedChange[] {
   if (!hasHistory(db)) return [];
-  return db
-    .prepare("SELECT body FROM recorded_changes")
-    .all()
-    .map((row) => JSON.parse(String(row.body)) as RecordedChange)
-    .sort(compareRecordedChanges);
+  const changes: RecordedChange[] = [];
+  for (const [, text] of recordedChangeTexts(db))
+    changes.push(JSON.parse(text) as RecordedChange);
+  return changes.sort(compareRecordedChanges);
 }
+/** A recorded change's text as it was written, or undefined when there is
+ * no such change (`recordedChangeTexts`). */
+export function recordedChangeText(
+  db: DatabaseSync,
+  id: string,
+): string | undefined {
+  for (const [, text] of recordedChangeTexts(db, id)) return text;
+  return undefined;
+}
+/** Each recorded change's ID and text as it was written, one at a time:
+ * its row's text, then its parts in order (a long change is stored in
+ * parts, `commit`). A part missing is a damaged store, refused. */
+export function* recordedChangeTexts(
+  db: DatabaseSync,
+  id?: string,
+): Generator<[string, string]> {
+  const one = id === undefined ? "" : " WHERE r.id = ?";
+  const rows = (
+    hasParts(db)
+      ? db.prepare(
+          `SELECT r.id,r.body,p.part,p.text FROM recorded_changes r LEFT JOIN recorded_change_parts p ON p.change = r.id${one} ORDER BY r.id,p.part`,
+        )
+      : db.prepare(
+          `SELECT r.id,r.body,NULL AS part,NULL AS text FROM recorded_changes r${one}`,
+        )
+  ).iterate(...(id === undefined ? [] : [id]));
+  let current: { id: string; pieces: string[] } | undefined;
+  for (const row of rows) {
+    const rowId = String(row.id);
+    if (current?.id !== rowId) {
+      if (current) yield [current.id, current.pieces.join("")];
+      current = { id: rowId, pieces: [String(row.body)] };
+    }
+    if (row.part === null) continue;
+    if (Number(row.part) !== current.pieces.length)
+      throw Error(
+        `Recorded history is damaged: change ${rowId} lacks part ${current.pieces.length}`,
+      );
+    current.pieces.push(String(row.text));
+  }
+  if (current) yield [current.id, current.pieces.join("")];
+}
+const hasParts = (db: DatabaseSync) =>
+  !!db
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE name='recorded_change_parts'",
+    )
+    .get();
 /** All writes require the feature's existing transaction, so rollback includes receipts and IDs. */
 export interface RecordedHistory {
   readonly db: DatabaseSync;
@@ -576,12 +634,7 @@ function commit(
       checkpoint,
       changes: [],
     };
-    // The change as JSON.stringify writes it, its changes in record order
-    // joined by SQL (each an ID and digests, which both write alike).
-    const text = JSON.stringify(change);
-    db.prepare(
-      "INSERT INTO recorded_changes VALUES(?,?,?||(SELECT json_group_array(json_object('record',record,'before',before,'after',after) ORDER BY record) FROM temp.commit_changes)||'}')",
-    ).run(change.id, sequence, text.slice(0, text.length - "[]}".length));
+    writeReceipt(db, change);
   } finally {
     committing.delete(db);
     if (staged.has(db))
@@ -590,6 +643,45 @@ function commit(
       );
   }
   if (checkQuota) history.quota();
+}
+/** How many of a change's record changes one piece of its text holds: a
+ * change is written a piece at a time, so a whole design's (a first save's)
+ * is never held whole. */
+export const receiptPiece = { changes: 4096 };
+/** Writes `change` (its `changes` empty) with the changes staged in
+ * `temp.commit_changes`, in record order, as JSON.stringify writes them
+ * (each an ID and digests, which SQL and JSON.stringify write alike): its
+ * row holds the first piece of the text, each part (1, 2, …) the next. */
+function writeReceipt(db: DatabaseSync, change: RecordedChange) {
+  const text = JSON.stringify(change);
+  const head = text.slice(0, text.length - "[]}".length) + "[";
+  const size = receiptPiece.changes;
+  const count = Number(
+    db.prepare("SELECT count(*) AS n FROM temp.commit_changes").get()!.n,
+  );
+  const pieces = Math.max(1, Math.ceil(count / size));
+  // Each piece made in SQL from one page of the changes (after the record
+  // `?`), so no change's text is held here.
+  const items =
+    "(SELECT group_concat(json_object('record',record,'before',before,'after',after),',' ORDER BY record) FROM (SELECT record,before,after FROM temp.commit_changes WHERE record > :after ORDER BY record LIMIT :size))";
+  const piece = (first: boolean, done: boolean) =>
+    `${first ? ":head" : "','"}||coalesce(${items},'')${done ? "||']}'" : ""}`;
+  const lastOf = db.prepare(
+    "SELECT record FROM temp.commit_changes WHERE record > ? ORDER BY record LIMIT 1 OFFSET ?",
+  );
+  let after = "";
+  for (let at = 0; at < pieces; at++) {
+    const done = at === pieces - 1;
+    if (at === 0)
+      db.prepare(
+        `INSERT INTO recorded_changes VALUES(:id,:sequence,${piece(true, done)})`,
+      ).run({ id: change.id, sequence: change.sequence, head, after, size });
+    else
+      db.prepare(
+        `INSERT INTO recorded_change_parts VALUES(:id,:part,${piece(false, done)})`,
+      ).run({ id: change.id, part: at, after, size });
+    if (!done) after = String(lastOf.get(after, size - 1)!.record);
+  }
 }
 /** Connections writing a recorded change now, and those whose staging
  * tables exist. */

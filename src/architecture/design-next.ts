@@ -3,6 +3,7 @@
  * digest with its text made on demand: in full, or from what changed since
  * the folder was last held, reading only documents whose file differs. */
 import { designFolderFiles } from "../storage/layout.js";
+import { recordedChangeText } from "../storage/recorded-history.js";
 import {
   fileDigest,
   type FolderDigests,
@@ -304,10 +305,9 @@ export function changedNext(
   // others are kept as the folder holds them. History is made only for the
   // recorded changes added or removed since the folder was held; the rest
   // is kept. When they are not tracked, every design change is read.
-  const body = store.db.prepare("SELECT body FROM recorded_changes WHERE id=?");
   const change = (id: string) => {
-    const row = body.get(id);
-    return row ? (JSON.parse(String(row.body)) as Change) : undefined;
+    const text = recordedChangeText(store.db, id);
+    return text === undefined ? undefined : (JSON.parse(text) as Change);
   };
   const kinds = recordKinds(store.db);
   // A folder still holding a version in an earlier release's one-file form

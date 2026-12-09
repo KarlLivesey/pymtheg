@@ -164,6 +164,10 @@ resolved.
   whole plan (about 37 KB per edit at 10,000 records). Older stores migrate on
   their first write. Pymtheg 0.1.0 refuses a v8 store ("Unsupported
   architecture storage version") rather than writing to it.
+- **Storage format v9.** A recorded change of more than 4,096 records (the
+  first save of a large design) is stored in parts, so a save never holds it
+  whole. Older stores migrate on their first write; earlier releases refuse a
+  v9 store.
 
 ## Document import
 
