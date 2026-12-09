@@ -8,6 +8,7 @@ import type {
   ProjectAnalysisContext,
   SymbolDraft,
 } from "../../types.js";
+import { count } from "../../work.js";
 import { directoryOf } from "./gomod.js";
 import type { FileFact } from "./model.js";
 
@@ -138,15 +139,105 @@ const methodData = (symbol: SymbolDraft) =>
     ? (symbol.data as { receiver?: string; owner?: string } | undefined)
     : undefined;
 
-/** Could resolving a type, method set, or embedding read a changed name? */
-function mentions(data: unknown, names: ReadonlySet<string>): boolean {
-  if (typeof data === "string") return names.has(data);
-  return (
-    !!data &&
-    typeof data === "object" &&
-    Object.values(data).some((value) => mentions(value, names))
+/** Changed names, each with the directories (packages) it changed in. */
+type Changed = Map<string, Set<string>>;
+const add = (changed: Changed, name: string, directory: string) => {
+  const directories = changed.get(name);
+  if (directories) directories.add(directory);
+  else changed.set(name, new Set([directory]));
+};
+
+/**
+ * Where a declaration's facts are read: its directory, whose package-level
+ * names an unqualified name may mean, and whether a dot import may put
+ * another package's names there too.
+ */
+type Scope = { directory: string; dotted: boolean };
+const scopeOf = (file: GraphFile): Scope => ({
+  directory: directoryOf(file.path),
+  dotted: !!dataOf(file.result)?.go?.imports.some((item) => item.alias === "."),
+});
+
+/** Whether a name read at `scope` may be one that changed. */
+const readsName = (
+  changed: Changed,
+  name: string,
+  scope: Scope,
+  qualified: boolean,
+) =>
+  qualified || scope.dotted
+    ? changed.has(name)
+    : !!changed.get(name)?.has(scope.directory);
+
+/**
+ * Could resolving a type, method set, or embedding read a changed name?
+ * Only where the facts may name a package-level declaration:
+ * - unqualified, a type or value of the reader's own package (Go's package
+ *   scope), or of any package with a dot import;
+ * - qualified (`pkg.T`, or a name selected on a plain name, which may be a
+ *   package's), a name changed in any package.
+ * Not a kind tag (`k`), an import's qualifier (never a declared name), or
+ * a member selected on any other value (`f().Field`: a changed member
+ * brings its owner type's name, which whatever yields that value reads).
+ */
+function reads(data: unknown, changed: Changed, scope: Scope): boolean {
+  if (typeof data === "string") return readsName(changed, data, scope, false);
+  if (!data || typeof data !== "object") return false;
+  if (Array.isArray(data))
+    return data.some((item) => reads(item, changed, scope));
+  const object = data as Record<string, unknown>;
+  if (object.k === "sel") {
+    const plain = (object.x as { k?: unknown } | undefined)?.k === "name";
+    if (
+      plain &&
+      typeof object.n === "string" &&
+      readsName(changed, object.n, scope, true)
+    )
+      return true;
+    return Object.entries(object).some(
+      ([key, value]) =>
+        key !== "k" && key !== "n" && reads(value, changed, scope),
+    );
+  }
+  const named = typeof object.q === "string" && typeof object.n === "string";
+  return Object.entries(object).some(([key, value]) => {
+    if (key === "k" || (named && key === "q")) return false;
+    if (named && key === "n")
+      return readsName(changed, value as string, scope, object.q !== "");
+    return reads(value, changed, scope);
+  });
+}
+
+/**
+ * Whether a declaration's facts read a changed name (`reads`), apart from
+ * its notes and token fingerprints, and for a field or method apart from
+ * its own owner or receiver (the type it belongs to is not read by it).
+ */
+function mentions(
+  symbol: SymbolDraft,
+  changed: Changed,
+  scope: Scope,
+): boolean {
+  const data = resolutionData(symbol.data);
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    return reads(data, changed, scope);
+  const member = symbol.kind === "field" || symbol.kind === "method";
+  return Object.entries(data).some(
+    ([key, value]) =>
+      !(member && (key === "owner" || key === "receiver")) &&
+      reads(value, changed, scope),
   );
 }
+
+/** A field's or method's owner type (an interface method's interface). */
+const ownerOf = (symbol: SymbolDraft): string | undefined => {
+  if (symbol.kind !== "field" && symbol.kind !== "method") return undefined;
+  const data = symbol.data as
+    | { owner?: unknown; receiver?: unknown }
+    | undefined;
+  const owner = data?.owner ?? data?.receiver;
+  return typeof owner === "string" ? owner : undefined;
+};
 
 /** Whether facts may read an import's name: a qualified type or value
  * (`{ q: "pkg", n: "Name" }`), or a selector on a plain name
@@ -190,7 +281,7 @@ export function affectedFiles(
   const dirty = new Set(previousFiles.keys());
   const changedDirectories = new Set<string>();
   const edited = new Set<string>();
-  const names = new Set<string>();
+  const names: Changed = new Map();
   for (const file of files) {
     const old = previousFiles.get(file.path);
     if (!old) continue;
@@ -232,7 +323,7 @@ export function affectedFiles(
     const later = symbolsByName(file, chosen);
     for (const name of new Set([...earlier.keys(), ...later.keys()]))
       if (JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name)))
-        names.add(name);
+        add(names, name, directoryOf(file.path));
     if (importsOnly) {
       // A dot import puts the imported names in the file block, where any
       // unqualified name may now be read: every declared name changes.
@@ -256,7 +347,7 @@ export function affectedFiles(
             return;
       for (const symbol of [...old.result.symbols, ...file.result.symbols])
         if (every || readsImport(resolutionData(symbol.data)))
-          names.add(symbol.name);
+          add(names, symbol.name, directoryOf(file.path));
     }
     changedDirectories.add(directoryOf(file.path));
     edited.add(file.path);
@@ -265,23 +356,43 @@ export function affectedFiles(
   // A declaration whose facts mention a changed name (a signature, field,
   // variable or type that reads it) changes meaning with it: its own name
   // joins, since every file that reads it spells it. Repeat until no more.
-  const changed: SymbolDraft[] = [];
+  // A changed field or method changes what selecting it on a value of its
+  // owner type gives: the owner's name joins, so every declaration that
+  // reads the type (and with it any value of the type) does.
+  // Each declaration joins once, by itself: two members of one name (on
+  // two types of a package) both bring their own owner.
+  const changed: { symbol: SymbolDraft; directory: string }[] = [];
+  const joined = new Set<SymbolDraft>();
+  const join = (symbol: SymbolDraft, directory: string) => {
+    joined.add(symbol);
+    changed.push({ symbol, directory });
+    const owner = ownerOf(symbol);
+    if (owner !== undefined) add(names, owner, directory);
+  };
   for (const path of edited)
     for (const file of [
       previousFiles.get(path)!,
       files.find((item) => item.path === path)!,
     ])
       for (const symbol of file.result.symbols)
-        if (names.has(symbol.name)) changed.push(symbol);
+        if (names.get(symbol.name)?.has(directoryOf(path)))
+          join(symbol, directoryOf(path));
   for (let grew = true; grew; ) {
     grew = false;
-    for (const file of files)
-      for (const symbol of file.result.symbols)
-        if (!names.has(symbol.name) && mentions(symbol.data, names)) {
-          names.add(symbol.name);
-          changed.push(symbol);
-          grew = true;
-        }
+    for (const file of files) {
+      const scope = scopeOf(file);
+      for (const symbol of file.result.symbols) {
+        if (joined.has(symbol)) continue;
+        // A declaration whose name has joined already adds nothing more,
+        // unless it is a member: its owner is its own.
+        const known = !!names.get(symbol.name)?.has(scope.directory);
+        if (known && ownerOf(symbol) === undefined) continue;
+        if (!mentions(symbol, names, scope)) continue;
+        add(names, symbol.name, scope.directory);
+        join(symbol, scope.directory);
+        grew = true;
+      }
+    }
   }
   // A changed method changes its receiver's method set, and a changed
   // interface method its interface's. A method set is read without naming
@@ -289,30 +400,40 @@ export function affectedFiles(
   // or when an interface is matched: a call on that interface names one of
   // its methods, so every method name of an interface that has a changed
   // method name, or whose methods changed, joins the names.
-  const receivers = new Set<string>();
+  // Receivers and interfaces join, with their directories, what embeds
+  // are checked against below.
+  const embedded: Changed = new Map(
+    [...names].map(([name, directories]) => [name, new Set(directories)]),
+  );
   const interfaces = new Set<string>();
   const changedMethods = new Set<string>();
-  for (const symbol of changed) {
+  for (const { symbol, directory } of changed) {
     const method = methodData(symbol);
     if (!method) continue;
     changedMethods.add(symbol.name);
-    if (method.owner !== undefined) interfaces.add(method.owner);
-    else if (method.receiver && method.receiver !== "?")
-      receivers.add(method.receiver);
+    if (method.owner !== undefined) {
+      interfaces.add(method.owner);
+      add(embedded, method.owner, directory);
+    } else if (method.receiver && method.receiver !== "?")
+      add(embedded, method.receiver, directory);
     else return;
   }
   if (changedMethods.size) {
     for (const file of files)
       for (const symbol of file.result.symbols) {
         const owner = methodData(symbol)?.owner;
-        if (owner !== undefined && changedMethods.has(symbol.name))
+        if (owner !== undefined && changedMethods.has(symbol.name)) {
           interfaces.add(owner);
+          add(embedded, owner, directoryOf(file.path));
+        }
       }
     for (const file of files)
       for (const symbol of file.result.symbols) {
         const owner = methodData(symbol)?.owner;
-        if (owner !== undefined && interfaces.has(owner))
-          names.add(symbol.name);
+        if (owner !== undefined && interfaces.has(owner)) {
+          add(names, symbol.name, directoryOf(file.path));
+          add(embedded, symbol.name, directoryOf(file.path));
+        }
       }
     // Whether a type implements such an interface is decided in the type's
     // own package, whose files need not spell the method: every directory
@@ -326,14 +447,15 @@ export function affectedFiles(
           changedDirectories.add(directoryOf(file.path));
   }
   // Embedding promotes members and method sets without naming them.
-  const embedded = new Set([...receivers, ...interfaces, ...names]);
   if (
-    files.some((file) =>
-      file.result.links.some(
+    files.some((file) => {
+      const scope = scopeOf(file);
+      return file.result.links.some(
         (link) =>
-          link.kind === "embeds" && mentions(embedFacts(link.data), embedded),
-      ),
-    )
+          link.kind === "embeds" &&
+          reads(embedFacts(link.data), embedded, scope),
+      );
+    })
   )
     return;
 
@@ -343,7 +465,8 @@ export function affectedFiles(
   // facts mention it has joined the names above.
   // No changed name: nothing elsewhere reads the change (an empty
   // alternation would match every file).
-  const spells = names.size ? spelling(names) : undefined;
+  count("go.incrementalNames", names.size);
+  const spells = names.size ? spelling(new Set(names.keys())) : undefined;
   for (const file of files)
     if (
       changedDirectories.has(directoryOf(file.path)) ||
