@@ -329,17 +329,26 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
             !!at && at[5] !== "superseded" && !statusSettled.has(String(at[4]))
           );
         });
-      const json = JSON.stringify(leads);
-      const satisfied = new Map(leads.map((id) => [id, [] as string[]]));
-      const made = new Map(leads.map((id) => [id, [] as string[]]));
+      // A lead's satisfiers and parts; a lead with none has no entry.
+      const asked = new Set(leads);
+      const satisfied = new Map<string, string[]>();
+      const made = new Map<string, string[]>();
+      const add = (found: Map<string, string[]>, id: string, item: string) => {
+        const list = found.get(id);
+        if (list) list.push(item);
+        else found.set(id, [item]);
+      };
       if (leads.length) {
+        const json = JSON.stringify(leads);
         for (const r of inOrder(
           nearSatisfiers.all(json) as unknown as unknown[][],
         ))
-          satisfied.get(bare(String(r[0])))!.push(bare(String(r[4])));
+          add(satisfied, bare(String(r[0])), bare(String(r[4])));
         for (const r of inOrder(nearParts.all(json) as unknown as unknown[][]))
-          made.get(bare(String(r[0])))!.push(String(r[4]));
+          add(made, bare(String(r[0])), String(r[4]));
       }
+      // Each record's facts, made once however often they are asked for.
+      const facts = new Map<string, ProgressFacts | undefined>();
       return {
         ...reader,
         record: (id) => {
@@ -349,13 +358,22 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
           return row ? (JSON.parse(String(row.body)) as PlanItem) : undefined;
         },
         progressFacts: (id) => {
-          if (!batch.has(bare(id))) return reader.progressFacts(id);
-          const at = records.get(bare(id));
-          return at && factsOf(at[4], at[5], at[6]);
+          const key = bare(id);
+          if (!batch.has(key)) return reader.progressFacts(id);
+          if (!facts.has(key)) {
+            const at = records.get(key);
+            facts.set(key, at && factsOf(at[4], at[5], at[6]));
+          }
+          return facts.get(key);
         },
         satisfiersOf: (id) =>
-          satisfied.get(bare(id))?.slice() ?? reader.satisfiersOf(id),
-        partsOf: (id) => made.get(bare(id))?.slice() ?? reader.partsOf(id),
+          asked.has(bare(id))
+            ? (satisfied.get(bare(id))?.slice() ?? [])
+            : reader.satisfiersOf(id),
+        partsOf: (id) =>
+          asked.has(bare(id))
+            ? (made.get(bare(id))?.slice() ?? [])
+            : reader.partsOf(id),
       };
     },
     connectionsNear: (ids) => {
