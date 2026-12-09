@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { DocumentTable, markdownDocument } from "./TextGist";
 import { documentLink } from "../../src/studio/document-links";
 import { textPage, textPageCharacters } from "../../src/shared/text-pages";
 
@@ -18,7 +19,7 @@ export function DocumentReader({
   fragment?: string;
   onOpen: (path: string, fragment?: string) => void;
 }) {
-  const markdown = /\.(md|markdown)$/i.test(path);
+  const markdown = markdownDocument(path);
   const [source, setSource] = useState(!markdown);
   const [offsets, setOffsets] = useState([0]);
   const [notice, setNotice] = useState("");
@@ -234,16 +235,7 @@ export function DocumentReader({
                     {children}
                   </h6>
                 ),
-                table: ({ children }) => (
-                  <div
-                    className="document-table"
-                    tabIndex={0}
-                    role="region"
-                    aria-label="Document table"
-                  >
-                    <table>{children}</table>
-                  </div>
-                ),
+                table: DocumentTable,
               }}
             >
               {preview}

@@ -23,9 +23,19 @@ try {
         path: "design.md",
         text:
           "# Project design\n\nRetain the **decision** in `log.db`, e.g. per [entry](https://example.com).\n\n" +
-          "## D1 Keep history\n",
+          "## D1 Keep history\n\n" +
+          "| Record | Owner | Status | Acceptance | Evidence | Revision |\n" +
+          "|---|---|---|---|---|---|\n" +
+          "| D1 | documents | retained-unverified | history-kept | decision-log-entry | first-revision-identifier |\n",
       },
       { path: "notes.rst", text: "Notes\n=====\n\nKept as written.\n" },
+      {
+        path: "catalogue.json",
+        text: JSON.stringify({
+          functions: [],
+          types: { Box: { rule: "0 <= width*height*depth < limit" } },
+        }),
+      },
     ],
     signal,
   );
@@ -96,12 +106,32 @@ try {
     "Retain the decision in log.db, e.g. per entry.",
   );
   await expect(summary.locator("strong")).toHaveText("decision");
+  // A wide table scrolls on its own at phone width: the panel keeps its.
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await expect(summary.locator(".document-table table")).toHaveCount(1);
+  const [wide, shown] = await page
+    .locator(".architecture-detail")
+    .evaluate((e) => [e.scrollWidth, e.clientWidth]);
+  assert.ok(wide <= shown, `the detail panel is ${wide} px wide in ${shown}`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // A summary from structured source is its text exactly: a catalogue
+  // rule's "*" is multiplication, never emphasis.
+  const rule = "0 <= width*height*depth < limit";
+  await page
+    .getByRole("combobox")
+    .filter({ hasText: "All design records" })
+    .selectOption({ label: "All design records" });
+  const box = sections.filter({ hasText: "Box" });
+  await expect(box.locator(".row-gist")).toHaveText(rule);
+  await box.click();
+  await expect(page.locator(".architecture-detail")).toContainText(rule);
+  await expect(summary).toHaveCount(0);
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   assert.equal(
     await rows.count(),
-    2,
+    3,
     "Only the user's design documents belong in the default list",
   );
   await page.getByText("Workspace data files", { exact: false }).click();

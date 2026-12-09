@@ -356,8 +356,14 @@ export function ArchitectureViewBrowser({
                         ? e.name
                         : e.key}
                     </strong>
+                    {/* A document section's gist is its prose (Markdown or
+                        reStructuredText); any other summary is literal. */}
                     <span className="row-gist" title={e.summary}>
-                      <TextGist text={e.summary} />
+                      {e.kind === "heading" ? (
+                        <TextGist text={e.summary} />
+                      ) : (
+                        e.summary
+                      )}
                     </span>
                     {e.conflictOf && <strong>⚠ Conflicting identity</strong>}
                     <small>

@@ -43,6 +43,31 @@ export const TextGist = memo(function TextGist({ text }: { text: string }) {
   );
 });
 
+/** Whether the document reader shows `path` as Markdown (any other
+ * document as its exact source). */
+export const markdownDocument = (path: string) =>
+  /\.(md|markdown)$/i.test(path);
+
+/** Whether a record's summary is prose to render (`TextBody`): a section
+ * read from a Markdown document. Any other summary (a catalogue rule, a
+ * signature, a record's own field) is literal text: its characters mean
+ * what they say ("width*height" is a product, not emphasis). */
+export const proseSummary = (record: { kind: string; document: string }) =>
+  record.kind === "heading" && markdownDocument(record.document);
+
+/** A table in its own horizontal scroll, so a wide one leaves the page at
+ * its width; focusable, so the keyboard can scroll it. */
+export const DocumentTable = ({ children }: { children?: ReactNode }) => (
+  <div
+    className="document-table"
+    tabIndex={0}
+    role="region"
+    aria-label="Document table"
+  >
+    <table>{children}</table>
+  </div>
+);
+
 /** A heading inside a summary, below the record's own title. */
 const SummaryHeading = ({ children }: { children?: ReactNode }) => (
   <h4>{children}</h4>
@@ -65,6 +90,7 @@ export const TextBody = memo(function TextBody({ text }: { text: string }) {
           h5: SummaryHeading,
           h6: SummaryHeading,
           img: ({ alt }) => <span>[Image: {alt || "no description"}]</span>,
+          table: DocumentTable,
         }}
       >
         {text}
