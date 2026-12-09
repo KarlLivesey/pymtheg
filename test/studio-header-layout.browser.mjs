@@ -23,6 +23,13 @@ try {
     join(root, "design.pym"),
     "flow main() -> Bool { return true; }",
   );
+  // A long file and flow name, for the toolbar's narrow-width check below.
+  const longFile =
+    "ReconcileUnknownPaymentsBeforeAnotherCaptureAttemptAndRefund.pym";
+  await writeFile(
+    join(root, longFile),
+    "flow reconcileUnknownPaymentsBeforeAnotherCaptureAttempt() -> Bool { return true; }",
+  );
   app = await startStudio({
     path: join(root, "design.pym"),
     ...(process.env.PYM_LAYOUT_BASELINE
@@ -229,6 +236,75 @@ try {
     path: browserEvidence("product-audit/header-" + engine + ".png"),
     fullPage: true,
   });
+  // With a long file name, a long flow entry and a run in progress, the
+  // toolbar wraps: every control stays inside the viewport and the source
+  // pane keeps room to edit. The run is held: the next run request is
+  // answered with a copy of a real run that no event ever finishes.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page
+    .getByRole("button", { name: "Design editor", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Design files" })
+    .getByRole("button", { name: longFile, exact: true })
+    .click();
+  await expect(page.locator(".current-file")).toContainText(longFile);
+  await page.getByRole("button", { name: /Check design/ }).click();
+  await expect(page.locator(".statusbar")).toContainText("completed");
+  // The long file's finished check, as the workspace lists it (with the
+  // symbols the entry list is made from).
+  const real = await page.evaluate(async (file) => {
+    const response = await fetch("/api/project", {
+      headers: {
+        Authorization: "Bearer " + sessionStorage.getItem("pymtheg-session"),
+      },
+    });
+    const project = await response.json();
+    return project.runs.find(
+      (run) => run.status === "completed" && run.request.file.endsWith(file),
+    );
+  }, longFile);
+  assert.ok(real, "the long file's check is listed");
+  await page.route("**/api/run", (route) =>
+    route.fulfill({
+      json: { ...real, id: "held-layout-run", status: "running" },
+    }),
+  );
+  await page.getByRole("button", { name: /Check design/ }).click();
+  await expect(page.getByRole("button", { name: /Cancel/ })).toBeVisible();
+  const entry = page.getByLabel("Behaviour entry point");
+  await entry.selectOption(
+    "reconcileUnknownPaymentsBeforeAnotherCaptureAttempt",
+  );
+  await expect(entry).toHaveValue(
+    "reconcileUnknownPaymentsBeforeAnotherCaptureAttempt",
+  );
+  for (const width of [720, 970, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const toolbar = await page.locator(".workspace-toolbar button").evaluateAll(
+      (buttons, width) =>
+        buttons
+          .map((b) => [b.innerText.trim(), b.getBoundingClientRect()])
+          .filter(([, r]) => r.width > 0)
+          .filter(([, r]) => r.left < -0.5 || r.right > width + 0.5)
+          .map(
+            ([name, r]) =>
+              `${name} ${Math.round(r.left)}..${Math.round(r.right)}`,
+          ),
+      width,
+    );
+    assert.deepEqual(
+      toolbar,
+      [],
+      `toolbar controls leave the viewport at ${width}px`,
+    );
+    const pane = await page.locator(".source-pane").boundingBox();
+    assert.ok(
+      pane && pane.height >= 200,
+      `source pane at ${width}px: ${JSON.stringify(pane)}`,
+    );
+  }
+  await page.unroute("**/api/run");
   console.log(
     JSON.stringify({
       engine,
