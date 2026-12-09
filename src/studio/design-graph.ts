@@ -58,13 +58,33 @@ up(id, bare, root, document) AS (
   SELECT 'plan:' || p.id, p.id, up.root, p.document
   FROM up JOIN plan_records p ON p.parent = up.id
 ),
-sizes AS (SELECT root, COUNT(*) AS n FROM up GROUP BY root),
 g AS (
-  SELECT up.id, up.bare,
-    CASE WHEN sizes.n > 1 THEN up.root
-      ELSE 'folder:' || rtrim(up.document, replace(up.document, '/', '')) END AS grp
-  FROM up JOIN sizes ON sizes.root = up.root
+  SELECT id, bare,
+    CASE WHEN COUNT(*) OVER (PARTITION BY root) > 1 THEN root
+      ELSE 'folder:' || rtrim(document, replace(document, '/', '')) END AS grp
+  FROM up
 )`;
+
+/**
+ * Runs `use` with each record's group (`groups`) in the temp table
+ * `design_groups (id, grp)`, keyed by record and indexed by group, made
+ * once for the level: joined as a CTE instead, each link would scan every
+ * record. Dropped after; nothing awaits in between, so no other read of
+ * the connection sees it.
+ */
+function withGroups<T>(db: DatabaseSync, use: () => T): T {
+  db.exec(
+    `DROP TABLE IF EXISTS temp.design_groups;
+     CREATE TEMP TABLE design_groups (id TEXT PRIMARY KEY, grp TEXT NOT NULL) WITHOUT ROWID;
+     ${groups} INSERT OR IGNORE INTO temp.design_groups SELECT id, grp FROM g;
+     CREATE INDEX temp.design_groups_grp ON design_groups (grp);`,
+  );
+  try {
+    return use();
+  } finally {
+    db.exec("DROP TABLE IF EXISTS temp.design_groups");
+  }
+}
 
 /** Active code links by record (`plan:<id>`). */
 const codeLinkCounts = `links AS (
@@ -144,9 +164,12 @@ function addEdge(
  * them by kind.
  */
 export function designGraphTop(db: DatabaseSync, offset = 0): DesignLevel {
+  return withGroups(db, () => topLevel(db, offset));
+}
+function topLevel(db: DatabaseSync, offset: number): DesignLevel {
   const sized = db
     .prepare(
-      `${groups} SELECT grp, COUNT(*) AS n FROM g GROUP BY grp ORDER BY n DESC, grp`,
+      "SELECT grp, COUNT(*) AS n FROM temp.design_groups GROUP BY grp ORDER BY n DESC, grp",
     )
     .all()
     .map((r) => [String(r.grp), Number(r.n)] as const);
@@ -155,7 +178,7 @@ export function designGraphTop(db: DatabaseSync, offset = 0): DesignLevel {
   const rest = sized.length - offset - shown.length;
   const code = codeLinksBy(
     db,
-    `${groups}, ${codeLinkCounts} SELECT g.grp AS key, SUM(links.n) AS n FROM links JOIN g ON g.id = links.record GROUP BY g.grp`,
+    `WITH ${codeLinkCounts} SELECT g.grp AS key, SUM(links.n) AS n FROM links JOIN temp.design_groups g ON g.id = links.record GROUP BY g.grp`,
   );
   const nodes = shown.map(([grp, n]) =>
     groupNode(db, grp, n, code.get(grp) ?? 0),
@@ -174,8 +197,9 @@ export function designGraphTop(db: DatabaseSync, offset = 0): DesignLevel {
     shownIds.has(grp) ? grp : rest > 0 ? MORE : null;
   for (const r of db
     .prepare(
-      `${groups} SELECT a.grp AS source, b.grp AS target, l.kind, COUNT(*) AS n
-       FROM plan_record_links l JOIN g a ON a.id = l.source JOIN g b ON b.id = l.target
+      `SELECT a.grp AS source, b.grp AS target, l.kind, COUNT(*) AS n
+       FROM plan_record_links l JOIN temp.design_groups a ON a.id = l.source
+         JOIN temp.design_groups b ON b.id = l.target
        WHERE a.grp <> b.grp GROUP BY 1, 2, 3`,
     )
     .all()) {
@@ -264,13 +288,21 @@ export function designGraphGroup(
     links.flatMap(([s, t]) => [s, t]).filter((id) => !ids.has(id)),
   );
   const groupOf = new Map<string, string>();
+  const sizes = new Map<string, number>();
   if (outside.size)
-    for (const r of db
-      .prepare(
-        `${groups} SELECT id, grp FROM g WHERE id IN (SELECT value FROM json_each(?))`,
-      )
-      .all(JSON.stringify([...outside])))
-      groupOf.set(String(r.id), String(r.grp));
+    withGroups(db, () => {
+      for (const r of db
+        .prepare(
+          "SELECT id, grp FROM temp.design_groups WHERE id IN (SELECT value FROM json_each(?))",
+        )
+        .all(JSON.stringify([...outside])))
+        groupOf.set(String(r.id), String(r.grp));
+      const size = db.prepare(
+        "SELECT COUNT(*) AS n FROM temp.design_groups WHERE grp = ?",
+      );
+      for (const grp of new Set(groupOf.values()))
+        sizes.set(grp, Number(size.get(grp)?.n ?? 0));
+    });
   const shownGroups = new Map<string, number>();
   const end = (id: string) => {
     if (ids.has(id)) return id;
@@ -289,14 +321,7 @@ export function designGraphGroup(
   }
   const nextOffset = offset + PAGE < total ? offset + PAGE : null;
   for (const grp of shownGroups.keys())
-    if (grp !== MORE) {
-      const size = Number(
-        db
-          .prepare(`${groups} SELECT COUNT(*) AS n FROM g WHERE grp = ?`)
-          .get(grp)?.n ?? 0,
-      );
-      nodes.push(groupNode(db, grp, size, 0));
-    }
+    if (grp !== MORE) nodes.push(groupNode(db, grp, sizes.get(grp) ?? 0, 0));
   if (nextOffset !== null || shownGroups.has(MORE))
     nodes.push({
       id: MORE,
