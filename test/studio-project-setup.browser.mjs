@@ -119,11 +119,11 @@ try {
     .getByRole("button", { name: "Design editor", exact: true })
     .click();
   const files = await page
-    .getByRole("navigation", { name: "Source files" })
+    .getByRole("navigation", { name: "Design files" })
     .boundingBox();
   assert.ok(
     files && files.width >= 100,
-    `The source file list keeps its width beside a long project name at 390px: ${JSON.stringify(files)}`,
+    `The design file list keeps its width beside a long project name at 390px: ${JSON.stringify(files)}`,
   );
   console.log(
     "GUI setup names the project, shows an import preview, rejects stale documents, imports a fresh preview, and stays reachable at narrow width.",
