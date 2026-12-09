@@ -26,8 +26,12 @@ export interface WarmInput {
   registry: LanguageRegistry;
   store: GraphStorage;
   root: string;
-  /** Each captured path and the module that claims it. */
-  claims: readonly { path: string; module?: string | undefined }[];
+  /** Each captured path, the module that claims it, and why it is not read. */
+  claims: readonly {
+    path: string;
+    module: string | null;
+    reason: string | null;
+  }[];
   signal: AbortSignal;
 }
 
@@ -52,7 +56,7 @@ export async function warmModules(input: WarmInput): Promise<void> {
       // A context the last index could not capture fails its analysis.
       if (owned.some((file) => file.status === "failed")) continue;
       const claimed = input.claims
-        .filter((file) => file.module === module.id)
+        .filter((file) => file.module === module.id && !file.reason)
         .map((file) => file.path);
       if (!claimed.length) continue;
       const files = store.lightFilesAt
