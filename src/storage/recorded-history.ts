@@ -200,24 +200,30 @@ export function recordedRecords(
   }
   return records;
 }
+const hasHistory = (db: DatabaseSync) =>
+  !!db
+    .prepare("SELECT name FROM sqlite_master WHERE name='recorded_changes'")
+    .get();
 export function exportRecordedHistory(db: DatabaseSync) {
-  if (
-    !db
-      .prepare("SELECT name FROM sqlite_master WHERE name='recorded_changes'")
-      .get()
-  )
+  if (!hasHistory(db))
     return {
       schema: "pymtheg.recorded-history/v1" as const,
       records: [] as SharedRecord[],
       changes: [] as RecordedChange[],
     };
   const records = recordedRecords(db);
-  const changes = db
+  const changes = recordedChangeList(db);
+  return { schema: "pymtheg.recorded-history/v1" as const, records, changes };
+}
+/** Every recorded change in order, without the record identities (which a
+ * design's own export reads by its kinds alone). */
+export function recordedChangeList(db: DatabaseSync): RecordedChange[] {
+  if (!hasHistory(db)) return [];
+  return db
     .prepare("SELECT body FROM recorded_changes")
     .all()
     .map((row) => JSON.parse(String(row.body)) as RecordedChange)
     .sort(compareRecordedChanges);
-  return { schema: "pymtheg.recorded-history/v1" as const, records, changes };
 }
 /** All writes require the feature's existing transaction, so rollback includes receipts and IDs. */
 export interface RecordedHistory {
