@@ -30,6 +30,9 @@ const text = (max: number) => z.string().max(max).optional();
 /** A design document whose headings are planned as records, as the CLI's
  * `--from-document` and MCP's `fromDocument` do (plan-from-document.ts). */
 const fromDocument = z.string().min(1).max(4096).optional();
+/** The revision the page showed the document at: a document changed since
+ * is refused (409), as an edit begun from it would be. */
+const fromDocumentRevision = z.string().min(1).max(128).optional();
 const changeSchema = z.discriminatedUnion("action", [
   z
     .object({
@@ -38,6 +41,7 @@ const changeSchema = z.discriminatedUnion("action", [
       title: text(240),
       note: text(10000),
       fromDocument,
+      fromDocumentRevision,
     })
     .strict(),
   z
@@ -58,6 +62,7 @@ const changeSchema = z.discriminatedUnion("action", [
         .max(200)
         .optional(),
       fromDocument,
+      fromDocumentRevision,
       expectedVersion,
     })
     .strict(),

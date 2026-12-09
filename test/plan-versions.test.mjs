@@ -2982,6 +2982,66 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         [JSON.parse(viaCli.stdout).fromDocument, await recordFile(twin)],
       );
       assert.match(viaPlanning.fromDocument.privateText, /\(RP2\) are shared/);
+      // Planned from the revision a page shows it at, a document changed
+      // since is refused (409) and nothing is planned, as an edit begun from
+      // that revision would be; from the current one it is planned.
+      await writeFile(
+        join(intent, "private-steps.md"),
+        "# Steps\n\n## RP2 Private step\n\nAlso kept here.\n\n## RP3 Another step\n\nNow different.\n",
+      );
+      assert.equal(
+        (
+          await pym(
+            root,
+            "import-architecture",
+            intent,
+            "--into",
+            ".",
+            "--private",
+            "--name",
+            "intent",
+          )
+        ).code,
+        0,
+      );
+      const stale = await startStudio({ path: root });
+      try {
+        const planFrom = (revision) =>
+          fetch(new URL("/api/plan-versions", stale.url), {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + stale.token,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              action: "plan",
+              fromDocument: "private-steps.md",
+              fromDocumentRevision: revision,
+            }),
+          });
+        const refused = await planFrom(viaPlanning.revision);
+        assert.equal(refused.status, 409);
+        assert.match((await refused.json()).error, /changed since revision/);
+        assert.equal(
+          existsSync(join(root, ".pymtheg/design/plan/records/RP3.json")),
+          false,
+        );
+        const head = (
+          await (
+            await fetch(new URL("/api/plan-versions", stale.url), {
+              headers: { Authorization: "Bearer " + stale.token },
+            })
+          ).json()
+        ).revision;
+        assert.notEqual(head, viaPlanning.revision);
+        const now = await planFrom(head);
+        assert.equal(now.status, 200);
+        assert.ok(
+          existsSync(join(root, ".pymtheg/design/plan/records/RP3.json")),
+        );
+      } finally {
+        await stale.close();
+      }
     } finally {
       await rm(notes, { recursive: true, force: true });
     }

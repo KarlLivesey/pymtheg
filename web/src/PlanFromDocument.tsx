@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DocumentRecords } from "../../src/architecture/plan-from-document";
 import { api } from "./api";
 
@@ -7,21 +7,47 @@ import { api } from "./api";
  * Plans a design document's headings as records in the open plan version,
  * as the CLI's `plan add --from-document` and MCP's `fromDocument` do: the
  * same change, and the same report, the warning for a private source's
- * document included.
+ * document included. `revision` is the one the page shows the document at:
+ * a document changed since is refused, as an edit begun from it would be.
  */
-export function PlanFromDocument({ path }: { path: string }) {
+export function PlanFromDocument({
+  path,
+  revision,
+}: {
+  path: string;
+  revision: string;
+}) {
   const [state, setState] = useState<
     | { phase: "idle" }
     | { phase: "busy" }
     | { phase: "done"; report: DocumentRecords | undefined }
     | { phase: "failed"; message: string }
   >({ phase: "idle" });
+  // Records are planned into the open version: none open, nothing to plan
+  // into (as the Plan versions panel offers "Add records" only then).
+  const [open, setOpen] = useState<boolean | null>(null);
+  useEffect(() => {
+    let current = true;
+    api("plan-versions")
+      .then((status) => {
+        const versions =
+          (status as { versions?: { status: string }[] }).versions ?? [];
+        if (current) setOpen(versions.some((v) => v.status === "open"));
+      })
+      .catch(() => {
+        if (current) setOpen(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [path, revision]);
   const plan = async () => {
     setState({ phase: "busy" });
     try {
       const result = (await api("plan-versions", {
         action: "plan",
         fromDocument: path,
+        fromDocumentRevision: revision,
       })) as { fromDocument?: DocumentRecords };
       setState({ phase: "done", report: result.fromDocument });
     } catch (error) {
@@ -36,11 +62,14 @@ export function PlanFromDocument({ path }: { path: string }) {
       <button
         type="button"
         className="button secondary"
-        disabled={state.phase === "busy"}
+        disabled={state.phase === "busy" || !open}
         onClick={() => void plan()}
       >
         Plan records from this document
       </button>
+      {open === false && (
+        <p className="hint">Start a plan version to plan records into it.</p>
+      )}
       {state.phase === "done" && (
         <div role="status" className="plan-from-document-report">
           <p>{reportLine(state.report)}</p>

@@ -424,8 +424,9 @@ export function ArchitectureViewDetail({
                 Edit stored copy
               </button>
               <PlanFromDocument
-                key={"plan" + openedDocument.path}
+                key={"plan" + index.id + openedDocument.path}
                 path={openedDocument.path}
+                revision={index.id}
               />
             </>
           )}
