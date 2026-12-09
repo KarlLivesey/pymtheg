@@ -64,10 +64,7 @@ export function CompareView({
       {!comparison ? (
         <div className="empty-state">
           <h3>Select two runs to compare</h3>
-          <p>
-            Check a design, change it, and check it again. Each run keeps its
-            own source snapshot.
-          </p>
+          <p>Check, change and check again: each run keeps its own copy.</p>
         </div>
       ) : (
         <>

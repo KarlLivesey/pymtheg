@@ -70,21 +70,27 @@ export function FileExplorer({
         ).map(([folder, files]) => (
           <div key={folder} className="file-folder">
             {folder && <div className="file-folder-name">{folder}/</div>}
-            {files.map((f) => (
-              <button
-                key={f.path}
-                className={`file-row ${file === f.path ? "selected" : ""}`}
-                onClick={() => onOpen(f.path)}
-                title={f.path}
-                aria-label={f.path}
-              >
-                <strong>{basename(f.path)}</strong>
-                {buffers[f.path] !== undefined &&
-                  buffers[f.path] !== f.text && (
-                    <i className="dirty-dot" aria-label="Unsaved changes" />
-                  )}
-              </button>
-            ))}
+            <ul
+              className="file-folder-files"
+              aria-label={`${folder || "Project"} files`}
+            >
+              {files.map((f) => (
+                <li key={f.path}>
+                  <button
+                    className={`file-row ${file === f.path ? "selected" : ""}`}
+                    onClick={() => onOpen(f.path)}
+                    title={f.path}
+                    aria-label={f.path}
+                  >
+                    <strong>{basename(f.path)}</strong>
+                    {buffers[f.path] !== undefined &&
+                      buffers[f.path] !== f.text && (
+                        <i className="dirty-dot" aria-label="Unsaved changes" />
+                      )}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
         {(project?.files.filter((f) =>

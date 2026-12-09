@@ -183,7 +183,7 @@ export function AnalysisPane({
               {current?.request.clientId === "imported"
                 ? "Imported report. Its recorded evidence has not been rerun in this session."
                 : historical
-                  ? "This result is from an earlier buffer revision."
+                  ? "This result is from an earlier version of your edits."
                   : "Files changed on disk during this run."}{" "}
               <button onClick={() => void runCheck()}>
                 Check current source
