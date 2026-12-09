@@ -166,14 +166,28 @@ function registryDirectory(
   checksum: string,
   verify = true,
 ) {
-  const at = key.lastIndexOf("@");
-  const file = `${key.slice(0, at)}-${key.slice(at + 1)}`;
-  let indexes: string[];
+  const indexes = registryIndexes(home);
+  return indexes && registryDirectoryIn(home, indexes, key, checksum, verify);
+}
+
+/** The registries Cargo's cache holds archives of, or undefined. */
+function registryIndexes(home: string): string[] | undefined {
   try {
-    indexes = readdirSync(join(home, "registry", "cache")).sort();
+    return readdirSync(join(home, "registry", "cache")).sort();
   } catch {
     return undefined;
   }
+}
+
+function registryDirectoryIn(
+  home: string,
+  indexes: readonly string[],
+  key: string,
+  checksum: string,
+  verify: boolean,
+) {
+  const at = key.lastIndexOf("@");
+  const file = `${key.slice(0, at)}-${key.slice(at + 1)}`;
   for (const index of indexes) {
     try {
       const archive = join(home, "registry", "cache", index, `${file}.crate`);
@@ -232,9 +246,11 @@ export function absentSources(
       ]),
     ).values(),
   ];
+  const indexes = registryIndexes(home) ?? [];
   const absent = entries
     .filter(
-      ([key, checksum]) => !registryDirectory(home, key, checksum, verify),
+      ([key, checksum]) =>
+        !registryDirectoryIn(home, indexes, key, checksum, verify),
     )
     .map(([key]) => key)
     .sort();

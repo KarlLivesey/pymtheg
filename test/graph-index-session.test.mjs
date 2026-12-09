@@ -280,7 +280,8 @@ test("seeded edits through one production session each equal a cold index", asyn
         {
           "Cargo.toml":
             '[package]\nname = "dep"\nversion = "1.0.0"\nedition = "2021"\n',
-          "src/lib.rs": "#[macro_export]\nmacro_rules! dep_macro {\n    () => {};\n}\n",
+          "src/lib.rs":
+            "#[macro_export]\nmacro_rules! dep_macro {\n    () => {};\n}\n",
         },
       ],
     ]);
