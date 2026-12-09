@@ -75,13 +75,13 @@ export function ProjectSetup({
       >
         <h2 id="project-setup-title">Set up this project</h2>
         <p>
-          Start empty, or bring in existing design documents. Your code and
-          existing plans are preserved.
+          Start empty or bring in design documents; your code and plans are
+          kept.
         </p>
+        <p>Project identity and design files can be committed.</p>
         <p>
-          Project identity and design files can be committed with your
-          repository. Planning history stays local until you share an export
-          from Architecture → Export all history.
+          Planning history stays local until you export it (Architecture →
+          Export all history).
         </p>
         <label>
           Project name

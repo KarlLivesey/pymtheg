@@ -378,7 +378,7 @@ export const guidance: Record<
   },
   U001: {
     title: "A design decision is still missing",
-    why: "Checks that depend on this unknown cannot establish their claims. Independent completed checks remain useful.",
+    why: "Checks that depend on this unknown cannot establish their claims; independent checks still hold.",
     nextStep:
       "Specify what should happen in this case. Keep the unknown visible until the decision has actually been made.",
   },
