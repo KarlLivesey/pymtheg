@@ -30,6 +30,7 @@ import {
   recordLinks,
   selectRecord,
   withStore,
+  withWriteStore,
 } from "./code-links-store.js";
 import {
   CodeLinkError,
@@ -294,7 +295,7 @@ export async function createCodeLink(
   input: CreateCodeLinkInput,
 ): Promise<CreateCodeLinkResult> {
   const root = await projectRoot(input.root);
-  return withStore(root, true, input.writer, async (store) => {
+  return withWriteStore(root, input, async (store) => {
     const prepared = await prepareLink(
       root,
       store,
@@ -378,7 +379,7 @@ export async function createCodeLinks(
       `A batch add takes 1 to ${linkBatchLimit} links.`,
     );
   const root = await projectRoot(input.root);
-  return withStore(root, true, input.writer, async (store) => {
+  return withWriteStore(root, input, async (store) => {
     const records = planningRecords(store);
     const prepared: PreparedLink[] = [];
     for (const [index, pair] of input.links.entries())
