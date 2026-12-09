@@ -104,7 +104,7 @@ try {
     .getByRole("button", { name: "Open the design graph" })
     .click();
   await expect(
-    page.getByRole("region", { name: "Design graph" }),
+    page.getByRole("region", { name: "Design graph", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await versionTile.getByRole("button", { name: /^Planned/ }).click();
