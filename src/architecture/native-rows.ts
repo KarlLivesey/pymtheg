@@ -174,7 +174,9 @@ const keepOwners = (hash: string, owners: readonly string[]) => {
   }
 };
 /** For a test: called before a document's owners are read from the rows. */
-export const ownersReadHooks = { beforeRead: (_path: string) => {} };
+export const ownersReadHooks = {
+  beforeRead: (() => {}) as (path: string) => void,
+};
 
 /** The rows of the native documents `paths` (a revision's native plan, in
  * index order). */
