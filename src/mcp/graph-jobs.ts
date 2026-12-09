@@ -447,7 +447,14 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
   });
   worker.on("error", (e: Error) => {
     const job = jobs.current;
-    if (job && job.worker === worker && job.state === "running") {
+    // A job held behind this worker was never sent to it: it goes to the
+    // next worker (`exit` below), not failed with this one.
+    if (
+      job &&
+      job.worker === worker &&
+      job !== jobs.queued &&
+      job.state === "running"
+    ) {
       job.error = e.message;
       job.state = "error";
     }
@@ -456,9 +463,10 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
     // Whatever the worker left running, this server kills (C-54).
     releaseJobChildGroups(childGroups);
     // Its answered jobs report no memory now; a queued job goes to a new
-    // worker.
+    // worker, whose report is its own.
     for (const answered of jobs.jobs.values())
-      if (answered.worker === worker) jobs.resters.get(answered)?.();
+      if (answered.worker === worker && answered !== jobs.queued)
+        jobs.resters.get(answered)?.();
     settleResting(jobs, worker);
     if (jobs.worker === worker) {
       jobs.worker = undefined;

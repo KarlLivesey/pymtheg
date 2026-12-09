@@ -27,7 +27,8 @@
 //                        gate[3] is set
 //         "pause-memory" the synthetic module; the worker stops after it has
 //                        answered, before it reports its memory, until
-//                        released (once)
+//                        released (once); with gate[2] set by then, it
+//                        throws there instead of reporting (and exits)
 //         "table-race"   the table module (C-45 review); while gate[2] is 1,
 //                        the next run's baseline is preceded by another
 //                        process's complete `graph index` (once)
@@ -199,6 +200,8 @@ if (workerData.mode === "pause-memory") {
     if (message?.kind === "memory" && !stopped) {
       stopped = true;
       stop();
+      if (Atomics.load(gate, 2) === 1)
+        throw Error("A worker fault before its memory report");
     }
     post(message);
   };

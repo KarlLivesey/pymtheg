@@ -214,7 +214,26 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     assert.equal(last.memory, undefined);
     assert.equal(handed.state, "complete");
     assert.notEqual(handed.worker, last.worker);
+    // The held job's report is its new worker's, which waits to report.
+    let reported = false;
+    void handed.rested.then(() => (reported = true));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(reported, false);
+    dying.release();
+    await handed.rested;
+    assert.ok(handed.memory.liveBytes > 0);
     await graphJobs.close(dying.jobs);
+    // A worker that fails (an error, then its exit) before its report:
+    // the held job was never sent, so it is not failed.
+    const faulty = jobsFor(root, "pause-memory");
+    await graphJobs.start(faulty.jobs, { command: "index" }).done;
+    await faulty.stopped();
+    const kept = graphJobs.start(faulty.jobs, { command: "index" });
+    Atomics.store(faulty.gate, 2, 1);
+    faulty.release();
+    await kept.done;
+    assert.equal(kept.state, "complete");
+    await graphJobs.close(faulty.jobs);
     const retiring = jobsFor(root, "pause-memory", { restingBytes: 1 });
     retiring.release();
     const over = await run(retiring.jobs);
