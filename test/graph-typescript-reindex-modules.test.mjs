@@ -182,6 +182,85 @@ test("TypeScript re-index equals cold: a receiver walk read only in the bundler-
     typescriptModule(),
   ));
 
+// With preserveSymlinks, a workspace file read through its checkout path and
+// through node_modules is two files to the compiler (another module format,
+// another package scope): `#choice` resolves to the import target in one and
+// the require target in the other. The program without the assumed entry
+// must not reuse the other one's parse: the edit changes what the edited
+// function returns there, so it is not scoped.
+test("TypeScript re-index equals cold: a workspace file under two names with preserveSymlinks", () => {
+  const edited =
+    'import "@fixture/lib";\nimport { mode } from "@fixture/lib/direct";\nexport function edited() { if (typeof mode.right === "number") { return mode.right; } throw new Error("unexpected"); }\n';
+  return equalAfterEdits(
+    {
+      "package.json": JSON.stringify({
+        name: "fixture",
+        private: true,
+        workspaces: ["packages/*"],
+      }),
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          target: "ES2022",
+          module: "ESNext",
+          moduleResolution: "Bundler",
+          preserveSymlinks: true,
+          allowJs: true,
+          checkJs: true,
+          lib: ["ES2022"],
+          noEmit: true,
+        },
+        include: ["src"],
+      }),
+      "packages/lib/package.json": JSON.stringify({
+        name: "@fixture/lib",
+        version: "1.0.0",
+        type: "commonjs",
+        imports: {
+          "#choice": {
+            import: "./src/imported.ts",
+            require: "./src/required.ts",
+          },
+        },
+        exports: { ".": "./dist/entry.d.ts", "./direct": "./src/entry.ts" },
+      }),
+      "packages/lib/tsconfig.build.json": JSON.stringify({
+        compilerOptions: {
+          target: "ES2022",
+          module: "NodeNext",
+          rootDir: "src",
+          outDir: "dist",
+          declaration: true,
+          lib: ["ES2022"],
+        },
+        include: ["src"],
+      }),
+      "packages/lib/src/entry.ts":
+        "import { choice } from '#choice'; export const mode = choice;\n",
+      "packages/lib/src/imported.ts":
+        "export const choice = { left: 1, right: 2 };\n",
+      "packages/lib/src/required.ts":
+        "export const choice = { left: 1, right: 'two' };\n",
+      "src/edited.ts": edited,
+      "src/app.ts":
+        'import { edited } from "./edited.js";\nedited().toFixed();\n',
+    },
+    [
+      {
+        name: "an edit of what the function returns",
+        edit: {
+          "src/edited.ts": edited.replace(
+            'typeof mode.right === "number"',
+            "true",
+          ),
+        },
+        scoped: false,
+      },
+    ],
+    typescriptModule(),
+  );
+});
+
 test("TypeScript re-index equals cold: a file of two tied projects", async () => {
   const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
   // Hono's layout: a solution config references a build and a spec config,
