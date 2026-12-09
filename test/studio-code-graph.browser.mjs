@@ -32,11 +32,34 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
+  // The graph views load when first shown: while the view's code is held,
+  // its own frame says so, and the frame does not move when it arrives.
+  const held = (chunk) => {
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const pattern = new RegExp(`/assets/${chunk}-[^/]*\\.js$`);
+    void page.route(pattern, async (route) => {
+      await gate;
+      await route.continue();
+    });
+    return release;
+  };
+  const box = async (locator) => {
+    const { x, y, width, height } = await locator.boundingBox();
+    return [x, y, width, height].map(Math.round);
+  };
+  const releaseGraph = held("CodeGraphView");
   await page.goto(app.url + "&view=editor");
   for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
     await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Code graph", exact: true }).click();
   const graph = page.getByRole("region", { name: "Code graph" });
+  await expect(graph).toHaveAttribute("aria-busy", "true");
+  await expect(graph.getByRole("status")).toHaveText("Loading the code graph…");
+  const graphBefore = await box(graph);
+  releaseGraph();
+  await expect(graph).not.toHaveAttribute("aria-busy", "true");
+  assert.deepEqual(await box(graph), graphBefore);
   const node = (id) => graph.locator(`.code-graph-node[data-node="${id}"]`);
   const open = async (id) => {
     await node(id).focus();

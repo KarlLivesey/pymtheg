@@ -44,7 +44,27 @@ try {
     );
     await expect(page.locator(".statusbar")).toContainText("completed");
   }
+  // The text editor loads when first shown: while its code is held, its
+  // frame says so, and the frame does not move when the editor arrives.
+  let releaseEditor;
+  const editorHeld = new Promise((resolve) => (releaseEditor = resolve));
+  await page.route(/\/assets\/Editor-[^/]*\.js$/, async (route) => {
+    await editorHeld;
+    await route.continue();
+  });
+  const box = async (locator) => {
+    const { x, y, width, height } = await locator.boundingBox();
+    return [x, y, width, height].map(Math.round);
+  };
   await page.goto(app.url + "&view=editor");
+  const editorFrame = page.locator(".text-editor-container");
+  await expect(editorFrame.getByRole("status")).toHaveText(
+    "Loading the text editor…",
+  );
+  const editorBefore = await box(editorFrame);
+  releaseEditor();
+  await expect(editorFrame.locator(".cm-editor")).toBeVisible();
+  assert.deepEqual(await box(editorFrame), editorBefore);
   await expect(page.locator(".statusbar")).toContainText("completed");
   await expect(page.locator(".current-file")).toContainText("main.pym");
   await page.locator(".cm-content").click();
