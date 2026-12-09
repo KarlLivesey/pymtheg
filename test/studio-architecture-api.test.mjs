@@ -24,7 +24,14 @@ import {
   storeCodeLinkRows,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
-import { planningRecordsReader } from "../dist/architecture/plan-entities.js";
+import {
+  planningRecordsFor,
+  planningRecordsReader,
+  searchListingInIndexOrder,
+} from "../dist/architecture/plan-entities.js";
+import { recordsPage } from "../dist/studio/service-architecture-records.js";
+import { revisionView } from "../dist/studio/service-revision-index.js";
+import { open as openArchitecture } from "../dist/studio/service-architecture-access.js";
 import { planRecordsReader } from "../dist/architecture/plan-records-read.js";
 import { statusKinds } from "../dist/architecture/plan-status.js";
 import { storeNativePlan } from "../dist/architecture/plan-pages.js";
@@ -69,7 +76,7 @@ const visible = (bundle) =>
   bundle.documents.filter((d) => !d.path.startsWith(".pymtheg"));
 
 test("imported records, documents, versions, search and plans round-trip through the API", () =>
-  withStudio(async ({ call, ok, root }) => {
+  withStudio(async ({ app, call, ok, root }) => {
     const doc = {
       path: "catalogue.json",
       text: JSON.stringify({
@@ -274,6 +281,103 @@ test("imported records, documents, versions, search and plans round-trip through
         .filter((path) => path === "a.md" || path === "z.md"),
       ["a.md", "z.md"],
     );
+    // The records page answers a plan document's rows in SQL where it can,
+    // and its answer is the one reading every record gives (main's), for
+    // any filter, query and code status: other scripts' case, a lone
+    // surrogate, a query run across a status, repeated IDs, and records
+    // imported beside the native plan's pages.
+    const odd = (id, title, extra = {}) => ({
+      ...newPlanItem(id),
+      title,
+      owner: "Ölf",
+      ...extra,
+    });
+    const plan = (items) =>
+      JSON.stringify({ schema: "pymtheg.plan/v1", items });
+    await ok("architecture/import", {
+      label: "Imported plans",
+      documents: [
+        {
+          path: "imported/plan.json",
+          text: plan([
+            odd("D", "Imported D"),
+            odd("U1", "ÉCLAIR at 3\u212a", {
+              detail: "ΟΔΟΣ",
+              status: "accepted",
+            }),
+            odd("U2", "Plain", { status: "accepted", detail: "proposed site" }),
+          ]),
+        },
+        { path: "odd/plan.json", text: plan([odd("S1", "Lone \ud800 one")]) },
+      ],
+    });
+    const { view } = await revisionView(app.service.architecture);
+    const records = planningRecordsFor(
+      await openArchitecture(app.service.architecture),
+      view,
+    );
+    const codes = { D: "built", U1: "Built", P3: "planned" };
+    for (const codeStatuses of [{}, codes])
+      for (const query of [
+        "",
+        "é",
+        "éclair",
+        "k",
+        "οδος",
+        "paged 99",
+        "accepted",
+        "ccept",
+        "accepted pl",
+        "d built",
+        "\ud800",
+        "zzz",
+      ])
+        for (const filter of [
+          {},
+          { owner: "Ölf" },
+          { kind: "requirement" },
+          { state: "accepted" },
+          { state: "built" },
+          { conflicts: true },
+        ])
+          for (const page of [
+            { offset: 0, limit: 100 },
+            { offset: 995, limit: 10 },
+          ]) {
+            const filters = { ...filter, query, ...page };
+            const ask = {
+              ...filter,
+              query: query.toLowerCase(),
+              codeStatuses,
+            };
+            assert.deepEqual(
+              await studio.architectureRecordsPage(
+                app.service,
+                undefined,
+                codeStatuses,
+                filters,
+              ),
+              recordsPage(
+                view.id,
+                searchListingInIndexOrder(view, records),
+                ask,
+                page,
+              ),
+              JSON.stringify(filters) + JSON.stringify(codeStatuses),
+            );
+          }
+    // SQL answered the native plan's pages; it left the document holding a
+    // lone surrogate, a query holding one and one that could run across a
+    // status to reading the records.
+    const answered = (query) =>
+      records.searchRows({ query, codeStatuses: codes });
+    const blocks = answered("paged");
+    assert.ok(
+      records.documents().some((path) => blocks?.(path)?.document === path),
+    );
+    assert.equal(blocks("odd/plan.json"), undefined);
+    assert.equal(answered("\ud800"), undefined);
+    assert.equal(answered("d built"), undefined);
   }));
 
 test("invalid requests, missing content and busy stores return actionable errors", () =>

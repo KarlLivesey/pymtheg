@@ -335,7 +335,7 @@ test("saved versions keep their exact documents, names and order across reopen",
           store.db
             .prepare("SELECT value FROM meta WHERE key = 'plan_rows_rule'")
             .get().value,
-          "6",
+          "7",
         );
       }
       // A large text is stored in chunks: the rows' view takes its size in

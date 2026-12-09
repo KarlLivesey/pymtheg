@@ -18,6 +18,12 @@ import {
 } from "./plan-entity.js";
 import { exactBody, jsonReadable, planRowsFresh } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
+import {
+  readBlock,
+  searchRows,
+  type RecordsAsk,
+  type RowsBlock,
+} from "./plan-search-rows.js";
 import type {
   ArchitectureEntity,
   ArchitectureIndex,
@@ -65,6 +71,12 @@ export interface PlanningRecords {
   /** `ofDocument`, each record as its brief (`RecordBrief`): read without
    * the rest of the record. */
   briefOfDocument(path: string): Iterable<RecordBrief>;
+  /** The record browser's answer for a document's rows in SQL
+   * (`searchRows`), where the rows can give it; asked once per request,
+   * before any record is read. */
+  searchRows?(
+    ask: RecordsAsk,
+  ): ((path: string) => RowsBlock | undefined) | undefined;
 }
 
 /** The earlier revisions a planning record names: its evidence's (when it
@@ -158,6 +170,7 @@ function fromRows(db: Database): PlanningRecords {
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
   return {
+    searchRows: (ask) => searchRows(db, duplicates, toSearchListing, ask),
     documents: () =>
       db
         .prepare("SELECT DISTINCT document FROM plan_records ORDER BY document")
@@ -334,13 +347,27 @@ export function searchListingInIndexOrder(
   );
 }
 
-/** `listingInIndexOrder`, each planning record as its brief
- * (`briefOfDocument`): for a pass that filters and counts records. */
-export function briefInIndexOrder(
+/** What the record browser reads, in the index's order: each planning
+ * document as one SQL answer (`RowsBlock`) where its rows give one, else
+ * its records (search listings with a query, briefs without). */
+export function recordsInIndexOrder(
   source: ArchitectureIndex | ArchitectureView,
   records: PlanningRecords,
-): Generator<RecordBrief> {
-  return inIndexOrder(source, records, (path) => records.briefOfDocument(path));
+  ask: RecordsAsk,
+): Generator<RecordBrief | SearchListing | ArchitectureEntity | RowsBlock> {
+  // Asked before any record is read (it fills temporary tables).
+  const blocks = records.searchRows?.(ask);
+  return inIndexOrder<RecordBrief | SearchListing | RowsBlock>(
+    source,
+    records,
+    (path) => {
+      const block = blocks?.(path);
+      if (block) return [block];
+      return ask.query
+        ? records.searchListingOfDocument(path)
+        : records.briefOfDocument(path);
+    },
+  );
 }
 
 function* inIndexOrder<T>(
@@ -411,7 +438,44 @@ function rowsWhileCurrent(
     return ask((fallback ??= own()));
   };
   const page = (path: string) => read((r) => [...r.ofDocument(path)]);
+  // Each block's answer read while the rows hold, else from the revision's
+  // own records, filtered as the browser filters them.
+  const guarded = <T>(fromRows: () => T, fromOwn: () => T): T => {
+    const found = readWhileCurrent(db, current, fromRows);
+    return found ? found.value : fromOwn();
+  };
   return {
+    searchRows: (ask) => {
+      const reader = readWhileCurrent(db, current, () => rows ?? fromRows(db));
+      if (!reader) return undefined;
+      rows = reader.value;
+      // Fills the request's temporary tables: before any guarded read.
+      const answer = rows.searchRows?.(ask);
+      if (!answer) return undefined;
+      return (path) => {
+        const block = answer(path);
+        if (!block) return undefined;
+        const readWhole = () =>
+          readBlock(
+            path,
+            () => (fallback ??= own()).searchListingOfDocument(path),
+            ask,
+          );
+        return {
+          document: path,
+          tally: () =>
+            guarded(
+              () => block.tally(),
+              () => readWhole().tally(),
+            ),
+          page: (offset, limit) =>
+            guarded(
+              () => block.page(offset, limit),
+              () => readWhole().page(offset, limit),
+            ),
+        };
+      };
+    },
     get: (id) => read((r) => r.get(id)),
     getMany: (ids) => read((r) => r.getMany(ids)),
     byTitle: (title) => read((r) => r.byTitle(title)),
