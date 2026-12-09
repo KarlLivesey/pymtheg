@@ -3,24 +3,30 @@
 // only on its text and on where it sits in its crate, so they are kept under
 // the crate's lock checksum and the text's hash, for one module version.
 // They live in the user's cache folder like the toolchain's (D22), never in
-// the checkout, so nothing found in a working tree is read back as facts.
+// the checkout, so nothing found in a working tree is read back as facts
+// (nothing is kept when the cache folder resolves inside the checkout).
+// Other builds' folders and abandoned writes are pruned (cache-prune.ts).
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
+import { usedCacheFolder } from "../../cache-prune.js";
 import { contentHash } from "../../identity.js";
-import { userCacheDirectory } from "../../../project/local-trust.js";
 import { fileFacts, type FileFacts } from "./dependency-facts.js";
 
 /**
- * The folder for one module version's dependency facts, or undefined when
- * there is none to use (a test run without its own cache folder).
+ * The folder for one module version's dependency facts, once its build is
+ * stamped as used and the namespace pruned (cache-prune.ts): called once
+ * per run, not per file. Undefined, so nothing is kept, read back or
+ * removed, when the project root is unknown or the cache folder resolves
+ * inside the checkout (or in a test run without its own cache folder).
  */
-export function dependencyFactsFolder(version: string): string | undefined {
-  if (process.env.PYMTHEG_TEST && !process.env.PYMTHEG_CACHE_HOME)
-    return undefined;
+export async function usedDependencyFactsFolder(
+  version: string,
+  root: string | undefined,
+): Promise<string | undefined> {
   const key = contentHash(`${version}\u0000${process.versions.v8}`);
-  return join(userCacheDirectory(), "rust-dependency-facts", key.slice(0, 24));
+  return usedCacheFolder(root, "rust-dependency-facts", key.slice(0, 24));
 }
 
 /** Where a crate's files sit when their facts are kept. */

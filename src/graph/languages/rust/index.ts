@@ -28,7 +28,7 @@ import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
-import { dependencyFactsFolder } from "./dependency-cache.js";
+import { usedDependencyFactsFolder } from "./dependency-cache.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
 import { hostCargo } from "./cargo-run.js";
 import { standardMacroFacts } from "./std-macro-facts.js";
@@ -136,9 +136,12 @@ let current:
   | undefined;
 
 /** The locked dependency sources the phases may read. */
-async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
+async function sourcesFor(
+  contexts: ReturnType<typeof cargoInputs>,
+  root: string | undefined,
+) {
   await prepareDependencyParser();
-  const factsFolder = dependencyFactsFolder(VERSION);
+  const factsFolder = await usedDependencyFactsFolder(VERSION, root);
   // The toolchain's facts go with the contexts this run derived them for.
   const standardMacros =
     current?.contexts === contexts ? current.standardMacros : undefined;
@@ -343,7 +346,7 @@ const rust: LanguageModule = {
         };
       }),
       contextFiles: contexts,
-      dependencySources: await sourcesFor(contexts),
+      dependencySources: await sourcesFor(contexts, checkout),
       ...(route
         ? {
             toolchain: {
@@ -454,6 +457,7 @@ const rust: LanguageModule = {
     resolutionFiles,
     input: paged,
     emitDecisions,
+    root,
   }) {
     if (paged)
       return await resolvePaged(
@@ -461,6 +465,7 @@ const rust: LanguageModule = {
         contextFiles,
         paged,
         signal,
+        root,
         emitDecisions,
       );
     if (!links.length) return [];
@@ -479,7 +484,7 @@ const rust: LanguageModule = {
             ({ path, module, result }) => ({ path, module, result }),
           ),
           contexts,
-          await sourcesFor(contexts),
+          await sourcesFor(contexts, root),
         ),
         scope: [...resolutionFiles],
       };
@@ -496,7 +501,7 @@ const rust: LanguageModule = {
     const input = {
       projectId,
       contextFiles: contexts,
-      dependencySources: await sourcesFor(contexts),
+      dependencySources: await sourcesFor(contexts, root),
       files: files
         .filter((file) => file.module === "rust")
         .map(({ path, module, result }) => {
@@ -551,6 +556,7 @@ async function resolvePaged(
   contextFiles: readonly ContextFile[],
   paged: ResolutionInput,
   signal: AbortSignal | undefined,
+  root: string | undefined,
   emitDecisions?: ResolutionContext["emitDecisions"],
 ) {
   const emitGroups = (groups: DecisionGroup[]) => {
@@ -577,7 +583,7 @@ async function resolvePaged(
   const base = {
     projectId,
     contextFiles: contexts,
-    dependencySources: await sourcesFor(contexts),
+    dependencySources: await sourcesFor(contexts, root),
   };
   async function* parts() {
     while (held.length) yield phasePart(held.shift()!);
