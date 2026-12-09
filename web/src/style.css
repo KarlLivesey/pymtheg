@@ -4472,7 +4472,7 @@ select {
 .overview {
   columns: 2 420px;
   column-gap: var(--space-4);
-  padding: var(--space-6) var(--space-8);
+  padding: 26px 34px;
   max-width: 1280px;
 }
 .overview > .message {
@@ -4654,10 +4654,13 @@ div.overview-skeleton.overview-headline {
 .overview-card > .button.primary {
   justify-self: start;
 }
+/* The view's title, in Architecture's place: every view's h1. */
+.view-title {
+  font-size: 28px;
+  margin: 10px 0;
+}
 .overview-title {
   column-span: all;
-  font-size: 22px;
-  margin: 0 0 var(--space-4);
 }
 .overview-line .overview-bad {
   color: #a3261f;

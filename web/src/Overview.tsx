@@ -264,7 +264,7 @@ export function Overview({
   const issues = checks.value?.issues;
   return (
     <section className="overview" aria-label="Overview">
-      <h1 className="overview-title">Overview</h1>
+      <h1 className="view-title overview-title">Overview</h1>
       <article className="overview-card" aria-label="Design">
         <h2>Design</h2>
         {data && !data.errors.plan ? (
