@@ -4124,6 +4124,26 @@ select {
 .code-graph-hits button:focus-visible {
   background: #e5f2ef;
 }
+.code-graph-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.code-graph-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.code-graph-list button:hover,
+.code-graph-list button:focus-visible,
+.code-graph-list button[aria-pressed="true"] {
+  background: #e5f2ef;
+}
 .code-graph-legend {
   display: flex;
   flex-wrap: wrap;

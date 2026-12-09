@@ -156,6 +156,24 @@ try {
   ).toBeVisible();
   await open("plan:PRICING");
   await expect(crumbs).toContainText("inside planned Pricing");
+  // The design graph shows Pricing as a group with its part; opening the
+  // group lists its records.
+  await page.getByRole("button", { name: "Design graph", exact: true }).click();
+  const design = page.getByRole("region", { name: "Design graph" });
+  const designList = design.locator(".code-graph-list");
+  await designList
+    .getByRole("button", { name: /^Pricing\s+2 records/ })
+    .click();
+  await design.getByRole("button", { name: "Show its records" }).click();
+  await expect(
+    design.getByRole("navigation", { name: "Graph level" }),
+  ).toContainText("Pricing");
+  await expect(designList).toContainText("Compute the total");
+  await page.screenshot({
+    path: browserEvidence("product-audit/design-graph-group.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Code graph", exact: true }).click();
   // Once its version finishes, built code keeps its planned item and note
   // beside it under the next version.
   await changePlanVersion({
@@ -320,6 +338,32 @@ try {
   assert.match(nowRow, /function · built/);
   assert.match(nowEyebrow, /STATUS FROM LINKED CODE/);
   assert.equal(nowBadge, "built");
+  // With more groups than a page holds, the design graph's other groups
+  // open the next page of groups.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: Array.from({ length: 61 }, (_, i) => {
+      const n = String(i + 1).padStart(2, "0");
+      return [
+        { item: `Z${n}`, title: `Zone ${n}`, kind: "component" },
+        { item: `ZP${n}`, title: `Zone part ${n}`, parent: `Z${n}` },
+      ];
+    }).flat(),
+  });
+  await page.getByRole("button", { name: "Design graph", exact: true }).click();
+  const zones = page
+    .getByRole("region", { name: "Design graph" })
+    .locator(".code-graph-list");
+  await expect(zones).toContainText("Zone 01");
+  await expect(zones).not.toContainText("Zone 61");
+  await zones.getByRole("button", { name: /^\d+ other groups/ }).click();
+  await page
+    .getByRole("region", { name: "Design graph" })
+    .getByRole("button", { name: "Show more" })
+    .click();
+  await expect(zones).toContainText("Zone 61");
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );

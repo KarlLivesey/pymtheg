@@ -119,7 +119,9 @@ export function CodeGraphCanvas({
           };
     });
   }, [selected, placed]);
-  const heaviest = Math.max(1, ...edges.map(total));
+  // A loop, not a spread: a level may have more edges than a call takes.
+  let heaviest = 1;
+  for (const e of edges) heaviest = Math.max(heaviest, total(e));
   const near = new Set(
     selected
       ? edges
