@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The explorer sidebar: searchable source files with unsaved markers, the
+// The explorer sidebar: searchable design files with unsaved markers, the
 // new-design button and the workspace guide link.
 import { useState } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
@@ -29,8 +29,8 @@ export function FileExplorer({
       <div className="section-label">
         EXPLORER
         <button
-          aria-label="Create source file"
-          title="New source file"
+          aria-label="New design file"
+          title="New design file"
           onClick={onNewDesign}
         >
           ＋
@@ -45,11 +45,11 @@ export function FileExplorer({
           {project?.files.length === 1 ? "file" : "files"}
         </span>
       </div>
-      <div className="file-list" role="navigation" aria-label="Source files">
+      <div className="file-list" role="navigation" aria-label="Design files">
         <input
           className="file-search"
-          aria-label="Find source files"
-          placeholder="Find a source file…"
+          aria-label="Find design files"
+          placeholder="Find a design file…"
           value={fileQuery}
           onChange={(e) => {
             setFileQuery(e.target.value);
