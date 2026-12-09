@@ -468,6 +468,42 @@ test("plan versions: built comes from code links; finish needs every item built,
     await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
       code: "item-not-found",
     });
+    // Nor does it leave the design marked as being written (here a start
+    // with no records, as `plan start` sends it): the next write would
+    // otherwise compare the whole store with the folder.
+    await assert.rejects(
+      changePlanVersion({ ...options, action: "start", id: "v9" }),
+      { code: "version-open" },
+    );
+    {
+      const { DatabaseSync } = await import("node:sqlite");
+      const db = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+        { readOnly: true },
+      );
+      const dirty = db
+        .prepare("SELECT value FROM meta WHERE key = 'design-text-dirty'")
+        .get();
+      db.close();
+      assert.equal(dirty, undefined);
+    }
+    // A refused command writes no file: with the design folder gone (the
+    // local store kept), a refused start leaves it gone.
+    {
+      const { renameSync } = await import("node:fs");
+      const design = join(root, ".pymtheg/design");
+      const aside = join(root, ".pymtheg/design-aside");
+      renameSync(design, aside);
+      try {
+        await assert.rejects(
+          changePlanVersion({ ...options, action: "start", id: "v9" }),
+          { code: "version-open" },
+        );
+        assert.equal(existsSync(design), false);
+      } finally {
+        renameSync(aside, design);
+      }
+    }
     // plan remove deletes a record nothing depends on, and refuses one that
     // another record connects to or a finished version holds.
     const removeRefused = async (item, reason) => {

@@ -355,6 +355,12 @@ export interface ProjectAnalysisContext {
   /** Present for a module that declares `readsAnalysisInput`. */
   input?: AnalysisInput;
   /**
+   * Present for a module that declares `lightAnalysisInput`: the complete
+   * stored records of these paths (each held one as parsed), where
+   * `files` hands every unchanged record without its symbols and links.
+   */
+  fullRecords?: (paths: readonly string[]) => Promise<GraphFile[]>;
+  /**
    * Present for a module that declares `emitsAnalysisResults`: hands over
    * one file's result, which is staged until the analysis returns. Results
    * the module also returns follow the emitted ones.
@@ -493,6 +499,13 @@ export interface LanguageModule {
    */
   readsAnalysisInput?: true;
   /**
+   * Is handed every unchanged record in `context.files` without its
+   * result's symbols and links (empty), and reads the complete records it
+   * needs through `context.fullRecords`: what it reads of other files'
+   * links it records in their data. Held (changed) records are complete.
+   */
+  lightAnalysisInput?: true;
+  /**
    * Reads its unscoped resolution input a page of files at a time from
    * `context.input` instead of being handed every record, symbol and link.
    */
@@ -617,6 +630,11 @@ export interface GraphStorage {
   getFile(path: string): StorageResult<GraphFile | undefined>;
   /** Optional: the stored files at these paths (absent paths are skipped), decoding no others. */
   filesAt?(paths: readonly string[]): StorageResult<GraphFile[]>;
+  /**
+   * Optional: as `filesAt`, each result without its symbols and links
+   * (empty arrays): a `lightAnalysisInput` module's input.
+   */
+  lightFilesAt?(paths: readonly string[]): StorageResult<GraphFile[]>;
   /** Optional: as `filesAt`, each result as its stored JSON text, decoding nothing. */
   factsTextAt?(paths: readonly string[]): StorageResult<FactsText[]>;
   /** Compact resolution input, with only the requested parsed link kinds. */

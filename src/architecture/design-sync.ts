@@ -89,7 +89,7 @@ import {
 } from "./store.js";
 
 export { storeDesignContent };
-export { markDesignWrite } from "./design-marks.js";
+export { clearFailedWriteMark, markDesignWrite } from "./design-marks.js";
 
 /** The texts of a folder state read with its text. */
 const texts = (state: FolderState): DesignText =>

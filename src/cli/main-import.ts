@@ -157,6 +157,8 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       (store) =>
         importArchitectureFolder(project, store, folder, options, signal),
       true,
+      false,
+      signal,
     );
     // The shared design files hold the revision the import committed; if
     // anything left them on another, both revisions are reported.
