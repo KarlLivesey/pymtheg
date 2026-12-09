@@ -30,6 +30,7 @@ import {
   changePlanVersion,
   planItemDetail,
   planQuestionAnswers,
+  planCodeStatuses,
   planItemsWithCodeAt,
   plannedAtPath,
   plannedParts,
@@ -2377,6 +2378,15 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["built", "answered", ["plan:D1"]],
       ],
     );
+    // Every status, judged a chunk of records at a time in one pass (as
+    // Studio and MCP records pages read them), is the one each record's
+    // detail shows when it is judged alone.
+    const { statuses } = await planCodeStatuses(options);
+    const alone = {};
+    for (const id of Object.keys(statuses))
+      alone[id] = (await planItemDetail({ ...options, item: id })).status;
+    assert.ok(Object.keys(statuses).length > 5, JSON.stringify(statuses));
+    assert.deepEqual(statuses, alone);
     // A Markdown design's headings with IDs become records in one call,
     // each linked to its heading; planning it again writes only changes,
     // and a record whose heading went is reported, not deleted.

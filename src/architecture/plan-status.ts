@@ -18,6 +18,7 @@ import { progressContext } from "./plan-progress.js";
 import type { ItemLink, PlanVersionEntry } from "./plan-versions.js";
 import type { PlanRecords } from "./plan-records-read.js";
 import type { PlanItem, PlanKind } from "./schema.js";
+import { chunks } from "./view.js";
 
 export const codeKinds: ReadonlySet<string> = new Set<PlanKind>([
   "module",
@@ -79,43 +80,69 @@ export function questionAnswers(
 }
 
 /** Each code item's shown status among `items`, from its links and the
- * plan's satisfies and parent connections (read through `records`), one at
- * a time, and each built component's. Other records are skipped. */
+ * plan's satisfies and parent connections (read through `records`), and
+ * each built component's. Other records are skipped. Items are judged a
+ * chunk at a time, each chunk's records, satisfiers, parts and code links
+ * read together (`near`, `linksNear`), as a version's status reads its
+ * entries; one judge serves the whole pass, so every answer is the same. */
 export function* codeItemStatuses(
   records: PlanRecords,
-  linksOf: (item: string) => readonly ItemLink[],
+  code: {
+    linksOf: (item: string) => readonly ItemLink[];
+    /** `linksOf` of several items read together. */
+    linksNear?: (items: readonly string[]) => ReadonlyMap<string, ItemLink[]>;
+  },
   items: Iterable<PlanItem>,
   /** A version's entries, to read the statuses in that version (its
    * baselines); by default, outside any version. */
   entryOf: (item: string) => PlanVersionEntry | undefined = () => undefined,
 ): Generator<[string, CodeItemStatus]> {
-  const progress = progressContext(records, linksOf, entryOf);
-  for (const r of items)
-    if (codeKinds.has(r.kind)) {
-      const state = progress.state(r.id);
-      yield [
-        r.id,
-        r.status === "superseded"
-          ? "superseded"
-          : state === "built" || state === "unverified"
-            ? state
-            : "planned",
-      ];
-    } else if (r.kind === "question")
-      yield [
-        r.id,
-        r.status === "superseded"
-          ? "superseded"
-          : questionAnswers(records, progress, r.id, entryOf).length
-            ? "answered"
-            : "open",
-      ];
-    else if (
-      r.kind === "component" &&
-      r.status !== "superseded" &&
-      progress.state(r.id) === "built"
-    )
-      yield [r.id, "built"];
+  let near: {
+    records: PlanRecords;
+    links: ReadonlyMap<string, readonly ItemLink[]>;
+  } = { records, links: new Map() };
+  const progress = progressContext(
+    {
+      record: (id) => near.records.progressFacts(id),
+      satisfiersOf: (id) => near.records.satisfiersOf(id),
+      partsOf: (id) => near.records.partsOf(id),
+    },
+    (id) => near.links.get(id) ?? code.linksOf(id),
+    entryOf,
+  );
+  for (const chunk of chunks(items)) {
+    const ids = chunk.map((r) => r.id);
+    near = {
+      records: records.near(ids),
+      links: code.linksNear?.(ids) ?? new Map(),
+    };
+    for (const r of chunk)
+      if (codeKinds.has(r.kind)) {
+        const state = progress.state(r.id);
+        yield [
+          r.id,
+          r.status === "superseded"
+            ? "superseded"
+            : state === "built" || state === "unverified"
+              ? state
+              : "planned",
+        ];
+      } else if (r.kind === "question")
+        yield [
+          r.id,
+          r.status === "superseded"
+            ? "superseded"
+            : questionAnswers(near.records, progress, r.id, entryOf).length
+              ? "answered"
+              : "open",
+        ];
+      else if (
+        r.kind === "component" &&
+        r.status !== "superseded" &&
+        progress.state(r.id) === "built"
+      )
+        yield [r.id, "built"];
+  }
 }
 
 /** Why a status cannot be written on a record, or null. */

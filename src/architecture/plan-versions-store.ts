@@ -1714,7 +1714,7 @@ export async function planCodeStatuses(
     statuses: Object.fromEntries(
       codeItemStatuses(
         snapshot.records,
-        code.linksOf,
+        code,
         // Only the kinds a status is given for: on rows, read by kind.
         snapshot.records.ofKinds(statusKinds),
       ),
@@ -1814,7 +1814,7 @@ export async function planItemDetail(
       owner: record.owner,
       status: statusFromCode(record.kind)
         ? (new Map(
-            codeItemStatuses(snapshot.records, code.linksOf, [record], entryOf),
+            codeItemStatuses(snapshot.records, code, [record], entryOf),
           ).get(id) ?? record.status)
         : record.status,
       note: record.detail,
