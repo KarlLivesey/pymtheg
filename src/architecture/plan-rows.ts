@@ -466,7 +466,7 @@ export function* plannedConnections(
 ): Generator<{ source: string; kind: string; target: string }> {
   for (const r of db
     .prepare(
-      "SELECT source, kind, target FROM plan_record_links WHERE target LIKE 'plan:%' ORDER BY document, position, ordinal",
+      "SELECT source, kind, target FROM plan_record_links WHERE substr(target, 1, 5) = 'plan:' ORDER BY document, position, ordinal",
     )
     .iterate())
     yield {

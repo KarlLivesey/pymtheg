@@ -335,7 +335,7 @@ export async function linkCommand(
       ];
       if (result.planned.length) {
         text.push(
-          `Planned code items with no code link (${result.planned.length}); link one with "link add RECORD symbol:…":`,
+          `Planned code records with no code link (${result.planned.length}); link one with "link add RECORD symbol:…":`,
         );
         for (const p of result.planned) {
           text.push(

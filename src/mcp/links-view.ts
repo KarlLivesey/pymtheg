@@ -340,7 +340,7 @@ export function makeLinkView(
         suggestions: p.suggestions.map(symbol),
         suggestionsTruncated: p.suggestionsTruncated,
         next: p.suggestions.length
-          ? "If a suggestion is the planned item, call add with this record and its ref. Suggestions are never applied."
+          ? "If a suggested symbol implements this record, call `add` with the record ID and the symbol's `ref` as `selector`. Suggestions are never applied."
           : p.location
             ? "Nothing at the planned location yet; it is still planned."
             : "No symbol of this name yet; it is still planned.",
