@@ -727,11 +727,16 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         add("architecture/groups.json", `G${n}`);
         part.set(i, add("architecture/groups.json", `P${n}`, `plan:G${n}`));
       }
-      rows
-        .prepare("INSERT INTO code_links VALUES (?, 0)")
-        .run(JSON.stringify(["plan:P60", "x"]));
+      const coded = (id) =>
+        rows
+          .prepare("INSERT INTO code_links VALUES (?, 0)")
+          .run(JSON.stringify(["plan:" + id, "x"]));
+      for (const id of ["P60", "P02", "P36", "C61", "D1"]) coded(id);
       link(part.get(61), "P62");
       link(part.get(1), "P65");
+      // P01 links to 35 more groups: 30 are drawn on its group's page.
+      for (let i = 2; i <= 36; i++)
+        link(part.get(1), `P${String(i).padStart(2, "0")}`);
       // One ID defined in two documents.
       add("architecture/plan.json", "D1");
       add("architecture/extra.json", "D1");
@@ -744,6 +749,34 @@ test("plan saves refuse source choices the user did not review and concurrent pl
             [MORE, 1],
             [MORE, 1],
           ],
+        );
+        // Page one stands for the parts on page two: their code link and
+        // their edges to the root.
+        const first = designGraphGroup(rows, "plan:ROOT");
+        const more = first.nodes.find((n) => n.id === MORE);
+        assert.equal(more.codeLinks, 1);
+        assert.ok(
+          first.edges.some(
+            (e) =>
+              e.from === MORE &&
+              e.to === "plan:ROOT" &&
+              e.kinds["part of"] === 2,
+          ),
+          JSON.stringify(first.edges),
+        );
+        // A page's links to other groups: every edge ends at a node; drawn
+        // groups and the folded rest carry their records and code links.
+        const g01 = designGraphGroup(rows, "plan:G01");
+        const shownIds = new Set(g01.nodes.map((n) => n.id));
+        assert.ok(
+          g01.edges.every((e) => shownIds.has(e.from) && shownIds.has(e.to)),
+          JSON.stringify(g01.edges.filter((e) => !shownIds.has(e.to))),
+        );
+        assert.equal(g01.nodes.find((n) => n.id === "plan:G02").codeLinks, 1);
+        const rest = g01.nodes.find((n) => n.id === OTHERS);
+        assert.deepEqual(
+          [rest.label, rest.records, rest.codeLinks],
+          ["6 other groups", 12, 1],
         );
         // Folded groups keep their code links and their connections.
         const top = designGraphTop(rows);
@@ -763,6 +796,12 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         // Both definitions of D1 count, each under its own entity ID.
         const loose = designGraphGroup(rows, "folder:architecture/");
         assert.equal(loose.total, 2);
+        // A code link to an ID defined twice is unresolved: it counts for
+        // neither definition.
+        assert.deepEqual(
+          loose.nodes.map((n) => n.codeLinks),
+          [0, 0],
+        );
         const ids = loose.nodes.map((n) => n.id);
         assert.ok(
           ids.length === 2 &&

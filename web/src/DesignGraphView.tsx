@@ -223,7 +223,10 @@ export function DesignGraphView({
     else if (node.type === "declaration") {
       const symbol = declared.find((s) => s.id === id);
       if (symbol) onOpenDeclaration(symbol.span);
-    } else if (node.id === OTHERS) setLevel(top);
+    } else if (node.id === OTHERS)
+      // At the top level the other groups are the next page's (or, on the
+      // last, the first's); from a group, they are the top level's.
+      setLevel(level.group ? top : { ...top, offset: data.nextOffset ?? 0 });
     else if (data.nextOffset !== null)
       setLevel({ ...level, offset: data.nextOffset });
     else if (level.offset > 0) setLevel({ ...level, offset: 0 });

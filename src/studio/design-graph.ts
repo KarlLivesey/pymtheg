@@ -95,7 +95,7 @@ function withGroups<T>(db: DatabaseSync, use: () => T): T {
     return use();
   } finally {
     db.exec(
-      "DROP TABLE IF EXISTS temp.design_groups; DROP TABLE IF EXISTS temp.design_page",
+      "DROP TABLE IF EXISTS temp.design_groups; DROP TABLE IF EXISTS temp.design_page; DROP TABLE IF EXISTS temp.design_shown",
     );
   }
 }
@@ -105,27 +105,37 @@ function withGroups<T>(db: DatabaseSync, use: () => T): T {
 const onceDefined =
   "(SELECT COUNT(*) FROM temp.design_groups d WHERE d.id = t.id) = 1";
 
-/** Active code links by bare record ID. */
+/** Active code links by record row (`coded`: place, ID, group, count), for
+ * IDs defined once: a link to an ID defined more than once is unresolved, as
+ * the index leaves it, and counts for none of its definitions. */
 const codeLinkCounts = `links AS (
   SELECT CASE WHEN json_extract(key, '$[0]') LIKE 'plan:%'
       THEN substr(json_extract(key, '$[0]'), 6)
       ELSE json_extract(key, '$[0]') END AS record,
     COUNT(*) AS n
   FROM code_links WHERE removed = 0 GROUP BY 1
+),
+coded AS (
+  SELECT t.document, t.position, t.id, t.grp, links.n
+  FROM links JOIN temp.design_groups t ON t.id = links.record
+  WHERE ${onceDefined}
 )`;
 
 const hasTable = (db: DatabaseSync, name: string) =>
   !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(name);
 
+/** Code link counts by `key` from a query over `coded` (after `also`, more
+ * common table expressions); none without the code links table. */
 function codeLinksBy(
   db: DatabaseSync,
+  also: string,
   query: string,
   ...args: (string | number)[]
 ): Map<string, number> {
   if (!hasTable(db, "code_links")) return new Map();
   return new Map(
     db
-      .prepare(query)
+      .prepare(`WITH ${codeLinkCounts}${also ? ", " + also : ""} ${query}`)
       .all(...args)
       .map((r) => [String(r.key), Number(r.n)]),
   );
@@ -181,7 +191,8 @@ function addEdge(
  * The top level: the largest groups by record count (`GROUP_LIMIT` from
  * `offset`), every other group summed in one `OTHERS` node (records, code
  * links, and the connections among them), and the connections between them
- * by kind.
+ * by kind. Connections are summed in SQL with every group not shown as
+ * `OTHERS`, so what is read grows with the groups shown, not the graph.
  */
 export function designGraphTop(db: DatabaseSync, offset = 0): DesignLevel {
   return withGroups(db, () => topLevel(db, offset));
@@ -194,42 +205,52 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
     .all()
     .map((r) => [String(r.grp), Number(r.n)] as const);
   const shown = sized.slice(offset, offset + GROUP_LIMIT);
-  const shownIds = new Set(shown.map(([grp]) => grp));
+  db.exec(
+    "CREATE TEMP TABLE design_shown (grp TEXT PRIMARY KEY) WITHOUT ROWID",
+  );
+  const show = db.prepare("INSERT INTO temp.design_shown VALUES (?)");
+  for (const [grp] of shown) show.run(grp);
   const code = codeLinksBy(
     db,
-    `WITH ${codeLinkCounts} SELECT g.grp AS key, SUM(links.n) AS n FROM links JOIN temp.design_groups g ON g.id = links.record GROUP BY g.grp`,
+    "",
+    `SELECT COALESCE(s.grp, '${OTHERS}') AS key, SUM(c.n) AS n
+     FROM coded c LEFT JOIN temp.design_shown s ON s.grp = c.grp GROUP BY 1`,
   );
   const nodes = shown.map(([grp, n]) =>
     groupNode(db, grp, n, code.get(grp) ?? 0),
   );
-  const folded = sized.filter(([grp]) => !shownIds.has(grp));
-  const placed = (grp: string) => (shownIds.has(grp) ? grp : OTHERS);
+  const folded = sized.length - shown.length;
   const edges = new Map<string, DesignEdge>();
   let among = 0;
   for (const r of db
     .prepare(
-      `SELECT a.grp AS source, t.grp AS target, l.kind, COUNT(*) AS n
+      `SELECT COALESCE(sa.grp, '${OTHERS}') AS source,
+         COALESCE(st.grp, '${OTHERS}') AS target, l.kind, COUNT(*) AS n
        FROM plan_record_links l
        JOIN temp.design_groups a ON a.document = l.document AND a.position = l.position
        JOIN temp.design_groups t ON l.target LIKE 'plan:%' AND t.id = substr(l.target, 6)
+       LEFT JOIN temp.design_shown sa ON sa.grp = a.grp
+       LEFT JOIN temp.design_shown st ON st.grp = t.grp
        WHERE a.grp <> t.grp AND ${onceDefined} GROUP BY 1, 2, 3`,
     )
     .all()) {
-    const from = placed(String(r.source)),
-      to = placed(String(r.target));
+    const from = String(r.source),
+      to = String(r.target);
     if (from === OTHERS && to === OTHERS) among += Number(r.n);
     else addEdge(edges, from, to, String(r.kind), Number(r.n));
   }
-  if (folded.length)
+  if (folded)
     nodes.push({
       id: OTHERS,
-      label: `${folded.length} other groups`,
+      label: `${folded} other groups`,
       detail:
         `${offset > 0 ? "Earlier and later" : "Later"} groups` +
         (among ? ` · ${among} connections among them` : ""),
       type: "more",
-      records: folded.reduce((t, [, n]) => t + n, 0),
-      codeLinks: folded.reduce((t, [grp]) => t + (code.get(grp) ?? 0), 0),
+      records:
+        sized.reduce((t, [, n]) => t + n, 0) -
+        shown.reduce((t, [, n]) => t + n, 0),
+      codeLinks: code.get(OTHERS) ?? 0,
     });
   return {
     group: null,
@@ -259,7 +280,8 @@ const recordNode = (
  * order), with their parts and connections. A connection's other end off the
  * page is drawn to the node standing for it: this group's other pages
  * (`MORE`), its own group, or, past `LINKED_GROUPS` groups, `OTHERS`; so a
- * page's edges are bounded by its nodes, never by its links.
+ * page's edges are bounded by its nodes, never by its links. Every node
+ * standing for records carries their counts.
  */
 export function designGraphGroup(
   db: DatabaseSync,
@@ -291,11 +313,6 @@ function groupLevel(
     "CREATE TEMP TABLE design_page (document TEXT, position INTEGER, id TEXT NOT NULL, node TEXT NOT NULL, PRIMARY KEY (document, position)) WITHOUT ROWID",
   );
   const insert = db.prepare("INSERT INTO temp.design_page VALUES (?, ?, ?, ?)");
-  const code = codeLinksBy(
-    db,
-    `WITH ${codeLinkCounts} SELECT record AS key, n FROM links WHERE record IN (SELECT value FROM json_each(?))`,
-    JSON.stringify(page.map((r) => String(r.id))),
-  );
   const nodes: DesignNode[] = page.map((r) => {
     const id = recordNode(
       String(r.id),
@@ -310,21 +327,36 @@ function groupLevel(
       detail: `${String(r.kind)} ${String(r.id)}`,
       type: "record",
       records: 1,
-      codeLinks: code.get(String(r.id)) ?? 0,
+      codeLinks: 0,
     };
   });
-  // Each link that touches the page, by its page node, the place of its
-  // other end and its kind: out of the page (`out` 1) or into it.
-  const touching = `touch(here, kind, there, out) AS (
+  // Code links: each page record's, and the rest of the group's (`MORE`).
+  const code = codeLinksBy(
+    db,
+    "",
+    `SELECT COALESCE(pg.node, '${MORE}') AS key, SUM(c.n) AS n
+     FROM coded c LEFT JOIN temp.design_page pg
+       ON pg.document = c.document AND pg.position = c.position
+     WHERE c.grp = ? GROUP BY 1`,
+    group,
+  );
+  for (const node of nodes) node.codeLinks = code.get(node.id) ?? 0;
+  // Each link that touches the page, by its page node, its kind, the place
+  // of its other end (`there`, which `at` says is a page node, this group's
+  // other pages or another group) and whether it leaves the page (`out`).
+  const touching = `touch(here, kind, there, at, out) AS (
       SELECT pg.node, l.kind,
-        COALESCE(tp.node, CASE WHEN t.grp = ?1 THEN '${MORE}' ELSE t.grp END), 1
+        COALESCE(tp.node, CASE WHEN t.grp = ?1 THEN '${MORE}' ELSE t.grp END),
+        CASE WHEN tp.node IS NOT NULL THEN 'page'
+          WHEN t.grp = ?1 THEN 'more' ELSE 'group' END, 1
       FROM plan_record_links l
       JOIN temp.design_page pg ON pg.document = l.document AND pg.position = l.position
       JOIN temp.design_groups t ON l.target LIKE 'plan:%' AND t.id = substr(l.target, 6)
       LEFT JOIN temp.design_page tp ON tp.document = t.document AND tp.position = t.position
       WHERE ${onceDefined}
     UNION ALL
-      SELECT tp.node, l.kind, CASE WHEN s.grp = ?1 THEN '${MORE}' ELSE s.grp END, 0
+      SELECT tp.node, l.kind, CASE WHEN s.grp = ?1 THEN '${MORE}' ELSE s.grp END,
+        CASE WHEN s.grp = ?1 THEN 'more' ELSE 'group' END, 0
       FROM temp.design_page tp
       JOIN temp.design_groups t ON t.document = tp.document AND t.position = tp.position
       JOIN plan_record_links l ON l.target = 'plan:' || tp.id
@@ -336,29 +368,42 @@ function groupLevel(
   const linked = db
     .prepare(
       `WITH ${touching} SELECT there, COUNT(*) AS n FROM touch
-       WHERE there <> '${MORE}' AND there NOT LIKE 'plan:%'
-       GROUP BY there ORDER BY n DESC, there LIMIT ${LINKED_GROUPS}`,
+       WHERE at = 'group' GROUP BY there ORDER BY n DESC, there
+       LIMIT ${LINKED_GROUPS}`,
     )
     .all(group)
     .map((r) => String(r.there));
+  const drawn = JSON.stringify(linked);
   const edges = new Map<string, DesignEdge>();
   for (const r of db
     .prepare(
-      `WITH ${touching},
-       drawn(there) AS (SELECT value FROM json_each(?2))
+      `WITH ${touching}
        SELECT here, kind, out, COUNT(*) AS n,
-         CASE WHEN there = '${MORE}' OR there LIKE 'plan:%'
-           OR there IN (SELECT there FROM drawn) THEN there ELSE '${OTHERS}' END AS place
+         CASE WHEN at <> 'group' OR there IN (SELECT value FROM json_each(?2))
+           THEN there ELSE '${OTHERS}' END AS place
        FROM touch GROUP BY here, kind, out, place`,
     )
-    .all(group, JSON.stringify(linked))) {
+    .all(group, drawn)) {
     const here = String(r.here),
       there = String(r.place);
     if (Number(r.out)) addEdge(edges, here, there, String(r.kind), Number(r.n));
     else addEdge(edges, there, here, String(r.kind), Number(r.n));
   }
-  // Parts: a parent on the page, on another page of the group, or (for a
-  // parent defined more than once, unresolved) none.
+  // The groups summed in `OTHERS`: the linked ones not drawn.
+  const folded = `folded(grp) AS (
+    SELECT DISTINCT there FROM touch
+    WHERE at = 'group' AND there NOT IN (SELECT value FROM json_each(?2)))`;
+  const others = db
+    .prepare(
+      `WITH ${touching}, ${folded}
+       SELECT COUNT(*) AS groups,
+         (SELECT COUNT(*) FROM temp.design_groups g JOIN folded f ON f.grp = g.grp) AS records
+       FROM folded`,
+    )
+    .get(group, drawn);
+  // Parts: a part's parent on the page, on another page of the group, or (a
+  // parent defined more than once, unresolved) none; and the parts on other
+  // pages of each record on this one.
   const parentOf = db.prepare(
     `SELECT COALESCE(pg.node, CASE WHEN t.grp = ? THEN '${MORE}' ELSE t.grp END) AS there
      FROM temp.design_groups t
@@ -371,22 +416,55 @@ function groupLevel(
     if (typeof there === "string")
       addEdge(edges, nodes[i]!.id, there, "part of", 1);
   });
+  for (const r of db
+    .prepare(
+      `SELECT pg.node, COUNT(*) AS n FROM temp.design_page pg
+       JOIN temp.design_groups t ON t.document = pg.document AND t.position = pg.position
+       JOIN plan_records c ON c.parent = 'plan:' || pg.id
+       LEFT JOIN temp.design_page cp ON cp.document = c.document AND cp.position = c.position
+       WHERE cp.node IS NULL AND ${onceDefined} GROUP BY pg.node`,
+    )
+    .all())
+    addEdge(edges, MORE, String(r.node), "part of", Number(r.n));
   const ends = new Set([...edges.values()].flatMap((e) => [e.from, e.to]));
   const size = db.prepare(
     "SELECT COUNT(*) AS n FROM temp.design_groups WHERE grp = ?",
   );
+  const groupCode = codeLinksBy(
+    db,
+    "",
+    `SELECT grp AS key, SUM(n) AS n FROM coded
+     WHERE grp IN (SELECT value FROM json_each(?)) GROUP BY grp`,
+    drawn,
+  );
   for (const grp of linked)
     if (ends.has(grp))
-      nodes.push(groupNode(db, grp, Number(size.get(grp)?.n ?? 0), 0));
-  if (ends.has(OTHERS))
+      nodes.push(
+        groupNode(
+          db,
+          grp,
+          Number(size.get(grp)?.n ?? 0),
+          groupCode.get(grp) ?? 0,
+        ),
+      );
+  if (ends.has(OTHERS)) {
+    const othersCode = codeLinksBy(
+      db,
+      `${touching}, ${folded}`,
+      `SELECT 'others' AS key, SUM(c.n) AS n FROM coded c
+       WHERE c.grp IN (SELECT grp FROM folded)`,
+      group,
+      drawn,
+    );
     nodes.push({
       id: OTHERS,
-      label: "Other groups",
+      label: `${Number(others?.groups ?? 0)} other groups`,
       detail: `Groups beyond the ${LINKED_GROUPS} most connected to this page`,
       type: "more",
-      records: 0,
-      codeLinks: 0,
+      records: Number(others?.records ?? 0),
+      codeLinks: othersCode.get("others") ?? 0,
     });
+  }
   const nextOffset = offset + PAGE < total ? offset + PAGE : null;
   if (total > page.length || ends.has(MORE))
     nodes.push({
@@ -398,7 +476,7 @@ function groupLevel(
       detail: "Records of this group on other pages",
       type: "more",
       records: Math.max(0, total - page.length),
-      codeLinks: 0,
+      codeLinks: code.get(MORE) ?? 0,
     });
   return {
     group,
