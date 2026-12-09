@@ -194,7 +194,10 @@ export async function studioOverviewProgress(
  * same plan: one revision, and the open version the status shows (none
  * when the status shows a finished one or none). */
 export function progressAgrees(
-  status: { revision: string; version: { id: string; status: string } | null } | null,
+  status: {
+    revision: string;
+    version: { id: string; status: string } | null;
+  } | null,
   next: { revision: string; version: string | null } | null,
 ): boolean {
   if (!status || !next) return true;
