@@ -346,11 +346,21 @@ export function ArchitectureView({
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
   }, [behind, editOpen, busy, overviewPending, planningChange.count]);
-  // A record another screen asked for: shown once the records are loaded
-  // and no edit is open.
+  // Another screen's ask (a record, or the Overview's tab) is about the
+  // current architecture: a historical revision on show gives way to it.
+  const toHead = useEffectEvent(() => {
+    if (index && activeRevision && index.id !== activeRevision)
+      void load().catch((e) => setError(String(e)));
+  });
+  useEffect(() => {
+    if (openRecord || openView) toHead();
+  }, [openRecord?.count, openView?.count]);
+  // A record another screen asked for: shown once the current records are
+  // loaded and no edit is open.
   const openedAsk = useRef(0);
   const showAsked = useEffectEvent(() => {
     if (!openRecord || openRecord.count === openedAsk.current || !index) return;
+    if (activeRevision && index.id !== activeRevision) return;
     openedAsk.current = openRecord.count;
     clearFilters();
     setView("records");
