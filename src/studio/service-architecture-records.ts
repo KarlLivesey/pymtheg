@@ -4,12 +4,17 @@
  * one record at a time so the browser never needs every record. Planning
  * records come from the store's rows (`planningRecordsFor`). */
 import {
-  briefInIndexOrder,
-  searchListingInIndexOrder,
   planningRecordsFor,
+  recordsInIndexOrder,
   type RecordBrief,
 } from "../architecture/plan-entities.js";
 import type { SearchListing } from "../architecture/plan-entity.js";
+import {
+  recordMatches,
+  shownStatus,
+  type RecordsAsk,
+  type RowsBlock,
+} from "../architecture/plan-search-rows.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import { revisionView } from "./service-revision-index.js";
@@ -59,14 +64,16 @@ export type ListedRecord = RecordBrief &
   Partial<Pick<SearchListing, "name" | "key" | "summary" | "searchText">>;
 
 /** One page of a revision's records (`entities`, in index order; owner
- * groups left out) matching `filters`; `shown` gives a record's status as
- * shown, and `describe` the names and summary of the page's records read
- * as briefs. */
+ * groups left out) matching `filters`, each shown with its status
+ * (`shownStatus`). A planning document may come as one answer for all its
+ * records (`RowsBlock`), counted and paged as its records would be;
+ * `describe` gives the names and summary of the page's records read as
+ * briefs. */
 export function recordsPage(
   revision: string,
-  entities: Iterable<ListedRecord>,
-  shown: (e: ListedRecord) => string,
-  filters: RecordFilters,
+  entities: Iterable<ListedRecord | RowsBlock>,
+  ask: RecordsAsk,
+  page: { offset: number; limit: number },
   describe: (
     ids: readonly string[],
   ) => ReadonlyMap<
@@ -74,37 +81,43 @@ export function recordsPage(
     Pick<SearchListing, "name" | "key" | "summary"> | undefined
   > = () => new Map(),
 ): RecordsPage {
-  const { offset, limit } = filters;
-  const query = (filters.query ?? "").toLowerCase();
+  const { offset, limit } = page;
   const owners = new Map<string, number>();
   const statuses = new Set<string>();
-  const page: { e: ListedRecord; status: string }[] = [];
+  const shown: { e: ListedRecord; status: string }[] = [];
   let total = 0;
   for (const e of entities) {
+    if ("tally" in e) {
+      const tally = e.tally();
+      for (const [owner, n] of tally.owners)
+        owners.set(owner, (owners.get(owner) ?? 0) + n);
+      for (const status of tally.statuses) statuses.add(status);
+      // The block's matches the page reaches, read alone.
+      const from = Math.max(offset - total, 0),
+        to = Math.min(offset + limit - total, tally.matched);
+      if (from < to)
+        for (const listed of e.page(from, to - from))
+          shown.push({
+            e: listed,
+            status: shownStatus(listed, ask.codeStatuses),
+          });
+      total += tally.matched;
+      continue;
+    }
     if (e.kind === "owner") continue;
     owners.set(e.owner, (owners.get(e.owner) ?? 0) + 1);
-    const status = shown(e);
+    const status = shownStatus(e, ask.codeStatuses);
     statuses.add(status);
-    if (
-      (!filters.owner || e.owner === filters.owner) &&
-      (filters.kind ? e.kind === filters.kind : e.kind !== "document") &&
-      (!filters.state || status === filters.state) &&
-      (!filters.conflicts || !!e.conflictOf) &&
-      // Every text holds the empty query: none is made for it.
-      (!query ||
-        `${e.name} ${e.key} ${e.summary} ${status} ${e.searchText ?? ""}`
-          .toLowerCase()
-          .includes(query))
-    ) {
-      if (total >= offset && total < offset + limit) page.push({ e, status });
+    if (recordMatches(e, status, ask)) {
+      if (total >= offset && total < offset + limit) shown.push({ e, status });
       total++;
     }
   }
   // The page's records read as briefs, described together.
   const described = describe(
-    page.filter(({ e }) => e.name === undefined).map(({ e }) => e.id),
+    shown.filter(({ e }) => e.name === undefined).map(({ e }) => e.id),
   );
-  const items = page.map(({ e, status }): RecordRow => {
+  const items = shown.map(({ e, status }): RecordRow => {
     const named = e.name === undefined ? described.get(e.id) : e;
     return {
       id: e.id,
@@ -140,22 +153,24 @@ export async function architectureRecordsPage(
   const read = await revisionView(architecture, revision);
   if (!read) return null;
   const view = read.view;
-  const shown = (e: ListedRecord) =>
-    (e.id.startsWith("plan:") ? codeStatuses[e.id.slice(5)] : undefined) ??
-    e.status;
   // Read straight after the await (a changed snapshot reopens the reader):
-  // its planning records from the rows a document at a time
-  // (`planningRecordsFor`), so a page holds one document's records.
+  // its planning records from the rows, a document at a time and each in
+  // SQL where its rows can answer (`recordsInIndexOrder`), so a page holds
+  // one document's records at most.
   const store = await architectureAccess.open(architecture);
   const records = planningRecordsFor(store, view);
-  // A query reads each record's text; without one, each planning record is
-  // its brief, and only the page's own are read whole.
+  const ask: RecordsAsk = {
+    owner: filters.owner,
+    kind: filters.kind,
+    state: filters.state,
+    conflicts: filters.conflicts,
+    query: (filters.query ?? "").toLowerCase(),
+    codeStatuses,
+  };
   return recordsPage(
     view.id,
-    filters.query
-      ? searchListingInIndexOrder(view, records)
-      : briefInIndexOrder(view, records),
-    shown,
+    recordsInIndexOrder(view, records, ask),
+    ask,
     filters,
     (ids) => records.getMany(ids),
   );
