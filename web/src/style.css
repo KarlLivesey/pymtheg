@@ -144,6 +144,10 @@ a {
   display: flex;
   align-items: center;
   gap: 14px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 6px;
+  padding: 6px 0;
 }
 .quiet-action {
   background: none;
@@ -2847,8 +2851,10 @@ select {
 }
 .project-breadcrumb {
   min-width: 0;
-  /* When space is short the name is cut, never drawn under the actions. */
+  /* When space is short the name is cut (at most 220px, above), never drawn
+     under the actions, and never squeezed away: the actions wrap first. */
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .document-reader {
