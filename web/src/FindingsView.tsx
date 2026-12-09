@@ -98,7 +98,7 @@ export function FindingsView({
               {x === "all"
                 ? "All"
                 : x === "error"
-                  ? "Issues"
+                  ? "Errors"
                   : x === "warning"
                     ? "Review"
                     : "Info"}

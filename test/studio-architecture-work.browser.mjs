@@ -173,7 +173,7 @@ try {
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   await page
-    .locator(".architecture-list > .architecture-row")
+    .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "reports-v1.json" })
     .click();
   const compare = page.getByRole("region", {

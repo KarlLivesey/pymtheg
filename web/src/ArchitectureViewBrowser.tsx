@@ -337,44 +337,52 @@ export function ArchitectureViewBrowser({
               record. Workspace data is available below.
             </p>
           )}
-        {view === "records"
-          ? entities.slice(0, visibleCount).map((e) => (
-              <button
-                className="architecture-row"
-                key={e.id}
-                onClick={() => void inspect(e.id)}
-              >
-                <strong>{e.key}</strong>
-                <span title={e.summary}>{e.summary}</span>
-                {e.conflictOf && <strong>⚠ Conflicting identity</strong>}
-                <small>
-                  {e.kind} · {status(e.status)} · {e.owner}
-                </small>
-              </button>
-            ))
-          : visibleDocuments.slice(0, visibleCount).map((d) => (
-              <button
-                className="architecture-row"
-                key={d.path}
-                onClick={() => void openDocument(d.path)}
-              >
-                <strong>
-                  {d.path}
-                  {localDocuments.has(d.path) && (
-                    <span
-                      className="badge local-marker"
-                      title="From a private source: kept on this machine, never committed or exported"
-                    >
-                      local
-                    </span>
-                  )}
-                </strong>
-                {d.snippet && <span>{d.snippet}</span>}
-                <small>
-                  {d.bytes.toLocaleString()} bytes · retained in full
-                </small>
-              </button>
-            ))}
+        <ul
+          className="architecture-rows"
+          role="list"
+          aria-label={view === "records" ? "Design records" : "Documents"}
+        >
+          {view === "records"
+            ? entities.slice(0, visibleCount).map((e) => (
+                <li key={e.id}>
+                  <button
+                    className="architecture-row"
+                    onClick={() => void inspect(e.id)}
+                  >
+                    <strong>{e.key}</strong>
+                    <span title={e.summary}>{e.summary}</span>
+                    {e.conflictOf && <strong>⚠ Conflicting identity</strong>}
+                    <small>
+                      {e.kind} · {status(e.status)} · {e.owner}
+                    </small>
+                  </button>
+                </li>
+              ))
+            : visibleDocuments.slice(0, visibleCount).map((d) => (
+                <li key={d.path}>
+                  <button
+                    className="architecture-row"
+                    onClick={() => void openDocument(d.path)}
+                  >
+                    <strong>
+                      {d.path}
+                      {localDocuments.has(d.path) && (
+                        <span
+                          className="badge local-marker"
+                          title="From a private source: kept on this machine, never committed or exported"
+                        >
+                          local
+                        </span>
+                      )}
+                    </strong>
+                    {d.snippet && <span>{d.snippet}</span>}
+                    <small>
+                      {d.bytes.toLocaleString()} bytes · retained in full
+                    </small>
+                  </button>
+                </li>
+              ))}
+        </ul>
         {(view === "documents" && query.trim()
           ? documentNext !== null
           : (view === "records"

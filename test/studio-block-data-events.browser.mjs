@@ -66,7 +66,9 @@ try {
   await page.getByLabel("Behaviour entry point").selectOption("Counter");
   await page.getByRole("button", { name: /Simulate/ }).click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
-  await expect(page.getByText("Problem found", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Counterexample found", { exact: true }),
+  ).toBeVisible();
   console.log("Original event guard yields a real counterexample");
   const guard = blocks.getByLabel("When this can happen", { exact: true });
   await guard.fill("count < 1");

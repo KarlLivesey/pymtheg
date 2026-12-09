@@ -92,6 +92,9 @@ export type RunCheck = (
  * and work estimates (cost results). */
 export function reportCounts(report: Report | null) {
   return {
+    /** Every finding, as the Findings tab's "All" lists them. */
+    findings: report?.diagnostics.length ?? 0,
+    /** Findings that are errors. */
     issues:
       report?.diagnostics.filter((d) => d.severity === "error").length ?? 0,
     pending:
