@@ -13,16 +13,21 @@ import type { ArchitectureStore } from "./store.js";
  * modification time and SQLite change counter (every commit in rollback
  * journal mode advances it), and its write-ahead log's. A frozen copy
  * (`snapshotSource`) is its source's content hash. Null when the files
- * cannot be read: nothing is kept then.
+ * cannot be read, or the file is not the one the store opened: nothing is
+ * kept then.
  */
 export function storeStateKey(
   root: string,
-  store: Pick<ArchitectureStore, "snapshotSource">,
+  store: Pick<ArchitectureStore, "snapshotSource" | "opened">,
 ): string | null {
   if (store.snapshotSource) return `copy\u0000${store.snapshotSource.hash}`;
   const path = storagePath(root, "planning");
   try {
     const file = statSync(path, { bigint: true });
+    // The store reads the file it opened: one replaced since (a restore,
+    // a checkout) is not what it reads, so its state says nothing of it.
+    if (!store.opened || store.opened !== `${file.dev}:${file.ino}`)
+      return null;
     const counter = Buffer.alloc(4);
     const fd = openSync(path, "r");
     try {
@@ -50,29 +55,39 @@ type Kept = Map<string, { key: string; value: unknown }>;
 /** Per project, most recently used last, the latest answer of each kind. */
 const kept = new Map<string, Kept>();
 
+/** Test seam: runs before a kept answer's key is first taken. */
+export const keptAnswerHooks: { beforeKey?: () => void } = {};
+
 /** `make()`, or the answer it gave last for this project and `name` while
- * `key` is the same; a null key reads afresh and keeps nothing. */
+ * `key()` is the same. The key is taken before and after `make()`: an
+ * answer is kept only when nothing changed while it was read, and a null
+ * key keeps nothing. */
 export function keptAnswer<T>(
   root: string,
   name: string,
-  key: string | null,
+  key: () => string | null,
   make: () => T,
 ): T {
+  keptAnswerHooks.beforeKey?.();
+  const before = key();
   const answers = kept.get(root);
   const found = answers?.get(name);
-  if (key !== null && found?.key === key) {
+  if (before !== null && found?.key === before) {
     kept.delete(root);
     kept.set(root, answers!);
     return found.value as T;
   }
   const value = make();
-  if (key === null) {
+  if (before === null || key() !== before) {
     answers?.delete(name);
     if (answers?.size === 0) kept.delete(root);
     return value;
   }
   kept.delete(root);
-  kept.set(root, (answers ?? (new Map() as Kept)).set(name, { key, value }));
+  kept.set(
+    root,
+    (answers ?? (new Map() as Kept)).set(name, { key: before, value }),
+  );
   if (kept.size > keptProjectLimit) kept.delete(kept.keys().next().value!);
   return value;
 }

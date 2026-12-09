@@ -16,7 +16,9 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync, renameSync } from "node:fs";
+import { keptAnswerHooks } from "../dist/architecture/plan-status-memo.js";
+import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -2454,6 +2456,35 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       assert.deepEqual([versioned.F1, versioned.F2], ["built", "planned"]);
       await removeCodeLink({ ...at, link: linked.link.id });
       assert.equal((await read()).F1, "planned");
+      const relinked = await createCodeLink({
+        ...at,
+        record: "F1",
+        selector: "start",
+      });
+      assert.equal((await read()).F1, "built");
+      // The store's file replaced under a read that has opened it (a
+      // restore: the same revision with F1's link removed, F2's kept): what
+      // that read saw is not kept as the answer for the file now there.
+      await createCodeLink({ ...at, record: "F2", selector: "lookup" });
+      const db = storagePath(fresh, "planning");
+      copyFileSync(db, db + ".swap");
+      const { DatabaseSync: Sqlite } = await import("node:sqlite");
+      const swap = new Sqlite(db + ".swap");
+      swap
+        .prepare("UPDATE code_links SET removed = 1 WHERE id = ?")
+        .run(relinked.link.id);
+      swap.close();
+      keptAnswerHooks.beforeKey = () => {
+        keptAnswerHooks.beforeKey = undefined;
+        renameSync(db + ".swap", db);
+      };
+      try {
+        await read();
+        assert.equal(keptAnswerHooks.beforeKey, undefined);
+        assert.equal((await read()).F1, "planned");
+      } finally {
+        keptAnswerHooks.beforeKey = undefined;
+      }
       await createCodeLink({ ...at, record: "F1", selector: "start" });
       assert.equal((await read()).F1, "built");
       await writeFile(
