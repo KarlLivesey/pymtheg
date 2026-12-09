@@ -34,6 +34,10 @@ export interface PlanCode {
   graph: SqliteGraphStore | null;
   view: GraphView | null;
   summary: GraphSummary | null;
+  /** What the links were resolved against, for answers kept between calls:
+   * equal keys mean equal links. Null when nothing may be kept (a graph
+   * with no published completion). */
+  graphKey: string | null;
 }
 
 const hasTable = (db: Database) =>
@@ -146,6 +150,7 @@ export async function withPlanCode<T>(
       graph: null,
       view: null,
       summary: null,
+      graphKey: "no code links",
     });
   }
   const { summary } = await syncGraph(root, options);
@@ -228,6 +233,7 @@ export async function withPlanCode<T>(
     graph,
     view,
     summary,
+    graphKey: graph ? graphKey : `${root}\u0000no graph`,
   });
   await beforeUse();
   if (!graph) return use(code(null));
