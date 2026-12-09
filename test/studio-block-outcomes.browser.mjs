@@ -27,7 +27,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("call send(n)");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const blocks = page.getByLabel("Visual block editor", { exact: true }),
     call = blocks.getByRole("article", { name: "Call send", exact: true });
   await expect(call).toContainText("Ok, Busy, Rejected");

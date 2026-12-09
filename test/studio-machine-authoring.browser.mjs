@@ -30,7 +30,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks
     .getByRole("button", { name: "Add to this design", exact: true })

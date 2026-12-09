@@ -36,7 +36,7 @@ try {
   const source = page.locator(".cm-content");
   await expect(source).toContainText("flow main");
   await page.getByLabel("Check as I edit").uncheck();
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await expect(
     blocks.getByLabel("Number of repetitions", { exact: true }),
@@ -55,11 +55,11 @@ try {
   console.log("Changing the repeat count causes a real budget finding");
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(source).toContainText("for i in 3");
-  await page.getByRole("button", { name: "Text", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).uncheck();
   await expect(source).toBeVisible();
   await expect(source).toContainText("the comment belongs to this repeat");
   await expect(source).toContainText("rule other()");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   await expect(
     blocks.getByLabel("Number of repetitions", { exact: true }),
   ).toHaveValue("3");

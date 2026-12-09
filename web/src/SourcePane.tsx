@@ -123,19 +123,24 @@ export function SourcePane({
           aria-label="Editor mode"
           className="source-mode-switch"
         >
+          {/* One switch, not a second set of views: off edits the text,
+              on edits the same file as blocks. */}
           <button
-            aria-pressed={editorMode === "text"}
-            onClick={() => setEditorMode("text")}
-          >
-            Text
-          </button>
-          <button
-            aria-pressed={editorMode === "blocks"}
+            role="switch"
+            aria-checked={editorMode === "blocks"}
+            className="mode-switch"
             onClick={() => {
+              if (editorMode === "blocks") {
+                setEditorMode("text");
+                return;
+              }
               setEditorMode("blocks");
               if (!ownCheck || !checkedCurrent) onCheck();
             }}
           >
+            <span className="mode-switch-track" aria-hidden="true">
+              <span className="mode-switch-thumb" />
+            </span>
             Blocks
           </button>
           <button

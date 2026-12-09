@@ -21,7 +21,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   await page
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
@@ -74,7 +74,7 @@ try {
     .click();
   await intercepted;
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await page.getByRole("button", { name: "Text", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).uncheck();
   const source = page.locator(".cm-content");
   await source.fill(original + "// A newer design note\n");
   release();
