@@ -191,9 +191,7 @@ export async function withPlanCode<T>(
   };
   const linksOf = (view: GraphView | null, item: string) => {
     const prefix = keyPrefix(item);
-    return range
-      .all(prefix, prefix + "\uffff")
-      .map((row) => linkOf(view, row));
+    return range.all(prefix, prefix + "\uffff").map((row) => linkOf(view, row));
   };
   const code = (view: GraphView | null): PlanCode => ({
     linksOf: (item) => linksOf(view, item),
