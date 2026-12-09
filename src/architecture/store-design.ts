@@ -19,7 +19,7 @@ import {
 } from "./plan-versions-table.js";
 import { codeLinkRows } from "./store-records.js";
 import {
-  exportRecordedHistory,
+  recordedChangeList,
   recordedRecords,
 } from "../storage/recorded-history.js";
 
@@ -150,9 +150,7 @@ export function exportDesignData(db: Database): DesignData {
   const ids = new Set(rows.records.map((r) => r.id));
   return {
     ...rows,
-    changes: exportRecordedHistory(db).changes.filter((c) =>
-      designChange(c, ids),
-    ),
+    changes: recordedChangeList(db).filter((c) => designChange(c, ids)),
   };
 }
 
