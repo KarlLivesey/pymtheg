@@ -24,6 +24,7 @@ import {
 import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
+import type { PlanReading } from "./plan-version-shape.js";
 import type { PlanLocation } from "./schema.js";
 
 /** Planned connection kinds by which a record waits for its target. */
@@ -154,19 +155,7 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
     inOneRead(store.db, () => {
       const db = store.db;
       const open = table.openVersion(db);
-      const empty: PlanNext = {
-        schema: planVersionsSchema,
-        revision: plan.revision,
-        version: open?.id ?? null,
-        total: 0,
-        ready: 0,
-        items: [],
-        offset,
-        nextOffset: null,
-        cycles: [],
-        cyclesTotal: 0,
-      };
-      if (!open) return empty;
+      if (!open) return buildOrder(plan, null, [], offset, limit);
       // Entries are judged a chunk at a time, their records, satisfiers,
       // parts and code links read together as a status pass reads them
       // (`batchedReads`); the judge is one for the whole version.
@@ -178,11 +167,7 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
         (id) => entries.get(id) ?? table.versionEntry(db, open.id, id),
       );
       // The records still to build, in version order.
-      const order: {
-        item: string;
-        group: string;
-        state: EntryProgressState;
-      }[] = [];
+      const order: ToBuild[] = [];
       for (const chunk of chunks(table.versionEntries(db, open.id))) {
         // An entry its own state settles is judged without its
         // satisfiers or parts: they are not read ahead for it.
@@ -199,171 +184,198 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
             order.push({ item: entry.item, group: entry.group, state });
         }
       }
-      const position = new Map(order.map((o, index) => [o.item, index]));
-      // Who waits for whom (both still to build), and why.
-      const waits = new Map<string, Map<string, string>>(
-        order.map((o) => [o.item, new Map()]),
-      );
-      const wait = (who: string, onWhat: string, because: string) => {
-        if (who !== onWhat && position.has(who) && position.has(onWhat))
-          if (!waits.get(who)!.has(onWhat))
-            waits.get(who)!.set(onWhat, because);
-      };
-      // Each record's own connections (its links, then its parent) from the
-      // definition `record` reads, a chunk of records read together, taken
-      // in version order: nothing is read whole or held beyond a chunk.
-      for (const chunk of chunks(order)) {
-        const connections = plan.records.connectionsNear(
-          chunk.map((o) => o.item),
-        );
-        for (const { item } of chunk)
-          for (const { to, kind } of connections.get(item)!) {
-            const target = bare(to);
-            if (kind === "part-of") wait(target, item, "part");
-            else if (waitsForTarget.has(kind)) wait(item, target, kind);
-            else if (kind === "satisfies") wait(target, item, "satisfied by");
-          }
-      }
-      // Kahn's order, the version's order breaking ties (by position).
-      const waiting = order.map((o) => waits.get(o.item)!.size);
-      const dependents = order.map((): number[] => []);
-      for (const [who, on] of waits)
-        for (const what of on.keys())
-          dependents[position.get(what)!]!.push(position.get(who)!);
-      const placed = readyOrder(
-        order.map((_, index) => index),
-        waiting,
-        dependents,
-      ).map((index) => order[index]!.item);
-      // What is left waits in a cycle, or for one. The cycles are its
-      // strongly connected parts with more than one record (Tarjan, without
-      // recursion); a record outside them waits, it is not in a cycle.
-      const left = order
-        .map((o) => o.item)
-        .filter((_, index) => waiting[index]! > 0);
-      const inLeft = new Set(left);
-      const componentOf = new Map<string, number>();
-      const components: string[][] = [];
-      {
-        const index = new Map<string, number>();
-        const low = new Map<string, number>();
-        const stack: string[] = [];
-        const onStack = new Set<string>();
-        let counter = 0;
-        for (const root of left) {
-          if (index.has(root)) continue;
-          const frames: { item: string; next: string[]; at: number }[] = [];
-          const enter = (item: string) => {
-            index.set(item, counter);
-            low.set(item, counter++);
-            stack.push(item);
-            onStack.add(item);
-            frames.push({
-              item,
-              next: [...waits.get(item)!.keys()].filter((w) => inLeft.has(w)),
-              at: 0,
-            });
-          };
-          enter(root);
-          while (frames.length) {
-            const frame = frames.at(-1)!;
-            if (frame.at < frame.next.length) {
-              const w = frame.next[frame.at++]!;
-              if (!index.has(w)) enter(w);
-              else if (onStack.has(w))
-                low.set(
-                  frame.item,
-                  Math.min(low.get(frame.item)!, index.get(w)!),
-                );
-              continue;
-            }
-            frames.pop();
-            const parent = frames.at(-1);
-            if (parent)
-              low.set(
-                parent.item,
-                Math.min(low.get(parent.item)!, low.get(frame.item)!),
-              );
-            if (low.get(frame.item) === index.get(frame.item)) {
-              const part: string[] = [];
-              let w: string;
-              do {
-                w = stack.pop()!;
-                onStack.delete(w);
-                part.push(w);
-                componentOf.set(w, components.length);
-              } while (w !== frame.item);
-              part.sort((x, y) => position.get(x)! - position.get(y)!);
-              components.push(part);
-            }
-          }
-        }
-      }
-      // The parts in an order where each comes after the parts it waits for,
-      // the first record's plan position breaking ties.
-      const partWaits = components.map(() => new Set<number>());
-      const partDependents = components.map(() => new Set<number>());
-      for (const who of left)
-        for (const on of waits.get(who)!.keys())
-          if (inLeft.has(on) && componentOf.get(on) !== componentOf.get(who)) {
-            partWaits[componentOf.get(who)!]!.add(componentOf.get(on)!);
-            partDependents[componentOf.get(on)!]!.add(componentOf.get(who)!);
-          }
-      const leftOrder = readyOrder(
-        components.map((part) => position.get(part[0]!)!),
-        partWaits.map((w) => w.size),
-        partDependents.map((d) => [...d]),
-      ).flatMap((part) => components[part]!);
-      const cycleOf = new Map<string, string[]>();
-      const cycles = components
-        .filter((part) => part.length > 1)
-        .sort((x, y) => position.get(x[0]!)! - position.get(y[0]!)!);
-      for (const part of cycles)
-        for (const item of part) cycleOf.set(item, part);
-      const sequence = [...placed, ...leftOrder];
-      const title = (item: string) => plan.records.record(item)?.title ?? "";
-      const items = sequence.slice(offset, offset + limit).map((item) => {
-        const record = plan.records.record(item);
-        const waitsFor = [...waits.get(item)!].map(([on, because]) => ({
-          item: on,
-          title: title(on),
-          because,
-        }));
-        const cycle = cycleOf.get(item);
-        const row: NextItem = {
-          item,
-          title: record?.title ?? "",
-          kind: record?.kind ?? "",
-          group: order[position.get(item)!]!.group,
-          state: order[position.get(item)!]!.state,
-          ready: !waitsFor.length,
-          waitsFor,
-          ...(record?.location ? { location: record.location } : {}),
-          ...(record?.parent ? { parent: bare(record.parent) } : {}),
-          connections: (record?.links ?? [])
-            .filter((l) => l.target.startsWith("plan:"))
-            .map((l) => ({
-              kind: l.kind,
-              to: bare(l.target),
-              toBuild: position.has(bare(l.target)),
-            })),
-          ...(cycle ? { cycle: cycle.slice(0, shownCycleMembers) } : {}),
-        };
-        return row;
-      });
-      return {
-        ...empty,
-        total: sequence.length,
-        ready: order.filter((o) => !waits.get(o.item)!.size).length,
-        items,
-        nextOffset: offset + limit < sequence.length ? offset + limit : null,
-        cycles: cycles
-          .slice(0, shownCycles)
-          .map((c) => c.slice(0, shownCycleMembers)),
-        cyclesTotal: cycles.length,
-      };
+      return buildOrder(plan, open.id, order, offset, limit);
     }),
   );
+}
+
+/** One record of a version still to build, as its judging pass found it. */
+export interface ToBuild {
+  item: string;
+  group: string;
+  state: EntryProgressState;
+}
+
+/** The build order of `order`, the open version's records still to build
+ * in version order (as one judging pass over its entries found them): who
+ * waits for whom from each record's own connections, read a chunk at a
+ * time, then ordered. */
+export function buildOrder(
+  plan: PlanReading,
+  version: string | null,
+  order: readonly ToBuild[],
+  offset: number,
+  limit: number,
+): PlanNext {
+  const empty: PlanNext = {
+    schema: planVersionsSchema,
+    revision: plan.revision,
+    version,
+    total: 0,
+    ready: 0,
+    items: [],
+    offset,
+    nextOffset: null,
+    cycles: [],
+    cyclesTotal: 0,
+  };
+  if (version === null) return empty;
+  const position = new Map(order.map((o, index) => [o.item, index]));
+  // Who waits for whom (both still to build), and why.
+  const waits = new Map<string, Map<string, string>>(
+    order.map((o) => [o.item, new Map()]),
+  );
+  const wait = (who: string, onWhat: string, because: string) => {
+    if (who !== onWhat && position.has(who) && position.has(onWhat))
+      if (!waits.get(who)!.has(onWhat)) waits.get(who)!.set(onWhat, because);
+  };
+  // Each record's own connections (its links, then its parent) from the
+  // definition `record` reads, a chunk of records read together, taken
+  // in version order: nothing is read whole or held beyond a chunk.
+  for (const chunk of chunks(order)) {
+    const connections = plan.records.connectionsNear(chunk.map((o) => o.item));
+    for (const { item } of chunk)
+      for (const { to, kind } of connections.get(item)!) {
+        const target = bare(to);
+        if (kind === "part-of") wait(target, item, "part");
+        else if (waitsForTarget.has(kind)) wait(item, target, kind);
+        else if (kind === "satisfies") wait(target, item, "satisfied by");
+      }
+  }
+  // Kahn's order, the version's order breaking ties (by position).
+  const waiting = order.map((o) => waits.get(o.item)!.size);
+  const dependents = order.map((): number[] => []);
+  for (const [who, on] of waits)
+    for (const what of on.keys())
+      dependents[position.get(what)!]!.push(position.get(who)!);
+  const placed = readyOrder(
+    order.map((_, index) => index),
+    waiting,
+    dependents,
+  ).map((index) => order[index]!.item);
+  // What is left waits in a cycle, or for one. The cycles are its
+  // strongly connected parts with more than one record (Tarjan, without
+  // recursion); a record outside them waits, it is not in a cycle.
+  const left = order
+    .map((o) => o.item)
+    .filter((_, index) => waiting[index]! > 0);
+  const inLeft = new Set(left);
+  const componentOf = new Map<string, number>();
+  const components: string[][] = [];
+  {
+    const index = new Map<string, number>();
+    const low = new Map<string, number>();
+    const stack: string[] = [];
+    const onStack = new Set<string>();
+    let counter = 0;
+    for (const root of left) {
+      if (index.has(root)) continue;
+      const frames: { item: string; next: string[]; at: number }[] = [];
+      const enter = (item: string) => {
+        index.set(item, counter);
+        low.set(item, counter++);
+        stack.push(item);
+        onStack.add(item);
+        frames.push({
+          item,
+          next: [...waits.get(item)!.keys()].filter((w) => inLeft.has(w)),
+          at: 0,
+        });
+      };
+      enter(root);
+      while (frames.length) {
+        const frame = frames.at(-1)!;
+        if (frame.at < frame.next.length) {
+          const w = frame.next[frame.at++]!;
+          if (!index.has(w)) enter(w);
+          else if (onStack.has(w))
+            low.set(frame.item, Math.min(low.get(frame.item)!, index.get(w)!));
+          continue;
+        }
+        frames.pop();
+        const parent = frames.at(-1);
+        if (parent)
+          low.set(
+            parent.item,
+            Math.min(low.get(parent.item)!, low.get(frame.item)!),
+          );
+        if (low.get(frame.item) === index.get(frame.item)) {
+          const part: string[] = [];
+          let w: string;
+          do {
+            w = stack.pop()!;
+            onStack.delete(w);
+            part.push(w);
+            componentOf.set(w, components.length);
+          } while (w !== frame.item);
+          part.sort((x, y) => position.get(x)! - position.get(y)!);
+          components.push(part);
+        }
+      }
+    }
+  }
+  // The parts in an order where each comes after the parts it waits for,
+  // the first record's plan position breaking ties.
+  const partWaits = components.map(() => new Set<number>());
+  const partDependents = components.map(() => new Set<number>());
+  for (const who of left)
+    for (const on of waits.get(who)!.keys())
+      if (inLeft.has(on) && componentOf.get(on) !== componentOf.get(who)) {
+        partWaits[componentOf.get(who)!]!.add(componentOf.get(on)!);
+        partDependents[componentOf.get(on)!]!.add(componentOf.get(who)!);
+      }
+  const leftOrder = readyOrder(
+    components.map((part) => position.get(part[0]!)!),
+    partWaits.map((w) => w.size),
+    partDependents.map((d) => [...d]),
+  ).flatMap((part) => components[part]!);
+  const cycleOf = new Map<string, string[]>();
+  const cycles = components
+    .filter((part) => part.length > 1)
+    .sort((x, y) => position.get(x[0]!)! - position.get(y[0]!)!);
+  for (const part of cycles) for (const item of part) cycleOf.set(item, part);
+  const sequence = [...placed, ...leftOrder];
+  const title = (item: string) => plan.records.record(item)?.title ?? "";
+  const items = sequence.slice(offset, offset + limit).map((item) => {
+    const record = plan.records.record(item);
+    const waitsFor = [...waits.get(item)!].map(([on, because]) => ({
+      item: on,
+      title: title(on),
+      because,
+    }));
+    const cycle = cycleOf.get(item);
+    const row: NextItem = {
+      item,
+      title: record?.title ?? "",
+      kind: record?.kind ?? "",
+      group: order[position.get(item)!]!.group,
+      state: order[position.get(item)!]!.state,
+      ready: !waitsFor.length,
+      waitsFor,
+      ...(record?.location ? { location: record.location } : {}),
+      ...(record?.parent ? { parent: bare(record.parent) } : {}),
+      connections: (record?.links ?? [])
+        .filter((l) => l.target.startsWith("plan:"))
+        .map((l) => ({
+          kind: l.kind,
+          to: bare(l.target),
+          toBuild: position.has(bare(l.target)),
+        })),
+      ...(cycle ? { cycle: cycle.slice(0, shownCycleMembers) } : {}),
+    };
+    return row;
+  });
+  return {
+    ...empty,
+    total: sequence.length,
+    ready: order.filter((o) => !waits.get(o.item)!.size).length,
+    items,
+    nextOffset: offset + limit < sequence.length ? offset + limit : null,
+    cycles: cycles
+      .slice(0, shownCycles)
+      .map((c) => c.slice(0, shownCycleMembers)),
+    cyclesTotal: cycles.length,
+  };
 }
 
 /** `read()` in one read transaction of `db`, so every statement sees one
