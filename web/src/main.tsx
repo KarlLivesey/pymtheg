@@ -570,6 +570,9 @@ function App() {
               workspaceViewChosen.current = true;
               if (target.to === "editor") {
                 setOverviewOpen(false);
+                // Structure shows where each declaration sits (until the
+                // design graph does).
+                if (target.tab) setTab(target.tab);
                 return;
               }
               if (target.to === "code-graph") {

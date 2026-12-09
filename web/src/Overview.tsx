@@ -20,7 +20,8 @@ export type OverviewTarget =
   | { to: "architecture"; view: string; kind?: string; state?: string }
   | { to: "record"; id: string }
   | { to: "code-graph" }
-  | { to: "editor" };
+  /** The design editor, optionally on one of its analysis tabs. */
+  | { to: "editor"; tab?: "structure" };
 
 const words = (s: string) => s.replaceAll("_", " ").replaceAll("-", " ");
 
@@ -174,7 +175,11 @@ export function Overview({
           <div className="overview-chips" aria-label="Declarations checked">
             <span className="overview-sub">Last check</span>
             {[...declarations].map(([kind, count]) => (
-              <button key={kind} onClick={() => onOpen({ to: "editor" })}>
+              <button
+                key={kind}
+                title="Where each one sits: its dependencies and consumers"
+                onClick={() => onOpen({ to: "editor", tab: "structure" })}
+              >
                 <strong>{count}</strong> {words(kind)}
               </button>
             ))}
