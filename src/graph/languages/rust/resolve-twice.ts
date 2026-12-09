@@ -168,7 +168,10 @@ function saveSetup(st: RustResolver): SetupSnapshot {
     if (value instanceof WeakMap) continue;
     add(value);
     if (value instanceof Map)
-      for (const [k, v] of value as Map<unknown, unknown>) add(k), add(v);
+      for (const [k, v] of value as Map<unknown, unknown>) {
+        add(k);
+        add(v);
+      }
     else if (value instanceof Set || Array.isArray(value))
       for (const v of value as Iterable<unknown>) add(v);
   }
