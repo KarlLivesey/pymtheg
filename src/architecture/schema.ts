@@ -676,6 +676,9 @@ export const workIssueSchema = z
     target: z.string().optional(),
     /** For link findings: compared with an explicit review, or with the baseline recorded when the never-reviewed link was added. */
     linkReview: z.enum(["reviewed", "never-reviewed"]).optional(),
+    /** A kind read one page at a time (plan drift): how many gaps of this
+     * kind there are in all, when the list holds fewer. */
+    kindTotal: z.number().int().optional(),
   })
   .strict();
 export const workIssuesSchema = z.array(workIssueSchema);
