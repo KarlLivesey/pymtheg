@@ -23,19 +23,20 @@ import { checkSummaries, summarized } from "./stored-summary.js";
 import { count } from "../../work.js";
 
 /**
- * The complete records naming each edited or failed file, read for a light
- * input before its analysis (`linkedRecords`), by analysis context.
+ * What a light input's scoped analysis reads of the files that name an
+ * asked path (an edited file, or a failed one), by analysis context
+ * (`linkedRecords`).
  */
-const namedRecords = new WeakMap<
-  object,
-  (path: string) => readonly GraphFile[]
->();
+const namedRecords = new WeakMap<object, Named>();
 
 /**
- * The complete records of the files whose stored summary names an edited
- * file or a failed one (the paths a scoped analysis asks about: targets to
- * move, `quiet`), each path's among them. Under the test suite, every
- * light record's summary is checked against its complete record first.
+ * Which files' stored summaries name an edited file or a failed one (the
+ * paths a scoped analysis asks about: targets to move, `quiet`), found
+ * in one pass over the light records. Only the complete records `quiet`
+ * may read are read: an edited file's importers are not (its keys do not
+ * move; scopedAnalysis declines if they do), so an edit to a widely
+ * imported module reads none of them. Under the test suite, every light
+ * record's summary is checked against its complete record first.
  */
 async function linkedRecords(
   context: {
@@ -44,10 +45,23 @@ async function linkedRecords(
     fullRecords?: (paths: readonly string[]) => Promise<GraphFile[]>;
   },
   paths: ReadonlySet<string>,
-): Promise<(path: string) => readonly GraphFile[]> {
+): Promise<Named> {
   const asked = new Set(context.changedFiles);
   for (const file of context.files)
     if (file.result.status === "failed") asked.add(file.path);
+  // The paths `quiet` may read the namers' links for: as `quiet` decides,
+  // a file failed as invalid code whose text still does not parse.
+  const failing = new Set(
+    context.files
+      .filter(
+        (file) =>
+          file.result.status === "failed" &&
+          (file.result.data as { invalid?: unknown } | undefined)?.invalid ===
+            true &&
+          syntaxFailure(file.path, file.text) !== undefined,
+      )
+      .map((file) => file.path),
+  );
   if (process.env.PYMTHEG_TEST === "1")
     checkSummaries(
       context.files.filter(
@@ -61,26 +75,34 @@ async function linkedRecords(
     );
   // Each file's recorded names are looked up once; a record that holds its
   // links (a held one) is searched for each asked path.
-  const naming = context.files
-    .filter((file) => {
-      if (recordedPaths(file)?.some((path) => asked.has(path))) return true;
-      if (!file.result.links.length) return false;
-      const links = JSON.stringify(file.result.links);
-      return [...asked].some((path) => links.includes(JSON.stringify(path)));
-    })
-    .map((file) => file.path);
-  const whole = naming.length ? await context.fullRecords!(naming) : [];
-  count("analyze.typescript.namedRecords", whole.length);
-  const byPath = new Map<string, GraphFile[]>();
-  for (const file of whole) {
+  const namers = new Map<string, string[]>();
+  const add = (path: string, namer: string) => {
+    const list = namers.get(path);
+    if (list) list.push(namer);
+    else namers.set(path, [namer]);
+  };
+  for (const file of context.files) {
     const recorded = recordedPaths(file);
-    const links = recorded ? undefined : JSON.stringify(file.result.links);
-    for (const path of recorded
-      ? recorded.filter((item) => asked.has(item))
-      : [...asked].filter((item) => links!.includes(JSON.stringify(item))))
-      byPath.set(path, [...(byPath.get(path) ?? []), file]);
+    if (recorded) {
+      for (const path of recorded) if (asked.has(path)) add(path, file.path);
+    } else if (file.result.links.length) {
+      const links = JSON.stringify(file.result.links);
+      for (const path of asked)
+        if (links.includes(JSON.stringify(path))) add(path, file.path);
+    }
   }
-  return (path) => byPath.get(path) ?? [];
+  const read = [
+    ...new Set([...failing].flatMap((path) => namers.get(path) ?? [])),
+  ];
+  const whole = read.length ? await context.fullRecords!(read) : [];
+  count("analyze.typescript.namedRecords", whole.length);
+  const byPath = new Map(whole.map((file) => [file.path, file]));
+  return {
+    records: (path) =>
+      failing.has(path)
+        ? (namers.get(path) ?? []).map((namer) => byPath.get(namer)!)
+        : undefined,
+  };
 }
 
 /** A record's recorded `linkPaths` (stored-summary.ts), if it has them. */
@@ -111,6 +133,7 @@ import {
   retriedOnly,
   scopedAnalysis,
   scopedCandidate,
+  type Named,
 } from "./analysis-scoped.js";
 import { forgetAsked, type Scope } from "./analysis-session.js";
 
@@ -297,18 +320,25 @@ export function typescriptAnalysis(
       let storedResults: { item: GraphFile; links: string }[] | undefined;
       /** The complete records that name a path (light input), if known. */
       const named = namedRecords.get(context);
-      const resultLinks = (path: string) =>
-        named
-          ? [...named(path), ...(context.previousFiles?.values() ?? [])].map(
-              (item) => ({ item, links: JSON.stringify(item.result.links) }),
-            )
-          : (storedResults ??= [
-              ...files,
-              ...(context.previousFiles?.values() ?? []),
-            ].map((item) => ({
-              item,
-              links: JSON.stringify(item.result.links),
-            })));
+      // Undefined when the records naming `path` were not read (an edited
+      // file that parses: `quiet` is not asked about it).
+      const resultLinks = (path: string) => {
+        if (!named)
+          return (storedResults ??= [
+            ...files,
+            ...(context.previousFiles?.values() ?? []),
+          ].map((item) => ({
+            item,
+            links: JSON.stringify(item.result.links),
+          })));
+        const records = named.records(path);
+        return (
+          records &&
+          [...records, ...(context.previousFiles?.values() ?? [])].map(
+            (item) => ({ item, links: JSON.stringify(item.result.links) }),
+          )
+        );
+      };
       const sideEffectImport = (file: GraphFile, start: number) => {
         const source = ts.createSourceFile(
           toVirtual(file.path),
@@ -334,10 +364,10 @@ export function typescriptAnalysis(
             ? syntaxFailure(path, file.text)
             : undefined;
         const named = JSON.stringify(path);
+        const linked = failure && !failure.names.length && resultLinks(path);
         const answer =
-          !!failure &&
-          !failure.names.length &&
-          resultLinks(path).every(
+          !!linked &&
+          linked.every(
             ({ item, links }) =>
               !links.includes(named) ||
               item.result.links.every(
