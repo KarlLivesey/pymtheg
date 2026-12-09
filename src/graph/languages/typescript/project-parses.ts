@@ -96,20 +96,58 @@ export function keptParses(shared: SharedParses): KeptParses | undefined {
   return bytes <= KEPT_PARSE_BYTES ? { files, bytes } : undefined;
 }
 
-/** The compiler's internal option list and key (TypeScript 5.9). */
+/** The compiler's internal option tables (TypeScript 5.9). */
+interface OptionDeclaration {
+  name: string;
+}
 const internals = ts as unknown as {
-  sourceFileAffectingCompilerOptions?: readonly unknown[];
+  optionDeclarations?: readonly OptionDeclaration[];
+  sourceFileAffectingCompilerOptions?: readonly OptionDeclaration[];
+  computedOptions?: Record<
+    string,
+    {
+      computeValue?: (options: ts.CompilerOptions) => unknown;
+    }
+  >;
   getKeyForCompilerOptions?: (
     options: ts.CompilerOptions,
     affecting: readonly unknown[],
   ) => string;
 };
-const affecting = internals.sourceFileAffectingCompilerOptions;
 const keyFor = internals.getKeyForCompilerOptions;
-if (!affecting || !keyFor)
+const computed = internals.computedOptions;
+if (
+  !internals.optionDeclarations ||
+  !internals.sourceFileAffectingCompilerOptions ||
+  !computed ||
+  !keyFor
+)
   throw Error(
-    "The pinned TypeScript compiler no longer exposes its source-file option key",
+    "The pinned TypeScript compiler no longer exposes its source-file options",
   );
+/**
+ * The options a file is parsed and bound with and its imports collected
+ * under: the compiler's own source-file options, with the two its import
+ * collection and binder read without marking them (TypeScript 5.9:
+ * `getIsolatedModules` decides whether a script collects its JSX runtime
+ * and helper imports and whether it binds in strict mode;
+ * `shouldPreserveConstEnums` how a namespace binds). Each is keyed by its
+ * effective value (`optionsKey`), which covers the options the compiler
+ * computes it from. A 5.9 file records no module resolution, so resolution
+ * options are the program's, not the parse's.
+ */
+const parseOptions = (() => {
+  const known = new Set(internals.optionDeclarations.map((o) => o.name));
+  const names = [
+    ...internals.sourceFileAffectingCompilerOptions.map((o) => o.name),
+    "isolatedModules",
+    "preserveConstEnums",
+  ];
+  for (const name of names)
+    if (!known.has(name))
+      throw Error(`The pinned TypeScript compiler has no ${name} option`);
+  return [...new Set(names)].sort();
+})();
 
 /**
  * A program of `group` begins: the last program's files become reusable.
@@ -128,12 +166,20 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
 }
 
 /**
- * The options `group`'s program parses and binds files with. pathsBasePath
- * (the config's directory) is in the compiler's key for module resolution;
- * it changes nothing in a parse.
+ * The options `group`'s program parses and binds files with, each as the
+ * compiler takes it (computed from the options it depends on), so configs
+ * that mean the same share a key. Encoded as JSON: an option set to the
+ * text "undefined" is not one that is unset.
  */
 export const optionsKey = (group: ProjectGroup): string =>
-  keyFor({ ...group.options, pathsBasePath: undefined }, affecting);
+  JSON.stringify(
+    parseOptions.map((name) => {
+      const value = computed[name]?.computeValue
+        ? computed[name].computeValue(group.options)
+        : group.options[name];
+      return value === undefined ? null : value;
+    }),
+  );
 
 /**
  * The key of programs that may share parsed library files (C-69): the

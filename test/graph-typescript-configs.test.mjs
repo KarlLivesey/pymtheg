@@ -258,6 +258,41 @@ test("several tsconfig projects in one repository each resolve by their own sett
       "packages/b/tsconfig.json",
     );
   });
+  // Two projects differing only in isolatedModules parse a shared script
+  // apart: under it (project 0, analysed first) the script collects the
+  // JSX runtime its pragma names, so the runtime's global is declared
+  // there and not in project a, where a call to it finds no target.
+  const jsx = { jsx: "preserve", moduleDetection: "legacy" };
+  await project(
+    {
+      "package.json": JSON.stringify({
+        name: "runtime-fixture",
+        private: true,
+        dependencies: { "demo-runtime": "1.0.0" },
+      }),
+      "node_modules/demo-runtime/package.json": JSON.stringify({
+        name: "demo-runtime",
+        version: "1.0.0",
+      }),
+      "node_modules/demo-runtime/jsx-runtime.d.ts":
+        "declare global {\n  function warmOnly(): void;\n}\nexport {};\n",
+      "a/tsconfig.json": JSON.stringify({ compilerOptions: jsx }),
+      "a/shared.tsx":
+        "/** @jsxImportSource demo-runtime */\nconst view = <div />;\n",
+      "a/main.ts": "export function main(): void {\n  warmOnly();\n}\n",
+      "0/tsconfig.json": JSON.stringify({
+        compilerOptions: { ...jsx, isolatedModules: true },
+      }),
+      "0/c.ts":
+        '/// <reference path="../a/shared.tsx" />\nexport const c = 1;\n',
+    },
+    async (graph) => {
+      const call = graph.link("a/main.ts", "warmOnly", "calls");
+      assert.equal(graph.target(call), null);
+      assert.equal(call.data.targets, undefined);
+      assert.equal(call.data.libraryFacts, undefined);
+    },
+  );
   // Spread over workers capped at a small heap, the worker analysing one
   // project runs out of memory: that project is retried alone with the
   // full heap, and every row is as the analysis in one thread gives it.
