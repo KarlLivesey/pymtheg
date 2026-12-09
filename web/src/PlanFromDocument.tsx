@@ -70,7 +70,11 @@ function reportLine(report: DocumentRecords | undefined): string {
     ...part("unchanged", report.unchanged),
     ...part("renamed", report.renamed),
     ...part("kept though their heading went", report.removed),
-    ...(report.skipped ? [`${report.skipped} headings without an ID`] : []),
+    ...(report.skipped
+      ? [
+          `${report.skipped} heading${report.skipped === 1 ? "" : "s"} without an ID`,
+        ]
+      : []),
   ];
   return `Planned from ${report.document}: ${parts.join(", ") || "no headings with IDs"}.`;
 }

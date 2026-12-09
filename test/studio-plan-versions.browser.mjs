@@ -393,6 +393,32 @@ try {
       .gates,
     [],
   );
+  // A design document's headings are planned as records from its page, as
+  // the CLI's plan add --from-document does: the report shows, and the
+  // record is in the design folder.
+  await document(
+    "# Design\n\nStart counting.\n\n## R20 Export totals\n\nWrites them out.\n",
+  );
+  await page
+    .getByRole("button", { name: "Documents and decisions", exact: true })
+    .click();
+  await page
+    .locator(".architecture-list > .architecture-row")
+    .filter({ hasText: "requirements.md" })
+    .click();
+  await page
+    .getByRole("button", { name: "Plan records from this document" })
+    .click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Planned from" }),
+  ).toContainText("Planned from requirements.md: created 1");
+  assert.match(
+    await readFile(join(root, ".pymtheg/design/plan/records/R20.json"), "utf8"),
+    /Export totals/,
+  );
+  await page.screenshot({
+    path: browserEvidence("plan-versions/plan-from-document.png"),
+  });
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
