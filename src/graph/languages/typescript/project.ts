@@ -66,6 +66,7 @@ import {
 export {
   CONTEXT_PATTERNS,
   fromVirtual,
+  keptLibraryFiles,
   LIB_ROOT,
   libraryFilesFor,
   matchesPathAlias,

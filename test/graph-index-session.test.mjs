@@ -43,6 +43,13 @@ import { labelPositions } from "../dist/graph/languages/rust/positions.js";
 import { until } from "./until.mjs";
 import { registrySource } from "./graph-rust-macro-lock.mjs";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
+import ts from "typescript";
+import v8 from "node:v8";
+
+/** The compiler's parsed file objects, to count the live ones. */
+const SourceFile = Object.getPrototypeOf(
+  ts.createSourceFile("count.ts", "", ts.ScriptTarget.Latest),
+).constructor;
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
 function tree(files) {
@@ -132,6 +139,13 @@ test("seeded edits through one production session each equal a cold index", asyn
     "loose/l.ts": 'import { m } from "./m";\n\nexport const l = m + 1;\n',
     "loose/m.ts": "export const m = 1;\n",
     "loose/r.js": 'export function r(require) {\n  return require("./x");\n}\n',
+    // Libraries whose declarations of one namespace conflict: a checker
+    // attaches its own merged symbol to the library files (C-40).
+    "wasm/tsconfig.json": JSON.stringify({
+      compilerOptions: { strict: true, lib: ["esnext", "dom", "webworker"] },
+    }),
+    "wasm/w.ts":
+      "export const valid = WebAssembly.validate(new ArrayBuffer(8));\n",
     "go.mod": "module example.com/m\n\ngo 1.22\n",
     "p/p.go": "package p\n\nfunc P() int { return 1 }\n",
     "q/q.go":
@@ -366,6 +380,13 @@ test("seeded edits through one production session each equal a cold index", asyn
       [],
     );
     dropSession(bounded);
+    // Nothing the sessions kept holds a program of the project once they
+    // are dropped: no parsed project file is left (the count collects).
+    await new Promise((resolve) => setImmediate(resolve));
+    const parsed = v8
+      .queryObjects(SourceFile, { format: "summary" })
+      .filter((summary) => /\/(src|loose|wasm)\/\w+\.[jt]s\b/.test(summary));
+    assert.deepEqual(parsed, []);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

@@ -13,6 +13,7 @@ import { linkTargets } from "./link-targets.js";
 import {
   projectModel,
   type ProjectModel,
+  keptLibraryFiles,
   releaseLibraryFiles,
   syntaxFailure,
   toVirtual,
@@ -118,6 +119,8 @@ const recordedPaths = (file: GraphFile): string[] | undefined => {
 const MODEL_MEMO = "project-model-memo";
 /** The kept state name of the last scoped run's parsed files. */
 const KEPT_PARSES = "scoped-parses";
+/** The kept state name of the parsed library files (keptLibraryFiles). */
+const LIBRARY_FILES = "library-files";
 /** Above this estimate (ModelMemo.bytes) the memo is not kept. */
 export const MODEL_MEMO_BYTES = 64 * 1024 * 1024;
 import { receiverStatistics } from "./receiver-arms.js";
@@ -532,14 +535,18 @@ export function typescriptAnalysis(
   };
   // C-40: an analysis leaves no program behind (see releaseLibraryFiles),
   // nor the last node a checker was asked about, which holds its file.
-  // An analysis in a session (auto-sync, the daemon) keeps the parsed
-  // library files for the session's next run: parsing them again cost each
-  // edit's sync a quarter of a second. The next program drops them when its
-  // compiler options differ (libraryFilesFor).
+  // An analysis that completes in a session (auto-sync, the daemon) keeps
+  // the parsed library files for the session's next run, as a kept value
+  // the session disposes when it lets it go (keptLibraryFiles): parsing them
+  // again cost each edit's sync a quarter of a second.
   const analyze = module.analyze;
   module.analyze = (given) => {
-    const release = () => {
-      if (!given.kept) releaseLibraryFiles();
+    // Taken: unless this analysis keeps them again, the session lets go.
+    given.kept?.take(LIBRARY_FILES, MODULE_VERSION);
+    const release = (completed: boolean) => {
+      const libraries = completed && given.kept && keptLibraryFiles();
+      if (libraries) given.kept!.set(LIBRARY_FILES, MODULE_VERSION, libraries);
+      else releaseLibraryFiles();
       forgetAsked();
     };
     // Each result records what other files' analyses read of its links
@@ -567,12 +574,21 @@ export function typescriptAnalysis(
       try {
         result = analyze(context);
       } catch (error) {
-        release();
+        release(false);
         throw error;
       }
       if (result instanceof Promise)
-        return result.then(summarizedOutput).finally(release);
-      release();
+        return result.then(
+          (output) => {
+            release(true);
+            return summarizedOutput(output);
+          },
+          (error: unknown) => {
+            release(false);
+            throw error;
+          },
+        );
+      release(true);
       return summarizedOutput(result);
     };
     // Only a scoped analysis reads other files' links (it needs the
