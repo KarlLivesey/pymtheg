@@ -2938,6 +2938,50 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         planned.stdout,
         /Warning: private-plan\.md is a document of a private source.*\(RP1\) are shared/,
       );
+      // Studio plans a document's headings through the same call: on two
+      // copies of the project, its report and record are the CLI's, the
+      // private document's warning included.
+      await writeFile(
+        join(intent, "private-steps.md"),
+        "# Steps\n\n## RP2 Private step\n\nAlso kept here.\n",
+      );
+      assert.equal(
+        (
+          await pym(
+            root,
+            "import-architecture",
+            intent,
+            "--into",
+            ".",
+            "--private",
+            "--name",
+            "intent",
+          )
+        ).code,
+        0,
+      );
+      const twin = join(notes, "twin");
+      await cp(root, twin, { recursive: true });
+      const [viaPlanning] = await over(root, [
+        "plan-versions",
+        { action: "plan", fromDocument: "private-steps.md" },
+      ]);
+      const viaCli = await pym(
+        twin,
+        "plan",
+        "add",
+        "--from-document",
+        "private-steps.md",
+        "--json",
+      );
+      assert.equal(viaCli.code, 0, viaCli.stdout + viaCli.stderr);
+      const recordFile = (at) =>
+        readFile(join(at, ".pymtheg/design/plan/records/RP2.json"), "utf8");
+      assert.deepEqual(
+        [viaPlanning.fromDocument, await recordFile(root)],
+        [JSON.parse(viaCli.stdout).fromDocument, await recordFile(twin)],
+      );
+      assert.match(viaPlanning.fromDocument.privateText, /\(RP2\) are shared/);
     } finally {
       await rm(notes, { recursive: true, force: true });
     }

@@ -27,6 +27,9 @@ const name = z.string().min(1).max(60);
 // The open version the page showed: a change is refused when it is not open now.
 const expectedVersion = name.optional();
 const text = (max: number) => z.string().max(max).optional();
+/** A design document whose headings are planned as records, as the CLI's
+ * `--from-document` and MCP's `fromDocument` do (plan-from-document.ts). */
+const fromDocument = z.string().min(1).max(4096).optional();
 const changeSchema = z.discriminatedUnion("action", [
   z
     .object({
@@ -34,6 +37,7 @@ const changeSchema = z.discriminatedUnion("action", [
       id: name,
       title: text(240),
       note: text(10000),
+      fromDocument,
     })
     .strict(),
   z
@@ -51,7 +55,9 @@ const changeSchema = z.discriminatedUnion("action", [
             .strict(),
         )
         .min(1)
-        .max(200),
+        .max(200)
+        .optional(),
+      fromDocument,
       expectedVersion,
     })
     .strict(),
@@ -218,10 +224,21 @@ export function planVersionRoutes(
       }
       if (req.method === "POST" && url.pathname === "/api/plan-versions") {
         const parsed = changeSchema.safeParse(await body(req));
-        if (!parsed.success)
+        if (
+          !parsed.success ||
+          (parsed.data.action === "plan" &&
+            !parsed.data.items &&
+            !parsed.data.fromDocument)
+        )
           throw new StudioError(400, "Choose a valid plan-version change.");
         const change = Object.fromEntries(
-          Object.entries(parsed.data).filter(([, v]) => v !== undefined),
+          Object.entries({
+            ...parsed.data,
+            // Planning only a document's headings plans no other record.
+            ...(parsed.data.action === "plan"
+              ? { items: parsed.data.items ?? [] }
+              : {}),
+          }).filter(([, v]) => v !== undefined),
         ) as PlanVersionChange;
         return send(
           await changePlanVersion({ ...options, ...change, studio: service }),
