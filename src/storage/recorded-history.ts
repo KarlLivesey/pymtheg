@@ -86,16 +86,25 @@ export function initializeRecordedHistory(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS shared_record_lineage(id TEXT PRIMARY KEY,kind TEXT NOT NULL,key TEXT NOT NULL,previous TEXT);
     CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS recorded_changes_sequence ON recorded_changes(sequence);`);
-  // Any write to the index records but a commit of them (which sets the
-  // mark again after) clears the mark: so do writers that never knew of it.
-  for (const [event, row] of [
-    ["INSERT", "new.kind"],
-    ["UPDATE", "old.kind IN ('document','entity','link') OR new.kind"],
-    ["DELETE", "old.kind"],
-  ] as const)
+  indexRecordTriggers(db, true);
+}
+/** Any write to the index records but a commit of them (which sets or
+ * clears the mark itself, and so goes without these) clears the mark: so do
+ * writers that never knew of it. */
+const triggers = [
+  ["INSERT", "new.kind"],
+  ["UPDATE", "old.kind IN ('document','entity','link') OR new.kind"],
+  ["DELETE", "old.kind"],
+] as const;
+function indexRecordTriggers(db: DatabaseSync, on: boolean) {
+  for (const [event, row] of triggers) {
+    const name = `index_records_${event.toLowerCase()}`;
     db.exec(
-      `CREATE TRIGGER IF NOT EXISTS index_records_${event.toLowerCase()} AFTER ${event} ON shared_record_ids WHEN ${row} IN ('document','entity','link') BEGIN DELETE FROM meta WHERE key='${indexRecordsMark}'; END;`,
+      on
+        ? `CREATE TRIGGER IF NOT EXISTS ${name} AFTER ${event} ON shared_record_ids WHEN ${row} IN ('document','entity','link') BEGIN DELETE FROM meta WHERE key='${indexRecordsMark}'; END;`
+        : `DROP TRIGGER IF EXISTS ${name};`,
     );
+  }
 }
 /** Beside the index records (document, entity and link), the snapshot
  * whose records they are, as this version indexes it with its documents in
@@ -393,26 +402,6 @@ export function recordChanges(
   return { changed, gone };
 }
 
-const indexKinds = new Set(["document", "entity", "link"]);
-/** The store's document, entity and link records by kind and key (joined
- * by a NUL in JavaScript), read in one pass: a commit of a whole index compares with
- * these, instead of looking up each of its records. Read for that commit
- * only, so nothing of the design is held between saves. Each row is read
- * as an array and kept as its ID and digest. */
-function indexRows(db: DatabaseSync) {
-  const rows = new Map<string, [string, string | null]>();
-  const select = db.prepare(
-    "SELECT kind, key, id, hash FROM shared_record_ids WHERE kind IN ('document','entity','link')",
-  );
-  select.setReturnArrays(true);
-  // Joined here, not in SQL: a NUL inside an SQL text value ends it on
-  // some supported Node versions.
-  for (const [kind, key, id, hash] of select.iterate() as Iterable<
-    [string, string, string, string | null]
-  >)
-    rows.set(kind + "\0" + key, [id, hash]);
-  return rows;
-}
 /** The mark of a store whose recorded digests are all in the index
  * schema's form (`indexRecords`). */
 export const digestFormMark = "recordedDigestForm";
@@ -448,7 +437,7 @@ export function adoptDigestForm(
       const update = db.prepare(
         "UPDATE shared_record_ids SET hash = ? WHERE kind = ? AND key = ? AND hash IS NOT NULL",
       );
-      for (const [kind, key, hash] of triples(indexRecords(head)))
+      for (const [kind, key, hash] of eachIndexRecord(head))
         if (kind === "entity" || kind === "link") update.run(hash, kind, key);
     }
     db.prepare(
@@ -497,7 +486,7 @@ export function commitIndexRecordStream(
     }
     yield ["checkpoint", checkpoint, snapshot];
   }
-  commit(history, values(), checkpoint, true, time);
+  commit(history, values(), checkpoint, true, time, true, true);
   markIndexRecords(history.db, snapshot, paths);
 }
 
@@ -525,10 +514,22 @@ export function commitIndexChanges(
     } else yield* all();
     yield ["checkpoint", checkpoint, snapshot];
   }
-  commit(history, values(), checkpoint, !delta, time);
+  commit(history, values(), checkpoint, !delta, time, true, true);
   markIndexRecords(history.db, snapshot, paths);
 }
 
+/** The page cache of a commit's temporary tables (`commit`), in KiB: past
+ * it they are read from their file. */
+const commitCacheKiB = 16384;
+/** A new record's ID in SQL: a version 4 UUID, as `randomUUID` writes it,
+ * from SQLite's random source. */
+const newId =
+  "lower(hex(randomblob(4)))||'-'||lower(hex(randomblob(2)))||'-4'||substr(lower(hex(randomblob(2))),2)||'-'||substr('89ab',1+(random()&3),1)||substr(lower(hex(randomblob(2))),2)||'-'||lower(hex(randomblob(6)))";
+/** Writes `values` (kind, key and digest; a null digest is gone) over the
+ * records the store holds and records what changed as one change. The
+ * values are compared with the store's records in SQL, a page at a time,
+ * and the change is written from there too: a commit of a whole design
+ * holds none of its keys, rows or receipt here. */
 function commit(
   history: RecordedHistory,
   values: Iterable<readonly [string, string, string | null]>,
@@ -538,79 +539,117 @@ function commit(
   replace: boolean,
   time?: string,
   checkQuota = true,
+  /** Whether the caller sets or clears the index records' mark once this
+   * returns, in the same transaction (`markIndexRecords`): the triggers
+   * that clear it on every row written are dropped while this writes. The
+   * transaction holds the write lock, so no other writer sees them gone. */
+  marks = false,
 ) {
-  if (!history.db.isTransaction)
-    throw Error("Recorded changes require a transaction");
-  // A few values' records are each looked up by key: a change to one link
-  // reads that link's row, not every record the design holds. A whole
-  // index's are read in one pass.
-  const lookup = history.db.prepare(
-    "SELECT * FROM shared_record_ids WHERE kind = ? AND key = ?",
-  );
-  const rows = replace ? indexRows(history.db) : undefined;
-  const find = (kind: string, key: string): SharedRecord | undefined => {
-    if (!rows || !indexKinds.has(kind))
-      return lookup.get(kind, key) as SharedRecord | undefined;
-    const row = rows.get(kind + "\0" + key);
-    return row && { id: row[0], kind, key, hash: row[1] };
-  };
-  const deltas: RecordedChange["changes"] = [];
-  const retained = new Set<string>();
-  const put = history.db.prepare(
-    "INSERT INTO shared_record_ids VALUES(?,?,?,?) ON CONFLICT(kind,key) DO UPDATE SET id=excluded.id,hash=excluded.hash",
-  );
-  for (const [kind, key, hash] of values) {
-    const token = kind + "\0" + key;
-    if (retained.has(token)) continue;
-    retained.add(token);
-    const before = find(kind, key);
-    if (before?.hash === hash || (!before && hash === null)) continue;
-    const id = before && before.hash !== null ? before.id : randomUUID();
-    if (before && before.hash === null) {
-      history.db
+  const db = history.db;
+  if (!db.isTransaction) throw Error("Recorded changes require a transaction");
+  // Its staging tables are the connection's own: one commit at a time.
+  if (committing.has(db))
+    throw Error("A recorded change is already being written");
+  committing.add(db);
+  try {
+    // Cleared first: whatever stops this part way, a caller that goes on
+    // with the transaction holds unmarked records, as any other write
+    // leaves them. The caller marks them again once this returns.
+    if (marks)
+      db.prepare("DELETE FROM meta WHERE key = ?").run(indexRecordsMark);
+    stageAndWrite(db, values, replace, marks);
+    if (!db.prepare("SELECT 1 FROM temp.commit_changes LIMIT 1").get()) return;
+    const sequence = Number(
+      db
         .prepare(
-          "INSERT OR IGNORE INTO shared_record_lineage VALUES(?,?,?,NULL)",
+          "SELECT coalesce(max(sequence),0)+1 AS n FROM recorded_changes",
         )
-        .run(before.id, kind, key);
-      history.db
-        .prepare("INSERT INTO shared_record_lineage VALUES(?,?,?,?)")
-        .run(id, kind, key, before.id);
-    }
-    put.run(kind, key, id, hash);
-    deltas.push({ record: id, before: before?.hash ?? null, after: hash });
-  }
-  if (replace) {
-    // Records the index no longer holds. A record not in `values` was not
-    // written above, so its row still holds its earlier state.
-    const gone: { id: string; hash: string }[] = [];
-    for (const [token, [id, hash]] of rows!)
-      if (hash !== null && !retained.has(token)) gone.push({ id, hash });
-    const clear = history.db.prepare(
-      "UPDATE shared_record_ids SET hash=NULL WHERE id=?",
+        .get()!.n,
     );
-    for (const record of gone) {
-      clear.run(record.id);
-      deltas.push({ record: record.id, before: record.hash, after: null });
-    }
+    if (!Number.isSafeInteger(sequence))
+      throw Error("Recorded change sequence exhausted");
+    const change: RecordedChange = {
+      id: randomUUID(),
+      sequence,
+      origin: history.writer.origin,
+      time: time ?? recordedNow(history),
+      checkpoint,
+      changes: [],
+    };
+    // The change as JSON.stringify writes it, its changes in record order
+    // joined by SQL (each an ID and digests, which both write alike).
+    const text = JSON.stringify(change);
+    db.prepare(
+      "INSERT INTO recorded_changes VALUES(?,?,?||(SELECT json_group_array(json_object('record',record,'before',before,'after',after) ORDER BY record) FROM temp.commit_changes)||'}')",
+    ).run(change.id, sequence, text.slice(0, text.length - "[]}".length));
+  } finally {
+    committing.delete(db);
+    if (staged.has(db))
+      db.exec(
+        "DELETE FROM temp.commit_values;DELETE FROM temp.commit_changes;",
+      );
   }
-  if (!deltas.length) return;
-  const sequence = Number(
-    history.db
-      .prepare("SELECT coalesce(max(sequence),0)+1 AS n FROM recorded_changes")
-      .get()!.n,
-  );
-  if (!Number.isSafeInteger(sequence))
-    throw Error("Recorded change sequence exhausted");
-  const change: RecordedChange = {
-    id: randomUUID(),
-    sequence,
-    origin: history.writer.origin,
-    time: time ?? recordedNow(history),
-    checkpoint,
-    changes: deltas.sort((a, b) => compare(a.record, b.record)),
-  };
-  history.db
-    .prepare("INSERT INTO recorded_changes VALUES(?,?,?)")
-    .run(change.id, sequence, JSON.stringify(change));
   if (checkQuota) history.quota();
+}
+/** Connections writing a recorded change now, and those whose staging
+ * tables exist. */
+const committing = new WeakSet<DatabaseSync>();
+const staged = new WeakSet<DatabaseSync>();
+
+/** `commit`'s writes: `values` staged, then compared with the store's
+ * records and written over them, the changes left in `temp.commit_changes`. */
+function stageAndWrite(
+  db: DatabaseSync,
+  values: Iterable<readonly [string, string, string | null]>,
+  replace: boolean,
+  marks: boolean,
+) {
+  // The commit's tables live in the connection's temporary database, rolled
+  // back with the feature's transaction; its page cache is bounded, so a
+  // whole design's records spill to its file. Keys stay in SQL: one holding
+  // a NUL is not read back whole on some supported Node versions.
+  db.exec(
+    `PRAGMA temp.cache_size=-${commitCacheKiB};` +
+      "CREATE TEMP TABLE IF NOT EXISTS commit_values(kind TEXT NOT NULL,key TEXT NOT NULL,hash TEXT,PRIMARY KEY(kind,key)) WITHOUT ROWID;" +
+      // In record order, as the change lists them.
+      "CREATE TEMP TABLE IF NOT EXISTS commit_changes(record TEXT PRIMARY KEY,kind TEXT,key TEXT,before TEXT,after TEXT,previous TEXT) WITHOUT ROWID;" +
+      "DELETE FROM temp.commit_values;DELETE FROM temp.commit_changes;",
+  );
+  staged.add(db);
+  // A key given twice counts once, its first.
+  const value = db.prepare(
+    "INSERT OR IGNORE INTO temp.commit_values VALUES(?,?,?)",
+  );
+  for (const [kind, key, hash] of values) value.run(kind, key, hash);
+  // The triggers are made again however this ends (a caller may go on with
+  // the transaction after a refused write); if that fails, the mark stays
+  // cleared and the error goes to the caller.
+  try {
+    if (marks) indexRecordTriggers(db, false);
+    // Each value its record holds otherwise. One with no record, or whose
+    // record is gone, is a new record: a gone one is its previous.
+    db.exec(
+      `INSERT INTO temp.commit_changes SELECT CASE WHEN s.hash IS NULL THEN ${newId} ELSE s.id END,v.kind,v.key,s.hash,v.hash,CASE WHEN s.hash IS NULL THEN s.id END FROM temp.commit_values v LEFT JOIN shared_record_ids s ON s.kind=v.kind AND s.key=v.key WHERE s.hash IS NOT v.hash AND NOT (s.id IS NULL AND v.hash IS NULL);` +
+        "INSERT OR IGNORE INTO shared_record_lineage SELECT previous,kind,key,NULL FROM temp.commit_changes WHERE previous IS NOT NULL;" +
+        "INSERT INTO shared_record_lineage SELECT record,kind,key,previous FROM temp.commit_changes WHERE previous IS NOT NULL;" +
+        "INSERT INTO shared_record_ids SELECT kind,key,record,after FROM temp.commit_changes WHERE true ON CONFLICT(kind,key) DO UPDATE SET id=excluded.id,hash=excluded.hash;",
+    );
+    // Every value's record now holds its digest, so records the values no
+    // longer hold are the store's live index records past the values' own.
+    const live = (table: string) =>
+      Number(
+        db
+          .prepare(
+            `SELECT count(*) AS n FROM ${table} WHERE kind IN ('document','entity','link') AND hash IS NOT NULL`,
+          )
+          .get()!.n,
+      );
+    if (replace && live("shared_record_ids") > live("temp.commit_values"))
+      db.exec(
+        "INSERT INTO temp.commit_changes SELECT id,NULL,NULL,hash,NULL,NULL FROM shared_record_ids s WHERE kind IN ('document','entity','link') AND hash IS NOT NULL AND NOT EXISTS (SELECT 1 FROM temp.commit_values v WHERE v.kind=s.kind AND v.key=s.key);" +
+          "UPDATE shared_record_ids SET hash=NULL WHERE id IN (SELECT record FROM temp.commit_changes WHERE kind IS NULL);",
+      );
+  } finally {
+    if (marks) indexRecordTriggers(db, true);
+  }
 }
