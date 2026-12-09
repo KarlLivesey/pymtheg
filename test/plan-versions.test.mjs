@@ -1486,8 +1486,20 @@ test("plan versions: built comes from code links; finish needs every item built,
         () => codeLinkHistory(cloned),
         /larger than the 16 MiB limit/,
       );
-      await rm(link);
       await rm(big);
+      // Read whole with no store (each file opened once), the link is
+      // refused as a walk refuses it.
+      const store = join(clone, ".pymtheg/shared/architecture.sqlite");
+      await rename(store, store + "-aside");
+      try {
+        await assert.rejects(
+          () => codeLinkHistory(cloned),
+          /zz-link\.json must be a regular file/,
+        );
+      } finally {
+        await rename(store + "-aside", store);
+      }
+      await rm(link);
       // A new record file too large is refused by the check, before the
       // design lock (here unreadable) is taken.
       const large = join(design, "plan/records/zz.json");

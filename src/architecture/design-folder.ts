@@ -9,15 +9,20 @@
  * recorded keeps no stat (shared/file-stat.ts): it is read and digested at
  * every check until a later save records it again. */
 import {
+  closeSync,
+  constants,
+  fstatSync,
   lstatSync,
   opendirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  type BigIntStats,
   type Dirent,
 } from "node:fs";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { settledKey, statKey } from "../shared/file-stat.js";
+import { sameStatKey, settledKey, statKey } from "../shared/file-stat.js";
 import { hash, hashPartsOf } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import {
@@ -153,38 +158,87 @@ function* walkFolder(
       else if (designStagingName.test(entry.name) || !designPath(name))
         continue;
       else {
-        const file = lstatSync(path, { bigint: true });
-        if (!file.isFile())
-          throw Error(`${relative(root, path)} must be a regular file`);
-        if (file.size > BigInt(architectureLimits.documentBytes))
-          throw new ArchitectureConflict(
-            `${relative(root, path)} is larger than the 16 MiB limit for a design file. Nothing was loaded; move it out of ${designFolder} and run the command again.`,
-          );
-        total += Number(file.size);
-        if (total > architectureLimits.retainedBytes)
-          throw new ArchitectureConflict(
-            `${designFolder} holds more than the 512 MiB a design can retain. Nothing was loaded.`,
-          );
+        const notRegular = () =>
+          Error(`${relative(root, path)} must be a regular file`);
+        // Refused before any file is read: not a regular file, too large,
+        // or past what a design can retain.
+        const checked = (file: BigIntStats) => {
+          if (!file.isFile()) throw notRegular();
+          if (file.size > BigInt(architectureLimits.documentBytes))
+            throw new ArchitectureConflict(
+              `${relative(root, path)} is larger than the 16 MiB limit for a design file. Nothing was loaded; move it out of ${designFolder} and run the command again.`,
+            );
+          total += Number(file.size);
+          if (total > architectureLimits.retainedBytes)
+            throw new ArchitectureConflict(
+              `${designFolder} holds more than the 512 MiB a design can retain. Nothing was loaded.`,
+            );
+          return file;
+        };
+        if (withText) {
+          // Every file is read: each is opened once and its stat taken from
+          // the open file (for a regular file, what lstat gives), one path
+          // lookup instead of two. Its entry's type is checked first, so
+          // nothing but a regular file is opened.
+          if (!entry.isFile()) throw notRegular();
+          const { file, text } = readOpened(path, checked, notRegular);
+          yield [
+            name,
+            {
+              digest: fileDigest(text),
+              stat: statKey(file),
+              modifiedNs: file.mtimeNs,
+              text,
+            },
+          ];
+          continue;
+        }
+        const file = checked(lstatSync(path, { bigint: true }));
         const stat = statKey(file);
         const held = known(name);
-        if (!withText && held?.stat && held.stat === stat)
+        if (held?.stat && held.stat === stat)
           yield [name, { digest: held.digest, stat, modifiedNs: file.mtimeNs }];
         else {
           const text = readFileSync(path, "utf8");
           yield [
             name,
-            {
-              digest: fileDigest(text),
-              stat,
-              modifiedNs: file.mtimeNs,
-              ...(withText ? { text } : {}),
-            },
+            { digest: fileDigest(text), stat, modifiedNs: file.mtimeNs },
           ];
         }
       }
     }
   }
   yield* walk(top, "");
+}
+
+/** Opened without following a link, and without waiting on a pipe, where
+ * the platform allows: a file put in place of the listed one is refused as
+ * lstat would have refused it. */
+const readFlags =
+  constants.O_RDONLY |
+  (constants.O_NOFOLLOW ?? 0) |
+  (constants.O_NONBLOCK ?? 0);
+/** A file's stat (`checked` before it is read) and text, from one open. */
+function readOpened(
+  path: string,
+  checked: (file: BigIntStats) => BigIntStats,
+  notRegular: () => Error,
+): { file: BigIntStats; text: string } {
+  let fd: number;
+  try {
+    fd = openSync(path, readFlags);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    // A link where the file was listed (ELOOP; EMLINK on some systems).
+    if (code === "ELOOP" || code === "EMLINK") throw notRegular();
+    throw error;
+  }
+  try {
+    const file = checked(fstatSync(fd, { bigint: true }));
+    return { file, text: readFileSync(fd, "utf8") };
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** The folder's digest, as `stateDigest` of its scan gives it (only when
@@ -333,8 +387,8 @@ export function heldFolderCheck(
       throw inOrder();
     // Only a file init makes can leave the folder blank.
     const initFile = Object.hasOwn(designFolderFiles, path);
-    const key = statKey(file);
-    if (stat && stat === key) {
+    // The key is written only for a file whose row it does not match.
+    if (stat && sameStatKey(stat, file)) {
       known++;
       if (blank) blank = initFile && blankFile(path, digestOf(path)!);
       continue;
@@ -345,7 +399,7 @@ export function heldFolderCheck(
     if (blank) blank = initFile && blankFile(path, now);
     seen?.(
       path,
-      { digest: now, stat: key, modifiedNs: file.mtimeNs },
+      { digest: now, stat: statKey(file), modifiedNs: file.mtimeNs },
       { digest, stat },
     );
   }
