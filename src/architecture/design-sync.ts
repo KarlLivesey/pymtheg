@@ -39,6 +39,7 @@ import {
   scanDesignFolder,
   heldFolderCheck,
   streamedDigest,
+  blankFolder,
   stateDigest,
   writeManifest,
   writeManifestChanges,
@@ -356,7 +357,27 @@ async function readCheck(
     marks = rows = undefined;
     manifestHeld = false;
   }
+  const answer = (result: "none" | "current" | undefined) => ({
+    result,
+    manifestHeld,
+    held: marks?.size === 1 ? marks.get(written) : undefined,
+    keys,
+  });
   try {
+    // Without a folder digest the store holds (no store yet, say), the
+    // folder is loaded unless it is blank: that is all a walk could decide,
+    // and it stops at the first file that is not blank.
+    const held = marks?.size === 1 ? marks.get(written) : undefined;
+    if (held === undefined) {
+      const blank = blankFolder(root);
+      return answer(
+        blank === null || (blank && marks?.get(written) === undefined)
+          ? "none"
+          : undefined,
+      );
+    }
+    // Held under an earlier load rule: loaded again (`reconcile`).
+    if (rule !== loadRule) return answer(undefined);
     // With the manifest written with the held digest, the check compares
     // file by file and needs no order: each row's file is looked at by its
     // path and each file the folder lists looked up as a row
@@ -459,19 +480,11 @@ async function readCheck(
         seen,
       );
     cursor?.return?.();
-    const answer = (result: "none" | "current" | undefined) => ({
-      result,
-      manifestHeld,
-      held: marks?.size === 1 ? marks.get(written) : undefined,
-      keys,
-    });
     if (!folder || (folder.blank && marks?.get(written) === undefined))
       return answer("none");
     // As `holdsFolder` decides: with the manifest written with the held
     // digest, file by file (every file as the manifest has it, and as many);
     // otherwise by the folder's digest.
-    const held = marks?.size === 1 ? marks.get(written) : undefined;
-    if (held === undefined || rule !== loadRule) return answer(undefined);
     const holds = manifestHeld
       ? folder.known === folder.files &&
         folder.files ===

@@ -230,6 +230,17 @@ export function streamedDigest(
   return { digest, blank, files: count, known: same };
 }
 
+/** Whether the folder is blank (`blankState`), from its files in order up
+ * to the first that is not: only the folder as init leaves it is read
+ * whole. Null when there is no folder. */
+export function blankFolder(root: string): boolean | null {
+  const files = designFiles(root, () => undefined, false);
+  if (!files) return null;
+  for (const [path, file] of files)
+    if (!blankFile(path, file.digest)) return false;
+  return true;
+}
+
 /**
  * The folder checked against the manifest the store keeps of it, `rows`
  * (each path and stat key) in path order, as `streamedDigest` checks it but
