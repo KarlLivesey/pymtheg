@@ -75,5 +75,8 @@ export async function checkpointPage(
       })),
       total: page.total,
     };
-  });
+  },
+    false,
+    input.designLoaded,
+  );
 }

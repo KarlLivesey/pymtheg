@@ -18,6 +18,7 @@ import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { projectRoot } from "../architecture/code-links-store.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder } from "../architecture/plan-next.js";
 import { driftTitles } from "../studio/drift-titles.js";
@@ -424,9 +425,12 @@ export function registerPlanVersionTools(
         // A read checks the design folder once for the whole call, as a
         // Studio request does (loadDesignTextForRead, #1214): what it reads
         // below takes the store as that check loaded it. A change checks
-        // again under the design lock, as every write does.
+        // again under the design lock, as every write does. The check and
+        // the action take the same project root: a server started in a
+        // subdirectory reads the project above it.
+        const root = await projectRoot(workspace.root);
         const designLoaded = !writes;
-        if (designLoaded) await loadDesignTextForRead(workspace.root);
+        if (designLoaded) await loadDesignTextForRead(root);
         // A read whose answer uses no code (no code links, no planned
         // locations, or no plan) neither syncs nor waits for auto-sync.
         // finish always syncs: it records what is built for good.
@@ -436,7 +440,7 @@ export function registerPlanVersionTools(
           linksCode ||
           (syncing.has(a.action) &&
             (a.action === "finish" ||
-              (await planReadsCode({ root: workspace.root, designLoaded }))))
+              (await planReadsCode({ root, designLoaded }))))
             ? await updateGraph(workspace, ctx.mcpReq.signal)
             : null;
         // A finish records what is built for good: only from a graph known
@@ -458,7 +462,7 @@ export function registerPlanVersionTools(
             },
           );
         const options = {
-          root: workspace.root,
+          root,
           noSync: true,
           // A graph known to be current (a sync job just finished, or
           // auto-sync has nothing pending) is read as indexed, without

@@ -3,7 +3,7 @@ import "./isolated-config.mjs";
 import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, rm, rename } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -67,6 +67,58 @@ async function session(run) {
     await run({ root, client, transport, raw, call, link });
   } finally {
     await client?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+/** A server started in `src/` before the project above it is initialised,
+ * then a record created at the root and edited outside Pymtheg: the
+ * subdirectory server's read shows the edit, as a root server's does. */
+async function subdirectoryReadSeesOutsideEdit() {
+  const root = await mkdtemp(join(tmpdir(), "pym-mcp-subdir-"));
+  const clients = [];
+  const connect = async (dir) => {
+    const client = new Client({ name: "subdir-agent", version: "1" });
+    clients.push(client);
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve("dist/cli/main.js"), "mcp", dir],
+        stderr: "pipe",
+        env: { ...process.env },
+      }),
+    );
+    return async (args) => {
+      const r = await client.callTool({ name: "plan_versions", arguments: args });
+      assert.equal(r.isError, undefined, JSON.stringify(r));
+      return r.structuredContent;
+    };
+  };
+  try {
+    await mkdir(join(root, "src"));
+    const inSrc = await connect(join(root, "src"));
+    await initializeWorkspace(root, "MCP subdirectory");
+    const atRoot = await connect(root);
+    await atRoot({
+      action: "start",
+      id: "v0",
+      items: [{ item: "S1", title: "Original title" }],
+    });
+    const file = join(root, ".pymtheg/design/plan/records/S1.json");
+    await writeFile(
+      file,
+      (await readFile(file, "utf8")).replace(
+        '"title": "Original title"',
+        '"title": "Edited title"',
+      ),
+    );
+    for (const read of [inSrc, atRoot])
+      assert.equal(
+        (await read({ action: "item", item: "S1" })).title,
+        "Edited title",
+      );
+  } finally {
+    for (const client of clients) await client.close();
     await rm(root, { recursive: true, force: true });
   }
 }
@@ -244,6 +296,9 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       ).title,
       "Clause changed outside",
     );
+    // So does a server started in a subdirectory before the project was
+    // initialised: its read checks the folder of the project it reads.
+    await subdirectoryReadSeesOutsideEdit();
     // A record made of parts names, over MCP too, the parts it waits on.
     const whole = status.version.items.find((i) => i.item === "W1");
     assert.deepEqual(

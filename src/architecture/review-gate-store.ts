@@ -114,7 +114,10 @@ export async function reviewStatus(
         );
       }),
     };
-  });
+  },
+    false,
+    input.designLoaded,
+  );
 }
 
 export type ReviewChange =
