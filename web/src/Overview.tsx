@@ -27,9 +27,6 @@ export type OverviewTarget =
   | { to: "design-graph" }
   | { to: "editor" };
 
-/** Up to this many records, the parts that read every record (seconds at
- * this size) load with the Overview; above it, when asked (`Count now`). */
-const countedAtOnce = 20_000;
 const words = (s: string) => s.replaceAll("_", " ").replaceAll("-", " ");
 /** Declaration kinds as a sentence names them. */
 const kindWords: Record<string, string> = { op: "operation" };
@@ -57,13 +54,12 @@ export function ago(iso: string, now = Date.now()) {
   return say.format(seconds, "second");
 }
 
-/** Reads one part once `enabled`, again on each planning change: its
- * answer, or why it could not be read. */
-function usePart<T>(path: string, changes: number, enabled = true) {
+/** Reads one part, again on each planning change: its answer, or why it
+ * could not be read. */
+function usePart<T>(path: string, changes: number) {
   const [value, setValue] = useState<T | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!enabled) return;
     const request = new AbortController();
     api(path, undefined, request.signal)
       .then((answer) => {
@@ -77,7 +73,7 @@ function usePart<T>(path: string, changes: number, enabled = true) {
         setError(String(e));
       });
     return () => request.abort();
-  }, [path, changes, enabled]);
+  }, [path, changes]);
   return { value, error };
 }
 
@@ -157,19 +153,15 @@ export function Overview({
   const data = overview.value;
   const recordTotal = (data?.kinds ?? []).reduce((n, k) => n + k.count, 0);
   // The parts that read every record (statuses from code, version
-  // progress, issues) follow the first paint by themselves for a design of
-  // up to `countedAtOnce` records; a larger one counts them when asked.
-  const [counting, setCounting] = useState(false);
-  const whole = !!data && (recordTotal <= countedAtOnce || counting);
+  // progress, issues) are asked for together with it; each card fills when
+  // its own part answers.
   const progress = usePart<StudioOverviewProgress>(
     "overview/progress",
     changes,
-    whole,
   );
   const checks = usePart<StudioOverviewChecks>(
     "overview/checks",
     changes,
-    whole,
   );
   const checked = reportCounts(report);
   const declarations = new Map<string, number>();
@@ -243,18 +235,6 @@ export function Overview({
   );
   for (const r of records ?? [])
     byKind.get(r.kind)?.statuses.push(`${r.count} ${words(r.status)}`);
-  /** Counting what reads every record, for a large design. */
-  const countNow = (rows: number, error: string) =>
-    whole ? (
-      <Pending rows={rows} error={error} />
-    ) : (
-      <p className="overview-line">
-        <button className="button secondary" onClick={() => setCounting(true)}>
-          Count now
-        </button>{" "}
-        reads all {recordTotal.toLocaleString()} records
-      </p>
-    );
   const version = progress.value?.version ?? null;
   const done = version ? version.progress.built + version.progress.accepted : 0;
   const code = data?.code ?? null;
@@ -338,7 +318,7 @@ export function Overview({
           )}
         </h2>
         {!progress.value ? (
-          countNow(3, progress.error)
+          <Pending error={progress.error} />
         ) : version ? (
           <>
             <p className="overview-headline">
@@ -536,7 +516,7 @@ export function Overview({
             />
           )}
         </ul>
-        {!checks.value && countNow(2, checks.error)}
+        {!checks.value && <Pending rows={2} error={checks.error} />}
         {issues && issues.first.length > 0 && (
           <ul className="overview-list" aria-label="First issues">
             {issues.first.map((i) => record(i.id, i.message))}
