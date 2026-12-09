@@ -1430,6 +1430,12 @@ test("plan versions: built comes from code links; finish needs every item built,
         await assert.rejects(run, /plan\/records\/R2\.json .*status/);
       assert.deepEqual(await readDesignText(clone), folderBefore);
       await writeFile(r2, r2Text);
+      // Fixed in the folder, the next command loads it, under this rule.
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R2" })).title,
+        "Pulled title",
+      );
+      assert.equal(await ruleMark(), "2");
       await mkdir(join(design, "documents"), { recursive: true });
       const big = join(design, "documents/big.md");
       await writeFile(big, Buffer.alloc(16 * 1024 * 1024 + 1, 0x78));
