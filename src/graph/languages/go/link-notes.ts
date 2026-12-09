@@ -6,6 +6,7 @@ import type {
   GraphLink,
 } from "../../types.js";
 import { fileSymbols } from "../../identity.js";
+import { guard } from "../../kept-input.js";
 import type { KeptState } from "../../session.js";
 import type { DependencySource } from "./dependency-table.js";
 import type { OpenReason } from "./decision.js";
@@ -51,8 +52,22 @@ export function notesSymbols(
   projectId: string,
   file: Pick<GraphFile, "path" | "module" | "result">,
 ): GraphSymbol[] {
-  return fileSymbols(projectId, file);
+  const held = notesIds.get(file);
+  if (held?.projectId === projectId) return held.symbols;
+  const symbols = guard(fileSymbols(projectId, file));
+  notesIds.set(file, { projectId, symbols });
+  return symbols;
 }
+/**
+ * C-56: a file record's notes symbols, kept while it is the same object
+ * (a session's kept inputs hand an unchanged file over as it was), so a
+ * run names only the files that changed and the kept implements key parts
+ * (`implementsKey`) see the same symbol objects. Frozen under the tests.
+ */
+const notesIds = new WeakMap<
+  Pick<GraphFile, "path" | "module" | "result">,
+  { projectId: string; symbols: GraphSymbol[] }
+>();
 /**
  * Runs the same resolution over the symbols' notes ids (`notesSymbols`, C-56a)
  * to find links whose candidate sets exceed their cap. Used by `analyze`, the
