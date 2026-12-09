@@ -4673,11 +4673,6 @@ div.overview-skeleton.overview-headline {
 .overview-card > .button.primary {
   justify-self: start;
 }
-/* The view's title, in Architecture's place: every view's h1. */
-.view-title {
-  font-size: 28px;
-  margin: 10px 0;
-}
 .overview-title {
   column-span: all;
 }
