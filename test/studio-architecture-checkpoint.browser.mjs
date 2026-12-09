@@ -86,6 +86,17 @@ try {
   await expect(
     page.getByRole("button", { name: "Name current version", exact: true }),
   ).toBeDisabled();
+  // The Overview counts the current architecture: its links open that, not
+  // the historical revision on show.
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Overview" })
+    .getByRole("article", { name: "Design" })
+    .getByRole("button", { name: /records$/ })
+    .click();
+  await expect(
+    page.getByText(/You are viewing a historical revision/),
+  ).toHaveCount(0);
   console.log(
     "Named checkpoint GUI: two names, one content snapshot, no invented content diff, portable v4 history, reload and historical-view protection.",
   );
