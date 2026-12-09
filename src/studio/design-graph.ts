@@ -6,6 +6,9 @@
 // by SQL aggregates (`plan_records`, `plan_record_links`, `code_links`), so a
 // level holds its own nodes and counts, never the whole plan.
 import type { DatabaseSync } from "node:sqlite";
+import { planRowsFresh } from "../architecture/plan-rows.js";
+import type { ArchitectureAccess } from "./service-architecture-access.js";
+import * as architectureAccess from "./service-architecture-access.js";
 
 /** Groups shown at the top level; the rest are counted in `@more`. */
 export const GROUP_LIMIT = 60;
@@ -313,5 +316,31 @@ export function designGraphGroup(
     total,
     offset,
     nextOffset,
+  };
+}
+
+/** A level as Studio asks for it: no plan yet, rows not current yet (they
+ * are rebuilt by the next write), or the level. */
+export type DesignGraphAnswer =
+  | { planned: false }
+  | { planned: true; current: false }
+  | { planned: true; current: true; level: DesignLevel };
+
+/** The top level (no `group`) or one group's page, from the active
+ * revision's plan rows. */
+export async function designGraphLevel(
+  architecture: ArchitectureAccess,
+  group: string,
+  offset: number,
+): Promise<DesignGraphAnswer> {
+  const store = await architectureAccess.open(architecture);
+  if (!store || !hasTable(store.db, "plan_records")) return { planned: false };
+  if (!planRowsFresh(store.db)) return { planned: true, current: false };
+  return {
+    planned: true,
+    current: true,
+    level: group
+      ? designGraphGroup(store.db, group, offset)
+      : designGraphTop(store.db, offset),
   };
 }

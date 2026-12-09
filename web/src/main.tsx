@@ -30,6 +30,7 @@ import {
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
 import { CodeGraphView } from "./CodeGraphView";
+import { DesignGraphView } from "./DesignGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { editorCompletions } from "./editor-completions";
 import { FileExplorer } from "./FileExplorer";
@@ -72,6 +73,8 @@ function App() {
   const workspaceViewChosen = useRef(false);
   const [architectureVisited, setArchitectureVisited] = useState(false);
   const [codeGraphOpen, setCodeGraphOpen] = useState(false);
+  const [designGraphOpen, setDesignGraphOpen] = useState(false);
+  const graphOpen = codeGraphOpen || designGraphOpen;
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
   // A planning record another screen asked to open in the architecture view.
@@ -457,13 +460,14 @@ function App() {
   });
   return (
     <div
-      className={`app-shell ${architectureOpen || codeGraphOpen ? "architecture-mode" : ""}`}
+      className={`app-shell ${architectureOpen || graphOpen ? "architecture-mode" : ""}`}
     >
       <TopBar
         project={project}
         connected={connected}
         architectureOpen={architectureOpen}
         codeGraphOpen={codeGraphOpen}
+        designGraphOpen={designGraphOpen}
         modalOpen={modalOpen}
         onHome={() => setTab("findings")}
         onSetup={() => setSetupOpen(true)}
@@ -472,17 +476,25 @@ function App() {
         onDesignEditor={() => {
           workspaceViewChosen.current = true;
           setCodeGraphOpen(false);
+          setDesignGraphOpen(false);
           setArchitectureOpen(false);
         }}
         onArchitecture={() => {
           workspaceViewChosen.current = true;
           setCodeGraphOpen(false);
+          setDesignGraphOpen(false);
           setArchitectureVisited(true);
           setArchitectureOpen(true);
         }}
         onCodeGraph={() => {
           workspaceViewChosen.current = true;
+          setDesignGraphOpen(false);
           setCodeGraphOpen(true);
+        }}
+        onDesignGraph={() => {
+          workspaceViewChosen.current = true;
+          setCodeGraphOpen(false);
+          setDesignGraphOpen(true);
         }}
         onGuide={() => setHelp(true)}
       />
@@ -522,8 +534,27 @@ function App() {
             }}
           />
         )}
+        {designGraphOpen && (
+          <DesignGraphView
+            planningChanges={planningChange.count}
+            onOpenRecord={(item) => {
+              workspaceViewChosen.current = true;
+              setOpenRecord((ask) => ({
+                id: "plan:" + item,
+                count: (ask?.count ?? 0) + 1,
+              }));
+              setDesignGraphOpen(false);
+              setArchitectureVisited(true);
+              setArchitectureOpen(true);
+            }}
+            onOpenCode={() => {
+              setDesignGraphOpen(false);
+              setCodeGraphOpen(true);
+            }}
+          />
+        )}
         {(architectureVisited || architectureOpen) && (
-          <div hidden={!architectureOpen || codeGraphOpen}>
+          <div hidden={!architectureOpen || graphOpen}>
             <ArchitectureView
               refresh={architectureRefresh}
               planningChange={planningChange}
@@ -535,7 +566,7 @@ function App() {
             />
           </div>
         )}
-        {!architectureOpen && !codeGraphOpen && (
+        {!architectureOpen && !graphOpen && (
           <>
             {(!!file || !project || project.files.length > 0) && (
               <AnalysisTabs selection={selection} />

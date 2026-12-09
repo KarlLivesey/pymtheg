@@ -30,6 +30,7 @@ import * as catalogues from "./service-catalogue-compare.js";
 import * as recordModels from "./service-record-model.js";
 import * as catalogueContracts from "./service-catalogue-contracts.js";
 import * as records from "./service-architecture-records.js";
+import { designGraphLevel } from "./design-graph.js";
 import type { RecordFilters } from "./service-architecture-records.js";
 import * as edits from "./service-architecture-edits.js";
 import type { ArchitectureImports } from "./service-architecture-imports.js";
@@ -183,6 +184,15 @@ export async function architecturePlanningRecords(
   index: ArchitectureIndex | ArchitectureView,
 ) {
   return queries.architecturePlanningRecords(service.architecture, index);
+}
+
+/** The design graph's top level, or one group's page (design-graph.ts). */
+export async function designGraph(
+  service: StudioService,
+  group: string,
+  offset: number,
+) {
+  return designGraphLevel(service.architecture, group, offset);
 }
 
 export async function architectureRecordsPage(
