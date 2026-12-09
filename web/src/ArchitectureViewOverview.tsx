@@ -75,28 +75,36 @@ export function ArchitectureViewOverview({
             {sections.total === 1 ? "section" : "sections"} retained: imported
             claims, not checked plans.
           </p>
-          <div className="planning-counts">
+          {/* The first sections as links, then one way to all of them: the
+              page's main action stays the only button that stands out. */}
+          <ul
+            className="imported-sections"
+            aria-label="First imported sections"
+          >
             {sections.first.map((section) => (
-              <button
-                key={section.id}
-                onClick={() => {
-                  setView("records");
-                  void inspect(section.id);
-                }}
-              >
-                {section.name}
-              </button>
+              <li key={section.id}>
+                <button
+                  className="text-link"
+                  onClick={() => {
+                    setView("records");
+                    void inspect(section.id);
+                  }}
+                >
+                  {section.name}
+                </button>
+              </li>
             ))}
-            <button
-              onClick={() => {
-                clearFilters();
-                setKind("heading");
-                setView("records");
-              }}
-            >
-              Browse all imported sections
-            </button>
-          </div>
+          </ul>
+          <button
+            className="button secondary"
+            onClick={() => {
+              clearFilters();
+              setKind("heading");
+              setView("records");
+            }}
+          >
+            Browse all imported sections
+          </button>
         </section>
       )}
       <details className="architecture-import-scope">

@@ -2593,25 +2593,13 @@ select {
   border-color: #147869;
   background: #d9eee7;
 }
-.planning-counts {
+.imported-sections {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-}
-.planning-counts button {
-  border: 1px solid #bed6d0;
-  background: #eff7f4;
-  border-radius: 6px;
-  color: #245d51;
-  padding: 10px 16px;
-}
-.planning-counts button[aria-pressed="true"] {
-  border-color: #147869;
-  background: #d9eee7;
-}
-.planning-counts strong {
-  font-size: 20px;
-  margin-right: 5px;
+  gap: 6px 20px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
 }
 .architecture-list .filter-bar {
   flex-wrap: wrap;
@@ -2621,6 +2609,10 @@ select {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/* A record row's summary: one line; the detail shows it whole. */
+.architecture-row > .row-gist {
+  -webkit-line-clamp: 1;
 }
 
 .architecture-conflict-review {
