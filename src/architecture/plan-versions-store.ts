@@ -181,9 +181,10 @@ function readPlanDocument(
  * when the project has no plan. With `orEmpty`, a project with no records
  * yet reads as an empty plan, and a write creates the planning store, so a
  * version can be started before its first record. */
-/** Test hook, unset in use: a save lands after the plan is opened and
- * before the caller reads it. */
-export const planReadHooks: { opened?: () => Promise<void> } = {};
+/** Test hooks, none in use: by project root (its real path), a save that
+ * lands after that project's plan is opened and before the caller reads
+ * it. Only the project that set one runs it, as tests run concurrently. */
+export const planReadHooks = new Map<string, () => Promise<void>>();
 
 /** The head plan: its revision, and a reader of its records. */
 function headPlan(store: ArchitectureStore): PlanReading {
@@ -256,7 +257,8 @@ export async function withPlan<T>(
     )
       throw new PlanVersionError("no-plan", noPlan(!!store));
     const plan = headPlan(store);
-    if (planReadHooks.opened) await planReadHooks.opened();
+    const opened = planReadHooks.get(root);
+    if (opened) await opened();
     // A write takes the store's write lock after the graph sync, waiting
     // for another writer without a deadline, and writes in that transaction.
     try {

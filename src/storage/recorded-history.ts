@@ -621,6 +621,15 @@ function stageAndWrite(
     "INSERT OR IGNORE INTO temp.commit_values VALUES(?,?,?)",
   );
   for (const [kind, key, hash] of values) value.run(kind, key, hash);
+  // Whether any record could be gone: the store held a live index record
+  // before this commit's writes. A first commit's never could.
+  const held =
+    replace &&
+    !!db
+      .prepare(
+        "SELECT 1 FROM shared_record_ids WHERE kind IN ('document','entity','link') AND hash IS NOT NULL LIMIT 1",
+      )
+      .get();
   // The triggers are made again however this ends (a caller may go on with
   // the transaction after a refused write); if that fails, the mark stays
   // cleared and the error goes to the caller.
@@ -644,7 +653,7 @@ function stageAndWrite(
           )
           .get()!.n,
       );
-    if (replace && live("shared_record_ids") > live("temp.commit_values"))
+    if (held && live("shared_record_ids") > live("temp.commit_values"))
       db.exec(
         "INSERT INTO temp.commit_changes SELECT id,NULL,NULL,hash,NULL,NULL FROM shared_record_ids s WHERE kind IN ('document','entity','link') AND hash IS NOT NULL AND NOT EXISTS (SELECT 1 FROM temp.commit_values v WHERE v.kind=s.kind AND v.key=s.key);" +
           "UPDATE shared_record_ids SET hash=NULL WHERE id IN (SELECT record FROM temp.commit_changes WHERE kind IS NULL);",
