@@ -11,10 +11,13 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
+  utimes,
   writeFile,
 } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
@@ -24,6 +27,8 @@ import {
 import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
 import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { usedDependencyFactsFolder } from "../dist/graph/languages/rust/dependency-cache.js";
+import { pruneHooks } from "../dist/graph/cache-prune.js";
 const manifest = (edition = "2021", body = "") =>
   `[package]\nname="app"\nversion="0.1.0"\nedition="${edition}"\n${body}`;
 /** Each site's library answer, project target identity, or null. */
@@ -908,6 +913,25 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       graphStore.graphStorage(store),
     );
     assert.deepEqual([await keptNow(), await cargoCalls()], unasked);
+    // The kept dependency facts: this build's folder is stamped as used and
+    // stays; another build's, unused for more than a week, goes (eight days
+    // on, from the stamp's own time).
+    const facts = await usedDependencyFactsFolder(rust.version);
+    const stamp = (await stat(join(facts, ".used"))).mtimeMs;
+    const other = join(dirname(facts), "0".repeat(24));
+    await mkdir(join(other, "checksum"), { recursive: true });
+    await writeFile(join(other, ".used"), "");
+    await utimes(join(other, ".used"), new Date(stamp), new Date(stamp));
+    const clock = pruneHooks.now;
+    pruneHooks.now = () => stamp + 8 * 24 * 60 * 60 * 1000;
+    pruneHooks.forget();
+    try {
+      await usedDependencyFactsFolder(rust.version);
+    } finally {
+      pruneHooks.now = clock;
+    }
+    assert.equal(existsSync(other), false);
+    assert.equal(existsSync(join(facts, ".used")), true);
   } finally {
     names.forEach((name, i) => {
       if (saved[i] === undefined) delete process.env[name];

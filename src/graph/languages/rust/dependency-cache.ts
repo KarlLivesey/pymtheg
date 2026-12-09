@@ -4,10 +4,12 @@
 // the crate's lock checksum and the text's hash, for one module version.
 // They live in the user's cache folder like the toolchain's (D22), never in
 // the checkout, so nothing found in a working tree is read back as facts.
+// Other builds' folders and abandoned writes are pruned (cache-prune.ts).
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
+import { useAndPrune } from "../../cache-prune.js";
 import { contentHash } from "../../identity.js";
 import { userCacheDirectory } from "../../../project/local-trust.js";
 import { fileFacts, type FileFacts } from "./dependency-facts.js";
@@ -21,6 +23,24 @@ export function dependencyFactsFolder(version: string): string | undefined {
     return undefined;
   const key = contentHash(`${version}\u0000${process.versions.v8}`);
   return join(userCacheDirectory(), "rust-dependency-facts", key.slice(0, 24));
+}
+
+/**
+ * `dependencyFactsFolder`, once its build is stamped as used and the
+ * namespace pruned of other builds' folders and abandoned writes
+ * (cache-prune.ts): called once per run, not per file.
+ */
+export async function usedDependencyFactsFolder(
+  version: string,
+): Promise<string | undefined> {
+  const folder = dependencyFactsFolder(version);
+  if (folder)
+    await useAndPrune(
+      dirname(dirname(folder)),
+      basename(dirname(folder)),
+      basename(folder),
+    );
+  return folder;
 }
 
 /** Where a crate's files sit when their facts are kept. */

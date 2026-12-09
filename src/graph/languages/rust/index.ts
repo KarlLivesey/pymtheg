@@ -28,7 +28,7 @@ import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
-import { dependencyFactsFolder } from "./dependency-cache.js";
+import { usedDependencyFactsFolder } from "./dependency-cache.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
 import { hostCargo } from "./cargo-run.js";
 import { standardMacroFacts } from "./std-macro-facts.js";
@@ -138,7 +138,7 @@ let current:
 /** The locked dependency sources the phases may read. */
 async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
   await prepareDependencyParser();
-  const factsFolder = dependencyFactsFolder(VERSION);
+  const factsFolder = await usedDependencyFactsFolder(VERSION);
   // The toolchain's facts go with the contexts this run derived them for.
   const standardMacros =
     current?.contexts === contexts ? current.standardMacros : undefined;
