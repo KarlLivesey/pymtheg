@@ -162,7 +162,9 @@ export function ArchitectureViewRevisions({
               revisions.find((r) => r.id === index.id)?.created ?? "",
             ).toLocaleString()}
           </div>
-          <div title={`Revision ${index.id}`}>Stored claims are unverified</div>
+          <div>
+            Stored claims are unverified <CopyRevisionId id={index.id} />
+          </div>
           <div>
             {selectedRevision?.parentId === undefined ? (
               "Earlier history: parent was not recorded"
@@ -378,5 +380,28 @@ export function ArchitectureViewRevisions({
         </details>
       )}
     </>
+  );
+}
+
+/** The revision's ID, for keyboard and touch too: a button that copies it
+ * (named with the ID, which its tooltip also shows). */
+function CopyRevisionId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className="text-link"
+      title={id}
+      aria-label={`Copy revision ID ${id}`}
+      onClick={() =>
+        void navigator.clipboard.writeText(id).then(
+          () => setCopied(true),
+          () => setCopied(false),
+        )
+      }
+      onBlur={() => setCopied(false)}
+    >
+      {copied ? "Copied" : "Copy revision ID"}
+    </button>
   );
 }
