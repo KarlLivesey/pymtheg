@@ -110,6 +110,7 @@ import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
 import { renameInGates } from "./review-gate.js";
 import { renameCodeLinksIn, writeCodeLinksIn } from "./store-records.js";
+import type { ToBuild } from "./plan-next.js";
 
 export {
   PlanVersionError,
@@ -540,12 +541,15 @@ const count = (counts: ProgressCounts, state: EntryProgressState) => {
 };
 
 /** One pass over the chosen version's entries: progress, groups, the items
- * still to build and one page of rows. Memory is one page plus the groups. */
-function statusFrom(
+ * still to build and one page of rows. Memory is one page plus the groups.
+ * `toBuild` is given each entry still to build, in version order, as this
+ * pass judged it (the build order of the same read). */
+export function statusFrom(
   store: ArchitectureStore,
   snapshot: PlanReading,
   code: PlanCode,
   page: StatusPage,
+  toBuild?: (entry: ToBuild) => void,
 ): PlanVersionStatus {
   const db = store.db;
   const offset = pageArgument(page.offset, 0, Number.MAX_SAFE_INTEGER);
@@ -583,7 +587,7 @@ function statusFrom(
     );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
-    const toBuild: string[] = [];
+    const listedItems: string[] = [];
     const items: PlanVersionItem[] = [];
     let matching = 0;
     // The entries' digest made in the same pass.
@@ -604,7 +608,10 @@ function statusFrom(
         count(progress, state);
         count(counts, state);
         const left = state === "planned" || state === "unverified";
-        if (left && toBuild.length < listedToBuild) toBuild.push(entry.item);
+        if (left) {
+          if (listedItems.length < listedToBuild) listedItems.push(entry.item);
+          toBuild?.({ item: entry.item, group: entry.group, state });
+        }
         if (page.toBuildOnly && !left) continue;
         const index = matching++;
         if (index < offset || index >= offset + limit) continue;
@@ -672,7 +679,7 @@ function statusFrom(
         .slice(0, listedGroups)
         .map(([group, progress]) => ({ group, progress })),
       groupsTotal: groups.size,
-      toBuild,
+      toBuild: listedItems,
       toBuildTotal: progress.planned + progress.unverified,
       missingCode: missing.items,
       missingCodeTotal: missing.total,
