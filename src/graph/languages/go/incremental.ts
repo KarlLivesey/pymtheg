@@ -359,8 +359,12 @@ export function affectedFiles(
   // A changed field or method changes what selecting it on a value of its
   // owner type gives: the owner's name joins, so every declaration that
   // reads the type (and with it any value of the type) does.
+  // Each declaration joins once, by itself: two members of one name (on
+  // two types of a package) both bring their own owner.
   const changed: { symbol: SymbolDraft; directory: string }[] = [];
+  const joined = new Set<SymbolDraft>();
   const join = (symbol: SymbolDraft, directory: string) => {
+    joined.add(symbol);
     changed.push({ symbol, directory });
     const owner = ownerOf(symbol);
     if (owner !== undefined) add(names, owner, directory);
@@ -377,15 +381,17 @@ export function affectedFiles(
     grew = false;
     for (const file of files) {
       const scope = scopeOf(file);
-      for (const symbol of file.result.symbols)
-        if (
-          !names.get(symbol.name)?.has(scope.directory) &&
-          mentions(symbol, names, scope)
-        ) {
-          add(names, symbol.name, scope.directory);
-          join(symbol, scope.directory);
-          grew = true;
-        }
+      for (const symbol of file.result.symbols) {
+        if (joined.has(symbol)) continue;
+        // A declaration whose name has joined already adds nothing more,
+        // unless it is a member: its owner is its own.
+        const known = !!names.get(symbol.name)?.has(scope.directory);
+        if (known && ownerOf(symbol) === undefined) continue;
+        if (!mentions(symbol, names, scope)) continue;
+        add(names, symbol.name, scope.directory);
+        join(symbol, scope.directory);
+        grew = true;
+      }
     }
   }
   // A changed method changes its receiver's method set, and a changed

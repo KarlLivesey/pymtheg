@@ -61,6 +61,24 @@ const files = {
     'package cgu\n\nimport p "example.com/m/cg"\n\nfunc F() int { return p.Result() }\n',
   "loc/loc.go":
     "package loc\n\nfunc Closure() int {\n\tf := func(x int) int { return x }\n\treturn f(1)\n}\n",
+  // Two types of one package, each with a member of the same name that
+  // reads a changed alias: each member brings its own owner.
+  "sq/result.go":
+    "package sq\n\ntype Old struct{ Field int }\n\ntype New struct{ Field int }\n\ntype Result = Old\n\ntype Answer = Old\n",
+  "sf/a.go":
+    'package sf\n\nimport "example.com/m/sq"\n\ntype A struct{ Payload sq.Result }\n',
+  "sf/b.go":
+    'package sf\n\nimport "example.com/m/sq"\n\ntype B struct{ Payload sq.Result }\n\nfunc Make() B { return B{} }\n',
+  "sf/value.go": "package sf\n\nvar Value = Make().Payload\n",
+  "sfu/use.go":
+    'package sfu\n\nimport "example.com/m/sf"\n\nfunc Use() int { return sf.Value.Field }\n',
+  "sm/a.go":
+    'package sm\n\nimport "example.com/m/sq"\n\ntype A struct{}\n\nfunc (A) Get() sq.Answer { return sq.Answer{} }\n',
+  "sm/b.go":
+    'package sm\n\nimport "example.com/m/sq"\n\ntype B struct{}\n\nfunc (B) Get() sq.Answer { return sq.Answer{} }\n\nfunc Make() B { return B{} }\n',
+  "sm/value.go": "package sm\n\nvar Value = Make().Get()\n",
+  "smu/use.go":
+    'package smu\n\nimport "example.com/m/sm"\n\nfunc Use() int { return sm.Value.Field }\n',
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
   "zz/present.go": "package box\n\nfunc Present() {}\n",
 };
@@ -139,6 +157,20 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       () => edit("dot/dot.go", "Area() int", "Area() int64"),
     ],
     ["a file is deleted", () => rmSync(join(root, "tri/triangle.go"))],
+    [
+      "an alias two same-named fields read changes",
+      () => edit("sq/result.go", "Result = Old", "Result = New"),
+    ],
+    [
+      "an alias two same-named methods return changes",
+      () =>
+        write(
+          "sq/result.go",
+          files["sq/result.go"]
+            .replace("Result = Old", "Result = New")
+            .replace("Answer = Old", "Answer = New"),
+        ),
+    ],
     [
       "go.mod's module path changes",
       () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),
