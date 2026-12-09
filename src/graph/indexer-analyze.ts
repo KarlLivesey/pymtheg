@@ -91,8 +91,10 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
 
 /**
  * Whether `module` keeps its stored analysis without being run: it may
- * reuse it (the run's completion record, `reusing`), it has no toolchain
- * route (whose facts are not in the snapshot), and none of its inputs
+ * reuse it (the run's completion record, `reusing`), the run's settings
+ * are those the stored graph was completed under (`settingsUnchanged`: a
+ * toolchain route turned off leaves facts only a run can remove), it has
+ * no toolchain route (whose facts are not in the snapshot), and none of its inputs
  * changed: its claimed files are the ones it had, none changed or is held,
  * no context it owns changed or failed, and no dependency input changed.
  * Its stored results and decisions then stand as its own reuse would give
@@ -105,7 +107,8 @@ function unchangedModule(
   module: LanguageModule,
   claimed: readonly string[],
 ): boolean {
-  if (!run.reusing.has(module.id)) return false;
+  if (!run.reusing.has(module.id) || run.options.settingsUnchanged !== true)
+    return false;
   const setting = run.options.toolchains?.[module.id];
   if (setting !== undefined && setting !== false && setting !== null)
     return false;

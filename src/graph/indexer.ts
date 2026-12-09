@@ -86,6 +86,13 @@ export interface IndexOptions {
    * .pymtheg/settings.json). A module not listed runs source-only.
    */
   toolchains?: Readonly<Record<string, Json>>;
+  /**
+   * The settings the stored graph was completed under (the command's
+   * checkpoint: toolchain routes, trust) are the run's: a module none of
+   * whose inputs changed may then keep its analysis unread. Unknown
+   * (absent), every module is analysed.
+   */
+  settingsUnchanged?: boolean;
   rustManifest?: string;
   /** `graph.rustAllFeatures`: the Rust route's opt-in all-features pass. */
   rustAllFeatures?: boolean;

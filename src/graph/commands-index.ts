@@ -5,6 +5,7 @@ import { performance } from "node:perf_hooks";
 import {
   checkpointFrom,
   checkpointSchema,
+  readCheckpoint,
   readMetadata,
   type CommandMetadata,
 } from "./command-checkpoint.js";
@@ -186,7 +187,12 @@ export async function runCommandIndex(
     // toolchain route, which reads every source).
     const live = toolchainOn ? undefined : options.inventory;
     const snapshot = live ? await live.capture(signal) : undefined;
+    const recorded = readCheckpoint(currentStore);
     const indexed = await indexProject(root, tracked, adapter, {
+      settingsUnchanged:
+        recorded !== null &&
+        JSON.stringify(recorded.settings) ===
+          JSON.stringify(input.checkpointSettings),
       ...(live && snapshot
         ? {
             inventory: {
