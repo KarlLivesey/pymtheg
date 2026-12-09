@@ -76,6 +76,7 @@ export function FileExplorer({
                 className={`file-row ${file === f.path ? "selected" : ""}`}
                 onClick={() => onOpen(f.path)}
                 title={f.path}
+                aria-label={f.path}
               >
                 <strong>{basename(f.path)}</strong>
                 {buffers[f.path] !== undefined &&

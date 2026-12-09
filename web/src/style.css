@@ -330,8 +330,11 @@ kbd {
   min-width: 0;
   min-height: 0;
 }
+/* The file and its controls wrap rather than squeeze each other: a long
+   file name keeps a readable width, and no control leaves the viewport. */
 .workspace-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   padding: 14px 20px;
@@ -342,6 +345,7 @@ kbd {
 }
 .current-file {
   display: flex;
+  flex: 1 1 240px;
   gap: 8px;
   align-items: center;
   min-width: 0;
@@ -354,8 +358,11 @@ kbd {
 /* The behaviour controls, apart from the design check. */
 .behaviour-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   padding-left: 12px;
   border-left: 1px solid #dfe7ea;
 }
@@ -369,8 +376,15 @@ kbd {
 }
 .run-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 7px;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.behaviour-controls select {
+  max-width: 100%;
 }
 .button {
   border: 1px solid transparent;
@@ -541,7 +555,7 @@ select {
 }
 .summary-strip strong.zero {
   font-weight: 400;
-  color: #82949d;
+  color: #56697a;
 }
 .summary-strip span {
   font-size: 14px;

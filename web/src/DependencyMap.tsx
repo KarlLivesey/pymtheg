@@ -65,6 +65,13 @@ export function DependencyMap({
       <section className="dependency-map" aria-label="Component dependencies">
         <p className="map-empty">
           {root.name} has no direct consumers or dependencies.{" "}
+          <button
+            className="text-link"
+            title={root.signature}
+            onClick={() => onSelect(root.id)}
+          >
+            Explore {root.name}
+          </button>{" "}
           <button className="text-link" onClick={() => onOpen(root)}>
             Open {root.name} source ↗
           </button>
