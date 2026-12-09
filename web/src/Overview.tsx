@@ -18,13 +18,14 @@ import { reportCounts } from "./app-helpers";
 import { shownRecordId } from "./display";
 
 /** Where a row leads: an Architecture tab (optionally filtered by record
- * kind or state), one record, the code graph, or the design editor. */
+ * kind or state), one record, the code or design graph, or the design
+ * editor. */
 export type OverviewTarget =
   | { to: "architecture"; view: string; kind?: string; state?: string }
   | { to: "record"; id: string }
   | { to: "code-graph" }
-  /** The design editor, optionally on one of its analysis tabs. */
-  | { to: "editor"; tab?: "structure" };
+  | { to: "design-graph" }
+  | { to: "editor" };
 
 const words = (s: string) => s.replaceAll("_", " ").replaceAll("-", " ");
 /** Declaration kinds as a sentence names them. */
@@ -582,9 +583,9 @@ export function Overview({
         )}
         <button
           className="overview-link"
-          onClick={() => onOpen({ to: "editor", tab: "structure" })}
+          onClick={() => onOpen({ to: "design-graph" })}
         >
-          The whole design: what depends on what
+          Open the design graph
         </button>
       </article>
     </section>
