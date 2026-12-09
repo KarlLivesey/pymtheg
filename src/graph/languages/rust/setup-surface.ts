@@ -36,10 +36,13 @@ function replay(args: Args, surface: boolean): Args {
       ? {
           ...ctx,
           links: ctx.links.filter(keep),
-          files: ctx.files.map((file) => ({
-            ...file,
-            result: { ...file.result, links: file.result.links.filter(keep) },
-          })),
+          // The records' type leaves their links out; they still carry them.
+          files: ctx.files.map((file) => {
+            const { links } = file.result as { links?: { kind: string }[] };
+            return links
+              ? { ...file, result: { ...file.result, links: links.filter(keep) } }
+              : file;
+          }),
           ...(ctx.dependencyReader
             ? {
                 dependencyReader: openDependencySources(

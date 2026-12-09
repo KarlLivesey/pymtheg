@@ -9,7 +9,7 @@ const registered = new Set<WeakMap<object, unknown>>();
 /** A new cache keyed by a run's object, registered for the setup guard. */
 export function ownedCache<K extends object, V>(): WeakMap<K, V> {
   const cache = new WeakMap<K, V>();
-  registered.add(cache as unknown as WeakMap<object, unknown>);
+  registered.add(cache);
   return cache;
 }
 
