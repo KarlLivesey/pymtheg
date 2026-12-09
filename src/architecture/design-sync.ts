@@ -90,7 +90,7 @@ import { heldBefore, replaceDesignData } from "./store-design.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
-  saveStoreCheckpoint,
+  keepStoreCheckpoint,
   storeActiveRevisionId,
   type ArchitectureStore,
 } from "./store.js";
@@ -961,7 +961,7 @@ async function reconcile(
   const own = plan ? designText(content, plan) : designText(content);
   const render = sameText(own, text) ? digest : designTextHash(own);
   if (content.documents.length)
-    await saveStoreCheckpoint(
+    await keepStoreCheckpoint(
       store,
       "Loaded from .pymtheg/design",
       "design text",

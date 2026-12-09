@@ -77,6 +77,7 @@ import {
 import {
   indexRecord,
   copyIndex,
+  keepIndex,
   presentIndex,
   checkDocumentUtf8,
   readDocument,
@@ -290,6 +291,21 @@ async function currentDigestForm(store: ArchitectureStore) {
   adoptDigestForm(store.db, head, headId, () => activeRevisionId(store.db));
 }
 export async function saveStoreCheckpoint(
+  ...args: Parameters<typeof keepStoreCheckpoint>
+) {
+  return copyIndex(await keptStoreCheckpoint(...args));
+}
+/** `saveStoreCheckpoint` for a caller that does not read the saved index:
+ * it is kept for later reads, with no copy made for the caller (a copy of
+ * a large design's index is a visit per record). */
+export async function keepStoreCheckpoint(
+  ...args: Parameters<typeof keptStoreCheckpoint>
+): Promise<void> {
+  await keptStoreCheckpoint(...args);
+}
+/** Saves a checkpoint; returns its index as kept for later reads, which
+ * the caller must not change or hand on. */
+async function keptStoreCheckpoint(
   store: ArchitectureStore,
   label: string,
   source: string,
@@ -312,7 +328,7 @@ export async function saveStoreCheckpoint(
         // Kept for later reads only as a fresh read makes it: its documents
         // in path order (`snapshotDocuments`).
         (chosen, snapshot, index, expected) =>
-          presentIndex(
+          keepIndex(
             inPathOrder(index.documents)
               ? store.cache
               : new Map<string, ArchitectureIndex>(),

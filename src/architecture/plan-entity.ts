@@ -40,6 +40,26 @@ export const reviewHash = (item: PlanItem): string => {
   return hash(JSON.stringify(said));
 };
 
+/** A record's hash as link change detection reads it: without its review
+ * and baseline bookkeeping. With none of those fields of its own, that is
+ * the same text as the whole record's, so its `content` hash is it. */
+function relationshipHash(item: PlanItem, content: string): string {
+  let bookkeeping = false;
+  for (const key of reviewBookkeeping)
+    if (Object.hasOwn(item, key)) {
+      bookkeeping = true;
+      break;
+    }
+  if (!bookkeeping) return content;
+  return hash(
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(item).filter(([key]) => !reviewBookkeeping.has(key)),
+      ),
+    ),
+  );
+}
+
 /** The hash a code link records as reviewed for a record. */
 export const linkReviewHash = (record: ArchitectureEntity): string =>
   record.reviewHash ?? record.contentHash;
@@ -147,14 +167,7 @@ export function planEntity(
     ...listed,
     contentHash: content,
     reviewHash: reviewHash(item),
-    // Link change detection ignores review and baseline bookkeeping.
-    relationshipHash: hash(
-      JSON.stringify(
-        Object.fromEntries(
-          Object.entries(item).filter(([key]) => !reviewBookkeeping.has(key)),
-        ),
-      ),
-    ),
+    relationshipHash: relationshipHash(item, content),
     searchText: recordText(item, visit),
     document,
     pointer,
