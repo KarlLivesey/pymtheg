@@ -2,7 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import * as studio from "../dist/studio/service.js";
@@ -29,47 +29,50 @@ try {
       page.getByRole("button", { name: "Add planning record", exact: true }),
     ).toBeEnabled();
   }
-  await first
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
-  const saved = first.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/architecture/draft") &&
-      r.request().method() === "POST" &&
-      r.request().postDataJSON()?.draft?.item?.title === "First writer",
-  );
-  await first.getByLabel("Short title").fill("First writer");
-  if (!(await saved).ok()) throw Error("First draft was not stored");
-  await second
-    .getByRole("button", { name: "Add planning record", exact: true })
-    .click();
-  await second.getByLabel("Short title").fill("Losing writer still needs this");
-  await expect(
-    second.getByRole("alert").filter({ hasText: "another session" }),
-  ).toBeVisible();
-  await second
-    .getByRole("region", { name: "Planning record" })
-    .getByRole("button", { name: "Cancel", exact: true })
-    .click();
-  const downloaded = second.waitForEvent("download");
-  await second
-    .getByRole("button", { name: "Download local draft", exact: true })
-    .click();
-  const file = await (await downloaded).path();
-  if (!file) throw Error("No local draft artifact");
-  const content = JSON.parse(await readFile(file, "utf8"));
-  if (content?.item?.title !== "Losing writer still needs this")
-    throw Error(
-      "Conflict handling lost the local draft: " + JSON.stringify(content),
+  // Each tab keeps its own recovery draft: two tabs editing at once never
+  // block each other, and the server keeps both drafts.
+  const draft = async (page, title) => {
+    await page
+      .getByRole("button", { name: "Add planning record", exact: true })
+      .click();
+    const saved = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/architecture/draft") &&
+        r.request().method() === "POST" &&
+        r.request().postDataJSON()?.draft?.item?.title === title,
     );
-  const stored = await studio.architectureDraft(app.service);
-  if (
-    stored.draft?.kind !== "plan" ||
-    stored.draft.item.title !== "First writer"
-  )
-    throw Error("Conflicting session changed the stored draft");
+    await page.getByLabel("Short title").fill(title);
+    if (!(await saved).ok()) throw Error(`The draft "${title}" was refused`);
+    return page.evaluate(() => sessionStorage.getItem("pymtheg.draftTab"));
+  };
+  const titles = ["First writer", "Second writer"];
+  const tabs = [await draft(first, titles[0]), await draft(second, titles[1])];
+  if (!tabs[0] || tabs[0] === tabs[1]) throw Error("Tabs share a draft key");
+  for (const [i, tab] of tabs.entries()) {
+    const stored = await studio.architectureDraft(app.service, tab);
+    if (stored.draft?.kind !== "plan" || stored.draft.item.title !== titles[i])
+      throw Error(
+        `Tab ${i + 1}'s draft was not kept: ${JSON.stringify(stored)}`,
+      );
+  }
+  // A new tab works on without them and is offered one to take over.
+  const third = await context.newPage();
+  await third.goto(app.url);
+  await third
+    .getByRole("button", { name: "Architecture", exact: true })
+    .click();
+  const offer = third.getByRole("region", { name: "Draft in another tab" });
+  await offer
+    .getByRole("button", { name: "Take over that draft", exact: true })
+    .click();
+  await third
+    .getByRole("button", { name: "Restore architecture draft", exact: true })
+    .click();
+  const restored = await third.getByLabel("Short title").inputValue();
+  if (!titles.includes(restored))
+    throw Error("The taken-over draft is not either tab's: " + restored);
   console.log(
-    "Architecture conflict: retained first writer and downloadable losing local draft, including after a failed discard.",
+    "Architecture drafts per tab: two tabs keep their own drafts without conflict; a new tab takes one over and restores it.",
   );
 } finally {
   await browser?.close();
