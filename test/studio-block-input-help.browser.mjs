@@ -74,6 +74,9 @@ try {
   );
   await blocks.getByRole("button", { name: "Use amount", exact: true }).click();
   await expect(page.getByText("U001", { exact: true })).toHaveCount(0);
+  // Undo once the editor holds the edit (its history has it), not only once
+  // the finding has gone: else Undo can revert the edit before it.
+  await expect(page.locator(".cm-content")).toContainText("send(amount)");
   await blocks.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(blocks.getByLabel("amount", { exact: true })).toHaveValue("");
   await expect(page.getByText("U001", { exact: true })).toBeVisible();

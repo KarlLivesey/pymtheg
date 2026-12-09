@@ -24,6 +24,7 @@ import {
   historyField,
   undo,
   redo,
+  isolateHistory,
 } from "@codemirror/commands";
 import {
   StreamLanguage,
@@ -338,6 +339,9 @@ export function Editor(props: {
             to: editor.state.doc.length,
             insert: props.value,
           },
+          // A change made outside the editor (a block edit, say) is its own
+          // undo step: two quick ones are never undone together.
+          annotations: isolateHistory.of("full"),
         });
       } finally {
         applying.current = false;
