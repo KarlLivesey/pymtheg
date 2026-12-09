@@ -9,6 +9,7 @@ import {
 } from "./import-merge.js";
 import type { ArchitectureDocument } from "./schema.js";
 import { linkComparisonBase } from "./schema.js";
+import type { PlanListing } from "./plan-entity.js";
 import type {
   ArchitectureEdge,
   ArchitectureIndex,
@@ -207,6 +208,15 @@ export function openArchitectureWork(
     }
   const answered = (id: string) =>
     answers ? !!answers.get(id)?.length : answeredBy.has(id);
+  // A record's links are compared only through a fork of their target, its
+  // evidence, or a revision to compare them with: without any, the walk
+  // finds nothing in them, and they are not read.
+  const comparesLinks = (plan: NonNullable<PlanListing["planning"]>) =>
+    forkTargets.size > 0 ||
+    plan.hasEvidence ||
+    !!plan.linkReviewRevision ||
+    !!plan.originRevision ||
+    Object.keys(plan.linkBaselines ?? {}).length > 0;
   // A chunk of planning records at a time: the edges from them, then the
   // records their compared links lead to and the edges from those.
   function* prefetched() {
@@ -218,9 +228,10 @@ export function openArchitectureWork(
       (e) => !!e.planning,
     )) {
       read.next();
-      read.edges(chunk.map((e) => e.id));
+      const comparing = chunk.filter((e) => comparesLinks(e.planning!));
+      read.edges(comparing.map((e) => e.id));
       const targets = new Set<string>();
-      for (const e of chunk)
+      for (const e of comparing)
         for (const link of read.edgesFrom(e.id)) {
           const forks = forkTargets.get(link.to) ?? [];
           if (
@@ -280,7 +291,7 @@ export function openArchitectureWork(
         "open-question",
         "This question is still open: nothing that satisfies it is accepted or built yet.",
       );
-    const links = outgoing.get(entity.id) ?? [];
+    const links = comparesLinks(plan) ? (outgoing.get(entity.id) ?? []) : [];
     // A baseline records when a never-reviewed link was added; only an explicit review is a review.
     const referenceFor = (to: string) => {
       const { revision, state } = linkComparisonBase(plan, to);

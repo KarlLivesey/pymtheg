@@ -1755,12 +1755,12 @@ export async function planQuestionAnswers(
       () => undefined,
     );
     const answers = new Map<string, string[]>();
-    for (const record of plan.records.all())
-      if (record.kind === "question")
-        answers.set(
-          "plan:" + record.id,
-          questionAnswers(plan.records, progress, record.id),
-        );
+    // The questions alone, read by kind in plan order.
+    for (const record of plan.records.ofKinds(new Set(["question"])))
+      answers.set(
+        "plan:" + record.id,
+        questionAnswers(plan.records, progress, record.id),
+      );
     return answers;
   });
 }
