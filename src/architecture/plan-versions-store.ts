@@ -181,13 +181,46 @@ function readPlanDocument(
  * when the project has no plan. With `orEmpty`, a project with no records
  * yet reads as an empty plan, and a write creates the planning store, so a
  * version can be started before its first record. */
-/** Test hooks, unset in use: a save or a writer is made to land at a
- * known point of a plan read. `opened`: after the plan is opened, before
- * the caller reads it; `ordering`: while the build order is computed. */
-export const planReadHooks: {
-  opened?: () => Promise<void> | void;
-  ordering?: () => void;
-} = {};
+/** Test hook, unset in use: a save lands after the plan is opened and
+ * before the caller reads it. */
+export const planReadHooks: { opened?: () => Promise<void> } = {};
+
+/** The head plan: its revision, and a reader of its records. */
+function headPlan(store: ArchitectureStore): PlanReading {
+  const revision = storeActiveRevisionId(store) ?? "";
+  return {
+    revision,
+    records: planRecordsReader(
+      store.db,
+      () => {
+        // Checked as the head plan is read elsewhere (refused when invalid).
+        readPlanDocument(store);
+        return planItemsAt(store, revision);
+      },
+      readNativePlanPaths(store),
+    ),
+  };
+}
+
+/**
+ * `use` in one read transaction of the store (inside one already open,
+ * that one), with the head plan read at its start: the revision labels
+ * what `use` reads, and the records are read in the same state. A plan
+ * opened before (`withPlan`'s) may be older by then.
+ */
+export function readPlanAt<T>(
+  store: ArchitectureStore,
+  use: (plan: PlanReading) => T,
+): T {
+  const db = store.db;
+  if (db.isTransaction) return use(headPlan(store));
+  db.exec("BEGIN");
+  try {
+    return use(headPlan(store));
+  } finally {
+    db.exec("COMMIT");
+  }
+}
 
 export async function withPlan<T>(
   input: CodeLinkOptions & { orEmpty?: boolean },
@@ -222,26 +255,8 @@ export async function withPlan<T>(
         ))
     )
       throw new PlanVersionError("no-plan", noPlan(!!store));
-    // The head revision is read where it is first used, in the caller's
-    // read of the plan: read before it, a save landing between would
-    // label one state with another's revision.
-    let revision: string | undefined;
-    const head = () => (revision ??= storeActiveRevisionId(store) ?? "");
-    const plan: PlanReading = {
-      get revision() {
-        return head();
-      },
-      records: planRecordsReader(
-        store.db,
-        () => {
-          // Checked as the head plan is read elsewhere (refused when invalid).
-          readPlanDocument(store);
-          return planItemsAt(store, head());
-        },
-        readNativePlanPaths(store),
-      ),
-    };
-    await planReadHooks.opened?.();
+    const plan = headPlan(store);
+    if (planReadHooks.opened) await planReadHooks.opened();
     // A write takes the store's write lock after the graph sync, waiting
     // for another writer without a deadline, and writes in that transaction.
     try {
