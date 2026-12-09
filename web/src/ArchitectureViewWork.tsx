@@ -11,8 +11,11 @@ import {
 /** Items grouped by kind, in the order each kind first appears. */
 function kindsOf<T extends { kind: string }>(items: T[]): [string, T[]][] {
   const groups = new Map<string, T[]>();
-  for (const item of items)
-    groups.set(item.kind, [...(groups.get(item.kind) ?? []), item]);
+  for (const item of items) {
+    const group = groups.get(item.kind);
+    if (group) group.push(item);
+    else groups.set(item.kind, [item]);
+  }
   return [...groups];
 }
 
@@ -116,23 +119,47 @@ export function ArchitectureViewWork({
       ) : (
         (["authored", "imported"] as const).map((origin) => {
           const items = work.filter((issue) => issue.origin === origin);
+          // Every gap of each kind (the whole list is loaded; "Show more"
+          // pages it here): a kind's count and shared message are its own,
+          // not its shown page's.
+          const everyOfKind = new Map(kindsOf(items));
+          // A kind the server reads a page at a time says how many there
+          // are in all (`kindTotal`): counts are those totals.
+          const totalOf = (all: typeof items) =>
+            Math.max(all.length, all[0]!.kindTotal ?? 0);
+          const total = [...everyOfKind.values()].reduce(
+            (sum, all) => sum + totalOf(all),
+            0,
+          );
           const content = (
             <>
               {/* Gaps of one kind together: its name, and its message once
                   when every gap of that kind says the same. */}
               {kindsOf(items.slice(0, visibleCount)).map(([kind, gaps]) => {
-                const shared = gaps.every((g) => g.message === gaps[0]!.message)
-                  ? gaps[0]!.message
-                  : "";
+                const all = everyOfKind.get(kind)!;
+                // With some of the kind not here, no advice is claimed shared.
+                const count = totalOf(all);
+                const shared =
+                  count === all.length &&
+                  all.every((g) => g.message === all[0]!.message)
+                    ? all[0]!.message
+                    : "";
                 const name = kind.replaceAll("-", " ");
                 const label = name.charAt(0).toUpperCase() + name.slice(1);
-                const count = items.filter((g) => g.kind === kind).length;
                 return (
                   <section key={kind} aria-label={label}>
                     <h4>
                       {label} ({count})
                     </h4>
                     {shared && <p>{shared}</p>}
+                    {count > all.length && (
+                      // What is listed, and how many Studio was not sent
+                      // (no "Show more" brings those).
+                      <p className="muted">
+                        {gaps.length} of {count} listed here;{" "}
+                        {count - all.length} not read into this view.
+                      </p>
+                    )}
                     <ul className="attention-items" role="list">
                       {gaps.map((issue, i) => (
                         <li key={i}>
@@ -177,7 +204,7 @@ export function ArchitectureViewWork({
           );
           return origin === "authored" ? (
             <section key={origin} aria-label="Your planning work">
-              <h3>Your planning work ({items.length})</h3>
+              <h3>Your planning work ({total})</h3>
               {items.length ? content : <p>No native planning gaps found.</p>}
             </section>
           ) : (
@@ -185,7 +212,7 @@ export function ArchitectureViewWork({
             // planning work above.
             <details key={origin} className="attention-imported">
               <summary>
-                <h3>Imported records and mapping gaps ({items.length})</h3>
+                <h3>Imported records and mapping gaps ({total})</h3>
               </summary>
               <p>
                 These come from imported records. Unresolved type references may

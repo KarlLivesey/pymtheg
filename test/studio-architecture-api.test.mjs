@@ -1455,6 +1455,44 @@ test("a planning record shows its requirement links to code and their state afte
         [{ item: "N1", title: "first planned", state: "planned", ready: true }],
       ],
     );
+    // Drift is read one page at a time (100 of a kind, a hang backstop):
+    // the gaps it lists say how many there are in all. D0 supports 101
+    // records, each with its own code, and no code connects them.
+    await writeFile(
+      join(root, "drift.ts"),
+      Array.from(
+        { length: 102 },
+        (_, i) => `export function d${i}() { return ${i}; }\n`,
+      ).join(""),
+    );
+    await reindex();
+    await changePlanVersion({
+      root,
+      action: "plan",
+      items: Array.from({ length: 102 }, (_, i) => ({
+        item: `D${i}`,
+        title: `d${i}`,
+        kind: "module",
+        code: [`d${i}`],
+        ...(i === 0
+          ? {
+              connections: Array.from({ length: 101 }, (_, j) => ({
+                kind: "supports",
+                to: `D${j + 1}`,
+              })),
+            }
+          : {}),
+      })),
+    });
+    const drift = (
+      await ok(
+        "architecture/work?revision=" + (await ok("architecture")).index.id,
+      )
+    ).filter((i) => i.kind === "plan-drift");
+    assert.deepEqual(
+      [drift.length, [...new Set(drift.map((i) => i.kindTotal))]],
+      [100, [101]],
+    );
   });
   // Closing Studio drops the project's kept code statuses; however many
   // projects are read in turn, at most a few keep answers.
