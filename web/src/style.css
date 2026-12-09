@@ -1285,6 +1285,27 @@ select {
   gap: 8px;
   margin-top: 22px;
 }
+/* The guide's text scrolls inside the dialog; its action stays below it. */
+.modal.guide-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.guide-body {
+  overflow: auto;
+  min-height: 0;
+  padding: var(--space-8) var(--space-8) 0;
+}
+/* The dialog clips its edges, so the focus ring is drawn inside. */
+.guide-body:focus-visible {
+  outline-offset: -2px;
+}
+.guide-modal .modal-actions {
+  margin: 0;
+  padding: 14px var(--space-8) var(--space-8);
+  border-top: 1px solid #e3eaee;
+}
 @media (max-width: 1150px) {
   .app-shell {
     grid-template-columns: 185px minmax(0, 1fr);
