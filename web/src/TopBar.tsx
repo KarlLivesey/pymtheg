@@ -72,6 +72,13 @@ export function TopBar({
       <nav className="view-switch" aria-label="Views">
         <button
           className="quiet-action"
+          aria-pressed={overviewOpen}
+          onClick={onOverview}
+        >
+          Overview
+        </button>
+        <button
+          className="quiet-action"
           aria-pressed={!overviewOpen && !architectureOpen && !codeGraphOpen}
           onClick={onDesignEditor}
         >
