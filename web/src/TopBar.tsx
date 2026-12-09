@@ -13,6 +13,7 @@ export function TopBar({
   overviewOpen,
   architectureOpen,
   codeGraphOpen,
+  designGraphOpen,
   modalOpen,
   onSetup,
   onImport,
@@ -21,6 +22,7 @@ export function TopBar({
   onDesignEditor,
   onArchitecture,
   onCodeGraph,
+  onDesignGraph,
   onGuide,
 }: {
   project: ProjectView | null;
@@ -28,6 +30,7 @@ export function TopBar({
   overviewOpen: boolean;
   architectureOpen: boolean;
   codeGraphOpen: boolean;
+  designGraphOpen: boolean;
   modalOpen: boolean;
   onSetup: () => void;
   onImport: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -36,6 +39,7 @@ export function TopBar({
   onDesignEditor: () => void;
   onArchitecture: () => void;
   onCodeGraph: () => void;
+  onDesignGraph: () => void;
   onGuide: () => void;
 }) {
   const reportInput = useRef<HTMLInputElement>(null);
@@ -79,14 +83,19 @@ export function TopBar({
         </button>
         <button
           className="quiet-action"
-          aria-pressed={!overviewOpen && !architectureOpen && !codeGraphOpen}
+          aria-pressed={
+            !overviewOpen &&
+            !architectureOpen &&
+            !codeGraphOpen &&
+            !designGraphOpen
+          }
           onClick={onDesignEditor}
         >
           Design editor
         </button>
         <button
           className="quiet-action"
-          aria-pressed={architectureOpen && !codeGraphOpen}
+          aria-pressed={architectureOpen && !codeGraphOpen && !designGraphOpen}
           onClick={onArchitecture}
         >
           Architecture
@@ -97,6 +106,13 @@ export function TopBar({
           onClick={onCodeGraph}
         >
           Code graph
+        </button>
+        <button
+          className="quiet-action"
+          aria-pressed={designGraphOpen}
+          onClick={onDesignGraph}
+        >
+          Design graph
         </button>
       </nav>
       <div className="top-actions">
