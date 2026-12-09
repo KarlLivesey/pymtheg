@@ -19,7 +19,8 @@ import {
   type ModelMemo,
 } from "./project.js";
 import type { KeptParses } from "./project-parses.js";
-import { checkSummaries, names, summarized } from "./stored-summary.js";
+import { checkSummaries, summarized } from "./stored-summary.js";
+import { count } from "../../work.js";
 
 /**
  * The complete records naming each edited or failed file, read for a light
@@ -58,12 +59,38 @@ async function linkedRecords(
       paths,
       asked,
     );
+  // Each file's recorded names are looked up once; a record that holds its
+  // links (a held one) is searched for each asked path.
   const naming = context.files
-    .filter((file) => [...asked].some((path) => names(file, path)))
+    .filter((file) => {
+      if (recordedPaths(file)?.some((path) => asked.has(path))) return true;
+      if (!file.result.links.length) return false;
+      const links = JSON.stringify(file.result.links);
+      return [...asked].some((path) => links.includes(JSON.stringify(path)));
+    })
     .map((file) => file.path);
   const whole = naming.length ? await context.fullRecords!(naming) : [];
-  return (path) => whole.filter((file) => names(file, path));
+  count("analyze.typescript.namedRecords", whole.length);
+  const byPath = new Map<string, GraphFile[]>();
+  for (const file of whole) {
+    const recorded = recordedPaths(file);
+    const links = recorded ? undefined : JSON.stringify(file.result.links);
+    for (const path of recorded
+      ? recorded.filter((item) => asked.has(item))
+      : [...asked].filter((item) => links!.includes(JSON.stringify(item))))
+      byPath.set(path, [...(byPath.get(path) ?? []), file]);
+  }
+  return (path) => byPath.get(path) ?? [];
 }
+
+/** A record's recorded `linkPaths` (stored-summary.ts), if it has them. */
+const recordedPaths = (file: GraphFile): string[] | undefined => {
+  const recorded = (file.result.data as { linkPaths?: unknown } | undefined)
+    ?.linkPaths;
+  return Array.isArray(recorded)
+    ? recorded.filter((path): path is string => typeof path === "string")
+    : undefined;
+};
 
 /** The kept state name of the project model's per-file memo. */
 const MODEL_MEMO = "project-model-memo";
