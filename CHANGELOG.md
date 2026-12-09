@@ -1,5 +1,25 @@
 # Changes
 
+## 0.6.7
+
+Studio gains a design graph, its Overview shows its first card in under 2 s on a 10,000-record design, every view has one clear main action and plain wording, and large designs open and plan faster with less memory.
+
+### New
+
+- Studio has a Design graph view of the plan's groups and records and how they connect (#1254)
+- The Overview shows its figures first, fills each card as its part arrives, and lists where the main components sit (#1266); its version progress and next-to-build come from one pass, about 8 s instead of 11 s for a 100,000-record version (#1279)
+- Studio says "finding" for what a check found wrong, "records" for planning records and "your code" for source files, everywhere it shows them (#1269, #1274)
+- Each Studio view has one main action and a heading in the same place: editing a record, applying drift to the plan, Add planning record, and "Got it" in the Guide (#1275, #1276, #1278, #1280, #1283)
+- The Design editor has one Text/Blocks switch, one-line help, plain file lists and a heading naming the file it edits (#1268, #1270, #1272, #1277)
+- The Architecture view's rarer actions sit in one More menu, its record kinds share the tab row, and record rows show a plain one-line summary (#1265, #1282, #1283)
+- A large design's first open, build order and work list are faster: about 4 s instead of 13 s for a 100,000-record build order, and 3 s instead of 4.5 s for its work list (#1264, #1267, #1271)
+- A running Studio or MCP server holds far less memory for a large design: about 34 MiB instead of 120 MiB after opening a 100,000-record design (#1281), and a records page allocates about half as much (#1284)
+
+### Fixes
+
+- Keyboard focus returns to More after naming a version, the editor has a heading while the project loads, and Safari reads the run history as a list (#1273)
+- Table headings in Plan versions meet contrast requirements (#1273)
+
 ## 0.6.6
 
 Studio now opens on an overview of your design, its screens are quieter and easier to use, and large designs and one-file code edits are much faster.

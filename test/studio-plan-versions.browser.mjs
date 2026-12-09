@@ -384,13 +384,54 @@ try {
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
-  await panel.getByRole("button", { name: "v1 (finished)" }).click();
+  // The picker follows the latest choice at once, and a read for an earlier
+  // choice never lands over a later one: v1's read is held while v2 is
+  // chosen again.
+  const picker = panel.getByLabel("Version", { exact: true });
+  const v1Read = /\/api\/plan-versions\?version=v1$/;
+  let releaseV1;
+  const heldV1 = new Promise((resolve) => (releaseV1 = resolve));
+  await page.route(v1Read, async (route) => {
+    await heldV1;
+    await route.continue();
+  });
+  await picker.selectOption("v1");
+  await expect(picker).toHaveValue("v1");
+  await expect(panel.getByText("Reading version v1")).toBeVisible();
+  const v2Read = page.waitForResponse(/\/api\/plan-versions\?version=v2$/);
+  await picker.selectOption("v2");
+  releaseV1();
+  await v2Read;
+  await expect(
+    panel.getByRole("heading", { name: "Version v2 (open)" }),
+  ).toBeVisible();
+  await expect(picker).toHaveValue("v2");
+  await page.unroute(v1Read);
+  // The chosen version stays a choice, with its own details, when it is no
+  // longer among the newest versions listed.
+  await page.route(v1Read, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        versions: body.versions.filter((ver) => ver.id !== "v1"),
+      },
+    });
+  });
+  await picker.selectOption("v1");
+  await expect(picker.locator("option:checked")).toHaveText("v1 (finished)");
+  await expect(
+    panel.getByRole("heading", { name: "Version v1 (finished)" }),
+  ).toBeVisible();
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
   );
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Carried to next (needs the totals API)",
   );
+  await page.unroute(v1Read);
   // Review gates: a reviewer scores a target on the gate's criteria, and a
   // change to the design under review is frozen as a new round.
   const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");

@@ -51,6 +51,18 @@ try {
     "Review",
     signal,
   );
+  // Two requirements with no acceptance check: gaps of one kind.
+  for (const [id, title] of [
+    ["R10", "Keep orders"],
+    ["R11", "Keep payments"],
+  ])
+    state = await studio.savePlanItem(
+      app.service,
+      state.id,
+      { ...newPlanItem(id), title },
+      "Plan",
+      signal,
+    );
   await studio.editArchitectureDocument(
     app.service,
     state.id,
@@ -108,6 +120,17 @@ try {
     .click();
   await expect(work).toContainText("Linked target “api” changed");
   await expect(work).toContainText("API review");
+  // Gaps of one kind are listed together, their shared advice said once.
+  const missing = work
+    .getByRole("region", { name: "Your planning work" })
+    .getByRole("region", { name: "Missing criteria" });
+  await expect(missing.getByRole("heading")).toHaveText("Missing criteria (2)");
+  await expect(
+    missing.getByText("Describe an observable acceptance check."),
+  ).toHaveCount(1);
+  await expect(missing.getByRole("listitem")).toHaveCount(2);
+  await expect(missing).toContainText("Keep orders");
+  await expect(missing).toContainText("Keep payments");
   await page.screenshot({
     path: browserEvidence("product-audit/planning-needs-attention.png"),
     fullPage: true,
