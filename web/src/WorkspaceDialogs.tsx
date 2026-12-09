@@ -281,7 +281,7 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
           <li>Importing documents and records does not check them.</li>
         </ul>
         {/* The guide's one action: back to the design. */}
-        <div className="modal-actions">
+        <div className="modal-actions sticky-actions">
           <button className="button primary" onClick={onClose}>
             Got it
           </button>

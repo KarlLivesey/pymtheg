@@ -255,6 +255,10 @@ try {
   await expect(drift).toContainText(
     "plan the connection (calls; it is in the offered change)",
   );
+  // Applying the offered change is the view's one primary action.
+  await expect(
+    page.locator(".code-graph-view .button.primary:visible"),
+  ).toHaveText(["Apply to plan"]);
   await drift.getByRole("button", { name: "Apply to plan" }).click();
   const confirm = drift.getByRole("group", {
     name: "Apply these plan changes?",

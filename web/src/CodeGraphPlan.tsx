@@ -346,6 +346,56 @@ export function PlanDrift({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
+      {/* The view's one main action: make the plan say what the code
+          does. It comes first; the items it covers are listed below. */}
+      {change &&
+        (confirming ? (
+          <div role="group" aria-label="Apply these plan changes?">
+            <p>
+              Apply these changes to the plan? They make it say what the code
+              does{change.partial ? " for the records listed" : ""}.
+            </p>
+            <ul aria-label="Plan changes">
+              {change.items.flatMap((c) => [
+                ...(c.connections ?? []).map((x) => (
+                  <li key={`+${c.item}${x.kind}${x.to}`}>
+                    Connect {titled(c.item)} {x.kind} {titled(x.to)}
+                  </li>
+                )),
+                ...(c.disconnect ?? []).map((x) => (
+                  <li key={`-${c.item}${x.kind}${x.to}`}>
+                    Disconnect {titled(c.item)} {x.kind} {titled(x.to)}
+                  </li>
+                )),
+              ])}
+            </ul>
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => void apply()}
+            >
+              Apply
+            </button>{" "}
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setConfirming(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => {
+              setLeft(null);
+              setConfirming(true);
+            }}
+          >
+            Apply to plan
+          </button>
+        ))}
       {drift.unplanned.length > 0 && (
         <>
           <p>In the code, not in the plan:</p>
@@ -417,50 +467,6 @@ export function PlanDrift({
           </ul>
         </>
       )}
-      {change &&
-        (confirming ? (
-          <div role="group" aria-label="Apply these plan changes?">
-            <p>
-              Apply these changes to the plan? They make it say what the code
-              does{change.partial ? " for the records listed" : ""}.
-            </p>
-            <ul aria-label="Plan changes">
-              {change.items.flatMap((c) => [
-                ...(c.connections ?? []).map((x) => (
-                  <li key={`+${c.item}${x.kind}${x.to}`}>
-                    Connect {titled(c.item)} {x.kind} {titled(x.to)}
-                  </li>
-                )),
-                ...(c.disconnect ?? []).map((x) => (
-                  <li key={`-${c.item}${x.kind}${x.to}`}>
-                    Disconnect {titled(c.item)} {x.kind} {titled(x.to)}
-                  </li>
-                )),
-              ])}
-            </ul>
-            <button type="button" onClick={() => void apply()}>
-              Apply
-            </button>{" "}
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setConfirming(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => {
-              setLeft(null);
-              setConfirming(true);
-            }}
-          >
-            Apply to plan
-          </button>
-        ))}
     </section>
   );
 }

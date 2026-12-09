@@ -123,12 +123,14 @@ try {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(guide).toBeFocused();
-  // Its one action, "Got it", closes it the same way.
+  // Its one action, "Got it", is in view without scrolling and closes it
+  // the same way.
   await guide.click();
-  await page
+  const gotIt = page
     .getByRole("dialog")
-    .getByRole("button", { name: "Got it" })
-    .click();
+    .getByRole("button", { name: "Got it" });
+  await expect(gotIt).toBeInViewport({ ratio: 1 });
+  await gotIt.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(guide).toBeFocused();
   await page
