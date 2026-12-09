@@ -156,6 +156,29 @@ try {
   await expect(stale.locator(":scope > p")).toHaveCount(0);
   await expect(stale.getByRole("listitem")).toHaveCount(100);
   await expect(stale.getByRole("listitem").first()).toContainText("Review A.");
+  // A kind the server lists only a page of (plan drift) counts all of it,
+  // claims no shared advice, and says how many are listed.
+  answerWith = Array.from({ length: 100 }, () => ({
+    id: "plan:API-review",
+    kind: "plan-drift",
+    origin: "authored",
+    target: "plan:R03",
+    message: "The plan says it, but the code does not show it.",
+    kindTotal: 101,
+  }));
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Needs attention", exact: true })
+    .click();
+  const drift = work
+    .getByRole("region", { name: "Your planning work" })
+    .getByRole("region", { name: "Plan drift" });
+  await expect(drift.getByRole("heading")).toHaveText("Plan drift (101)");
+  await expect(drift.locator(":scope > p")).toHaveText([
+    "The first 100 of 101 are listed here.",
+  ]);
   answerWith = null;
   await page
     .getByRole("button", { name: "Design records", exact: true })

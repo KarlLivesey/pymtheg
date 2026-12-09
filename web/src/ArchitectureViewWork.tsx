@@ -11,8 +11,11 @@ import {
 /** Items grouped by kind, in the order each kind first appears. */
 function kindsOf<T extends { kind: string }>(items: T[]): [string, T[]][] {
   const groups = new Map<string, T[]>();
-  for (const item of items)
-    groups.set(item.kind, [...(groups.get(item.kind) ?? []), item]);
+  for (const item of items) {
+    const group = groups.get(item.kind);
+    if (group) group.push(item);
+    else groups.set(item.kind, [item]);
+  }
   return [...groups];
 }
 
@@ -126,18 +129,27 @@ export function ArchitectureViewWork({
                   when every gap of that kind says the same. */}
               {kindsOf(items.slice(0, visibleCount)).map(([kind, gaps]) => {
                 const all = everyOfKind.get(kind)!;
-                const shared = all.every((g) => g.message === all[0]!.message)
-                  ? all[0]!.message
-                  : "";
+                // A kind the server reads a page at a time says how many
+                // there are; with some not here, no advice is claimed shared.
+                const count = Math.max(all.length, all[0]!.kindTotal ?? 0);
+                const shared =
+                  count === all.length &&
+                  all.every((g) => g.message === all[0]!.message)
+                    ? all[0]!.message
+                    : "";
                 const name = kind.replaceAll("-", " ");
                 const label = name.charAt(0).toUpperCase() + name.slice(1);
-                const count = all.length;
                 return (
                   <section key={kind} aria-label={label}>
                     <h4>
                       {label} ({count})
                     </h4>
                     {shared && <p>{shared}</p>}
+                    {count > all.length && (
+                      <p className="muted">
+                        The first {all.length} of {count} are listed here.
+                      </p>
+                    )}
                     <ul className="attention-items" role="list">
                       {gaps.map((issue, i) => (
                         <li key={i}>
