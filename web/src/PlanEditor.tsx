@@ -526,62 +526,66 @@ export function PlanEditor({
           }}
         />
       )}
-
-      <button
-        className="button primary"
-        disabled={
-          busy ||
-          sourceBusy ||
-          idConflict ||
-          (editing && !item.id.trim()) ||
-          !item.title.trim() ||
-          !item.owner.trim()
-        }
-        onClick={() => {
-          if (target.trim()) {
-            setError(
-              "There is an unfinished link. Choose Add link, or clear its target, before saving this record.",
-            );
-            return;
+      {/* Save and Cancel stay in view at the bottom of the form, beside
+          whichever field was just changed. */}
+      <div className="plan-editor-actions">
+        <button
+          className="button primary"
+          disabled={
+            busy ||
+            sourceBusy ||
+            idConflict ||
+            (editing && !item.id.trim()) ||
+            !item.title.trim() ||
+            !item.owner.trim()
           }
-          setBusy(true);
-          setError("");
-          void api("architecture/plan", {
-            revision,
-            target: targetRecord,
-            item: item.id.trim()
-              ? planItemSchema.parse(item)
-              : {
-                  id: "",
-                  ...planItemSchema
-                    .omit({ id: true })
-                    .parse(
-                      Object.fromEntries(
-                        Object.entries(item).filter(([key]) => key !== "id"),
+          onClick={() => {
+            if (target.trim()) {
+              setError(
+                "There is an unfinished link. Choose Add link, or clear its target, before saving this record.",
+              );
+              return;
+            }
+            setBusy(true);
+            setError("");
+            void api("architecture/plan", {
+              revision,
+              target: targetRecord,
+              item: item.id.trim()
+                ? planItemSchema.parse(item)
+                : {
+                    id: "",
+                    ...planItemSchema
+                      .omit({ id: true })
+                      .parse(
+                        Object.fromEntries(
+                          Object.entries(item).filter(([key]) => key !== "id"),
+                        ),
                       ),
-                    ),
-                },
-            label: (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
-            answer: "saved",
-          })
-            .then((raw) => onSaved((raw as { record: string }).record))
-            .catch((e) => {
-              setError(String(e));
-              if (
-                e instanceof ApiError &&
-                e.status === 409 &&
-                e.conflictKind !== "request"
-              )
-                setConflict(true);
+                  },
+              label:
+                (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
+              answer: "saved",
             })
-            .finally(() => setBusy(false));
-        }}
-      >
-        {busy ? "Saving record…" : "Save planning record"}
-      </button>
-      <button className="button secondary" disabled={busy} onClick={onCancel}>
-        Cancel
-      </button>
+              .then((raw) => onSaved((raw as { record: string }).record))
+              .catch((e) => {
+                setError(String(e));
+                if (
+                  e instanceof ApiError &&
+                  e.status === 409 &&
+                  e.conflictKind !== "request"
+                )
+                  setConflict(true);
+              })
+              .finally(() => setBusy(false));
+          }}
+        >
+          {busy ? "Saving record…" : "Save planning record"}
+        </button>
+        <button className="button secondary" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
     </section>
   );
 }

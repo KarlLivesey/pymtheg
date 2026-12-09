@@ -99,9 +99,14 @@ try {
   // A record saved without an ID got the first readable one.
   await expect(form.getByLabel("Record ID")).toHaveValue("R1");
   await form.getByLabel("Status", { exact: true }).selectOption("accepted");
-  await form
-    .getByRole("button", { name: "Save planning record", exact: true })
-    .click();
+  // Save stays in view beside the field just changed, however long the
+  // form below it is.
+  const save = form.getByRole("button", {
+    name: "Save planning record",
+    exact: true,
+  });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.click();
   await expect(form).toHaveCount(0);
   await page
     .getByRole("button", { name: "Revision changes", exact: true })
