@@ -42,6 +42,7 @@ import {
   plannedUnplaced,
   planVersionConnections,
   planVersionStatus,
+  planReadHooks,
   requirePlanSnapshot,
   saveRecords,
 } from "../dist/architecture/plan-versions-store.js";
@@ -2621,6 +2622,49 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ["B", []],
         ],
       );
+      // A build-order read holds no shared lock while it orders: a writer
+      // with no busy timeout commits then, and the read, seeing a save,
+      // reads again.
+      const { DatabaseSync } = await import("node:sqlite");
+      planReadHooks.ordering = () => {
+        planReadHooks.ordering = undefined;
+        const writer = new DatabaseSync(storagePath(twice, "planning"));
+        try {
+          writer.exec("PRAGMA busy_timeout = 0");
+          writer.exec("BEGIN IMMEDIATE");
+          writer.exec("INSERT INTO meta VALUES ('test-touch', '1')");
+          writer.exec("DELETE FROM meta WHERE key = 'test-touch'");
+          writer.exec("COMMIT");
+        } finally {
+          writer.close();
+        }
+      };
+      try {
+        assert.deepEqual(
+          (await planBuildOrder(at)).items.map((i) => i.item),
+          ["A", "B"],
+        );
+      } finally {
+        planReadHooks.ordering = undefined;
+      }
+      // A save landing after the plan is opened and before it is read is
+      // in the answer, labelled with its revision.
+      planReadHooks.opened = async () => {
+        planReadHooks.opened = undefined;
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: "N9", title: "Later" }],
+        });
+      };
+      let late;
+      try {
+        late = await planBuildOrder(at);
+      } finally {
+        planReadHooks.opened = undefined;
+      }
+      assert.ok(late.items.some((i) => i.item === "N9"));
+      assert.equal(late.revision, (await planBuildOrder(at)).revision);
     } finally {
       await rm(twice, { recursive: true, force: true });
     }

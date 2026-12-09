@@ -23,7 +23,8 @@ import {
 } from "./plan-versions.js";
 import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
-import { withPlan } from "./plan-versions-store.js";
+import { planReadHooks, withPlan } from "./plan-versions-store.js";
+import { storeActiveRevisionId } from "./store.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import type { PlanLocation } from "./schema.js";
 
@@ -149,44 +150,72 @@ export function readyOrder(
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   const offset = input.offset ?? 0;
   const limit = input.limit ?? 50;
-  return withPlan(input, false, (store, plan, code) =>
-    // Every batch is read in one state of the store: a save landing
-    // between two batches would judge part of the version under another.
-    inOneRead(store.db, () => {
-      const db = store.db;
-      const open = table.openVersion(db);
-      if (!open) return buildOrder(plan, null, [], offset, limit);
-      // Entries are judged a chunk at a time, their records, satisfiers,
-      // parts and code links read together as a status pass reads them
-      // (`batchedReads`); the judge is one for the whole version.
-      const reads = batchedReads(plan.records, code);
-      let entries = new Map<string, PlanVersionEntry>();
-      const judge = progressContext(
-        reads.records,
-        reads.linksOf,
-        (id) => entries.get(id) ?? table.versionEntry(db, open.id, id),
-      );
-      // The records still to build, in version order.
-      const order: ToBuild[] = [];
-      for (const chunk of chunks(table.versionEntries(db, open.id))) {
-        // An entry its own state settles is judged without its
-        // satisfiers or parts: they are not read ahead for it.
-        reads.read(
-          chunk.map((entry) => entry.item),
-          chunk
-            .filter((entry) => !settledEntry.has(entry.state))
-            .map((entry) => entry.item),
+  return withPlan(input, false, (store, plan, code) => {
+    const db = store.db;
+    for (;;) {
+      // Who is still to build and who waits for whom, read in one state of
+      // the store (a save landing between two batches would judge part of
+      // the version under another), the revision with them.
+      const read = inOneRead(db, () => {
+        const seen = dataVersion(db);
+        const at: PlanReading = {
+          records: plan.records,
+          revision: storeActiveRevisionId(store) ?? "",
+        };
+        const open = table.openVersion(db);
+        if (!open) return { seen, at, open: null, order: [], waits: null };
+        // Entries are judged a chunk at a time, their records, satisfiers,
+        // parts and code links read together as a status pass reads them
+        // (`batchedReads`); the judge is one for the whole version.
+        const reads = batchedReads(at.records, code);
+        let entries = new Map<string, PlanVersionEntry>();
+        const judge = progressContext(
+          reads.records,
+          reads.linksOf,
+          (id) => entries.get(id) ?? table.versionEntry(db, open.id, id),
         );
-        entries = new Map(chunk.map((entry) => [entry.item, entry]));
-        for (const entry of chunk) {
-          const state = judge.state(entry.item);
-          if (state === "planned" || state === "unverified")
-            order.push({ item: entry.item, group: entry.group, state });
+        // The records still to build, in version order.
+        const order: ToBuild[] = [];
+        for (const chunk of chunks(table.versionEntries(db, open.id))) {
+          // An entry its own state settles is judged without its
+          // satisfiers or parts: they are not read ahead for it.
+          reads.read(
+            chunk.map((entry) => entry.item),
+            chunk
+              .filter((entry) => !settledEntry.has(entry.state))
+              .map((entry) => entry.item),
+          );
+          entries = new Map(chunk.map((entry) => [entry.item, entry]));
+          for (const entry of chunk) {
+            const state = judge.state(entry.item);
+            if (state === "planned" || state === "unverified")
+              order.push({ item: entry.item, group: entry.group, state });
+          }
         }
-      }
-      return buildOrder(plan, open.id, order, offset, limit);
-    }),
-  );
+        return { seen, at, open: open.id, order, waits: waitsOf(at, order) };
+      });
+      // Ordered with no read open: a writer is not kept waiting meanwhile.
+      planReadHooks.ordering?.();
+      if (!read.open || !read.waits)
+        return buildOrder(read.at, null, [], offset, limit);
+      const ordered = orderOf(read.order, read.waits);
+      // The page's records, read in the same state: when another
+      // connection saved since, all of it is read again.
+      const page = inOneRead(db, () =>
+        dataVersion(db) === read.seen
+          ? pageOf(
+              read.at,
+              emptyNext(read.at.revision, read.open, offset),
+              read.order,
+              read.waits,
+              ordered,
+              limit,
+            )
+          : null,
+      );
+      if (page) return page;
+    }
+  });
 }
 
 /** One record of a version still to build, as its judging pass found it. */
@@ -207,9 +236,20 @@ export function buildOrder(
   offset: number,
   limit: number,
 ): PlanNext {
-  const empty: PlanNext = {
+  const empty = emptyNext(plan.revision, version, offset);
+  if (version === null) return empty;
+  const waits = waitsOf(plan, order);
+  return pageOf(plan, empty, order, waits, orderOf(order, waits), limit);
+}
+
+function emptyNext(
+  revision: string,
+  version: string | null,
+  offset: number,
+): PlanNext {
+  return {
     schema: planVersionsSchema,
-    revision: plan.revision,
+    revision,
     version,
     total: 0,
     ready: 0,
@@ -219,7 +259,12 @@ export function buildOrder(
     cycles: [],
     cyclesTotal: 0,
   };
-  if (version === null) return empty;
+}
+
+/** Who waits for whom (both still to build), and why: read from each
+ * record's own connections, a chunk at a time. */
+type Waits = Map<string, Map<string, string>>;
+function waitsOf(plan: PlanReading, order: readonly ToBuild[]): Waits {
   const position = new Map(order.map((o, index) => [o.item, index]));
   // Who waits for whom (both still to build), and why.
   const waits = new Map<string, Map<string, string>>(
@@ -242,6 +287,17 @@ export function buildOrder(
         else if (kind === "satisfies") wait(target, item, "satisfied by");
       }
   }
+  return waits;
+}
+
+/** The order to build in, from who waits for whom: computed, nothing read. */
+interface Ordered {
+  sequence: string[];
+  cycles: string[][];
+  cycleOf: Map<string, string[]>;
+}
+function orderOf(order: readonly ToBuild[], waits: Waits): Ordered {
+  const position = new Map(order.map((o, index) => [o.item, index]));
   // Kahn's order, the version's order breaking ties (by position).
   const waiting = order.map((o) => waits.get(o.item)!.size);
   const dependents = order.map((): number[] => []);
@@ -334,7 +390,20 @@ export function buildOrder(
     .filter((part) => part.length > 1)
     .sort((x, y) => position.get(x[0]!)! - position.get(y[0]!)!);
   for (const part of cycles) for (const item of part) cycleOf.set(item, part);
-  const sequence = [...placed, ...leftOrder];
+  return { sequence: [...placed, ...leftOrder], cycles, cycleOf };
+}
+
+/** One page of the order, with its records read. */
+function pageOf(
+  plan: PlanReading,
+  empty: PlanNext,
+  order: readonly ToBuild[],
+  waits: Waits,
+  { sequence, cycles, cycleOf }: Ordered,
+  limit: number,
+): PlanNext {
+  const { offset } = empty;
+  const position = new Map(order.map((o, index) => [o.item, index]));
   const title = (item: string) => plan.records.record(item)?.title ?? "";
   const items = sequence.slice(offset, offset + limit).map((item) => {
     const record = plan.records.record(item);
@@ -377,6 +446,10 @@ export function buildOrder(
     cyclesTotal: cycles.length,
   };
 }
+
+/** A count that changes when another connection commits to `db`. */
+const dataVersion = (db: Database) =>
+  Number(db.prepare("PRAGMA data_version").get()!.data_version);
 
 /** `read()` in one read transaction of `db`, so every statement sees one
  * state of the store (inside one already open, that one). */
