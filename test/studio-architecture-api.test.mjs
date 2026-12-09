@@ -3,7 +3,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  cp,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -1172,6 +1180,30 @@ test("a planning record shows its requirement links to code and their state afte
       (await readFile(order, "utf8")).replace(/^R9\n/m, ""),
     );
     await storeHolds(async () => (await storedTitle("R9")) === undefined);
+    // Reads take the watch's word that the folder is unchanged since a
+    // checked read; a design folder replaced whole, which the old folder's
+    // watch does not see, is checked and loaded by the next read.
+    await ok("overview");
+    await ok("overview");
+    const designFolder = join(root, ".pymtheg/design");
+    const replacement = join(root, "design-replacement");
+    await cp(designFolder, replacement, { recursive: true });
+    await writeFile(
+      join(replacement, "plan/records/R1.json"),
+      JSON.stringify(
+        { ...JSON.parse(original), title: "Replaced whole" },
+        null,
+        2,
+      ) + "\n",
+    );
+    await rename(designFolder, designFolder + "-before");
+    await rename(replacement, designFolder);
+    await ok("overview");
+    assert.equal(await storedTitle("R1"), "Replaced whole");
+    await rm(designFolder, { recursive: true, force: true });
+    await rename(designFolder + "-before", designFolder);
+    await ok("overview");
+    assert.equal(await storedTitle("R1"), "Totals");
     // The design lock, held by another connection, keeps its order when a
     // queued waiter stops: A polls it, B queues and stops, C queues behind
     // A (it does not poll beside it), and A has it before C.

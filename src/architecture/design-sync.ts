@@ -68,6 +68,7 @@ import { ArchitectureConflict, sourceRegistry } from "./import-merge.js";
 import { designFolder } from "../storage/layout.js";
 import { holdsDesignLock, withDesignLock } from "./design-lock.js";
 import { heldSave } from "./design-held-save.js";
+import { verifying, vouched } from "./design-vouch.js";
 import {
   dirty,
   heldPlan,
@@ -780,13 +781,17 @@ export function loadDesignTextForRead(
   writer?: HistoryWriter,
 ): Promise<LoadResult> {
   if (holdsDesignLock(root)) return loadDesignText(root, writer, false);
+  // The folder's watch vouches it unchanged since a full check found the
+  // store holding it (design-vouch.ts): no check.
+  if (vouched(root)) return Promise.resolve("current");
+  const full = () => verifying(root, () => loadDesignText(root, writer, false));
   let checks = readChecks.get(root);
   if (!checks)
     readChecks.set(root, (checks = { writer, running: null, queued: null }));
-  else if (checks.writer !== writer) return loadDesignText(root, writer, false);
+  else if (checks.writer !== writer) return full();
   const state = checks;
   const run = () => {
-    const check = loadDesignText(root, writer, false);
+    const check = full();
     state.running = check;
     const ended = () => {
       if (state.running === check) state.running = null;
