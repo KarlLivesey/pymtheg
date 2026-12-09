@@ -288,12 +288,28 @@ export function ArchitectureView({
     planningChange.revision !== activeRevision &&
     (!index || index.id === activeRevision);
   const editOpen = planning || editing || naming || importing;
+  // Each reload restores the record or document open when it starts; a
+  // newer reload supersedes one still restoring, which then does nothing.
+  // One that starts with nothing open while an older one is restoring (the
+  // view is empty only because that one has not finished) restores what the
+  // older one would have.
+  const reloads = useRef(0);
+  const restoring = useRef<{
+    record: string | undefined;
+    document: typeof openedDocument;
+  } | null>(null);
   const reloadFromStore = useEffectEvent(() => {
-    const record = detail?.entity.id,
-      document = openedDocument;
+    const generation = ++reloads.current,
+      current = () => generation === reloads.current;
+    const open = { record: detail?.entity.id, document: openedDocument };
+    const { record, document } =
+      !open.record && !open.document && restoring.current
+        ? restoring.current
+        : open;
+    restoring.current = { record, document };
     void refreshLatest()
       .then(async (loaded) => {
-        if (!loaded) return;
+        if (!loaded || !current()) return;
         if (
           record &&
           loaded.index &&
@@ -306,7 +322,8 @@ export function ArchitectureView({
             ).then((raw) => (raw as { entities: { id: string }[] }).entities)
           ).some((e) => e.id === record)
         )
-          return inspect(record, loaded.index);
+          return current() ? inspect(record, loaded.index) : undefined;
+        if (!current()) return;
         if (document && loaded.index)
           return openDocument(document.path, document.fragment, loaded.index);
         setDetail(null);
@@ -315,6 +332,9 @@ export function ArchitectureView({
       .catch((e: unknown) => {
         if (!(e instanceof Error && e.name === "AbortError"))
           setError(String(e));
+      })
+      .finally(() => {
+        if (current()) restoring.current = null;
       });
   });
   useEffect(() => {
