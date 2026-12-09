@@ -12,6 +12,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { nativePlanPath } from "./import-merge.js";
 import { nativeSql } from "./plan-pages.js";
 import { jsonReadable, planRowsFresh } from "./plan-rows.js";
+import { statusSettled } from "./plan-progress.js";
 import { planPathKey, type PlanItem } from "./schema.js";
 
 export interface PlannedConnection {
@@ -38,8 +39,11 @@ export interface PlanRecords {
   partsOf(id: string): string[];
   /** This reader with the records, satisfiers and parts of `ids` read
    * together (one chunk of a version's entries: a few queries rather than a
-   * few per record). Every answer is the same; other IDs are read as before. */
-  near(ids: readonly string[]): PlanRecords;
+   * few per record). Every answer is the same; other IDs are read as before.
+   * Satisfiers and parts are read ahead only for `related` (by default all
+   * of `ids`) whose own facts leave their progress to them: not a record
+   * its status settles, or a superseded one. */
+  near(ids: readonly string[], related?: readonly string[]): PlanRecords;
   /** Planned connections into this record, parts included (`part-of`). */
   connectionsInto(id: string): { from: string; kind: string }[];
   /** Each of `ids`' own planned connections, read together: its links to
@@ -302,34 +306,50 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     satisfiersOf: (id) =>
       satisfiers.all("plan:" + bare(id)).map((r) => bare(String(r.source))),
     partsOf: (id) => parts.all("plan:" + bare(id)).map((r) => String(r.id)),
-    near: (ids) => {
+    near: (ids, related = ids) => {
       // An ID `json_each` would not read as stored (`jsonReadable`) is left
       // to the lookups by itself, bound as a parameter.
       const wanted = ids.map(bare).filter(jsonReadable);
-      const json = JSON.stringify(wanted);
+      const batch = new Set(wanted);
       // Each record's row and progress facts; its body is read only when
       // the whole record is asked for.
       const records = new Map<string, unknown[]>();
-      for (const r of inOrder(nearRecords.all(json) as unknown as unknown[][]))
-        if (!records.has(String(r[0]))) records.set(String(r[0]), r);
-      const satisfied = new Map(wanted.map((id) => [id, [] as string[]]));
       for (const r of inOrder(
-        nearSatisfiers.all(json) as unknown as unknown[][],
+        nearRecords.all(JSON.stringify(wanted)) as unknown as unknown[][],
       ))
-        satisfied.get(bare(String(r[0])))!.push(bare(String(r[4])));
-      const made = new Map(wanted.map((id) => [id, [] as string[]]));
-      for (const r of inOrder(nearParts.all(json) as unknown as unknown[][]))
-        made.get(bare(String(r[0])))!.push(String(r[4]));
+        if (!records.has(String(r[0]))) records.set(String(r[0]), r);
+      // Satisfiers and parts only of the records whose progress can ask for
+      // them (plan-progress.ts `basis`); any other is read when asked.
+      const leads = related
+        .map(bare)
+        .filter((id) => batch.has(id))
+        .filter((id) => {
+          const at = records.get(id);
+          return (
+            !!at && at[5] !== "superseded" && !statusSettled.has(String(at[4]))
+          );
+        });
+      const json = JSON.stringify(leads);
+      const satisfied = new Map(leads.map((id) => [id, [] as string[]]));
+      const made = new Map(leads.map((id) => [id, [] as string[]]));
+      if (leads.length) {
+        for (const r of inOrder(
+          nearSatisfiers.all(json) as unknown as unknown[][],
+        ))
+          satisfied.get(bare(String(r[0])))!.push(bare(String(r[4])));
+        for (const r of inOrder(nearParts.all(json) as unknown as unknown[][]))
+          made.get(bare(String(r[0])))!.push(String(r[4]));
+      }
       return {
         ...reader,
         record: (id) => {
-          if (!satisfied.has(bare(id))) return reader.record(id);
+          if (!batch.has(bare(id))) return reader.record(id);
           const at = records.get(bare(id));
           const row = at && bodyAt.get(String(at[1]), Number(at[2]));
           return row ? (JSON.parse(String(row.body)) as PlanItem) : undefined;
         },
         progressFacts: (id) => {
-          if (!satisfied.has(bare(id))) return reader.progressFacts(id);
+          if (!batch.has(bare(id))) return reader.progressFacts(id);
           const at = records.get(bare(id));
           return at && factsOf(at[4], at[5], at[6]);
         },

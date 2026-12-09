@@ -37,6 +37,15 @@ const waitsForTarget = new Set([
   "tests",
 ]);
 const bare = (id: string) => id.replace(/^plan:/, "");
+/** Entry states that settle an entry without its satisfiers or parts
+ * (plan-progress.ts `basis`). */
+const settledEntry: ReadonlySet<string> = new Set([
+  "dropped",
+  "carried",
+  "disabled",
+  "accepted",
+  "built",
+]);
 const shownCycles = 20;
 const shownCycleMembers = 10;
 
@@ -175,7 +184,14 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
         state: EntryProgressState;
       }[] = [];
       for (const chunk of chunks(table.versionEntries(db, open.id))) {
-        reads.read(chunk.map((entry) => entry.item));
+        // An entry its own state settles is judged without its
+        // satisfiers or parts: they are not read ahead for it.
+        reads.read(
+          chunk.map((entry) => entry.item),
+          chunk
+            .filter((entry) => !settledEntry.has(entry.state))
+            .map((entry) => entry.item),
+        );
         entries = new Map(chunk.map((entry) => [entry.item, entry]));
         for (const entry of chunk) {
           const state = judge.state(entry.item);
