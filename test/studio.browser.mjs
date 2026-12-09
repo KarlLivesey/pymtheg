@@ -29,7 +29,7 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(app.url + "&view=editor");
   await expect(
-    page.getByRole("heading", { name: "See what your design implies" }),
+    page.getByRole("heading", { name: "Findings", exact: true }),
   ).toBeVisible();
   const quoteBudget = page
     .locator(".finding-card")

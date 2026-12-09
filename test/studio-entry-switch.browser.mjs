@@ -52,7 +52,7 @@ try {
     .toBe(true);
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("beta");
   await page
-    .getByRole("navigation", { name: "Source files" })
+    .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: /b.pym/ })
     .click();
   await expect
@@ -84,7 +84,7 @@ try {
     "Run Verify on Worker",
   );
   await page
-    .getByRole("navigation", { name: "Source files" })
+    .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: /a.pym/ })
     .click();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");

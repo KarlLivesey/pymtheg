@@ -26,13 +26,14 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
+  await page.getByRole("button", { name: "Project", exact: true }).click();
   await page
-    .getByRole("button", { name: "Project setup", exact: true })
+    .getByRole("menuitem", { name: "Project setup", exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: "Set up this project" });
   await dialog
     .getByLabel("Project name", { exact: true })
-    .fill("A friendly project");
+    .fill("NorthwindWarehouseBillingFulfilmentPlatformRedesign");
   await dialog
     .getByRole("button", { name: "Create project workspace", exact: true })
     .click();
@@ -65,7 +66,21 @@ try {
   await dialog
     .getByRole("button", { name: "Continue designing", exact: true })
     .click();
-  await expect(page.locator(".project-title")).toHaveText("A friendly project");
+  await expect(page.locator(".project-title")).toHaveText(
+    "NorthwindWarehouseBillingFulfilmentPlatformRedesign",
+  );
+  // The Project menu's setup action returns focus to the menu's button.
+  const project = page.getByRole("button", { name: "Project", exact: true });
+  await project.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("menuitem", { name: "Project setup", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(project).toBeFocused();
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
@@ -73,16 +88,42 @@ try {
   await expect(page.locator("body")).toContainText(
     "Reviewed newer architecture.",
   );
-  await page.setViewportSize({ width: 850, height: 1000 });
-  await expect(
-    page.getByRole("button", { name: "Project setup", exact: true }),
-  ).toBeVisible();
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-    true,
-    "Project setup must not introduce horizontal page overflow",
+  // At narrow widths the menu's actions open whole inside the viewport,
+  // and a long project name leaves the design file list its width.
+  for (const width of [850, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await project.click();
+    for (const name of [
+      "Project setup",
+      "Import check report",
+      "Connect agent",
+    ]) {
+      const item = page.getByRole("menuitem", { name, exact: true });
+      await expect(item).toBeVisible();
+      const box = await item.boundingBox();
+      assert.ok(
+        box && box.x >= 0 && box.x + box.width <= width,
+        `${name} is clipped at ${width}px: ${JSON.stringify(box)}`,
+      );
+    }
+    await page.keyboard.press("Escape");
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+      true,
+      `Project setup must not introduce horizontal page overflow at ${width}px`,
+    );
+  }
+  await page
+    .getByRole("button", { name: "Design editor", exact: true })
+    .click();
+  const files = await page
+    .getByRole("navigation", { name: "Design files" })
+    .boundingBox();
+  assert.ok(
+    files && files.width >= 100,
+    `The design file list keeps its width beside a long project name at 390px: ${JSON.stringify(files)}`,
   );
   console.log(
     "GUI setup names the project, shows an import preview, rejects stale documents, imports a fresh preview, and stays reachable at narrow width.",

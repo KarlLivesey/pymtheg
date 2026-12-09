@@ -105,7 +105,7 @@ try {
   await expect(
     panel.getByRole("list", { name: "Next to build" }).getByRole("listitem"),
   ).toHaveText(["Start (R1) — ready", "Total (R2) — ready"]);
-  const items = panel.getByRole("table", { name: "Planned items" });
+  const items = panel.getByRole("table", { name: "Planned records" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
   );

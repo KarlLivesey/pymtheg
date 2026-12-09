@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The explorer sidebar: searchable source files with unsaved markers, the
+// The explorer sidebar: searchable design files with unsaved markers, the
 // new-design button and the workspace guide link.
 import { useState } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
@@ -13,7 +13,6 @@ export function FileExplorer({
   architectureOpen,
   onNewDesign,
   onOpen,
-  onGuide,
 }: {
   project: ProjectView | null;
   file: string;
@@ -22,7 +21,6 @@ export function FileExplorer({
   architectureOpen: boolean;
   onNewDesign: () => void;
   onOpen: (path: string) => void;
-  onGuide: () => void;
 }) {
   const [fileQuery, setFileQuery] = useState(""),
     [fileLimit, setFileLimit] = useState(200);
@@ -31,8 +29,8 @@ export function FileExplorer({
       <div className="section-label">
         EXPLORER
         <button
-          aria-label="Create source file"
-          title="New source file"
+          aria-label="New design file"
+          title="New design file"
           onClick={onNewDesign}
         >
           ＋
@@ -47,11 +45,11 @@ export function FileExplorer({
           {project?.files.length === 1 ? "file" : "files"}
         </span>
       </div>
-      <div className="file-list" role="navigation" aria-label="Source files">
+      <div className="file-list" role="navigation" aria-label="Design files">
         <input
           className="file-search"
-          aria-label="Find source files"
-          placeholder="Find a source file…"
+          aria-label="Find design files"
+          placeholder="Find a design file…"
           value={fileQuery}
           onChange={(e) => {
             setFileQuery(e.target.value);
@@ -92,16 +90,6 @@ export function FileExplorer({
             Show 200 more files
           </button>
         )}
-      </div>
-      <div className="sidebar-bottom">
-        <span className="section-label">YOUR DESIGN, EARLIER</span>
-        <p>
-          Find missing cases, multiplied work and unfinished lifecycles while
-          the design is still easy to change.
-        </p>
-        <button className="text-link" onClick={onGuide}>
-          How this workspace works ↗
-        </button>
       </div>
     </aside>
   );

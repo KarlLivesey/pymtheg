@@ -89,6 +89,19 @@ try {
   await expect(page.locator(".architecture-changes")).toContainText(
     "1 record changed",
   );
+  // The comparison says what it cannot show; the revision's ID stays
+  // reachable from the keyboard, named in full on its copy button.
+  await expect(
+    page.getByText(
+      "Shows stored contracts; it cannot show that the implementation changed.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const copyId = page.getByRole("button", {
+    name: /^Copy revision ID [0-9a-f]{12,}$/,
+  });
+  await copyId.focus();
+  await expect(copyId).toBeFocused();
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();

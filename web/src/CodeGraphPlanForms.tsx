@@ -49,7 +49,7 @@ function Connect({
         ))}
       </select>
       <select
-        aria-label="Planned item it connects to"
+        aria-label="Planned record it connects to"
         value={value.to}
         onChange={(e) => onChange({ ...value, to: e.target.value })}
       >

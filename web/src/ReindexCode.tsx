@@ -132,7 +132,7 @@ export function CodeIndexNotice({
       <p role="status">
         {index.indexExists
           ? `${staleFiles} file${staleFiles === 1 ? "" : "s"} changed since the last code index, so built states may be out of date.`
-          : "The code has not been indexed yet, so code-linked items cannot be confirmed built and code links cannot be checked."}
+          : "The code has not been indexed yet, so code-linked records cannot be confirmed built and code links cannot be checked."}
       </p>
       <ReindexCode onIndexed={onIndexed} />
     </div>
