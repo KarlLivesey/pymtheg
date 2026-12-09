@@ -24,7 +24,7 @@ try {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("button", {
       name: "Open architecture workspace",

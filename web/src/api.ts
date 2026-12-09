@@ -155,6 +155,11 @@ export function project(value: unknown): ProjectView {
   projectConfig(value.config);
   return value as unknown as ProjectView;
 }
+/** The screen the page was opened on (`#view=editor`, `architecture` or
+ * `code-graph`; the Overview by default), read before `token` clears the
+ * address. */
+export const openingView =
+  new URLSearchParams(location.hash.slice(1)).get("view") ?? "overview";
 export function token(): string {
   const value = new URLSearchParams(location.hash.slice(1)).get("token");
   if (value) {

@@ -21,7 +21,7 @@ try {
     first = await context.newPage(),
     second = await context.newPage();
   for (const page of [first, second]) {
-    await page.goto(app.url);
+    await page.goto(app.url + "&view=editor");
     await page
       .getByRole("button", { name: "Architecture", exact: true })
       .click();

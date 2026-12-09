@@ -142,7 +142,7 @@ try {
   console.log(
     "Controlled pending-render fixture retains nested edits and Quote across an older parent render.",
   );
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Start with a recipe", exact: true })
     .click();

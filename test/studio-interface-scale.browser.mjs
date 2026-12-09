@@ -35,7 +35,7 @@ try {
       if (data?.action === "type") requested.push(data.symbolId);
     }
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Edit inputs and output", exact: true })
     .click();

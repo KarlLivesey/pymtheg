@@ -34,7 +34,7 @@ try {
       });
     });
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   const results = [];
   for (const view of ["workspace", "structure", "scenario", "guide", "agent"]) {
@@ -79,7 +79,7 @@ try {
   await writeFile(typed, "op typed(value: Int) -> Bool;\n");
   await app.close();
   app = await startStudio({ path: typed });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".summary-strip")).toBeVisible();
   await expect(page.locator(".current-file strong")).toHaveText("typed.pym");
   for (const width of [1440, 390]) {

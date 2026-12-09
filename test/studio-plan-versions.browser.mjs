@@ -62,7 +62,23 @@ try {
   const page = await (
     await browser.newContext({ viewport: { width: 1920, height: 1080 } })
   ).newPage();
+  // Studio opens on the Overview: the open version's progress and the
+  // design's links to code, each tile opening the view that holds it.
   await page.goto(app.url);
+  const overview = page.getByRole("region", { name: "Overview" });
+  const versionTile = overview.getByRole("article", { name: "Plan version" });
+  await expect(
+    versionTile.getByRole("button", { name: /^\d+ (built|planned)$/ }),
+  ).toHaveText(["0 built", "2 planned"]);
+  await expect(
+    overview
+      .getByRole("article", { name: "Design to code" })
+      .getByRole("button", { name: "2 linked", exact: true }),
+  ).toBeVisible();
+  await versionTile.getByRole("button", { name: "2 planned" }).click();
+  await expect(
+    page.getByRole("region", { name: "Plan versions" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   await page
     .getByRole("button", { name: "Plan versions", exact: true })

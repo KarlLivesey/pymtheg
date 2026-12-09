@@ -9,6 +9,7 @@ import { basename } from "./app-helpers";
 export function TopBar({
   project,
   connected,
+  overviewOpen,
   architectureOpen,
   codeGraphOpen,
   modalOpen,
@@ -16,6 +17,7 @@ export function TopBar({
   onSetup,
   onImport,
   onConnect,
+  onOverview,
   onDesignEditor,
   onArchitecture,
   onCodeGraph,
@@ -23,6 +25,7 @@ export function TopBar({
 }: {
   project: ProjectView | null;
   connected: boolean;
+  overviewOpen: boolean;
   architectureOpen: boolean;
   codeGraphOpen: boolean;
   modalOpen: boolean;
@@ -30,6 +33,7 @@ export function TopBar({
   onSetup: () => void;
   onImport: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onConnect: () => void;
+  onOverview: () => void;
   onDesignEditor: () => void;
   onArchitecture: () => void;
   onCodeGraph: () => void;
@@ -101,7 +105,14 @@ export function TopBar({
         </button>
         <button
           className="quiet-action"
-          aria-pressed={!architectureOpen && !codeGraphOpen}
+          aria-pressed={overviewOpen}
+          onClick={onOverview}
+        >
+          Overview
+        </button>
+        <button
+          className="quiet-action"
+          aria-pressed={!overviewOpen && !architectureOpen && !codeGraphOpen}
           onClick={onDesignEditor}
         >
           Design editor

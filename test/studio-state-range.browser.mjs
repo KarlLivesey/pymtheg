@@ -33,7 +33,7 @@ try {
     await browser.newContext({ viewport: { width: 1440, height: 1100 } })
   ).newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
@@ -68,7 +68,7 @@ try {
   console.log("draft retained across files before restart");
   await app.close();
   app = await startStudio({ path: root });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   // Recovered drafts automatically open the relevant definition, without positional IDs.
   console.log("restarted");
   await expect(min).toBeVisible();

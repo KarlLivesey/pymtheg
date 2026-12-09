@@ -18,7 +18,7 @@ import type { RecoveryView } from "../../src/studio/recovery";
 import { unsavedBuffers } from "../../src/studio/unsaved-buffers";
 import { mergeRun } from "../../src/studio/state";
 import { AnalysisPane, AnalysisTabs } from "./AnalysisPane";
-import { api, run as readRun } from "./api";
+import { api, openingView, run as readRun } from "./api";
 import {
   absolutePath,
   basename,
@@ -34,6 +34,7 @@ import { DiskConflictDialog } from "./DiskConflictDialog";
 import { editorCompletions } from "./editor-completions";
 import { FileExplorer } from "./FileExplorer";
 import { FirstUse } from "./FirstUse";
+import { Overview, type OverviewTarget } from "./Overview";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
 import type { RecipeDraft } from "./RecipeForm";
@@ -68,10 +69,33 @@ import "./style.css";
 function App() {
   const [editorMode, setEditorMode] = useState<"text" | "blocks">("text");
   const [tryOpen, setTryOpen] = useState(false);
-  const [architectureOpen, setArchitectureOpen] = useState(false);
-  const workspaceViewChosen = useRef(false);
-  const [architectureVisited, setArchitectureVisited] = useState(false);
-  const [codeGraphOpen, setCodeGraphOpen] = useState(false);
+  // The first screen is the Overview unless the address names another
+  // (`#view=`); the editor, the architecture workspace and the code graph
+  // are opened from it or from the top bar.
+  const [overviewOpen, setOverviewOpen] = useState(
+    openingView === "overview",
+  );
+  const [architectureOpen, setArchitectureOpen] = useState(
+    openingView === "architecture",
+  );
+  const workspaceViewChosen = useRef(openingView !== "editor");
+  const [architectureVisited, setArchitectureVisited] = useState(
+    openingView === "architecture",
+  );
+  const [codeGraphOpen, setCodeGraphOpen] = useState(
+    openingView === "code-graph",
+  );
+  // Another screen opened: the Overview gives way to it.
+  useEffect(() => {
+    if (architectureOpen || codeGraphOpen) setOverviewOpen(false);
+  }, [architectureOpen, codeGraphOpen]);
+  // An Architecture tab the Overview asked for.
+  const [openView, setOpenView] = useState<{
+    view: string;
+    kind?: string;
+    state?: string;
+    count: number;
+  }>();
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
   // A planning record another screen asked to open in the architecture view.
@@ -457,11 +481,12 @@ function App() {
   });
   return (
     <div
-      className={`app-shell ${architectureOpen || codeGraphOpen ? "architecture-mode" : ""}`}
+      className={`app-shell ${overviewOpen || architectureOpen || codeGraphOpen ? "architecture-mode" : ""}`}
     >
       <TopBar
         project={project}
         connected={connected}
+        overviewOpen={overviewOpen}
         architectureOpen={architectureOpen}
         codeGraphOpen={codeGraphOpen}
         modalOpen={modalOpen}
@@ -469,8 +494,15 @@ function App() {
         onSetup={() => setSetupOpen(true)}
         onImport={(e) => void importReport(e)}
         onConnect={() => setConnectHelp(true)}
+        onOverview={() => {
+          workspaceViewChosen.current = true;
+          setCodeGraphOpen(false);
+          setArchitectureOpen(false);
+          setOverviewOpen(true);
+        }}
         onDesignEditor={() => {
           workspaceViewChosen.current = true;
+          setOverviewOpen(false);
           setCodeGraphOpen(false);
           setArchitectureOpen(false);
         }}
@@ -507,6 +539,42 @@ function App() {
             ))}
           </details>
         )}
+        {overviewOpen && !architectureOpen && !codeGraphOpen && (
+          <Overview
+            designFiles={project?.files.length ?? 0}
+            symbols={symbols}
+            changes={planningChange.count}
+            onSetup={
+              project && !project.workspace ? () => setSetupOpen(true) : undefined
+            }
+            onConnect={() => setConnectHelp(true)}
+            onOpen={(target: OverviewTarget) => {
+              workspaceViewChosen.current = true;
+              if (target.to === "editor") {
+                setOverviewOpen(false);
+                return;
+              }
+              if (target.to === "code-graph") {
+                setCodeGraphOpen(true);
+                return;
+              }
+              if (target.to === "record")
+                setOpenRecord((ask) => ({
+                  id: target.id,
+                  count: (ask?.count ?? 0) + 1,
+                }));
+              else
+                setOpenView((ask) => ({
+                  view: target.view,
+                  ...(target.kind ? { kind: target.kind } : {}),
+                  ...(target.state ? { state: target.state } : {}),
+                  count: (ask?.count ?? 0) + 1,
+                }));
+              setArchitectureVisited(true);
+              setArchitectureOpen(true);
+            }}
+          />
+        )}
         {codeGraphOpen && (
           <CodeGraphView
             planningChanges={planningChange.count}
@@ -528,6 +596,7 @@ function App() {
               refresh={architectureRefresh}
               planningChange={planningChange}
               openRecord={openRecord}
+              openView={openView}
               onOpenSource={(file) => {
                 void openFile(file);
                 setArchitectureOpen(false);
@@ -535,7 +604,7 @@ function App() {
             />
           </div>
         )}
-        {!architectureOpen && !codeGraphOpen && (
+        {!overviewOpen && !architectureOpen && !codeGraphOpen && (
           <>
             {(!!file || !project || project.files.length > 0) && (
               <AnalysisTabs selection={selection} />

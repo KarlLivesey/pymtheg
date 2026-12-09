@@ -38,7 +38,7 @@ try {
           (r) =>
             new URL(r.url()).pathname === "/api/events" && r.status() === 200,
         );
-        await page.goto(app.url);
+        await page.goto(app.url + "&view=editor");
         await connected;
         await expect(page.locator(".statusbar")).toContainText("completed");
       }

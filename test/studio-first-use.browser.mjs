@@ -21,7 +21,7 @@ try {
       viewport: { width: 1440, height: 1000 },
     }),
     page = await context.newPage();
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("button", { name: "Start with a recipe" }),
   ).toBeVisible();

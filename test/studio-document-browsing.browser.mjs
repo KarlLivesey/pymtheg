@@ -42,7 +42,7 @@ try {
     }),
     page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();

@@ -42,7 +42,7 @@ try {
     }),
     page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await page

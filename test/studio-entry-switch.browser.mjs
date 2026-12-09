@@ -29,7 +29,7 @@ try {
     page = await context.newPage();
   page.setDefaultTimeout(0);
   page.on("pageerror", (error) => console.error("UI error:", String(error)));
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByLabel("Check as I edit").uncheck();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
   await page.getByLabel("Behaviour entry point").selectOption("beta");

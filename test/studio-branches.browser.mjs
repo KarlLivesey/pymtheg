@@ -52,7 +52,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   const notice = page.getByRole("region", { name: "Branches needing review" });
   await expect(notice).toContainText("1 separate saved branch needs review");
   await page
@@ -90,7 +90,7 @@ try {
   );
   await app.close();
   app = await startStudio({ path: join(root, "local") });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(notice).toHaveCount(0);
   assert.equal(
     (await studio.architectureOverview(app.service)).activeRevision,

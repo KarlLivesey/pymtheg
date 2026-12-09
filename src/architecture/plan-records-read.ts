@@ -49,6 +49,9 @@ export interface PlanRecords {
   all(): Iterable<PlanItem>;
   /** Every record of one of `kinds`, one at a time, in plan order. */
   ofKinds(kinds: ReadonlySet<string>): Iterable<PlanItem>;
+  /** How many records (as `all` gives them) there are of each kind and
+   * status, in kind then status order. */
+  kindStatusCounts(): { kind: string; status: string; count: number }[];
   /** One page of the records planned at a path, or under a folder
    * (`location.path` equal to it, or starting with it and "/"). */
   atPath(
@@ -219,6 +222,9 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   const ofKinds = db.prepare(
     `SELECT r.body FROM plan_records AS r WHERE r.kind IN (SELECT value FROM json_each(?)) AND ${recordVisible(native, "r")} ORDER BY ${planOrder(native, "r")}`,
   );
+  const kindStatus = db.prepare(
+    `SELECT r.kind AS kind, json_extract(r.body, '$.status') AS status, COUNT(*) AS n FROM plan_records AS r WHERE ${recordVisible(native, "r")} GROUP BY 1, 2 ORDER BY 1, 2`,
+  );
   const partCount = db.prepare(
     `SELECT COUNT(*) AS n FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")}`,
   );
@@ -243,6 +249,12 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       for (const r of ofKinds.iterate(JSON.stringify([...kinds])))
         yield JSON.parse(String(r.body)) as PlanItem;
     },
+    kindStatusCounts: () =>
+      kindStatus.all().map((r) => ({
+        kind: String(r.kind),
+        status: String(r.status),
+        count: Number(r.n),
+      })),
     atPath: (path, offset, limit, exact) =>
       page(...at(path, exact), offset, limit),
     eachAtPath: function* (path, exact) {
@@ -372,6 +384,21 @@ function fromItems(
     nativeDocuments: new Set([nativePlanPath]),
     all: () => items,
     ofKinds: (kinds) => items.filter((i) => kinds.has(i.kind)),
+    kindStatusCounts: () => {
+      const counts = new Map<string, number>();
+      for (const i of items) {
+        const key = JSON.stringify([i.kind, i.status]);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return [...counts]
+        .map(([key, count]) => {
+          const [kind, status] = JSON.parse(key) as [string, string];
+          return { kind, status, count };
+        })
+        .sort((a, b) =>
+          a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.status < b.status ? -1 : a.status > b.status ? 1 : 0,
+        );
+    },
     atPath: (path, offset, limit, exact) =>
       page(
         items.filter((i) => atLocation(i.location?.path, path, exact)),

@@ -31,7 +31,7 @@ try {
   });
   page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   const bundled = await build({
     entryPoints: [

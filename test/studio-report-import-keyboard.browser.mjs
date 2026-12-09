@@ -26,7 +26,7 @@ try {
   // Enable interception before navigation/keyboard interaction. waitForEvent
   // alone subscribes asynchronously and can lose the native chooser under load.
   page.on("filechooser", () => {});
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   console.log("Initial source check is ready.");
   const setup = page.getByRole("button", {

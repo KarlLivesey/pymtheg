@@ -29,7 +29,7 @@ try {
   page.on("pageerror", (e) => {
     console.error(e);
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
@@ -97,7 +97,7 @@ try {
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   await app.close();
   app = await startStudio({ path: root });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("region", { name: "Unfinished operation contract" }),
   ).toContainText("reserve");

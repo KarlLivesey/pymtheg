@@ -22,7 +22,7 @@ try {
     await browser.newContext({ viewport: { width: 1440, height: 1100 } })
   ).newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   const blocks = page.getByLabel("Visual block editor", { exact: true });

@@ -45,7 +45,7 @@ try {
       await route.continue();
     },
   );
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await arrived;
   const architecture = page.getByRole("button", {
     name: "Architecture",

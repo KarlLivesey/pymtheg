@@ -49,6 +49,7 @@ export function ArchitectureView({
   planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
   openRecord,
+  openView,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
@@ -56,6 +57,11 @@ export function ArchitectureView({
   onOpenSource?: ((file: string) => void) | undefined;
   /** A record another screen asked to open (`plan:R1`), counted per ask. */
   openRecord?: { id: string; count: number } | undefined;
+  /** A tab another screen asked to show (the Overview), with the record
+   * kind or state to filter by, counted per ask. */
+  openView?:
+    | { view: string; kind?: string; state?: string; count: number }
+    | undefined;
 } = {}) {
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
@@ -353,6 +359,18 @@ export function ArchitectureView({
   useEffect(() => {
     if (!editOpen) showAsked();
   }, [openRecord?.count, index, editOpen]);
+  const viewAsk = useRef(0);
+  const showView = useEffectEvent(() => {
+    if (!openView || openView.count === viewAsk.current) return;
+    viewAsk.current = openView.count;
+    clearFilters();
+    setView(openView.view);
+    if (openView.kind) setKind(openView.kind);
+    if (openView.state) setStateFilter(openView.state);
+  });
+  useEffect(() => {
+    if (!editOpen) showView();
+  }, [openView?.count, editOpen]);
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>

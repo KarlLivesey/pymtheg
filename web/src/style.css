@@ -4322,3 +4322,129 @@ select {
   font-weight: normal;
   vertical-align: middle;
 }
+
+/* The Overview: a dense grid of tiles, each opening its view. */
+.overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-8);
+  align-items: start;
+}
+.overview-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.overview-tile h2 {
+  font-size: 17px;
+  margin: 0;
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.overview-sub {
+  font-size: var(--font-caption);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+.overview-counts,
+.overview-chips,
+.overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.overview-counts button,
+.overview-chips button {
+  border: 1px solid #bed6d0;
+  background: #eff7f4;
+  border-radius: 6px;
+  color: #245d51;
+  padding: 6px 10px;
+  text-align: left;
+  display: grid;
+  font-size: var(--font-caption);
+}
+.overview-counts strong {
+  font-size: 20px;
+}
+.overview-chips small {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.overview-counts .overview-warn {
+  border-color: #e0c27a;
+  background: #fdf6e3;
+  color: #6b4d00;
+}
+.overview-counts .overview-bad {
+  border-color: #e2a3a3;
+  background: #fcecec;
+  color: #8a1f1f;
+}
+.overview-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+.overview-bar-built {
+  background: #2f8f5b;
+}
+.overview-bar-accepted {
+  background: #6fb98f;
+}
+.overview-bar-unverified {
+  background: #d9a93d;
+}
+.overview-bar-planned {
+  background: #b9cbd3;
+}
+.overview-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--font-caption);
+}
+.overview-list small {
+  color: var(--ink-muted);
+}
+.overview-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  text-align: left;
+  font-size: var(--font-caption);
+}
+.overview-link code {
+  color: var(--ink-muted);
+}
+.overview-state {
+  font-size: 12px;
+  border-radius: 4px;
+  padding: 0 4px;
+  background: #fdf6e3;
+  color: #6b4d00;
+}
+.overview-state.missing {
+  background: #fcecec;
+  color: #8a1f1f;
+}
+.overview-error {
+  color: #8a1f1f;
+  font-size: var(--font-caption);
+  margin: 0;
+}
+.overview-first-steps {
+  max-width: 720px;
+}

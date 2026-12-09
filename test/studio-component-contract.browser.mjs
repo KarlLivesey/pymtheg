@@ -29,7 +29,7 @@ try {
     await browser.newContext({ viewport: { width: 1280, height: 1000 } })
   ).newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   console.log("Ready for component authoring");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
