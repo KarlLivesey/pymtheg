@@ -7,7 +7,10 @@ import {
 } from "../architecture/schema.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import { statusFromCode } from "../architecture/plan-status.js";
-import { entitiesInIndexOrder } from "../architecture/plan-entities.js";
+import {
+  entitiesInIndexOrder,
+  searchListingInIndexOrder,
+} from "../architecture/plan-entities.js";
 import {
   planCodeStatuses,
   PlanVersionError,
@@ -18,6 +21,7 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import type { AgentWorkspace } from "./workspace.js";
 import * as studio from "../studio/service.js";
+import { keptView } from "../studio/service-revision-index.js";
 import { designBoundary } from "../architecture/design-local.js";
 import { sourceRegistryPath } from "../architecture/import-merge.js";
 
@@ -44,8 +48,8 @@ async function shownStatus(
   workspace: AgentWorkspace,
   index: ArchitectureIndex | ArchitectureView,
   revision: string | undefined,
-): Promise<(e: ArchitectureEntity) => string> {
-  const stored = (e: ArchitectureEntity) => e.status;
+): Promise<(e: Pick<ArchitectureEntity, "id" | "status">) => string> {
+  const stored = (e: Pick<ArchitectureEntity, "id" | "status">) => e.status;
   if (revision) return stored;
   const records = await studio.architecturePlanningRecords(
     workspace.access,
@@ -214,7 +218,14 @@ export function registerArchitectureTools(
         throw Error(
           "Continue search with the revision returned by its first page",
         );
-      const index = await studio.architectureView(workspace.access, a.revision);
+      // The records listing reads the revision as Studio's records page
+      // does (keptView: the active revision's planning records from the
+      // rows, an earlier revision as a side), never its whole index.
+      const index =
+        a.section === "records"
+          ? ((await keptView(workspace.access.architecture, a.revision))
+              ?.view ?? null)
+          : await studio.architectureView(workspace.access, a.revision);
       const boundary =
         "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
       if (!index)
@@ -346,9 +357,11 @@ export function registerArchitectureTools(
           const shown = await shownStatus(workspace, index, a.revision);
           const records = await planningRecords();
           const query = a.query.toLowerCase();
+          // Every record is matched as its listing, as Studio's records page
+          // matches it; only the page's records are read whole (hashes).
           function* matching(index: ArchitectureView) {
-            for (const entity of entitiesInIndexOrder(index, records)) {
-              const e = { ...entity, status: shown(entity) };
+            for (const listed of searchListingInIndexOrder(index, records)) {
+              const e = { ...listed, status: shown(listed) };
               if (
                 (!a.owner || e.owner === a.owner) &&
                 (!a.kind || e.kind === a.kind) &&
@@ -360,11 +373,19 @@ export function registerArchitectureTools(
             }
           }
           return output(
-            paged(matching(index), (e) => ({
-              ...withoutSearchText(e),
-              summary: e.summary.slice(0, 1000),
-              summaryTruncated: e.summary.length > 1000,
-            })),
+            paged(matching(index), (listed) => {
+              const e = listed.planning
+                ? {
+                    ...(records.get(listed.id) ?? listed),
+                    status: listed.status,
+                  }
+                : listed;
+              return {
+                ...withoutSearchText(e),
+                summary: e.summary.slice(0, 1000),
+                summaryTruncated: e.summary.length > 1000,
+              };
+            }),
           );
         }
         case "documents": {
