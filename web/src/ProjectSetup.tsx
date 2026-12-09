@@ -75,8 +75,8 @@ export function ProjectSetup({
       >
         <h2 id="project-setup-title">Set up this project</h2>
         <p>
-          Start empty, or bring in existing design documents. Your source files
-          and existing plans are preserved.
+          Start empty, or bring in existing design documents. Your code and
+          existing plans are preserved.
         </p>
         <p>
           Project identity and design files can be committed with your
