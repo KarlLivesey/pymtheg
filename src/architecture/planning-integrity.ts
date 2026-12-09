@@ -150,14 +150,19 @@ function partOfLoops(
   const parent = new Map<string, string>();
   for (const edge of view.edges())
     if (isParent(edge)) parent.set(edge.from, edge.to);
+  // A record outside `view` is looked up in `whole` once, however many
+  // chains pass through it (the parts of one parent share it).
+  const outside = new Map<string, string | undefined>();
   return parentLoops(
     parent,
     whole === view
       ? undefined
-      : (id) =>
-          parent.has(id)
-            ? parent.get(id)
-            : whole.edgesFrom(id).filter(isParent).at(-1)?.to,
+      : (id) => {
+          if (parent.has(id)) return parent.get(id);
+          if (!outside.has(id))
+            outside.set(id, whole.edgesFrom(id).filter(isParent).at(-1)?.to);
+          return outside.get(id);
+        },
   );
 }
 

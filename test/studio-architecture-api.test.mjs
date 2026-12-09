@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { until } from "./until.mjs";
@@ -1052,6 +1052,189 @@ test("a planning record shows its requirement links to code and their state afte
     });
     assert.equal(await firstPlanning, true);
     watching.abort();
+    // Design files edited outside Studio (an editor, a checkout, the CLI)
+    // reach open screens: Studio loads the folder and announces it. Titles
+    // are read from the store alone, never by a checked read, so only
+    // Studio's watch of the folder can have loaded an edit.
+    const outside = new AbortController();
+    const planningEvents = [];
+    let heard = () => {};
+    const eventStream = await fetch(new URL("/api/events", app.url), {
+      headers: { Authorization: "Bearer " + app.token },
+      signal: outside.signal,
+    });
+    void (async () => {
+      let text = "";
+      for await (const chunk of eventStream.body.pipeThrough(
+        new TextDecoderStream(),
+      ))
+        for (text += chunk; text.includes("\n"); ) {
+          const line = text.slice(0, text.indexOf("\n"));
+          text = text.slice(line.length + 1);
+          const event = JSON.parse(line);
+          if (event.kind === "planning") {
+            planningEvents.push(event);
+            heard();
+          }
+        }
+    })().catch(() => {});
+    /** Resolves once more than `count` planning events were heard. */
+    const planningAfter = (count) =>
+      new Promise((resolve) => {
+        heard = () => planningEvents.length > count && resolve();
+        heard();
+      });
+    /** Resolves on a planning event after the first `count` that says what
+     * a load of the design folder found (`designFiles`). */
+    const designFilesAfter = (count, outcome) =>
+      new Promise((resolve) => {
+        heard = () =>
+          planningEvents.slice(count).some((e) => e.designFiles === outcome) &&
+          resolve();
+        heard();
+      });
+    /** Waits, event by event, until `holds` is true of the store. */
+    const storeHolds = async (holds) => {
+      for (;;) {
+        const count = planningEvents.length;
+        if (await holds()) return;
+        await planningAfter(count);
+      }
+    };
+    const storedTitle = async (id) => {
+      const reading = await openArchitectureStore(root, { readOnly: true });
+      try {
+        return planRecordsReader(
+          reading.db,
+          () => {
+            throw Error("The rows are current");
+          },
+          storeNativePlan(reading, storeActiveRevisionId(reading)),
+        ).record(id)?.title;
+      } finally {
+        closeArchitectureStore(reading);
+      }
+    };
+    const recordFile = (id) =>
+      join(root, ".pymtheg/design/plan/records", id + ".json");
+    const original = await readFile(recordFile("R1"), "utf8");
+    const retitle = (title) =>
+      writeFile(
+        recordFile("R1"),
+        JSON.stringify({ ...JSON.parse(original), title }, null, 2) + "\n",
+      );
+    await retitle("Totals from outside");
+    await storeHolds(
+      async () => (await storedTitle("R1")) === "Totals from outside",
+    );
+    // A burst of edits ends with the last one loaded.
+    for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
+    await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    // A file that does not parse mid-edit loads nothing: the store keeps the
+    // last design it held, and the screens, told of the refusal, read why.
+    // Undoing the edit (the same bytes again) changes no store, and is
+    // announced too, so the error clears.
+    const good = await readFile(recordFile("R1"));
+    const before = planningEvents.length;
+    await writeFile(recordFile("R1"), "{ unfinished");
+    await designFilesAfter(before, "refused");
+    assert.ok((await ok("overview")).errors.design);
+    assert.equal(await storedTitle("R1"), "Totals 20");
+    const undone = planningEvents.length;
+    await writeFile(recordFile("R1"), good);
+    await designFilesAfter(undone, "loaded");
+    assert.equal((await ok("overview")).errors.design, undefined);
+    await writeFile(recordFile("R1"), original);
+    await storeHolds(async () => (await storedTitle("R1")) === "Totals");
+    // A record deleted outside Studio, as a checkout deletes it (its file
+    // and its line in the plan's order), is removed; its file alone leaves
+    // the plan inconsistent, which the screens told of report.
+    await createRequirement({
+      root,
+      id: "R9",
+      title: "Removed outside",
+      trust: "source-only",
+    });
+    await storeHolds(
+      async () => (await storedTitle("R9")) === "Removed outside",
+    );
+    const beforeRemoval = planningEvents.length;
+    await rm(recordFile("R9"));
+    await designFilesAfter(beforeRemoval, "refused");
+    assert.match(
+      (await ok("overview")).errors.design,
+      /plan\/order names R9 but plan\/records\/R9\.json is missing/,
+    );
+    assert.equal(await storedTitle("R9"), "Removed outside");
+    const order = join(root, ".pymtheg/design/plan/order");
+    await writeFile(
+      order,
+      (await readFile(order, "utf8")).replace(/^R9\n/m, ""),
+    );
+    await storeHolds(async () => (await storedTitle("R9")) === undefined);
+    // The design lock, held by another connection, keeps its order when a
+    // queued waiter stops: A polls it, B queues and stops, C queues behind
+    // A (it does not poll beside it), and A has it before C.
+    const { withDesignLock, designLockWaiters, designLockWaited } =
+      await import("../dist/architecture/design-lock.js");
+    const lockHolder = new DatabaseSync(
+      join(dirname(storagePath(root, "planning")), "design.lock"),
+    );
+    lockHolder.exec("BEGIN IMMEDIATE");
+    const lockOrder = [];
+    const a = withDesignLock(root, async () => lockOrder.push("A"));
+    await designLockWaited(root, (w) => w.polling === 1);
+    const stopB = new AbortController();
+    const b = withDesignLock(
+      root,
+      async () => lockOrder.push("B"),
+      stopB.signal,
+    );
+    await designLockWaited(root, (w) => w.queued === 1);
+    stopB.abort();
+    await assert.rejects(b);
+    const c = withDesignLock(root, async () => lockOrder.push("C"));
+    await designLockWaited(root, (w) => w.queued + w.polling === 2);
+    assert.deepEqual(designLockWaiters(root), { queued: 1, polling: 1 });
+    lockHolder.exec("ROLLBACK");
+    await Promise.all([a, c]);
+    assert.deepEqual(lockOrder, ["A", "C"]);
+    // Closing Studio ends a load waiting for the design lock another
+    // process holds, and starts no other: a second Studio's load waits
+    // (both Studios' loads are waiting, as the lock says), the planning
+    // store changes meanwhile, and the second Studio closes.
+    const second = await startStudio({ path: root });
+    try {
+      lockHolder.exec("BEGIN IMMEDIATE");
+      await retitle("Held");
+      await designLockWaited(root, (w) => w.queued + w.polling === 2);
+      const touch = new DatabaseSync(storagePath(root, "planning"));
+      touch.exec("INSERT INTO meta VALUES ('test-touch', '1')");
+      touch.exec("DELETE FROM meta WHERE key = 'test-touch'");
+      touch.close();
+    } finally {
+      await second.close();
+      lockHolder.exec("ROLLBACK");
+      lockHolder.close();
+    }
+    await storeHolds(async () => (await storedTitle("R1")) === "Held");
+    await writeFile(recordFile("R1"), original);
+    await storeHolds(async () => (await storedTitle("R1")) === "Totals");
+    // A port already in use leaves no watch behind.
+    const watches = () =>
+      process.getActiveResourcesInfo().filter((r) => r === "FSEventWrap")
+        .length;
+    const watchesBefore = watches();
+    await assert.rejects(
+      startStudio({
+        path: root,
+        port: Number(new URL(app.url).port),
+        autoSync: true,
+      }),
+      /EADDRINUSE/,
+    );
+    assert.equal(watches(), watchesBefore);
+    outside.abort();
     // Before any code index exists the record simply has no linked code.
     assert.deepEqual(
       (await ok("architecture/code-links?record=plan:R1")).links,

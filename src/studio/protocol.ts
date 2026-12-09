@@ -71,7 +71,13 @@ export type StudioEvent =
   | { kind: "run"; run: StudioRun }
   | { kind: "saved"; file: StudioFile }
   | { kind: "recovery"; revision: number; owner: string | null }
-  /** The planning store changed; `revision` is its head revision. */
-  | { kind: "planning"; revision: string | null }
+  /** The planning store changed; `revision` is its head revision. From
+   * the design folder's watch, what its load found (`designFiles`): a
+   * refusal, or the first load that succeeds after one. */
+  | {
+      kind: "planning";
+      revision: string | null;
+      designFiles?: "loaded" | "refused";
+    }
   /** The code index changed (auto-sync or any index); its store revision. */
   | { kind: "code"; revision: number };
