@@ -436,7 +436,7 @@ try {
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   await page
-    .locator(".architecture-list > .architecture-row")
+    .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
     .click();
   // Planned from what the page shows: once it shows the heading.
@@ -539,7 +539,7 @@ try {
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   await page
-    .locator(".architecture-list > .architecture-row")
+    .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
     .click();
   await expect(reader).toContainText("R22 Check totals");
@@ -591,7 +591,7 @@ try {
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   await page
-    .locator(".architecture-list > .architecture-row")
+    .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
     .click();
   await expect(reader).toContainText("R23 Sum totals");

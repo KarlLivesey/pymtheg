@@ -57,12 +57,19 @@ try {
     .getByRole("button", { name: "1 Requirement", exact: true })
     .click();
   await page.getByLabel("Record status").selectOption("proposed");
+  // The records are a list, each record one item of it.
   await page
-    .locator(".architecture-row")
+    .getByRole("list", { name: "Design records" })
+    .getByRole("listitem")
     .filter({ hasText: "Keep accepted writes" })
+    .getByRole("button")
     .click();
   await expect(page.locator(".architecture-detail")).toContainText(
     "Restart and read the same value.",
+  );
+  // Editing is the record's main action: the panel's one primary button.
+  await expect(page.locator(".architecture-detail .button.primary")).toHaveText(
+    ["Edit planning record"],
   );
   await expect(page.locator(".architecture-detail")).toContainText(
     "No supporting evidence recorded.",

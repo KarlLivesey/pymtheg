@@ -115,7 +115,7 @@ export function ArchitectureViewDetail({
           {!detail.entity.id.startsWith("plan:") && (
             <>
               <button
-                className="button secondary"
+                className="button primary"
                 disabled={planBlocked}
                 onClick={() =>
                   startPlanning(
@@ -141,6 +141,23 @@ export function ArchitectureViewDetail({
               <p>
                 <strong>Owner:</strong> {detail.entity.owner}
               </p>
+              {/* The record's main action, first; removal stays last. */}
+              <button
+                className="button primary"
+                disabled={planBlocked}
+                onClick={() =>
+                  startPlanning(planItemSchema.parse(detail.data), {
+                    document: detail.entity.document,
+                    originalId: planItemSchema.parse(detail.data).id,
+                    itemIndex:
+                      typeof detail.entity.pointer[1] === "number"
+                        ? detail.entity.pointer[1]
+                        : undefined,
+                  })
+                }
+              >
+                Edit planning record
+              </button>
               {typeof data.originRevision === "string" && (
                 <p>
                   Based on stored revision{" "}
@@ -181,22 +198,6 @@ export function ArchitectureViewDetail({
                 record={detail.entity.id}
                 changes={planningChanges}
               />
-              <button
-                className="button secondary"
-                disabled={planBlocked}
-                onClick={() =>
-                  startPlanning(planItemSchema.parse(detail.data), {
-                    document: detail.entity.document,
-                    originalId: planItemSchema.parse(detail.data).id,
-                    itemIndex:
-                      typeof detail.entity.pointer[1] === "number"
-                        ? detail.entity.pointer[1]
-                        : undefined,
-                  })
-                }
-              >
-                Edit planning record
-              </button>{" "}
               {detail.entity.document === "architecture/plan.json" &&
               detail.entity.conflictOf ? (
                 // Delete works by ID, which names every duplicate definition.
