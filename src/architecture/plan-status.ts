@@ -79,12 +79,62 @@ export function questionAnswers(
     .map((s) => "plan:" + s);
 }
 
+/** What a status pass reads about the records it reaches, a batch at a
+ * time: each list of IDs it is given (a chunk of items, or the satisfiers
+ * or parts of one) is read together, the records' progress facts,
+ * satisfiers, parts and code links in a few queries (`near`, `linksNear`)
+ * rather than a few per record. Only the latest batches are kept, so memory
+ * stays bounded by them; a record whose batch was let go is read by itself,
+ * with the same answer. */
+function batchedReads(
+  records: PlanRecords,
+  code: {
+    linksOf: (item: string) => readonly ItemLink[];
+    linksNear?: (items: readonly string[]) => ReadonlyMap<string, ItemLink[]>;
+  },
+) {
+  type Batch = {
+    ids: readonly string[];
+    records: PlanRecords;
+    links: ReadonlyMap<string, readonly ItemLink[]>;
+  };
+  const kept: Batch[] = [];
+  const holder = new Map<string, Batch>();
+  const read = (ids: readonly string[]) => {
+    for (const chunk of chunks(new Set(ids), (id) => !holder.has(id))) {
+      const batch: Batch = {
+        ids: chunk,
+        records: records.near(chunk),
+        links: code.linksNear?.(chunk) ?? new Map(),
+      };
+      kept.push(batch);
+      for (const id of chunk) holder.set(id, batch);
+      if (kept.length > 16)
+        for (const id of kept.shift()!.ids) holder.delete(id);
+    }
+  };
+  const of = (id: string) => holder.get(id)?.records ?? records;
+  /** A list of IDs the pass will judge next, read together. */
+  const listed = (ids: string[]) => {
+    read(ids);
+    return ids;
+  };
+  return {
+    read,
+    records: {
+      record: (id: string) => of(id).progressFacts(id),
+      satisfiersOf: (id: string) => listed(of(id).satisfiersOf(id)),
+      partsOf: (id: string) => listed(of(id).partsOf(id)),
+    },
+    linksOf: (id: string) =>
+      holder.get(id)?.links.get(id) ?? code.linksOf(id),
+  };
+}
+
 /** Each code item's shown status among `items`, from its links and the
- * plan's satisfies and parent connections (read through `records`), and
- * each built component's. Other records are skipped. Items are judged a
- * chunk at a time, each chunk's records, satisfiers, parts and code links
- * read together (`near`, `linksNear`), as a version's status reads its
- * entries; one judge serves the whole pass, so every answer is the same. */
+ * plan's satisfies and parent connections (read through `records`, a batch
+ * at a time: `batchedReads`), and each built component's. Other records
+ * are skipped. */
 export function* codeItemStatuses(
   records: PlanRecords,
   code: {
@@ -97,25 +147,11 @@ export function* codeItemStatuses(
    * baselines); by default, outside any version. */
   entryOf: (item: string) => PlanVersionEntry | undefined = () => undefined,
 ): Generator<[string, CodeItemStatus]> {
-  let near: {
-    records: PlanRecords;
-    links: ReadonlyMap<string, readonly ItemLink[]>;
-  } = { records, links: new Map() };
-  const progress = progressContext(
-    {
-      record: (id) => near.records.progressFacts(id),
-      satisfiersOf: (id) => near.records.satisfiersOf(id),
-      partsOf: (id) => near.records.partsOf(id),
-    },
-    (id) => near.links.get(id) ?? code.linksOf(id),
-    entryOf,
-  );
+  const reads = batchedReads(records, code);
+  const progress = progressContext(reads.records, reads.linksOf, entryOf);
+  const answers = { ...reads.records, record: records.record };
   for (const chunk of chunks(items)) {
-    const ids = chunk.map((r) => r.id);
-    near = {
-      records: records.near(ids),
-      links: code.linksNear?.(ids) ?? new Map(),
-    };
+    reads.read(chunk.map((r) => r.id));
     for (const r of chunk)
       if (codeKinds.has(r.kind)) {
         const state = progress.state(r.id);
@@ -132,7 +168,7 @@ export function* codeItemStatuses(
           r.id,
           r.status === "superseded"
             ? "superseded"
-            : questionAnswers(near.records, progress, r.id, entryOf).length
+            : questionAnswers(answers, progress, r.id, entryOf).length
               ? "answered"
               : "open",
         ];
