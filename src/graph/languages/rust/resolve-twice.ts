@@ -74,22 +74,24 @@ export function resolveRustTwice(
   passes.markScopeResult = undefined;
   passes.derived = (link) => derived.push(link);
   st.missing = undefined;
+  // Each link's data is set for this pass and restored after it, whatever
+  // fails: the links are the caller's (the kept process reuses them).
   const plain = new Map<GraphLink, Json | undefined>();
-  for (const [link, conditions] of gates) {
-    plain.set(link, link.data);
-    // Assigned over the existing key, as the analysis writes it.
-    (link as { data?: Json | undefined }).data = {
-      ...(link.data as Record<string, Json>),
-      conditions,
-    };
-  }
-  for (const [link, data] of outside ?? []) {
-    if (!plain.has(link)) plain.set(link, link.data);
-    (link as { data?: Json | undefined }).data = data;
-  }
   let resolved: LinkResolution[];
   let resolveDecisionCuts: number;
   try {
+    for (const [link, conditions] of gates) {
+      plain.set(link, link.data);
+      // Assigned over the existing key, as the analysis writes it.
+      (link as { data?: Json | undefined }).data = {
+        ...(link.data as Record<string, Json>),
+        conditions,
+      };
+    }
+    for (const [link, data] of outside ?? []) {
+      if (!plain.has(link)) plain.set(link, link.data);
+      (link as { data?: Json | undefined }).data = data;
+    }
     finishDecisions(st);
     const decided = retryAndReport(st);
     resolveDecisionCuts = st.decide?.decisionCuts ?? 0;
