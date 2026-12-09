@@ -85,6 +85,7 @@ export function startDesignWatch(
 ): Promise<void> {
   if (design.closed || design.watch) return Promise.resolve();
   return (design.starting ??= (async () => {
+    // Every folder the design scan reads is watched (design-folder.ts).
     const watch = await watchProject(
       join(design.root, designFolder),
       undefined,
@@ -93,6 +94,7 @@ export function startDesignWatch(
         design.watch = null;
         design.unavailable = reason;
       },
+      { everything: true },
     );
     if ("unavailable" in watch) {
       design.unavailable = watch.unavailable;
