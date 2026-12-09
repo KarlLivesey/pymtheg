@@ -236,8 +236,7 @@ export function DesignGraphView({
     <section className="code-graph-view" aria-label="Design graph">
       <header className="code-graph-header">
         <div>
-          <h1 className="sr-only">Design graph</h1>
-          <span className="eyebrow">THE DESIGN AS A GRAPH</span>
+          <h1 className="eyebrow graph-title">Design graph</h1>
           <nav aria-label="Graph level" className="code-graph-crumbs">
             {level.group ? (
               <>
