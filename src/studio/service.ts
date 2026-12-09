@@ -50,8 +50,6 @@ import {
   claimStoreDraft,
   saveStoreDraft,
 } from "../architecture/store.js";
-import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
-import { projectRoot } from "../architecture/code-links-store.js";
 export { StudioError };
 export * from "./service-workspace.js";
 export interface StudioService extends StudioWorkspace {
@@ -809,7 +807,4 @@ async function closeResources(service: StudioService): Promise<void> {
   studioRunner.clear(service.runner);
   sourceCatalogues.clear(service.sources);
   await architectureAccess.close(service.architecture);
-  // Answers kept for the project (keyed by its resolved root).
-  forgetKeptAnswers(service.root);
-  forgetKeptAnswers(await projectRoot(service.root).catch(() => service.root));
 }

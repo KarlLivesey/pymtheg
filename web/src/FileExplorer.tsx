@@ -56,33 +56,37 @@ export function FileExplorer({
             setFileLimit(200);
           }}
         />
-        {project?.files
-          .filter((f) => f.path.toLowerCase().includes(fileQuery.toLowerCase()))
-          .sort(
-            (a, b) =>
-              a.path.localeCompare(b.path, "en", { numeric: true }) ||
-              (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
-          )
-          .slice(0, fileLimit)
-          .map((f) => (
-            <button
-              key={f.path}
-              className={`file-row ${file === f.path ? "selected" : ""}`}
-              onClick={() => onOpen(f.path)}
-              title={f.path}
-            >
-              <span className="file-icon">p</span>
-              <span>
+        {byFolder(
+          (project?.files ?? [])
+            .filter((f) =>
+              f.path.toLowerCase().includes(fileQuery.toLowerCase()),
+            )
+            .sort(
+              (a, b) =>
+                a.path.localeCompare(b.path, "en", { numeric: true }) ||
+                (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+            )
+            .slice(0, fileLimit),
+        ).map(([folder, files]) => (
+          <div key={folder} className="file-folder">
+            {folder && <div className="file-folder-name">{folder}/</div>}
+            {files.map((f) => (
+              <button
+                key={f.path}
+                className={`file-row ${file === f.path ? "selected" : ""}`}
+                onClick={() => onOpen(f.path)}
+                title={f.path}
+                aria-label={f.path}
+              >
                 <strong>{basename(f.path)}</strong>
-                {f.path.includes("/") && (
-                  <small>{f.path.slice(0, f.path.lastIndexOf("/"))}</small>
-                )}
-              </span>
-              {buffers[f.path] !== undefined && buffers[f.path] !== f.text && (
-                <i className="dirty-dot" aria-label="Unsaved changes" />
-              )}
-            </button>
-          ))}
+                {buffers[f.path] !== undefined &&
+                  buffers[f.path] !== f.text && (
+                    <i className="dirty-dot" aria-label="Unsaved changes" />
+                  )}
+              </button>
+            ))}
+          </div>
+        ))}
         {(project?.files.filter((f) =>
           f.path.toLowerCase().includes(fileQuery.toLowerCase()),
         ).length ?? 0) > fileLimit && (
@@ -93,4 +97,16 @@ export function FileExplorer({
       </div>
     </aside>
   );
+}
+
+/** Files under their folder, the project root's first, in the given order. */
+function byFolder<T extends { path: string }>(files: readonly T[]) {
+  const folders = new Map<string, T[]>();
+  for (const f of files) {
+    const folder = f.path.includes("/")
+      ? f.path.slice(0, f.path.lastIndexOf("/"))
+      : "";
+    folders.set(folder, [...(folders.get(folder) ?? []), f]);
+  }
+  return [...folders].sort(([a], [b]) => (a ? (b ? 0 : 1) : b ? -1 : 0));
 }

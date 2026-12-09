@@ -49,6 +49,7 @@ import type { ProjectIR } from "../semantic/core.js";
 import * as emissionStore from "./emissions.js";
 import * as projectInventories from "./inventories.js";
 import * as studio from "../studio/service.js";
+import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
 import * as linkJobs from "./links-jobs.js";
 import * as graphJobs from "./graph-jobs.js";
 import {
@@ -758,6 +759,7 @@ export async function close(workspace: AgentWorkspace) {
     await closeOutputRegistry(workspace.outputs);
     await workspace.active?.catch(() => {});
     await studio.close(workspace.access);
+    await forgetKeptAnswers(workspace.root);
   } finally {
     closeHistory(workspace.history);
     emissionStore.clear(workspace.emissions);
