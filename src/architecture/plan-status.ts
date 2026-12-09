@@ -126,8 +126,7 @@ function batchedReads(
       satisfiersOf: (id: string) => listed(of(id).satisfiersOf(id)),
       partsOf: (id: string) => listed(of(id).partsOf(id)),
     },
-    linksOf: (id: string) =>
-      holder.get(id)?.links.get(id) ?? code.linksOf(id),
+    linksOf: (id: string) => holder.get(id)?.links.get(id) ?? code.linksOf(id),
   };
 }
 
@@ -149,7 +148,10 @@ export function* codeItemStatuses(
 ): Generator<[string, CodeItemStatus]> {
   const reads = batchedReads(records, code);
   const progress = progressContext(reads.records, reads.linksOf, entryOf);
-  const answers = { ...reads.records, record: records.record };
+  const answers = {
+    ...reads.records,
+    record: (id: string) => records.record(id),
+  };
   for (const chunk of chunks(items)) {
     reads.read(chunk.map((r) => r.id));
     for (const r of chunk)
