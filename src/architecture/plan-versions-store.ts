@@ -250,6 +250,8 @@ export async function planReadsCode(input: CodeLinkOptions): Promise<boolean> {
     false,
     input.writer,
     (store) => !!store && readsCode(store.db),
+    false,
+    input.designLoaded,
   );
 }
 
@@ -733,6 +735,9 @@ export type PlanVersionChange =
       /** A design document whose headings are planned as records too
        * (plan-from-document.ts). */
       fromDocument?: string;
+      /** The revision the document was read at: one changed since then is
+       * refused, as a document edit begun from it would be. */
+      fromDocumentRevision?: string;
     }
   | {
       action: "plan";
@@ -742,6 +747,9 @@ export type PlanVersionChange =
       /** A design document whose headings are planned as records too
        * (plan-from-document.ts). */
       fromDocument?: string;
+      /** The revision the document was read at: one changed since then is
+       * refused, as a document edit begun from it would be. */
+      fromDocumentRevision?: string;
     }
   | {
       /** `disable` switches an optional entry off for this version (shown,
@@ -1293,7 +1301,11 @@ export async function changePlanVersion(input: ChangePlanVersionInput): Promise<
     (input.action === "start" || input.action === "plan") &&
     input.fromDocument
   ) {
-    const found = await documentRecords(input, input.fromDocument);
+    const found = await documentRecords(
+      input,
+      input.fromDocument,
+      input.fromDocumentRevision,
+    );
     fromDocument = found.report;
     const given = new Map(
       (input.items ?? []).map((i) => [bare(i.item), i] as const),
@@ -1321,7 +1333,12 @@ export async function changePlanVersion(input: ChangePlanVersionInput): Promise<
 
 /** The record inputs that plan a head document's headings, and what they
  * do (plan-from-document.ts). */
-async function documentRecords(input: ChangePlanVersionInput, path: string) {
+async function documentRecords(
+  input: ChangePlanVersionInput,
+  path: string,
+  /** The revision the document was read at (see `fromDocumentRevision`). */
+  shown: string | undefined,
+) {
   return withStore(
     await projectRoot(input.root),
     false,
@@ -1332,6 +1349,17 @@ async function documentRecords(input: ChangePlanVersionInput, path: string) {
         throw new PlanVersionError(
           "invalid-input",
           `No design document ${path}. Give a document path as read_architecture lists it (documents section), after importing it.`,
+        );
+      // As a document edit begun from that revision: its text then and now.
+      if (
+        shown !== undefined &&
+        shown !== head &&
+        storeDocumentHashes(store, shown).get(path) !==
+          storeDocumentHashes(store, head).get(path)
+      )
+        throw new PlanVersionError(
+          "conflict",
+          `${path} changed since revision ${shown}, where it was read; nothing was planned. Read the document again and plan from what it says now.`,
         );
       const index = readStoreIndex(store, head)!;
       const ids = new Set(index.entities.map((e) => e.id));

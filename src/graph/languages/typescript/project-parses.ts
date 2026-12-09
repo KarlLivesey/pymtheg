@@ -135,6 +135,13 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
 export const optionsKey = (group: ProjectGroup): string =>
   keyFor({ ...group.options, pathsBasePath: undefined }, affecting);
 
+/** The package.json scope the compiler asks with (internal to TypeScript). */
+const scopeOf = (parse: ts.ScriptTarget | ts.CreateSourceFileOptions) =>
+  typeof parse === "object"
+    ? ((parse as { packageJsonScope?: { packageDirectory?: string } })
+        .packageJsonScope?.packageDirectory ?? "")
+    : "";
+
 /** What a file is parsed and bound with, under a program's `options` key. */
 export function parseKey(
   options: string,
@@ -142,7 +149,24 @@ export function parseKey(
 ): string {
   const { languageVersion, impliedNodeFormat, jsDocParsingMode } =
     typeof parse === "object" ? parse : { languageVersion: parse };
-  return `${options}|${languageVersion}|${impliedNodeFormat}|${jsDocParsingMode}`;
+  return `${options}|${languageVersion}|${impliedNodeFormat}|${jsDocParsingMode}|${scopeOf(parse)}`;
+}
+
+/**
+ * A host's own parse of a requested file, and one a variant host reuses,
+ * is keyed by what the compiler derives from the request: the requested
+ * name (a program sets a SourceFile's name, path and package scope to the
+ * ones it asked with, so a file reached through two names, a symlink with
+ * `preserveSymlinks`, is two SourceFiles), the module format it implies,
+ * and its package.json scope.
+ */
+export function sourceKey(
+  name: string,
+  parse: ts.ScriptTarget | ts.CreateSourceFileOptions,
+): string {
+  const format =
+    typeof parse === "object" ? String(parse.impliedNodeFormat) : "";
+  return `${name}|${format}|${scopeOf(parse)}`;
 }
 
 /** The last or current program's parse of `name`, if it is the same. */
