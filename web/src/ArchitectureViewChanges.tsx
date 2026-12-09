@@ -31,11 +31,9 @@ export function ArchitectureViewChanges({
   }, [difference, need]);
   return (
     <section className="architecture-import">
-      <h2>Compare architecture revisions</h2>
-      <p>
-        Stable declared IDs preserve identity through renaming. Differences show
-        stored contracts, not proof that an implementation changed.
-      </p>
+      <h2 title="Stable declared IDs keep identity through renaming. Differences show stored contracts, not proof that an implementation changed.">
+        Compare architecture revisions
+      </h2>
       <label>
         Compare with
         <select

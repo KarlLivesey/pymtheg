@@ -162,7 +162,7 @@ export function ArchitectureViewRevisions({
               revisions.find((r) => r.id === index.id)?.created ?? "",
             ).toLocaleString()}
           </div>
-          <div>Stored claims are unverified · {index.id.slice(0, 12)}</div>
+          <div title={`Revision ${index.id}`}>Stored claims are unverified</div>
           <div>
             {selectedRevision?.parentId === undefined ? (
               "Earlier history: parent was not recorded"
