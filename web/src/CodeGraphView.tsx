@@ -15,6 +15,7 @@ import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
 import { api } from "./api";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CodeGraphPanel } from "./CodeGraphPanel";
+import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 
 interface Status {
@@ -482,60 +483,62 @@ export function CodeGraphView({
             Loading this level…
           </p>
         )}
-        <CodeGraphPanel
-          selected={panelNode}
-          nodes={drawn?.nodes ?? []}
-          edges={drawn?.edges ?? []}
-          onSelect={setSelected}
-          onFocus={focusOn}
-          plan={overlay ? plan : null}
-          planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
-          planning={{
-            group:
-              level.type === "folder"
-                ? level.dir
-                : level.type === "file"
-                  ? level.path
-                  : "",
-            parent:
-              level.type === "plan"
-                ? { item: level.item, title: level.title }
-                : undefined,
-            revision: plan && "revision" in plan ? String(plan.revision) : "",
-            // Items this level shows, to connect a new or edited one to.
-            items: overlay
-              ? [
-                  ...overlay.planned,
-                  ...[...overlay.byNode.values()].flatMap((n) => n.list),
-                ]
-              : [],
-            onChanged: (select) => {
-              setPlanTick((n) => n + 1);
-              if (select) setSelected(select);
-            },
-            onOpenRecord,
-          }}
-          pathStart={pathStart}
-          onPathStart={setPathStart}
-          onPath={(to) =>
-            pathStart &&
-            setLevel({
-              type: "path",
-              from: pathStart.id,
-              to,
-              name: pathStart.name,
-              file: pathStart.file,
-            })
-          }
-          onOpen={
-            panelNode && panelNode.type !== "symbol"
-              ? panelNode.type === "group" &&
-                panelNode.node.type === "elsewhere"
-                ? null
-                : open
-              : null
-          }
-        />
+        <OneAction>
+          <CodeGraphPanel
+            selected={panelNode}
+            nodes={drawn?.nodes ?? []}
+            edges={drawn?.edges ?? []}
+            onSelect={setSelected}
+            onFocus={focusOn}
+            plan={overlay ? plan : null}
+            planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
+            planning={{
+              group:
+                level.type === "folder"
+                  ? level.dir
+                  : level.type === "file"
+                    ? level.path
+                    : "",
+              parent:
+                level.type === "plan"
+                  ? { item: level.item, title: level.title }
+                  : undefined,
+              revision: plan && "revision" in plan ? String(plan.revision) : "",
+              // Items this level shows, to connect a new or edited one to.
+              items: overlay
+                ? [
+                    ...overlay.planned,
+                    ...[...overlay.byNode.values()].flatMap((n) => n.list),
+                  ]
+                : [],
+              onChanged: (select) => {
+                setPlanTick((n) => n + 1);
+                if (select) setSelected(select);
+              },
+              onOpenRecord,
+            }}
+            pathStart={pathStart}
+            onPathStart={setPathStart}
+            onPath={(to) =>
+              pathStart &&
+              setLevel({
+                type: "path",
+                from: pathStart.id,
+                to,
+                name: pathStart.name,
+                file: pathStart.file,
+              })
+            }
+            onOpen={
+              panelNode && panelNode.type !== "symbol"
+                ? panelNode.type === "group" &&
+                  panelNode.node.type === "elsewhere"
+                  ? null
+                  : open
+                : null
+            }
+          />
+        </OneAction>
       </div>
       {data && "more" in data && data.more > 0 && (
         <p className="muted">
