@@ -37,7 +37,9 @@ export function libFile(path: string): ts.SourceFile | undefined {
  * last program and its checker alive after an analysis: on
  * microsoft/TypeScript the 27,000-file program, 2.7 GB of a 4.2 GB heap,
  * held through every later write and resolution. Called when an analysis
- * returns; the next one parses them again.
+ * outside a session returns; the next one parses them again. A session's
+ * analyses keep them (module.ts), so a session holds at most its last
+ * program between runs.
  */
 export function releaseLibraryFiles(): void {
   libCache.clear();
@@ -51,8 +53,9 @@ let libraryKey: string | undefined;
  * the same compiler options, so each checker merges the same library
  * declarations and replaces the facts the previous one recorded on them:
  * at most the previous program stays reachable while this one is built.
- * Only the small inferred programs share a key; parsing the library files
- * for each of thousands of them would cost most of their analysis.
+ * The small inferred programs share a key, and so do a session's runs over
+ * the same project: parsing the library files for each of thousands of them,
+ * or for each edit's sync, would cost most of their analysis.
  */
 export function libraryFilesFor(key: string | undefined): void {
   if (key === undefined || key !== libraryKey) libCache.clear();

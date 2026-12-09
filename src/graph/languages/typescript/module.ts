@@ -532,10 +532,14 @@ export function typescriptAnalysis(
   };
   // C-40: an analysis leaves no program behind (see releaseLibraryFiles),
   // nor the last node a checker was asked about, which holds its file.
+  // An analysis in a session (auto-sync, the daemon) keeps the parsed
+  // library files for the session's next run: parsing them again cost each
+  // edit's sync a quarter of a second. The next program drops them when its
+  // compiler options differ (libraryFilesFor).
   const analyze = module.analyze;
   module.analyze = (given) => {
     const release = () => {
-      releaseLibraryFiles();
+      if (!given.kept) releaseLibraryFiles();
       forgetAsked();
     };
     // Each result records what other files' analyses read of its links
