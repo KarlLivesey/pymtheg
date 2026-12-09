@@ -86,7 +86,7 @@ export function questionAnswers(
  * rather than a few per record. Only the latest batches are kept, so memory
  * stays bounded by them; a record whose batch was let go is read by itself,
  * with the same answer. */
-function batchedReads(
+export function batchedReads(
   records: PlanRecords,
   code: {
     linksOf: (item: string) => readonly ItemLink[];
@@ -100,11 +100,13 @@ function batchedReads(
   };
   const kept: Batch[] = [];
   const holder = new Map<string, Batch>();
-  const read = (ids: readonly string[]) => {
+  /** `ids` read together, the satisfiers and parts of `related` (by
+   * default all of them) with them (`near`). */
+  const read = (ids: readonly string[], related?: readonly string[]) => {
     for (const chunk of chunks(new Set(ids), (id) => !holder.has(id))) {
       const batch: Batch = {
         ids: chunk,
-        records: records.near(chunk),
+        records: records.near(chunk, related),
         links: code.linksNear?.(chunk) ?? new Map(),
       };
       kept.push(batch);

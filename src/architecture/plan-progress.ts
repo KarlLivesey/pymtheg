@@ -32,7 +32,13 @@ export const settledStatuses: ReadonlySet<string> = new Set([
 ]);
 // Records that code never builds: what they describe is outside the project
 // or is a choice, so their status settles them.
-const statusSettled = new Set(["decision", "risk", "actor", "external-system"]);
+/** Kinds whose own status settles their progress. */
+export const statusSettled: ReadonlySet<string> = new Set([
+  "decision",
+  "risk",
+  "actor",
+  "external-system",
+]);
 /** A record its own status settles: one of those kinds, accepted,
  * implemented or reviewed. Any other record is settled only by what
  * builds it (`progressContext`). */
