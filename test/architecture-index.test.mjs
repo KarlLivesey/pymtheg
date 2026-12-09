@@ -55,7 +55,7 @@ import {
   recordChanges,
   triples,
 } from "../dist/storage/recorded-history.js";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, constants } from "node:sqlite";
 import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { overviewSummary } from "../dist/studio/service-revision-index.js";
 
@@ -278,8 +278,11 @@ test("records keep unverified status, unknown fields and stable IDs across renam
           origin: { machine: "m", actor: "a", author: "x" },
           now: () => "2026-12-08T00:00:00.000Z",
         },
-        () => {},
+        () => {
+          if (refuseQuota) throw Error("quota refused");
+        },
       );
+      let refuseQuota = false;
       const inTransaction = (write) => {
         db.exec("BEGIN");
         write();
@@ -289,16 +292,57 @@ test("records keep unverified status, unknown fields and stable IDs across renam
       inTransaction(() =>
         commitIndexRecords(history, headRecords, "c1", "s1", time),
       );
+      const triggers = () =>
+        db
+          .prepare(
+            "SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'index_records_%'",
+          )
+          .get().n;
+      const mark = () =>
+        db.prepare("SELECT value FROM meta WHERE key = 'index_records'").get()
+          ?.value;
+      if (touched === false) {
+        // A commit stopped part way, its error caught and its transaction
+        // carried on, leaves the head's records unmarked (a later save then
+        // writes every record) and the next commit makes any trigger it
+        // could not make again: stopped by the quota, by a trigger it may
+        // not drop, or by one it may not make again.
+        assert.ok(mark());
+        const refused = [
+          () => (refuseQuota = true),
+          () =>
+            db.setAuthorizer((action, name) =>
+              action === constants.SQLITE_DROP_TRIGGER &&
+              name === "index_records_update"
+                ? constants.SQLITE_DENY
+                : constants.SQLITE_OK,
+            ),
+          () =>
+            db.setAuthorizer((action, name) =>
+              action === constants.SQLITE_CREATE_TRIGGER &&
+              name === "index_records_update"
+                ? constants.SQLITE_DENY
+                : constants.SQLITE_OK,
+            ),
+        ];
+        for (const refuse of refused) {
+          db.exec("BEGIN");
+          refuse();
+          assert.throws(() =>
+            commitIndexRecords(history, ["entity", "new", "x"], "c", "s", time),
+          );
+          refuseQuota = false;
+          db.setAuthorizer(null);
+          assert.equal(mark(), undefined);
+          commitIndexRecords(history, headRecords, "c1", "s1", time);
+          assert.deepEqual([triggers(), !!mark()], [3, true]);
+          db.exec("ROLLBACK");
+        }
+      }
       if (touched) db.exec("UPDATE shared_record_ids SET hash = hash");
       if (touched) {
         // A commit refused part way, after it set the mark's triggers
         // aside, leaves them in place, before its rollback and after.
-        const triggers = () =>
-          db
-            .prepare(
-              "SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'index_records_%'",
-            )
-            .get().n;
         db.exec(
           "CREATE TEMP TRIGGER refuse BEFORE INSERT ON shared_record_ids BEGIN SELECT RAISE(ABORT, 'refused'); END",
         );

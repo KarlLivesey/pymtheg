@@ -547,6 +547,63 @@ function commit(
 ) {
   const db = history.db;
   if (!db.isTransaction) throw Error("Recorded changes require a transaction");
+  // Its staging tables are the connection's own: one commit at a time.
+  if (committing.has(db))
+    throw Error("A recorded change is already being written");
+  committing.add(db);
+  try {
+    // Cleared first: whatever stops this part way, a caller that goes on
+    // with the transaction holds unmarked records, as any other write
+    // leaves them. The caller marks them again once this returns.
+    if (marks)
+      db.prepare("DELETE FROM meta WHERE key = ?").run(indexRecordsMark);
+    stageAndWrite(db, values, replace, marks);
+    if (!db.prepare("SELECT 1 FROM temp.commit_changes LIMIT 1").get()) return;
+    const sequence = Number(
+      db
+        .prepare(
+          "SELECT coalesce(max(sequence),0)+1 AS n FROM recorded_changes",
+        )
+        .get()!.n,
+    );
+    if (!Number.isSafeInteger(sequence))
+      throw Error("Recorded change sequence exhausted");
+    const change: RecordedChange = {
+      id: randomUUID(),
+      sequence,
+      origin: history.writer.origin,
+      time: time ?? recordedNow(history),
+      checkpoint,
+      changes: [],
+    };
+    // The change as JSON.stringify writes it, its changes in record order
+    // joined by SQL (each an ID and digests, which both write alike).
+    const text = JSON.stringify(change);
+    db.prepare(
+      "INSERT INTO recorded_changes VALUES(?,?,?||(SELECT json_group_array(json_object('record',record,'before',before,'after',after) ORDER BY record) FROM temp.commit_changes)||'}')",
+    ).run(change.id, sequence, text.slice(0, text.length - "[]}".length));
+  } finally {
+    committing.delete(db);
+    if (staged.has(db))
+      db.exec(
+        "DELETE FROM temp.commit_values;DELETE FROM temp.commit_changes;",
+      );
+  }
+  if (checkQuota) history.quota();
+}
+/** Connections writing a recorded change now, and those whose staging
+ * tables exist. */
+const committing = new WeakSet<DatabaseSync>();
+const staged = new WeakSet<DatabaseSync>();
+
+/** `commit`'s writes: `values` staged, then compared with the store's
+ * records and written over them, the changes left in `temp.commit_changes`. */
+function stageAndWrite(
+  db: DatabaseSync,
+  values: Iterable<readonly [string, string, string | null]>,
+  replace: boolean,
+  marks: boolean,
+) {
   // The commit's tables live in the connection's temporary database, rolled
   // back with the feature's transaction; its page cache is bounded, so a
   // whole design's records spill to its file. Keys stay in SQL: one holding
@@ -558,15 +615,17 @@ function commit(
       "CREATE TEMP TABLE IF NOT EXISTS commit_changes(record TEXT PRIMARY KEY,kind TEXT,key TEXT,before TEXT,after TEXT,previous TEXT) WITHOUT ROWID;" +
       "DELETE FROM temp.commit_values;DELETE FROM temp.commit_changes;",
   );
+  staged.add(db);
   // A key given twice counts once, its first.
   const value = db.prepare(
     "INSERT OR IGNORE INTO temp.commit_values VALUES(?,?,?)",
   );
   for (const [kind, key, hash] of values) value.run(kind, key, hash);
-  if (marks) indexRecordTriggers(db, false);
-  // Made again however this ends: a write refused part way leaves the
-  // transaction open to its caller, who may go on with it.
+  // The triggers are made again however this ends (a caller may go on with
+  // the transaction after a refused write); if that fails, the mark stays
+  // cleared and the error goes to the caller.
   try {
+    if (marks) indexRecordTriggers(db, false);
     // Each value its record holds otherwise. One with no record, or whose
     // record is gone, is a new record: a gone one is its previous.
     db.exec(
@@ -593,31 +652,4 @@ function commit(
   } finally {
     if (marks) indexRecordTriggers(db, true);
   }
-  const clear = () =>
-    db.exec("DELETE FROM temp.commit_values;DELETE FROM temp.commit_changes;");
-  if (!db.prepare("SELECT 1 FROM temp.commit_changes LIMIT 1").get())
-    return clear();
-  const sequence = Number(
-    db
-      .prepare("SELECT coalesce(max(sequence),0)+1 AS n FROM recorded_changes")
-      .get()!.n,
-  );
-  if (!Number.isSafeInteger(sequence))
-    throw Error("Recorded change sequence exhausted");
-  const change: RecordedChange = {
-    id: randomUUID(),
-    sequence,
-    origin: history.writer.origin,
-    time: time ?? recordedNow(history),
-    checkpoint,
-    changes: [],
-  };
-  // The change as JSON.stringify writes it, its changes in record order
-  // joined by SQL (each an ID and digests, which both write alike).
-  const text = JSON.stringify(change);
-  db.prepare(
-    "INSERT INTO recorded_changes VALUES(?,?,?||(SELECT json_group_array(json_object('record',record,'before',before,'after',after) ORDER BY record) FROM temp.commit_changes)||'}')",
-  ).run(change.id, sequence, text.slice(0, text.length - "[]}".length));
-  clear();
-  if (checkQuota) history.quota();
 }
