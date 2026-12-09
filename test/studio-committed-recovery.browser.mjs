@@ -54,12 +54,26 @@ try {
   });
   await form.getByLabel("Short title").fill("Saved despite cleanup failure");
   await acknowledged;
-  const recovery = await studio.architectureDraft(app.service);
-  await studio.saveArchitectureDraft(app.service, recovery.version, {
-    kind: "plan",
-    baseRevision: initial.id,
-    item: { ...newPlanItem("R2"), title: "Other session draft", owner: "team" },
-  });
+  // Another session replaces this tab's own recovery draft before the save,
+  // so the save's clean-up of that draft fails.
+  const tab = await page.evaluate(() =>
+    sessionStorage.getItem("pymtheg.draftTab"),
+  );
+  const recovery = await studio.architectureDraft(app.service, tab);
+  await studio.saveArchitectureDraft(
+    app.service,
+    recovery.version,
+    {
+      kind: "plan",
+      baseRevision: initial.id,
+      item: {
+        ...newPlanItem("R2"),
+        title: "Other session draft",
+        owner: "team",
+      },
+    },
+    tab,
+  );
   await form
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
@@ -80,7 +94,7 @@ try {
     "Saved despite cleanup failure",
   );
   assert.equal(
-    (await studio.architectureDraft(app.service)).draft.item.title,
+    (await studio.architectureDraft(app.service, tab)).draft.item.title,
     "Other session draft",
   );
   await page
