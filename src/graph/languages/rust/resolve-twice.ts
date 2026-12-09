@@ -147,10 +147,10 @@ type LookupMemoLike = {
 type Saved = Map<string, { ref: unknown; copy: unknown }>;
 /**
  * The state setup left (saveState), kept for a later run's resolver, and
- * what the resolver's weak maps hold for its own
- * containers (the lazy caches' traces and heights): a weak map cannot be
- * listed, so its other entries are not kept (setup makes none: the
- * kept-setup compare checks it).
+ * what the resolver's weak maps hold for its fields and their members (the
+ * lazy caches' traces and heights, places' namespace parents): a weak map
+ * cannot be listed, so its other entries are not kept (setup makes none:
+ * the kept-setup compare checks it).
  */
 export interface SetupSnapshot {
   fields: Saved;
@@ -159,14 +159,25 @@ export interface SetupSnapshot {
 
 function saveSetup(st: RustResolver): SetupSnapshot {
   const fields = saveState(st);
+  // The resolver's fields and their members (places, scopes, ...).
+  const keys = new Set<object>();
+  const add = (value: unknown) => {
+    if (value && typeof value === "object") keys.add(value);
+  };
+  for (const value of Object.values(st)) {
+    if (value instanceof WeakMap) continue;
+    add(value);
+    if (value instanceof Map)
+      for (const [k, v] of value as Map<unknown, unknown>) add(k), add(v);
+    else if (value instanceof Set || Array.isArray(value))
+      for (const v of value as Iterable<unknown>) add(v);
+  }
   const weak = new Map<string, Map<object, unknown>>();
-  const own = Object.entries(st) as [string, unknown][];
-  for (const [key, map] of own) {
+  for (const [key, map] of Object.entries(st) as [string, unknown][]) {
     if (!(map instanceof WeakMap)) continue;
     const held = new Map<object, unknown>();
-    for (const [, value] of own)
-      if (value && typeof value === "object" && map.has(value))
-        held.set(value, member(map.get(value)));
+    for (const value of keys)
+      if (map.has(value)) held.set(value, member(map.get(value)));
     weak.set(key, held);
   }
   return { fields, weak };
