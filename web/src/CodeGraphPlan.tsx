@@ -356,7 +356,12 @@ export function PlanDrift({
                 <span className="muted">
                   {d.via.map((v) => `${v.kind} in ${v.path}`).join("; ")}
                 </span>
-                {d.next && <p className="muted">{d.next}</p>}
+                {d.next && (
+                  <details className="drift-next">
+                    <summary>What to do</summary>
+                    <p className="muted">{d.next}</p>
+                  </details>
+                )}
               </li>
             ))}
             {(drift.totals?.unplanned ?? 0) > drift.unplanned.length && (
@@ -374,7 +379,12 @@ export function PlanDrift({
                 {item(d.from)} {d.kind} {item(d.to)}
                 {d.codeKinds &&
                   ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
-                {d.next && <p className="muted">{d.next}</p>}
+                {d.next && (
+                  <details className="drift-next">
+                    <summary>What to do</summary>
+                    <p className="muted">{d.next}</p>
+                  </details>
+                )}
               </li>
             ))}
             {(drift.totals?.missing ?? 0) > drift.missing.length && (
@@ -391,7 +401,12 @@ export function PlanDrift({
               <li key={i}>
                 {item(d.from)} {d.kind} {item(d.to)}{" "}
                 <span className="muted">{d.reason}</span>
-                {d.next && <p className="muted">{d.next}</p>}
+                {d.next && (
+                  <details className="drift-next">
+                    <summary>What to do</summary>
+                    <p className="muted">{d.next}</p>
+                  </details>
+                )}
               </li>
             ))}
             {(drift.totals?.unconfirmed ?? 0) > drift.unconfirmed.length && (

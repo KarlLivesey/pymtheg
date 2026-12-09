@@ -28,9 +28,8 @@ export function AgentConnectionDialog({
         <span className="eyebrow">USE YOUR CODING AGENT</span>
         <h2 id="agent-title">Let your agent check the design</h2>
         <p>
-          Add this server to your agent’s MCP configuration. Your agent can
-          check specifications, read findings and counterexamples, and generate
-          typed scaffolds with fail-fast stubs.
+          Add this server to your agent’s MCP configuration: it checks designs
+          and generates stubs.
         </p>
         <pre className="connection-config">
           {JSON.stringify(
@@ -39,11 +38,11 @@ export function AgentConnectionDialog({
             2,
           )}
         </pre>
-        <p>
-          The connection is local and limited to this project. Pymtheg does not
-          write your code or generate business logic. Configuration formats vary
-          by client; nothing is installed automatically.
-        </p>
+        <ul>
+          <li>Local, and limited to this project.</li>
+          <li>Pymtheg never writes your code or business logic.</li>
+          <li>Formats vary by client; nothing is installed automatically.</li>
+        </ul>
         <p role="status">{connectionNotice}</p>
         <div className="modal-actions">
           <button className="button secondary" onClick={onClose}>
@@ -281,6 +280,12 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
           </li>
           <li>Importing documents and records does not check them.</li>
         </ul>
+        {/* The guide's one action: back to the design. */}
+        <div className="modal-actions">
+          <button className="button primary" onClick={onClose}>
+            Got it
+          </button>
+        </div>
       </section>
     </div>
   );

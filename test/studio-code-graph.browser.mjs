@@ -250,6 +250,8 @@ try {
   await page.getByRole("button", { name: "Code graph", exact: true }).click();
   const drift = page.getByRole("region", { name: "Plan and code drift" });
   await expect(drift).toContainText("Compute the total → Tax");
+  // The hint for an agent is behind "What to do".
+  await drift.getByText("What to do").first().click();
   await expect(drift).toContainText(
     "plan the connection (calls; it is in the offered change)",
   );
@@ -364,6 +366,30 @@ try {
     .getByRole("button", { name: "Show more" })
     .click();
   await expect(zones).toContainText("Zone 61");
+  // At phone width neither graph view scrolls sideways, and the canvas
+  // keeps a width (the side panel goes below it).
+  for (const view of ["Code graph", "Design graph"])
+    for (const width of [360, 390, 425, 460]) {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.getByRole("button", { name: view, exact: true }).click();
+      await expect(page.locator(".code-graph-canvas")).toBeVisible();
+      await page.setViewportSize({ width, height: 844 });
+      const fit = await page.evaluate(() => {
+        const main = document.querySelector("main");
+        return {
+          main: main.scrollWidth - main.clientWidth,
+          page: document.documentElement.scrollWidth - innerWidth,
+          canvas: document
+            .querySelector(".code-graph-canvas")
+            .getBoundingClientRect().width,
+        };
+      });
+      assert.ok(
+        fit.main <= 0 && fit.page <= 0 && fit.canvas > 0,
+        `${view} at ${width}px: ${JSON.stringify(fit)}`,
+      );
+    }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );

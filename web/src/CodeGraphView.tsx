@@ -238,7 +238,8 @@ export function CodeGraphView({
   const crumbs = useMemo(() => crumbsOf(level), [level]);
   if (status && !status.indexExists)
     return (
-      <section className="code-graph-view empty-state">
+      <section className="code-graph-view empty-state" aria-label="Code graph">
+        <h1 className="view-title">Code graph</h1>
         <h2>No code graph yet</h2>
         <p>
           Index the project first: run <code>pymtheg graph index</code> in the
@@ -285,8 +286,7 @@ export function CodeGraphView({
     <section className="code-graph-view" aria-label="Code graph">
       <header className="code-graph-header">
         <div>
-          <h1 className="sr-only">Code graph</h1>
-          <span className="eyebrow">THE CODE AS A GRAPH</span>
+          <h1 className="view-title">Code graph</h1>
           <nav aria-label="Graph level" className="code-graph-crumbs">
             {crumbs.map((crumb, i) => (
               <span key={i}>
