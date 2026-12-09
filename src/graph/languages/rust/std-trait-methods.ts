@@ -25,7 +25,11 @@ const keyPattern =
   /(?:core|alloc|std)(?:::[_\p{ID_Start}][_\p{ID_Continue}]*)+/gu;
 
 const sets = new Map<string, TraitMethodSets | undefined>();
-moduleTable("std-trait-methods.sets", () => sets, () => sets.clear());
+moduleTable(
+  "std-trait-methods.sets",
+  () => sets,
+  () => sets.clear(),
+);
 /** The method sets of one trait key, or undefined when they are unknown. */
 function keySets(key: string): TraitMethodSets | undefined {
   if (sets.has(key)) return sets.get(key);
@@ -71,7 +75,11 @@ function union(keys: readonly string[]): TraitMethodSets | undefined {
 }
 
 let preludes: Map<string, string[]> | undefined;
-moduleTable("std-trait-methods.preludes", () => preludes, () => (preludes = undefined));
+moduleTable(
+  "std-trait-methods.preludes",
+  () => preludes,
+  () => (preludes = undefined),
+);
 /** Prelude traits of every edition (std and core) by name. */
 function preludeTraits(): Map<string, string[]> {
   if (!preludes) {
@@ -115,7 +123,11 @@ export function standardTraitMethods(
 }
 
 let blanket: TraitMethodSets | undefined;
-moduleTable("std-trait-methods.blanket", () => blanket, () => (blanket = undefined));
+moduleTable(
+  "std-trait-methods.blanket",
+  () => blanket,
+  () => (blanket = undefined),
+);
 /**
  * Methods of std blanket impls (`impl<T: Display> ToString for T`) that a
  * checkout type may meet: the trait and every bound on the impl stable.
@@ -143,7 +155,11 @@ export function blanketMethods(): TraitMethodSets {
 }
 
 let reference: ReadonlySet<string> | undefined;
-moduleTable("std-trait-methods.reference", () => reference, () => (reference = undefined));
+moduleTable(
+  "std-trait-methods.reference",
+  () => reference,
+  () => (reference = undefined),
+);
 /**
  * Methods every reference type has whatever its referent: items of std
  * traits implemented for `&T` or `&mut T` with no bound on `T` beyond its

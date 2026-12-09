@@ -7,7 +7,14 @@
 // does not complete. Every store equals a cold index row for row.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -86,10 +93,14 @@ test("seeded edits through one production session each equal a cold index", asyn
   ]);
   const rustSources = new URL("../src/graph/languages/rust/", import.meta.url);
   const unregistered = [];
-  for (const name of readdirSync(rustSources).filter((n) => n.endsWith(".ts"))) {
+  for (const name of readdirSync(rustSources).filter((n) =>
+    n.endsWith(".ts"),
+  )) {
     const text = readFileSync(new URL(name, rustSources), "utf8");
     const stem = name.slice(0, -3);
-    const kept = [...text.matchAll(/^(?:export )?let (\w+)/gm)].map((m) => m[1]);
+    const kept = [...text.matchAll(/^(?:export )?let (\w+)/gm)].map(
+      (m) => m[1],
+    );
     for (const [, table] of text.matchAll(
       /^(?:export )?const (\w+)(?::[^=]+)? = new (?:Map|Set|WeakMap)\b/gm,
     ))

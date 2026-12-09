@@ -21,7 +21,11 @@ export function coreMethodName(name: string): boolean {
 }
 
 let names: Set<string> | undefined;
-moduleTable("core-methods.names", () => names, () => (names = undefined));
+moduleTable(
+  "core-methods.names",
+  () => names,
+  () => (names = undefined),
+);
 function methodNames(): Set<string> {
   if (!names) {
     names = new Set();
@@ -97,7 +101,11 @@ export function tableMinor(): number {
 }
 
 let splitOwners: Set<string> | undefined;
-moduleTable("core-methods.splitOwners", () => splitOwners, () => (splitOwners = undefined));
+moduleTable(
+  "core-methods.splitOwners",
+  () => splitOwners,
+  () => (splitOwners = undefined),
+);
 /** Whether std declares inherent methods on this receiver type as well. */
 export function stdSplitOwner(key: string): boolean {
   if (!splitOwners) {

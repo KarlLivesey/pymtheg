@@ -66,7 +66,11 @@ import { moduleTable } from "./owned-caches.js";
 export type StdPointer = { key: string; paths: string[]; mutable: boolean };
 
 let pointers: Map<string, StdPointer[]> | undefined;
-moduleTable("resolve-trait-objects.pointers", () => pointers, () => (pointers = undefined));
+moduleTable(
+  "resolve-trait-objects.pointers",
+  () => pointers,
+  () => (pointers = undefined),
+);
 /** The standard pointers by their last name. */
 export function stdPointers(): ReadonlyMap<string, StdPointer[]> {
   if (pointers) return pointers;
