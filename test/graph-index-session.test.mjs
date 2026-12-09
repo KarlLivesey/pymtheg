@@ -381,7 +381,8 @@ test("seeded edits through one production session each equal a cold index", asyn
       "tsconfig.json": JSON.stringify({
         compilerOptions: { strict: true, lib: ["esnext", "dom", "webworker"] },
       }),
-      "w.ts": "export const valid = WebAssembly.validate(new ArrayBuffer(8));\n",
+      "w.ts":
+        "export const valid = WebAssembly.validate(new ArrayBuffer(8));\n",
     });
     try {
       const last = indexSession();
