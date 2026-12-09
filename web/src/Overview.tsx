@@ -157,16 +157,16 @@ export function Overview({
   // progress, issues) are asked for as soon as the counts have answered,
   // whatever the design's size: the server reads one at a time, so the
   // counts paint first, and each card fills when its own part answers.
-  const counted = !!data || !!overview.error;
+  const countsRead = !!data || !!overview.error;
   const progress = usePart<StudioOverviewProgress>(
     "overview/progress",
     changes,
-    counted,
+    countsRead,
   );
   const checks = usePart<StudioOverviewChecks>(
     "overview/checks",
     changes,
-    counted,
+    countsRead,
   );
   const checked = reportCounts(report);
   const declarations = new Map<string, number>();
