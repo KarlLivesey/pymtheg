@@ -117,18 +117,22 @@ export async function planOverview(
       components.push({
         item: item.id,
         title: item.title,
-        dependsOn: item.links
-          .filter(
-            (l) => l.kind === "depends-on" && l.target.startsWith("plan:"),
-          )
-          .map(
-            (l) =>
-              plan.records.record(l.target.slice(5))?.title ||
-              l.target.slice(5),
+        // Each record once, however many times a depends-on names it.
+        dependsOn: [
+          ...new Set(
+            item.links
+              .filter(
+                (l) => l.kind === "depends-on" && l.target.startsWith("plan:"),
+              )
+              .map((l) => l.target.slice(5)),
           ),
-        usedBy: plan.records
-          .connectionsInto(item.id)
-          .filter((c) => c.kind === "depends-on").length,
+        ].map((id) => plan.records.record(id)?.title || id),
+        usedBy: new Set(
+          plan.records
+            .connectionsInto(item.id)
+            .filter((c) => c.kind === "depends-on")
+            .map((c) => c.from),
+        ).size,
         parts: plan.records.partsCount(item.id),
       });
     }
