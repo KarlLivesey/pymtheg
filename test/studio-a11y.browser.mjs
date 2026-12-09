@@ -34,7 +34,19 @@ try {
       });
     });
   });
+  // While the project is still loading, the editor is named by a heading.
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route("**/api/project", async (route) => {
+    await held;
+    await route.continue();
+  });
   await page.goto(app.url + "&view=editor");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Design editor" }),
+  ).toBeAttached();
+  // Released, the route lets every later request through at once.
+  release();
   await expect(page.locator(".statusbar")).toContainText("completed");
   const results = [];
   // Every main screen: the design editor and its analysis views, its
@@ -70,7 +82,15 @@ try {
       "Evidence",
       "History",
       "Compare",
-    ].map((tab) => [tab.toLowerCase(), () => button(tab).click()]),
+    ].map((tab) => [
+      tab.toLowerCase(),
+      async () => {
+        await button(tab).click();
+        // The run history is a list in every browser.
+        if (tab === "History")
+          await expect(page.getByRole("list", { name: "Runs" })).toBeVisible();
+      },
+    ]),
     ["scenario", () => dialog("Scenario")],
     ["guide", () => dialog(/Guide/)],
     ["agent", () => fromMenu("Connect agent")],

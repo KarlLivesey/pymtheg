@@ -18,8 +18,11 @@ export function ActionMenu({
   label,
   className,
   items,
+  buttonRef,
 }: {
   label: string;
+  /** The menu's button, for a caller that returns focus to it later. */
+  buttonRef?: React.MutableRefObject<HTMLButtonElement | null> | undefined;
   /** The button's class (its look where the menu sits). */
   className: string;
   items: readonly MenuAction[];
@@ -67,7 +70,10 @@ export function ActionMenu({
   return (
     <div className="top-menu">
       <button
-        ref={button}
+        ref={(element) => {
+          button.current = element;
+          if (buttonRef) buttonRef.current = element;
+        }}
         type="button"
         className={className}
         aria-haspopup="menu"

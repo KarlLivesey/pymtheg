@@ -27,11 +27,20 @@ try {
     viewport: { width: 1500, height: 1050 },
   });
   await page.goto(app.url + "&view=editor");
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  // Cancelling the naming form returns focus to the More menu's button.
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await more.click();
   await page
     .getByRole("menuitem", { name: "Name current version", exact: true })
     .click();
   const form = page.getByRole("form", { name: "Name current version" });
+  await form.getByRole("button", { name: "Cancel naming", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await more.click();
+  await page
+    .getByRole("menuitem", { name: "Name current version", exact: true })
+    .click();
   await form
     .getByLabel("Version name", { exact: true })
     .fill("Ready for API review");

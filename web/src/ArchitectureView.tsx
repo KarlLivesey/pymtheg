@@ -300,6 +300,8 @@ export function ArchitectureView({
   // view is empty only because that one has not finished) restores what the
   // older one would have.
   const reloads = useRef(0);
+  // The More menu's button: focus goes back to it when naming a version ends.
+  const moreButton = useRef<HTMLButtonElement | null>(null);
   const restoring = useRef<{
     record: string | undefined;
     document: typeof openedDocument;
@@ -398,6 +400,7 @@ export function ArchitectureView({
         setImporting={setImporting}
         setNaming={setNaming}
         setVersionName={setVersionName}
+        moreButton={moreButton}
         setError={setError}
       />
       {planningActionHelp && (
@@ -546,7 +549,10 @@ export function ArchitectureView({
           setError={setError}
           setNotice={setNotice}
           load={load}
-          setNaming={setNaming}
+          setNaming={(open) => {
+            setNaming(open);
+            if (!open) moreButton.current?.focus();
+          }}
         />
       )}
       {importing && (
