@@ -2535,6 +2535,43 @@ select {
   line-height: 1.6;
   margin: 0 0 16px;
 }
+/* The architecture views and the records by kind share one row; the kinds
+   wrap below the views on a narrow screen. */
+.tabs.architecture-tabs {
+  flex-wrap: wrap;
+  align-items: center;
+  overflow: visible;
+  gap: 6px 16px;
+}
+.architecture-tabs > button:not(.tab-kind)[aria-pressed="true"] {
+  color: #116a61;
+}
+.architecture-tabs > button:not(.tab-kind)[aria-pressed="true"]:after {
+  content: "";
+  height: 2px;
+  background: #238f81;
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+}
+.tabs-divider {
+  width: 1px;
+  height: 18px;
+  background: #dce5e9;
+}
+.tabs .tab-kind {
+  border: 1px solid #bed6d0;
+  background: #eff7f4;
+  border-radius: 999px;
+  color: #245d51;
+  padding: 4px 11px;
+  font-weight: 500;
+}
+.tabs .tab-kind[aria-pressed="true"] {
+  border-color: #147869;
+  background: #d9eee7;
+}
 .planning-counts {
   display: flex;
   flex-wrap: wrap;
