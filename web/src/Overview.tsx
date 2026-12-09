@@ -159,10 +159,7 @@ export function Overview({
     "overview/progress",
     changes,
   );
-  const checks = usePart<StudioOverviewChecks>(
-    "overview/checks",
-    changes,
-  );
+  const checks = usePart<StudioOverviewChecks>("overview/checks", changes);
   const checked = reportCounts(report);
   const declarations = new Map<string, number>();
   for (const s of symbols)
