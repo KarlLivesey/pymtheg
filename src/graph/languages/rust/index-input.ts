@@ -9,6 +9,7 @@ import type {
 } from "./dependency-source.js";
 import { fileFacts } from "../../identity.js";
 import type { Labels } from "./positions.js";
+import type { SetupSnapshot } from "./resolve-twice.js";
 
 export type RustAnalysisInput = {
   projectId: string;
@@ -51,7 +52,22 @@ export type RustAnalysisInput = {
    * in that process; never sent.
    */
   perFile?: PerFileResults;
+  /**
+   * The kept process's resolver setup (index-phases.ts, resolve-twice.ts):
+   * the state setup left, and what it was made from. Only in that process;
+   * never sent.
+   */
+  keptSetup?: KeptSetup;
 };
+
+/** A resolver setup kept for later runs, with what it was made from. */
+export interface KeptSetup {
+  snapshot?: SetupSnapshot;
+  /** The project, its context files and dependency sources. */
+  key?: string;
+  /** Each file's labelled surface and the facts setup saw, by path. */
+  files?: Map<string, { surface: string; facts: ReturnType<typeof fileFacts> }>;
+}
 
 /** Each record's analysis input and identities, kept with the record. */
 export type PerFileResults = WeakMap<
@@ -63,6 +79,8 @@ export type PerFileResults = WeakMap<
     facts?: ReturnType<typeof fileFacts>;
     /** Its positions as labels (positions.ts), when they fit. */
     labels?: Labels | null;
+    /** Its labelled surface, as text (index-phases.ts surfaceText). */
+    surface?: string;
   }
 >;
 

@@ -19,6 +19,8 @@ import { retryAndReport } from "./resolve-retry.js";
 import { RustResolver } from "./resolve-state.js";
 import { libraryTraitImplMethods } from "./resolve-trait-objects.js";
 import { setUpResolver, type resolveRust } from "./resolve.js";
+import { markLinkConditions } from "./resolve-layout.js";
+import { markSymbolPresence } from "./resolve-scope-effects.js";
 
 type Callbacks = {
   -readonly [K in
@@ -38,6 +40,17 @@ type Callbacks = {
 export function resolveRustTwice(
   args: Parameters<typeof resolveRust>,
   outside?: ReadonlyMap<GraphLink, Json | undefined>,
+  /**
+   * The kept process's setup (index-phases.ts): `reuse` stands for this
+   * run's setup, `keep` receives the setup this run made, and `check`
+   * compares a reused setup with a fresh one (the test suite's and the
+   * fuzzer's guard).
+   */
+  setup?: {
+    reuse?: SetupSnapshot;
+    keep?: (snapshot: SetupSnapshot) => void;
+    check?: (st: RustResolver) => void;
+  },
 ): {
   analysis: LinkResolution[];
   resolved: LinkResolution[];
@@ -56,7 +69,16 @@ export function resolveRustTwice(
   const st = new RustResolver(...args);
   if (!st.uncertain || st.derived || st.libraryAudit || st.scopeAudit)
     throw Error("resolveRustTwice takes the analysis pass's arguments");
-  setUpResolver(st);
+  if (setup?.reuse) {
+    restoreSetup(st, setup.reuse);
+    // What setup reports to the analysis is this run's.
+    markLinkConditions(st);
+    markSymbolPresence(st);
+    setup.check?.(st);
+  } else {
+    setUpResolver(st);
+    setup?.keep?.(saveSetup(st));
+  }
   st.bothTails = true;
   decideLoop(st);
   st.bothTails = false;
@@ -123,6 +145,83 @@ type LookupMemoLike = {
   stored: number;
 };
 type Saved = Map<string, { ref: unknown; copy: unknown }>;
+/**
+ * The state setup left (saveState), kept for a later run's resolver, and
+ * what the resolver's weak maps hold for its fields and their members (the
+ * lazy caches' traces and heights, places' namespace parents): a weak map
+ * cannot be listed, so its other entries are not kept (setup makes none:
+ * the kept-setup compare checks it).
+ */
+export interface SetupSnapshot {
+  fields: Saved;
+  weak: Map<string, Map<object, unknown>>;
+}
+
+function saveSetup(st: RustResolver): SetupSnapshot {
+  const fields = saveState(st);
+  // The resolver's fields and their members (places, scopes, ...).
+  const keys = new Set<object>();
+  const add = (value: unknown) => {
+    if (value && typeof value === "object") keys.add(value);
+  };
+  for (const value of Object.values(st)) {
+    if (value instanceof WeakMap) continue;
+    add(value);
+    if (value instanceof Map)
+      for (const [k, v] of value as Map<unknown, unknown>) {
+        add(k);
+        add(v);
+      }
+    else if (value instanceof Set || Array.isArray(value))
+      for (const v of value as Iterable<unknown>) add(v);
+  }
+  const weak = new Map<string, Map<object, unknown>>();
+  for (const [key, map] of Object.entries(st) as [string, unknown][]) {
+    if (!(map instanceof WeakMap)) continue;
+    const held = new Map<object, unknown>();
+    for (const value of keys)
+      if (map.has(value)) held.set(value, member(map.get(value)));
+    weak.set(key, held);
+  }
+  return { fields, weak };
+}
+
+/**
+ * The resolver's own inputs: a kept setup stands for another run, whose
+ * context, callbacks and decision scope are its own.
+ */
+const RUN_INPUTS = new Set([
+  "ctx",
+  "uncertain",
+  "markPresence",
+  "markConditions",
+  "derived",
+  "libraryAudit",
+  "annotate",
+  "markScopeResult",
+  "scopeAudit",
+  "decide",
+]);
+
+/** A kept setup put into a new run's resolver, its inputs left as they are. */
+function restoreSetup(st: RustResolver, snapshot: SetupSnapshot) {
+  const own = new Map(
+    [...RUN_INPUTS].map((key) => [
+      key,
+      (st as unknown as Record<string, unknown>)[key],
+    ]),
+  );
+  restoreState(st, snapshot.fields);
+  const fields = st as unknown as Record<string, unknown>;
+  for (const [key, value] of own) fields[key] = value;
+  // The kept weak maps also hold what the last run's decisions added: this
+  // run's start with only what setup left.
+  for (const [key, held] of snapshot.weak) {
+    const map = new WeakMap<object, unknown>();
+    for (const [container, value] of held) map.set(container, member(value));
+    fields[key] = map;
+  }
+}
 
 const isMemo = (value: unknown): value is LookupMemoLike =>
   !!value &&
