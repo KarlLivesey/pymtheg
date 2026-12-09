@@ -2559,6 +2559,59 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["PB1"],
       ],
     );
+    // A record defined twice in the native plan waits as the definition
+    // its record is read from (the first) says: the second's link is not.
+    const twice = await project();
+    try {
+      const at = { root: twice, writer };
+      await changePlanVersion({
+        ...at,
+        action: "start",
+        id: "v1",
+        items: [
+          { item: "A", title: "A" },
+          { item: "B", title: "B" },
+        ],
+      });
+      const store = await openArchitectureStore(twice, { writer });
+      try {
+        const head = storeActiveRevisionId(store);
+        await saveStoreCheckpoint(store, "Repeated A", "test", [
+          ...storeDocumentPaths(store, head)
+            .filter((path) => !path.startsWith("architecture/plan"))
+            .map((path) => readStoreDocument(store, head, path)),
+          {
+            path: "architecture/plan.json",
+            text: JSON.stringify({
+              schema: "pymtheg.plan/v1",
+              items: [
+                { ...newPlanItem("A"), title: "A" },
+                { ...newPlanItem("B"), title: "B" },
+                {
+                  ...newPlanItem("A"),
+                  title: "A again",
+                  links: [{ kind: "depends-on", target: "plan:B" }],
+                },
+              ],
+            }),
+          },
+        ]);
+      } finally {
+        closeArchitectureStore(store);
+      }
+      assert.deepEqual(
+        (await planBuildOrder(at)).items.map((i) => [
+          i.item,
+          i.waitsFor.map((w) => w.item),
+        ]),
+        [
+          ["A", []],
+          ["B", []],
+        ],
+      );
+    } finally {
+      await rm(twice, { recursive: true, force: true });
+    }
     // The free records wait in a heap: the order a full re-sort of them
     // gives each time, at O(n log n) comparisons. A fixed graph where each
     // record waits for some later ones (every third for the next, every
