@@ -175,6 +175,14 @@ try {
   await expect(panel).toContainText(
     "2 of 2 ready now; each later record waits for the ones it names.",
   );
+  // A record file broken outside Studio is reported here; writing its
+  // bytes back clears the report, though the design did not change.
+  const recordFile = join(root, ".pymtheg/design/plan/records/R1.json");
+  const recordBytes = await readFile(recordFile);
+  await writeFile(recordFile, "{ unfinished");
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await writeFile(recordFile, recordBytes);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
   const items = panel.getByRole("table", { name: "Planned records" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",

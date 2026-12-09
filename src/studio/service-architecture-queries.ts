@@ -275,9 +275,10 @@ function overviewOf(
     sources:
       store && head
         ? sourceRegistry(
-            head.documents.map((d) =>
-              readStoreDocument(store, head.id, d.path),
-            ),
+            // Its sources are the registry's alone: no other text is read.
+            head.documents
+              .filter((d) => d.path === sourceRegistryPath)
+              .map((d) => readStoreDocument(store, head.id, d.path)),
           ).sources.map(({ id, label, kind, selection }) => ({
             id,
             label,

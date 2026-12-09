@@ -148,10 +148,11 @@ export function progressContext(
     // An item with no code yet counts whatever already satisfies or makes it.
     const counted = (ids: readonly string[]) =>
       entry?.baseline ? ids.filter((id) => entryOf(id) !== undefined) : ids;
-    return {
-      by: counted(records.satisfiersOf(item)),
-      parts: counted(records.partsOf(item)),
-    };
+    const by = counted(records.satisfiersOf(item)),
+      parts = counted(records.partsOf(item));
+    // Nothing to rest on: planned, as `combine` of nothing judges it, with
+    // no node to open (most records of a large plan).
+    return by.length || parts.length ? { by, parts } : { state: "planned" };
   };
 
   /** An item's progress from what its satisfiers and parts are now. */
