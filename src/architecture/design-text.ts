@@ -108,9 +108,13 @@ const line = (value: unknown) => JSON.stringify(value) + "\n";
 const parseJson = (value: string | null) =>
   value === null ? undefined : (JSON.parse(value) as unknown);
 
-export function designText({ documents, design }: DesignContent): DesignText {
+export function designText(
+  { documents, design }: DesignContent,
+  /** The native plan already split from `documents` (a load's, as
+   * `parseDesignText` made it), so it is not split again. */
+  plan = splitNativePlan(documents),
+): DesignText {
   const files: DesignText = new Map(Object.entries(designFolderFiles));
-  const plan = splitNativePlan(documents);
   const split = new Set(plan?.paths);
   for (const document of documents)
     if (!split.has(document.path))
@@ -318,7 +322,15 @@ export function planTextChanges(
  * does not name (a hand-resolved merge that dropped its line), a name in
  * the order with no file, or a file holding another record's ID. Each is
  * a sentence naming the file and how to fix it; none when they agree. */
+/** Record files parsed once for a folder's text, by path: the check of the
+ * plan's files and its parse read each record file once. A folder's text
+ * is not changed once read (each load reads it into a new map), so the
+ * parses kept for a map stay its own. */
+const parsedFiles = new WeakMap<DesignText, Map<string, unknown>>();
+
 export function planFileProblems(files: DesignText): string[] {
+  const parsed = new Map<string, unknown>();
+  parsedFiles.set(files, parsed);
   const records = [...files.keys()]
     .filter((p) => /^plan\/records\/[^/]+\.json$/.test(p))
     .map((p) => p.slice("plan/records/".length, -".json".length));
@@ -334,9 +346,10 @@ export function planFileProblems(files: DesignText): string[] {
       );
     let id: unknown;
     try {
-      id = (
-        JSON.parse(files.get(`plan/records/${name}.json`)!) as { id?: unknown }
-      ).id;
+      const path = `plan/records/${name}.json`;
+      const record = JSON.parse(files.get(path)!) as { id?: unknown };
+      parsed.set(path, record);
+      id = record?.id;
     } catch {
       id = undefined;
     }
@@ -381,12 +394,23 @@ function validFile(path: string, schema: z.ZodType, value: unknown) {
 
 /** Rebuilds documents and design data from the text form. Throws on text
  * that is not a whole design (unreadable JSON, a missing record). */
-export function parseDesignText(
+export const parseDesignText = (
+  files: DesignText,
+  taken?: ReadonlySet<string>,
+): DesignContent => parseDesignWithPlan(files, taken).content;
+
+/** `parseDesignText`, with the native plan it joined from the record files
+ * (as `splitNativePlan` would split its documents again; null with none),
+ * so a load renders it without splitting it again (`designText`). */
+export function parseDesignWithPlan(
   files: DesignText,
   /** Paths the folder cannot show (a private source's documents): a plan
    * loaded in pages skips them as it skips the folder's own. */
   taken: ReadonlySet<string> = new Set(),
-): DesignContent {
+): {
+  content: DesignContent;
+  plan: (SplitPlan & { paths: string[] }) | null;
+} {
   const documents: ArchitectureDocument[] = [];
   const read = (path: string) => {
     const text = files.get(path);
@@ -395,6 +419,8 @@ export function parseDesignText(
   };
   const json = (path: string) => {
     const text = read(path);
+    const parsed = parsedFiles.get(files)?.get(path);
+    if (parsed !== undefined) return parsed as Record<string, unknown>;
     try {
       return JSON.parse(text) as Record<string, unknown>;
     } catch (error) {
@@ -422,26 +448,32 @@ export function parseDesignText(
     throw Error(
       `${designFolder}/plan/document.json is missing, so the plan's records in ${designFolder}/plan/ cannot be read. Nothing was loaded.`,
     );
+  let plan: (SplitPlan & { paths: string[] }) | null = null;
   if (files.has("plan/document.json")) {
-    const plan = json("plan/document.json");
+    const own = json("plan/document.json");
     const order = read("plan/order").split("\n").filter(Boolean);
     if (new Set(order).size !== order.length)
       throw Error("Design text plan/order names a record twice");
     // Each file is checked here, by its name: a record the plan schema
     // refuses would make the whole plan document read as no plan.
-    validFile("plan/document.json", planSchema, { ...plan, items: [] });
+    validFile("plan/document.json", planSchema, { ...own, items: [] });
     const items = order.map((name) => {
       const path = `plan/records/${name}.json`;
       const record = json(path);
       validFile(path, planItemSchema, record);
       return record as { id: string };
     });
-    documents.push(
-      ...nativePlanText(
-        { document: plan, items },
-        new Set([...taken, ...documents.map((d) => d.path)]),
-      ),
+    const native = nativePlanText(
+      { document: own, items },
+      new Set([...taken, ...documents.map((d) => d.path)]),
     );
+    documents.push(...native);
+    // As `splitNativePlan` would split those documents again.
+    plan = {
+      document: { ...own, items: [] },
+      items,
+      paths: native.map((d) => d.path),
+    };
   }
   documents.sort((a, b) => compareText(a.path, b.path));
   const design: DesignData = {
@@ -601,7 +633,7 @@ export function parseDesignText(
       `${designFolder} holds an invalid ${issue.path.slice(2).join(".") || String(table)}${name === undefined ? "" : ` for ${JSON.stringify(name)}`}: ${issue.message}. Nothing was loaded.`,
     );
   }
-  return { documents, design };
+  return { content: { documents, design }, plan };
 }
 
 /** One digest of the whole text form: each file's path and digest. */
