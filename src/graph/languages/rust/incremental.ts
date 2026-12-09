@@ -91,7 +91,9 @@ export function fingerprintText(
       symbol.name,
       symbol.kind,
       symbol.identity,
-      ...(whole(symbols[i]!) ? ["whole-file", "whole-file"] : span(symbol.range)),
+      ...(whole(symbols[i]!)
+        ? ["whole-file", "whole-file"]
+        : span(symbol.range)),
       // Neither a note nor a token fingerprint is read by any resolution.
       resolutionData(symbol.data),
     ]),

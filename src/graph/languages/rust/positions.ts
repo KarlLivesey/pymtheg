@@ -61,9 +61,16 @@ export function mapPositions(
     const fields = record(value);
     return value === undefined
       ? value
-      : { ...fields, start: at(fields.start, surface)!, end: at(fields.end, surface)! };
+      : {
+          ...fields,
+          start: at(fields.start, surface)!,
+          end: at(fields.end, surface)!,
+        };
   };
-  const recipe = (value: Json | undefined, surface: boolean): Json | undefined => {
+  const recipe = (
+    value: Json | undefined,
+    surface: boolean,
+  ): Json | undefined => {
     if (Array.isArray(value)) return value.map((v) => recipe(v, surface)!);
     if (!value || typeof value !== "object") return value;
     const out: Fields = {};
@@ -174,7 +181,9 @@ export function labelPositions(result: ParseResult): Labels | undefined {
   // Local positions by the gap they fall in (the surface positions below them).
   let gap = 0,
     inGap = 0;
-  for (const offset of [...local].filter((o) => !surface.has(o)).sort((a, b) => a - b)) {
+  for (const offset of [...local]
+    .filter((o) => !surface.has(o))
+    .sort((a, b) => a - b)) {
     let below = gap;
     while (below < ranks.length && ranks[below]! < offset) below++;
     if (below !== gap) {
