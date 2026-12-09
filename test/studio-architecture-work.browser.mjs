@@ -85,7 +85,7 @@ try {
       });
     } else await route.continue();
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Needs attention", exact: true })
     .click();

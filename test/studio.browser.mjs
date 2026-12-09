@@ -27,7 +27,7 @@ try {
     }),
     errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("heading", { name: "Findings", exact: true }),
   ).toBeVisible();

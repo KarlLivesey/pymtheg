@@ -72,6 +72,66 @@ export interface PlanNextInput extends CodeLinkOptions {
   limit?: number;
 }
 
+/**
+ * Kahn's order of the nodes `0 … keys.length - 1`: each after the nodes it
+ * waits for (`waiting[n]` of them, counted down as they are placed; the
+ * nodes in `dependents[n]` wait for `n`), the smallest key first among the
+ * nodes free to go. The free nodes are kept in a binary heap, so n nodes
+ * cost O(n log n) comparisons (`less`, which a test counts). Nodes left
+ * unplaced (`waiting` above 0 after) wait in a cycle or for one.
+ */
+export function readyOrder(
+  keys: readonly number[],
+  waiting: number[],
+  dependents: readonly (readonly number[])[],
+  less: (a: number, b: number) => boolean = (a, b) => a < b,
+): number[] {
+  const heap: number[] = [];
+  const before = (i: number, j: number) =>
+    less(keys[heap[i]!]!, keys[heap[j]!]!);
+  const swap = (i: number, j: number) => {
+    [heap[i], heap[j]] = [heap[j]!, heap[i]!];
+  };
+  const push = (node: number) => {
+    heap.push(node);
+    for (let i = heap.length - 1; i > 0; ) {
+      const parent = (i - 1) >> 1;
+      if (!before(i, parent)) break;
+      swap(i, parent);
+      i = parent;
+    }
+  };
+  const pop = () => {
+    const top = heap[0]!;
+    const last = heap.pop()!;
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1,
+          r = l + 1;
+        let least = i;
+        if (l < heap.length && before(l, least)) least = l;
+        if (r < heap.length && before(r, least)) least = r;
+        if (least === i) break;
+        swap(i, least);
+        i = least;
+      }
+    }
+    return top;
+  };
+  keys.forEach((_, node) => {
+    if (!waiting[node]) push(node);
+  });
+  const placed: number[] = [];
+  while (heap.length) {
+    const node = pop();
+    placed.push(node);
+    for (const dependent of dependents[node]!)
+      if (!--waiting[dependent]!) push(dependent);
+  }
+  return placed;
+}
+
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   const offset = input.offset ?? 0;
   const limit = input.limit ?? 50;
@@ -122,34 +182,23 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
       }
       if (record.parent) wait(bare(record.parent), item, "part");
     }
-    // Kahn's order, the version's order breaking ties.
-    const blocking = new Map<string, number>();
-    const dependents = new Map<string, string[]>();
-    for (const [who, on] of waits) {
-      blocking.set(who, on.size);
+    // Kahn's order, the version's order breaking ties (by position).
+    const waiting = order.map((o) => waits.get(o.item)!.size);
+    const dependents = order.map((): number[] => []);
+    for (const [who, on] of waits)
       for (const what of on.keys())
-        dependents.set(what, [...(dependents.get(what) ?? []), who]);
-    }
-    const free = order
-      .filter((o) => !blocking.get(o.item))
-      .map((o) => position.get(o.item)!);
-    const placed: string[] = [];
-    while (free.length) {
-      free.sort((a, b) => a - b);
-      const next = order[free.shift()!]!.item;
-      placed.push(next);
-      for (const who of dependents.get(next) ?? []) {
-        const waiting = blocking.get(who)! - 1;
-        blocking.set(who, waiting);
-        if (!waiting) free.push(position.get(who)!);
-      }
-    }
+        dependents[position.get(what)!]!.push(position.get(who)!);
+    const placed = readyOrder(
+      order.map((_, index) => index),
+      waiting,
+      dependents,
+    ).map((index) => order[index]!.item);
     // What is left waits in a cycle, or for one. The cycles are its
     // strongly connected parts with more than one record (Tarjan, without
     // recursion); a record outside them waits, it is not in a cycle.
     const left = order
       .map((o) => o.item)
-      .filter((item) => blocking.get(item)! > 0);
+      .filter((_, index) => waiting[index]! > 0);
     const inLeft = new Set(left);
     const componentOf = new Map<string, number>();
     const components: string[][] = [];
@@ -218,19 +267,11 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
           partWaits[componentOf.get(who)!]!.add(componentOf.get(on)!);
           partDependents[componentOf.get(on)!]!.add(componentOf.get(who)!);
         }
-    const first = (part: number) => position.get(components[part]![0]!)!;
-    const freeParts = components
-      .map((_, part) => part)
-      .filter((part) => !partWaits[part]!.size);
-    const remaining = partWaits.map((w) => w.size);
-    const leftOrder: string[] = [];
-    while (freeParts.length) {
-      freeParts.sort((x, y) => first(x) - first(y));
-      const part = freeParts.shift()!;
-      leftOrder.push(...components[part]!);
-      for (const dependent of partDependents[part]!)
-        if (!--remaining[dependent]!) freeParts.push(dependent);
-    }
+    const leftOrder = readyOrder(
+      components.map((part) => position.get(part[0]!)!),
+      partWaits.map((w) => w.size),
+      partDependents.map((d) => [...d]),
+    ).flatMap((part) => components[part]!);
     const cycleOf = new Map<string, string[]>();
     const cycles = components
       .filter((part) => part.length > 1)

@@ -25,7 +25,7 @@ try {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   await page
     .getByRole("button", { name: "Add planning record", exact: true })

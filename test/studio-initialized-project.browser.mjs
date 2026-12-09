@@ -23,7 +23,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".project-title")).toHaveText("My next app");
   await expect(page.locator(".project-title")).toBeVisible();
   await expect(page.locator(".workspace-name")).toContainText("0 design files");
@@ -54,7 +54,7 @@ try {
     new AbortController().signal,
   );
   app = await startStudio({ path: join(root, "src") });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".project-title")).toHaveText("My next app");
   await expect(page.locator(".project-title")).toBeVisible();
   await page

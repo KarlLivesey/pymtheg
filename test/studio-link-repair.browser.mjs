@@ -78,7 +78,7 @@ try {
     viewport: { width: 1440, height: 1100 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Needs attention", exact: true })
     .click();

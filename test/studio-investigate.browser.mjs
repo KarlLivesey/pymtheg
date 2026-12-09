@@ -24,7 +24,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   const page = await context.newPage();
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByLabel("Check as I edit").uncheck();
   async function completed(response) {

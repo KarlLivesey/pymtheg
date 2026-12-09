@@ -27,7 +27,7 @@ try {
   page.on("response", async (r) => {
     if (r.status() >= 400) console.error("HTTP", r.status(), await r.text());
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   console.log("Checked initial source");

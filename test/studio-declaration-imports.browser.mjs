@@ -32,7 +32,7 @@ try {
   ).newPage();
   page.setDefaultTimeout(0);
   page.on("pageerror", (error) => console.error(error));
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   await page
@@ -69,7 +69,7 @@ try {
   );
   await app.close();
   app = await startStudio({ path: root });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Resume declaration form", exact: true })
     .click();

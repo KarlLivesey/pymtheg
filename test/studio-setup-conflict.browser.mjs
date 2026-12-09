@@ -39,7 +39,7 @@ try {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Project", exact: true }).click();
   await page
     .getByRole("menuitem", { name: "Project setup", exact: true })

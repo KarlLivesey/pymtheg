@@ -9,7 +9,12 @@ import type {
   SymbolView,
 } from "../../src/studio/protocol";
 import { api } from "./api";
-import { analysisViews, object, type RunCheck } from "./app-helpers";
+import {
+  analysisViews,
+  object,
+  reportCounts,
+  type RunCheck,
+} from "./app-helpers";
 import { CompareView } from "./CompareView";
 import { CostsView } from "./CostsView";
 import { EvidenceView } from "./EvidenceView";
@@ -94,10 +99,7 @@ export function AnalysisPane({
   } = selection;
   const report = current?.report ?? null;
   const costs = report?.results.filter((r) => r.analysisKind === "cost") ?? [];
-  const issues =
-    report?.diagnostics.filter((d) => d.severity === "error").length ?? 0;
-  const pending =
-    report?.results.filter((r) => r.completion !== "complete").length ?? 0;
+  const { issues, pending } = reportCounts(report);
   // A check runs no machine events, so a clean check says nothing about behaviour.
   const unchecked = report
     ? uncheckedMachines(
@@ -139,7 +141,9 @@ export function AnalysisPane({
                 setFilter("error");
               }}
             >
-              <strong className={issues ? "issue-number" : ""}>{issues}</strong>
+              <strong className={issues ? "issue-number" : "zero"}>
+                {issues}
+              </strong>
               <span>Design issues</span>
             </button>
             <button
@@ -147,7 +151,7 @@ export function AnalysisPane({
                 setTab("evidence");
               }}
             >
-              <strong className={pending ? "pending-number" : ""}>
+              <strong className={pending ? "pending-number" : "zero"}>
                 {pending}
               </strong>
               <span>Pending checks</span>
@@ -157,14 +161,15 @@ export function AnalysisPane({
                 setTab("costs");
               }}
             >
-              <strong>{costs.length}</strong>
+              <strong className={costs.length ? "" : "zero"}>
+                {costs.length}
+              </strong>
               <span>Work estimates</span>
             </button>
           </div>
           {unchecked.length > 0 && (
             <div className="snapshot-banner">
-              Behaviour not checked: check covers types, effects and outcomes
-              only. Run Verify on{" "}
+              Check covers types, effects and outcomes only. Use Verify on{" "}
               {symbols
                 .filter((s) => unchecked.includes(s.id))
                 .map((s) => s.name)

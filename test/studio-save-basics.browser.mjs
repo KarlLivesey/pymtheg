@@ -34,7 +34,7 @@ try {
     });
     page.on("pageerror", (error) => console.log("pageerror", String(error)));
   }
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   const blocks = page.getByLabel("Visual block editor", { exact: true });

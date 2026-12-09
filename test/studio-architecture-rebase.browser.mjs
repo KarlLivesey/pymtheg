@@ -36,7 +36,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1500, height: 1050 },
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("heading", { name: "Architecture workspace", exact: true }),
   ).toBeVisible();
@@ -132,7 +132,7 @@ try {
   const editIn = async (tab, row, title, otherDraft) => {
     // A fresh load: Studio keeps its view in the URL fragment, so going to
     // the same address alone would keep the page as it was.
-    await tab.goto(app.url);
+    await tab.goto(app.url + "&view=editor");
     await tab.reload();
     await expect(
       tab.getByRole("heading", { name: "Architecture workspace", exact: true }),

@@ -43,7 +43,7 @@ try {
   });
   page.on("pageerror", (error) => console.error("PAGE ERROR", String(error)));
   console.log("Opening large workspace");
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".current-file")).toContainText("main.pym");
   await expect(page.locator(".connection")).toHaveText("Connected");
   await expect

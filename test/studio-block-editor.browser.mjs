@@ -32,7 +32,7 @@ try {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   const source = page.locator(".cm-content");
   await expect(source).toContainText("flow main");
   await page.getByLabel("Check as I edit").uncheck();

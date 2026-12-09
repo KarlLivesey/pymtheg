@@ -31,7 +31,7 @@ try {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("machine Counter");
   await page.getByLabel("Check as I edit").uncheck();
   await page.getByRole("button", { name: "Blocks", exact: true }).click();

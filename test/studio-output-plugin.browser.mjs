@@ -33,7 +33,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Code", exact: true }).click();
   await page.getByLabel("Scaffold language").selectOption("javascript");
   await page

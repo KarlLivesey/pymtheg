@@ -29,7 +29,7 @@ try {
     page = await context.newPage();
   page.setDefaultTimeout(0);
   page.on("pageerror", (error) => console.error("UI error:", String(error)));
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByLabel("Check as I edit").uncheck();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
   await page.getByLabel("Behaviour entry point").selectOption("beta");
@@ -81,7 +81,7 @@ try {
   // A clean check of a machine does not claim its behaviour was checked.
   await expect(page.locator(".run-state")).toHaveText("Behaviour not checked");
   await expect(page.locator(".snapshot-banner")).toContainText(
-    "Run Verify on Worker",
+    "Use Verify on Worker",
   );
   await page
     .getByRole("navigation", { name: "Design files" })

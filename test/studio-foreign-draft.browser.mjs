@@ -52,7 +52,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator("body")).toContainText(
     "started from the revision “Remote review” (Other machine)",
   );
