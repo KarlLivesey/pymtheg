@@ -26,7 +26,12 @@ import {
 import { rustPhases } from "./index-phases.js";
 import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
-import { cargoHome, dependencySources } from "./dependency-source.js";
+import {
+  absentSources,
+  cargoHome,
+  dependencySources,
+  type DependencySources,
+} from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { usedDependencyFactsFolder } from "./dependency-cache.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
@@ -102,14 +107,35 @@ async function rustContexts(
         retryNextRun(analysis.inputs, `${file}#cargo-fetch`);
   }
   // The Cargo resolution the analysis reads: a lock derived from the
-  // registry cache can change while no Cargo file does, and then the stored
-  // analysis no longer holds (no previous record: unknown, so changed).
+  // registry cache can change while no Cargo file does, and so can which
+  // locked packages' sources the cache holds (a fetch or a clean elsewhere,
+  // with fetching off here); then the stored analysis no longer holds (no
+  // previous record: unknown, so changed).
+  // The locks are parsed again only when they change.
+  const resolution = JSON.stringify(
+    contexts.map((c) => [c.path, c.status, c.text]),
+  );
+  const home = cargoHome(process.env);
+  let locks =
+    current?.locks?.text === resolution && current.locks.home === home
+      ? current.locks
+      : undefined;
   const resolutionChanged = analysis?.inputs
     ? derivedInput(
         analysis.inputs,
         "#cargo-resolution",
         contentHash(
-          JSON.stringify(contexts.map((c) => [c.path, c.status, c.text])),
+          JSON.stringify([
+            resolution,
+            absentSources(
+              (locks ??= {
+                text: resolution,
+                home,
+                sources: dependencySources(contexts, home),
+              }).sources,
+              false,
+            ).absent,
+          ]),
         ),
       )
     : true;
@@ -124,13 +150,20 @@ async function rustContexts(
     : current?.key === key
       ? current.standardMacros
       : undefined;
-  current = { key, contexts, ...(standardMacros ? { standardMacros } : {}) };
+  current = {
+    key,
+    contexts,
+    ...(locks ? { locks } : {}),
+    ...(standardMacros ? { standardMacros } : {}),
+  };
   return { contexts, resolutionChanged };
 }
 let current:
   | {
       key: string;
       contexts: ReturnType<typeof cargoInputs>;
+      /** The contexts' locks as parsed, with the Cargo home they name. */
+      locks?: { text: string; home: string; sources: DependencySources };
       standardMacros?: string[];
     }
   | undefined;
@@ -386,6 +419,7 @@ const rust: LanguageModule = {
         );
         if (answer.scoped) {
           count("analyze.rust.lookupCuts", answer.cuts);
+          if (answer.keptSetupReused) count("analyze.rust.keptSetupReused");
           count("analyze.rust.scopedFiles", answer.scope.length);
           if (answer.isomorphic) count("analyze.rust.isomorphicScopes");
           return {

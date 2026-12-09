@@ -9,12 +9,17 @@ import type {
   LinkResolution,
   ResolutionResult,
 } from "../../types.js";
-import { fileFacts } from "../../identity.js";
+import { contentHash, fileFacts } from "../../identity.js";
 import { guard } from "../../kept-input.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
 import { resolveRustTwice } from "./resolve-twice.js";
-import { setupSurfaceDifferences } from "./setup-surface.js";
-import { labelPositions } from "./positions.js";
+import {
+  keptSetupDifferences,
+  setupSurfaceDifferences,
+} from "./setup-surface.js";
+import type { RustResolver } from "./resolve-state.js";
+import { FILE_LOCAL_LINKS, labelPositions } from "./positions.js";
+import { withoutBodyDigest } from "../../token-fingerprint.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { decisionDigest, rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
@@ -32,6 +37,7 @@ import {
 import { decideToolchain } from "./index-toolchain.js";
 import { withToolchainAnswers } from "./index-answers.js";
 import {
+  absentSources,
   openDependencySources,
   type DependencyReader,
   type DependencySources,
@@ -64,6 +70,8 @@ function scopedAnalysis(request: ScopedRequest):
       resolution: ResolutionResult;
       cuts: number;
       isomorphic: boolean;
+      /** The kept process's setup stood for its analysis (keptSetup). */
+      keptSetupReused?: true;
     } {
   const {
     projectId,
@@ -73,6 +81,7 @@ function scopedAnalysis(request: ScopedRequest):
     scope: edited,
     previous,
     perFile,
+    keptSetup,
   } = request;
   const dependencyReader = request.dependencyReader;
   const sources = dependencySources
@@ -126,6 +135,7 @@ function scopedAnalysis(request: ScopedRequest):
     scope,
     handOverScope: true,
     ...(perFile ? { perFile } : {}),
+    ...(keptSetup ? { keptSetup } : {}),
   });
   if (!analysis.resolution || (cut(analysis) && !isomorphic))
     return { reason: "lookup-cut" };
@@ -156,6 +166,9 @@ function scopedAnalysis(request: ScopedRequest):
         scope,
         handOverScope: true,
         ...(perFile ? { perFile } : {}),
+        // The restored records may use the kept setup but do not replace
+        // it: the next edit starts from this one's files, not the old ones.
+        ...(keptSetup ? { keptSetup: { ...keptSetup } } : {}),
       }),
     )
   )
@@ -178,6 +191,7 @@ function scopedAnalysis(request: ScopedRequest):
     resolution: analysis.resolution,
     cuts: analysis.cuts,
     isomorphic,
+    ...(analysis.keptSetupReused ? { keptSetupReused: true as const } : {}),
   };
 }
 
@@ -267,6 +281,8 @@ export const rustPhases = {
     decisionCuts: number;
     /** With `resolution`: the cuts its decisions met. */
     resolveDecisionCuts?: number;
+    /** The kept process's setup stood for this pass's (keptSetup). */
+    keptSetupReused?: true;
   } {
     const {
       projectId,
@@ -278,6 +294,7 @@ export const rustPhases = {
       scope,
       handOverScope,
       perFile,
+      keptSetup,
     } = decodedInput(encoded);
     const files = pathOrder(listed),
       contextFiles = pathOrder(contexts);
@@ -339,6 +356,24 @@ export const rustPhases = {
         entry.labels = labelPositions(f.result) ?? null;
       return entry.labels ?? undefined;
     });
+    /** A file's labelled surface as text: what setup reads of it. */
+    const surfaceOf = (i: number) => {
+      const entry = entries[i];
+      if (entry?.surface !== undefined) return entry.surface;
+      const result = labels[i]?.result ?? updated[i]!.result;
+      const data = { ...((result.data ?? {}) as Record<string, Json>) };
+      delete data.decisions;
+      // A body's token digest (token-fingerprint.ts) is for requirement
+      // links: setup never reads it (the guard replays setup without it).
+      const text = JSON.stringify([
+        result.status,
+        data,
+        result.symbols.map(withoutBodyDigest),
+        result.links.filter((l) => !FILE_LOCAL_LINKS.has(l.kind)),
+      ]);
+      if (entry) entry.surface = text;
+      return text;
+    };
     const resolverFiles = updated.map((f, i) =>
       labels[i] ? { ...f, result: labels[i].result } : f,
     );
@@ -347,6 +382,72 @@ export const rustPhases = {
       if (!entry) return fileFacts(projectId, f);
       return (entry.facts ??= fileFacts(projectId, f));
     });
+    // The kept setup stands for this run's when the project, its contexts and
+    // dependency sources and its files are those it was made from, and each
+    // file is the one it saw or has the same labelled surface: setup reads
+    // nothing else (setup-surface.ts). Such a file's run uses the kept
+    // symbols and surface links (the same ids, labels and data, surface links
+    // first: parse.ts) with its own file-local links.
+    // Also which locked packages' sources are not in Cargo's cache (a
+    // `cargo fetch` elsewhere adds them): setup reads the ones it finds.
+    // Taken before this run's setup, so a change during it counts too.
+    const setupKey =
+      keptSetup && !toolchain
+        ? contentHash(
+            JSON.stringify([
+              projectId,
+              contextFiles,
+              dependencySources ?? null,
+              dependencySources
+                ? absentSources(dependencySources, false).absent
+                : null,
+            ]),
+          )
+        : undefined;
+    const kept = keptSetup?.files;
+    const reuse =
+      setupKey !== undefined &&
+      keptSetup!.snapshot !== undefined &&
+      keptSetup!.key === setupKey &&
+      kept?.size === files.length &&
+      files.every((f, i) => {
+        const before = kept.get(f.path);
+        if (!before || !labels[i]) return false;
+        if (before.facts === facts[i]) return true;
+        if (before.surface !== surfaceOf(i)) return false;
+        const local = facts[i]!.links.filter((l) =>
+          FILE_LOCAL_LINKS.has(l.kind),
+        );
+        return before.facts.links
+          .slice(0, facts[i]!.links.length - local.length)
+          .every((l, j) => l.id === facts[i]!.links[j]!.id);
+      });
+    if (reuse)
+      files.forEach((f, i) => {
+        const before = kept.get(f.path)!;
+        if (before.facts === facts[i]) return;
+        const surfaceCount = before.facts.links.filter(
+          (l) => !FILE_LOCAL_LINKS.has(l.kind),
+        ).length;
+        facts[i] = {
+          symbols: before.facts.symbols,
+          links: [
+            ...before.facts.links.slice(0, surfaceCount),
+            ...facts[i]!.links.slice(surfaceCount),
+          ],
+        };
+        if (entries[i]) entries[i].facts = facts[i];
+      });
+    if (keptSetup && setupKey !== undefined) {
+      keptSetup.key = setupKey;
+      keptSetup.files = new Map(
+        files.map((f, i) => [
+          f.path,
+          { surface: surfaceOf(i), facts: facts[i]! },
+        ]),
+      );
+      if (!reuse) delete keptSetup.snapshot;
+    }
     const rawOf = new Map(
       updated.flatMap((f, i) => (labels[i] ? [[f.path, labels[i].raw]] : [])),
     );
@@ -463,7 +564,31 @@ export const rustPhases = {
           `Rust setup reads more than the surface: ${differing.join(", ")}`,
         );
     }
-    const twice = handOver ? resolveRustTwice(args, outside) : undefined;
+    const twice = handOver
+      ? resolveRustTwice(
+          args,
+          outside,
+          keptSetup && setupKey !== undefined
+            ? {
+                ...(reuse ? { reuse: keptSetup.snapshot! } : {}),
+                keep: (snapshot) => (keptSetup.snapshot = snapshot),
+                ...(process.env.PYMTHEG_TEST === "1" ||
+                process.env.PYMTHEG_RUST_SETUP_CHECK
+                  ? {
+                      check: (st: RustResolver) => {
+                        const differing = keptSetupDifferences(st, args);
+                        if (differing.length)
+                          throw Error(
+                            `Rust kept setup differs from a fresh one: ${differing.join(", ")}`,
+                          );
+                      },
+                    }
+                  : {}),
+              }
+            : undefined,
+        )
+      : undefined;
+
     const resolutions = twice ? twice.analysis : resolveRust(...args);
     for (let i = 0; i < updated.length; i++) {
       const f = updated[i]!,
@@ -573,6 +698,7 @@ export const rustPhases = {
       ...(handedOver ? { resolution: handedOver } : {}),
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
+      ...(reuse ? { keptSetupReused: true as const } : {}),
       ...(twice ? { resolveDecisionCuts: twice.resolveDecisionCuts } : {}),
       ...(toolchain
         ? {
