@@ -80,19 +80,10 @@ async function readOverview(
 ): Promise<StudioOverview> {
   const errors: Record<string, string> = {};
   const { active, options } = await checked(service, errors, signal);
-  // Statuses as Records reads them (its code statuses read the graph so).
+  // Counts from the rows and links as last indexed: nothing here reads
+  // every record (statuses from code are the progress part's).
   const plan = active
-    ? await part(errors, "plan", () =>
-        planOverview(
-          {
-            root: options.root,
-            noSync: true,
-            designLoaded: options.designLoaded,
-            ...(signal ? { signal } : {}),
-          },
-          listed,
-        ),
-      )
+    ? await part(errors, "plan", () => planOverview(options, listed))
     : null;
   const history = active
     ? await part(errors, "history", () =>
