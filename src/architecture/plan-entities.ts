@@ -30,6 +30,14 @@ import {
 } from "./store.js";
 import { asView, type ArchitectureView } from "./view.js";
 
+/** What a list of records filters and counts by: a record's ID (under the
+ * conflict's ID the index gives a repeated one), kind, owner, status and
+ * document. */
+export type RecordBrief = Pick<
+  ArchitectureEntity,
+  "id" | "kind" | "owner" | "status" | "document" | "conflictOf"
+>;
+
 export interface PlanningRecords {
   /** A record by its entity ID (`plan:R1`, or `plan:R1@…` for a conflict). */
   get(id: string): ArchitectureEntity | undefined;
@@ -54,6 +62,9 @@ export interface PlanningRecords {
   listingOfDocument(path: string): Iterable<PlanListing>;
   /** `ofDocument`, each record without its hashes (`SearchListing`). */
   searchListingOfDocument(path: string): Iterable<SearchListing>;
+  /** `ofDocument`, each record as its brief (`RecordBrief`): read without
+   * the rest of the record. */
+  briefOfDocument(path: string): Iterable<RecordBrief>;
 }
 
 /** The earlier revisions a planning record names: its evidence's (when it
@@ -115,6 +126,10 @@ function fromRows(db: Database): PlanningRecords {
   const byId = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE id = ? ORDER BY document, position`,
   );
+  // A document's briefs: no body parsed, its owner and status read by SQL.
+  const briefs = db.prepare(
+    "SELECT id, kind, json_extract(body, '$.owner') AS owner, json_extract(body, '$.status') AS status, position FROM plan_records WHERE document = ? ORDER BY position",
+  );
   const byTitle = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE title = ? ORDER BY document, position`,
   );
@@ -153,6 +168,28 @@ function fromRows(db: Database): PlanningRecords {
     },
     searchListingOfDocument: function* (path) {
       for (const row of inDocument.iterate(path)) yield toSearchListing(row);
+    },
+    briefOfDocument: function* (path) {
+      for (const row of briefs.iterate(path)) {
+        const id = "plan:" + String(row.id);
+        const brief: RecordBrief = {
+          id,
+          // The row's kind is its record's (plan-rows.ts writes it so).
+          kind: String(row.kind) as RecordBrief["kind"],
+          owner: String(row.owner),
+          status: String(row.status),
+          document: path,
+        };
+        // As `renamed` gives it (the pointer `planListing` makes).
+        if (duplicates.has(String(row.id))) {
+          brief.conflictOf = id;
+          brief.id =
+            id +
+            "@" +
+            hash(JSON.stringify([path, ["items", Number(row.position)]]));
+        }
+        yield brief;
+      }
     },
     get: (id) => found(id, (bare) => byId.all(bare)),
     getMany: (ids) => {
@@ -218,6 +255,7 @@ function fromEntities(entities: Iterable<ArchitectureEntity>): PlanningRecords {
     listingOfDocument: (path) => planning.filter((e) => e.document === path),
     searchListingOfDocument: (path) =>
       planning.filter((e) => e.document === path),
+    briefOfDocument: (path) => planning.filter((e) => e.document === path),
     get,
     getMany: (ids) => new Map(ids.map((id) => [id, get(id)])),
     byTitle: (title) => planning.filter((e) => e.key === title),
@@ -281,6 +319,15 @@ export function searchListingInIndexOrder(
   return inIndexOrder(source, records, (path) =>
     records.searchListingOfDocument(path),
   );
+}
+
+/** `listingInIndexOrder`, each planning record as its brief
+ * (`briefOfDocument`): for a pass that filters and counts records. */
+export function briefInIndexOrder(
+  source: ArchitectureIndex | ArchitectureView,
+  records: PlanningRecords,
+): Generator<RecordBrief> {
+  return inIndexOrder(source, records, (path) => records.briefOfDocument(path));
 }
 
 function* inIndexOrder<T>(
@@ -360,6 +407,7 @@ function rowsWhileCurrent(
     listingOfDocument: (path) => read((r) => [...r.listingOfDocument(path)]),
     searchListingOfDocument: (path) =>
       read((r) => [...r.searchListingOfDocument(path)]),
+    briefOfDocument: (path) => read((r) => [...r.briefOfDocument(path)]),
     naming: () => read((r) => [...r.naming()]),
     // A document at a time, each read whole while the rows hold.
     each: function* (kinds) {
