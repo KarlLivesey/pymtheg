@@ -44,7 +44,7 @@ export function ScaffoldView({
       <p>
         {scaffoldMode === "contracts"
           ? "Download types and an interface to implement. A saved baseline shows changed contracts."
-          : "Download types and stubs. Each stub stops with “Not implemented”; no logic is generated."}
+          : "Download types and stubs; default stubs stop with “Not implemented”, no logic generated."}
       </p>
       <label>
         Output language
