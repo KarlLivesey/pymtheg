@@ -19,6 +19,7 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { insideCheckout, userCacheDirectory } from "../project/local-trust.js";
 
 /** How long another build's folder may go unused before it is removed. */
 export const UNUSED_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -139,6 +140,26 @@ export async function useAndPrune(
   } catch {
     // Pruning is housekeeping: the cache works without it.
   }
+}
+
+/**
+ * `<user cache>/<namespace>/<key>`, once used and pruned (`useAndPrune`);
+ * undefined, so nothing is kept, read back or removed, when the project
+ * root is unknown, when the cache folder resolves inside the checkout, or
+ * when a test run has no cache folder of its own.
+ */
+export async function usedCacheFolder(
+  root: string | undefined,
+  namespace: string,
+  key: string,
+): Promise<string | undefined> {
+  if (process.env.PYMTHEG_TEST && !process.env.PYMTHEG_CACHE_HOME)
+    return undefined;
+  if (root === undefined) return undefined;
+  const cache = userCacheDirectory();
+  if (await insideCheckout(cache, root)) return undefined;
+  await useAndPrune(cache, namespace, key);
+  return join(cache, namespace, key);
 }
 
 /** Removes abandoned temporary files below `folder` (see above). */
