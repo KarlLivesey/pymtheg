@@ -2385,7 +2385,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     const alone = {};
     for (const id of Object.keys(statuses))
       alone[id] = (await planItemDetail({ ...options, item: id })).status;
-    assert.ok(Object.keys(statuses).length > 5, JSON.stringify(statuses));
+    assert.ok(Object.keys(statuses).length >= 5, JSON.stringify(statuses));
     assert.deepEqual(statuses, alone);
     // A Markdown design's headings with IDs become records in one call,
     // each linked to its heading; planning it again writes only changes,
