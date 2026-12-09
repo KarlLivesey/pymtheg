@@ -5,7 +5,10 @@
 // bound files instead of parsing the whole project.
 import ts from "typescript";
 import type { WarmContext } from "../../types.js";
-import { MODULE_VERSION, type TypeScriptModuleOptions } from "./analysis-common.js";
+import {
+  MODULE_VERSION,
+  type TypeScriptModuleOptions,
+} from "./analysis-common.js";
 import {
   KEPT_PARSES,
   LIBRARY_FILES,

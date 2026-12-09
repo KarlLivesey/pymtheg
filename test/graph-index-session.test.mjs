@@ -428,6 +428,35 @@ test("seeded edits through one production session each equal a cold index", asyn
       assert.ok(analyzing);
       assert.equal(await live("lib.dom.d.ts"), 0);
       dropSession(session);
+      // An idle session warms up from the completed index (warm.ts): it
+      // writes no row, and the next edit's analysis reuses the parses it
+      // kept. A file edited after the warm-up is parsed again (kept parses
+      // are matched by text): the edit equals a cold index.
+      write(
+        "src/a.ts",
+        "export function a(): number {\n  void 5;\n  return 2;\n}\n",
+      );
+      assert.equal((await indexOffline(indexSession())).sync.complete, true);
+      const indexed = storeRows(graphAt(root));
+      const warmed = indexSession();
+      await executeGraph(
+        { command: "sync", root, noSync: true },
+        { session: warmed, warm: true },
+      );
+      assert.deepEqual(compareRows(indexed, storeRows(graphAt(root))), []);
+      assert.ok(warmed.kept.size > 0);
+      write(
+        "src/a.ts",
+        "export function a(): number {\n  void 6;\n  return 2;\n}\n",
+      );
+      const reused = statistics.keptParses;
+      assert.equal((await indexOffline(warmed)).sync.complete, true);
+      assert.ok(statistics.keptParses > reused);
+      assert.deepEqual(
+        await differencesFromCold(base, root, production, offline),
+        [],
+      );
+      dropSession(warmed);
     } finally {
       rmSync(wasm.base, { recursive: true, force: true });
       rmSync(cancelled.base, { recursive: true, force: true });
@@ -491,6 +520,27 @@ test("another process's complete index between the session's completion read and
     assert.equal((await index(root, session)).sync.complete, true);
     assert.deepEqual(storedNames(root), { "a.k": "ALPHA2", "b.k": "beta2" });
     assert.deepEqual(await differencesFromCold(base, root, registry), []);
+    // A warm-up stopped before it ends keeps nothing (warm.ts).
+    const stop = new AbortController();
+    const warming = indexSession({
+      registry: languageRegistry([
+        {
+          ...tableModule,
+          warm(context) {
+            context.kept.set("table", "v1", [["a.k", "stale"]]);
+            stop.abort();
+          },
+        },
+      ]),
+    });
+    await assert.rejects(
+      executeGraph(
+        { command: "sync", root, noSync: true },
+        { session: warming, signal: stop.signal, warm: true },
+      ),
+    );
+    assert.ok(stop.signal.aborted);
+    assert.equal(warming.kept.size, 0);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
