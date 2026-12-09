@@ -62,18 +62,25 @@ export async function checkpointPage(
   limit: number,
 ) {
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, (store) => {
-    if (!store) return { current: null, items: [], total: 0 };
-    const page = storeRevisionPage(store, offset, limit);
-    return {
-      current: storeActiveRevisionId(store),
-      items: page.items.map((r) => ({
-        id: r.id,
-        label: r.label,
-        created: r.created,
-        source: r.source,
-      })),
-      total: page.total,
-    };
-  });
+  return withStore(
+    root,
+    false,
+    input.writer,
+    (store) => {
+      if (!store) return { current: null, items: [], total: 0 };
+      const page = storeRevisionPage(store, offset, limit);
+      return {
+        current: storeActiveRevisionId(store),
+        items: page.items.map((r) => ({
+          id: r.id,
+          label: r.label,
+          created: r.created,
+          source: r.source,
+        })),
+        total: page.total,
+      };
+    },
+    false,
+    input.designLoaded,
+  );
 }

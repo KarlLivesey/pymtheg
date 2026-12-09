@@ -250,6 +250,8 @@ export async function planReadsCode(input: CodeLinkOptions): Promise<boolean> {
     false,
     input.writer,
     (store) => !!store && readsCode(store.db),
+    false,
+    input.designLoaded,
   );
 }
 
