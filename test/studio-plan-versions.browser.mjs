@@ -75,6 +75,9 @@ try {
   );
   await page.goto(app.url);
   const overview = page.getByRole("region", { name: "Overview" });
+  await expect(
+    overview.getByRole("heading", { level: 1, name: "Overview" }),
+  ).toBeVisible();
   const versionTile = overview.getByRole("article", { name: "Plan version" });
   await expect(versionTile.locator(".overview-headline")).toHaveText(
     "0 of 2 done",

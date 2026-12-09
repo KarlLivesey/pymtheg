@@ -194,7 +194,7 @@ export function Overview({
     return (
       <section className="overview overview-empty" aria-label="Overview">
         <article className="overview-card" aria-label="Get started">
-          <h2>Get started</h2>
+          <h1 className="overview-title">Get started</h1>
           <p>
             Pymtheg needs a project to keep the design in, an agent to work with
             it, and a design to check.
@@ -255,6 +255,7 @@ export function Overview({
   const issues = checks.value?.issues;
   return (
     <section className="overview" aria-label="Overview">
+      <h1 className="overview-title">Overview</h1>
       <article className="overview-card" aria-label="Design">
         <h2>Design</h2>
         {data ? (

@@ -4583,3 +4583,8 @@ div.overview-skeleton.overview-headline {
 .overview-card > .button.primary {
   justify-self: start;
 }
+.overview-title {
+  column-span: all;
+  font-size: 22px;
+  margin: 0 0 var(--space-4);
+}
