@@ -18,7 +18,15 @@ try {
   let saved = await studio.importArchitecture(
     app.service,
     "Design",
-    [{ path: "design.md", text: "# Project design\n\nRetain the decision." }],
+    [
+      {
+        path: "design.md",
+        text:
+          "# Project design\n\nRetain the **decision** in `log.db`, e.g. per [entry](https://example.com).\n\n" +
+          "## D1 Keep history\n",
+      },
+      { path: "notes.rst", text: "Notes\n=====\n\nKept as written.\n" },
+    ],
     signal,
   );
   saved = await studio.savePlanItem(
@@ -54,28 +62,35 @@ try {
     page
       .getByRole("list", { name: "First imported sections" })
       .getByRole("button"),
-  ).toHaveText(["Project design"]);
+  ).toHaveText(["Project design", "D1 Keep history", "Notes"]);
   await expect(
     page.locator(".architecture-workspace .button.primary:visible"),
   ).toHaveText(["Add planning record"]);
-  // Browsing them lists each section by its first line of text, not its
-  // markdown.
+  // Browsing them lists each section by name and its first paragraph as
+  // plain text, whatever the markup: emphasis, code, links and an "e.g."
+  // whole, a reStructuredText underline not taken for text, and a declared
+  // ID keeping its title.
   await page
     .getByRole("button", { name: "Browse all imported sections" })
     .click();
-  const section = page
+  const sections = page
     .getByRole("list", { name: "Design records" })
-    .getByRole("listitem")
-    .filter({ hasText: "Project design" });
-  await expect(section).toContainText("Retain the decision.");
-  await expect(section).not.toContainText("#");
+    .getByRole("listitem");
+  await expect(sections.locator("strong, .row-gist")).toHaveText([
+    "Project design",
+    "Retain the decision in log.db, e.g. per entry.",
+    "D1 Keep history",
+    "",
+    "Notes",
+    "Kept as written.",
+  ]);
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
   assert.equal(
     await rows.count(),
-    1,
-    "Only the user's design document belongs in the default list",
+    2,
+    "Only the user's design documents belong in the default list",
   );
   await page.getByText("Workspace data files", { exact: false }).click();
   const workspace = page.getByRole("region", { name: "Workspace data files" });

@@ -10,7 +10,8 @@ import {
   type ArchitectureIndex,
 } from "../../src/architecture/schema";
 import { useRecordsPage } from "./useRecordsPage";
-import { rowGist, status, type Detail } from "./ArchitectureViewData";
+import { status, type Detail } from "./ArchitectureViewData";
+import { TextGist } from "./TextGist";
 
 /** A record's status as shown: a code item's comes from its code links
  * (built, planned, unverified, superseded) at the head revision, read once
@@ -349,9 +350,14 @@ export function ArchitectureViewBrowser({
                     className="architecture-row"
                     onClick={() => void inspect(e.id)}
                   >
-                    <strong>{e.key}</strong>
-                    <span title={e.summary}>
-                      {rowGist(e.summary, [e.key, e.name])}
+                    {/* A declared ID's heading keeps its title after the ID. */}
+                    <strong>
+                      {e.name.startsWith(e.key) && e.name !== e.key
+                        ? e.name
+                        : e.key}
+                    </strong>
+                    <span className="row-gist" title={e.summary}>
+                      <TextGist text={e.summary} />
                     </span>
                     {e.conflictOf && <strong>⚠ Conflicting identity</strong>}
                     <small>

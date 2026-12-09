@@ -2610,6 +2610,10 @@ select {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* A record row's summary: one line; the detail shows it whole. */
+.architecture-row > .row-gist {
+  -webkit-line-clamp: 1;
+}
 
 .architecture-conflict-review {
   margin-block: 1rem;

@@ -21,19 +21,6 @@ export const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 export const status = (s: string) =>
   s.replaceAll("_", " ").replaceAll("-", " ");
-/** A record's summary as a list row shows it: its first line of text,
- * without markdown markers or a repeat of the row's name, up to the end of
- * its first sentence. The row keeps the whole summary as its tooltip. */
-export function rowGist(summary: string, names: string[]) {
-  const same = new Set(names.map((n) => n.trim().toLowerCase()));
-  const line =
-    summary
-      .split("\n")
-      .map((l) => l.replace(/^\s*(#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s*)/, ""))
-      .map((l) => l.trim())
-      .find((l) => l && !same.has(l.toLowerCase())) ?? "";
-  return /^(.+?[.!?])(\s|$)/.exec(line)?.[1] ?? line;
-}
 export interface Detail {
   entity: ArchitectureEntity;
   data: unknown;
