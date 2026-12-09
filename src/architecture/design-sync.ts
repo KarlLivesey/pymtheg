@@ -24,6 +24,7 @@ import {
   designText,
   designTextHash,
   parseDesignText,
+  parseDesignWithPlan,
   planFileProblems,
   writeDesignText,
   type DesignText,
@@ -105,6 +106,10 @@ const texts = (state: FolderState): DesignText =>
  * folder does not: its plan is then more than the folder's. */
 const holdsPrivate = (documents: Parameters<typeof sourceRegistry>[0]) =>
   sourceRegistry(documents).sources.some((source) => source.private);
+
+/** Whether two texts of a folder hold the same files with the same text. */
+const sameText = (a: DesignText, b: DesignText) =>
+  a.size === b.size && [...a].every(([path, text]) => b.get(path) === text);
 
 /** The folder's digest as stores before per-file digests kept it: written
  * by such a store, it is this store's own text. */
@@ -931,8 +936,8 @@ async function reconcile(
   // Private sources' documents are this store's own and stay
   // (design-local.ts); a plan loaded in pages leaves their paths to them.
   const local = storeHeadDocuments(store);
-  const content = refusedAsConflict(() =>
-    parseDesignText(
+  const { content, plan } = refusedAsConflict(() =>
+    parseDesignWithPlan(
       text,
       localPaths(
         sourceRegistry(local),
@@ -948,7 +953,11 @@ async function reconcile(
       "The last design document was removed from .pymtheg/design/ (a pull, checkout or edit), and a design keeps at least one document. Nothing was changed. Restore it (git checkout -- .pymtheg/design) or replace it with another document, or move .pymtheg/shared/architecture.sqlite aside to start this checkout's design from the folder.",
     );
   await setMeta(store, { [loading]: digest });
-  const render = designTextHash(designText(content));
+  // The store's own text of what it loads, from the plan the parse joined:
+  // the folder's digest when that text is the folder's, file by file, and
+  // only otherwise its own digest.
+  const own = designText(content, plan);
+  const render = sameText(own, text) ? digest : designTextHash(own);
   if (content.documents.length)
     await saveStoreCheckpoint(
       store,
