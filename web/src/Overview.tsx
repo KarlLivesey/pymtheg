@@ -328,10 +328,16 @@ export function Overview({
         {report && (
           <div className="overview-counts" aria-label="Last check">
             <button
-              className={checked.issues ? "overview-bad" : ""}
+              className={
+                checked.issues
+                  ? "overview-bad"
+                  : checked.findings
+                    ? "overview-warn"
+                    : ""
+              }
               onClick={() => onOpen({ to: "editor" })}
             >
-              <strong>{checked.issues}</strong> design findings
+              <strong>{checked.findings}</strong> design findings
             </button>
             <button
               className={checked.pending ? "overview-warn" : ""}
