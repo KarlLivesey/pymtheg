@@ -144,7 +144,9 @@ export async function planOverview(
         item: item.id,
         title: item.title,
         dependsOn: item.links
-          .filter((l) => l.kind === "depends-on" && l.target.startsWith("plan:"))
+          .filter(
+            (l) => l.kind === "depends-on" && l.target.startsWith("plan:"),
+          )
           .map(
             (l) =>
               plan.records.record(l.target.slice(5))?.title ||
