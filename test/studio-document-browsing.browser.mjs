@@ -46,7 +46,7 @@ try {
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
-  const rows = page.locator(".architecture-list > .architecture-row");
+  const rows = page.locator(".architecture-rows .architecture-row");
   await expect(rows.filter({ hasText: "design.md" })).toBeVisible();
   assert.equal(
     await rows.count(),
