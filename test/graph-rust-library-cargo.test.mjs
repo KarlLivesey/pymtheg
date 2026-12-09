@@ -11,6 +11,9 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
+  symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,6 +27,7 @@ import {
 import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
 import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { pruneHooks } from "../dist/graph/cache-prune.js";
 const manifest = (edition = "2021", body = "") =>
   `[package]\nname="app"\nversion="0.1.0"\nedition="${edition}"\n${body}`;
 /** Each site's library answer, project target identity, or null. */
@@ -729,6 +733,7 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
     "PATH",
     "PYM_TEST_CARGO_LOG",
     "PYM_TEST_CARGO_FAIL",
+    "PYMTHEG_CACHE_HOME",
   ];
   const saved = names.map((name) => process.env[name]);
   try {
@@ -908,6 +913,53 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       graphStore.graphStorage(store),
     );
     assert.deepEqual([await keptNow(), await cargoCalls()], unasked);
+    // The kept dependency facts, through the index: this build's folder is
+    // stamped as used and stays; another build's, unused for more than a
+    // week, goes (eight days on, from the stamp's own time).
+    const factsRoot = join(
+      process.env.PYMTHEG_CACHE_HOME,
+      "rust-dependency-facts",
+    );
+    const builds = async () =>
+      (await readdir(factsRoot)).filter((name) => !name.startsWith("."));
+    const [build] = await builds();
+    const stamp = (await stat(join(factsRoot, build, ".used"))).mtimeMs;
+    const stale = async (cache) => {
+      const folder = join(cache, "rust-dependency-facts", "0".repeat(24));
+      await mkdir(join(folder, "checksum"), { recursive: true });
+      await writeFile(join(folder, ".used"), "");
+      await utimes(join(folder, ".used"), new Date(stamp), new Date(stamp));
+    };
+    let edits = 0;
+    const editAndIndex = async () => {
+      pruneHooks.forget();
+      // A declaration, so the analysis (and its dependency sources) runs.
+      await appendFile(join(root, "src/lib.rs"), `pub struct E${++edits};\n`);
+      await indexProject(
+        root,
+        languageRegistry([rust]),
+        graphStore.graphStorage(store),
+      );
+    };
+    await stale(process.env.PYMTHEG_CACHE_HOME);
+    const clock = pruneHooks.now;
+    pruneHooks.now = () => stamp + 8 * 24 * 60 * 60 * 1000;
+    try {
+      await editAndIndex();
+      assert.deepEqual(await builds(), [build]);
+      // A cache folder reaching into the checkout (through a linked parent)
+      // is not used: nothing is kept, read back or removed there.
+      await symlink(root, join(home, "checkout"));
+      process.env.PYMTHEG_CACHE_HOME = join(home, "checkout", "cache");
+      await stale(join(root, "cache"));
+      const inside = async () =>
+        (await readdir(join(root, "cache"), { recursive: true })).sort();
+      const before = await inside();
+      await editAndIndex();
+      assert.deepEqual(await inside(), before);
+    } finally {
+      pruneHooks.now = clock;
+    }
   } finally {
     names.forEach((name, i) => {
       if (saved[i] === undefined) delete process.env[name];

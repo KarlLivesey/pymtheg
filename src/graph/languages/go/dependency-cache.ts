@@ -15,11 +15,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
-import {
-  insideCheckout,
-  userCacheDirectory,
-} from "../../../project/local-trust.js";
-import { useAndPrune } from "../../cache-prune.js";
+import { usedCacheFolder } from "../../cache-prune.js";
 import { contentHash } from "../../identity.js";
 import { count } from "../../work.js";
 import type { ParseResult } from "../../types.js";
@@ -67,18 +63,13 @@ function runtimeVersion(): string | undefined {
 export async function dependencyReadsFolder(
   root: string | undefined,
 ): Promise<string | undefined> {
-  if (process.env.PYMTHEG_TEST && !process.env.PYMTHEG_CACHE_HOME)
-    return undefined;
   const runtime = runtimeVersion();
-  if (root === undefined || runtime === undefined) return undefined;
-  const cache = userCacheDirectory();
-  if (await insideCheckout(cache, root)) return undefined;
+  if (runtime === undefined) return undefined;
   const key = contentHash(
     JSON.stringify([GO_MODULE_VERSION, runtime, process.versions.v8]),
   ).slice(0, 24);
   // Other builds' folders and interrupted writes go (cache-prune.ts).
-  await useAndPrune(cache, "go-dependency-files", key);
-  return join(cache, "go-dependency-files", key);
+  return usedCacheFolder(root, "go-dependency-files", key);
 }
 
 /**
