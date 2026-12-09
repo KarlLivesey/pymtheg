@@ -82,7 +82,7 @@ export function outcomeLabel(result: AnalysisResult): string {
   if (result.completion === "unsupported")
     return "Outside the supported subset";
   if (result.completion === "failed") return "Check failed to run";
-  if (result.outcome === "counterexample") return "Problem found";
+  if (result.outcome === "counterexample") return "Counterexample found";
   if (result.completion === "incomplete") return "Still unresolved";
   if (result.outcome === "established") return "Established for this check";
   if (result.outcome === "no_counterexample")

@@ -148,7 +148,9 @@ try {
   await page.getByLabel("Behaviour entry point").selectOption("Attempts");
   await page.getByRole("button", { name: /Simulate/ }).click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
-  await expect(page.getByText("Problem found", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Counterexample found", { exact: true }),
+  ).toBeVisible();
   const machine = blocks.getByRole("article", {
     name: "Attempts",
     exact: true,

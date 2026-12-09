@@ -82,7 +82,7 @@ export function EvidenceView({
         >
           <option value="all">All checks</option>
           <option value="unresolved">Unresolved checks</option>
-          <option value="problems">Problems found</option>
+          <option value="problems">Counterexamples found</option>
           <option value="finished">Finished checks</option>
         </select>
       </div>

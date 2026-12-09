@@ -276,8 +276,8 @@ export function GuideDialog({ onClose }: { onClose: () => void }) {
             elapsed-time predictions.
           </li>
           <li>
-            A finding that disappears between runs does not prove the problem is
-            fixed.
+            A finding that disappears between runs does not prove what it found
+            is fixed.
           </li>
           <li>Importing documents and records does not check them.</li>
         </ul>
