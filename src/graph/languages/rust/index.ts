@@ -26,7 +26,11 @@ import {
 import { rustPhases } from "./index-phases.js";
 import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
-import { cargoHome, dependencySources } from "./dependency-source.js";
+import {
+  absentSources,
+  cargoHome,
+  dependencySources,
+} from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { usedDependencyFactsFolder } from "./dependency-cache.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
@@ -102,14 +106,20 @@ async function rustContexts(
         retryNextRun(analysis.inputs, `${file}#cargo-fetch`);
   }
   // The Cargo resolution the analysis reads: a lock derived from the
-  // registry cache can change while no Cargo file does, and then the stored
-  // analysis no longer holds (no previous record: unknown, so changed).
+  // registry cache can change while no Cargo file does, and so can which
+  // locked packages' sources the cache holds (a fetch or a clean elsewhere,
+  // with fetching off here); then the stored analysis no longer holds (no
+  // previous record: unknown, so changed).
   const resolutionChanged = analysis?.inputs
     ? derivedInput(
         analysis.inputs,
         "#cargo-resolution",
         contentHash(
-          JSON.stringify(contexts.map((c) => [c.path, c.status, c.text])),
+          JSON.stringify([
+            contexts.map((c) => [c.path, c.status, c.text]),
+            absentSources(dependencySources(contexts, cargoHome(process.env)), false)
+              .absent,
+          ]),
         ),
       )
     : true;

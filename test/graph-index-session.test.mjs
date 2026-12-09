@@ -12,6 +12,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -40,6 +41,7 @@ import { liveChildGroups } from "../dist/backends/child-groups.js";
 import { parseRust } from "../dist/graph/languages/rust/parse.js";
 import { labelPositions } from "../dist/graph/languages/rust/positions.js";
 import { until } from "./until.mjs";
+import { registrySource } from "./graph-rust-macro-lock.mjs";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
 
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
@@ -54,13 +56,14 @@ function tree(files) {
   return { base, root, write };
 }
 /** Rows of the store against a cold index of the same tree, same project id. */
-async function differencesFromCold(base, root, registry) {
+async function differencesFromCold(base, root, registry, options = {}) {
   const rows = storeRows(graphAt(root));
   const path = join(base, `cold-${Math.random().toString(36).slice(2)}.sqlite`);
   const cold = openSqliteGraphStore(path, rows.project[0]);
   try {
     await indexProject(root, registry, graphStore.graphStorage(cold), {
       excludeDirectories: [".pymtheg"],
+      ...options,
     });
   } finally {
     graphStore.close(cold);
@@ -265,6 +268,74 @@ test("seeded edits through one production session each equal a cold index", asyn
     // edited file's surface reuses it (a fresh setup is compared under the
     // test suite: setup-surface.ts); one that adds an item makes it anew.
     assert.deepEqual(reusedSetup, [0, 1, 0, 1, 0]);
+    // Which locked sources Cargo's cache holds is part of the Cargo
+    // resolution: a dependency's source arriving (`cargo fetch` in another
+    // terminal, while this index does not fetch) or leaving, or a lock
+    // change, analyses everything again and the setup is made anew; each
+    // run equals a cold index, and the next body edit reuses the setup.
+    const { pin } = await registrySource(t, [
+      [
+        "dep",
+        "1.0.0",
+        {
+          "Cargo.toml":
+            '[package]\nname = "dep"\nversion = "1.0.0"\nedition = "2021"\n',
+          "src/lib.rs": "#[macro_export]\nmacro_rules! dep_macro {\n    () => {};\n}\n",
+        },
+      ],
+    ]);
+    const registry = join(process.env.CARGO_HOME, "registry");
+    const cache = (present) =>
+      present
+        ? renameSync(`${registry}.away`, registry)
+        : renameSync(registry, `${registry}.away`);
+    const lock = pin(
+      'version = 4\n\n[[package]]\nname="fixture"\nversion="0.1.0"\ndependencies = ["dep"]\n\n[[package]]\nname="dep"\nversion="1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n',
+    );
+    const offline = { fetchDependencies: false };
+    const indexOffline = (session) =>
+      executeGraph(
+        { command: "index", root, dependencyAnswers: { rust: "no" } },
+        { session },
+      );
+    const body = (calls) =>
+      `pub fn b() -> u32 {\n    ${Array(calls).fill("e()").join(" + ")}\n}\nfn e() -> u32 {\n    5\n}\n`;
+    const steps = [
+      // A context change: a full pass, then the first scoped edit's setup.
+      [
+        () => cache(false),
+        {
+          "Cargo.toml":
+            '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\ndep = "1.0.0"\n',
+          "Cargo.lock": lock,
+          "src/lib.rs":
+            "#[macro_use]\nextern crate dep;\npub mod m;\npub mod n;\n#[derive(Debug)]\npub struct S;\npub fn a() -> u32 {\n    m::b()\n}\n",
+        },
+      ],
+      [() => {}, { "src/m.rs": body(1) }],
+      [() => cache(true), { "src/m.rs": body(2) }],
+      [() => {}, { "src/m.rs": body(3) }],
+      [() => {}, { "src/m.rs": body(4) }],
+      [() => cache(false), { "src/m.rs": body(5) }],
+      [() => {}, { "src/m.rs": body(6) }],
+      [() => {}, { "Cargo.lock": `${lock}\n`, "src/m.rs": body(7) }],
+      [() => {}, { "src/m.rs": body(8) }],
+    ];
+    const cacheSetups = [];
+    for (const [change, files] of steps) {
+      const setupsBefore = setups();
+      change();
+      for (const [name, text] of Object.entries(files)) write(name, text);
+      const run = await indexOffline(session);
+      assert.equal(run.sync.complete, true, JSON.stringify(files));
+      cacheSetups.push(setups() - setupsBefore);
+      assert.deepEqual(
+        await differencesFromCold(base, root, production, offline),
+        [],
+        `after ${Object.keys(files)}`,
+      );
+    }
+    assert.deepEqual(cacheSetups, [0, 0, 0, 0, 1, 0, 0, 0, 0]);
     // Positions as labels (positions.ts) do not move when the text does.
     for (const path of ["src/lib.rs", "src/m.rs", "src/n.rs"]) {
       const text = readFileSync(join(root, path), "utf8");
@@ -284,15 +355,15 @@ test("seeded edits through one production session each equal a cold index", asyn
     // Above its bound the session keeps nothing, and the edit equals cold.
     const bounded = indexSession({ programBytes: 1 });
     const over = () => graphWork.counts["analyze.rust.residentOverBound"] ?? 0;
-    assert.equal((await index(root, bounded)).sync.complete, true);
+    assert.equal((await indexOffline(bounded)).sync.complete, true);
     const before = over();
-    write(
-      "src/lib.rs",
-      "pub mod m;\npub mod n;\npub fn a() -> u32 {\n    m::c()\n}\n",
-    );
-    assert.equal((await index(root, bounded)).sync.complete, true);
+    write("src/m.rs", body(9));
+    assert.equal((await indexOffline(bounded)).sync.complete, true);
     assert.equal(over() - before, 1);
-    assert.deepEqual(await differencesFromCold(base, root, production), []);
+    assert.deepEqual(
+      await differencesFromCold(base, root, production, offline),
+      [],
+    );
     dropSession(bounded);
   } finally {
     rmSync(base, { recursive: true, force: true });

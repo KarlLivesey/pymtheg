@@ -204,7 +204,25 @@ export function missingDependencySources(
   home: string,
   verify = true,
 ): { locked: number; missing: number; names: string[] } {
-  const { checksums } = dependencySources(contexts, home);
+  const { locked, absent } = absentSources(
+    dependencySources(contexts, home),
+    verify,
+  );
+  return {
+    locked,
+    missing: absent.length,
+    names: [
+      ...new Set(absent.map((key) => key.slice(0, key.lastIndexOf("@")))),
+    ].sort(),
+  };
+}
+
+/** The locked packages (`name@version`) whose source is not in the cache. */
+export function absentSources(
+  sources: DependencySources,
+  verify = true,
+): { locked: number; absent: string[] } {
+  const { checksums, home } = sources;
   // A package pinned by several lockfiles is one package.
   const entries = [
     ...new Map(
@@ -218,12 +236,9 @@ export function missingDependencySources(
     .filter(
       ([key, checksum]) => !registryDirectory(home, key, checksum, verify),
     )
-    .map(([key]) => key.slice(0, key.lastIndexOf("@")));
-  return {
-    locked: entries.length,
-    missing: absent.length,
-    names: [...new Set(absent)].sort(),
-  };
+    .map(([key]) => key)
+    .sort();
+  return { locked: entries.length, absent };
 }
 
 function readText(directory: string, path: string): string | undefined {

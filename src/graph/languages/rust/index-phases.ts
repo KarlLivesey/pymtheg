@@ -37,6 +37,7 @@ import {
 import { decideToolchain } from "./index-toolchain.js";
 import { withToolchainAnswers } from "./index-answers.js";
 import {
+  absentSources,
   openDependencySources,
   type DependencyReader,
   type DependencySources,
@@ -387,6 +388,9 @@ export const rustPhases = {
     // nothing else (setup-surface.ts). Such a file's run uses the kept
     // symbols and surface links (the same ids, labels and data, surface links
     // first: parse.ts) with its own file-local links.
+    // Also which locked packages' sources are not in Cargo's cache (a
+    // `cargo fetch` elsewhere adds them): setup reads the ones it finds.
+    // Taken before this run's setup, so a change during it counts too.
     const setupKey =
       keptSetup && !toolchain
         ? contentHash(
@@ -394,6 +398,9 @@ export const rustPhases = {
               projectId,
               contextFiles,
               dependencySources ?? null,
+              dependencySources
+                ? absentSources(dependencySources, false).absent
+                : null,
             ]),
           )
         : undefined;
