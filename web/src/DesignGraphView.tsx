@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The design as a graph: the plan's groups (each top-level record with its
 // parts, and each plan folder's loose records) with their connections
-// counted by kind, then one group's records a page at a time. Drawn by the
-// code graph's canvas; the same nodes are listed beside it.
+// counted by kind, then one group's records a page at a time; beside them
+// the design files' declarations (machines, interfaces, flows, …) with the
+// dependencies the latest check found. Drawn by the code graph's canvas;
+// the same nodes are listed beside it.
 import { useEffect, useMemo, useState } from "react";
+import type { Report } from "../../src/reporting/report";
+import type { Span } from "../../src/shared/identity";
+import type { SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
 import {
   CodeGraphCanvas,
@@ -15,7 +20,7 @@ interface DesignNode {
   id: string;
   label: string;
   detail: string;
-  type: "group" | "record" | "more";
+  type: "group" | "record" | "more" | "declaration";
   records: number;
   codeLinks: number;
 }
@@ -37,14 +42,60 @@ interface Level {
   offset: number;
 }
 const top: Level = { group: "", label: "All groups", offset: 0 };
+/** The group of the design files' declarations, made here from the run. */
+const DESIGN = "design:files";
+const PAGE = 60;
+
+/** The design files' declarations other than plain types, a page from
+ * `offset`, with the dependencies among them counted by kind. */
+function designFilesLevel(
+  declared: readonly SymbolView[],
+  dependencies: Report["dependencies"],
+  offset: number,
+): DesignLevel {
+  const page = declared.slice(offset, offset + PAGE);
+  const ids = new Set(page.map((s) => s.id));
+  const edges = new Map<string, DesignLevel["edges"][number]>();
+  for (const d of dependencies) {
+    if (d.from === d.to || !ids.has(d.from) || !ids.has(d.to)) continue;
+    const key = `${d.from}\u0000${d.to}`;
+    const edge = edges.get(key) ?? { from: d.from, to: d.to, kinds: {} };
+    edge.kinds[d.kind] = (edge.kinds[d.kind] ?? 0) + 1;
+    edges.set(key, edge);
+  }
+  const next = offset + PAGE < declared.length ? offset + PAGE : null;
+  return {
+    group: DESIGN,
+    nodes: page.map((s) => ({
+      id: s.id,
+      label: s.name,
+      detail: s.kind,
+      type: "declaration",
+      records: 1,
+      codeLinks: 0,
+    })),
+    edges: [...edges.values()],
+    total: declared.length,
+    offset,
+    nextOffset: next,
+  };
+}
 
 export function DesignGraphView({
   planningChanges,
+  symbols,
+  dependencies,
   onOpenRecord,
   onOpenCode,
+  onOpenDeclaration,
 }: {
   /** Counts planning store changes: a change reads the level again. */
   planningChanges: number;
+  /** The design files' declarations and dependencies, from the latest run. */
+  symbols: readonly SymbolView[];
+  dependencies: Report["dependencies"];
+  /** Opens a design file declaration in the design editor. */
+  onOpenDeclaration: (span: Span) => void;
   /** Opens a record (its plan ID, `R1`) in Architecture. */
   onOpenRecord: (item: string) => void;
   /** Opens the code graph (for a record's code links). */
@@ -57,7 +108,12 @@ export function DesignGraphView({
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const key = `${level.group}\u0000${level.offset}\u0000${planningChanges}`;
+  const declared = useMemo(
+    () => symbols.filter((s) => s.kind !== "type"),
+    [symbols],
+  );
   useEffect(() => {
+    if (level.group === DESIGN) return;
     const cancel = new AbortController();
     const query = new URLSearchParams({
       group: level.group,
@@ -75,7 +131,37 @@ export function DesignGraphView({
     return () => cancel.abort();
   }, [key, level]);
   const shown = answer?.key === key ? answer.value : null;
-  const data = shown && shown.planned && shown.current ? shown.level : null;
+  const data = useMemo((): DesignLevel | null => {
+    if (level.group === DESIGN)
+      return designFilesLevel(declared, dependencies, level.offset);
+    const planLevel =
+      shown && shown.planned && shown.current ? shown.level : null;
+    // At the top, the design files are one group beside the plan's.
+    if (level.group || !declared.length) return planLevel;
+    if (!planLevel && !(shown && !shown.planned)) return null;
+    const files: DesignNode = {
+      id: DESIGN,
+      label: "Design files",
+      detail: `${declared.length} declarations`,
+      type: "group",
+      records: declared.length,
+      codeLinks: 0,
+    };
+    return planLevel
+      ? {
+          ...planLevel,
+          nodes: [files, ...planLevel.nodes],
+          total: planLevel.total + 1,
+        }
+      : {
+          group: null,
+          nodes: [files],
+          edges: [],
+          total: 1,
+          offset: 0,
+          nextOffset: null,
+        };
+  }, [level, declared, dependencies, shown]);
   const drawn = useMemo(() => {
     if (!data) return null;
     const nodes: DrawnNode[] = data.nodes.map((n) => ({
@@ -87,7 +173,9 @@ export function DesignGraphView({
           ? "dir"
           : n.type === "record"
             ? "planned"
-            : "elsewhere",
+            : n.type === "declaration"
+              ? "symbol"
+              : "elsewhere",
       unresolved: 0,
       library: 0,
     }));
@@ -109,6 +197,10 @@ export function DesignGraphView({
     if (node.type === "group")
       setLevel({ group: node.id, label: node.label, offset: 0 });
     else if (node.type === "record") onOpenRecord(node.id.slice(5));
+    else if (node.type === "declaration") {
+      const symbol = declared.find((s) => s.id === id);
+      if (symbol) onOpenDeclaration(symbol.span);
+    }
     else if (data.nextOffset !== null)
       setLevel({ ...level, offset: data.nextOffset });
     else if (level.offset > 0) setLevel({ ...level, offset: 0 });
@@ -135,7 +227,7 @@ export function DesignGraphView({
           {data && (
             <p className="muted">
               {level.group
-                ? `Records ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record").length} of ${data.total}`
+                ? `Records ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
                 : `${data.total} groups`}
             </p>
           )}
@@ -191,7 +283,9 @@ export function DesignGraphView({
                   ? "Show its records"
                   : chosen.type === "record"
                     ? "Open in Architecture"
-                    : "Show more"}
+                    : chosen.type === "declaration"
+                      ? "Open in the design editor"
+                      : "Show more"}
               </button>
             </div>
           )}
