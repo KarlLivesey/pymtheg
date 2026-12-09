@@ -156,6 +156,24 @@ try {
   ).toBeVisible();
   await open("plan:PRICING");
   await expect(crumbs).toContainText("inside planned Pricing");
+  // The design graph shows Pricing as a group with its part; opening the
+  // group lists its records.
+  await page.getByRole("button", { name: "Design graph", exact: true }).click();
+  const design = page.getByRole("region", { name: "Design graph" });
+  const designList = design.locator(".code-graph-list");
+  await designList
+    .getByRole("button", { name: /^Pricing\s+2 records/ })
+    .click();
+  await design.getByRole("button", { name: "Show its records" }).click();
+  await expect(
+    design.getByRole("navigation", { name: "Graph level" }),
+  ).toContainText("Pricing");
+  await expect(designList).toContainText("Compute the total");
+  await page.screenshot({
+    path: browserEvidence("product-audit/design-graph-group.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Code graph", exact: true }).click();
   // Once its version finishes, built code keeps its planned item and note
   // beside it under the next version.
   await changePlanVersion({
