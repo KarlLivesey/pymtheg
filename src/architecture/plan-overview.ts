@@ -18,10 +18,10 @@ export interface PlanOverview {
   /** Code items (module, type, function, …): how many, and how many have
    * a code link. */
   codeItems: { total: number; linked: number };
-  /** The links most in need of attention (missing first, then changed,
-   * moved, ambiguous and unverifiable), up to `worstLimit`. */
   /** Whether the code has been indexed (links can be checked). */
   indexed: boolean;
+  /** The links most in need of attention (missing first, then changed,
+   * moved, ambiguous and unverifiable), up to `worstLimit`. */
   worst: {
     item: string;
     title: string;
@@ -29,6 +29,19 @@ export interface PlanOverview {
     identity: string;
     path: string;
   }[];
+  /** Where the first components (in plan order, up to `worstLimit` + 1)
+   * sit: what each depends on, how many depend on it, and its parts; and
+   * how many components there are. */
+  components: {
+    total: number;
+    items: {
+      item: string;
+      title: string;
+      dependsOn: string[];
+      usedBy: number;
+      parts: number;
+    }[];
+  };
 }
 
 /** Most in need of attention first; `ok` never listed. */
@@ -122,6 +135,27 @@ export async function planOverview(
     const total = records
       .filter((r) => codeKinds.has(r.kind))
       .reduce((n, r) => n + r.count, 0);
+    // The first components, read one at a time from the plan (the rest are
+    // counted above).
+    const components: PlanOverview["components"]["items"] = [];
+    for (const item of plan.records.ofKinds(new Set(["component"]))) {
+      if (components.length > worstLimit) break;
+      components.push({
+        item: item.id,
+        title: item.title,
+        dependsOn: item.links
+          .filter((l) => l.kind === "depends-on" && l.target.startsWith("plan:"))
+          .map(
+            (l) =>
+              plan.records.record(l.target.slice(5))?.title ||
+              l.target.slice(5),
+          ),
+        usedBy: plan.records
+          .connectionsInto(item.id)
+          .filter((c) => c.kind === "depends-on").length,
+        parts: plan.records.partsCount(item.id),
+      });
+    }
     return {
       revision: plan.revision,
       records,
@@ -135,6 +169,12 @@ export async function planOverview(
         identity,
         path,
       })),
+      components: {
+        total: records
+          .filter((r) => r.kind === "component")
+          .reduce((n, r) => n + r.count, 0),
+        items: components,
+      },
     };
   });
 }

@@ -46,6 +46,17 @@ export interface StudioOverview {
     /** Whether the code has been indexed (links can be checked). */
     indexed: boolean;
   } | null;
+  /** Where the first components sit (records of kind component). */
+  components: {
+    total: number;
+    items: {
+      item: string;
+      title: string;
+      dependsOn: string[];
+      usedBy: number;
+      parts: number;
+    }[];
+  };
   history: {
     total: number;
     /** The latest saves: what made each (`source`) and when. */

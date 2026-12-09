@@ -249,26 +249,37 @@ export function Overview({
       <article className="overview-card" aria-label="Design">
         <h2>Design</h2>
         {data ? (
-          <button
-            className="overview-headline overview-link"
-            onClick={() => onOpen({ to: "architecture", view: "records" })}
-          >
-            <strong>{recordTotal}</strong> records
-          </button>
+          // What the design holds, each figure opening where it is listed.
+          <p className="overview-headline">
+            <button
+              className="overview-link"
+              onClick={() => onOpen({ to: "architecture", view: "records" })}
+            >
+              <strong>{recordTotal}</strong> records
+            </button>
+            {" · "}
+            <button
+              className="overview-link"
+              onClick={() => onOpen({ to: "editor" })}
+            >
+              <strong>{designFiles}</strong>{" "}
+              {designFiles === 1 ? "design file" : "design files"}
+            </button>
+            {" · "}
+            <button
+              className="overview-link"
+              onClick={() => onOpen({ to: "architecture", view: "documents" })}
+            >
+              <strong>{progress.value?.design?.documents ?? "…"}</strong>{" "}
+              {progress.value?.design?.documents === 1
+                ? "document"
+                : "documents"}
+            </button>
+          </p>
         ) : (
           <div className="overview-skeleton overview-headline" />
         )}
         <ul className="overview-rows">
-          <Row
-            label="Design files"
-            value={designFiles}
-            onClick={() => onOpen({ to: "editor" })}
-          />
-          <Row
-            label="Documents"
-            value={progress.value?.design?.documents ?? "…"}
-            onClick={() => onOpen({ to: "architecture", view: "documents" })}
-          />
           {[...byKind].map(([kind, shown]) => (
             <Row
               key={kind}
@@ -347,6 +358,12 @@ export function Overview({
                 ),
               )}
             </ul>
+            <button
+              className="button primary"
+              onClick={() => onOpen({ to: "architecture", view: "versions" })}
+            >
+              Open plan versions
+            </button>
             {version.toBuild.length > 0 && (
               <>
                 <h3>Next to build</h3>
@@ -366,7 +383,7 @@ export function Overview({
         ) : (
           // Plan versions needs a stored plan: without one, a first record.
           <button
-            className="overview-link"
+            className="button primary"
             onClick={() =>
               onOpen({
                 to: "architecture",
@@ -397,7 +414,15 @@ export function Overview({
                 <strong>
                   {code.codeItems.linked} of {code.codeItems.total}
                 </strong>{" "}
-                code items linked
+                code items linked ·{" "}
+                <span className={drifted ? "overview-warn" : ""}>
+                  {drifted} drifted
+                </span>{" "}
+                ·{" "}
+                <span className={code.links.missing ? "overview-bad" : ""}>
+                  {code.links.missing} broken
+                </span>{" "}
+                links
               </p>
               <ul className="overview-rows">
                 {/* Records by the status Records shows: each opens that
@@ -449,7 +474,7 @@ export function Overview({
             <strong className={issues.total ? "overview-warn" : ""}>
               {issues.total}
             </strong>{" "}
-            plan {issues.total === 1 ? "issue" : "issues"}
+            open {issues.total === 1 ? "issue" : "issues"}
           </p>
         ) : (
           <div className="overview-skeleton overview-headline" />
@@ -524,13 +549,42 @@ export function Overview({
         )}
         {failed("history")}
       </article>
-      <article className="overview-card" aria-label="Design graph">
-        <h2>Design graph</h2>
+      <article className="overview-card" aria-label="Components">
+        <h2>
+          Where components sit
+          {data && data.components.total > data.components.items.length && (
+            <span className="overview-sub">
+              {data.components.items.length} of {data.components.total}
+            </span>
+          )}
+        </h2>
+        {!data ? (
+          <Pending />
+        ) : (
+          <ul className="overview-rows">
+            {data.components.items.map((c) => (
+              <Row
+                key={c.item}
+                label={c.title || c.item}
+                note={[
+                  c.dependsOn.length
+                    ? "depends on " + c.dependsOn.join(", ")
+                    : "depends on nothing planned",
+                  c.parts ? counted(c.parts, "part") : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                value={c.usedBy ? `used by ${c.usedBy}` : ""}
+                onClick={() => onOpen({ to: "record", id: "plan:" + c.item })}
+              />
+            ))}
+          </ul>
+        )}
         <button
           className="overview-link"
           onClick={() => onOpen({ to: "editor", tab: "structure" })}
         >
-          Where each component sits: what it depends on and what uses it
+          The whole design: what depends on what
         </button>
       </article>
     </section>

@@ -134,6 +134,7 @@ async function readOverview(
       worst: plan.worst,
       indexed: plan.indexed,
     },
+    components: plan?.components ?? { total: 0, items: [] },
     history: history && {
       total: history.total,
       items: history.items.map((r) => ({

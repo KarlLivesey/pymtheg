@@ -4521,3 +4521,19 @@ div.overview-skeleton.overview-headline {
   padding-left: var(--space-6);
   gap: var(--space-3);
 }
+.overview-headline .overview-link {
+  font-size: inherit;
+  color: var(--ink-muted);
+}
+.overview-headline .overview-link strong {
+  color: var(--ink);
+}
+.overview-headline .overview-warn {
+  color: #8a5a00;
+}
+.overview-headline .overview-bad {
+  color: #a3261f;
+}
+.overview-card > .button.primary {
+  justify-self: start;
+}
