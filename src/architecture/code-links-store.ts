@@ -72,15 +72,31 @@ export async function withStore<T>(
   create = false,
   /** A read whose caller loaded the design folder already (CodeLinkOptions). */
   designLoaded = false,
+  /** The request's: a failed write's clean-up (`clearFailedWriteMark`)
+   * waits for the write lock no longer than the request does. */
+  signal?: AbortSignal,
 ): Promise<T> {
   // A write holds the design lock from its load to its folder write, so no
   // other process sees the folder part way through (design-lock.ts). A
   // write that needs a store and has none writes nothing and needs none.
   if (write && (create || (await planningExists(root))))
     return withDesignLock(root, () =>
-      storeAccess(root, write, writer, use, create),
+      storeAccess(root, write, writer, use, create, false, signal),
     );
-  return storeAccess(root, write, writer, use, create, designLoaded);
+  return storeAccess(root, write, writer, use, create, designLoaded, signal);
+}
+
+/** `withStore` for a write, with the writer and the request's signal of
+ * `input` (CodeLinkOptions). */
+export function withWriteStore<T>(
+  root: string,
+  input: {
+    writer?: HistoryWriter | undefined;
+    signal?: AbortSignal | undefined;
+  },
+  use: (store: ArchitectureStore | null) => Promise<T> | T,
+): Promise<T> {
+  return withStore(root, true, input.writer, use, false, false, input.signal);
 }
 
 async function storeAccess<T>(
@@ -90,6 +106,7 @@ async function storeAccess<T>(
   use: (store: ArchitectureStore | null) => Promise<T> | T,
   create: boolean,
   designLoaded = false,
+  signal?: AbortSignal,
 ): Promise<T> {
   // The committed design text first: a clone, pull or branch switch is
   // loaded into this checkout's store before the command reads it.
@@ -124,7 +141,7 @@ async function storeAccess<T>(
     // A write refused or stopped part way writes no file: the mark set
     // above is cleared when the store holds nothing the folder lacks.
     // Left, the next command would compare the whole store with the folder.
-    if (write) await clearFailedWriteMark(store).catch(() => undefined);
+    if (write) await clearFailedWriteMark(store, signal).catch(() => undefined);
     throw lockError(error);
   } finally {
     closeArchitectureStore(store);

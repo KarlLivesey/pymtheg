@@ -19,7 +19,7 @@ import {
   planningRecords,
   projectRoot,
   readLinks,
-  withStore,
+  withWriteStore,
 } from "./code-links-store.js";
 import {
   CodeLinkError,
@@ -146,7 +146,7 @@ export async function removeCodeLink(
 ): Promise<RemoveCodeLinkResult> {
   const root = await projectRoot(input.root);
   // Read and removed under the design lock the write holds.
-  return withStore(root, true, input.writer, async (store) => {
+  return withWriteStore(root, input, async (store) => {
     const link = findLink(readLinks(store), input.link);
     if (
       input.expectedTarget !== undefined &&
@@ -195,7 +195,7 @@ export async function refreshCodeLink(
   input: RefreshCodeLinkInput,
 ): Promise<RefreshCodeLinkResult> {
   const root = await projectRoot(input.root);
-  return withStore(root, true, input.writer, async (store) => {
+  return withWriteStore(root, input, async (store) => {
     const link = findLink(readLinks(store), input.link);
     if (
       input.expectedTarget !== undefined &&

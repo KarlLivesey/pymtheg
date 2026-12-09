@@ -629,6 +629,59 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         if (locked) other.exec("ROLLBACK");
         other.close();
       }
+      // The same through the plan API with its request's signal, as MCP
+      // and the CLI call it: a `plan start` cancelled at its wait for the
+      // lock returns at once. (The mark the cancelled save left is cleared
+      // first, so the start's load of the design finds it current.)
+      const second = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+      );
+      second.exec("DELETE FROM meta WHERE key = 'design-text-dirty'");
+      const cancelStart = new AbortController();
+      let blocked = false;
+      DatabaseSync.prototype.exec = function (sql) {
+        let result;
+        try {
+          result = exec.call(this, sql);
+        } catch (error) {
+          if (
+            this !== second &&
+            sql === "BEGIN IMMEDIATE" &&
+            /locked|busy/i.test(error.message)
+          )
+            cancelStart.abort();
+          throw error;
+        }
+        if (
+          this !== second &&
+          sql === "COMMIT" &&
+          !blocked &&
+          second
+            .prepare("SELECT 1 FROM meta WHERE key = 'design-text-dirty'")
+            .get()
+        ) {
+          blocked = true;
+          exec.call(second, "BEGIN IMMEDIATE");
+        }
+        return result;
+      };
+      try {
+        await assert.rejects(
+          changePlanVersion({
+            root,
+            action: "start",
+            id: "cancelled",
+            noSync: true,
+            signal: cancelStart.signal,
+          }),
+        );
+        assert.equal(blocked, true);
+        assert.equal(cancelStart.signal.aborted, true);
+      } finally {
+        DatabaseSync.prototype.exec = exec;
+        if (blocked) second.exec("ROLLBACK");
+        second.close();
+      }
     },
     (root) =>
       writeFile(
