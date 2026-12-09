@@ -127,8 +127,11 @@ function fromRows(db: Database): PlanningRecords {
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE id = ? ORDER BY document, position`,
   );
   // A document's briefs: no body parsed, its owner and status read by SQL.
+  // SQLite decodes a lone surrogate (only ever written as a `\u` escape)
+  // otherwise than JSON.parse (`jsonReadable`), so a row whose body holds
+  // any `\u` comes with its body, read as `ofDocument` reads it.
   const briefs = db.prepare(
-    "SELECT id, kind, json_extract(body, '$.owner') AS owner, json_extract(body, '$.status') AS status, position FROM plan_records WHERE document = ? ORDER BY position",
+    `SELECT id, kind, json_extract(body, '$.owner') AS owner, json_extract(body, '$.status') AS status, position, CASE WHEN instr(body, '\\u') > 0 THEN ${exactBody("plan_records")} END AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
   const byTitle = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE title = ? ORDER BY document, position`,
@@ -171,6 +174,16 @@ function fromRows(db: Database): PlanningRecords {
     },
     briefOfDocument: function* (path) {
       for (const row of briefs.iterate(path)) {
+        if (row.body !== null) {
+          const { id, kind, owner, status, document, conflictOf } = toEntity({
+            ...row,
+            document: path,
+          });
+          yield conflictOf === undefined
+            ? { id, kind, owner, status, document }
+            : { id, kind, owner, status, document, conflictOf };
+          continue;
+        }
         const id = "plan:" + String(row.id);
         const brief: RecordBrief = {
           id,

@@ -471,7 +471,13 @@ export function commitIndexRecords(
   snapshot: string,
   time: string,
 ) {
-  commitIndexRecordStream(history, triples(records), checkpoint, snapshot, time);
+  commitIndexRecordStream(
+    history,
+    triples(records),
+    checkpoint,
+    snapshot,
+    time,
+  );
 }
 /** `commitIndexRecords` of records read once, a record at a time (a whole
  * index's, `eachIndexRecord`): none of them is held. */
