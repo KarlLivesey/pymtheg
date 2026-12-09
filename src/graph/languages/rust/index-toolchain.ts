@@ -247,13 +247,13 @@ export function decideToolchain(
           if (disagreements.length >= 4 * DISAGREEMENT_LIMIT)
             disagreements = firstByPosition(disagreements);
           disagreements.push({
-              file: f.path,
-              range: [l.range.start, l.range.end],
-              kind: l.kind,
-              name: l.targetName,
-              sourceOnly: r.targetId,
-              toolchain: target,
-            });
+            file: f.path,
+            range: [l.range.start, l.range.end],
+            kind: l.kind,
+            name: l.targetName,
+            sourceOnly: r.targetId,
+            toolchain: target,
+          });
           return kept("kept:source-only-differs");
         }
         from = "definite";
