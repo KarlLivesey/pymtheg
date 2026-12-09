@@ -17,7 +17,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 1050 },
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Start with a recipe" }).click();
   await page
     .getByRole("button", { name: /Define a reusable decision/ })

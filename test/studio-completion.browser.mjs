@@ -22,7 +22,7 @@ try {
     viewport: { width: 1440, height: 1050 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("op reserve");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByLabel("Check as I edit").uncheck();

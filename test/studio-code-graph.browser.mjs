@@ -32,7 +32,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
     await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Code graph", exact: true }).click();

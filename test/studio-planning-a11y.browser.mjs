@@ -35,7 +35,7 @@ try {
     viewport: { width: 1500, height: 1050 },
   });
   const page = await context.newPage();
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Add planning record", exact: true })
     .click();

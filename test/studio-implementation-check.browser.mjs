@@ -22,7 +22,7 @@ try {
     }),
     page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByLabel("Check as I edit").uncheck();
   await expect
     .poll(() => app.service.runs.some((run) => run.status === "completed"))

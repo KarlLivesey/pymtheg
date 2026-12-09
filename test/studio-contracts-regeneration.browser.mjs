@@ -43,7 +43,7 @@ for (const width of [1440, 768, 390]) {
       await route.continue();
     };
     await page.route("**/api/run", gateInitialCheck);
-    await page.goto(app.url);
+    await page.goto(app.url + "&view=editor");
     const tabs = page.getByRole("navigation", { name: "Analysis views" });
     await expect(tabs).toBeVisible();
     await initialRequested;

@@ -44,7 +44,7 @@ try {
     );
     await expect(page.locator(".statusbar")).toContainText("completed");
   }
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   await expect(page.locator(".current-file")).toContainText("main.pym");
   await page.locator(".cm-content").click();

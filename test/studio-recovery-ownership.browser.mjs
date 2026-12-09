@@ -22,7 +22,7 @@ try {
     B = await context.newPage();
   for (const page of [A, B]) {
     page.setDefaultTimeout(0);
-    await page.goto(app.url);
+    await page.goto(app.url + "&view=editor");
     await expect(page.locator(".statusbar")).toContainText("completed");
     await expect(page.locator("[data-recovery-current]")).toHaveAttribute(
       "data-recovery-current",

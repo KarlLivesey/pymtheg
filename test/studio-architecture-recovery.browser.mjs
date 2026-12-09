@@ -18,7 +18,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1500, height: 1050 },
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   await page
     .getByRole("button", { name: "Add planning record", exact: true })
@@ -26,10 +26,11 @@ try {
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  // A reload stays on the screen the tab showed.
   await page.reload();
-  await page
-    .getByRole("button", { name: "Open architecture workspace", exact: true })
-    .click();
+  await expect(
+    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Add planning record", exact: true }),
   ).toBeEnabled();
@@ -56,7 +57,7 @@ try {
   ).toBeVisible();
   await app.close();
   app = await startStudio({ path: root });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("heading", { name: "Architecture workspace", exact: true }),
   ).toBeVisible();
@@ -128,7 +129,7 @@ try {
   const other = await browser.newPage({
     viewport: { width: 1500, height: 1050 },
   });
-  await other.goto(app.url);
+  await other.goto(app.url + "&view=editor");
   await expect(
     other.getByRole("button", { name: "Add planning record", exact: true }),
   ).toBeEnabled();

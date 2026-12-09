@@ -25,6 +25,7 @@ import type {
 import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { recordPickerPage } from "./service-record-picker.js";
+import { studioOverview, studioOverviewChecks } from "./service-overview.js";
 import { entitiesById, resolveTarget } from "./service-revision-index.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
@@ -148,6 +149,14 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 20),
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/overview") {
+    const cancel = abortOnClose(res);
+    return send(await studioOverview(service, cancel.signal));
+  }
+  if (req.method === "GET" && url.pathname === "/api/overview/checks") {
+    const cancel = abortOnClose(res);
+    return send(await studioOverviewChecks(service, cancel.signal));
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture/work") {
     const cancel = abortOnClose(res);
     return send(

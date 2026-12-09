@@ -49,7 +49,7 @@ try {
   page.setDefaultTimeout(0);
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByLabel("Check as I edit").uncheck();
   await expect(page.getByText("T002", { exact: true })).toBeVisible();
   await page.getByText("T002", { exact: true }).click();

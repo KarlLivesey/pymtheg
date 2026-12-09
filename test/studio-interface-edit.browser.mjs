@@ -25,7 +25,7 @@ try {
     await browser.newContext({ viewport: { width: 1440, height: 1100 } })
   ).newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Edit inputs and output", exact: true })
     .click();

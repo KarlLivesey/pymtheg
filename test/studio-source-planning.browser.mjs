@@ -27,7 +27,7 @@ try {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   console.log("Opened initialized project");
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   await page

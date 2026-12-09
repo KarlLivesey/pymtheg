@@ -49,7 +49,7 @@ try {
       await route.continue();
     },
   );
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await overviewRequested;
   await expect(
     page.getByText("Loading saved architecture…", { exact: true }),

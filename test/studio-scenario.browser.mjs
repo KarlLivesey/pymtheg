@@ -26,7 +26,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   const page = await context.newPage();
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   const reader = page

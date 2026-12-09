@@ -31,7 +31,7 @@ try {
   });
   page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   const bundled = await build({
     entryPoints: [
@@ -179,6 +179,11 @@ try {
   await expect(
     page.getByLabel("Visual block editor", { exact: true }),
   ).toBeVisible();
+  // The block editor opens before its projection of the new source can be
+  // edited; the reader acts once "Add to this design" is enabled.
+  await expect(
+    page.getByRole("button", { name: "Add to this design", exact: true }),
+  ).toBeEnabled();
   await act("Add to this design");
   const declaration = page.getByRole("dialog", {
     name: "Add to this design",
