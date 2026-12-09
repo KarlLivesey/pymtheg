@@ -2,7 +2,7 @@
 // The plan in the code graph's panel: a version's progress, and the planned
 // note of each item a node holds (what the design says it is for), shown
 // beside the code's own note.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   PlanItemDetail,
   PlanVersionItem,
@@ -10,6 +10,7 @@ import type {
 import { api } from "./api";
 import { PlannedEdit } from "./CodeGraphPlanForms";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
+import { useOneAction } from "./OneAction";
 
 export function PlanProgress({
   plan,
@@ -280,6 +281,27 @@ export function PlanDrift({
   const [confirming, setConfirming] = useState(false);
   const [left, setLeft] = useState<DriftLeft | null>(null);
   const [error, setError] = useState("");
+  // Focus after the confirmation closes: back to "Apply to plan" after
+  // Cancel, to the result after Apply (it stays while drift is read again).
+  const refocus = useRef<"trigger" | "result" | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const result = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = refocus.current && { trigger, result }[refocus.current];
+    if (!target?.current) return;
+    target.current.focus();
+    refocus.current = null;
+  });
+  // Applying is the view's main action; its confirmation holds it while open.
+  const action = useOneAction();
+  const confirm = (open: boolean, focus: "trigger" | "result" = "trigger") => {
+    setConfirming(open);
+    if (open) action.claim();
+    else {
+      action.release();
+      refocus.current = focus;
+    }
+  };
   const key = `${revision}\n${applied}`;
   useEffect(() => {
     const abort = new AbortController();
@@ -289,7 +311,26 @@ export function PlanDrift({
     return () => abort.abort();
   }, [key]);
   const drift = read?.key === key ? read.drift : null;
-  if (!drift) return null;
+  const outcome = (
+    <div key="outcome" ref={result} tabIndex={-1}>
+      {left && (
+        <p role="status">
+          Applied. Drift left: {left.unplanned} unplanned, {left.missing}{" "}
+          missing, {left.unconfirmed} unconfirmed.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+  // While drift is read again, an applied change's result stays (keyed, so
+  // it keeps its focus when the lists return).
+  if (!drift)
+    return left || error ? (
+      <section aria-label="Plan and code drift">
+        <h3 key="heading">Drift</h3>
+        {outcome}
+      </section>
+    ) : null;
   const change = drift.change;
   const apply = () =>
     api("code-graph/drift-fix", {
@@ -304,7 +345,7 @@ export function PlanDrift({
         setError(e instanceof Error ? e.message : String(e)),
       )
       .finally(() => {
-        setConfirming(false);
+        confirm(false, "result");
         setApplied((n) => n + 1);
       });
   // Titles from the drift itself, then of the items this level shows.
@@ -331,7 +372,7 @@ export function PlanDrift({
     !drift.unconfirmed.length;
   return (
     <section aria-label="Plan and code drift">
-      <h3>Drift</h3>
+      <h3 key="heading">Drift</h3>
       {quiet && (
         <p className="muted">
           {drift.compared
@@ -339,13 +380,58 @@ export function PlanDrift({
             : "No planned connection between built records to compare yet."}
         </p>
       )}
-      {left && (
-        <p role="status">
-          Applied. Drift left: {left.unplanned} unplanned, {left.missing}{" "}
-          missing, {left.unconfirmed} unconfirmed.
-        </p>
-      )}
-      {error && <p role="alert">{error}</p>}
+      {outcome}
+      {/* The view's one main action: make the plan say what the code
+          does. It comes first; the items it covers are listed below. */}
+      {change &&
+        (confirming ? (
+          <div role="group" aria-label="Apply these plan changes?">
+            <p>
+              Apply these changes to the plan? They make it say what the code
+              does{change.partial ? " for the records listed" : ""}.
+            </p>
+            <ul aria-label="Plan changes">
+              {change.items.flatMap((c) => [
+                ...(c.connections ?? []).map((x) => (
+                  <li key={`+${c.item}${x.kind}${x.to}`}>
+                    Connect {titled(c.item)} {x.kind} {titled(x.to)}
+                  </li>
+                )),
+                ...(c.disconnect ?? []).map((x) => (
+                  <li key={`-${c.item}${x.kind}${x.to}`}>
+                    Disconnect {titled(c.item)} {x.kind} {titled(x.to)}
+                  </li>
+                )),
+              ])}
+            </ul>
+            <button
+              type="button"
+              className={`button ${action.primary ? "primary" : "secondary"}`}
+              onClick={() => void apply()}
+            >
+              Apply
+            </button>{" "}
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => confirm(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            ref={trigger}
+            type="button"
+            className={`button ${action.idle ? "primary" : "secondary"}`}
+            onClick={() => {
+              setLeft(null);
+              confirm(true);
+            }}
+          >
+            Apply to plan
+          </button>
+        ))}
       {drift.unplanned.length > 0 && (
         <>
           <p>In the code, not in the plan:</p>
@@ -417,50 +503,6 @@ export function PlanDrift({
           </ul>
         </>
       )}
-      {change &&
-        (confirming ? (
-          <div role="group" aria-label="Apply these plan changes?">
-            <p>
-              Apply these changes to the plan? They make it say what the code
-              does{change.partial ? " for the records listed" : ""}.
-            </p>
-            <ul aria-label="Plan changes">
-              {change.items.flatMap((c) => [
-                ...(c.connections ?? []).map((x) => (
-                  <li key={`+${c.item}${x.kind}${x.to}`}>
-                    Connect {titled(c.item)} {x.kind} {titled(x.to)}
-                  </li>
-                )),
-                ...(c.disconnect ?? []).map((x) => (
-                  <li key={`-${c.item}${x.kind}${x.to}`}>
-                    Disconnect {titled(c.item)} {x.kind} {titled(x.to)}
-                  </li>
-                )),
-              ])}
-            </ul>
-            <button type="button" onClick={() => void apply()}>
-              Apply
-            </button>{" "}
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => setConfirming(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => {
-              setLeft(null);
-              setConfirming(true);
-            }}
-          >
-            Apply to plan
-          </button>
-        ))}
     </section>
   );
 }

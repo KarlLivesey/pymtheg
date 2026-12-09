@@ -255,6 +255,27 @@ try {
   await expect(drift).toContainText(
     "plan the connection (calls; it is in the offered change)",
   );
+  // Applying the offered change is the view's one primary action; a form
+  // or confirmation the user opens takes it while open.
+  const primary = page.locator(".code-graph-view .button.primary:visible");
+  await expect(primary).toHaveText(["Apply to plan"]);
+  const planForm = page.locator("details.code-graph-plan-form", {
+    hasText: "Plan something here",
+  });
+  await expect(planForm).not.toHaveAttribute("open");
+  await planForm.getByText("Plan something here").click();
+  await planForm.getByLabel("Name").fill("Shipping");
+  await expect(primary).toHaveText(["Add to the plan"]);
+  await drift.getByRole("button", { name: "Apply to plan" }).click();
+  await expect(primary).toHaveText(["Apply"]);
+  await planForm.getByText("Plan something here").click();
+  await expect(primary).toHaveText(["Apply"]);
+  // Cancel hands focus back to the button that opened it.
+  await drift.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    drift.getByRole("button", { name: "Apply to plan" }),
+  ).toBeFocused();
+  await expect(primary).toHaveText(["Apply to plan"]);
   await drift.getByRole("button", { name: "Apply to plan" }).click();
   const confirm = drift.getByRole("group", {
     name: "Apply these plan changes?",
@@ -266,6 +287,8 @@ try {
   await expect(drift.getByRole("status")).toHaveText(
     "Applied. Drift left: 0 unplanned, 0 missing, 0 unconfirmed.",
   );
+  // With nothing left to apply, focus goes to the result.
+  await expect(page.locator(":focus")).toContainText("Applied.");
   // A change read at an older plan revision is refused, changing nothing.
   const stale = await fetch(new URL("/api/code-graph/drift-fix", app.url), {
     method: "POST",

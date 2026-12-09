@@ -55,6 +55,10 @@ function indexDigest(
     if (big) large.push(field, item);
     shallow[field] = big ? marked : item;
   }
+  // Only an entity with large text is worth keeping: any other costs as
+  // much to look up (its JSON) as to digest, and kept for every entity of a
+  // large design the cache would hold the design's whole text.
+  if (!large.length) return digest(value);
   const key = JSON.stringify(shallow);
   const kept = used.get(key) ?? keptDigests.get(key);
   const same =
@@ -276,7 +280,13 @@ export function captureIndex(
   checkpoint: string,
   time: string,
 ) {
-  commitIndexRecords(history, indexRecords(index), checkpoint, index.id, time);
+  commitIndexRecords(
+    history,
+    eachIndexRecord(index),
+    checkpoint,
+    index.id,
+    time,
+  );
 }
 
 /** The records recorded history keeps of an index, flat: the kind, key
@@ -298,10 +308,17 @@ export function* triples(records: IndexRecords): Generator<IndexRecord> {
  * loaded by a command) and one read back or prepared (Studio) give an
  * unchanged entity the same digest. */
 export function indexRecords(made: ArchitectureIndex): IndexRecords {
-  const used = new Map<string, { large: string[]; digest: string }>();
-  const records = recordsOf(made.documents, made.entities, made.edges, used);
-  keptDigests = used;
+  const records: IndexRecords = [];
+  for (const record of eachIndexRecord(made)) records.push(...record);
   return records;
+}
+/** `indexRecords` a record at a time: none of them held. */
+export function* eachIndexRecord(
+  made: ArchitectureIndex,
+): Generator<IndexRecord> {
+  const used = new Map<string, { large: string[]; digest: string }>();
+  yield* eachRecord(made.documents, made.entities, made.edges, used);
+  keptDigests = used;
 }
 
 /** The records `indexRecords` makes of these documents, entities and edges
@@ -449,21 +466,22 @@ export function adoptDigestForm(
  * recorded gone. */
 export function commitIndexRecords(
   history: RecordedHistory,
-  records: IndexRecords,
+  records: IndexRecords | Iterable<IndexRecord>,
   checkpoint: string,
   snapshot: string,
   time: string,
 ) {
+  // Read once, a record at a time; its documents' paths kept as they pass.
+  const paths: string[] = [];
   function* values(): Generator<IndexRecord> {
-    yield* triples(records);
+    for (const record of Array.isArray(records) ? triples(records) : records) {
+      if (record[0] === "document") paths.push(record[1]);
+      yield record;
+    }
     yield ["checkpoint", checkpoint, snapshot];
   }
   commit(history, values(), checkpoint, true, time);
-  function* paths() {
-    for (const [kind, path] of triples(records))
-      if (kind === "document") yield path;
-  }
-  markIndexRecords(history.db, snapshot, paths());
+  markIndexRecords(history.db, snapshot, paths);
 }
 
 /** `commitIndexRecords` for a save that knows what it changes over the

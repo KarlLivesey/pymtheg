@@ -23,6 +23,7 @@ import { ArchitectureViewImport } from "./ArchitectureViewImport";
 import {
   ArchitectureViewEmpty,
   ArchitectureViewOverview,
+  PlanningKinds,
 } from "./ArchitectureViewOverview";
 import {
   ArchitectureViewRevisions,
@@ -604,7 +605,10 @@ export function ArchitectureView({
         />
       ) : (
         <>
-          <nav className="tabs" aria-label="Architecture views">
+          <nav
+            className="tabs architecture-tabs"
+            aria-label="Architecture views"
+          >
             {[
               ["records", "Design records"],
               ["documents", "Documents and decisions"],
@@ -622,6 +626,17 @@ export function ArchitectureView({
                 {title}
               </button>
             ))}
+            {/* The records by kind, in the same row as the views. */}
+            {(view === "records" || view === "documents") && (
+              <PlanningKinds
+                summary={summary}
+                kind={kind}
+                view={view}
+                clearFilters={clearFilters}
+                setKind={setKind}
+                setView={setView}
+              />
+            )}
           </nav>
           {/* The planning overview belongs to the record and document views,
               the stored-revision picker to the views that read a stored
@@ -631,8 +646,6 @@ export function ArchitectureView({
               index={index}
               summary={summary}
               designDocumentCount={designDocumentCount}
-              kind={kind}
-              view={view}
               clearFilters={clearFilters}
               setKind={setKind}
               setView={setView}

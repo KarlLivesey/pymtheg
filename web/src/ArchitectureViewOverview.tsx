@@ -9,8 +9,6 @@ export function ArchitectureViewOverview({
   index,
   summary,
   designDocumentCount,
-  kind,
-  view,
   clearFilters,
   setKind,
   setView,
@@ -20,8 +18,6 @@ export function ArchitectureViewOverview({
   /** The overview's counts (records are not loaded with it). */
   summary: OverviewSummary | null;
   designDocumentCount: number;
-  kind: string;
-  view: string;
   clearFilters: () => void;
   setKind: (kind: string) => void;
   setView: (view: string) => void;
@@ -66,51 +62,6 @@ export function ArchitectureViewOverview({
               {designDocumentCount === 1 ? "document" : "documents"}.
             </p>
           </div>
-          <div className="planning-counts">
-            {(
-              [
-                ["requirement", "Requirements"],
-                ["decision", "Decisions"],
-                ["risk", "Risks"],
-                ["question", "Questions"],
-                ["component", "Components"],
-                ["milestone", "Milestones"],
-                ["test", "Tests"],
-                ["evidence", "Evidence"],
-                ["module", "Modules"],
-                ["type", "Types"],
-                ["interface", "Interfaces"],
-                ["function", "Functions"],
-                ["method", "Methods"],
-                ["field", "Fields"],
-                ["constant", "Constants"],
-                ["actor", "Actors"],
-                ["external-system", "External systems"],
-                ["data-store", "Data stores"],
-                ["event", "Events"],
-              ] as const
-            ).map(([id, label]) => {
-              const count = planningKinds[id] ?? 0;
-              return (
-                count > 0 && (
-                  <button
-                    key={id}
-                    aria-pressed={kind === id && view === "records"}
-                    onClick={() => {
-                      clearFilters();
-                      setKind(id);
-                      setView("records");
-                    }}
-                  >
-                    <strong>{count}</strong>{" "}
-                    {count === 1 && id !== "evidence"
-                      ? label.slice(0, -1)
-                      : label}
-                  </button>
-                )
-              );
-            })}
-          </div>
         </section>
       )}
       {sections.total > 0 && (
@@ -124,28 +75,36 @@ export function ArchitectureViewOverview({
             {sections.total === 1 ? "section" : "sections"} retained: imported
             claims, not checked plans.
           </p>
-          <div className="planning-counts">
+          {/* The first sections as links, then one way to all of them: the
+              page's main action stays the only button that stands out. */}
+          <ul
+            className="imported-sections"
+            aria-label="First imported sections"
+          >
             {sections.first.map((section) => (
-              <button
-                key={section.id}
-                onClick={() => {
-                  setView("records");
-                  void inspect(section.id);
-                }}
-              >
-                {section.name}
-              </button>
+              <li key={section.id}>
+                <button
+                  className="text-link"
+                  onClick={() => {
+                    setView("records");
+                    void inspect(section.id);
+                  }}
+                >
+                  {section.name}
+                </button>
+              </li>
             ))}
-            <button
-              onClick={() => {
-                clearFilters();
-                setKind("heading");
-                setView("records");
-              }}
-            >
-              Browse all imported sections
-            </button>
-          </div>
+          </ul>
+          <button
+            className="button secondary"
+            onClick={() => {
+              clearFilters();
+              setKind("heading");
+              setView("records");
+            }}
+          >
+            Browse all imported sections
+          </button>
         </section>
       )}
       <details className="architecture-import-scope">
@@ -197,5 +156,73 @@ export function ArchitectureViewEmpty({
         <p>No records or documents yet.</p>
       )}
     </div>
+  );
+}
+
+/** The planning records by kind, each one click from showing those records.
+ * They sit in the views' tab row, after the tabs (`ArchitectureView`). */
+export function PlanningKinds({
+  summary,
+  kind,
+  view,
+  clearFilters,
+  setKind,
+  setView,
+}: {
+  summary: OverviewSummary | null;
+  kind: string;
+  view: string;
+  clearFilters: () => void;
+  setKind: (kind: string) => void;
+  setView: (view: string) => void;
+}) {
+  const planningKinds = summary?.planningKinds ?? {};
+  if (!Object.values(planningKinds).some((n) => n > 0)) return null;
+  return (
+    <>
+      <span className="tabs-divider" aria-hidden="true" />
+      {(
+        [
+          ["requirement", "Requirements"],
+          ["decision", "Decisions"],
+          ["risk", "Risks"],
+          ["question", "Questions"],
+          ["component", "Components"],
+          ["milestone", "Milestones"],
+          ["test", "Tests"],
+          ["evidence", "Evidence"],
+          ["module", "Modules"],
+          ["type", "Types"],
+          ["interface", "Interfaces"],
+          ["function", "Functions"],
+          ["method", "Methods"],
+          ["field", "Fields"],
+          ["constant", "Constants"],
+          ["actor", "Actors"],
+          ["external-system", "External systems"],
+          ["data-store", "Data stores"],
+          ["event", "Events"],
+        ] as const
+      ).map(([id, label]) => {
+        const count = planningKinds[id] ?? 0;
+        return (
+          count > 0 && (
+            <button
+              key={id}
+              className="tab-kind"
+              aria-pressed={kind === id && view === "records"}
+              onClick={() => {
+                clearFilters();
+                setKind(id);
+                setView("records");
+              }}
+            >
+              <strong>{count}</strong>{" "}
+              {count === 1 && id !== "evidence" ? label.slice(0, -1) : label}
+            </button>
+          )
+        );
+      })}
+    </>
   );
 }

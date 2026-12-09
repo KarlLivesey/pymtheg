@@ -1285,6 +1285,27 @@ select {
   gap: 8px;
   margin-top: 22px;
 }
+/* The guide's text scrolls inside the dialog; its action stays below it. */
+.modal.guide-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+.guide-body {
+  overflow: auto;
+  min-height: 0;
+  padding: var(--space-8) var(--space-8) 0;
+}
+/* The dialog clips its edges, so the focus ring is drawn inside. */
+.guide-body:focus-visible {
+  outline-offset: -2px;
+}
+.guide-modal .modal-actions {
+  margin: 0;
+  padding: 14px var(--space-8) var(--space-8);
+  border-top: 1px solid #e3eaee;
+}
 @media (max-width: 1150px) {
   .app-shell {
     grid-template-columns: 185px minmax(0, 1fr);
@@ -2535,25 +2556,50 @@ select {
   line-height: 1.6;
   margin: 0 0 16px;
 }
-.planning-counts {
-  display: flex;
+/* The architecture views and the records by kind share one row; the kinds
+   wrap below the views on a narrow screen. */
+.tabs.architecture-tabs {
   flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  overflow: visible;
+  gap: 6px 16px;
 }
-.planning-counts button {
+.architecture-tabs > button:not(.tab-kind)[aria-pressed="true"] {
+  color: #116a61;
+}
+.architecture-tabs > button:not(.tab-kind)[aria-pressed="true"]:after {
+  content: "";
+  height: 2px;
+  background: #238f81;
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+}
+.tabs-divider {
+  width: 1px;
+  height: 18px;
+  background: #dce5e9;
+}
+.tabs .tab-kind {
   border: 1px solid #bed6d0;
   background: #eff7f4;
-  border-radius: 6px;
+  border-radius: 999px;
   color: #245d51;
-  padding: 10px 16px;
+  padding: 4px 11px;
+  font-weight: 500;
 }
-.planning-counts button[aria-pressed="true"] {
+.tabs .tab-kind[aria-pressed="true"] {
   border-color: #147869;
   background: #d9eee7;
 }
-.planning-counts strong {
-  font-size: 20px;
-  margin-right: 5px;
+.imported-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
 }
 .architecture-list .filter-bar {
   flex-wrap: wrap;
@@ -2563,6 +2609,10 @@ select {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+/* A record row's summary: one line; the detail shows it whole. */
+.architecture-row > .row-gist {
+  -webkit-line-clamp: 1;
 }
 
 .architecture-conflict-review {
