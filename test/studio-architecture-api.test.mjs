@@ -15,6 +15,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
+import { progressAgrees } from "../dist/studio/service-overview.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   closeArchitectureStore,
@@ -1293,12 +1294,10 @@ test("a planning record shows its requirement links to code and their state afte
     const shownFunctions = {};
     for (const r of (await ok("architecture/records-page?kind=function")).items)
       shownFunctions[r.status] = (shownFunctions[r.status] ?? 0) + 1;
-    const overview = await ok("overview");
+    const overview = await ok("overview/progress");
     const counted = (keep) =>
       Object.fromEntries(
-        overview.design.records
-          .filter((r) => keep(r))
-          .map((r) => [r.status, r.count]),
+        overview.records.filter((r) => keep(r)).map((r) => [r.status, r.count]),
       );
     assert.deepEqual(
       counted((r) => r.kind === "function"),
@@ -1306,7 +1305,7 @@ test("a planning record shows its requirement links to code and their state afte
     );
     assert.equal(shownFunctions.superseded, 1);
     assert.equal(
-      overview.design.records
+      overview.records
         .filter((r) => r.status === "planned")
         .reduce((n, r) => n + r.count, 0),
       (await ok("architecture/records-page?state=planned")).total,
@@ -1327,10 +1326,40 @@ test("a planning record shows its requirement links to code and their state afte
       ],
     });
     assert.deepEqual(
-      (await ok("overview")).version.toBuild.map((i) => [i.item, i.ready]),
+      (await ok("overview/progress")).version.toBuild.map((i) => [
+        i.item,
+        i.ready,
+      ]),
       (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
     );
-    assert.equal((await ok("overview")).version.toBuild[0].item, "N2");
+    assert.equal((await ok("overview/progress")).version.toBuild[0].item, "N2");
+    // A version's status and its build order are one reading: another
+    // revision, or another open version, between the two is read again.
+    const status = (revision, id, state) => ({
+      revision,
+      version: id ? { id, status: state } : null,
+    });
+    assert.deepEqual(
+      [
+        progressAgrees(status("r1", "v1", "open"), {
+          revision: "r1",
+          version: "v1",
+        }),
+        progressAgrees(status("r1", "v1", "open"), {
+          revision: "r2",
+          version: "v1",
+        }),
+        progressAgrees(status("r1", "v1", "finished"), {
+          revision: "r1",
+          version: "v2",
+        }),
+        progressAgrees(status("r1", "v1", "open"), {
+          revision: "r1",
+          version: "v2",
+        }),
+      ],
+      [true, false, false, false],
+    );
   });
   // Closing Studio drops the project's kept code statuses; however many
   // projects are read in turn, at most a few keep answers.

@@ -64,16 +64,33 @@ try {
     await browser.newContext({ viewport: { width: 1920, height: 1080 } })
   ).newPage();
   // Studio opens on the Overview: the open version's progress and the
-  // design's links to code, each tile opening the view that holds it.
+  // design's links to code, each tile opening the view that holds it. A
+  // part that cannot be read says so in its card, with nothing older shown.
+  await page.route("**/api/overview/checks", (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "refused for this check" }),
+    }),
+  );
   await page.goto(app.url);
   const overview = page.getByRole("region", { name: "Overview" });
-  const versionTile = overview.getByRole("article", { name: "Plan version" });
   await expect(
-    versionTile.getByRole("button", { name: /^\d+ (built|planned)$/ }),
-  ).toHaveText(["0 built", "2 planned"]);
+    overview.getByRole("heading", { level: 1, name: "Overview" }),
+  ).toBeVisible();
+  const versionTile = overview.getByRole("article", { name: "Plan version" });
+  await expect(versionTile.locator(".overview-headline")).toHaveText(
+    "0 of 2 done",
+  );
   await expect(
     overview.getByRole("article", { name: "Design to code" }),
-  ).toContainText("2 linked");
+  ).toContainText("Links that hold2");
+  const findings = overview.getByRole("article", {
+    name: "Findings and checks",
+  });
+  await expect(findings).toContainText("Not read:");
+  await expect(findings.locator(".overview-skeleton")).toHaveCount(0);
+  await page.unroute("**/api/overview/checks");
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Overview"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -83,7 +100,58 @@ try {
     [],
     "The Overview passes the automated accessibility scan",
   );
-  await versionTile.getByRole("button", { name: "2 planned" }).click();
+  // A part read with one piece failed shows only why for that piece: no
+  // zero count and no start action in its place.
+  const refused = "refused for this check";
+  // One matcher per part: unroute finds a route by the same matcher.
+  const overviewPart = (path) => (url) => url.pathname === path;
+  const countsPart = overviewPart("/api/overview"),
+    progressPart = overviewPart("/api/overview/progress");
+  const failPiece = (part, change) =>
+    page.route(part, async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      change(json);
+      await route.fulfill({ response, json });
+    });
+  await failPiece(countsPart, (part) => {
+    part.kinds = [];
+    part.code = null;
+    part.errors.plan = refused;
+  });
+  await failPiece(progressPart, (part) => {
+    part.version = null;
+    part.errors.version = refused;
+  });
+  await page.reload();
+  const designCard = overview.getByRole("article", {
+    name: "Design",
+    exact: true,
+  });
+  await expect(designCard).toContainText(`Not read: ${refused}`);
+  await expect(versionTile).toContainText(`Not read: ${refused}`);
+  await expect(
+    designCard.getByRole("button", { name: /records$/ }),
+  ).toHaveCount(0);
+  await expect(
+    versionTile.getByRole("button", { name: /^No (version|plan) yet/ }),
+  ).toHaveCount(0);
+  await page.unroute(countsPart);
+  await page.unroute(progressPart);
+  await page.reload();
+  await expect(versionTile.locator(".overview-headline")).toHaveText(
+    "0 of 2 done",
+  );
+  // Where components sit leads to the design graph.
+  await overview
+    .getByRole("article", { name: "Components" })
+    .getByRole("button", { name: "Open the design graph" })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Design graph", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await versionTile.getByRole("button", { name: /^Planned/ }).click();
   await expect(
     page.getByRole("region", { name: "Plan versions" }),
   ).toBeVisible();
@@ -611,6 +679,38 @@ try {
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
+  // A planning change reads the Overview again: the new counts never show
+  // beside the old progress; it waits as a placeholder for its own answer.
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(versionTile.locator(".overview-headline")).toHaveText(
+    / of \d+ done/,
+  );
+  const shownTotal = Number(
+    (
+      await designCard.getByRole("button", { name: /records$/ }).innerText()
+    ).match(/\d+/)[0],
+  );
+  let releaseProgress;
+  const progressHeld = new Promise((resolve) => (releaseProgress = resolve));
+  await page.route(progressPart, async (route) => {
+    await progressHeld;
+    await route.continue().catch(() => {});
+  });
+  await createRequirement({ ...options, id: "R90", title: "Refresh" });
+  await expect(
+    designCard.getByRole("button", {
+      name: `${shownTotal + 1} records`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(versionTile.locator(".overview-headline")).toHaveCount(0);
+  await expect(versionTile.locator(".overview-skeleton").first()).toBeVisible();
+  releaseProgress();
+  await page.unroute(progressPart);
+  await expect(versionTile.locator(".overview-headline")).toHaveText(
+    / of \d+ done/,
+  );
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
   // Auto-sync: an edit on disk reaches the open record's links with no click,
   // and no re-index button is offered while the index keeps itself current.
   // A machine whose watches are used up cannot show it (it syncs on demand).

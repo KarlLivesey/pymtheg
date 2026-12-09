@@ -568,7 +568,7 @@ function App() {
             ))}
           </details>
         )}
-        {overviewOpen && !architectureOpen && !codeGraphOpen && (
+        {overviewOpen && !architectureOpen && !graphOpen && (
           <Overview
             designFiles={project?.files.length ?? 0}
             symbols={symbols}
@@ -584,13 +584,16 @@ function App() {
               workspaceViewChosen.current = true;
               if (target.to === "editor") {
                 setOverviewOpen(false);
-                // Structure shows where each declaration sits (until the
-                // design graph does).
-                if (target.tab) setTab(target.tab);
                 return;
               }
               if (target.to === "code-graph") {
                 openCodeGraphScreen();
+                return;
+              }
+              if (target.to === "design-graph") {
+                setOverviewOpen(false);
+                setCodeGraphOpen(false);
+                setDesignGraphOpen(true);
                 return;
               }
               if (target.to === "record")

@@ -123,6 +123,14 @@ try {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(guide).toBeFocused();
+  // Its one action, "Got it", closes it the same way.
+  await guide.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Got it" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(guide).toBeFocused();
   await page
     .getByRole("button", { name: /checkout.pym/, exact: false })
     .first()
