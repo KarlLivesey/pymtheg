@@ -31,7 +31,7 @@ try {
   );
   page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("for i in 3");
   await page.getByLabel("Check as I edit").uncheck();
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
@@ -76,7 +76,7 @@ try {
   app = await startStudio({ path: root });
   page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(field()).toHaveValue("");
   console.log(
     "A blank field remains editable after a real restart; parser recovery retains its source block.",
@@ -102,7 +102,7 @@ try {
   app = await startStudio({ path: root });
   page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("button", { name: "Blocks", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");

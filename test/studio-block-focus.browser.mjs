@@ -24,7 +24,7 @@ try {
     await browser.newContext({ viewport: { width: 800, height: 1000 } })
   ).newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("second");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   const blocks = page.getByLabel("Visual block editor", { exact: true });

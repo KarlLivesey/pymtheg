@@ -21,7 +21,7 @@ try {
       viewport: { width: 1500, height: 1050 },
     }),
     page = await context.newPage();
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   // An empty workspace can start with a design document.
   await page.getByRole("button", { name: "Add document", exact: true }).click();

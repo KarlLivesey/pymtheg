@@ -56,7 +56,7 @@ try {
       responseSettled.resolve();
     }
   });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue(
     "eligible",
   );

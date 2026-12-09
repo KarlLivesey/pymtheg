@@ -10,14 +10,15 @@ import { basename } from "./app-helpers";
 export function TopBar({
   project,
   connected,
+  overviewOpen,
   architectureOpen,
   codeGraphOpen,
   designGraphOpen,
   modalOpen,
-  onHome,
   onSetup,
   onImport,
   onConnect,
+  onOverview,
   onDesignEditor,
   onArchitecture,
   onCodeGraph,
@@ -26,14 +27,15 @@ export function TopBar({
 }: {
   project: ProjectView | null;
   connected: boolean;
+  overviewOpen: boolean;
   architectureOpen: boolean;
   codeGraphOpen: boolean;
   designGraphOpen: boolean;
   modalOpen: boolean;
-  onHome: () => void;
   onSetup: () => void;
   onImport: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onConnect: () => void;
+  onOverview: () => void;
   onDesignEditor: () => void;
   onArchitecture: () => void;
   onCodeGraph: () => void;
@@ -43,12 +45,16 @@ export function TopBar({
   const reportInput = useRef<HTMLInputElement>(null);
   return (
     <header className="topbar" inert={modalOpen}>
+      {/* The brand opens the Overview, Studio's home screen. */}
       <a
         href="#"
         className="brand"
+        aria-label="Pymtheg: Overview"
+        title="Overview"
+        aria-current={overviewOpen ? "page" : undefined}
         onClick={(e) => {
           e.preventDefault();
-          onHome();
+          onOverview();
         }}
       >
         <span className="brand-mark" aria-hidden="true">
@@ -70,7 +76,16 @@ export function TopBar({
       <nav className="view-switch" aria-label="Views">
         <button
           className="quiet-action"
-          aria-pressed={!architectureOpen && !codeGraphOpen && !designGraphOpen}
+          aria-pressed={overviewOpen}
+          onClick={onOverview}
+        >
+          Overview
+        </button>
+        <button
+          className="quiet-action"
+          aria-pressed={
+            !overviewOpen && !architectureOpen && !codeGraphOpen && !designGraphOpen
+          }
           onClick={onDesignEditor}
         >
           Design editor

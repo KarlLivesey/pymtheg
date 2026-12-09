@@ -49,6 +49,7 @@ export function ArchitectureView({
   planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
   openRecord,
+  openView,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
@@ -56,6 +57,11 @@ export function ArchitectureView({
   onOpenSource?: ((file: string) => void) | undefined;
   /** A record another screen asked to open (`plan:R1`), counted per ask. */
   openRecord?: { id: string; count: number } | undefined;
+  /** A tab another screen asked to show (the Overview), with the record
+   * kind or state to filter by, counted per ask. */
+  openView?:
+    | { view: string; kind?: string; state?: string; count: number }
+    | undefined;
 } = {}) {
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
@@ -340,15 +346,15 @@ export function ArchitectureView({
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
   }, [behind, editOpen, busy, overviewPending, planningChange.count]);
-  // Another screen's ask (a record) is about the current architecture: a
-  // historical revision on show gives way to it.
+  // Another screen's ask (a record, or the Overview's tab) is about the
+  // current architecture: a historical revision on show gives way to it.
   const atHead = !index || !activeRevision || index.id === activeRevision;
   const toHead = useEffectEvent(() => {
     if (!atHead) void load().catch((e) => setError(String(e)));
   });
   useEffect(() => {
-    if (openRecord) toHead();
-  }, [openRecord]);
+    if (openRecord || openView) toHead();
+  }, [openRecord, openView]);
   // A record another screen asked for: shown once the current records are
   // loaded and no edit is open.
   const openedAsk = useRef(0);
@@ -362,6 +368,19 @@ export function ArchitectureView({
   useEffect(() => {
     if (!editOpen && atHead) showAsked();
   }, [openRecord?.count, index, editOpen, atHead]);
+  // A tab another screen asked for (the Overview), with its filters:
+  // applied as the ask arrives, once no edit is open.
+  const [viewAsk, setViewAsk] = useState(0);
+  if (openView && openView.count !== viewAsk && !editOpen) {
+    setViewAsk(openView.count);
+    setOwner("");
+    setKind(openView.kind ?? "");
+    setStateFilter(openView.state ?? "");
+    setConflictsOnly(false);
+    setQuery("");
+    setDetail(null);
+    setView(openView.view);
+  }
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>

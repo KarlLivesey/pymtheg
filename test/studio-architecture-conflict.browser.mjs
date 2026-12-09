@@ -21,7 +21,7 @@ try {
     first = await context.newPage(),
     second = await context.newPage();
   for (const page of [first, second]) {
-    await page.goto(app.url);
+    await page.goto(app.url + "&view=editor");
     await page
       .getByRole("button", { name: "Architecture", exact: true })
       .click();
@@ -89,7 +89,7 @@ try {
     throw Error("The refused write changed the other session's draft");
   // A new tab works on without them and is offered one to take over.
   const third = await context.newPage();
-  await third.goto(app.url);
+  await third.goto(app.url + "&view=editor");
   await third
     .getByRole("button", { name: "Architecture", exact: true })
     .click();

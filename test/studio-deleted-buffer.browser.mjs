@@ -23,7 +23,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   const files = page.getByRole("navigation", { name: "Design files" });
   const editor = page.locator(".cm-content");
   await files.getByRole("button", { name: /a.pym/ }).click();

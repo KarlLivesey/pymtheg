@@ -26,7 +26,7 @@ try {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText("type Request");
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   await page
@@ -119,7 +119,7 @@ try {
     join(root, "main.pym"),
     source.replace("count: Nat", "count: Int, tag: Int"),
   );
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Resume data-shape form", exact: true })
     .click();

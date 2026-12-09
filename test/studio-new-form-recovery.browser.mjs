@@ -20,7 +20,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Start with a recipe", exact: true })
     .click();
@@ -37,7 +37,7 @@ try {
   );
   await app.close();
   app = await startStudio({ path: root });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Resume new design", exact: true })
     .click();

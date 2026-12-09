@@ -56,7 +56,7 @@ try {
     viewport: { width: 1440, height: 1100 },
   });
   page.setDefaultTimeout(0);
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(
     page.getByRole("region", { name: "Planning overview" }),
   ).toContainText("alongside 1 design document");

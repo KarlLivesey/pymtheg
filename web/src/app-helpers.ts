@@ -86,3 +86,17 @@ export type RunCheck = (
   kind?: "check" | "simulate" | "verify",
   target?: string,
 ) => Promise<StudioRun | undefined>;
+
+/** A check report's headline counts, as the analysis pane and the Overview
+ * show them: design issues (errors), pending checks (results not complete)
+ * and work estimates (cost results). */
+export function reportCounts(report: Report | null) {
+  return {
+    issues:
+      report?.diagnostics.filter((d) => d.severity === "error").length ?? 0,
+    pending:
+      report?.results.filter((r) => r.completion !== "complete").length ?? 0,
+    estimates:
+      report?.results.filter((r) => r.analysisKind === "cost").length ?? 0,
+  };
+}

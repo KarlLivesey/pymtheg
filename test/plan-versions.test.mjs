@@ -64,7 +64,7 @@ import {
 } from "../dist/architecture/import-merge.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
-import { planBuildOrder } from "../dist/architecture/plan-next.js";
+import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
 import {
   closeArchitectureStore,
@@ -2559,6 +2559,56 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["PB1"],
       ],
     );
+    // The free records wait in a heap: the order a full re-sort of them
+    // gives each time, at O(n log n) comparisons. A fixed graph where each
+    // record waits for some later ones (every third for the next, every
+    // fifth for the one ten on), so order and key differ.
+    const graph = (n) => {
+      const keys = Array.from({ length: n }, (_, i) => (i * 7919) % n);
+      const waiting = Array.from({ length: n }, () => 0);
+      const dependents = Array.from({ length: n }, () => []);
+      const wait = (who, on) => {
+        if (on >= n) return;
+        waiting[who]++;
+        dependents[on].push(who);
+      };
+      for (let i = 0; i < n; i++) {
+        if (i % 3 === 0) wait(i, i + 1);
+        if (i % 5 === 0) wait(i, i + 10);
+      }
+      return { keys, waiting, dependents };
+    };
+    const resorted = ({ keys, waiting, dependents }) => {
+      const free = keys.map((_, i) => i).filter((i) => !waiting[i]);
+      const placed = [];
+      while (free.length) {
+        free.sort((a, b) => keys[a] - keys[b]);
+        const node = free.shift();
+        placed.push(node);
+        for (const d of dependents[node]) if (!--waiting[d]) free.push(d);
+      }
+      return placed;
+    };
+    {
+      const small = graph(500);
+      assert.deepEqual(
+        readyOrder(small.keys, [...small.waiting], small.dependents),
+        resorted({ ...small, waiting: [...small.waiting] }),
+      );
+      const large = graph(100_000);
+      let comparisons = 0;
+      const placed = readyOrder(
+        large.keys,
+        large.waiting,
+        large.dependents,
+        (a, b) => (comparisons++, a < b),
+      );
+      assert.equal(placed.length, 100_000);
+      assert.ok(
+        comparisons <= 2 * 100_000 * Math.ceil(Math.log2(100_000)),
+        `${comparisons} comparisons`,
+      );
+    }
     // A question's answers are the satisfiers that are built, by the rule
     // its status reads: an accepted function with no code is not one.
     await changePlanVersion({

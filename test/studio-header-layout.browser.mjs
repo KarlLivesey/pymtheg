@@ -74,7 +74,7 @@ try {
     });
 
   page.on("pageerror", (error) => console.error("Page error:", String(error)));
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".connection.online")).toHaveText("Connected");
   for (let width = 320; width <= 1440; width += 20) {
     await page.setViewportSize({ width, height: 844 });

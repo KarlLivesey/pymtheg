@@ -27,7 +27,7 @@ try {
   page.setDefaultTimeout(0);
   page.on("pageerror", (e) => console.error("pageerror", e.message));
   console.log("Opening Studio");
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   console.log("Loaded Studio");
   await expect(page.locator(".statusbar")).toContainText("completed");
   console.log("Initial check completed");
@@ -137,7 +137,7 @@ try {
     .click();
   await app.close();
   app = await startStudio({ path: root });
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await page
     .getByRole("button", { name: "Resume declaration form", exact: true })
     .click();

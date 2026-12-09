@@ -26,7 +26,7 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page = await context.newPage();
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   const saved = page.waitForResponse(
     (r) =>
@@ -59,7 +59,7 @@ try {
   await app.close();
   app = await startStudio({ path: root });
   page = await context.newPage();
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText(
     "recover this unsaved decision",
   );
@@ -79,7 +79,7 @@ try {
   await writeFile(join(root, "main.pym"), external);
   app = await startStudio({ path: root });
   page = await context.newPage();
-  await page.goto(app.url);
+  await page.goto(app.url + "&view=editor");
   await expect(page.locator(".cm-content")).toContainText(
     "recover this unsaved decision",
   );
