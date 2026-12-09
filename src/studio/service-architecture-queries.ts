@@ -507,6 +507,8 @@ export async function architectureWork(
         designLoaded: true,
       }).catch(() => undefined)
     : undefined;
+  // What follows reads every record: not for a request already gone.
+  signal.throwIfAborted();
   const issues = openArchitectureWork(
     index,
     history,
@@ -527,6 +529,7 @@ export async function architectureWork(
   if (sourcePlans.length) {
     issues.push(...(await sourceAttention(sources, sourcePlans, signal)));
   }
+  signal.throwIfAborted();
   // Linked code and drift describe today's code: only for the current version.
   if (index.id === storeActiveRevisionId(store))
     issues.push(...(await codeAttention(architecture.root, current)));

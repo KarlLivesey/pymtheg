@@ -10,6 +10,11 @@ import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 import { loadDesignTextForRead } from "../dist/architecture/design-sync.js";
+import {
+  studioOverview,
+  studioOverviewChecks,
+  studioOverviewProgress,
+} from "../dist/studio/service-overview.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -127,6 +132,17 @@ test("reviewed and newly added links are tracked separately, and any real change
       await studio.architectureWork(app, rev);
       assert.ok(once > 0);
       assert.equal(looks, once);
+      // An Overview part whose request is gone (the page asked again after
+      // a change) reads nothing, not even the folder.
+      looks = 0;
+      const gone = AbortSignal.abort();
+      for (const part of [
+        studioOverview,
+        studioOverviewProgress,
+        studioOverviewChecks,
+      ])
+        await assert.rejects(part(app, gone), { name: "AbortError" });
+      assert.equal(looks, 0);
     } finally {
       fs.lstatSync = lstatSync;
       syncBuiltinESMExports();

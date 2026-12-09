@@ -38,21 +38,30 @@ async function part<T>(
   }
 }
 
-/** The design folder checked once for a request, and the read options
- * that take the store as the check loaded it. */
+/** The design folder checked once for a request, the read options that
+ * take the store as the check loaded it, and the request's parts (`read`).
+ * A part is not read once the request is gone (the page asked again after
+ * a change, or closed): its answer would reach no one. The check can wait
+ * behind a first load of the design, and a page that saw the load end has
+ * asked again by then. */
 async function checked(
   service: studio.StudioService,
   errors: Record<string, string>,
   signal?: AbortSignal,
 ) {
-  const loaded = await part(errors, "design", () =>
+  const read = <T>(name: string, value: () => Promise<T>) => {
+    signal?.throwIfAborted();
+    return part(errors, name, value);
+  };
+  const loaded = await read("design", () =>
     loadDesignTextForRead(service.root),
   );
-  const active = await part(errors, "architecture", () =>
+  const active = await read("architecture", () =>
     studio.architectureHead(service),
   );
   return {
     active,
+    read,
     options: {
       root: service.root,
       storedGraph: true as const,
@@ -79,14 +88,14 @@ async function readOverview(
   signal?: AbortSignal,
 ): Promise<StudioOverview> {
   const errors: Record<string, string> = {};
-  const { active, options } = await checked(service, errors, signal);
+  const { active, options, read } = await checked(service, errors, signal);
   // Counts from the rows and links as last indexed: nothing here reads
   // every record (statuses from code are the progress part's).
   const plan = active
-    ? await part(errors, "plan", () => planOverview(options, listed))
+    ? await read("plan", () => planOverview(options, listed))
     : null;
   const history = active
-    ? await part(errors, "history", () =>
+    ? await read("history", () =>
         studio.architectureRevisionPage(service, 0, listed),
       )
     : null;
@@ -121,9 +130,9 @@ export async function studioOverviewProgress(
   signal?: AbortSignal,
 ): Promise<StudioOverviewProgress> {
   const errors: Record<string, string> = {};
-  const { active, options } = await checked(service, errors, signal);
+  const { active, options, read } = await checked(service, errors, signal);
   const architecture = active
-    ? await part(errors, "documents", () =>
+    ? await read("documents", () =>
         studio.architectureOverview(service, undefined, true),
       )
     : null;
@@ -134,22 +143,22 @@ export async function studioOverviewProgress(
   // started or finished between the two reads (another revision, another
   // open version) is read again once; if they still differ, what to build
   // next is left out rather than taken from another version.
-  const read = async () => {
-    const status = await part(errors, "version", () =>
+  const readVersion = async () => {
+    const status = await read("version", () =>
       planVersionStatus({ ...options, limit: 1 }),
     );
     const version = status?.version ?? null;
     const next =
       version?.status === "open"
-        ? await part(errors, "version", () =>
+        ? await read("version", () =>
             planBuildOrder({ ...options, limit: listed }),
           )
         : null;
     return { status, version, next };
   };
-  let reading = active ? await read() : null;
+  let reading = active ? await readVersion() : null;
   if (reading && !progressAgrees(reading.status, reading.next))
-    reading = await read();
+    reading = await readVersion();
   const status = reading?.status ?? null;
   const version = reading?.version ?? null;
   const next =
@@ -159,7 +168,7 @@ export async function studioOverviewProgress(
   // Records by the status Records shows: reads every code item, question
   // and component with its code and parts (as Records' statuses do).
   const shown = active
-    ? await part(errors, "statuses", () =>
+    ? await read("statuses", () =>
         planOverview(
           {
             root: options.root,
@@ -220,9 +229,9 @@ export async function studioOverviewChecks(
   signal?: AbortSignal,
 ): Promise<StudioOverviewChecks> {
   const errors: Record<string, string> = {};
-  const { active, options } = await checked(service, errors, signal);
+  const { active, options, read } = await checked(service, errors, signal);
   if (!active) return { issues: null, checks: null, errors };
-  const issues = await part(errors, "issues", () =>
+  const issues = await read("issues", () =>
     studio.architectureWork(service, active, signal, options.designLoaded),
   );
   // Gates are read only when the head holds one: reading them reads every
@@ -234,7 +243,7 @@ export async function studioOverviewChecks(
       p.startsWith(reviewGateFolder),
     );
   const gates = hasGates
-    ? await part(errors, "checks", () => reviewStatus(options))
+    ? await read("checks", () => reviewStatus(options))
     : { gates: [] };
   const byKind: Record<string, number> = {};
   for (const issue of issues ?? [])
