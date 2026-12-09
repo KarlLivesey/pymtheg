@@ -55,6 +55,9 @@ export async function runProcess(
       done = false,
       killTimer: unknown = null,
       finishTimer: unknown = null,
+      // The leader exited and its grace ended: the outcome stands, and a
+      // later abort or timeout does not change it.
+      settled = false,
       // The group's slot in the server's registry (child-groups.ts).
       slot = -1;
     const outDecoder = new StringDecoder("utf8"),
@@ -73,7 +76,8 @@ export async function runProcess(
       }
     };
     const stop = (reason: ProcessResult["kind"]): void => {
-      if (kind === "exited") kind = reason;
+      if (kind === "exited" && !(settled && reason !== "output_limit"))
+        kind = reason;
       kill("SIGTERM");
       if (!killTimer) killTimer = clock.schedule(() => kill("SIGKILL"), 100);
     };
@@ -170,14 +174,17 @@ export async function runProcess(
     // exit is separate from close: a descendant may retain inherited pipes.
     child.on("exit", (code, signal) => {
       kill("SIGTERM");
-      // When that grace ends, one more turn of the event loop first reads
-      // what the exited process wrote, all of it already in the pipes: after
-      // a stall the expired timer runs before the poll that reads them, and
-      // the output would be lost (a result that depended on machine speed).
-      finishTimer = clock.schedule(
-        () => setImmediate(() => finish(code, signal)),
-        120,
-      );
+      // `close` (both pipes closed) normally finishes the run. The grace
+      // bounds a descendant that keeps them open; when it ends, the outcome
+      // is the leader's exit, and one more turn of the event loop first
+      // reads what the exited process wrote, all of it already in the
+      // pipes: after a stall the expired timer runs before the poll that
+      // reads them, and the output would be lost (a result that depended on
+      // machine speed). Only reading past the output limit still counts.
+      finishTimer = clock.schedule(() => {
+        settled = true;
+        setImmediate(() => finish(code, signal));
+      }, 120);
     });
     child.on("close", (code, signal) => finish(code, signal));
     options.signal?.addEventListener("abort", abort, { once: true });
