@@ -136,32 +136,32 @@ export function ArchitectureViewWork({
                     <ul className="attention-items">
                       {gaps.map((issue, i) => (
                         <li key={i}>
-                      <button
-                        className="text-link"
-                        onClick={() => {
-                          setView("records");
-                          void inspect(issue.id);
-                        }}
-                      >
-                        {byId.get(issue.id)?.name ?? issue.id}
-                      </button>
-                      {!shared && <p>{issue.message}</p>}
-                      {issue.kind === "diverged-target" &&
-                        issue.target &&
-                        byId.has(issue.target) && (
                           <button
                             className="text-link"
                             onClick={() => {
-                              const target = byId.get(issue.target!);
-                              if (target) {
-                                setView("documents");
-                                void openDocument(target.document);
-                              }
+                              setView("records");
+                              void inspect(issue.id);
                             }}
                           >
-                            Open tracked copy
+                            {byId.get(issue.id)?.name ?? issue.id}
                           </button>
-                        )}
+                          {!shared && <p>{issue.message}</p>}
+                          {issue.kind === "diverged-target" &&
+                            issue.target &&
+                            byId.has(issue.target) && (
+                              <button
+                                className="text-link"
+                                onClick={() => {
+                                  const target = byId.get(issue.target!);
+                                  if (target) {
+                                    setView("documents");
+                                    void openDocument(target.document);
+                                  }
+                                }}
+                              >
+                                Open tracked copy
+                              </button>
+                            )}
                         </li>
                       ))}
                     </ul>
