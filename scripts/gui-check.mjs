@@ -255,7 +255,11 @@ for (const file of selected) {
         ],
         options,
       );
-  const output = (result.stdout ?? "") + (result.stderr ?? "");
+  // A failure may print Studio's address, which carries its session token.
+  const output = ((result.stdout ?? "") + (result.stderr ?? "")).replace(
+    /#token=[0-9a-f]+/g,
+    "#token=…",
+  );
   writeFileSync(join(evidenceRoot, basename(file) + ".log"), output);
   process.stdout.write(output);
   record.journeys.push({

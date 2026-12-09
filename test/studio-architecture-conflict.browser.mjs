@@ -2,7 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import * as studio from "../dist/studio/service.js";
@@ -55,6 +55,38 @@ try {
         `Tab ${i + 1}'s draft was not kept: ${JSON.stringify(stored)}`,
       );
   }
+  // Another session writes into the second tab's own draft: that tab's next
+  // write is refused, and after a failed discard its local text is still
+  // there to download; the other session's draft is kept.
+  const slot = await studio.architectureDraft(app.service, tabs[1]);
+  await studio.saveArchitectureDraft(
+    app.service,
+    slot.version,
+    { ...slot.draft, item: { ...slot.draft.item, title: "Other session" } },
+    tabs[1],
+  );
+  await second.getByLabel("Short title").fill("Losing writer still needs this");
+  await expect(
+    second.getByRole("alert").filter({ hasText: "another session" }),
+  ).toBeVisible();
+  await second
+    .getByRole("region", { name: "Planning record" })
+    .getByRole("button", { name: "Cancel", exact: true })
+    .click();
+  const downloaded = second.waitForEvent("download");
+  await second
+    .getByRole("button", { name: "Download local draft", exact: true })
+    .click();
+  const file = await (await downloaded).path();
+  if (!file) throw Error("No local draft artifact");
+  const content = JSON.parse(await readFile(file, "utf8"));
+  if (content?.item?.title !== "Losing writer still needs this")
+    throw Error(
+      "Conflict handling lost the local draft: " + JSON.stringify(content),
+    );
+  const kept = await studio.architectureDraft(app.service, tabs[1]);
+  if (kept.draft?.item?.title !== "Other session")
+    throw Error("The refused write changed the other session's draft");
   // A new tab works on without them and is offered one to take over.
   const third = await context.newPage();
   await third.goto(app.url);
@@ -69,10 +101,10 @@ try {
     .getByRole("button", { name: "Restore architecture draft", exact: true })
     .click();
   const restored = await third.getByLabel("Short title").inputValue();
-  if (!titles.includes(restored))
+  if (![titles[0], "Other session"].includes(restored))
     throw Error("The taken-over draft is not either tab's: " + restored);
   console.log(
-    "Architecture drafts per tab: two tabs keep their own drafts without conflict; a new tab takes one over and restores it.",
+    "Architecture drafts per tab: two tabs keep their own drafts; a write into a tab's draft from another session is refused with the local text downloadable after a failed discard; a new tab takes a draft over and restores it.",
   );
 } finally {
   await browser?.close();
