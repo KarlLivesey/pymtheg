@@ -89,8 +89,9 @@ try {
     .click();
   await expect(page.getByLabel("Stored revision")).toHaveValue(second.id);
   const downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "More", exact: true }).click();
   await page
-    .getByRole("button", { name: "Export all history", exact: true })
+    .getByRole("menuitem", { name: "Export all history", exact: true })
     .click();
   const download = await downloaded;
   const file = join(root, "download.json");
