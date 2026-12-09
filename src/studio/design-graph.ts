@@ -109,7 +109,7 @@ const onceDefined =
  * IDs defined once: a link to an ID defined more than once is unresolved, as
  * the index leaves it, and counts for none of its definitions. */
 const codeLinkCounts = `links AS (
-  SELECT CASE WHEN json_extract(key, '$[0]') LIKE 'plan:%'
+  SELECT CASE WHEN substr(json_extract(key, '$[0]'), 1, 5) = 'plan:'
       THEN substr(json_extract(key, '$[0]'), 6)
       ELSE json_extract(key, '$[0]') END AS record,
     COUNT(*) AS n
@@ -236,7 +236,7 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
          COALESCE(st.grp, '${OTHERS}') AS target, l.kind, COUNT(*) AS n
        FROM plan_record_links l
        JOIN temp.design_groups a ON a.document = l.document AND a.position = l.position
-       JOIN temp.design_groups t ON l.target LIKE 'plan:%' AND t.id = substr(l.target, 6)
+       JOIN temp.design_groups t ON substr(l.target, 1, 5) = 'plan:' AND t.id = substr(l.target, 6)
        LEFT JOIN temp.design_shown sa ON sa.grp = a.grp
        LEFT JOIN temp.design_shown st ON st.grp = t.grp
        WHERE a.grp <> t.grp AND ${onceDefined} GROUP BY 1, 2, 3`,
@@ -356,7 +356,7 @@ function groupLevel(
           WHEN t.grp = ?1 THEN 'more' ELSE 'group' END, 1
       FROM plan_record_links l
       JOIN temp.design_page pg ON pg.document = l.document AND pg.position = l.position
-      JOIN temp.design_groups t ON l.target LIKE 'plan:%' AND t.id = substr(l.target, 6)
+      JOIN temp.design_groups t ON substr(l.target, 1, 5) = 'plan:' AND t.id = substr(l.target, 6)
       LEFT JOIN temp.design_page tp ON tp.document = t.document AND tp.position = t.position
       WHERE ${onceDefined}
     UNION ALL
