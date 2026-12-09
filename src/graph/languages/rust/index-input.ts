@@ -44,7 +44,24 @@ export type RustAnalysisInput = {
   scope?: readonly string[];
   /** With `scope`: also make the scope's resolve-phase decisions (resolve-twice.ts). */
   handOverScope?: boolean;
+  /**
+   * The kept process's per-file results (resident-process.ts), by record:
+   * a kept record's analysis input and identities are computed once. Only
+   * in that process; never sent.
+   */
+  perFile?: PerFileResults;
 };
+
+/** Each record's analysis input and identities, kept with the record. */
+export type PerFileResults = WeakMap<
+  object,
+  {
+    /** The project and the file's own crate entry they were computed for. */
+    key: string;
+    input: Pick<GraphFile, "path" | "result"> | undefined;
+    facts?: ReturnType<typeof fileFacts>;
+  }
+>;
 
 /** The input with its text-encoded files (`facts`) decoded into `files`. */
 export function decodedInput<T extends RustAnalysisInput>(

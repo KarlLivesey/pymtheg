@@ -93,6 +93,11 @@ for (const [name, what, check] of [
     "while a module's promise is awaited reaches the module, which cleans up before the run answers",
     (facts) => assert.equal(facts.folderLeft, false),
   ],
+  [
+    "ts-children",
+    "during a TypeScript analysis spread over worker processes ends them",
+    (facts) => assert.equal(facts.childEnded, true),
+  ],
 ])
   test(`an abort ${what}`, async () => {
     const facts = await scenario(name);

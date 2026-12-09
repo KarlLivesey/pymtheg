@@ -17,6 +17,52 @@ import * as graphStore from "../dist/graph/store.js";
 
 const [scenario, scratch] = process.argv.slice(2);
 const say = (fact) => process.stdout.write(JSON.stringify(fact) + "\n");
+
+if (scenario === "ts-children") {
+  // A cold TypeScript index whose analysis runs in two worker processes,
+  // one of which says its pid and then stays busy, so it cannot see its
+  // channel close: the abort ends it through the run's registry of process
+  // groups (C-54).
+  const ts = join(scratch, "ts");
+  for (const [path, text] of Object.entries({
+    "a/tsconfig.json": "{}",
+    "a/a.ts": "export const a = 1;\n",
+    "b/tsconfig.json": "{}",
+    "b/b.ts": "export const b = 2;\n",
+  })) {
+    await mkdir(join(ts, path, ".."), { recursive: true });
+    await writeFile(join(ts, path), text);
+  }
+  const socket = join(scratch, "ts.sock");
+  let said, closed;
+  const pid = new Promise((resolve) => (said = resolve));
+  const gone = new Promise((resolve) => (closed = resolve));
+  const server = createServer((connection) => {
+    connection.setEncoding("utf8");
+    connection.on("data", (text) => said(Number.parseInt(text, 10)));
+    connection.on("close", closed);
+  });
+  await new Promise((resolve) => server.listen(socket, resolve));
+  process.env.PYMTHEG_TEST_TS_HANG_GROUP = "b/tsconfig.json";
+  process.env.PYMTHEG_TEST_TS_HANG_SOCKET = socket;
+  const controller = new AbortController();
+  const run = runGraphInWorker(
+    { command: "index", root: ts },
+    { signal: controller.signal },
+  );
+  say({ pid: await pid });
+  controller.abort();
+  let rejected = "resolved";
+  try {
+    await run;
+  } catch (error) {
+    rejected = error.name;
+  }
+  await gone;
+  say({ rejected, childEnded: true });
+  server.close();
+  process.exit(0);
+}
 const root = join(scratch, "project");
 await mkdir(root, { recursive: true });
 for (const [path, text] of Object.entries(fixtureFiles(3)))

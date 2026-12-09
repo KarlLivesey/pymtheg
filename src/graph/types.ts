@@ -320,6 +320,18 @@ export interface AnalysisInput {
    * text (no source text either). In path order.
    */
   readonly readFacts: (paths: readonly string[]) => Promise<FactsText[]>;
+  /**
+   * In a session that may keep a program (KeptState.programBytes): this
+   * run's read, as a token, and what changed since the read of the last
+   * completed run (`previous`): `readFacts` gives every other path's facts
+   * as that read gave them. Paths that were not input then are not listed.
+   */
+  readonly since?: FactsSince;
+}
+export interface FactsSince {
+  readonly token: string;
+  readonly previous: string | undefined;
+  readonly changed: ReadonlySet<string>;
 }
 /** One record's path, module and parse result as JSON text. */
 export interface FactsText {

@@ -5,20 +5,25 @@
 // golang/tools' `gob.NewDecoder(r).Decode(v)`, samber/lo's `is.NoError(err)`
 // on `is := assert.New(t)`, esbuild's `t.Run(fmt.Sprintf(...), ...)`.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
   readFile,
   rm,
+  stat,
   symlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { deserialize } from "node:v8";
 import { dependencyReadsFolder } from "../dist/graph/languages/go/dependency-cache.js";
+import { pruneHooks } from "../dist/graph/cache-prune.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
@@ -625,7 +630,7 @@ test("a member of a dependency type is its declaring owner, read from the module
           withFileTypes: true,
         },
       )
-    ).filter((entry) => entry.isFile());
+    ).filter((entry) => entry.isFile() && !entry.name.startsWith("."));
     assert.ok(kept.length > 0);
     for (const entry of kept) {
       const path = join(entry.parentPath, entry.name);
@@ -657,6 +662,100 @@ test("a member of a dependency type is its declaring owner, read from the module
       assert.equal(await dependencyReadsFolder(checkout), undefined);
       process.env.PYMTHEG_CACHE_HOME = previousCache;
       assert.ok(await dependencyReadsFolder(checkout));
+      // Pruning, eight days on: an unused build's folder and an abandoned
+      // temporary file go; a build with no stamp, a link (and what it points
+      // to) and a fresh temporary file stay, as do the kept reads.
+      const namespace = join(previousCache, "go-dependency-files");
+      const current = (await readdir(namespace)).find(
+        (name) => !name.startsWith("."),
+      );
+      const build = (name) => join(namespace, name.repeat(24));
+      for (const name of ["0", "1", "2"])
+        await mkdir(join(build(name), "aa"), { recursive: true });
+      await writeFile(join(build("0"), ".used"), "");
+      const elsewhere = join(checkout, "elsewhere");
+      await mkdir(elsewhere);
+      await writeFile(join(elsewhere, ".used"), "");
+      await symlink(join(elsewhere, ".used"), join(build("2"), ".used"));
+      const pointed = (await stat(join(elsewhere, ".used"))).mtimeMs;
+      await symlink(elsewhere, build("3"));
+      const abandoned = join(namespace, current, "aa", "x.1.0.tmp");
+      const fresh = join(namespace, current, "aa", "y.1.0.tmp");
+      await mkdir(dirname(abandoned), { recursive: true });
+      await writeFile(abandoned, "");
+      await writeFile(fresh, "");
+      const before = kept.length;
+      // Eight days after the files were written (their own time, not a clock).
+      const written = (await stat(abandoned)).mtimeMs;
+      const later = written + 8 * 24 * 60 * 60 * 1000;
+      await utimes(fresh, new Date(later), new Date(later));
+      const clock = pruneHooks.now;
+      pruneHooks.now = () => later;
+      pruneHooks.forget();
+      try {
+        assert.ok(await dependencyReadsFolder(checkout));
+      } finally {
+        pruneHooks.now = clock;
+      }
+      assert.deepEqual(
+        (await readdir(namespace))
+          .filter((name) => !name.startsWith("."))
+          .sort(),
+        [current, "1".repeat(24), "2".repeat(24), "3".repeat(24)].sort(),
+      );
+      await readFile(join(build("1"), ".used"));
+      assert.equal((await stat(join(elsewhere, ".used"))).mtimeMs, pointed);
+      await assert.rejects(readFile(abandoned));
+      await readFile(fresh);
+      const entries = (
+        await readdir(join(namespace, current), {
+          recursive: true,
+          withFileTypes: true,
+        })
+      ).filter(
+        (entry) =>
+          entry.isFile() &&
+          !entry.name.endsWith(".tmp") &&
+          entry.name !== ".used",
+      );
+      assert.equal(entries.length, before);
+      // A namespace that is a link is never pruned.
+      const linked = join(cache, "linked-cache");
+      const aside = join(cache, "aside");
+      await mkdir(join(aside, "9".repeat(24)), { recursive: true });
+      await writeFile(join(aside, "9".repeat(24), ".used"), "");
+      await mkdir(linked);
+      await symlink(aside, join(linked, "go-dependency-files"));
+      process.env.PYMTHEG_CACHE_HOME = linked;
+      pruneHooks.now = () => later;
+      pruneHooks.forget();
+      try {
+        await dependencyReadsFolder(checkout);
+      } finally {
+        pruneHooks.now = clock;
+        process.env.PYMTHEG_CACHE_HOME = previousCache;
+      }
+      await readFile(join(aside, "9".repeat(24), ".used"));
+      // A FIFO where the stamp goes: never opened to wait on, left as it is.
+      const piped = join(cache, "piped-cache");
+      await mkdir(join(piped, "go-dependency-files", current), {
+        recursive: true,
+      });
+      execFileSync("mkfifo", [
+        join(piped, "go-dependency-files", current, ".used"),
+      ]);
+      process.env.PYMTHEG_CACHE_HOME = piped;
+      pruneHooks.forget();
+      try {
+        assert.ok(await dependencyReadsFolder(checkout));
+      } finally {
+        process.env.PYMTHEG_CACHE_HOME = previousCache;
+      }
+      assert.ok(
+        (
+          await lstat(join(piped, "go-dependency-files", current, ".used"))
+        ).isFIFO(),
+      );
     } finally {
       process.env.PYMTHEG_CACHE_HOME = previousCache;
       await rm(checkout, { recursive: true, force: true });
