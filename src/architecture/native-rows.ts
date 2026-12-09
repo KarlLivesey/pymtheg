@@ -156,6 +156,18 @@ export function whileCurrent(
   };
 }
 
+/** Each plan document's owners by its text's hash (`plan_documents`): they
+ * follow from its text alone, so a save, which reads the owners of a whole
+ * plan, reads again only those of the documents it changed. At most a few
+ * thousand documents' are kept. */
+const ownersByHash = new Map<string, readonly string[]>();
+const keepOwners = (hash: string, owners: readonly string[]) => {
+  ownersByHash.delete(hash);
+  ownersByHash.set(hash, owners);
+  if (ownersByHash.size > 4096)
+    ownersByHash.delete(ownersByHash.keys().next().value!);
+};
+
 /** The rows of the native documents `paths` (a revision's native plan, in
  * index order). */
 export function nativeRecordsOfRows(
@@ -188,6 +200,9 @@ export function nativeRecordsOfRows(
       : null;
     return facts?.get(path, factsRule);
   };
+  const ownersIn = db.prepare(
+    "SELECT DISTINCT json_extract(body, '$.owner') AS owner FROM plan_records WHERE document = ?",
+  );
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
     byParent = select("parent = ?");
@@ -293,13 +308,21 @@ export function nativeRecordsOfRows(
         )
         .all()
         .map((r) => String(r.id)),
-    owners: () =>
-      db
-        .prepare(
-          `SELECT DISTINCT json_extract(body, '$.owner') AS owner FROM plan_records WHERE ${native}`,
-        )
-        .all()
-        .map((r) => String(r.owner)),
+    // A document at a time, each known by its text's hash read once.
+    owners: () => {
+      const found = new Set<string>();
+      for (const path of paths) {
+        const hash = factsOf(path)?.hash;
+        const key = hash === undefined ? undefined : String(hash);
+        let owners = key === undefined ? undefined : ownersByHash.get(key);
+        if (!owners) {
+          owners = ownersIn.all(path).map((r) => String(r.owner));
+          if (key !== undefined) keepOwners(key, owners);
+        }
+        for (const owner of owners) found.add(owner);
+      }
+      return found;
+    },
     count: () =>
       count(`SELECT count(*) AS n FROM plan_records WHERE ${native}`),
     kindsOf: (path) =>
