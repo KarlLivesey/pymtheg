@@ -474,6 +474,104 @@ try {
     page.getByRole("status").filter({ hasText: "Planned from" }),
   ).toContainText("created 1, unchanged 1");
   assert.ok(existsSync(join(root, ".pymtheg/design/plan/records/R21.json")));
+  // A reply to an earlier submission is not shown over a later one's: the
+  // first plan's reply is held while the page is left, opened again and
+  // planned again; released, it changes nothing shown.
+  await document(
+    "# Design\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n",
+  );
+  await expect(reader).toContainText("R22 Check totals");
+  let firstHeld, releaseFirst;
+  const firstSent = new Promise((resolve) => (firstHeld = resolve)),
+    firstReply = new Promise((resolve) => (releaseFirst = resolve));
+  let holding = true;
+  const planPost = /\/api\/plan-versions$/;
+  await page.route(planPost, async (route) => {
+    if (route.request().method() !== "POST" || !holding)
+      return route.continue();
+    holding = false;
+    const response = await route.fetch();
+    firstHeld();
+    await firstReply;
+    await route.fulfill({ response }).catch(() => {});
+  });
+  await page
+    .getByRole("button", { name: "Plan records from this document" })
+    .click();
+  await firstSent;
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Documents and decisions", exact: true })
+    .click();
+  await page
+    .locator(".architecture-list > .architecture-row")
+    .filter({ hasText: "requirements.md" })
+    .click();
+  await expect(reader).toContainText("R22 Check totals");
+  await page
+    .getByRole("button", { name: "Plan records from this document" })
+    .click();
+  const report = page.getByRole("status").filter({ hasText: "Planned from" });
+  await expect(report).toContainText("unchanged 3");
+  const lateReply = page.waitForResponse(
+    (r) =>
+      planPost.test(new URL(r.url()).pathname) &&
+      r.request().method() === "POST",
+  );
+  releaseFirst();
+  await lateReply;
+  for (let frame = 0; frame < 2; frame++)
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(report).toContainText("unchanged 3");
+  await expect(report).not.toContainText("created 1");
+  await page.unroute(planPost);
+  // Each reload restores what was open when it started: one still restoring
+  // a record (its record lookup held) does not close a document opened
+  // meanwhile, which the next reload restores.
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^Total/ })
+    .first()
+    .click();
+  await expect(linked).toBeVisible();
+  let lookupHeld, releaseLookup;
+  const lookupSent = new Promise((resolve) => (lookupHeld = resolve)),
+    lookupGo = new Promise((resolve) => (releaseLookup = resolve));
+  let holdLookup = true;
+  const entities = /\/api\/architecture\/entities\?/;
+  await page.route(entities, async (route) => {
+    if (!holdLookup) return route.continue();
+    holdLookup = false;
+    lookupHeld();
+    await lookupGo;
+    await route.continue().catch(() => {});
+  });
+  await document(
+    "# Design\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n",
+  );
+  await lookupSent;
+  await page
+    .getByRole("button", { name: "Documents and decisions", exact: true })
+    .click();
+  await page
+    .locator(".architecture-list > .architecture-row")
+    .filter({ hasText: "requirements.md" })
+    .click();
+  await expect(reader).toContainText("R23 Sum totals");
+  await document(
+    "# Design\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n## R24 Round totals\n\nText.\n\n",
+  );
+  await expect(reader).toContainText("R24 Round totals");
+  releaseLookup();
+  await page.unroute(entities);
+  for (let frame = 0; frame < 2; frame++)
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(reader).toContainText("R24 Round totals");
+  await expect(linked).toHaveCount(0);
   await page.screenshot({
     path: browserEvidence("plan-versions/plan-from-document.png"),
   });

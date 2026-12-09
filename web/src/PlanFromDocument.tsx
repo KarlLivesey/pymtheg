@@ -12,6 +12,9 @@ type Outcome =
  * mounted buttons told when it changes: a reply that arrives after the view
  * mounted the button again reaches the button shown. */
 const outcomes = new Map<string, Outcome>();
+/** Each path's latest submission: a reply to an earlier one is not shown
+ * over the latest one's. */
+const submissions = new Map<string, number>();
 const listeners = new Set<(path: string, outcome: Outcome) => void>();
 function keepOutcome(path: string, outcome: Outcome) {
   outcomes.set(path, outcome);
@@ -70,6 +73,9 @@ export function PlanFromDocument({
     };
   }, [path, revision]);
   const plan = async () => {
+    const submission = (submissions.get(path) ?? 0) + 1;
+    submissions.set(path, submission);
+    const latest = () => submissions.get(path) === submission;
     setState({ phase: "busy" });
     try {
       const result = (await api("plan-versions", {
@@ -77,12 +83,13 @@ export function PlanFromDocument({
         fromDocument: path,
         fromDocumentRevision: revision,
       })) as { fromDocument?: DocumentRecords };
-      setState({ phase: "done", report: result.fromDocument });
+      if (latest()) setState({ phase: "done", report: result.fromDocument });
     } catch (error) {
-      setState({
-        phase: "failed",
-        message: error instanceof Error ? error.message : String(error),
-      });
+      if (latest())
+        setState({
+          phase: "failed",
+          message: error instanceof Error ? error.message : String(error),
+        });
     }
   };
   return (
