@@ -407,7 +407,9 @@ export async function fuzz({
     {};
   const { graphWork, resetGraphWork } = await import(url("graph/work.js"));
   const sessions = await import(url("graph/session.js"));
-  // Every Rust analysis here also checks that setup reads only the surface.
+  // Every Rust analysis here also checks that setup reads only the surface;
+  // the flag as it was is restored when the run returns.
+  const setupCheck = process.env.PYMTHEG_RUST_SETUP_CHECK;
   process.env.PYMTHEG_RUST_SETUP_CHECK = "1";
   const registry = await discoverLanguages();
   const r = rng(seed);
@@ -580,6 +582,8 @@ export async function fuzz({
     }
   } finally {
     rmSync(base, { recursive: true, force: true });
+    if (setupCheck === undefined) delete process.env.PYMTHEG_RUST_SETUP_CHECK;
+    else process.env.PYMTHEG_RUST_SETUP_CHECK = setupCheck;
   }
   return { counts, mismatches };
 }

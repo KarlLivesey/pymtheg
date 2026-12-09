@@ -1,24 +1,53 @@
 // SPDX-License-Identifier: MIT
 /**
  * A guard for the test suite and the order fuzzer (PYMTHEG_RUST_SETUP_CHECK):
- * the resolver's setup depends on surface facts only. Setup is run twice,
- * from every link and from the surface links alone (incremental.ts leaves
- * the file-local kinds out of the surface), and every setup field is
- * compared. A kept setup can then stand for any edit that leaves the
- * surface unchanged. Callbacks are not compared: they report to the
- * analysis, and are no-ops here.
+ * the resolver's setup depends on surface facts only. Setup is replayed
+ * twice, from every fact and from the surface facts alone (incremental.ts
+ * leaves the file-local link kinds out of the surface, here also out of the
+ * file records), each replay with its own resolver, dependency reader and
+ * caches, so nothing is shared. Everything setup leaves is then compared:
+ * every field of the resolver but its context, the dependency reader, and
+ * what any cache holds for an object they reach (the resolver's weak maps,
+ * and the modules' caches, owned-caches.ts). A kept setup can then stand
+ * for any edit that leaves the surface unchanged. Callbacks are not
+ * compared: they report to the analysis, and are no-ops here.
  */
-import type { GraphLink, GraphSymbol } from "../../types.js";
+import type { GraphSymbol } from "../../types.js";
+import { openDependencySources } from "./dependency-source.js";
 import { FILE_LOCAL_LINKS } from "./incremental.js";
+import { ownedCaches } from "./owned-caches.js";
 import { setUpResolver, type resolveRust } from "./resolve.js";
 import { RustResolver } from "./resolve-state.js";
 
 type Args = Parameters<typeof resolveRust>;
 
-const quiet = (args: Args, links: readonly GraphLink[]): Args =>
-  args.map((arg, i) =>
+/**
+ * The run's arguments for one replay: callbacks as no-ops, the decision
+ * scope copied, a dependency reader of its own (nothing a replay caches is
+ * shared), and with `surface` no file-local link anywhere, neither in the
+ * links nor in the file records.
+ */
+function replay(args: Args, surface: boolean): Args {
+  const ctx = args[0];
+  const keep = (link: { kind: string }) =>
+    !surface || !FILE_LOCAL_LINKS.has(link.kind);
+  return args.map((arg, i) =>
     i === 0
-      ? { ...(arg as Args[0]), links }
+      ? {
+          ...ctx,
+          links: ctx.links.filter(keep),
+          files: ctx.files.map((file) => ({
+            ...file,
+            result: { ...file.result, links: file.result.links.filter(keep) },
+          })),
+          ...(ctx.dependencyReader
+            ? {
+                dependencyReader: openDependencySources(
+                  ctx.dependencyReader.sources,
+                ),
+              }
+            : {}),
+        }
       : typeof arg === "function"
         ? () => undefined
         : // The decision scope records the run's cuts: a copy of its own.
@@ -26,44 +55,59 @@ const quiet = (args: Args, links: readonly GraphLink[]): Args =>
           ? { ...arg }
           : arg,
   ) as unknown as Args;
+}
 
-/** A value as text: facts by id, places by crate, file and scope. */
-function canon(value: unknown, path: Set<object>): unknown {
+/**
+ * A value as text, every own field of every object (facts by id), with
+ * what any of `weak` holds for an object it reaches. Each object is
+ * written once per comparison.
+ */
+function canon(
+  value: unknown,
+  weak: readonly WeakMap<object, unknown>[],
+  done: Map<object, string>,
+  path: Set<object>,
+): string {
   if (value === null || typeof value !== "object")
-    return typeof value === "function" ? "fn" : value;
+    return typeof value === "function"
+      ? '"fn"'
+      : (JSON.stringify(value) ?? '"undefined"');
   const fact = value as Partial<GraphSymbol>;
   if (
     typeof fact.id === "string" &&
     (fact.id.startsWith("symbol:") || fact.id.startsWith("link:"))
   )
-    return fact.id;
-  const place = value as {
-    crate?: { root?: string };
-    file?: string;
-    local?: string;
-    scope?: string;
-    conditions?: unknown;
-  };
-  if (place.crate && place.file !== undefined && place.scope !== undefined)
-    return `place:${place.crate.root}|${place.file}|${place.local}|${place.scope}|${JSON.stringify(place.conditions ?? [])}`;
-  if (path.has(value)) return "cycle";
+    return JSON.stringify(fact.id);
+  const known = done.get(value);
+  if (known !== undefined) return known;
+  if (path.has(value)) return '"cycle"';
   path.add(value);
-  try {
-    if (value instanceof Map)
-      return [...value]
-        .map(([k, v]) => [JSON.stringify(canon(k, path)), canon(v, path)])
-        .sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1));
-    if (value instanceof Set)
-      return [...value].map((v) => JSON.stringify(canon(v, path))).sort();
-    if (Array.isArray(value)) return value.map((v) => canon(v, path));
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((k) => [k, canon((value as Record<string, unknown>)[k], path)]),
-    );
-  } finally {
-    path.delete(value);
-  }
+  const inner = (v: unknown) => canon(v, weak, done, path);
+  let text: string;
+  if (value instanceof Map)
+    text = `{"map":[${[...value]
+      .map(([k, v]) => `[${inner(k)},${inner(v)}]`)
+      .sort()
+      .join(",")}]}`;
+  else if (value instanceof Set)
+    text = `{"set":[${[...value].map(inner).sort().join(",")}]}`;
+  else if (value instanceof WeakMap) text = '"weak"';
+  else if (Array.isArray(value)) text = `[${value.map(inner).join(",")}]`;
+  else
+    text = `{${Object.keys(value)
+      .sort()
+      .map(
+        (k) =>
+          `${JSON.stringify(k)}:${inner((value as Record<string, unknown>)[k])}`,
+      )
+      .join(",")}}`;
+  const held = weak
+    .map((map, i) => (map.has(value) ? `${i}:${inner(map.get(value))}` : ""))
+    .filter(Boolean);
+  if (held.length) text = `{"value":${text},"weak":[${held.join(",")}]}`;
+  path.delete(value);
+  done.set(value, text);
+  return text;
 }
 
 /**
@@ -71,24 +115,37 @@ function canon(value: unknown, path: Set<object>): unknown {
  * each with where its text first differs (the full, then the surface one).
  */
 export function setupSurfaceDifferences(args: Args): string[] {
-  const all = args[0].links;
-  const full = new RustResolver(...quiet(args, all));
-  const surface = new RustResolver(
-    ...quiet(
-      args,
-      all.filter((link) => !FILE_LOCAL_LINKS.has(link.kind)),
-    ),
-  );
+  const full = new RustResolver(...replay(args, false));
+  const surface = new RustResolver(...replay(args, true));
   setUpResolver(full);
   setUpResolver(surface);
+  // Each replay's state, its dependency reader, and every cache keyed by an
+  // object it reaches: the resolver's own weak maps and the modules' ones.
+  const fields = (st: RustResolver) => {
+    const own = st as unknown as Record<string, unknown>;
+    const weak = [
+      ...Object.values(own).filter((v) => v instanceof WeakMap),
+      ...ownedCaches(),
+    ] as WeakMap<object, unknown>[];
+    const done = new Map<object, string>();
+    const text = (v: unknown) => canon(v, weak, done, new Set());
+    return new Map<string, string>([
+      ...Object.keys(own)
+        .filter((field) => field !== "ctx" && typeof own[field] !== "function")
+        .map((field): [string, string] => [field, text(own[field])]),
+      ["(dependency reader)", text(st.ctx.dependencyReader)],
+      // Caches keyed by the resolver itself (its own fields are above).
+      ...[...ownedCaches()].map((cache, i): [string, string] => [
+        `(cache ${i})`,
+        cache.has(st) ? text(cache.get(st)) : "",
+      ]),
+    ]);
+  };
+  const a = fields(full),
+    b = fields(surface);
   const differing: string[] = [];
-  for (const field of Object.keys(full)) {
-    if (field === "ctx") continue;
-    const a = (full as unknown as Record<string, unknown>)[field];
-    const b = (surface as unknown as Record<string, unknown>)[field];
-    if (typeof a === "function" || typeof b === "function") continue;
-    const x = JSON.stringify(canon(a, new Set())) ?? "";
-    const y = JSON.stringify(canon(b, new Set())) ?? "";
+  for (const [field, x] of a) {
+    const y = b.get(field) ?? "";
     if (x === y) continue;
     let at = 0;
     while (at < x.length && x[at] === y[at]) at++;
