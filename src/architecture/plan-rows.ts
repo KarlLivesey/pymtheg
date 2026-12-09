@@ -12,9 +12,10 @@
  * back to the documents when they are behind (a read-only store opened
  * before any refresh). */
 import { beginImmediate } from "../storage/write-lock.js";
-import type { DatabaseSync as Database } from "node:sqlite";
+import type { DatabaseSync as Database, SQLInputValue } from "node:sqlite";
 import { planPathKey, type PlanItem } from "./schema.js";
 import { planItemForms, planItemsOf } from "./plan-text.js";
+import { planSearchListing } from "./plan-entity.js";
 
 function hasRows(db: Database) {
   return !!db
@@ -59,6 +60,48 @@ function ensureTables(db: Database) {
   );
   if (!hasExactColumn(db))
     db.exec("ALTER TABLE plan_records ADD COLUMN exact TEXT");
+  if (!hasSearchColumns(db))
+    db.exec(
+      "ALTER TABLE plan_records ADD COLUMN search_pre TEXT; ALTER TABLE plan_records ADD COLUMN search_post TEXT",
+    );
+  if (!hasFactColumns(db))
+    db.exec(
+      "ALTER TABLE plan_records ADD COLUMN status; ALTER TABLE plan_records ADD COLUMN requires; ALTER TABLE plan_records ADD COLUMN owner",
+    );
+}
+/** Each record's `status`, `requires` and `owner` as `json_extract` reads
+ * them from the body the index reads, written so a reader of a record's
+ * facts need not extract them from its body. Rows of rule 7 or later have
+ * them. */
+const hasFactColumns = (db: Database) =>
+  db
+    .prepare("SELECT 1 FROM pragma_table_info('plan_records') WHERE name = ?")
+    .get("owner") !== undefined;
+/** Each record's text as the record browser matches a query against it
+ * (service-architecture-records.ts): the lower-cased text before its shown
+ * status and after it, which a query's SQL reads without parsing the
+ * record (plan-entities.ts `searchRows`). */
+const hasSearchColumns = (db: Database) =>
+  db
+    .prepare("SELECT 1 FROM pragma_table_info('plan_records') WHERE name = ?")
+    .get("search_pre") !== undefined;
+/** A record's search columns from its search listing (`planSearchListing`
+ * of the body the index reads), as the browser lower-cases
+ * `${name} ${key} ${summary} ${status} ${searchText}`: the status is the
+ * request's (a code item's comes from its code), so it is left out, and
+ * each side keeps the space beside it. Text holding a lone surrogate, which
+ * SQLite stores otherwise than JavaScript holds it, keeps none: such a
+ * record's document is matched by reading its records. */
+export function searchColumns(listing: {
+  name: string;
+  key: string;
+  summary: string;
+  searchText?: string | undefined;
+}): [string, string] | [null, null] {
+  const pre =
+    `${listing.name} ${listing.key} ${listing.summary} `.toLowerCase();
+  const post = ` ${listing.searchText ?? ""}`.toLowerCase();
+  return /\p{Cs}/u.test(pre + post) ? [null, null] : [pre, post];
 }
 /** Each record's body as the index reads it (`parseArchitectureJson`: a
  * number JavaScript cannot hold exactly kept as its literal), where that
@@ -97,6 +140,8 @@ export function planRowIndexesCurrent(db: Database): boolean {
       )
       .get() &&
     hasExactColumn(db) &&
+    hasSearchColumns(db) &&
+    hasFactColumns(db) &&
     hasPlanFacts(db)
   );
 }
@@ -128,7 +173,9 @@ export function planRowsFresh(db: Database): boolean {
  * another are rebuilt in full once. */
 // "5": a plan whose schema value is spelled with an escape has rows.
 // "6": a record without `links` takes its default, so its plan has rows.
-const rowsRule = "6";
+// "7": each record keeps its search text (`searchColumns`), its status, what
+// it requires and its owner (`hasFactColumns`).
+const rowsRule = "7";
 
 /** Beside the rows, what reading each plan document gave: the content hash
  * it was read at and how many numbers the index keeps as literals
@@ -182,8 +229,26 @@ function applyPlanRows(
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();
   const record = db.prepare(
-    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact, search_pre, search_post, status, requires, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
+  // A record's `status`, `requires` and `owner` as SQLite's `json_extract`
+  // reads them from `text`, the body the index reads (`exactBody`), so a
+  // reader extracting them gets the same: from `item` (`text` read) where
+  // the two read them alike (each a string or absent, with no `\u` escape
+  // in the text), else by SQLite.
+  const extracted = db.prepare(
+    "SELECT json_extract(?1, '$.status') AS status, json_extract(?1, '$.requires') AS requires, json_extract(?1, '$.owner') AS owner",
+  );
+  const factsOf = (item: PlanItem, text: string): SQLInputValue[] => {
+    const values: unknown[] = [item.status, item.requires, item.owner];
+    if (
+      !text.includes("\\u") &&
+      values.every((v) => v === undefined || typeof v === "string")
+    )
+      return values.map((v) => v ?? null);
+    const r = extracted.get(text)!;
+    return [r.status ?? null, r.requires ?? null, r.owner ?? null];
+  };
   const link = db.prepare(
     "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
   );
@@ -248,6 +313,9 @@ function applyPlanRows(
       // indexed so children and the records planned in a folder or file page.
       const extra = item as { parent?: unknown; location?: unknown };
       const location = (extra.location ?? {}) as { path?: unknown };
+      // The record as the index reads it: its exact body where that differs.
+      const read =
+        exactBody === null ? item : (JSON.parse(exactBody) as PlanItem);
       record.run(
         path,
         position,
@@ -258,6 +326,9 @@ function applyPlanRows(
         typeof location.path === "string" ? planPathKey(location.path) : null,
         body,
         exactBody,
+        // As a reader lists the record: from the body the index reads.
+        ...searchColumns(planSearchListing(read, path, position)),
+        ...factsOf(read, exactText),
       );
       item.links.forEach((l, ordinal) =>
         link.run(path, position, ordinal, "plan:" + item.id, l.kind, l.target),
