@@ -445,17 +445,11 @@ export function ArchitectureViewDetail({
           />
         </>
       ) : (
-        <div className="empty-state">
-          <h2>
-            {view === "records"
-              ? "Select a design record"
-              : "Choose a document"}
-          </h2>
-          <p>
-            Open a record to inspect its details and connections. Complete
-            source information is retained alongside this structured view.
-          </p>
-        </div>
+        <p className="empty-state">
+          {view === "records"
+            ? "Select a record to see it here."
+            : "Select a document to see it here."}
+        </p>
       )}
     </div>
   );
