@@ -55,7 +55,7 @@ try {
         return response;
       }
       async function operation(page) {
-        await page.getByRole("button", { name: "Blocks", exact: true }).click();
+        await page.getByRole("switch", { name: "Blocks" }).check();
         const blocks = page.getByLabel("Visual block editor", { exact: true });
         await expect(blocks.getByRole("status")).toContainText("Blocks match");
         await blocks

@@ -99,7 +99,7 @@ try {
     exact: true,
   });
   if (await discardInterface.count()) await discardInterface.click();
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   console.log("Blocks selected");
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks
