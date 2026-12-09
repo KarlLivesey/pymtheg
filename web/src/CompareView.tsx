@@ -39,11 +39,9 @@ export function CompareView({
   return (
     <>
       <div className="view-intro">
-        <h2>What changed between runs?</h2>
-        <p>
-          Compare captured evidence. A disappearing finding does not prove the
-          underlying problem is fixed.
-        </p>
+        <h2 title="A finding that disappears does not prove the underlying problem is fixed.">
+          Compare runs
+        </h2>
         <label>
           Previous run
           <select

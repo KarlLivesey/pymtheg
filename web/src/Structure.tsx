@@ -44,11 +44,7 @@ export function Structure({
   return (
     <>
       <div className="view-intro">
-        <h2>See the shape of the design</h2>
-        <p>
-          Explore declarations and the consumers that could be affected by a
-          change.
-        </p>
+        <h2>Structure</h2>
         <input
           className="search"
           aria-label="Search components"

@@ -67,8 +67,9 @@ try {
   await expect(
     page.getByRole("button", { name: "Explore save", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Project", exact: true }).click();
   await page
-    .getByRole("button", { name: "Connect agent", exact: true })
+    .getByRole("menuitem", { name: "Connect agent", exact: true })
     .click();
   await expect(page.getByRole("dialog")).toContainText("mcpServers");
   await expect(page.getByRole("dialog")).toContainText(root);
