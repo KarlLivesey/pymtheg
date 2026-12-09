@@ -932,6 +932,17 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         coded(`F${n}`);
         link(hub, `F${n}`);
       }
+      // "PLAN:" is not the plan prefix (it is case-sensitive, as the plan
+      // reader has it): a connection or code link so spelled counts for no
+      // record, so neither is in the model.
+      rows
+        .prepare(
+          "INSERT INTO plan_record_links VALUES (?, ?, 0, 'plan:x', 'depends-on', ?)",
+        )
+        .run(hub.document, hub.position, "PLAN:F01");
+      rows
+        .prepare("INSERT INTO code_links VALUES (?, 0)")
+        .run(JSON.stringify(["PLAN:P60", "x"]));
       try {
         checkPages(rows, model);
         // Both definitions of D1 count, each under its own entity ID.
