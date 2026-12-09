@@ -24,6 +24,7 @@ import {
   parseKey,
   reuseParse,
   sharedLibraryResolution,
+  sourceKey,
   type LibraryResolutions,
   type SharedParses,
 } from "./project-parses.js";
@@ -130,8 +131,9 @@ export function createHost(
       const path = real(name);
       const override = variant?.texts.get(path.slice(1));
       const captured = override ?? fs.files.get(path);
+      const at = sourceKey(name, languageVersion);
       if (captured === undefined && dependencies && declarationPath(name)) {
-        const cached = sources.get(name) ?? shared?.get(name);
+        const cached = sources.get(at) ?? shared?.get(at);
         if (cached) return cached;
         if (budget.limited) return undefined;
         const text = readDependency(dependencies, dependencyPath(name));
@@ -148,7 +150,7 @@ export function createHost(
         const reused =
           parses && key ? reuseParse(parses, name, key, text) : undefined;
         if (reused) {
-          sources.set(name, reused);
+          sources.set(at, reused);
           return reused;
         }
         const source = ts.createSourceFile(name, text, languageVersion, true);
@@ -157,7 +159,7 @@ export function createHost(
             .parseDiagnostics?.length
         )
           return undefined;
-        sources.set(name, source);
+        sources.set(at, source);
         if (parses && key) keepParse(parses, name, key, text, source);
         return source;
       }
@@ -195,9 +197,9 @@ export function createHost(
       // An unchanged file reuses the base host's parse (and binding).
       const key = options && parseKey(options, languageVersion);
       let file =
-        sources.get(path) ??
-        (override === undefined ? shared?.get(path) : undefined) ??
-        (parses && key ? reuseParse(parses, path, key, text) : undefined);
+        sources.get(at) ??
+        (override === undefined ? shared?.get(at) : undefined) ??
+        (parses && key ? reuseParse(parses, name, key, text) : undefined);
       if (!file) {
         // Each file parses in its own guard: a parser stack overflow (e.g.
         // thousands of nested parentheses) fails that file only.
@@ -231,9 +233,9 @@ export function createHost(
           requested.add(relative);
           return undefined;
         }
-        if (parses && key) keepParse(parses, path, key, text, file);
+        if (parses && key) keepParse(parses, name, key, text, file);
       }
-      sources.set(path, file);
+      sources.set(at, file);
       return file;
     },
     getDefaultLibLocation: () => LIB_ROOT,
