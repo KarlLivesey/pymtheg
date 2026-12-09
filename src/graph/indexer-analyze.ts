@@ -15,6 +15,7 @@ import {
   message,
   ownsContext,
   placeholder,
+  read,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
 import {
@@ -167,19 +168,29 @@ export async function analyzeModule(
   const since = reader && run.keptAccess.factsSince(module, reader.held);
   // Only this module's records are decoded when the store can list them.
   const keeping = run.keptAccess.keptInput(module);
+  // A light-input module is handed each unchanged record without its
+  // symbols and links, and reads the complete ones it needs (`fullRecords`).
+  const light =
+    module.lightAnalysisInput === true &&
+    !reader &&
+    !keeping &&
+    !!store.lightFilesAt &&
+    !!store.filesAt;
   const files = await stage(`analyze.${module.id}.input`, async () =>
     reader
       ? []
-      : keeping
-        ? await keptAnalysisInput(
-            keeping,
-            claimed,
-            async (paths) => await store.filesAt!(paths),
-            store.writeMark!(),
-          )
-        : store.filesAt && store.fileSummaries
-          ? await store.filesAt(claimed)
-          : (await store.files()).filter((file) => file.module === module.id),
+      : light
+        ? await store.lightFilesAt!(claimed)
+        : keeping
+          ? await keptAnalysisInput(
+              keeping,
+              claimed,
+              async (paths) => await store.filesAt!(paths),
+              store.writeMark!(),
+            )
+          : store.filesAt && store.fileSummaries
+            ? await store.filesAt(claimed)
+            : (await store.files()).filter((file) => file.module === module.id),
   );
   count(
     `analyze.${module.id}.inputFiles`,
@@ -212,6 +223,18 @@ export async function analyzeModule(
   const heldPaths = reader
     ? inputPaths.filter((path) => reader.held.has(path))
     : pending.map((file) => file.path);
+  const held = new Set(heldPaths);
+  /** The complete records of these paths: a held one as parsed, else stored. */
+  const fullRecords = async (paths: readonly string[]) => {
+    const stored = paths.filter((path) => !held.has(path));
+    return [
+      ...paths
+        .filter((path) => held.has(path))
+        .map((path) => filesByPath.get(path))
+        .filter((file) => file !== undefined),
+      ...(stored.length ? await read(() => store.filesAt!(stored)) : []),
+    ].sort((a, b) => compare(a.path, b.path));
+  };
   /** The input records of a page of results, by path. */
   const recordsAt = async (page: readonly AnalyzedFile[]) =>
     reader
@@ -225,7 +248,17 @@ export async function analyzeModule(
             )
           ).map((file) => [file.path, file]),
         )
-      : filesByPath;
+      : light
+        ? new Map(
+            (
+              await fullRecords(
+                page
+                  .map((item) => (item as AnalyzedFile | undefined)?.path)
+                  .filter((path) => typeof path === "string"),
+              )
+            ).map((file) => [file.path, file]),
+          )
+        : filesByPath;
   const oldPaths = new Set(
     run.oldFiles
       .filter((file) => file.module === module.id)
@@ -335,6 +368,7 @@ export async function analyzeModule(
               }
             : {}),
           ...(emits ? { emit, reviseEmitted } : {}),
+          ...(light ? { fullRecords } : {}),
           contextFiles: ownContexts,
           changedFiles: [...run.changed]
             .filter((path) => inputSet.has(path) || oldPaths.has(path))
@@ -374,6 +408,7 @@ export async function analyzeModule(
           ...(!module.parse &&
             !module.keepsInput &&
             !reader &&
+            !light &&
             run.oldFiles.some((file) => file.module === module.id) && {
               releaseStoredResults,
             }),

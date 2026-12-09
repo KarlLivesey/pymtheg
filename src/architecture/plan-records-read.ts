@@ -11,7 +11,7 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { nativePlanPath } from "./import-merge.js";
 import { nativeSql } from "./plan-pages.js";
-import { planRowsFresh } from "./plan-rows.js";
+import { jsonReadable, planRowsFresh } from "./plan-rows.js";
 import { planPathKey, type PlanItem } from "./schema.js";
 
 export interface PlannedConnection {
@@ -286,7 +286,9 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       satisfiers.all("plan:" + bare(id)).map((r) => bare(String(r.source))),
     partsOf: (id) => parts.all("plan:" + bare(id)).map((r) => String(r.id)),
     near: (ids) => {
-      const wanted = ids.map(bare);
+      // An ID `json_each` would not read as stored (`jsonReadable`) is left
+      // to the lookups by itself, bound as a parameter.
+      const wanted = ids.map(bare).filter(jsonReadable);
       const json = JSON.stringify(wanted);
       // Each record's row and progress facts; its body is read only when
       // the whole record is asked for.

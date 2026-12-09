@@ -17,6 +17,7 @@ import type {
   StoredCodeLink,
 } from "./code-links-types.js";
 import { ownedMembers } from "./plan-ownership.js";
+import { jsonReadable } from "./plan-rows.js";
 import { fingerprintHash, type ItemLink } from "./plan-versions.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
@@ -188,17 +189,21 @@ export async function withPlanCode<T>(
     if (key !== null) rememberLink(key, resolved);
     return resolved;
   };
+  const linksOf = (view: GraphView | null, item: string) => {
+    const prefix = keyPrefix(item);
+    return range.all(prefix, prefix + "\uffff").map((row) => linkOf(view, row));
+  };
   const code = (view: GraphView | null): PlanCode => ({
-    linksOf: (item) => {
-      const prefix = keyPrefix(item);
-      return range
-        .all(prefix, prefix + "\uffff")
-        .map((row) => linkOf(view, row));
-    },
+    linksOf: (item) => linksOf(view, item),
     linksNear: (items) => {
       const found = new Map(items.map((item) => [item, [] as ItemLink[]]));
-      for (const row of ranges.iterate(JSON.stringify(items.map(keyPrefix))))
-        found.get(items[Number(row.n)]!)!.push(linkOf(view, row));
+      // An ID `json_each` would not read as stored (`jsonReadable`) is read
+      // by itself, bound as a parameter.
+      const together = items.filter(jsonReadable);
+      for (const row of ranges.iterate(JSON.stringify(together.map(keyPrefix))))
+        found.get(together[Number(row.n)]!)!.push(linkOf(view, row));
+      for (const item of items)
+        if (!jsonReadable(item)) found.set(item, linksOf(view, item));
       return found;
     },
     records: function* () {

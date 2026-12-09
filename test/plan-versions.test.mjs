@@ -30,6 +30,7 @@ import {
   changePlanVersion,
   planItemDetail,
   planQuestionAnswers,
+  planCodeStatuses,
   planItemsWithCodeAt,
   plannedAtPath,
   plannedParts,
@@ -467,6 +468,42 @@ test("plan versions: built comes from code links; finish needs every item built,
     await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
       code: "item-not-found",
     });
+    // Nor does it leave the design marked as being written (here a start
+    // with no records, as `plan start` sends it): the next write would
+    // otherwise compare the whole store with the folder.
+    await assert.rejects(
+      changePlanVersion({ ...options, action: "start", id: "v9" }),
+      { code: "version-open" },
+    );
+    {
+      const { DatabaseSync } = await import("node:sqlite");
+      const db = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+        { readOnly: true },
+      );
+      const dirty = db
+        .prepare("SELECT value FROM meta WHERE key = 'design-text-dirty'")
+        .get();
+      db.close();
+      assert.equal(dirty, undefined);
+    }
+    // A refused command writes no file: with the design folder gone (the
+    // local store kept), a refused start leaves it gone.
+    {
+      const { renameSync } = await import("node:fs");
+      const design = join(root, ".pymtheg/design");
+      const aside = join(root, ".pymtheg/design-aside");
+      renameSync(design, aside);
+      try {
+        await assert.rejects(
+          changePlanVersion({ ...options, action: "start", id: "v9" }),
+          { code: "version-open" },
+        );
+        assert.equal(existsSync(design), false);
+      } finally {
+        renameSync(aside, design);
+      }
+    }
     // plan remove deletes a record nothing depends on, and refuses one that
     // another record connects to or a finished version holds.
     const removeRefused = async (item, reason) => {
@@ -2376,6 +2413,40 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["planned", "open", []],
         ["built", "answered", ["plan:D1"]],
       ],
+    );
+    // Every status, judged a chunk of records at a time in one pass (as
+    // Studio and MCP records pages read them), is the one each record's
+    // detail shows when it is judged alone.
+    const { statuses } = await planCodeStatuses(options);
+    const alone = {};
+    for (const id of Object.keys(statuses))
+      alone[id] = (await planItemDetail({ ...options, item: id })).status;
+    assert.ok(Object.keys(statuses).length >= 5, JSON.stringify(statuses));
+    assert.deepEqual(statuses, alone);
+    // An ID SQLite's json_each reads otherwise (a lone surrogate) is judged
+    // as any other: the question an accepted decision satisfies is
+    // answered, in the whole pass and in its detail.
+    const odd = "Q\uD800";
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: odd, title: "Which odd clock?", kind: "question" },
+        {
+          item: "D9",
+          title: "Use the odd clock",
+          kind: "decision",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: odd }],
+        },
+      ],
+    });
+    assert.deepEqual(
+      [
+        (await planCodeStatuses(options)).statuses[odd],
+        (await planItemDetail({ ...options, item: odd })).status,
+      ],
+      ["answered", "answered"],
     );
     // A Markdown design's headings with IDs become records in one call,
     // each linked to its heading; planning it again writes only changes,
