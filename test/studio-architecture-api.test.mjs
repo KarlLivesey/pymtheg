@@ -1301,6 +1301,33 @@ test("a planning record shows its requirement links to code and their state afte
         label: "Plan " + title,
         item: { ...newPlanItem(id), kind: "function", title, status },
       });
+    // A component is used by each record that depends on it once, however
+    // many times one names it.
+    for (const item of [
+      { ...newPlanItem("C1"), kind: "component", title: "Store" },
+      {
+        ...newPlanItem("C2"),
+        kind: "component",
+        title: "Checkout",
+        links: [
+          { kind: "depends-on", target: "plan:C1" },
+          { kind: "depends-on", target: "plan:C1" },
+        ],
+      },
+    ])
+      await ok("architecture/plan", {
+        revision: (await ok("architecture")).index.id,
+        label: "Plan " + item.title,
+        item,
+      });
+    const components = (await ok("overview")).components.items;
+    assert.deepEqual(
+      components.map((c) => [c.item, c.usedBy, c.dependsOn]),
+      [
+        ["C1", 1, []],
+        ["C2", 0, ["Store"]],
+      ],
+    );
     const shownFunctions = {};
     for (const r of (await ok("architecture/records-page?kind=function")).items)
       shownFunctions[r.status] = (shownFunctions[r.status] ?? 0) + 1;
