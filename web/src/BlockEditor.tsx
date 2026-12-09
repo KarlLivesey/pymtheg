@@ -256,7 +256,7 @@ export function BlockEditor(props: BlockEditorProps) {
         </div>
         <div className="visual-history">
           <button
-            className="button primary"
+            className="button secondary"
             disabled={!editable}
             onClick={props.onCreate}
           >

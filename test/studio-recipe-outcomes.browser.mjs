@@ -42,7 +42,7 @@ try {
       .getByRole("cell")
       .last(),
   ).toHaveText("2");
-  await page.getByRole("button", { name: "Create source file" }).click();
+  await page.getByRole("button", { name: "New design file" }).click();
   await page
     .getByRole("button", { name: /Describe inputs and outputs/ })
     .click();

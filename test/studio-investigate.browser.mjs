@@ -67,7 +67,7 @@ try {
   );
   console.log("stage: files");
   const opened = page.waitForResponse((r) => r.url().endsWith("/api/run"));
-  await page.getByLabel("Find source files").fill("quote");
+  await page.getByLabel("Find design files").fill("quote");
   await expect(page.locator(".file-list .file-row")).toHaveCount(1);
   await page.locator(".file-list .file-row").click();
   await expect(page.locator(".cm-content")).toContainText("flow quote");

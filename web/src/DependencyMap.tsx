@@ -121,13 +121,18 @@ export function DependencyMap({
           )}
         </div>
       </div>
-      <p className="map-note">
-        Arrows follow calls and declared dependencies. They do not prove that
-        every consumer will break after a change.
-        {incoming.length > 6 || outgoing.length > 6
-          ? ` Showing up to six relationships on each side (${incoming.length} incoming, ${outgoing.length} outgoing); select another component below to explore further.`
-          : ""}
-      </p>
+      {(incoming.length > 6 || outgoing.length > 6) && (
+        <p className="map-note">
+          Showing{" "}
+          {[
+            incoming.length > 6 && `6 of ${incoming.length} incoming`,
+            outgoing.length > 6 && `6 of ${outgoing.length} outgoing`,
+          ]
+            .filter(Boolean)
+            .join(" and ")}
+          .
+        </p>
+      )}
     </section>
   );
 }

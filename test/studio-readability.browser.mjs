@@ -42,10 +42,7 @@ try {
     .getByRole("button", { name: "Open architecture workspace", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", {
-      name: "Start with a requirement or decision",
-      exact: true,
-    }),
+    page.getByText("No records or documents yet.", { exact: true }),
   ).toBeVisible();
   const emptyAudit = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

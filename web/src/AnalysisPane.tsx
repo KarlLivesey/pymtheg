@@ -116,21 +116,8 @@ export function AnalysisPane({
     <section className="analysis-pane">
       <div className="analysis-heading">
         <div>
-          <span className="eyebrow">DESIGN ANALYSIS</span>
-          <h1>
-            {active
-              ? "Checking your design"
-              : report
-                ? "See what your design implies"
-                : "A clearer design starts here"}
-          </h1>
-          <p>
-            {active
-              ? `Current phase: ${active.phase}`
-              : report
-                ? "Follow each finding back to its source and evidence."
-                : "Open a source file and run your first check."}
-          </p>
+          <h1>Findings</h1>
+          {active && <p>Checking: {active.phase}</p>}
         </div>
         <span
           className={`run-state ${current?.status === "running" ? "working" : status && status !== "Requested checks finished" ? "needs-review" : ""}`}

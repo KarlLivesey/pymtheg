@@ -153,7 +153,7 @@ export function PlanVersionsPanel({
   } | null>(null);
   const [reason, setReason] = useState("");
   const [adding, setAdding] = useState<PickedRecord | null>(null);
-  // Items after the first page of the version, read with "Show more items".
+  // Items after the first page of the version, read with "Show more records".
   const [moreItems, setMoreItems] = useState<Item[]>([]);
   const [nextItems, setNextItems] = useState<number | null>(null);
   const [addGroup, setAddGroup] = useState("");
@@ -341,10 +341,10 @@ export function PlanVersionsPanel({
               </ul>
             </section>
           ) : null}
-          <table className="data-table" aria-label="Planned items">
+          <table className="data-table" aria-label="Planned records">
             <thead>
               <tr>
-                <th>Item</th>
+                <th>Record</th>
                 <th>State</th>
                 <th>Code</th>
                 {open ? <th>Actions</th> : null}
@@ -542,7 +542,7 @@ export function PlanVersionsPanel({
           </table>
           {nextItems !== null ? (
             <button className="button secondary" onClick={showMore}>
-              Show more items ({nextItems} of {v.itemsTotal} shown)
+              Show more records ({nextItems} of {v.itemsTotal} shown)
             </button>
           ) : null}
           {open ? (
@@ -689,15 +689,15 @@ export function PlanVersionsPanel({
           <h3 id="plan-drift-heading">Drift</h3>
           <p className="muted">
             {drift.compared} planned connection
-            {drift.compared === 1 ? "" : "s"} between built items compared.
+            {drift.compared === 1 ? "" : "s"} between built records compared.
           </p>
           {!drift.unplanned.length &&
           !drift.missing.length &&
           !drift.unconfirmed.length ? (
             <p>
               {drift.compared
-                ? "No drift: the code and the plan connect the same items."
-                : "Nothing to compare yet: drift needs planned connections between built items."}
+                ? "No drift: the code and the plan connect the same records."
+                : "Nothing to compare yet: drift needs planned connections between built records."}
             </p>
           ) : (
             <ul aria-label="Drift">

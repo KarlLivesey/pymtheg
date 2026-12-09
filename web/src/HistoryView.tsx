@@ -23,11 +23,9 @@ export function HistoryView({
   return (
     <>
       <div className="view-intro">
-        <h2>Explore previous runs</h2>
-        <p>
-          Snapshots stay attached to their own evidence. Selecting an old run
-          never changes your current buffers.
-        </p>
+        <h2 title="Selecting an earlier run never changes your current files.">
+          Run history
+        </h2>
       </div>
       {runs.map((r) => (
         <button
