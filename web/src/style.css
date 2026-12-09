@@ -1947,6 +1947,15 @@ select {
   margin-bottom: 6px;
 }
 
+/* The text editor's place while it loads (SourcePane): the editor's own
+   frame, so nothing moves when it arrives. */
+.editor-loading {
+  flex: 1;
+  margin: 0;
+  padding: 16px;
+  color: #56717e;
+}
+
 /* A planning record's title with its Save and Cancel, and a refusal's
    reason beneath them; each wraps rather than widening the page. */
 .plan-editor-head {

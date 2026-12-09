@@ -2,7 +2,7 @@
 // The source pane: one design edited as text or as blocks, with the text
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import type {
   ProjectView,
   StudioRun,
@@ -11,8 +11,14 @@ import type {
 import type { RangeDraft } from "../../src/studio/range-data";
 import { BlockEditor } from "./BlockEditor";
 import { blocks } from "./blocks";
-import { Editor } from "./Editor";
+import type { Editor as TextEditor } from "./Editor";
 import { InterfaceHint } from "./InterfaceHint";
+
+// The text editor (CodeMirror) is loaded when a design file is first
+// shown, not with the first screen.
+const Editor = lazy(() =>
+  import("./Editor").then((module) => ({ default: module.Editor })),
+);
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = { start: number; end: number } | null;
@@ -36,7 +42,8 @@ export function SourcePane({
   auto,
   setAuto,
   onUnfreeze,
-  completions,
+  completionSymbols,
+  completionPath,
   hover,
   onChange,
   onCheck,
@@ -80,7 +87,10 @@ export function SourcePane({
   // Leave a frozen run snapshot for the editable buffer.
   onUnfreeze: () => void;
 
-  completions: React.ComponentProps<typeof Editor>["completions"];
+  completionSymbols: React.ComponentProps<
+    typeof TextEditor
+  >["completionSymbols"];
+  completionPath: string;
   hover: (offset: number) => string | null;
   onChange: (text: string) => void;
   onCheck: () => void;
@@ -163,29 +173,38 @@ export function SourcePane({
           </div>
         )}
       <div className="text-editor-container" hidden={editorMode !== "text"}>
-        <Editor
-          key={documentId}
-          initialCursor={cursor}
-          insertion={blockInsertion}
-          onInsertionHandled={(serial) =>
-            setBlockInsertion((old) => (old?.serial === serial ? null : old))
+        <Suspense
+          fallback={
+            <div className="editor-loading" role="status" aria-busy="true">
+              Loading the text editor…
+            </div>
           }
-          documentId={documentId}
-          value={value}
-          readonly={frozen}
-          range={range}
-          checkedText={snapshot?.text}
-          completions={completions}
-          onChange={onChange}
-          onCheck={onCheck}
-          onSave={onSave}
-          onNavigate={onNavigate}
-          onCursor={setCursor}
-          hover={hover}
-          onActions={(actions) => {
-            editorActions.current = actions;
-          }}
-        />
+        >
+          <Editor
+            key={documentId}
+            initialCursor={cursor}
+            insertion={blockInsertion}
+            onInsertionHandled={(serial) =>
+              setBlockInsertion((old) => (old?.serial === serial ? null : old))
+            }
+            documentId={documentId}
+            value={value}
+            readonly={frozen}
+            range={range}
+            checkedText={snapshot?.text}
+            completionSymbols={completionSymbols}
+            completionPath={completionPath}
+            onChange={onChange}
+            onCheck={onCheck}
+            onSave={onSave}
+            onNavigate={onNavigate}
+            onCursor={setCursor}
+            hover={hover}
+            onActions={(actions) => {
+              editorActions.current = actions;
+            }}
+          />
+        </Suspense>
       </div>
       {editorMode === "text" && (
         <div className="pane-heading">

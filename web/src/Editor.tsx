@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import type { CompletionSite } from "../../src/studio/completion-position";
+import type { SymbolView } from "../../src/studio/protocol";
+import { editorCompletions } from "./editor-completions";
 import { search, searchKeymap } from "@codemirror/search";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import {
@@ -100,7 +101,9 @@ export function Editor(props: {
   readonly: boolean;
   range: { start: number; end: number } | null;
   checkedText: string | undefined;
-  completions: (site: CompletionSite | undefined) => Completion[];
+  /** What completion offers: the checked declarations, in this file. */
+  completionSymbols: SymbolView[];
+  completionPath: string;
   onChange: (text: string) => void;
   onCheck: () => void;
   onSave: () => void;
@@ -223,15 +226,17 @@ export function Editor(props: {
               const call = before.match(/\bcall\s+$/);
               if (!word && !context.explicit && !call) return null;
               const expression = /\b(return|let|if)\b/.test(before);
-              const options = latest.current
-                .completions(
-                  completionPositions.site(
-                    positions.current,
-                    latest.current.checkedText,
-                    context.state.doc,
-                    context.pos,
-                  ),
-                )
+              const offered: Completion[] = editorCompletions(
+                latest.current.completionSymbols,
+                latest.current.completionPath,
+                completionPositions.site(
+                  positions.current,
+                  latest.current.checkedText,
+                  context.state.doc,
+                  context.pos,
+                ),
+              );
+              const options = offered
                 .filter((option) =>
                   call
                     ? option.type === "method"

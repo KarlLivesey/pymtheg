@@ -4,6 +4,8 @@
 // each responsibility lives in its own component or hook.
 import "./schema-config";
 import React, {
+  lazy,
+  Suspense,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -29,10 +31,7 @@ import {
   scenarioLimits,
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
-import { CodeGraphView } from "./CodeGraphView";
-import { DesignGraphView } from "./DesignGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
-import { editorCompletions } from "./editor-completions";
 import { FileExplorer } from "./FileExplorer";
 import { FirstUse } from "./FirstUse";
 import { Overview, type OverviewTarget } from "./Overview";
@@ -67,6 +66,26 @@ import {
 import { WorkspaceNotices } from "./WorkspaceNotices";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
 import "./style.css";
+// The graph views are loaded when first opened, not with the first screen.
+const CodeGraphView = lazy(() =>
+  import("./CodeGraphView").then((module) => ({
+    default: module.CodeGraphView,
+  })),
+);
+const DesignGraphView = lazy(() =>
+  import("./DesignGraphView").then((module) => ({
+    default: module.DesignGraphView,
+  })),
+);
+/** Where a view loaded on first use stands until it has loaded: the view's
+ * own frame, so nothing moves when it arrives. */
+function LoadingView({ name }: { name: string }) {
+  return (
+    <section className="code-graph-view" aria-label={name} aria-busy="true">
+      <p role="status">Loading the {name.toLowerCase()}…</p>
+    </section>
+  );
+}
 function App() {
   const [editorMode, setEditorMode] = useState<"text" | "blocks">("text");
   const [tryOpen, setTryOpen] = useState(false);
@@ -614,46 +633,50 @@ function App() {
           />
         )}
         {codeGraphOpen && (
-          <CodeGraphView
-            planningChanges={planningChange.count}
-            onOpenRecord={(item) => {
-              workspaceViewChosen.current = true;
-              setOpenRecord((ask) => ({
-                id: "plan:" + item,
-                count: (ask?.count ?? 0) + 1,
-              }));
-              setCodeGraphOpen(false);
-              setArchitectureVisited(true);
-              openArchitectureScreen();
-            }}
-          />
+          <Suspense fallback={<LoadingView name="Code graph" />}>
+            <CodeGraphView
+              planningChanges={planningChange.count}
+              onOpenRecord={(item) => {
+                workspaceViewChosen.current = true;
+                setOpenRecord((ask) => ({
+                  id: "plan:" + item,
+                  count: (ask?.count ?? 0) + 1,
+                }));
+                setCodeGraphOpen(false);
+                setArchitectureVisited(true);
+                openArchitectureScreen();
+              }}
+            />
+          </Suspense>
         )}
         {designGraphOpen && (
-          <DesignGraphView
-            planningChanges={planningChange.count}
-            symbols={symbols}
-            dependencies={report?.dependencies ?? []}
-            onOpenDeclaration={(span) => {
-              workspaceViewChosen.current = true;
-              setDesignGraphOpen(false);
-              setArchitectureOpen(false);
-              jump(span);
-            }}
-            onOpenRecord={(entity) => {
-              workspaceViewChosen.current = true;
-              setOpenRecord((ask) => ({
-                id: entity,
-                count: (ask?.count ?? 0) + 1,
-              }));
-              setDesignGraphOpen(false);
-              setArchitectureVisited(true);
-              setArchitectureOpen(true);
-            }}
-            onOpenCode={() => {
-              setDesignGraphOpen(false);
-              setCodeGraphOpen(true);
-            }}
-          />
+          <Suspense fallback={<LoadingView name="Design graph" />}>
+            <DesignGraphView
+              planningChanges={planningChange.count}
+              symbols={symbols}
+              dependencies={report?.dependencies ?? []}
+              onOpenDeclaration={(span) => {
+                workspaceViewChosen.current = true;
+                setDesignGraphOpen(false);
+                setArchitectureOpen(false);
+                jump(span);
+              }}
+              onOpenRecord={(entity) => {
+                workspaceViewChosen.current = true;
+                setOpenRecord((ask) => ({
+                  id: entity,
+                  count: (ask?.count ?? 0) + 1,
+                }));
+                setDesignGraphOpen(false);
+                setArchitectureVisited(true);
+                setArchitectureOpen(true);
+              }}
+              onOpenCode={() => {
+                setDesignGraphOpen(false);
+                setCodeGraphOpen(true);
+              }}
+            />
+          </Suspense>
         )}
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || graphOpen}>
@@ -772,9 +795,8 @@ function App() {
                     setFrozen(false);
                     setRange(null);
                   }}
-                  completions={(site) =>
-                    editorCompletions(symbols, absolute(file), site)
-                  }
+                  completionSymbols={symbols}
+                  completionPath={absolute(file)}
                   hover={(offset) => symbolAt(offset)?.signature ?? null}
                   onChange={edit}
                   onCheck={() => void runCheck()}
