@@ -604,5 +604,14 @@ export async function close(jobs: GraphJobs) {
   // repairs it); the upgrade stops on SIGTERM in its own way.
   await Promise.all([closeRustUpgrade(jobs.upgrade), retire(jobs)]);
   if (job) await job.done;
+  // A worker already being ended (idle) may exit after the records go: each
+  // job dropped here is settled now, and reports no memory.
+  for (const dropped of jobs.jobs.values()) {
+    if (!dropped.exited) {
+      dropped.state = "cancelled";
+      finish(jobs, dropped);
+    }
+    jobs.resters.get(dropped)?.();
+  }
   jobs.jobs.clear();
 }

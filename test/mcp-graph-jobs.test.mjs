@@ -258,6 +258,21 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     unstartable.release();
     assert.equal((await run(unstartable.jobs)).state, "complete");
     await graphJobs.close(unstartable.jobs);
+    // A worker ended for idleness while it waits to report, then closed
+    // before it exits: the dropped job's report settles (with none).
+    let idleClock = 0;
+    const idle = jobsFor(root, "pause-memory", {
+      idleMs: 600_000,
+      clock: () => idleClock,
+    });
+    const paused = graphJobs.start(idle.jobs, { command: "index" });
+    await paused.done;
+    await idle.stopped();
+    idleClock += 600_000;
+    assert.equal(graphJobs.releaseIfIdle(idle.jobs), true);
+    await graphJobs.close(idle.jobs);
+    await paused.rested;
+    assert.equal(paused.memory, undefined);
     // The server can hear a worker's error before the answer it posted
     // first (a stand-in worker, in that order): the answer stands.
     const early = graphJobs.createGraphJobs(root, {
