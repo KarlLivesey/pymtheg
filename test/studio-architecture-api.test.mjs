@@ -555,6 +555,133 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         /R1 would have a depends-on connection to itself/,
       );
       assert.ok(!(await noteOf()).links.some((l) => l.target === "plan:R1"));
+      // A save cancelled while another connection holds the store's write
+      // lock returns at once, and nothing is written after the cancel (the
+      // design stays marked as being written). The save marks the design
+      // first; the other connection takes the lock just after that, and the
+      // save is cancelled at its next wait for it. Every design file's stat
+      // key is settled first (a fixed past time, then a write's check), so
+      // the save's own check keeps none and takes no lock.
+      const { readdirSync, utimesSync } = await import("node:fs");
+      const { loadDesignText } = await import(
+        "../dist/architecture/design-sync.js"
+      );
+      const design = join(root, ".pymtheg/design");
+      const past = new Date("2020-01-01T00:00:00Z");
+      for (const entry of readdirSync(design, {
+        recursive: true,
+        withFileTypes: true,
+      }))
+        if (entry.isFile())
+          utimesSync(join(entry.parentPath, entry.name), past, past);
+      await loadDesignText(root);
+      const head = await studio.architectureHead(app.service);
+      const held = await studio.architectureRecord(
+        app.service,
+        head,
+        "plan:R1",
+      );
+      const other = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+      );
+      const marked = () =>
+        other
+          .prepare("SELECT value FROM meta WHERE key = 'design-text-dirty'")
+          .get()?.value;
+      const exec = DatabaseSync.prototype.exec;
+      const cancelling = new AbortController();
+      let locked = false;
+      DatabaseSync.prototype.exec = function (sql) {
+        let result;
+        try {
+          result = exec.call(this, sql);
+        } catch (error) {
+          if (
+            this !== other &&
+            sql === "BEGIN IMMEDIATE" &&
+            /locked|busy/i.test(error.message)
+          )
+            cancelling.abort();
+          throw error;
+        }
+        if (this !== other && sql === "COMMIT" && !locked && marked()) {
+          locked = true;
+          exec.call(other, "BEGIN IMMEDIATE");
+        }
+        return result;
+      };
+      try {
+        await assert.rejects(
+          studio.savePlanItem(
+            app.service,
+            head,
+            { ...held.data, title: "Cancelled edit" },
+            "Cancelled",
+            cancelling.signal,
+            { document: held.entity.document, originalId: "R1" },
+          ),
+          /write cancelled/,
+        );
+        assert.equal(locked, true);
+        assert.equal(marked(), "1");
+      } finally {
+        DatabaseSync.prototype.exec = exec;
+        if (locked) other.exec("ROLLBACK");
+        other.close();
+      }
+      // The same through the plan API with its request's signal, as MCP
+      // and the CLI call it: a `plan start` cancelled at its wait for the
+      // lock returns at once. (The mark the cancelled save left is cleared
+      // first, so the start's load of the design finds it current.)
+      const second = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+      );
+      second.exec("DELETE FROM meta WHERE key = 'design-text-dirty'");
+      const cancelStart = new AbortController();
+      let blocked = false;
+      DatabaseSync.prototype.exec = function (sql) {
+        let result;
+        try {
+          result = exec.call(this, sql);
+        } catch (error) {
+          if (
+            this !== second &&
+            sql === "BEGIN IMMEDIATE" &&
+            /locked|busy/i.test(error.message)
+          )
+            cancelStart.abort();
+          throw error;
+        }
+        if (
+          this !== second &&
+          sql === "COMMIT" &&
+          !blocked &&
+          second
+            .prepare("SELECT 1 FROM meta WHERE key = 'design-text-dirty'")
+            .get()
+        ) {
+          blocked = true;
+          exec.call(second, "BEGIN IMMEDIATE");
+        }
+        return result;
+      };
+      try {
+        await assert.rejects(
+          changePlanVersion({
+            root,
+            action: "start",
+            id: "cancelled",
+            noSync: true,
+            signal: cancelStart.signal,
+          }),
+        );
+        assert.equal(blocked, true);
+        assert.equal(cancelStart.signal.aborted, true);
+      } finally {
+        DatabaseSync.prototype.exec = exec;
+        if (blocked) second.exec("ROLLBACK");
+        second.close();
+      }
     },
     (root) =>
       writeFile(
