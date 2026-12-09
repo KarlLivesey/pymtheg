@@ -9,6 +9,7 @@ import {
 } from "../../src/architecture/schema";
 import { CatalogueCompare } from "./CatalogueCompare";
 import { DocumentReader } from "./DocumentReader";
+import { PlanFromDocument } from "./PlanFromDocument";
 import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
@@ -407,20 +408,27 @@ export function ArchitectureViewDetail({
               planning and import controls to change the workspace.
             </p>
           ) : (
-            <button
-              className="button secondary"
-              disabled={editBlocked}
-              onClick={() =>
-                editDocument(
-                  openedDocument.path,
-                  openedDocument.text,
-                  "Update " + openedDocument.path,
-                  false,
-                )
-              }
-            >
-              Edit stored copy
-            </button>
+            <>
+              <button
+                className="button secondary"
+                disabled={editBlocked}
+                onClick={() =>
+                  editDocument(
+                    openedDocument.path,
+                    openedDocument.text,
+                    "Update " + openedDocument.path,
+                    false,
+                  )
+                }
+              >
+                Edit stored copy
+              </button>
+              <PlanFromDocument
+                key={"plan" + openedDocument.path}
+                path={openedDocument.path}
+                revision={openedDocument.revision}
+              />
+            </>
           )}
           <CatalogueCompare
             key={"compare" + index.id + openedDocument.path}

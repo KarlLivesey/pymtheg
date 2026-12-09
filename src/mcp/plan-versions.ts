@@ -343,6 +343,14 @@ export function registerPlanVersionTools(
             .describe(
               "start, plan: a design document (its path as read_architecture lists it) whose headings with an ID of their own (## R1 Title; ## D1 Decision: Title for another kind) are planned as records, each linked to its heading; again after an edit, only what changed is written",
             ),
+          fromDocumentRevision: z
+            .string()
+            .min(1)
+            .max(128)
+            .optional()
+            .describe(
+              "with fromDocument: the revision you read the document at; a document changed since is refused, nothing planned",
+            ),
           reason: z.string().max(4000).optional(),
           expectedEntry: z
             .string()
@@ -585,6 +593,9 @@ export function registerPlanVersionTools(
               ...(a.note !== undefined ? { note: a.note } : {}),
               ...(a.items ? { items: a.items } : {}),
               ...(a.fromDocument ? { fromDocument: a.fromDocument } : {}),
+              ...(a.fromDocumentRevision
+                ? { fromDocumentRevision: a.fromDocumentRevision }
+                : {}),
             };
           else if (a.action === "plan")
             change = {
@@ -593,6 +604,9 @@ export function registerPlanVersionTools(
                 ? (a.items ?? [])
                 : (need(a.items, "items") as NonNullable<typeof a.items>),
               ...(a.fromDocument ? { fromDocument: a.fromDocument } : {}),
+              ...(a.fromDocumentRevision
+                ? { fromDocumentRevision: a.fromDocumentRevision }
+                : {}),
             };
           else if (a.action === "finish")
             change = {

@@ -43,6 +43,8 @@ export interface OpenedDocument {
   path: string;
   text: string;
   fragment?: string;
+  /** The revision `text` was read at (an overview read later may be newer). */
+  revision: string;
 }
 
 /**
@@ -266,7 +268,7 @@ export function useArchitectureOverview({
         ),
       );
       if (request.signal.aborted) return;
-      setDocument({ ...doc, fragment });
+      setDocument({ ...doc, fragment, revision: selectedIndex.id });
       setDetail(null);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
