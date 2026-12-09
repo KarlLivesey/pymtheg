@@ -6,7 +6,7 @@ import {
   documentCountsWithinLimits,
 } from "./limits.js";
 import { z } from "zod";
-import { sortedJson } from "../shared/order.js";
+import { sameSortedJson } from "../shared/order.js";
 import { sourceSelectionSchema } from "../shared/source-contracts.js";
 /** A project-relative folder or file path, with "/" separators. */
 const projectPath = (message: string) =>
@@ -592,7 +592,7 @@ export type PlanItem = z.infer<typeof planItemSchema>;
  * order. */
 export function canonicalPlanItem<T extends { id: string }>(item: T): T {
   const parsed = planItemSchema.safeParse(item);
-  return parsed.success && sortedJson(parsed.data) === sortedJson(item)
+  return parsed.success && sameSortedJson(parsed.data, item)
     ? (parsed.data as unknown as T)
     : item;
 }
