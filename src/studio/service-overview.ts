@@ -223,9 +223,7 @@ export async function studioOverviewChecks(
       p.startsWith(reviewGateFolder),
     );
   const gates = hasGates
-    ? await part(errors, "checks", () =>
-        reviewStatus(options),
-      )
+    ? await part(errors, "checks", () => reviewStatus(options))
     : { gates: [] };
   const byKind: Record<string, number> = {};
   for (const issue of issues ?? [])
