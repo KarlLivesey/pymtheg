@@ -12,6 +12,7 @@ import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
 import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RemovePlanRecord } from "./RemovePlanRecord";
+import { TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
 import {
@@ -110,7 +111,7 @@ export function ArchitectureViewDetail({
               separately visible.
             </p>
           )}
-          <p>{detail.entity.summary}</p>
+          <TextBody text={detail.entity.summary} />
           <p className="badge pending">{status(shown(detail.entity))}</p>
           {!detail.entity.id.startsWith("plan:") && (
             <>

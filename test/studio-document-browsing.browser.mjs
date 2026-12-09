@@ -84,6 +84,18 @@ try {
     "Notes",
     "Kept as written.",
   ]);
+  // A section's detail shows its summary whole, read the same way: its
+  // markup rendered, never shown as characters.
+  await sections.first().click();
+  const summary = page.locator(".architecture-detail .record-summary");
+  await expect(summary.getByRole("heading")).toHaveText([
+    "Project design",
+    "D1 Keep history",
+  ]);
+  await expect(summary.locator("p").first()).toHaveText(
+    "Retain the decision in log.db, e.g. per entry.",
+  );
+  await expect(summary.locator("strong")).toHaveText("decision");
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
