@@ -86,8 +86,11 @@ try {
     release = resolve;
   });
   let attempts = 0;
+  // A list of gaps to answer a later read with, when set.
+  let answerWith = null;
   await page.route("**/api/architecture/work?*", async (route) => {
-    if (++attempts === 1) {
+    if (answerWith) await route.fulfill({ json: answerWith });
+    else if (++attempts === 1) {
       markReached();
       await gate;
       await route.fulfill({
@@ -130,6 +133,36 @@ try {
   ).toHaveCount(1);
   await expect(missing.getByRole("listitem")).toHaveCount(2);
   await expect(missing).toContainText("Keep orders");
+  await expect(missing).toContainText("Keep payments");
+  // A kind shares its advice only when every gap of it does, not just the
+  // shown page: 101 gaps, the last saying something else.
+  answerWith = Array.from({ length: 101 }, (_, i) => ({
+    id: "plan:API-review",
+    kind: "stale-evidence",
+    origin: "authored",
+    target: "function:api",
+    message: i < 100 ? "Review A." : "Review B.",
+  }));
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Needs attention", exact: true })
+    .click();
+  const stale = work
+    .getByRole("region", { name: "Your planning work" })
+    .getByRole("region", { name: "Stale evidence" });
+  await expect(stale.getByRole("heading")).toHaveText("Stale evidence (101)");
+  await expect(stale.locator(":scope > p")).toHaveCount(0);
+  await expect(stale.getByRole("listitem")).toHaveCount(100);
+  await expect(stale.getByRole("listitem").first()).toContainText("Review A.");
+  answerWith = null;
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Needs attention", exact: true })
+    .click();
   await expect(missing).toContainText("Keep payments");
   await page.screenshot({
     path: browserEvidence("product-audit/planning-needs-attention.png"),

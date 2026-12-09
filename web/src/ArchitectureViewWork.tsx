@@ -116,17 +116,22 @@ export function ArchitectureViewWork({
       ) : (
         (["authored", "imported"] as const).map((origin) => {
           const items = work.filter((issue) => issue.origin === origin);
+          // Every gap of each kind (the whole list is loaded; "Show more"
+          // pages it here): a kind's count and shared message are its own,
+          // not its shown page's.
+          const everyOfKind = new Map(kindsOf(items));
           const content = (
             <>
               {/* Gaps of one kind together: its name, and its message once
                   when every gap of that kind says the same. */}
               {kindsOf(items.slice(0, visibleCount)).map(([kind, gaps]) => {
-                const shared = gaps.every((g) => g.message === gaps[0]!.message)
-                  ? gaps[0]!.message
+                const all = everyOfKind.get(kind)!;
+                const shared = all.every((g) => g.message === all[0]!.message)
+                  ? all[0]!.message
                   : "";
                 const name = kind.replaceAll("-", " ");
                 const label = name.charAt(0).toUpperCase() + name.slice(1);
-                const count = items.filter((g) => g.kind === kind).length;
+                const count = all.length;
                 return (
                   <section key={kind} aria-label={label}>
                     <h4>
