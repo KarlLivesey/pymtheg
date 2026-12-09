@@ -130,7 +130,8 @@ jobs:
   # Chromium, the build the pinned Playwright installs, as parallel shards.
   browser:
     name: Browser journeys ${{ matrix.shard }}/4
-    runs-on: ubuntu-latest
+    # The newest image the pinned Playwright installs Chromium for.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
