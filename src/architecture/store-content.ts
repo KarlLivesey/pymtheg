@@ -8,7 +8,7 @@ import { sharedProjectPath, sharedSourceLabel } from "../storage/paths.js";
 import {
   recordedNow,
   commitIndexRecords,
-  indexRecords,
+  eachIndexRecord,
   type RecordedHistory,
 } from "../storage/recorded-history.js";
 import type { PreparedSave } from "./prepared-save.js";
@@ -85,7 +85,7 @@ export function saveCheckpoint(
       record: (checkpoint, snapshot, time) =>
         commitIndexRecords(
           recorded,
-          indexRecords(index),
+          eachIndexRecord(index),
           checkpoint,
           snapshot,
           time,
