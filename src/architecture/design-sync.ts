@@ -364,11 +364,12 @@ async function readCheck(
     keys,
   });
   try {
-    // Without a folder digest the store holds (no store yet, say), the
+    // Without a folder digest the store holds (no store yet, say), or with
+    // one held under an earlier load rule (loaded again: `reconcile`), the
     // folder is loaded unless it is blank: that is all a walk could decide,
     // and it stops at the first file that is not blank.
     const held = marks?.size === 1 ? marks.get(written) : undefined;
-    if (held === undefined) {
+    if (held === undefined || rule !== loadRule) {
       const blank = blankFolder(root);
       return answer(
         blank === null || (blank && marks?.get(written) === undefined)
@@ -376,8 +377,6 @@ async function readCheck(
           : undefined,
       );
     }
-    // Held under an earlier load rule: loaded again (`reconcile`).
-    if (rule !== loadRule) return answer(undefined);
     // With the manifest written with the held digest, the check compares
     // file by file and needs no order: each row's file is looked at by its
     // path and each file the folder lists looked up as a row
