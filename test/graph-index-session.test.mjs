@@ -168,6 +168,39 @@ test("seeded edits through one production session each equal a cold index", asyn
         "src/b.ts",
         'import { a, c } from "./a";\n\nexport const b = a() + c;\n',
       ],
+      // A file whose links target another file whose symbols go in the same
+      // run: the target fails to parse, is renamed away, then comes back.
+      [
+        [
+          [
+            "src/b.ts",
+            'import { a, c } from "./a";\n\nexport const b = a() * c;\n',
+          ],
+          ["src/a.ts", "export function a(: number {\n"],
+        ],
+      ],
+      [
+        [
+          [
+            "src/b.ts",
+            'import { a, c } from "./a";\n\nexport const b = a() - c;\n',
+          ],
+          ["src/a.ts", null],
+          [
+            "src/a2.ts",
+            "export function a(): number {\n  return 2;\n}\nexport const c = 3;\n",
+          ],
+        ],
+      ],
+      [
+        [
+          ["src/a2.ts", null],
+          [
+            "src/a.ts",
+            "export function a(): number {\n  return 2;\n}\nexport const c = 3;\n",
+          ],
+        ],
+      ],
       // Each adds or removes a call: an analysis in scope, not moved facts.
       [
         "src/lib.rs",
@@ -198,11 +231,14 @@ test("seeded edits through one production session each equal a cold index", asyn
       graphWork.counts["analyze.rust.residentFactsKept"] ?? 0;
     for (const [path, text, memoHits] of edits) {
       const before = rustFacts();
-      write(path, text);
+      // A step writes one file, or several (null: removed) in one run.
+      for (const [name, body] of Array.isArray(path) ? path : [[path, text]])
+        if (body === null) rmSync(join(root, name));
+        else write(name, body);
       const { renames, scans } = statistics.modelMemo;
       const keptParses = statistics.keptParses;
       assert.equal((await index(root, session)).sync.complete, true);
-      if (path.endsWith(".rs")) kept.push(rustFacts() - before);
+      if (String(path).endsWith(".rs")) kept.push(rustFacts() - before);
       if (memoHits) {
         assert.ok(statistics.modelMemo.scans > scans, `scans after ${path}`);
         assert.ok(statistics.modelMemo.renames > renames, `renames, ${path}`);
