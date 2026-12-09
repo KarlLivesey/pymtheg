@@ -66,7 +66,10 @@ function canon(value: unknown, path: Set<object>): unknown {
   }
 }
 
-/** The setup fields that differ between every link and the surface links. */
+/**
+ * The setup fields that differ between every link and the surface links,
+ * each with where its text first differs (the full, then the surface one).
+ */
 export function setupSurfaceDifferences(args: Args): string[] {
   const all = args[0].links;
   const full = new RustResolver(...quiet(args, all));
@@ -84,11 +87,13 @@ export function setupSurfaceDifferences(args: Args): string[] {
     const a = (full as unknown as Record<string, unknown>)[field];
     const b = (surface as unknown as Record<string, unknown>)[field];
     if (typeof a === "function" || typeof b === "function") continue;
-    if (
-      JSON.stringify(canon(a, new Set())) !==
-      JSON.stringify(canon(b, new Set()))
-    )
-      differing.push(field);
+    const x = JSON.stringify(canon(a, new Set())) ?? "";
+    const y = JSON.stringify(canon(b, new Set())) ?? "";
+    if (x === y) continue;
+    let at = 0;
+    while (at < x.length && x[at] === y[at]) at++;
+    const near = (text: string) => text.slice(Math.max(0, at - 80), at + 120);
+    differing.push(`${field} (${near(x)} | ${near(y)})`);
   }
   return differing;
 }
