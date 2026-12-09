@@ -3142,11 +3142,38 @@ select {
   color: #314a57;
   cursor: pointer;
 }
-.source-mode-switch button[aria-pressed="true"] {
+.source-mode-switch .mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mode-switch-track {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 9px;
+  background: #6f8792;
+  transition: background 0.15s;
+}
+.mode-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
   background: #fff;
+  transition: left 0.15s;
+}
+.mode-switch[aria-checked="true"] {
   color: #075e55;
-  box-shadow: 0 1px 4px #163d4a20;
   font-weight: 650;
+}
+.mode-switch[aria-checked="true"] .mode-switch-track {
+  background: #087f73;
+}
+.mode-switch[aria-checked="true"] .mode-switch-thumb {
+  left: 14px;
 }
 .text-editor-container {
   flex: 1;

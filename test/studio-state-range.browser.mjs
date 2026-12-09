@@ -35,7 +35,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks.locator(".visual-definition > summary").click();
   const form = page.getByRole("form", {
@@ -51,8 +51,8 @@ try {
   await min.fill("-");
   await waitForRecovery(app, (r) => r.context.rangeDrafts?.[0]?.min, "-");
   await expect(page.locator(".cm-content")).toContainText("0..2");
-  await page.getByRole("button", { name: "Text", exact: true }).click();
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).uncheck();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   await expect(min).toHaveValue("-");
   await page
     .getByRole("navigation", { name: "Design files" })

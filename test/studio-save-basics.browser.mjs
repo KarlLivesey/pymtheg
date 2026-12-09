@@ -36,7 +36,7 @@ try {
   }
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks.getByLabel("Result", { exact: true }).fill("2");
   const save = page.waitForResponse((r) => r.url().endsWith("/api/save"));
@@ -90,7 +90,7 @@ try {
     )
     .toBe(true);
   assert.match(await readFile(join(root, "main.pym"), "utf8"), /return 2;/);
-  await page.getByRole("button", { name: "Text", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).uncheck();
   const editor = page.locator(".cm-content");
   await editor.press("ControlOrMeta+a");
   await page.keyboard.insertText("flow calc() -> Nat { return 7; }\n");
@@ -105,7 +105,7 @@ try {
     .click();
   await expect(editor).toContainText("return 2;");
   await expect(editor).toBeFocused();
-  await page.getByRole("button", { name: "Blocks", exact: true }).click();
+  await page.getByRole("switch", { name: "Blocks" }).check();
   await blocks
     .getByRole("button", { name: "Add to this design", exact: true })
     .click();
