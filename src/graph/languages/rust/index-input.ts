@@ -8,6 +8,7 @@ import type {
   DependencySources,
 } from "./dependency-source.js";
 import { fileFacts } from "../../identity.js";
+import type { Labels } from "./positions.js";
 
 export type RustAnalysisInput = {
   projectId: string;
@@ -60,6 +61,8 @@ export type PerFileResults = WeakMap<
     key: string;
     input: Pick<GraphFile, "path" | "result"> | undefined;
     facts?: ReturnType<typeof fileFacts>;
+    /** Its positions as labels (positions.ts), when they fit. */
+    labels?: Labels | null;
   }
 >;
 

@@ -9,25 +9,11 @@ import type {
   ParseResult,
 } from "../../types.js";
 import { linkOrder, symbolOrder } from "./order.js";
+import { FILE_LOCAL_LINKS, itemOffset, mapPositions } from "./positions.js";
 
-/**
- * C-36: link kinds the Rust resolver only decides. No other file's lookup,
- * index or annotation reads them: cross-file reads go through symbols, file
- * data and the `imports`, `contains`, `macros` and `modules` links. Any other
- * kind, including one added later, counts as part of the surface.
- */
-export const FILE_LOCAL_LINKS: ReadonlySet<string> = new Set([
-  "calls",
-  "values",
-  "types",
-  "patterns",
-  "implements",
-]);
-
-const itemOffset = (key: unknown): number | undefined => {
-  const match = typeof key === "string" ? /^item:(\d+)$/.exec(key) : null;
-  return match ? Number(match[1]) : undefined;
-};
+// C-36: the link kinds the Rust resolver only decides, and the offset
+// fields of a file's facts (positions.ts).
+export { FILE_LOCAL_LINKS } from "./positions.js";
 type Fields = Record<string, Json>;
 const record = (value: unknown): Fields =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -68,90 +54,53 @@ export function fingerprintText(
     result.links
       .filter((link) => facts === "all" || !FILE_LOCAL_LINKS.has(link.kind))
       .map((link) => ({ ...link, file: "", origin: "parse" })),
-  ).map((link) => ({ link }));
+  );
   const symbols = symbolOrder(
     result.symbols.map((symbol) => ({ ...symbol, file: "" })),
   );
   // The digest of the file's own decisions is no fact another file reads.
   const data = { ...record(result.data) };
   delete data.decisions;
-  const ranks = offsetRanks(
-    symbols,
-    links.map(({ link }) => link),
-    data,
+  const subject: ParseResult = { ...result, symbols, links, data };
+  // Every offset the walk meets (positions.ts), by its rank among them.
+  const offsets = new Set<number>();
+  mapPositions(subject, {
+    at: (offset) => offsets.add(offset),
+    key: (key, offset) => offsets.add(offset),
+  });
+  const ranks = new Map(
+    [...offsets].sort((a, b) => a - b).map((offset, rank) => [offset, rank]),
   );
+  const ranked = mapPositions(subject, {
+    at: (offset) => ["@", ranks.get(offset)!],
+    key: (_key, offset) => ["item@", ranks.get(offset)!],
+  });
   const whole = (symbol: { key: string }) => symbol.key === "file";
-  const rank = (value: unknown) =>
-    typeof value === "number" ? ["@", ranks.get(value)!] : value;
-  const rankKey = (key: unknown) => {
-    const offset = itemOffset(key);
-    return offset === undefined ? key : ["item@", ranks.get(offset)!];
-  };
-  const rankSpan = (value: Json) => {
-    const fields = record(value);
-    return { ...fields, start: rank(fields.start), end: rank(fields.end) };
-  };
-  const rankRecipe = (value: Json): unknown => {
-    const fields = record(value);
-    return {
-      ...fields,
-      ...("ik" in fields ? { ik: rankKey(fields.ik) } : {}),
-      ...("e" in fields ? { e: rankRecipe(fields.e) } : {}),
-    };
-  };
-  const rankStarts = (name: string) =>
-    Array.isArray(data[name])
-      ? data[name].map((entry) => {
-          const fields = record(entry);
-          return "start" in fields
-            ? { ...fields, start: rank(fields.start) }
-            : entry;
-        })
-      : data[name];
-  const rankLinkData = (value: Json | undefined) => {
-    if (value === undefined) return null;
-    const fields = record(value);
-    const ranked: Record<string, unknown> = { ...fields };
-    for (const name of ["key", "typeParameterOwner", "implKey"])
-      if (name in fields) ranked[name] = rankKey(fields[name]);
-    if ("libraryAttributeStart" in fields)
-      ranked.libraryAttributeStart = rank(fields.libraryAttributeStart);
-    for (const name of ["localBinding", "typeParameter"])
-      if (name in fields) ranked[name] = rankSpan(fields[name]!);
-    if (Array.isArray(fields.macroArguments))
-      ranked.macroArguments = fields.macroArguments.map(rank);
-    for (const name of ["receiverExpr", "argumentExpr"])
-      if (name in fields) ranked[name] = rankRecipe(fields[name]!);
-    return ranked;
+  const span = (range: unknown) => {
+    const fields = record(range);
+    return [fields.start, fields.end];
   };
   return JSON.stringify([
     facts,
     result.status,
     result.failureKind ?? null,
     result.diagnostics,
-    {
-      ...data,
-      opaqueAttributes: rankStarts("opaqueAttributes"),
-      standardMacroScopes: rankStarts("standardMacroScopes"),
-    },
-    symbols.map((symbol) => [
-      rankKey(symbol.key),
+    ranked.data,
+    ranked.symbols.map((symbol, i) => [
+      symbol.key,
       symbol.name,
       symbol.kind,
       symbol.identity,
-      ...(whole(symbol)
-        ? ["whole-file", "whole-file"]
-        : [rank(symbol.range.start), rank(symbol.range.end)]),
+      ...(whole(symbols[i]!) ? ["whole-file", "whole-file"] : span(symbol.range)),
       // Neither a note nor a token fingerprint is read by any resolution.
       resolutionData(symbol.data),
     ]),
-    links.map(({ link }) => [
+    ranked.links.map((link) => [
       link.kind,
       link.targetName,
-      rankKey(link.sourceKey),
-      rank(link.range.start),
-      rank(link.range.end),
-      rankLinkData(link.data),
+      link.sourceKey,
+      ...span(link.range),
+      link.data === undefined ? null : link.data,
     ]),
   ]);
 }
