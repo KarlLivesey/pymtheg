@@ -375,7 +375,10 @@ export function registerArchitectureTools(
           return output(
             paged(matching(index), (listed) => {
               const e = listed.planning
-                ? { ...(records.get(listed.id) ?? listed), status: listed.status }
+                ? {
+                    ...(records.get(listed.id) ?? listed),
+                    status: listed.status,
+                  }
                 : listed;
               return {
                 ...withoutSearchText(e),
