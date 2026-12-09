@@ -36,11 +36,11 @@ export function ScaffoldView({
   } = scaffold;
   return (
     <section className="scaffold-export">
-      <h3>
+      <h2>
         {scaffoldMode === "contracts"
           ? "Keep implementation aligned with the design"
           : "Start implementation from this design"}
-      </h3>
+      </h2>
       <p>
         {scaffoldMode === "contracts"
           ? "Download data types and an interface to implement in a separate file. Compare a saved baseline to see which contracts changed."
@@ -184,11 +184,11 @@ export function ScaffoldView({
               these contracts.
             </p>
           )}
-          <h4>
+          <h3>
             {scaffoldDrift.matches
               ? "Declared contracts match"
               : "Declared contracts changed"}
-          </h4>
+          </h3>
           {scaffoldDrift.added.map((id) => (
             <p key={id}>Added: {id}</p>
           ))}
@@ -203,9 +203,9 @@ export function ScaffoldView({
               ))}
               <details>
                 <summary>Inspect exact contract data</summary>
-                <h5>Previous contract</h5>
+                <h4>Previous contract</h4>
                 <pre>{JSON.stringify(JSON.parse(item.before), null, 2)}</pre>
-                <h5>Current contract</h5>
+                <h4>Current contract</h4>
                 <pre>{JSON.stringify(JSON.parse(item.after), null, 2)}</pre>
               </details>
             </details>

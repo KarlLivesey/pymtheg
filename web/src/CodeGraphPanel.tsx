@@ -191,7 +191,7 @@ export function CodeGraphPanel({
       .slice(0, 6);
     const isolated = ranked.filter((n) => !degree.get(n.id));
     return (
-      <aside className="code-graph-panel" aria-label="Level summary">
+      <section className="code-graph-panel" aria-label="Level summary">
         {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
         {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
         <PlanHereForm
@@ -200,7 +200,7 @@ export function CodeGraphPanel({
           items={planning.items}
           onPlanned={(item) => planning.onChanged("plan:" + item)}
         />
-        <h3>Most connected</h3>
+        <h2>Most connected</h2>
         <ol className="code-graph-ranking">
           {ranked
             .filter((n) => degree.get(n.id))
@@ -216,7 +216,7 @@ export function CodeGraphPanel({
         </ol>
         {ties.length > 0 && (
           <>
-            <h3>Strongest ties</h3>
+            <h2>Strongest ties</h2>
             <ul className="code-graph-ranking">
               {ties.map((e) => (
                 <li key={e.from + "\u0000" + e.to}>
@@ -241,7 +241,7 @@ export function CodeGraphPanel({
           Select a node to see its note and links. Double-click or press Enter
           to open it.
         </p>
-      </aside>
+      </section>
     );
   }
   if (selected.type === "plan") {
@@ -250,11 +250,11 @@ export function CodeGraphPanel({
       ...Object.values(plan?.nodes ?? {}).flatMap((n) => n.list),
     ].find((i) => i.item === selected.item);
     return (
-      <aside
+      <section
         className="code-graph-panel"
         aria-label={`Planned ${selected.item}`}
       >
-        <h3>{item?.title || selected.item}</h3>
+        <h2>{item?.title || selected.item}</h2>
         <p className="muted">
           {item ? STATE_LABEL[item.state] : "planned"}
           {item?.links.length ? "" : "; no code links to it yet."}
@@ -265,7 +265,7 @@ export function CodeGraphPanel({
           revision={planning.revision}
           edit={{ items: planning.items, onSaved: () => planning.onChanged() }}
         />
-      </aside>
+      </section>
     );
   }
   const fan = selected.type === "group" ? selected.fan : (detail?.fan ?? []);
@@ -274,8 +274,8 @@ export function CodeGraphPanel({
       ? selected.node.label
       : (detail?.name ?? (selected.type === "file" ? selected.path : ""));
   return (
-    <aside className="code-graph-panel" aria-label={`About ${title}`}>
-      <h3>{title}</h3>
+    <section className="code-graph-panel" aria-label={`About ${title}`}>
+      <h2>{title}</h2>
       {detail && (
         <p className="muted">
           {detail.kind} · {detail.file}
@@ -368,7 +368,7 @@ export function CodeGraphPanel({
         )}
         {selected.type !== "group" && (
           <section aria-label="Note">
-            <h4>In the code</h4>
+            <h3>In the code</h3>
             <p className={detail?.note ? "code-graph-note" : "muted"}>
               {detail
                 ? (detail.note ?? "No documentation comment recorded.")
@@ -381,9 +381,9 @@ export function CodeGraphPanel({
       {error && <p className="message error-message">{error}</p>}
       {source && (
         <section aria-label="Source">
-          <h4>
+          <h3>
             Source · lines {source.line}–{source.endLine}
-          </h4>
+          </h3>
           <pre className="code-graph-source">
             {source.text.split("\n").map((line, i) => (
               <span key={i}>
@@ -397,7 +397,7 @@ export function CodeGraphPanel({
           )}
         </section>
       )}
-    </aside>
+    </section>
   );
 }
 
