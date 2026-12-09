@@ -246,15 +246,20 @@ export function nativeRecordsOfRows(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
   // A target that may not resolve: not known, and not a native record's ID
-  // unless conflicted. A record whose body holds a `\u` escape is always
-  // given: SQLite reads a lone surrogate otherwise than JavaScript does. A
-  // native ID is looked up by its index alone (`+`): its document is only
+  // unless conflicted. One holding U+FFFD is always given: a lone surrogate
+  // is stored so, and then compares otherwise than JavaScript compares it.
+  // A native ID is looked up by its index alone (`+`): its document is only
   // checked.
   const outside = (target: string) =>
-    `(${target} NOT IN (SELECT value FROM json_each(:known)) AND (substr(${target}, 1, 5) <> 'plan:' OR ${target} IN (SELECT value FROM json_each(:conflicted)) OR NOT EXISTS (SELECT 1 FROM plan_records AS p WHERE p.id = substr(${target}, 6) AND ${nativeSql(paths, "+p.document")})))`;
+    `(instr(${target}, char(65533)) > 0 OR (${target} NOT IN (SELECT value FROM json_each(:known)) AND (substr(${target}, 1, 5) <> 'plan:' OR ${target} IN (SELECT value FROM json_each(:conflicted)) OR NOT EXISTS (SELECT 1 FROM plan_records AS p WHERE p.id = substr(${target}, 6) AND ${nativeSql(paths, "+p.document")}))))`;
+  // Driven by the indexes: each of the document's parents judged once, its
+  // links by their own rows, then the records they belong to.
   const linkingOutside = db.prepare(
-    `SELECT r.document, r.position, ${exactBody("r")} AS body FROM plan_records AS r WHERE r.document = :path AND (instr(r.body, '\\u') > 0 OR (r.parent IS NOT NULL AND ${outside("r.parent")}) OR EXISTS (SELECT 1 FROM plan_record_links AS l WHERE l.document = r.document AND l.position = r.position AND ${outside("l.target")})) ORDER BY r.position`,
+    `SELECT r.document, r.position, ${exactBody("r")} AS body FROM plan_records AS r WHERE r.document = :path AND r.position IN (` +
+      `SELECT q.position FROM plan_records AS q WHERE q.document = :path AND q.parent IN (SELECT d.parent FROM (SELECT DISTINCT parent FROM plan_records WHERE document = :path AND parent IS NOT NULL) AS d WHERE ${outside("d.parent")}) ` +
+      `UNION SELECT l.position FROM plan_record_links AS l WHERE l.document = :path AND ${outside("l.target")}) ORDER BY r.position`,
   );
+
   const linksInto = db.prepare(
     `SELECT l.ordinal, r.document, r.position, ${exactBody("r")} AS body FROM plan_record_links AS l JOIN plan_records AS r ON r.document = l.document AND r.position = l.position WHERE l.target = ? AND ${nativeSql(paths, "l.document")}`,
   );
