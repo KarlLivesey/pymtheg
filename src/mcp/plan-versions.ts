@@ -543,8 +543,8 @@ export function registerPlanVersionTools(
               : !order.total
                 ? "Nothing is left to build in this version: finish it to start the next."
                 : order.cyclesTotal
-                  ? `Build the ready items first, in this order. ${order.cyclesTotal} cycle(s) of waiting cannot be ordered (cycles): break each by building one member first or by changing a connection (plan disconnect).`
-                  : "Build the ready items first, in this order; each later item waits for those listed in waitsFor. Link each one's code as it is written (plan with code, or acceptProposals from status).",
+                  ? `Build the ready records first, in this order. ${order.cyclesTotal} cycle(s) of waiting cannot be ordered (cycles): break each by building one member first or by changing a connection (plan disconnect).`
+                  : "Build the ready records first, in this order; each later record waits for those listed in waitsFor. Link each one's code as it is written (plan with code, or acceptProposals from status).",
           };
         } else if (a.action === "drift") {
           const drift = await planDrift({ ...options, ...page });
