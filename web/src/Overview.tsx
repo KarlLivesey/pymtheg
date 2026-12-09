@@ -480,35 +480,39 @@ export function Overview({
           )
         )}
       </article>
-      <article className="overview-card" aria-label="Issues and checks">
-        <h2>Issues and checks</h2>
+      <article className="overview-card" aria-label="Findings and checks">
+        <h2>Findings and checks</h2>
         {issues ? (
           <p className="overview-headline">
             <strong className={issues.total ? "overview-warn" : ""}>
               {issues.total}
             </strong>{" "}
-            open {issues.total === 1 ? "issue" : "issues"}
+            need attention
           </p>
         ) : (
           <div className="overview-skeleton overview-headline" />
         )}
+        {report && (
+          // The last check's findings, as the editor's Findings tab lists them.
+          <p className="overview-line">
+            Last check:{" "}
+            <button
+              className="overview-link"
+              onClick={() => onOpen({ to: "editor" })}
+            >
+              <span className={checked.issues ? "overview-bad" : ""}>
+                {checked.issues} design{" "}
+                {checked.issues === 1 ? "finding" : "findings"}
+              </span>{" "}
+              ·{" "}
+              <span className={checked.pending ? "overview-warn" : ""}>
+                {checked.pending} pending{" "}
+                {checked.pending === 1 ? "check" : "checks"}
+              </span>
+            </button>
+          </p>
+        )}
         <ul className="overview-rows">
-          {report && (
-            <>
-              <Row
-                label="Design issues in the last check"
-                value={checked.issues}
-                tone={checked.issues ? "bad" : ""}
-                onClick={() => onOpen({ to: "editor" })}
-              />
-              <Row
-                label="Pending checks"
-                value={checked.pending}
-                tone={checked.pending ? "warn" : ""}
-                onClick={() => onOpen({ to: "editor" })}
-              />
-            </>
-          )}
           {issues &&
             Object.entries(issues.byKind).map(([kind, count]) => (
               <Row key={kind} label={capital(words(kind))} value={count} />

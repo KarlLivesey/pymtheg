@@ -86,7 +86,7 @@ try {
     overview.getByRole("article", { name: "Design to code" }),
   ).toContainText("Links that hold2");
   await expect(
-    overview.getByRole("article", { name: "Issues and checks" }),
+    overview.getByRole("article", { name: "Findings and checks" }),
   ).toContainText("Not read:");
   await page.unroute("**/api/overview/checks");
   const audit = await new AxeBuilder({ page })

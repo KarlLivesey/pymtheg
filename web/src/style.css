@@ -4653,3 +4653,9 @@ div.overview-skeleton.overview-headline {
   font-size: 22px;
   margin: 0 0 var(--space-4);
 }
+.overview-line .overview-bad {
+  color: #a3261f;
+}
+.overview-line .overview-warn {
+  color: #8a5a00;
+}
