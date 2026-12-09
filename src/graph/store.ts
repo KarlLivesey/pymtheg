@@ -136,6 +136,14 @@ export function filesAtUnhooked(
   }
   return files;
 }
+/** `filesAt` without each result's symbols and links (`lightFiles`). */
+export function lightFilesAt(
+  store: SqliteGraphStore,
+  paths: readonly string[],
+): GraphFile[] {
+  store.readCheckpoint?.();
+  return fileRows.lightFiles(store.db, paths);
+}
 /** The stored result of each path as JSON text, decoding no record. */
 export function factsTextAt(
   store: SqliteGraphStore,
