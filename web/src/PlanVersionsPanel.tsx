@@ -280,18 +280,23 @@ export function PlanVersionsPanel({
         onIndexed={() => readNow(versions.current, read)}
       />
       {status?.versions.length ? (
-        <nav aria-label="Versions" className="tabs">
-          {status.versions.map((ver) => (
-            <button
-              key={ver.id}
-              aria-pressed={v?.id === ver.id}
-              onClick={() => setSelected(ver.id)}
-            >
-              {ver.id}
-              {ver.title ? ` — ${ver.title}` : ""} ({ver.status})
-            </button>
-          ))}
-        </nav>
+        // One choice of version, however many there are; the view opens on
+        // the version the server picks (the open one).
+        <div className="version-picker">
+          <label htmlFor="plan-version-choice">Version</label>
+          <select
+            id="plan-version-choice"
+            value={v?.id ?? ""}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            {status.versions.map((ver) => (
+              <option key={ver.id} value={ver.id}>
+                {ver.id}
+                {ver.title ? ` — ${ver.title}` : ""} ({ver.status})
+              </option>
+            ))}
+          </select>
+        </div>
       ) : status ? (
         <p className="muted">No plan version yet.</p>
       ) : null}

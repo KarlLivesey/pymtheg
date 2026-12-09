@@ -2540,6 +2540,23 @@ select {
   padding: 16px;
   font: 12px/1.7 monospace;
 }
+/* Plan versions: one choice of version. */
+.version-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 16px;
+  font-weight: 600;
+  color: #49616e;
+}
+/* Needs attention: the records with one kind of gap. */
+.attention-items {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: grid;
+  gap: 6px;
+}
 .planning-overview {
   margin: 24px 0;
   background: white;

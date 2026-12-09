@@ -384,7 +384,7 @@ try {
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
-  await panel.getByRole("button", { name: "v1 (finished)" }).click();
+  await panel.getByLabel("Version", { exact: true }).selectOption("v1");
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
   );
