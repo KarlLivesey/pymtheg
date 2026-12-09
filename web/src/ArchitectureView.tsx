@@ -550,8 +550,16 @@ export function ArchitectureView({
           setNotice={setNotice}
           load={load}
           setNaming={(open) => {
+            // Back to More only when the closing form had focus (or had
+            // already lost it to the page); a user who moved on while a
+            // save was pending keeps their place.
+            const active = document.activeElement;
+            const fromForm =
+              !active ||
+              active === document.body ||
+              !!active.closest('form[aria-label="Name current version"]');
             setNaming(open);
-            if (!open) moreButton.current?.focus();
+            if (!open && fromForm) moreButton.current?.focus();
           }}
         />
       )}

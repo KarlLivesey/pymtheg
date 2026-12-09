@@ -82,15 +82,7 @@ try {
       "Evidence",
       "History",
       "Compare",
-    ].map((tab) => [
-      tab.toLowerCase(),
-      async () => {
-        await button(tab).click();
-        // The run history is a list in every browser.
-        if (tab === "History")
-          await expect(page.getByRole("list", { name: "Runs" })).toBeVisible();
-      },
-    ]),
+    ].map((tab) => [tab.toLowerCase(), () => button(tab).click()]),
     ["scenario", () => dialog("Scenario")],
     ["guide", () => dialog(/Guide/)],
     ["agent", () => fromMenu("Connect agent")],

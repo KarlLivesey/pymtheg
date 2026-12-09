@@ -46,10 +46,26 @@ try {
   await form
     .getByLabel("Version name", { exact: true })
     .fill("Ready for API review");
+  // A user who moves on while the save is pending keeps their place: the
+  // save is held, a tab is chosen, and the tab keeps focus once it lands.
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route("**/api/architecture/checkpoint", async (route) => {
+    await held;
+    await route.continue();
+  });
   await form
     .getByRole("button", { name: "Save named version", exact: true })
     .click();
+  const changes = page.getByRole("button", {
+    name: "Revision changes",
+    exact: true,
+  });
+  await changes.click();
+  await expect(changes).toBeFocused();
+  release();
   await expect(form).toHaveCount(0);
+  await expect(changes).toBeFocused();
   const current = (await studio.architectureOverview(app.service)).index;
   assert.notEqual(current.id, original.id);
   assert.equal(current.snapshotHash, original.snapshotHash);
