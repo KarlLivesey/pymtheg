@@ -212,7 +212,7 @@ export async function studioOverviewChecks(
   const { active, options } = await checked(service, errors, signal);
   if (!active) return { issues: null, checks: null, errors };
   const issues = await part(errors, "issues", () =>
-    studio.architectureWork(service, active, signal),
+    studio.architectureWork(service, active, signal, options.designLoaded),
   );
   // Gates are read only when the head holds one: reading them reads every
   // record's owner.

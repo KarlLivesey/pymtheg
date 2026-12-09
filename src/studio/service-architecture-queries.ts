@@ -452,6 +452,9 @@ export async function architectureWork(
   sources: SourceCatalogues,
   revision: string,
   signal: AbortSignal = new AbortController().signal,
+  /** The caller checked the design folder for this answer already (as
+   * CodeLinkOptions' `designLoaded`): it is not checked again. */
+  designLoaded = false,
 ) {
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreRowsView(store, revision) : undefined;
@@ -493,7 +496,7 @@ export async function architectureWork(
   // The plan reads below (answers, linked code, drift) read the store as one
   // check of the design folder, made here, loaded it: one for the page
   // rather than one each.
-  if (current) await loadDesignTextForRead(architecture.root);
+  if (current && !designLoaded) await loadDesignTextForRead(architecture.root);
   const answers = current
     ? await planQuestionAnswers({
         root: architecture.root,

@@ -313,12 +313,14 @@ export async function architectureWork(
   service: StudioService,
   revision: string,
   signal?: AbortSignal,
+  designLoaded = false,
 ) {
   return queries.architectureWork(
     service.architecture,
     service.sources,
     revision,
     signal,
+    designLoaded,
   );
 }
 
