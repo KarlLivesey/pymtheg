@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { executeGraph } from "../dist/graph/commands.js";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { formatGraph } from "../dist/cli/graph.js";
 
 async function project(run) {
@@ -246,12 +247,27 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       assert.ok(stale.staleFiles.some((f) => f.path === "go/code.go"));
       assert.equal(stale.data.symbol.name, "LeafGo");
       await writeFile(path, source.replaceAll("LeafGo", "NewGoX"));
+      resetGraphWork();
       const fresh = await executeGraph({
         command: "symbol",
         args: ["NewGoX"],
         root,
       });
       assert.equal(fresh.sync.mode, "updated");
+      // Only Go's input changed: the other modules keep their analysis
+      // without reading their input.
+      const { counts } = graphWork;
+      assert.deepEqual(
+        ["go", "rust", "typescript"].map((id) => [
+          counts[`analyze.${id}.unchanged`] ?? 0,
+          `analyze.${id}.inputFiles` in counts,
+        ]),
+        [
+          [0, true],
+          [1, false],
+          [1, false],
+        ],
+      );
       assert.equal(fresh.data.symbol.name, "NewGoX");
       assert.deepEqual(fresh.staleFiles, []);
       await writeFile(
