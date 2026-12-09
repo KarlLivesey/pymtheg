@@ -50,9 +50,16 @@ export interface Filtered {
 export const shownStatus = (
   e: Pick<Filtered, "id" | "status">,
   codeStatuses: Readonly<Record<string, string>>,
-): string =>
-  (e.id.startsWith("plan:") ? codeStatuses[e.id.slice(5)] : undefined) ??
-  e.status;
+): string => {
+  // A record's own entry only: an ID such as `constructor` names no code
+  // status by inheritance.
+  const id = e.id.startsWith("plan:") ? e.id.slice(5) : undefined;
+  return (
+    (id !== undefined && Object.hasOwn(codeStatuses, id)
+      ? codeStatuses[id]
+      : undefined) ?? e.status
+  );
+};
 
 /** Whether a record (shown as `status`) is one the browser lists. */
 export function recordMatches(
@@ -94,24 +101,19 @@ export interface RowsBlock {
  * space), and only the status is the request's: a match inside one side
  * or inside the status alone is found in SQL; one overlapping the status
  * and either side, or both sides around an empty one, only by reading the
- * record. Each placement of the query over the status and its two spaces
- * is tried against the characters known there.
+ * record. Such a match holds a space beside the status: the query holds the
+ * status with both its spaces, starts with the status's end (from inside
+ * it) and the space after, or ends with the space before and the status's
+ * start (into it). Linear in the query; the status is short.
  */
 export function crossesStatus(query: string, status: string): boolean {
-  const n = query.length,
+  const spaced = " " + status + " ",
     s = status.length;
-  // Position -1 and s are the spaces either side; 0..s-1 the status.
-  for (let start = -n; start <= s; start++) {
-    const end = start + n - 1;
-    if (end <= -1 || start >= s || (start >= 0 && end <= s - 1)) continue;
-    let fits = true;
-    for (let i = 0; i < n && fits; i++) {
-      const at = start + i;
-      if (at === -1 || at === s) fits = query[i] === " ";
-      else if (at >= 0 && at < s) fits = query[i] === status[at];
-    }
-    if (fits) return true;
-  }
+  if (query.includes(spaced)) return true;
+  for (let k = 1; k <= s; k++)
+    if (query.startsWith(spaced.slice(k))) return true;
+  for (let k = 2; k <= s + 1; k++)
+    if (query.endsWith(spaced.slice(0, k))) return true;
   return false;
 }
 
@@ -202,6 +204,17 @@ export function searchRows(
   const page = db.prepare(
     `SELECT r.document, r.position, ${exactBody("r")} AS body ${from} AND ${where} ORDER BY r.position LIMIT ? OFFSET ?`,
   );
+  // Whether the query could run across each shown status, once a request.
+  const crossing = new Map<string, boolean>();
+  const crosses = (status: string) => {
+    let found = crossing.get(status);
+    if (found === undefined)
+      crossing.set(
+        status,
+        (found = crossesStatus(ask.query, status.toLowerCase())),
+      );
+    return found;
+  };
   const inOrder = <K>(firsts: Map<K, number>) =>
     [...firsts].sort(([, a], [, b]) => a - b).map(([key]) => key);
   /** The document's tally in SQL, or undefined when its records must be
@@ -221,8 +234,7 @@ export function searchRows(
       if (
         Number(r.unread) > 0 ||
         !ascii(status) ||
-        (ask.query.includes(" ") &&
-          crossesStatus(ask.query, status.toLowerCase()))
+        (ask.query.includes(" ") && crosses(status))
       )
         return undefined;
       owners.set(name, Math.min(owners.get(name) ?? first, first));

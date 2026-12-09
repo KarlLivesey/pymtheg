@@ -327,6 +327,8 @@ test("imported records, documents, versions, search and plans round-trip through
               status: "accepted",
             }),
             odd("U2", "Plain", { status: "accepted", detail: "proposed site" }),
+            // An ID an object inherits: no code status names it.
+            odd("constructor", "Named like a property"),
           ]),
         },
         { path: "odd/plan.json", text: plan([odd("S1", "Lone \ud800 one")]) },
@@ -353,6 +355,7 @@ test("imported records, documents, versions, search and plans round-trip through
         "\ud800",
         "zzz",
         "lone",
+        "a ".repeat(4000) + "proposed",
       ])
         for (const filter of [
           {},
@@ -360,6 +363,7 @@ test("imported records, documents, versions, search and plans round-trip through
           { kind: "requirement" },
           { state: "accepted" },
           { state: "built" },
+          { state: "proposed" },
           { conflicts: true },
         ])
           for (const page of [
@@ -391,6 +395,23 @@ test("imported records, documents, versions, search and plans round-trip through
     // SQL answers the native plan's pages (a document it would read
     // otherwise, or whose status a query could run across, is read whole as
     // it answers); a query holding a lone surrogate is read whole.
+    assert.ok(
+      (
+        await studio.architectureRecordsPage(
+          app.service,
+          undefined,
+          {},
+          {
+            state: "proposed",
+            query: "named like a property",
+            offset: 0,
+            limit: 100,
+          },
+        )
+      ).items.some(
+        (r) => r.id === "plan:constructor" && r.status === "proposed",
+      ),
+    );
     const answered = (query) =>
       records.searchRows({ query, codeStatuses: codes });
     const blocks = answered("paged");
