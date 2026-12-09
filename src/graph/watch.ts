@@ -13,6 +13,7 @@
  * may have changed: the inventory reads it again (live-inventory.ts).
  */
 import { watch, type FSWatcher } from "node:fs";
+import { folderIdentity } from "../shared/file-stat.js";
 import { readFile, readdir, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
@@ -33,6 +34,13 @@ export interface ProjectWatch {
   readonly changed: (path: string) => void;
   readonly failed: (reason: string) => void;
   closed: boolean;
+  /** Enter every folder, as a walk with no rules at all would (the design
+   * folder's scan): none is skipped, not even an always-excluded one. */
+  readonly everything: boolean;
+  /** Each watched folder's identity (device and inode) when its watch was
+   * set, the same just before and after: a watch follows its folder, so a
+   * folder at that path now with another identity is not watched. */
+  readonly identities: Map<string, string>;
 }
 
 /** Filesystems whose change events are not reliable (statfs magic numbers). */
@@ -56,6 +64,7 @@ export async function watchProject(
   filter: SourceFilter | undefined,
   changed: (path: string) => void,
   failed: (reason: string) => void,
+  { everything = false }: { everything?: boolean } = {},
 ): Promise<ProjectWatch | { unavailable: string }> {
   try {
     const kind = unreliable.get(Number((await statfs(root)).type));
@@ -73,11 +82,15 @@ export async function watchProject(
     changed,
     failed,
     closed: false,
+    everything,
+    identities: new Map(),
   };
   try {
     if (process.platform === "linux") await watchTree(state, "", false);
     else watchRecursive(state);
-    watchSettings(state);
+    // A walk of every folder has no rules to follow, so none to watch; and
+    // a settings folder inside it is one of its own (`watchers` by path).
+    if (!everything) watchSettings(state);
   } catch (error) {
     closeWatch(state);
     return { unavailable: await refusal(error) };
@@ -89,6 +102,7 @@ export function closeWatch(state: ProjectWatch): void {
   state.closed = true;
   for (const watcher of state.watchers.values()) watcher.close();
   state.watchers.clear();
+  state.identities.clear();
 }
 
 /** Why a watch could not be set, in words a user can act on. */
@@ -128,6 +142,7 @@ async function watchTree(
       Error(`the project has more than ${maxWatchedFolders} folders to watch`),
       { code: "EWATCHCAP" },
     );
+  const before = folderIdentity(join(state.root, folder));
   const watcher = watch(join(state.root, folder), (_event, name) => {
     if (state.closed) return;
     if (name === null) {
@@ -144,16 +159,19 @@ async function watchTree(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       watcher.close();
       state.watchers.delete(folder);
+      state.identities.delete(folder);
     } else fail(state, error);
   });
   state.watchers.set(folder, watcher);
+  const after = folderIdentity(join(state.root, folder));
+  if (before !== null && before === after) state.identities.set(folder, after);
   const entries = await readdir(join(state.root, folder), {
     withFileTypes: true,
   }).catch(() => []);
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const path = folder ? `${folder}/${entry.name}` : entry.name;
-    const decision = walkEntry(state.filter, path, entry.name, true, ignored);
+    const decision = entered(state, path, entry.name, ignored);
     if (!decision.skip) await watchTree(state, path, decision.ignored);
   }
 }
@@ -167,7 +185,7 @@ async function enter(
 ): Promise<void> {
   const entries = await readdir(join(state.root, path)).catch(() => undefined);
   if (!entries || state.watchers.has(path)) return;
-  const decision = walkEntry(state.filter, path, name, true, parentIgnored);
+  const decision = entered(state, path, name, parentIgnored);
   if (decision.skip) return;
   try {
     await watchTree(state, path, decision.ignored);
@@ -180,6 +198,7 @@ async function enter(
 
 /** Elsewhere: one recursive watch, dropping paths the walk would not take. */
 function watchRecursive(state: ProjectWatch): void {
+  const before = folderIdentity(state.root);
   const watcher = watch(state.root, { recursive: true }, (_event, name) => {
     if (state.closed) return;
     if (name === null) {
@@ -187,11 +206,25 @@ function watchRecursive(state: ProjectWatch): void {
       return;
     }
     const path = String(name).split("\\").join("/");
-    if (walked(state.filter, path)) state.changed(path);
+    if (state.everything || walked(state.filter, path)) state.changed(path);
   });
   watcher.on("error", (error) => fail(state, error));
   state.watchers.set("", watcher);
+  const after = folderIdentity(state.root);
+  if (before !== null && before === after) state.identities.set("", after);
 }
+
+/** Whether a watch enters the folder `name` at `path`: as the walk would,
+ * or every folder (`everything`). */
+const entered = (
+  state: ProjectWatch,
+  path: string,
+  name: string,
+  parentIgnored: boolean,
+) =>
+  state.everything
+    ? { skip: false, ignored: false }
+    : walkEntry(state.filter, path, name, true, parentIgnored);
 
 /** Whether the walk can reach `path` through its folders. */
 function walked(filter: SourceFilter | undefined, path: string): boolean {
