@@ -14,6 +14,15 @@ import type {
 } from "./schema.js";
 import type { PlanContentListing, PlanListing } from "./plan-entity.js";
 
+/** One native plan document's records, counted: each kind where it first
+ * appears, and the identities its repeated records conflict on. Each is a
+ * planning record whose ID is `plan:<its ID>` (or a conflict's). */
+export interface NativeKinds {
+  document: string;
+  kinds: readonly { kind: string; count: number }[];
+  conflicts: readonly string[];
+}
+
 export interface ArchitectureView {
   readonly id: string;
   readonly documents: ArchitectureIndex["documents"];
@@ -52,6 +61,13 @@ export interface ArchitectureView {
    * order, for a view that reads those from where they are kept: a pass
    * that skips planning records need not read them. */
   residentEntities?(): Iterable<ArchitectureEntity>;
+  /** `listing`, each native plan document's records counted by kind where
+   * they stand (`NativeKinds`) instead of made: for a pass that only
+   * counts them. */
+  counted?(): Iterable<PlanListing | NativeKinds>;
+  /** `edges` but the native records' (whose edges carry no binding), in
+   * index order. */
+  residentEdges?(): Iterable<ArchitectureEdge>;
   /** Every edge, in index order. */
   edges(): Iterable<ArchitectureEdge>;
   /** The edges whose target starts with `prefix`, in index order (`edges`
