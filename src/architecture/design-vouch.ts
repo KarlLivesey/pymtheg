@@ -17,7 +17,14 @@
  *    release's load rule, with no write or load under way.
  * A read may lag an edit outside until the watch's notice of it arrives;
  * when a notice is lost (a full kernel event queue, which Node does not
- * report), by at most `vouchLifetimeMs`. */
+ * report), by at most `vouchLifetimeMs`, or the length of a full check it
+ * shared.
+ *
+ * A read arriving while a full read check runs may take that check's
+ * outcome, result or error, when the watch vouched for the whole time the
+ * check ran (`watchedThroughout`): it could vouch when the check started
+ * and still can at its end, with no notice since, and every folder the
+ * check read is watched as the folder its watch was set on. */
 import { join } from "node:path";
 import { folderIdentity } from "../shared/file-stat.js";
 import { openDatabase, storagePath } from "../storage/local.js";
@@ -55,6 +62,8 @@ interface Vouch {
   } | null;
   /** Reads vouched for, counted (for tests). */
   skipped: number;
+  /** Full read checks run, counted (for tests). */
+  checks: number;
 }
 const vouches = new Map<string, Vouch>();
 
@@ -72,7 +81,7 @@ export function setVouchClock(now: () => number): () => void {
 /** Lets `word` vouch for reads of `root` in this process; returns the
  * function that withdraws it. */
 export function vouchForReads(root: string, word: FolderWord): () => void {
-  const vouch: Vouch = { word, verified: null, skipped: 0 };
+  const vouch: Vouch = { word, verified: null, skipped: 0, checks: 0 };
   vouches.set(root, vouch);
   return () => {
     if (vouches.get(root) === vouch) vouches.delete(root);
@@ -135,29 +144,47 @@ export function vouched(root: string): boolean {
 /** How many reads of `root` its vouch has spared a check (for tests). */
 export const vouchedReads = (root: string) => vouches.get(root)?.skipped ?? 0;
 
-/** Runs a full read check of `root` and, when it ends well with the watch
- * vouching the same count from its start to its end, every folder the
- * check read watched, and the store holding the digest it checked, records
- * that for later reads. */
+/** How many full read checks of `root` ran under its vouch (for tests). */
+export const vouchedChecks = (root: string) => vouches.get(root)?.checks ?? 0;
+
+/** A full read check's outcome, and whether the watch vouched for the
+ * whole time it ran. */
+export interface Verified<T> {
+  outcome: PromiseSettledResult<T>;
+  watchedThroughout: boolean;
+}
+
+/** Runs a full read check of `root`: whether it ends well or not, says
+ * whether the watch vouched the same count from its start to its end with
+ * every folder the check read watched; when it ends well so, and the store
+ * holds the digest it checked, records that for later reads. */
 export async function verifying<T>(
   root: string,
   check: () => Promise<T>,
-): Promise<T> {
+): Promise<Verified<T>> {
   const vouch = vouches.get(root);
-  if (!vouch) return check();
+  if (!vouch)
+    return { outcome: await settled(check()), watchedThroughout: false };
+  vouch.checks++;
   const notices = watched(root, vouch.word, new Set()),
     at = clock(),
     folders = new Set<string>();
   vouch.verified = null;
-  const result = await walkedFolders.run(folders, check);
-  const digest = heldDigest(root);
-  if (
+  const outcome = await settled(walkedFolders.run(folders, check));
+  const watchedThroughout =
     notices !== null &&
-    digest !== null &&
     folders.size > 0 &&
     watched(root, vouch.word, folders) === notices &&
-    vouches.get(root) === vouch
-  )
-    vouch.verified = { notices, at, digest, folders };
-  return result;
+    vouches.get(root) === vouch;
+  if (watchedThroughout && outcome.status === "fulfilled") {
+    const digest = heldDigest(root);
+    if (digest !== null) vouch.verified = { notices, at, digest, folders };
+  }
+  return { outcome, watchedThroughout };
 }
+
+const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>
+  running.then(
+    (value) => ({ status: "fulfilled", value }),
+    (reason: unknown) => ({ status: "rejected", reason }),
+  );

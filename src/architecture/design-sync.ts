@@ -69,7 +69,7 @@ import { ArchitectureConflict, sourceRegistry } from "./import-merge.js";
 import { designFolder } from "../storage/layout.js";
 import { holdsDesignLock, withDesignLock } from "./design-lock.js";
 import { heldSave } from "./design-held-save.js";
-import { verifying, vouched } from "./design-vouch.js";
+import { type Verified, verifying, vouched } from "./design-vouch.js";
 import {
   dirty,
   heldPlan,
@@ -771,58 +771,88 @@ export async function loadDesignText(
 }
 
 type LoadResult = Awaited<ReturnType<typeof loadDesignText>>;
-/** Per checkout, the read checks shared by reads arriving together: the
- * one running and the one queued to start after it. */
+/** Per checkout, the read check running for reads arriving together. */
 interface ReadChecks {
   writer: HistoryWriter | undefined;
-  running: Promise<LoadResult> | null;
-  queued: Promise<LoadResult> | null;
+  running: Promise<Verified<LoadResult>> | null;
 }
 const readChecks = new Map<string, ReadChecks>();
 
+/** A check's outcome, as the read's own. */
+const outcomeOf = ({ outcome }: Verified<LoadResult>) =>
+  outcome.status === "fulfilled"
+    ? outcome.value
+    : Promise.reject(outcome.reason as Error);
+
 /**
  * `loadDesignText` before a read. Reads arriving together share a check:
- * one that arrives while a check runs waits for it and shares the next one,
- * which starts after it arrived. So every read is preceded by a check that
- * began after it, and a burst of reads costs two checks rather than one
- * each. A call chain holding the design lock checks on its own (a shared
- * check could be waiting for that lock), as does another writer's read.
+ * one that arrives while a check runs waits for it, and takes its outcome
+ * when the folder's watch vouched for the whole time it ran (no change
+ * noticed: design-vouch.ts); otherwise it shares the next check, which
+ * starts after that one ends. So every read is preceded by a check that
+ * began after it or that the watch vouches for, and a burst of reads costs
+ * at most two checks rather than one each. A call chain holding the design
+ * lock checks on its own (a shared check could be waiting for that lock),
+ * as does another writer's read. `signal` stops a check this call starts
+ * waiting for the design lock.
  */
 export function loadDesignTextForRead(
   root: string,
   writer?: HistoryWriter,
+  signal?: AbortSignal,
 ): Promise<LoadResult> {
   if (holdsDesignLock(root)) return loadDesignText(root, writer, false);
   // The folder's watch vouches it unchanged since a full check found the
   // store holding it (design-vouch.ts): no check.
   if (vouched(root)) return Promise.resolve("current");
-  const full = () => verifying(root, () => loadDesignText(root, writer, false));
-  let checks = readChecks.get(root);
-  if (!checks)
-    readChecks.set(root, (checks = { writer, running: null, queued: null }));
-  else if (checks.writer !== writer) return full();
-  const state = checks;
-  const run = () => {
-    const check = full();
-    state.running = check;
-    const ended = () => {
-      if (state.running === check) state.running = null;
-      if (!state.running && !state.queued && readChecks.get(root) === state)
-        readChecks.delete(root);
-    };
-    check.then(ended, ended);
-    return check;
+  const checks = readChecks.get(root);
+  if (checks && checks.writer !== writer)
+    return fullReadCheck(root, writer, signal).then(outcomeOf);
+  if (!checks?.running) return startReadCheck(root, writer, signal);
+  return checks.running.then((check) =>
+    check.watchedThroughout ? outcomeOf(check) : nextReadCheck(root, writer),
+  );
+}
+
+const fullReadCheck = (
+  root: string,
+  writer: HistoryWriter | undefined,
+  signal?: AbortSignal,
+) => verifying(root, () => loadDesignText(root, writer, false, signal));
+
+function startReadCheck(
+  root: string,
+  writer: HistoryWriter | undefined,
+  signal?: AbortSignal,
+): Promise<LoadResult> {
+  let state = readChecks.get(root);
+  if (!state) readChecks.set(root, (state = { writer, running: null }));
+  const check = fullReadCheck(root, writer, signal);
+  state.running = check;
+  const checks = state;
+  // Settles first of all that wait for it: a read that waited and needs
+  // the next check finds this one ended.
+  const ended = () => {
+    if (checks.running === check) checks.running = null;
+    if (!checks.running && readChecks.get(root) === checks)
+      readChecks.delete(root);
   };
-  if (!state.running) return run();
-  return (state.queued ??= state.running
-    .then(
-      () => undefined,
-      () => undefined,
-    )
-    .then(() => {
-      state.queued = null;
-      return run();
-    }));
+  check.then(ended, ended);
+  return check.then(outcomeOf);
+}
+
+/** For a read that waited for a check it may not take: the check running
+ * now, which started after that one ended, or a new one. */
+function nextReadCheck(
+  root: string,
+  writer: HistoryWriter | undefined,
+): Promise<LoadResult> {
+  const checks = readChecks.get(root);
+  if (checks && checks.writer !== writer)
+    return fullReadCheck(root, writer).then(outcomeOf);
+  return checks?.running
+    ? checks.running.then(outcomeOf)
+    : startReadCheck(root, writer);
 }
 
 async function loadUnderLock(
