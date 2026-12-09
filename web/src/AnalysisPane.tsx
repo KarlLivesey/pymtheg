@@ -144,7 +144,7 @@ export function AnalysisPane({
               <strong className={issues ? "issue-number" : "zero"}>
                 {issues}
               </strong>
-              <span>Design issues</span>
+              <span>Findings</span>
             </button>
             <button
               onClick={() => {
