@@ -977,8 +977,7 @@ test("a planning record shows its requirement links to code and their state afte
         item: { ...newPlanItem(id), kind: "function", title, status },
       });
     const shownFunctions = {};
-    for (const r of (await ok("architecture/records-page?kind=function"))
-      .items)
+    for (const r of (await ok("architecture/records-page?kind=function")).items)
       shownFunctions[r.status] = (shownFunctions[r.status] ?? 0) + 1;
     const overview = await ok("overview");
     const counted = (keep) =>

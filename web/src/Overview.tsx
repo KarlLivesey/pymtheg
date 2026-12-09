@@ -281,7 +281,9 @@ export function Overview({
               <span className="overview-count">
                 <strong>{code.links.ok}</strong> linked
               </span>
-              <span className={`overview-count ${drifted ? "overview-warn" : ""}`}>
+              <span
+                className={`overview-count ${drifted ? "overview-warn" : ""}`}
+              >
                 <strong>{drifted}</strong> drifted
               </span>
               <span

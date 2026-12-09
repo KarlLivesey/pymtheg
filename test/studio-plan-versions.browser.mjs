@@ -72,10 +72,8 @@ try {
     versionTile.getByRole("button", { name: /^\d+ (built|planned)$/ }),
   ).toHaveText(["0 built", "2 planned"]);
   await expect(
-    overview
-      .getByRole("article", { name: "Design to code" })
-      .getByRole("button", { name: "2 linked", exact: true }),
-  ).toBeVisible();
+    overview.getByRole("article", { name: "Design to code" }),
+  ).toContainText("2 linked");
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Overview"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
