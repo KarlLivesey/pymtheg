@@ -330,21 +330,28 @@ export async function recordLinkProposal(
   input: CodeLinkOptions & { record: string },
 ): Promise<LinkProposal | null> {
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, async (store) => {
-    const rows = store && planRowsFresh(store.db) ? store.db : null;
-    const item = rows
-      ? planRecord(rows, input.record.replace(/^plan:/, ""))
-      : null;
-    if (!item?.location) return null;
-    const { summary } = await syncGraph(root, input);
-    const graph = openGraph(root);
-    if (!graph) return null;
-    try {
-      return graphStore.readCommandSnapshot(graph, () =>
-        proposeLink(graph, graphView(graph, summary.failedFiles), item),
-      );
-    } finally {
-      graphStore.close(graph);
-    }
-  });
+  return withStore(
+    root,
+    false,
+    input.writer,
+    async (store) => {
+      const rows = store && planRowsFresh(store.db) ? store.db : null;
+      const item = rows
+        ? planRecord(rows, input.record.replace(/^plan:/, ""))
+        : null;
+      if (!item?.location) return null;
+      const { summary } = await syncGraph(root, input);
+      const graph = openGraph(root);
+      if (!graph) return null;
+      try {
+        return graphStore.readCommandSnapshot(graph, () =>
+          proposeLink(graph, graphView(graph, summary.failedFiles), item),
+        );
+      } finally {
+        graphStore.close(graph);
+      }
+    },
+    false,
+    input.designLoaded,
+  );
 }
