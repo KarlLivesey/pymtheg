@@ -118,144 +118,151 @@ export function ScenarioDialog({
   }
   return (
     <div className="modal-backdrop">
-      <form
+      <div
         className="modal scenario-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="scenario-title"
-        onSubmit={(e) => {
-          e.preventDefault();
-          try {
-            const problems = scopeProblems(
-              selectedEntry,
-              scenarioOperations,
-              settings.scope,
-            );
-            if (problems.length) throw Error(problems.join(" "));
-            scenario({
-              file,
-              entry: entry || "local",
-              ...scenarioLimits(settings),
-              scope: JSON.parse(settings.scope) as unknown,
-            });
-            setSettingsError("");
-            onClose();
-          } catch (error) {
-            setSettingsError(String(error));
-          }
-        }}
       >
-        <span className="eyebrow">REPRODUCIBLE EXPLORATION</span>
-        <h2 id="scenario-title">Choose what to explore</h2>
-        <p>
-          Every result records its scope, assumptions and engine. Local checks
-          do not need a scenario.
-        </p>
-        {Object.keys(scenarios).length > 0 && (
-          <label>
-            Project scenario
-            <select
-              aria-label="Project scenario"
-              defaultValue=""
-              onChange={(e) => chooseScenario(e.target.value)}
-            >
-              <option value="" disabled>
-                Choose a saved scenario…
-              </option>
-              {Object.keys(scenarios).map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <div className="scenario-grid">
-          {(
-            [
-              ["seed", "Seed"],
-              ["maxSteps", "Maximum steps"],
-              ["maxSamples", "Sampled traces"],
-              ["timeoutMs", "Time budget (ms, empty for none)"],
-            ] as const
-          ).map(([key, label]) => (
-            <label key={key}>
-              {label}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            try {
+              const problems = scopeProblems(
+                selectedEntry,
+                scenarioOperations,
+                settings.scope,
+              );
+              if (problems.length) throw Error(problems.join(" "));
+              scenario({
+                file,
+                entry: entry || "local",
+                ...scenarioLimits(settings),
+                scope: JSON.parse(settings.scope) as unknown,
+              });
+              setSettingsError("");
+              onClose();
+            } catch (error) {
+              setSettingsError(String(error));
+            }
+          }}
+        >
+          <span className="eyebrow">REPRODUCIBLE EXPLORATION</span>
+          <h2 id="scenario-title">Choose what to explore</h2>
+          <p>
+            Every result records its scope, assumptions and engine. Local checks
+            do not need a scenario.
+          </p>
+          {Object.keys(scenarios).length > 0 && (
+            <label>
+              Project scenario
+              <select
+                aria-label="Project scenario"
+                defaultValue=""
+                onChange={(e) => chooseScenario(e.target.value)}
+              >
+                <option value="" disabled>
+                  Choose a saved scenario…
+                </option>
+                {Object.keys(scenarios).map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="scenario-grid">
+            {(
+              [
+                ["seed", "Seed"],
+                ["maxSteps", "Maximum steps"],
+                ["maxSamples", "Sampled traces"],
+                ["timeoutMs", "Time budget (ms, empty for none)"],
+              ] as const
+            ).map(([key, label]) => (
+              <label key={key}>
+                {label}
+                <input
+                  aria-label={label}
+                  className="text-input"
+                  inputMode="numeric"
+                  value={settings[key] ?? ""}
+                  onChange={(e) =>
+                    setSettings((old) => ({
+                      ...old,
+                      [key]:
+                        key === "seed"
+                          ? e.target.value
+                          : key === "timeoutMs" && e.target.value.trim() === ""
+                            ? null
+                            : Number(e.target.value),
+                    }))
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          <ScopeEditor
+            entry={selectedEntry}
+            operations={scenarioOperations}
+            value={settings.scope}
+            onChange={(scope) => setSettings((old) => ({ ...old, scope }))}
+          />
+          <section className="save-scenario">
+            <label>
+              Save this scenario as
               <input
-                aria-label={label}
                 className="text-input"
-                inputMode="numeric"
-                value={settings[key] ?? ""}
-                onChange={(e) =>
-                  setSettings((old) => ({
-                    ...old,
-                    [key]:
-                      key === "seed"
-                        ? e.target.value
-                        : key === "timeoutMs" && e.target.value.trim() === ""
-                          ? null
-                          : Number(e.target.value),
-                  }))
-                }
+                aria-label="Scenario name"
+                value={scenarioName}
+                onChange={(e) => {
+                  setScenarioName(e.target.value);
+                  setScenarioSaved("");
+                }}
+                placeholder="For example, small valid order"
               />
             </label>
-          ))}
-        </div>
-        <ScopeEditor
-          entry={selectedEntry}
-          operations={scenarioOperations}
-          value={settings.scope}
-          onChange={(scope) => setSettings((old) => ({ ...old, scope }))}
-        />
-        <section className="save-scenario">
-          <label>
-            Save this scenario as
-            <input
-              className="text-input"
-              aria-label="Scenario name"
-              value={scenarioName}
-              onChange={(e) => {
-                setScenarioName(e.target.value);
-                setScenarioSaved("");
-              }}
-              placeholder="For example, small valid order"
-            />
-          </label>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={!scenarioName.trim()}
-            onClick={() => void saveScenario()}
-          >
-            Save scenario to project
-          </button>
-          {scenarioSaved && <p role="status">{scenarioSaved}</p>}
-        </section>
-        <details>
-          <summary>Reproduce from the command line</summary>
-          <p>
-            Save the current source buffers first; download the scope beside
-            your project.
-          </p>
-          <pre>{command}</pre>
-          <button
-            type="button"
-            className="button secondary"
-            onClick={exportScope}
-          >
-            Download scenario.json
-          </button>
-        </details>
-        {settingsError && (
-          <p role="alert" className="settings-error">
-            {settingsError}
-          </p>
-        )}
-        <div className="modal-actions">
-          <button type="button" className="button secondary" onClick={onClose}>
-            Close
-          </button>
-          <button className="button primary">Apply scenario</button>
-        </div>
-      </form>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!scenarioName.trim()}
+              onClick={() => void saveScenario()}
+            >
+              Save scenario to project
+            </button>
+            {scenarioSaved && <p role="status">{scenarioSaved}</p>}
+          </section>
+          <details>
+            <summary>Reproduce from the command line</summary>
+            <p>
+              Save the current source buffers first; download the scope beside
+              your project.
+            </p>
+            <pre>{command}</pre>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={exportScope}
+            >
+              Download scenario.json
+            </button>
+          </details>
+          {settingsError && (
+            <p role="alert" className="settings-error">
+              {settingsError}
+            </p>
+          )}
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="button secondary"
+              onClick={onClose}
+            >
+              Close
+            </button>
+            <button className="button primary">Apply scenario</button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
