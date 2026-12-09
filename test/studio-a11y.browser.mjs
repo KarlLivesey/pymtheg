@@ -48,6 +48,12 @@ try {
     ).click();
     await page.getByRole("dialog").first().waitFor();
   };
+  // A screen that loads after opening is audited in its settled state: this
+  // project stores no architecture and has no code graph index.
+  const screen = async (name, settled) => {
+    await button(name).click();
+    await expect(page.getByRole("heading", { name: settled })).toBeVisible();
+  };
   const views = [
     ["workspace", async () => {}],
     ...[
@@ -63,8 +69,11 @@ try {
     ["guide", () => dialog(/Guide/)],
     ["agent", () => dialog("Connect agent")],
     ["project-setup", () => dialog("Project setup")],
-    ["architecture", () => button("Architecture").click()],
-    ["code-graph", () => button("Code graph").click()],
+    [
+      "architecture",
+      () => screen("Architecture", "Start with a requirement or decision"),
+    ],
+    ["code-graph", () => screen("Code graph", "No code graph yet")],
   ];
   for (const [view, open] of views) {
     await open();
