@@ -457,6 +457,74 @@ test("seeded edits through one production session each equal a cold index", asyn
         [],
       );
       dropSession(warmed);
+      // A parse is kept only under the options it was made with, those the
+      // compiler binds a file and collects its imports with among them:
+      // here only project 0 collects the script's JSX runtime import
+      // (isolatedModules), so project a's edit must not find the global the
+      // runtime declares.
+      const jsx = { jsx: "preserve", moduleDetection: "legacy" };
+      const runtime = tree({
+        "package.json": JSON.stringify({
+          name: "runtime-fixture",
+          private: true,
+          dependencies: { "demo-runtime": "1.0.0" },
+        }),
+        "node_modules/demo-runtime/package.json": JSON.stringify({
+          name: "demo-runtime",
+          version: "1.0.0",
+        }),
+        "node_modules/demo-runtime/jsx-runtime.d.ts":
+          "declare global {\n  function warmOnly(): void;\n}\nexport {};\n",
+        "a/tsconfig.json": JSON.stringify({ compilerOptions: jsx }),
+        "a/shared.tsx":
+          "/** @jsxImportSource demo-runtime */\nconst view = <div />;\n",
+        "a/main.ts": "export function main(): void {\n  void 1;\n}\n",
+        "0/tsconfig.json": JSON.stringify({
+          compilerOptions: { ...jsx, isolatedModules: true },
+        }),
+        "0/c.ts":
+          '/// <reference path="../a/shared.tsx" />\nexport const c = 1;\n',
+      });
+      try {
+        assert.equal(
+          (await index(runtime.root, indexSession())).sync.complete,
+          true,
+        );
+        const runtimeWarmed = indexSession();
+        await executeGraph(
+          { command: "sync", root: runtime.root, noSync: true },
+          { session: runtimeWarmed, warm: true },
+        );
+        assert.ok(runtimeWarmed.kept.size > 0);
+        runtime.write(
+          "a/main.ts",
+          "export function main(): void {\n  warmOnly();\n}\n",
+        );
+        assert.equal(
+          (await index(runtime.root, runtimeWarmed)).sync.complete,
+          true,
+        );
+        const store = openSqliteGraphStore(graphAt(runtime.root), undefined, {
+          readOnly: true,
+        });
+        try {
+          const call = graphStore
+            .files(store)
+            .find((file) => file.path === "a/main.ts")
+            .result.links.find((link) => link.targetName === "warmOnly");
+          assert.equal(call.data.targets, undefined);
+          assert.equal(call.data.libraryFacts, undefined);
+        } finally {
+          graphStore.close(store);
+        }
+        assert.deepEqual(
+          await differencesFromCold(runtime.base, runtime.root, production),
+          [],
+        );
+        dropSession(runtimeWarmed);
+      } finally {
+        rmSync(runtime.base, { recursive: true, force: true });
+      }
     } finally {
       rmSync(wasm.base, { recursive: true, force: true });
       rmSync(cancelled.base, { recursive: true, force: true });

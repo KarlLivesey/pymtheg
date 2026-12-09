@@ -54,7 +54,12 @@ import {
   underDirectory,
 } from "./project-paths.js";
 import { statistics } from "./module-claims.js";
-import { keptParses, sharedParses, type KeptParses } from "./project-parses.js";
+import {
+  keptParses,
+  recordedBytes,
+  sharedParses,
+  type KeptParses,
+} from "./project-parses.js";
 import { workspaceOutput } from "./project-resolution.js";
 import { sharedBaseRule } from "./project-shared-base.js";
 import {
@@ -181,6 +186,8 @@ export interface ProjectModel {
   memo: ModelMemo | undefined;
   /** The parses a scoped run keeps for the next, if any (`KeptParses`). */
   keptParses: () => KeptParses | undefined;
+  /** The heap the parses recorded for keeping are estimated to take. */
+  recordedBytes: () => number;
   dependencyLimit(group: ProjectGroup): boolean;
   groups: ProjectGroup[];
   manifests: readonly Manifest[];
@@ -688,6 +695,7 @@ export function projectModel(
   for (const entry of scansMemo.values()) memoBytes += entry.bytes;
   return {
     keptParses: () => keptParses(state.parses),
+    recordedBytes: () => recordedBytes(state.parses),
     memo: memo && {
       fresh: detached(freshKey),
       renames: renamesMemo,

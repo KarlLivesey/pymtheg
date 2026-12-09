@@ -174,7 +174,11 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     } else start();
   });
   /** Warms the session from the index a sync left (see `warm`). */
-  const warm = (root: string | undefined, inventory: WorkerInventory) => {
+  const warm = (
+    id: string,
+    root: string | undefined,
+    inventory: WorkerInventory,
+  ) => {
     const controller = new AbortController();
     const source = fixedSource(
       inventory.snapshot,
@@ -207,6 +211,9 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     warming = { controller, done };
     void done.then(() => {
       if (warming?.controller === controller) warming = undefined;
+      // What it keeps now, for the parent's bound on a resting worker,
+      // unless a request has started meanwhile (its own report follows).
+      if (!running) port.post({ kind: "memory", id, memory: resting() });
     });
   };
   async function run(
@@ -351,7 +358,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       answer.kind === "result" &&
       session.kept.size === 0
     )
-      warm(request.root, inventory);
+      warm(id, request.root, inventory);
   }
   port.post({ kind: "ready" });
 }

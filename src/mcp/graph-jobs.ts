@@ -409,9 +409,13 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
         answered.memory = m.memory;
         // A worker that keeps more than its bound between jobs is ended
         // now, not when it has been idle: only the next job's start-up is
-        // lost. No job has been sent to it since (`resting`).
+        // lost. No job has been sent to it since (`resting`). A later
+        // report (after an idle warm-up) ends it only while no other job
+        // has been sent.
+        const other = activeId(jobs);
         if (
           jobs.worker === worker &&
+          (other === null || other === answered.id) &&
           (jobs.retireAfter
             ? jobs.retireAfter(m.memory)
             : m.memory.liveBytes > jobs.restingBytes)

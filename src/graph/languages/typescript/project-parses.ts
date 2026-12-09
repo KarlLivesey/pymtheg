@@ -51,6 +51,9 @@ export interface SharedParses {
   kept: ReadonlyMap<string, Parsed>;
   /** Every parse this analysis accepted, when it records them for keeping. */
   recorded: Map<string, Parsed> | undefined;
+  /** The texts of the distinct files recorded, in characters. */
+  recordedCharacters: number;
+  counted: Set<ts.SourceFile>;
   /** A project built a second program (C-52): it reuses no kept parse, and
    * nothing this analysis parsed is kept. */
   rebuilt: boolean;
@@ -68,23 +71,31 @@ export const sharedParses = (
   current: new Map(),
   kept: kept?.files ?? new Map(),
   recorded: record ? new Map() : undefined,
+  recordedCharacters: 0,
+  counted: new Set(),
   rebuilt: false,
   again: false,
 });
 
 const keptKey = (key: string, name: string) => `${key}\0${name}`;
 
+/** Records a parse for keeping, counting each file's text once. */
+function record(shared: SharedParses, key: string, parsed: Parsed): void {
+  if (!shared.recorded) return;
+  shared.recorded.set(key, parsed);
+  if (shared.counted.has(parsed.file)) return;
+  shared.counted.add(parsed.file);
+  shared.recordedCharacters += parsed.text.length;
+}
+
+/** The heap the recorded parses are estimated to take. */
+export const recordedBytes = (shared: SharedParses): number =>
+  shared.recordedCharacters * KEPT_PARSE_BYTES_PER_CHARACTER;
+
 /** What this analysis's parses would keep, if within the bound. */
 export function keptParses(shared: SharedParses): KeptParses | undefined {
   if (!shared.recorded || shared.rebuilt) return undefined;
-  let characters = 0;
-  const counted = new Set<ts.SourceFile>();
-  for (const { text, file } of shared.recorded.values())
-    if (!counted.has(file)) {
-      counted.add(file);
-      characters += text.length;
-    }
-  let bytes = characters * KEPT_PARSE_BYTES_PER_CHARACTER;
+  let bytes = recordedBytes(shared);
   if (bytes > KEPT_PARSE_BYTES) return undefined;
   // Keys are copied: one built from a compiler path may share memory with
   // a text nothing else keeps. Each counts two bytes a character.
@@ -96,20 +107,60 @@ export function keptParses(shared: SharedParses): KeptParses | undefined {
   return bytes <= KEPT_PARSE_BYTES ? { files, bytes } : undefined;
 }
 
-/** The compiler's internal option list and key (TypeScript 5.9). */
+/** The compiler's internal option tables and key (TypeScript 5.9). */
+interface OptionDeclaration {
+  name: string;
+}
 const internals = ts as unknown as {
-  sourceFileAffectingCompilerOptions?: readonly unknown[];
+  optionDeclarations?: readonly OptionDeclaration[];
+  sourceFileAffectingCompilerOptions?: readonly OptionDeclaration[];
+  computedOptions?: Record<string, { dependencies?: readonly string[] }>;
   getKeyForCompilerOptions?: (
     options: ts.CompilerOptions,
     affecting: readonly unknown[],
   ) => string;
 };
-const affecting = internals.sourceFileAffectingCompilerOptions;
 const keyFor = internals.getKeyForCompilerOptions;
-if (!affecting || !keyFor)
+if (
+  !internals.optionDeclarations ||
+  !internals.sourceFileAffectingCompilerOptions ||
+  !internals.computedOptions ||
+  !keyFor
+)
   throw Error(
     "The pinned TypeScript compiler no longer exposes its source-file option key",
   );
+/**
+ * The options a file is parsed and bound with and its imports collected
+ * under: the compiler's own source-file options, with the two that its
+ * import collection and binder read without marking them (TypeScript 5.9:
+ * `getIsolatedModules` decides whether a script collects its JSX runtime
+ * and helper imports and whether it binds in strict mode;
+ * `shouldPreserveConstEnums` how a namespace binds), each with the options
+ * the compiler computes it from. A file records no module resolution in
+ * 5.9, so resolution options are the program's, not the parse's.
+ */
+const affecting = (() => {
+  const declarations = new Map(
+    internals.optionDeclarations.map((option) => [option.name, option]),
+  );
+  const names = new Set([
+    ...internals.sourceFileAffectingCompilerOptions.map(
+      (option) => option.name,
+    ),
+    "isolatedModules",
+    "preserveConstEnums",
+  ]);
+  for (const name of names)
+    for (const input of internals.computedOptions[name]?.dependencies ?? [])
+      names.add(input);
+  return [...names].map((name) => {
+    const option = declarations.get(name);
+    if (!option)
+      throw Error(`The pinned TypeScript compiler has no ${name} option`);
+    return option;
+  });
+})();
 
 /**
  * A program of `group` begins: the last program's files become reusable.
@@ -198,7 +249,7 @@ export function reuseParse(
     statistics.keptParses++;
   }
   shared.current.set(name, found);
-  shared.recorded?.set(keptKey(key, name), found);
+  record(shared, keptKey(key, name), found);
   return found.file;
 }
 
@@ -212,7 +263,7 @@ export function keepParse(
 ): void {
   const parsed = { key, text, file };
   shared.current.set(name, parsed);
-  shared.recorded?.set(keptKey(key, name), parsed);
+  record(shared, keptKey(key, name), parsed);
 }
 
 /** The compiler's library resolution and its module-resolution options. */

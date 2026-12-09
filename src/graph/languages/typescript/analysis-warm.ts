@@ -21,8 +21,14 @@ import {
   libraryFilesFor,
   projectModel,
   releaseLibraryFiles,
+  toVirtual,
 } from "./project.js";
-import { libraryFilesKey } from "./project-parses.js";
+import {
+  KEPT_PARSE_BYTES,
+  KEPT_PARSE_BYTES_PER_CHARACTER,
+  libraryFilesKey,
+} from "./project-parses.js";
+import type { ProjectGroup } from "./project.js";
 
 const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -47,7 +53,8 @@ function checked(host: ts.CompilerHost, signal: AbortSignal): ts.CompilerHost {
  * Builds and binds each project's program, as the session program of a
  * scoped analysis is built, recording the files it parses. Kept parses are
  * matched by text when reused, so files edited meanwhile are parsed again.
- * Between programs it yields and stops at the signal.
+ * Between programs it yields and stops at the signal, and it stops before a
+ * program that would take what it holds past what a first edit keeps.
  */
 export async function warmTypeScript(
   context: WarmContext,
@@ -65,10 +72,27 @@ export async function warmTypeScript(
       { previous: undefined },
       { kept: undefined },
     );
-    for (const group of model.groups) {
+    const characters = new Map(
+      context.files.map((file) => [toVirtual(file.path), file.text.length]),
+    );
+    const sizeOf = (group: ProjectGroup) =>
+      group.roots.reduce((sum, root) => sum + (characters.get(root) ?? 0), 0) *
+      KEPT_PARSE_BYTES_PER_CHARACTER;
+    // It keeps no more than a first edit would: the parses of one program,
+    // the largest (a first edit in it keeps them), within their bound. It
+    // builds programs largest first and stops before one that would take
+    // what it holds past that; while it builds, it holds one program more.
+    const groups = model.groups
+      .filter((group) => group.roots.length)
+      .sort((a, b) => sizeOf(b) - sizeOf(a));
+    const bound = Math.min(
+      KEPT_PARSE_BYTES,
+      groups.length ? sizeOf(groups[0]!) : 0,
+    );
+    for (const group of groups) {
       await yieldTurn();
       signal.throwIfAborted();
-      if (!group.roots.length) continue;
+      if (model.recordedBytes() + sizeOf(group) > bound) break;
       libraryFilesFor(libraryFilesKey(group));
       const program = ts.createProgram({
         rootNames: group.roots.filter(
