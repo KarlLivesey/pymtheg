@@ -18,6 +18,7 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import type { AgentWorkspace } from "./workspace.js";
 import * as studio from "../studio/service.js";
+import { keptView } from "../studio/service-revision-index.js";
 import { designBoundary } from "../architecture/design-local.js";
 import { sourceRegistryPath } from "../architecture/import-merge.js";
 
@@ -214,7 +215,14 @@ export function registerArchitectureTools(
         throw Error(
           "Continue search with the revision returned by its first page",
         );
-      const index = await studio.architectureView(workspace.access, a.revision);
+      // The records listing reads the revision as Studio's records page
+      // does (keptView: the active revision's planning records from the
+      // rows, an earlier revision as a side), never its whole index.
+      const index =
+        a.section === "records"
+          ? ((await keptView(workspace.access.architecture, a.revision))
+              ?.view ?? null)
+          : await studio.architectureView(workspace.access, a.revision);
       const boundary =
         "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
       if (!index)
