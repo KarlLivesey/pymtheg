@@ -19,8 +19,9 @@ import {
 } from "./plan-versions-table.js";
 import { codeLinkRows } from "./store-records.js";
 import {
-  recordedChangeList,
+  compareRecordedChanges,
   recordedRecords,
+  type RecordedChange,
 } from "../storage/recorded-history.js";
 
 type Version = DesignData["planVersions"][number];
@@ -148,10 +149,35 @@ export const designChange = (
 export function exportDesignData(db: Database): DesignData {
   const rows = exportDesignRows(db);
   const ids = new Set(rows.records.map((r) => r.id));
-  return {
-    ...rows,
-    changes: recordedChangeList(db).filter((c) => designChange(c, ids)),
-  };
+  return { ...rows, changes: designChanges(db, ids) };
+}
+
+/** Which recorded change bodies may be design changes (`designChange`),
+ * given the design record IDs as a JSON array: a change whose first record
+ * is not one is none, and is not read. A body SQLite cannot read as JSON is
+ * read and decided as any other. */
+const mayBeDesignChange =
+  "CASE WHEN json_valid(body) THEN json_array_length(body, '$.changes') = 0 OR json_extract(body, '$.changes[0].record') IN (SELECT value FROM json_each(?)) ELSE 1 END";
+
+/** The recorded changes that are the design data's (`designChange`), in
+ * order. Only those that may be are read into memory: a commit of a whole
+ * design's index is one change of every record, many megabytes. */
+function designChanges(
+  db: Database,
+  ids: ReadonlySet<string>,
+): DesignData["changes"] {
+  if (
+    !db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='recorded_changes'")
+      .get()
+  )
+    return [];
+  return db
+    .prepare(`SELECT body FROM recorded_changes WHERE ${mayBeDesignChange}`)
+    .all(JSON.stringify([...ids]))
+    .map((row) => JSON.parse(String(row.body)) as RecordedChange)
+    .filter((c) => designChange(c, ids))
+    .sort(compareRecordedChanges);
 }
 
 const conflict = (what: string) =>

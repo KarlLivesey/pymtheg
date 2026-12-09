@@ -299,10 +299,7 @@ export function BlockEditorCard({
         </div>
       )}
       {b.callResult?.hasOutcomeStep && (
-        <p className="visual-footnote">
-          This result already has outcome steps below. Edit those steps to
-          change how it is handled.
-        </p>
+        <p className="visual-footnote">Handled by the outcome steps below.</p>
       )}
       {b.callResult && !b.callResult.hasOutcomeStep && (
         <div className="visual-call-outcomes">
