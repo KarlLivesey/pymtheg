@@ -285,7 +285,11 @@ export function Editor(props: {
             backgroundColor: "#ffe5ad",
             borderBottom: "2px solid #df9d32",
           },
-          "&.cm-focused": { outline: "none" },
+          // An inset ring, so keyboard users see where focus is.
+          "&.cm-focused": {
+            outline: "2px solid var(--accent)",
+            outlineOffset: "-2px",
+          },
         }),
       ],
     };

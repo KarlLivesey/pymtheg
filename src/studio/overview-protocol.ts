@@ -30,7 +30,8 @@ export interface StudioOverview {
   /** Whether the project has a stored design (an architecture revision). */
   available: boolean;
   revision: string | null;
-  /** Planning records of each kind and status. */
+  /** Planning records of each kind and status, as Records shows each
+   * status. */
   records: { kind: string; status: string; count: number }[];
   code: {
     links: Record<OverviewLinkState, number>;
@@ -65,7 +66,9 @@ export interface StudioOverviewProgress {
     title: string;
     status: "open" | "finished";
     progress: OverviewProgress;
-    toBuild: { item: string; title: string; state: string }[];
+    /** The first items to build, as Plan versions orders them: what is
+     * ready first, what waits after (`ready` false). */
+    toBuild: { item: string; title: string; state: string; ready: boolean }[];
     toBuildTotal: number;
     missingCodeTotal: number;
   } | null;

@@ -94,17 +94,28 @@ function Row({
   note?: ReactNode;
   value: ReactNode;
   tone?: "warn" | "bad" | "" | undefined;
-  onClick: () => void;
+  /** Opens the view listing exactly what the row counts; without it the
+   * row is a count only. */
+  onClick?: (() => void) | undefined;
 }) {
+  const content = (
+    <>
+      <span>
+        {label}
+        {note && <small>{note}</small>}
+      </span>
+      <strong>{value}</strong>
+    </>
+  );
   return (
     <li>
-      <button className={`overview-row ${tone ?? ""}`} onClick={onClick}>
-        <span>
-          {label}
-          {note && <small>{note}</small>}
-        </span>
-        <strong>{value}</strong>
-      </button>
+      {onClick ? (
+        <button className={`overview-row ${tone ?? ""}`} onClick={onClick}>
+          {content}
+        </button>
+      ) : (
+        <div className={`overview-row ${tone ?? ""}`}>{content}</div>
+      )}
     </li>
   );
 }
@@ -229,6 +240,11 @@ export function Overview({
     ? version.progress.built + version.progress.accepted
     : 0;
   const code = data?.code ?? null;
+  // Records shown with `state`, as Records' filter for it lists them.
+  const shownStatus = (state: string) =>
+    records
+      .filter((r) => r.status === state)
+      .reduce((n, r) => n + r.count, 0);
   const drifted = code
     ? code.links.changed + code.links.moved + code.links.ambiguous
     : 0;
@@ -340,7 +356,7 @@ export function Overview({
                 <h3>Next to build</h3>
                 <ul className="overview-list" aria-label="Next to build">
                   {version.toBuild.map((i) =>
-                    record("plan:" + i.item, i.title),
+                    record("plan:" + i.item, i.title, i.ready ? "" : "waits"),
                   )}
                   {version.toBuildTotal > version.toBuild.length && (
                     <li className="muted">
@@ -352,11 +368,19 @@ export function Overview({
             )}
           </>
         ) : (
+          // Plan versions needs a stored plan: without one, a first record.
           <button
             className="overview-link"
-            onClick={() => onOpen({ to: "architecture", view: "versions" })}
+            onClick={() =>
+              onOpen({
+                to: "architecture",
+                view: data?.available ? "versions" : "records",
+              })
+            }
           >
-            No version yet: start one
+            {data?.available
+              ? "No version yet: start one"
+              : "No plan yet: add a planning record"}
           </button>
         )}
         {failed("version")}
@@ -380,22 +404,39 @@ export function Overview({
                 code items linked
               </p>
               <ul className="overview-rows">
+                {/* Records by the status Records shows: each opens that
+                    filter. Links by state are counts only. */}
+                {(["built", "unverified", "planned"] as const).map(
+                  (state) => (
+                    <Row
+                      key={state}
+                      label={
+                        state === "planned"
+                          ? "Planned, not built"
+                          : capital(state)
+                      }
+                      value={shownStatus(state)}
+                      tone={
+                        state === "unverified" && shownStatus(state)
+                          ? "warn"
+                          : ""
+                      }
+                      onClick={() =>
+                        onOpen({ to: "architecture", view: "records", state })
+                      }
+                    />
+                  ),
+                )}
+                <Row label="Links that hold" value={code.links.ok} />
                 <Row
-                  label="Links that hold"
-                  value={code.links.ok}
-                  onClick={() => onOpen({ to: "code-graph" })}
-                />
-                <Row
-                  label="Code changed since linked"
+                  label="Links whose code changed"
                   value={drifted}
                   tone={drifted ? "warn" : ""}
-                  onClick={() => onOpen({ to: "architecture", view: "work" })}
                 />
                 <Row
-                  label="Linked code missing"
+                  label="Links whose code is missing"
                   value={code.links.missing}
                   tone={code.links.missing ? "bad" : ""}
-                  onClick={() => onOpen({ to: "architecture", view: "work" })}
                 />
               </ul>
               {code.worst.length > 0 && (
@@ -440,12 +481,7 @@ export function Overview({
           )}
           {issues &&
             Object.entries(issues.byKind).map(([kind, count]) => (
-              <Row
-                key={kind}
-                label={capital(words(kind))}
-                value={count}
-                onClick={() => onOpen({ to: "architecture", view: "work" })}
-              />
+              <Row key={kind} label={capital(words(kind))} value={count} />
             ))}
           {!!gates?.total && (
             <Row

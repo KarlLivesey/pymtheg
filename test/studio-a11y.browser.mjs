@@ -37,20 +37,46 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
   const results = [];
-  for (const view of ["workspace", "structure", "scenario", "guide", "agent"]) {
-    if (view !== "workspace")
-      await page
-        .getByRole("button", {
-          name:
-            view === "structure"
-              ? "Structure"
-              : view === "scenario"
-                ? "Scenario"
-                : view === "agent"
-                  ? "Connect agent"
-                  : /Guide/,
-        })
-        .click();
+  // Every main screen: the design editor and its analysis views, its
+  // dialogs, the architecture workspace and the code graph.
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const dialog = async (name) => {
+    await (
+      typeof name === "string"
+        ? button(name)
+        : page.getByRole("button", { name })
+    ).click();
+    await page.getByRole("dialog").first().waitFor();
+  };
+  // A screen that loads after opening is audited in its settled state: this
+  // project stores no architecture and has no code graph index.
+  const screen = async (name, settled) => {
+    await button(name).click();
+    await expect(page.getByRole("heading", { name: settled })).toBeVisible();
+  };
+  const views = [
+    ["workspace", async () => {}],
+    ...[
+      "Work",
+      "Trace",
+      "Structure",
+      "Code",
+      "Evidence",
+      "History",
+      "Compare",
+    ].map((tab) => [tab.toLowerCase(), () => button(tab).click()]),
+    ["scenario", () => dialog("Scenario")],
+    ["guide", () => dialog(/Guide/)],
+    ["agent", () => dialog("Connect agent")],
+    ["project-setup", () => dialog("Project setup")],
+    [
+      "architecture",
+      () => screen("Architecture", "Start with a requirement or decision"),
+    ],
+    ["code-graph", () => screen("Code graph", "No code graph yet")],
+  ];
+  for (const [view, open] of views) {
+    await open();
     const audit = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze();
@@ -66,9 +92,8 @@ try {
         })),
       })),
     });
-    if (view === "structure")
-      await page.getByRole("button", { name: "Findings", exact: true }).click();
-    else if (view !== "workspace") await page.keyboard.press("Escape");
+    for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
+      await page.keyboard.press("Escape");
   }
   const originalScriptPolicy = await page.evaluate(
     () => globalThis.__pymCspViolations,
@@ -113,7 +138,7 @@ try {
   if (results.some((r) => r.violations.length))
     throw Error(JSON.stringify(results, null, 2));
   console.log(
-    "WCAG 2/2.1 A/AA automated scan: workspace, structure, scenario, guide and agent connection have no violations.",
+    `WCAG 2/2.1 A/AA automated scan: ${views.map(([view]) => view).join(", ")} have no violations.`,
   );
 } finally {
   await browser?.close();

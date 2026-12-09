@@ -4396,7 +4396,7 @@ select {
   color: var(--ink);
   text-align: left;
 }
-.overview-row:hover {
+button.overview-row:hover {
   background: var(--surface-subtle);
 }
 .overview-row small {

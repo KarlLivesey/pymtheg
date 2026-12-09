@@ -964,6 +964,59 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("architecture/code-links?record=plan:R1")).links,
       [],
     );
+    // The Overview counts each record by the status Records shows, so a
+    // count and the filter it opens agree: an accepted function with no
+    // code is planned, a superseded one stays superseded.
+    for (const [id, title, status] of [
+      ["F2", "later", "accepted"],
+      ["F3", "older", "superseded"],
+    ])
+      await ok("architecture/plan", {
+        revision: (await ok("architecture")).index.id,
+        label: "Plan " + title,
+        item: { ...newPlanItem(id), kind: "function", title, status },
+      });
+    const shownFunctions = {};
+    for (const r of (await ok("architecture/records-page?kind=function")).items)
+      shownFunctions[r.status] = (shownFunctions[r.status] ?? 0) + 1;
+    const overview = await ok("overview");
+    const counted = (keep) =>
+      Object.fromEntries(
+        overview.design.records
+          .filter((r) => keep(r))
+          .map((r) => [r.status, r.count]),
+      );
+    assert.deepEqual(
+      counted((r) => r.kind === "function"),
+      shownFunctions,
+    );
+    assert.equal(shownFunctions.superseded, 1);
+    assert.equal(
+      overview.design.records
+        .filter((r) => r.status === "planned")
+        .reduce((n, r) => n + r.count, 0),
+      (await ok("architecture/records-page?state=planned")).total,
+    );
+    // Next to build in the order Plan versions gives: N1 waits for N2.
+    await changePlanVersion({
+      root,
+      action: "start",
+      id: "v1",
+      items: [
+        {
+          item: "N1",
+          title: "first planned",
+          kind: "function",
+          connections: [{ kind: "depends-on", to: "N2" }],
+        },
+        { item: "N2", title: "second planned", kind: "function" },
+      ],
+    });
+    assert.deepEqual(
+      (await ok("overview")).version.toBuild.map((i) => [i.item, i.ready]),
+      (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
+    );
+    assert.equal((await ok("overview")).version.toBuild[0].item, "N2");
   }));
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>

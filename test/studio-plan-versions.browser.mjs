@@ -72,10 +72,8 @@ try {
     "0 of 2 done",
   );
   await expect(
-    overview
-      .getByRole("article", { name: "Design to code" })
-      .getByRole("button", { name: /^Links that hold/ }),
-  ).toContainText("2");
+    overview.getByRole("article", { name: "Design to code" }),
+  ).toContainText("Links that hold2");
   // A second opening shows the last answer at once, before the checked one.
   const last = await fetch(new URL("/api/overview?cached=1", app.url), {
     headers: { Authorization: "Bearer " + app.token },

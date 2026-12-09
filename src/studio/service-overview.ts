@@ -8,6 +8,7 @@
  * arriving together (`loadDesignTextForRead`). */
 import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import { planOverview } from "../architecture/plan-overview.js";
+import { planBuildOrder } from "../architecture/plan-next.js";
 import { planVersionStatus } from "../architecture/plan-versions-store.js";
 import { reviewStatus } from "../architecture/review-gate-store.js";
 import type { OverviewSummary } from "../architecture/schema.js";
@@ -89,10 +90,34 @@ export async function studioOverview(
   service: studio.StudioService,
   signal?: AbortSignal,
 ): Promise<StudioOverview> {
+  // A save between its reads would mix two revisions: read again once, as
+  // of the newer one.
+  const first = await readOverview(service, signal);
+  const now = await studio.architectureHead(service).catch(() => null);
+  const answer =
+    now === first.revision ? first : await readOverview(service, signal);
+  kept(service).overview = answer;
+  return answer;
+}
+async function readOverview(
+  service: studio.StudioService,
+  signal?: AbortSignal,
+): Promise<StudioOverview> {
   const errors: Record<string, string> = {};
   const { active, options } = await checked(service, errors, signal);
+  // Statuses as Records reads them (its code statuses read the graph so).
   const plan = active
-    ? await part(errors, "plan", () => planOverview(options, listed))
+    ? await part(errors, "plan", () =>
+        planOverview(
+          {
+            root: options.root,
+            noSync: true,
+            designLoaded: options.designLoaded,
+            ...(signal ? { signal } : {}),
+          },
+          listed,
+        ),
+      )
     : null;
   const history = active
     ? await part(errors, "history", () =>
@@ -120,7 +145,6 @@ export async function studioOverview(
     },
     errors,
   };
-  kept(service).overview = answer;
   return answer;
 }
 
@@ -141,10 +165,17 @@ export async function studioOverviewProgress(
     (architecture as { summary?: OverviewSummary } | null)?.summary ?? null;
   const status = active
     ? await part(errors, "version", () =>
-        planVersionStatus({ ...options, toBuildOnly: true, limit: listed }),
+        planVersionStatus({ ...options, limit: 1 }),
       )
     : null;
   const version = status?.version ?? null;
+  // What to build next, as Plan versions orders it (waiting last).
+  const next =
+    version?.status === "open"
+      ? await part(errors, "version", () =>
+          planBuildOrder({ ...options, limit: listed }),
+        )
+      : null;
   const answer: StudioOverviewProgress = {
     design: summary && {
       documents: summary.designDocumentCount,
@@ -155,12 +186,13 @@ export async function studioOverviewProgress(
       title: version.title,
       status: version.status,
       progress: version.progress,
-      toBuild: version.items.map((i) => ({
+      toBuild: (next?.items ?? []).map((i) => ({
         item: i.item,
         title: i.title,
         state: i.state,
+        ready: i.ready,
       })),
-      toBuildTotal: version.toBuildTotal,
+      toBuildTotal: next?.total ?? 0,
       missingCodeTotal: version.missingCodeTotal,
     },
     versionsTotal: status?.versionsTotal ?? 0,
