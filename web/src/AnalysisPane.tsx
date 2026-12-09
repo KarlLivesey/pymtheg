@@ -116,7 +116,7 @@ export function AnalysisPane({
     <section className="analysis-pane">
       <div className="analysis-heading">
         <div>
-          <h1>Findings</h1>
+          <h2>{analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}</h2>
           {active && <p>Checking: {active.phase}</p>}
         </div>
         <span
