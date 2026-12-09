@@ -16,6 +16,7 @@ import { documentSetHash } from "./history.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
 import {
   blobCost,
+  blobLayout,
   blobText,
   chunkedBlobDigest,
   chunkedStorage,
@@ -215,9 +216,15 @@ function writeCheckpoint(
             .filter((d) => !existingBlob.get(hashes.get(d.path)!))
             .map((d) => [hashes.get(d.path)!, d.text]),
     );
+    // Each new text's chunks, made once for its cost and its storing.
+    const blobs = [...novel].map(([key, text]) => ({
+      key,
+      text,
+      chunks: blobLayout(version, text),
+    }));
     let novelBytes = 0;
-    for (const text of novel.values())
-      novelBytes += blobCost(db, version, text);
+    for (const { text, chunks } of blobs)
+      novelBytes += blobCost(db, version, text, chunks);
     const created = recordedNow(recorded),
       id = hash("checkpoint:" + randomUUID());
     const additional =
@@ -233,7 +240,8 @@ function writeCheckpoint(
         "Architecture retained-content limit reached (512 MiB). Existing revisions remain readable and exportable; nothing was deleted.",
       );
     if (!existing) {
-      for (const [key, text] of novel) putBlob(db, version, key, text);
+      for (const { key, text, chunks } of blobs)
+        putBlob(db, version, key, text, chunks);
       db.prepare("INSERT INTO revisions VALUES(?,?,?,?,?)").run(
         snapshotId,
         label,
@@ -331,7 +339,15 @@ export function snapshotIdentityWarning(
 }
 
 /** Checks a loaded index against its recorded identity, caches it and returns a copy. */
-export function presentIndex(
+export const presentIndex: (
+  cache: Map<string, ArchitectureIndex>,
+  ...rest: Parameters<PresentIndex>
+) => ArchitectureIndex = (cache, ...rest) =>
+  copyIndex(keepIndex(cache, ...rest));
+
+/** `presentIndex` without the copy: the cached index itself, which a
+ * caller must not change or hand on. */
+export function keepIndex(
   cache: Map<string, ArchitectureIndex>,
   chosen: string,
   snapshot: string,
@@ -347,7 +363,7 @@ export function presentIndex(
   const view = { ...index, id: chosen, snapshotHash: snapshot };
   cache.set(chosen, view);
   while (cache.size > 3) cache.delete(cache.keys().next().value!);
-  return copyIndex(view);
+  return view;
 }
 
 export function readDocument(

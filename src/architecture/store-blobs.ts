@@ -62,9 +62,19 @@ function layout(text: string) {
   return chunks.map((chunk) => ({ hash: hash(chunk), text: chunk }));
 }
 
+/** How a text is stored at storage `version`: whole (null), or its
+ * chunks with their hashes. Made once for a text both costed and stored. */
+export type BlobLayout = { hash: string; text: string }[] | null;
+export const blobLayout = (version: number, text: string): BlobLayout =>
+  chunkedStorage(version) ? layout(text) : null;
+
 /** Bytes a text would add to storage, given the chunks already stored. */
-export function blobCost(db: Database, version: number, text: string) {
-  const chunks = chunkedStorage(version) ? layout(text) : null;
+export function blobCost(
+  db: Database,
+  version: number,
+  text: string,
+  chunks = blobLayout(version, text),
+) {
   if (!chunks) return Buffer.byteLength(text);
   const known = db.prepare("SELECT 1 FROM blob_chunks WHERE hash=?");
   const seen = new Set<string>();
@@ -85,8 +95,8 @@ export function putBlob(
   version: number,
   key: string,
   text: string,
+  chunks = blobLayout(version, text),
 ) {
-  const chunks = chunkedStorage(version) ? layout(text) : null;
   if (!chunks) {
     db.prepare("INSERT OR IGNORE INTO blobs(hash,text) VALUES(?,?)").run(
       key,
