@@ -55,7 +55,7 @@ try {
   await page.getByRole("button", { name: "Blocks", exact: true }).click();
   await expect(min).toHaveValue("-");
   await page
-    .getByRole("navigation", { name: "Source files" })
+    .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: /other.pym/ })
     .click();
   await expect(
@@ -188,7 +188,7 @@ try {
   await initial.press("Enter");
   await expect(page.getByText("B012", { exact: true })).toHaveCount(0);
   await page
-    .getByRole("navigation", { name: "Source files" })
+    .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: /other.pym/ })
     .click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();

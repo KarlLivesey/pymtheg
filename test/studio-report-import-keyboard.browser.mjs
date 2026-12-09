@@ -29,12 +29,14 @@ try {
   await page.goto(app.url);
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   console.log("Initial source check is ready.");
-  const setup = page.getByRole("button", {
-    name: "Project setup",
-    exact: true,
-  });
-  await setup.focus();
-  await page.keyboard.press("Tab");
+  // The project menu opens from the keyboard on its first action; the
+  // arrow key moves to report import.
+  await page.getByRole("button", { name: "Project", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("menuitem", { name: "Project setup", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   assert.equal(
     (await page.locator(":focus").innerText()).trim(),
     "Import check report",
