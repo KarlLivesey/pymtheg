@@ -366,9 +366,10 @@ try {
   await createRequirement({ ...options, id: "R5", title: "Start counting" });
   await page.getByRole("button", { name: /^Start counting/ }).click();
   const suggested = linked.getByRole("region", { name: "Candidate code" });
-  await expect(suggested).toContainText(
-    "start (function) in app.ts:1 — name has start",
-  );
+  const candidate = suggested.getByRole("listitem");
+  await expect(candidate).toContainText("start (function) in app.ts:1");
+  // Why it is suggested on a line of its own, apart from where it is.
+  await expect(candidate.locator("small")).toHaveText("name has start");
   await expect(linked).toContainText("No code is linked to this record yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();
   await expect(linked).toContainText(
