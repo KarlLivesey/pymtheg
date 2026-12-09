@@ -30,6 +30,7 @@ import {
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
 import { CodeGraphView } from "./CodeGraphView";
+import { DesignGraphView } from "./DesignGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { editorCompletions } from "./editor-completions";
 import { FileExplorer } from "./FileExplorer";
@@ -83,6 +84,8 @@ function App() {
   const [codeGraphOpen, setCodeGraphOpen] = useState(
     openingView === "code-graph",
   );
+  const [designGraphOpen, setDesignGraphOpen] = useState(false);
+  const graphOpen = codeGraphOpen || designGraphOpen;
   // Opening the architecture workspace or the code graph leaves the Overview.
   const openArchitectureScreen = () => {
     setOverviewOpen(false);
@@ -498,7 +501,7 @@ function App() {
   });
   return (
     <div
-      className={`app-shell ${overviewOpen || architectureOpen || codeGraphOpen ? "architecture-mode" : ""}`}
+      className={`app-shell ${overviewOpen || architectureOpen || graphOpen ? "architecture-mode" : ""}`}
     >
       <TopBar
         project={project}
@@ -506,6 +509,7 @@ function App() {
         overviewOpen={overviewOpen}
         architectureOpen={architectureOpen}
         codeGraphOpen={codeGraphOpen}
+        designGraphOpen={designGraphOpen}
         modalOpen={modalOpen}
         onSetup={() => setSetupOpen(true)}
         onImport={(e) => void importReport(e)}
@@ -513,6 +517,7 @@ function App() {
         onOverview={() => {
           workspaceViewChosen.current = true;
           setCodeGraphOpen(false);
+          setDesignGraphOpen(false);
           setArchitectureOpen(false);
           setOverviewOpen(true);
         }}
@@ -520,17 +525,26 @@ function App() {
           workspaceViewChosen.current = true;
           setOverviewOpen(false);
           setCodeGraphOpen(false);
+          setDesignGraphOpen(false);
           setArchitectureOpen(false);
         }}
         onArchitecture={() => {
           workspaceViewChosen.current = true;
           setCodeGraphOpen(false);
+          setDesignGraphOpen(false);
           setArchitectureVisited(true);
           openArchitectureScreen();
         }}
         onCodeGraph={() => {
           workspaceViewChosen.current = true;
+          setDesignGraphOpen(false);
           openCodeGraphScreen();
+        }}
+        onDesignGraph={() => {
+          workspaceViewChosen.current = true;
+          setOverviewOpen(false);
+          setCodeGraphOpen(false);
+          setDesignGraphOpen(true);
         }}
         onGuide={() => setHelp(true)}
       />
@@ -611,8 +625,35 @@ function App() {
             }}
           />
         )}
+        {designGraphOpen && (
+          <DesignGraphView
+            planningChanges={planningChange.count}
+            symbols={symbols}
+            dependencies={report?.dependencies ?? []}
+            onOpenDeclaration={(span) => {
+              workspaceViewChosen.current = true;
+              setDesignGraphOpen(false);
+              setArchitectureOpen(false);
+              jump(span);
+            }}
+            onOpenRecord={(entity) => {
+              workspaceViewChosen.current = true;
+              setOpenRecord((ask) => ({
+                id: entity,
+                count: (ask?.count ?? 0) + 1,
+              }));
+              setDesignGraphOpen(false);
+              setArchitectureVisited(true);
+              setArchitectureOpen(true);
+            }}
+            onOpenCode={() => {
+              setDesignGraphOpen(false);
+              setCodeGraphOpen(true);
+            }}
+          />
+        )}
         {(architectureVisited || architectureOpen) && (
-          <div hidden={!architectureOpen || codeGraphOpen}>
+          <div hidden={!architectureOpen || graphOpen}>
             <ArchitectureView
               refresh={architectureRefresh}
               planningChange={planningChange}
@@ -625,7 +666,7 @@ function App() {
             />
           </div>
         )}
-        {!overviewOpen && !architectureOpen && !codeGraphOpen && (
+        {!overviewOpen && !architectureOpen && !graphOpen && (
           <>
             {(!!file || !project || project.files.length > 0) && (
               <AnalysisTabs selection={selection} />
