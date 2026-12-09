@@ -294,7 +294,6 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     // and reported. The server holds the next request until that report
     // and ends a worker that keeps more than its bound (GraphJobs).
     port.post({ ...answer, memoryFollows: true });
-    answer = { kind: "done" };
     port.post({ kind: "memory", id, memory: resting() });
   }
   port.post({ kind: "ready" });

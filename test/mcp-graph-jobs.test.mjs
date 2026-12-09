@@ -181,6 +181,48 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     const next = await run(jobs);
     assert.equal(next.state, "complete");
     assert.deepEqual(await differencesFromCold(base, root, registry), []);
+    // The worker answers, then collects and reports its memory: a job
+    // started meanwhile is sent once it has reported. One cancelled while
+    // it waits finishes cancelled and is never sent; a worker that ends
+    // before its report hands the waiting job to a new worker; a worker
+    // whose report exceeds the bound is retired then.
+    const resting = jobsFor(root, "pause-memory");
+    const answered = graphJobs.start(resting.jobs, { command: "index" });
+    await answered.done;
+    await resting.stopped();
+    assert.equal(answered.state, "complete");
+    assert.equal(answered.memory, undefined);
+    const unsent = graphJobs.start(resting.jobs, { command: "index" });
+    const cancelling = graphJobs.cancel(resting.jobs, unsent.id);
+    resting.release();
+    await cancelling;
+    assert.equal(unsent.state, "cancelled");
+    await answered.rested;
+    assert.ok(answered.memory.liveBytes > 0);
+    assert.equal((await run(resting.jobs)).state, "complete");
+    assert.equal(resting.jobs.generation, 1);
+    await graphJobs.close(resting.jobs);
+    const dying = jobsFor(root, "pause-memory");
+    const last = graphJobs.start(dying.jobs, { command: "index" });
+    await last.done;
+    await dying.stopped();
+    const handed = graphJobs.start(dying.jobs, { command: "index" });
+    // Ended while it waits to report (a thread ends inside Atomics.wait).
+    await last.worker.terminate();
+    await handed.done;
+    await last.rested;
+    assert.equal(last.memory, undefined);
+    assert.equal(handed.state, "complete");
+    assert.notEqual(handed.worker, last.worker);
+    await graphJobs.close(dying.jobs);
+    const retiring = jobsFor(root, "pause-memory", { restingBytes: 1 });
+    retiring.release();
+    const over = await run(retiring.jobs);
+    await over.rested;
+    assert.equal(over.workerEnded, true);
+    assert.equal((await run(retiring.jobs)).state, "complete");
+    assert.equal(retiring.jobs.generation, 2);
+    await graphJobs.close(retiring.jobs);
     // A worker run as a separate process that cannot start ends its job,
     // and its jobs close.
     const unstarted = graphJobs.createGraphJobs(root, {
