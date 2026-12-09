@@ -176,15 +176,25 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
   /** Warms the session from the index a sync left (see `warm`). */
   const warm = (root: string | undefined, inventory: WorkerInventory) => {
     const controller = new AbortController();
+    const source = fixedSource(
+      inventory.snapshot,
+      inventory.counter,
+      inventory.noticesFile,
+    );
+    // A change noticed in the tree stops it at its next check, before the
+    // sync that follows the change is asked for.
+    const signal = controller.signal;
+    const check = signal.throwIfAborted.bind(signal);
+    signal.throwIfAborted = () => {
+      if (!signal.aborted && source.notices() !== inventory.snapshot.notices)
+        controller.abort();
+      check();
+    };
     const done = executeGraph(
       { command: "sync", noSync: true, ...(root ? { root } : {}) },
       {
-        inventory: fixedSource(
-          inventory.snapshot,
-          inventory.counter,
-          inventory.noticesFile,
-        ),
-        signal: controller.signal,
+        inventory: source,
+        signal,
         session,
         warm: true,
       },

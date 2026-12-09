@@ -26,6 +26,23 @@ import { libraryFilesKey } from "./project-parses.js";
 
 const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/** Files a program asks for between two checks of the warm-up's signal. */
+const CHECK_EVERY = 256;
+/**
+ * The host, checking the signal as the program asks for files: a program
+ * over a large project is one synchronous build, which a check inside it
+ * stops (the build throws, and the warm-up keeps nothing).
+ */
+function checked(host: ts.CompilerHost, signal: AbortSignal): ts.CompilerHost {
+  const getSourceFile = host.getSourceFile.bind(host);
+  let asked = 0;
+  host.getSourceFile = (...args) => {
+    if (++asked % CHECK_EVERY === 0) signal.throwIfAborted();
+    return getSourceFile(...args);
+  };
+  return host;
+}
+
 /**
  * Builds and binds each project's program, as the session program of a
  * scoped analysis is built, recording the files it parses. Kept parses are
@@ -58,7 +75,7 @@ export async function warmTypeScript(
           (root) => !model.parseFailures.has(root.slice(1)),
         ),
         options: group.options,
-        host: model.host(group),
+        host: checked(model.host(group), signal),
         ...(group.references?.length
           ? { projectReferences: group.references }
           : {}),
