@@ -220,7 +220,10 @@ export async function startProjectSync(
         job.listeners.delete(report);
         autoSync.progress = undefined;
       }
-      trace(job, performance.now() - started);
+      // The worker reports its memory after the answer: the trace waits
+      // for it, the sync does not.
+      const ms = performance.now() - started;
+      void job.rested.then(() => trace(job, ms));
       if (job.state !== "complete")
         throw Error(
           typeof job.error === "string"
