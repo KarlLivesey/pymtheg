@@ -20,6 +20,13 @@ export interface DesignWatch {
   planning: PlanningWatch;
   /** The folder's watch; none while the folder is missing or unwatchable. */
   watch: ProjectWatch | null;
+  /** Why the folder is not watched (missing, or the watch refused or
+   * ended), while `watch` is null. */
+  unavailable: string | null;
+  /** Notices received, counted; and how many of them the last finished
+   * load covers. Equal while watched: every edit noticed is loaded. */
+  noticed: number;
+  handled: number;
   /** Starting a watch: one at a time. */
   starting: Promise<void> | null;
   /** The load under way, if any. */
@@ -39,6 +46,9 @@ export async function watchDesign(
     root,
     planning,
     watch: null,
+    unavailable: null,
+    noticed: 0,
+    handled: 0,
     starting: null,
     loading: null,
     again: false,
@@ -62,11 +72,16 @@ export function startDesignWatch(
       join(design.root, designFolder),
       undefined,
       () => noticed(design),
-      () => {
+      (reason) => {
         design.watch = null;
+        design.unavailable = reason;
       },
     );
-    if ("unavailable" in watch) return;
+    if ("unavailable" in watch) {
+      design.unavailable = watch.unavailable;
+      return;
+    }
+    design.unavailable = null;
     if (design.closed) closeWatch(watch);
     else {
       design.watch = watch;
@@ -79,6 +94,7 @@ export function startDesignWatch(
 
 function noticed(design: DesignWatch): void {
   if (design.closed) return;
+  design.noticed++;
   if (design.loading) {
     design.again = true;
     return;
@@ -86,7 +102,9 @@ function noticed(design: DesignWatch): void {
   design.loading = (async () => {
     do {
       design.again = false;
+      const upTo = design.noticed;
       await load(design);
+      design.handled = upTo;
     } while (design.again && !design.closed);
   })().finally(() => {
     design.loading = null;
@@ -112,6 +130,7 @@ export async function stopDesignWatch(design: DesignWatch): Promise<void> {
   design.closed = true;
   if (design.watch) closeWatch(design.watch);
   design.watch = null;
+  design.unavailable = "Studio closed";
   await design.starting;
   await design.loading;
 }
