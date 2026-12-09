@@ -48,6 +48,16 @@ try {
     .click();
   const rows = page.locator(".architecture-rows .architecture-row");
   await expect(rows.filter({ hasText: "design.md" })).toBeVisible();
+  // Imported sections are links; "Add planning record" stays the page's
+  // one primary action.
+  await expect(
+    page
+      .getByRole("list", { name: "First imported sections" })
+      .getByRole("button"),
+  ).toHaveText(["Project design"]);
+  await expect(
+    page.locator(".architecture-workspace .button.primary:visible"),
+  ).toHaveText(["Add planning record"]);
   assert.equal(
     await rows.count(),
     1,
