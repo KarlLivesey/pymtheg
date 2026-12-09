@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { Worker } from "node:worker_threads";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
@@ -234,6 +234,58 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     await kept.done;
     assert.equal(kept.state, "complete");
     await graphJobs.close(faulty.jobs);
+    // A held job whose next worker cannot start fails with why: its done
+    // and rested settle. Started now, such a job is not taken: `start`
+    // throws, and the next job runs once a worker can start.
+    const unstartable = jobsFor(root, "pause-memory");
+    await graphJobs.start(unstartable.jobs, { command: "index" }).done;
+    await unstartable.stopped();
+    const stranded = graphJobs.start(unstartable.jobs, { command: "index" });
+    const launch = unstartable.jobs.launch;
+    unstartable.jobs.launch = () => {
+      throw Error("no worker can start");
+    };
+    await stranded.worker.terminate();
+    await stranded.done;
+    await stranded.rested;
+    assert.equal(stranded.state, "error");
+    assert.match(String(stranded.error), /no worker can start/);
+    assert.throws(
+      () => graphJobs.start(unstartable.jobs, { command: "index" }),
+      /no worker can start/,
+    );
+    unstartable.jobs.launch = launch;
+    unstartable.release();
+    assert.equal((await run(unstartable.jobs)).state, "complete");
+    await graphJobs.close(unstartable.jobs);
+    // The server can hear a worker's error before the answer it posted
+    // first (a stand-in worker, in that order): the answer stands.
+    const early = graphJobs.createGraphJobs(root, {
+      launch: () => {
+        const fake = Object.assign(new EventEmitter(), {
+          stdout: null,
+          stderr: null,
+          terminate: async () => 0,
+          postMessage(message) {
+            if (message.kind !== "request") return;
+            setImmediate(() => {
+              fake.emit("error", Error("a fault after its answer"));
+              fake.emit("message", {
+                kind: "result",
+                id: message.id,
+                memoryFollows: true,
+              });
+              fake.emit("exit", 1);
+            });
+          },
+        });
+        return fake;
+      },
+    });
+    const answeredFirst = await run(early);
+    assert.equal(answeredFirst.state, "complete");
+    await answeredFirst.rested;
+    await graphJobs.close(early);
     const retiring = jobsFor(root, "pause-memory", { restingBytes: 1 });
     retiring.release();
     const over = await run(retiring.jobs);

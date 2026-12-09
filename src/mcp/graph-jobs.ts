@@ -322,7 +322,8 @@ export function start(
   jobs.settlers.set(job, settle);
   jobs.resters.set(job, rested);
   jobs.current = job;
-  const send = () => {
+  /** `held`: sent once the last job's worker has reported or exited. */
+  const send = (held: boolean) => {
     if (jobs.queued === job) jobs.queued = undefined;
     if (job.exited) return;
     if (job.state === "cancelled" || jobs.closed) {
@@ -335,7 +336,22 @@ export function start(
     // ended; the job starts one with the code installed now.
     const code = jobs.codeVersion();
     if (jobs.worker && jobs.workerCode !== code) void retire(jobs);
-    const worker = jobs.worker ?? startWorker(jobs, code);
+    let worker: JobWorker;
+    try {
+      worker = jobs.worker ?? startWorker(jobs, code);
+    } catch (error) {
+      // A worker that cannot start: started now, the job is not taken and
+      // `start` throws; held, the job fails with why.
+      if (!held) {
+        jobs.current = undefined;
+        throw error;
+      }
+      job.state = "error";
+      job.error = error instanceof Error ? error.message : String(error);
+      finish(jobs, job);
+      rested();
+      return;
+    }
     job.worker = worker;
     Atomics.store(jobs.control!, CONTROL.cancel, 0);
     worker.postMessage({
@@ -349,8 +365,8 @@ export function start(
   // has reported (and perhaps been retired) or has exited.
   if (jobs.resting) {
     jobs.queued = job;
-    void jobs.resting.settled.then(send);
-  } else send();
+    void jobs.resting.settled.then(() => send(true));
+  } else send(false);
   jobs.jobs.set(job.id, job);
   while (jobs.jobs.size > agentLimits.graphJobs)
     jobs.jobs.delete(jobs.jobs.keys().next().value!);
@@ -445,19 +461,13 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
         job.command === "index",
       );
   });
+  // A worker's error is followed by its exit, which settles the job: an
+  // answer it posted first can still arrive between the two (it answers
+  // before it collects), and stands. A job held behind it was never sent
+  // to it and goes to the next worker.
+  let failure: string | undefined;
   worker.on("error", (e: Error) => {
-    const job = jobs.current;
-    // A job held behind this worker was never sent to it: it goes to the
-    // next worker (`exit` below), not failed with this one.
-    if (
-      job &&
-      job.worker === worker &&
-      job !== jobs.queued &&
-      job.state === "running"
-    ) {
-      job.error = e.message;
-      job.state = "error";
-    }
+    failure ??= e.message;
   });
   worker.on("exit", (code) => {
     // Whatever the worker left running, this server kills (C-54).
@@ -477,7 +487,9 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
     if (job && job.worker === worker && job !== jobs.queued) {
       if (job.state === "running") {
         job.state = "error";
-        job.error ??= `Graph worker exited (${code}); restart indexing. Completion may be missing.`;
+        job.error ??=
+          failure ??
+          `Graph worker exited (${code}); restart indexing. Completion may be missing.`;
       }
       finish(jobs, job);
     }
