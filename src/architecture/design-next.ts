@@ -145,6 +145,18 @@ function nativePlanKey(
   return JSON.stringify(native.map((path) => [path, hashes.get(path)]));
 }
 
+/** The key (`heldPlan`) of the store head's native plan: what the folder's
+ * plan files hold once the folder has been loaded into the store, or found
+ * to hold the store's design, so the next save makes only the records that
+ * change from it. */
+export function headPlanKey(store: ArchitectureStore): string | null {
+  const head = storeActiveRevisionId(store);
+  const hashes = head
+    ? storeDocumentHashes(store, head)
+    : new Map<string, string>();
+  return nativePlanKey(nativeOf(store, head, hashes), hashes);
+}
+
 /** The pages a plan key names, by path; null for `plan.json`'s key. */
 function heldPages(key: string | undefined) {
   if (!key?.startsWith("[")) return null;
@@ -435,10 +447,11 @@ function pageChanges(
   text: (path: string) => string,
 ): { made: DesignText; gone: Set<string> } | null {
   const changed = pages.filter((path) => held.get(path) !== hashes.get(path));
-  const before = [
+  const beforePaths = [
     ...changed.filter((path) => held.has(path)),
     ...[...held.keys()].filter((path) => !pages.includes(path)),
-  ].map((path) => {
+  ];
+  const before = beforePaths.map((path) => {
     const was = storeTextOfHash(store, held.get(path)!);
     return was === null ? null : splitPlan(was);
   });
@@ -471,6 +484,16 @@ function pageChanges(
       if (was.get(item.id) === JSON.stringify(item))
         made.delete(`plan/records/${fileName(item.id)}.json`);
     }
+  // The pages the folder was held with, in the same order, and each
+  // changed page listing the same IDs in the same order (an edit that
+  // adds, removes or moves no record): the order file is the folder's.
+  const ids = (split: SplitPlan | null | undefined) =>
+    JSON.stringify(split?.items.map((i) => i.id));
+  const heldPages = [...held.keys()];
+  const sameOrder =
+    heldPages.length === pages.length &&
+    pages.every((path, i) => heldPages[i] === path) &&
+    beforePaths.every((path, i) => ids(before[i]) === ids(after.get(path)));
   // Every record ID in plan order: a changed page's from its text, the
   // others' from the planning rows (current after a save) or their text.
   const fresh = planRowsFresh(store.db);
@@ -481,7 +504,15 @@ function pageChanges(
   const order =
     (fresh &&
       changedIds.every(jsonReadable) &&
-      streamedOrder(store.db, pages, after, unchanged, changedIds, folder)) ||
+      streamedOrder(
+        store.db,
+        pages,
+        after,
+        unchanged,
+        changedIds,
+        folder,
+        sameOrder,
+      )) ||
     wholeOrder(store.db, fresh, pages, after, text, folder);
   if (order.duplicate) return null;
   if (order.text === undefined) made.delete("plan/order");
@@ -515,6 +546,8 @@ function streamedOrder(
   unchanged: readonly string[],
   changedIds: readonly string[],
   folder: FolderDigests,
+  /** The order is known to be the folder's: only duplicates are checked. */
+  sameOrder = false,
 ): NextOrder | false {
   const json = JSON.stringify(unchanged);
   const repeated =
@@ -530,6 +563,7 @@ function streamedOrder(
       )
       .get(json, JSON.stringify(changedIds));
   if (repeated) return { duplicate: true };
+  if (sameOrder) return { duplicate: false };
   const rows = db.prepare(
     "SELECT id FROM plan_records WHERE document = ? ORDER BY position",
   );

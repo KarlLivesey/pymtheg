@@ -12,7 +12,6 @@
  * it waits for, and each member names its cycle; a record that only waits
  * for a cycle is not in it. The cycles are listed, never hidden. Progress is the version's own (as status
  * judges it); the list is paged. */
-import type { DatabaseSync as Database } from "node:sqlite";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
 import { batchedReads } from "./plan-status.js";
@@ -23,7 +22,7 @@ import {
 } from "./plan-versions.js";
 import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
-import { withPlan } from "./plan-versions-store.js";
+import { readPlanAt, withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import type { PlanLocation } from "./schema.js";
 
@@ -149,10 +148,11 @@ export function readyOrder(
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   const offset = input.offset ?? 0;
   const limit = input.limit ?? 50;
-  return withPlan(input, false, (store, plan, code) =>
-    // Every batch is read in one state of the store: a save landing
-    // between two batches would judge part of the version under another.
-    inOneRead(store.db, () => {
+  return withPlan(input, false, (store, _opened, code) =>
+    // Every batch is read in one state of the store, the plan and its
+    // revision read at its start: a save landing between two batches
+    // would judge part of the version under another.
+    readPlanAt(store, (plan) => {
       const db = store.db;
       const open = table.openVersion(db);
       if (!open) return buildOrder(plan, null, [], offset, limit);
@@ -376,16 +376,4 @@ export function buildOrder(
       .map((c) => c.slice(0, shownCycleMembers)),
     cyclesTotal: cycles.length,
   };
-}
-
-/** `read()` in one read transaction of `db`, so every statement sees one
- * state of the store (inside one already open, that one). */
-function inOneRead<T>(db: Database, read: () => T): T {
-  if (db.isTransaction) return read();
-  db.exec("BEGIN");
-  try {
-    return read();
-  } finally {
-    db.exec("COMMIT");
-  }
 }
