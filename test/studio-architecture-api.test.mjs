@@ -1294,7 +1294,7 @@ test("a planning record shows its requirement links to code and their state afte
     const shownFunctions = {};
     for (const r of (await ok("architecture/records-page?kind=function")).items)
       shownFunctions[r.status] = (shownFunctions[r.status] ?? 0) + 1;
-    const overview = await ok("overview");
+    const overview = await ok("overview/progress");
     const counted = (keep) =>
       Object.fromEntries(
         overview.records.filter((r) => keep(r)).map((r) => [r.status, r.count]),

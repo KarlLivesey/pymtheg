@@ -29,9 +29,8 @@ export interface StudioOverview {
   /** Whether the project has a stored design (an architecture revision). */
   available: boolean;
   revision: string | null;
-  /** Planning records of each kind and status, as Records shows each
-   * status. */
-  records: { kind: string; status: string; count: number }[];
+  /** Planning records of each kind (a count per kind, from the rows). */
+  kinds: { kind: string; count: number }[];
   code: {
     links: Record<OverviewLinkState, number>;
     codeItems: { total: number; linked: number };
@@ -70,6 +69,9 @@ export interface StudioOverviewProgress {
   /** Design documents (not counting the plan's own pages), and imported
    * document sections. */
   design: { documents: number; headings: number } | null;
+  /** Planning records of each kind and status, as Records shows each
+   * status (a code item's from its code and parts). */
+  records: { kind: string; status: string; count: number }[] | null;
   /** The open version (else the latest), with the first items to build. */
   version: {
     id: string;

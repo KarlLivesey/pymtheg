@@ -102,7 +102,7 @@ async function readOverview(
   const answer: StudioOverview = {
     available: !!active,
     revision: active,
-    records: plan?.records ?? [],
+    kinds: plan?.kinds ?? [],
     code: plan && {
       links: plan.links,
       codeItems: plan.codeItems,
@@ -165,7 +165,24 @@ export async function studioOverviewProgress(
     reading && progressAgrees(reading.status, reading.next)
       ? reading.next
       : null;
+  // Records by the status Records shows: reads every code item, question
+  // and component with its code and parts (as Records' statuses do).
+  const shown = active
+    ? await part(errors, "statuses", () =>
+        planOverview(
+          {
+            root: options.root,
+            noSync: true,
+            designLoaded: options.designLoaded,
+            ...(signal ? { signal } : {}),
+          },
+          listed,
+          true,
+        ),
+      )
+    : null;
   const answer: StudioOverviewProgress = {
+    records: shown?.records ?? null,
     design: summary && {
       documents: summary.designDocumentCount,
       headings: summary.headings.total,
