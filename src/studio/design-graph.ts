@@ -4,17 +4,25 @@
 // connections between groups by kind, and one group's records a page at a
 // time with their connections. Everything is read from the store's plan rows
 // by SQL aggregates (`plan_records`, `plan_record_links`, `code_links`), so a
-// level holds its own nodes and counts, never the whole plan.
+// level holds its own nodes and counts, never the whole plan. Nothing is
+// dropped for being off the page: what is not shown is drawn as a node that
+// stands for it (other pages, other groups), with its counts and edges.
 import type { DatabaseSync } from "node:sqlite";
 import { planRowsFresh } from "../architecture/plan-rows.js";
+import { hash } from "../shared/identity.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 
-/** Groups shown at the top level; the rest are counted in `@more`. */
+/** Groups shown at the top level; the others are one `OTHERS` node. */
 export const GROUP_LIMIT = 60;
 /** Records shown of one group at a time. */
 export const PAGE = 60;
+/** Other groups a page draws on their own; the rest are one `OTHERS` node. */
+export const LINKED_GROUPS = 30;
+/** The group's records on other pages. */
 export const MORE = "@more";
+/** Groups not drawn on their own. */
+export const OTHERS = "@others";
 
 export interface DesignNode {
   id: string;
@@ -45,52 +53,63 @@ export interface DesignLevel {
 }
 
 /**
- * Each record's group (`g`: `id`, `grp`), as `plan:<id>` and either its
- * top-level record's ID, when that record has parts, or `folder:<the plan
- * folder>`. A record whose parent is not a record starts its own tree.
+ * Each plan row's group (`g`: `document`, `position`, `id`, `grp`): its
+ * top-level record's `plan:<id>` when that record has parts, otherwise
+ * `folder:<the plan folder>`. A record whose parent is not a record starts
+ * its own tree. Rows and trees are kept by place (`at`, `place`: the root's
+ * document and position), so two definitions of one ID both count.
  */
 const groups = `WITH RECURSIVE
-up(id, bare, root, document) AS (
-  SELECT 'plan:' || p.id, p.id, 'plan:' || p.id, p.document FROM plan_records p
+up(document, position, id, root, at, place) AS (
+  SELECT p.document, p.position, p.id, 'plan:' || p.id, p.document, p.position
+  FROM plan_records p
   WHERE p.parent IS NULL
     OR NOT EXISTS (SELECT 1 FROM plan_records q WHERE q.id = substr(p.parent, 6))
   UNION
-  SELECT 'plan:' || p.id, p.id, up.root, p.document
-  FROM up JOIN plan_records p ON p.parent = up.id
+  SELECT p.document, p.position, p.id, up.root, up.at, up.place
+  FROM up JOIN plan_records p ON p.parent = 'plan:' || up.id
 ),
 g AS (
-  SELECT id, bare,
-    CASE WHEN COUNT(*) OVER (PARTITION BY root) > 1 THEN root
+  SELECT document, position, id,
+    CASE WHEN COUNT(*) OVER (PARTITION BY at, place) > 1 THEN root
       ELSE 'folder:' || rtrim(document, replace(document, '/', '')) END AS grp
   FROM up
 )`;
 
 /**
- * Runs `use` with each record's group (`groups`) in the temp table
- * `design_groups (id, grp)`, keyed by record and indexed by group, made
- * once for the level: joined as a CTE instead, each link would scan every
- * record. Dropped after; nothing awaits in between, so no other read of
- * the connection sees it.
+ * Runs `use` with each row's group (`groups`) in the temp table
+ * `design_groups`, keyed by place and indexed by ID and by group, made once
+ * for the level: joined as a CTE instead, each link would scan every record.
+ * Made and dropped inside one `try`, with nothing awaited in between, so no
+ * other read of the connection sees it and a failure leaves none behind.
  */
 function withGroups<T>(db: DatabaseSync, use: () => T): T {
-  db.exec(
-    `DROP TABLE IF EXISTS temp.design_groups;
-     CREATE TEMP TABLE design_groups (id TEXT PRIMARY KEY, grp TEXT NOT NULL) WITHOUT ROWID;
-     ${groups} INSERT OR IGNORE INTO temp.design_groups SELECT id, grp FROM g;
-     CREATE INDEX temp.design_groups_grp ON design_groups (grp);`,
-  );
   try {
+    db.exec(
+      `DROP TABLE IF EXISTS temp.design_groups;
+       CREATE TEMP TABLE design_groups (document TEXT, position INTEGER, id TEXT NOT NULL, grp TEXT NOT NULL, PRIMARY KEY (document, position)) WITHOUT ROWID;
+       ${groups} INSERT OR IGNORE INTO temp.design_groups SELECT document, position, id, grp FROM g;
+       CREATE INDEX temp.design_groups_id ON design_groups (id);
+       CREATE INDEX temp.design_groups_grp ON design_groups (grp);`,
+    );
     return use();
   } finally {
-    db.exec("DROP TABLE IF EXISTS temp.design_groups");
+    db.exec(
+      "DROP TABLE IF EXISTS temp.design_groups; DROP TABLE IF EXISTS temp.design_page",
+    );
   }
 }
 
-/** Active code links by record (`plan:<id>`). */
+/** A link's target row, when it names a record defined once: a reference to
+ * an ID defined more than once is unresolved, as the index leaves it. */
+const onceDefined =
+  "(SELECT COUNT(*) FROM temp.design_groups d WHERE d.id = t.id) = 1";
+
+/** Active code links by bare record ID. */
 const codeLinkCounts = `links AS (
   SELECT CASE WHEN json_extract(key, '$[0]') LIKE 'plan:%'
-      THEN json_extract(key, '$[0]')
-      ELSE 'plan:' || json_extract(key, '$[0]') END AS record,
+      THEN substr(json_extract(key, '$[0]'), 6)
+      ELSE json_extract(key, '$[0]') END AS record,
     COUNT(*) AS n
   FROM code_links WHERE removed = 0 GROUP BY 1
 )`;
@@ -160,8 +179,9 @@ function addEdge(
 
 /**
  * The top level: the largest groups by record count (`GROUP_LIMIT` from
- * `offset`, the others counted in `@more`), and the connections between
- * them by kind.
+ * `offset`), every other group summed in one `OTHERS` node (records, code
+ * links, and the connections among them), and the connections between them
+ * by kind.
  */
 export function designGraphTop(db: DatabaseSync, offset = 0): DesignLevel {
   return withGroups(db, () => topLevel(db, offset));
@@ -175,7 +195,6 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
     .map((r) => [String(r.grp), Number(r.n)] as const);
   const shown = sized.slice(offset, offset + GROUP_LIMIT);
   const shownIds = new Set(shown.map(([grp]) => grp));
-  const rest = sized.length - offset - shown.length;
   const code = codeLinksBy(
     db,
     `WITH ${codeLinkCounts} SELECT g.grp AS key, SUM(links.n) AS n FROM links JOIN temp.design_groups g ON g.id = links.record GROUP BY g.grp`,
@@ -183,146 +202,193 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
   const nodes = shown.map(([grp, n]) =>
     groupNode(db, grp, n, code.get(grp) ?? 0),
   );
-  if (rest > 0)
-    nodes.push({
-      id: MORE,
-      label: `${rest} more groups`,
-      detail: "Open to show the next groups",
-      type: "more",
-      records: sized.slice(offset + GROUP_LIMIT).reduce((t, [, n]) => t + n, 0),
-      codeLinks: 0,
-    });
+  const folded = sized.filter(([grp]) => !shownIds.has(grp));
+  const placed = (grp: string) => (shownIds.has(grp) ? grp : OTHERS);
   const edges = new Map<string, DesignEdge>();
-  const placed = (grp: string) =>
-    shownIds.has(grp) ? grp : rest > 0 ? MORE : null;
+  let among = 0;
   for (const r of db
     .prepare(
-      `SELECT a.grp AS source, b.grp AS target, l.kind, COUNT(*) AS n
-       FROM plan_record_links l JOIN temp.design_groups a ON a.id = l.source
-         JOIN temp.design_groups b ON b.id = l.target
-       WHERE a.grp <> b.grp GROUP BY 1, 2, 3`,
+      `SELECT a.grp AS source, t.grp AS target, l.kind, COUNT(*) AS n
+       FROM plan_record_links l
+       JOIN temp.design_groups a ON a.document = l.document AND a.position = l.position
+       JOIN temp.design_groups t ON l.target LIKE 'plan:%' AND t.id = substr(l.target, 6)
+       WHERE a.grp <> t.grp AND ${onceDefined} GROUP BY 1, 2, 3`,
     )
     .all()) {
     const from = placed(String(r.source)),
       to = placed(String(r.target));
-    if (from && to) addEdge(edges, from, to, String(r.kind), Number(r.n));
+    if (from === OTHERS && to === OTHERS) among += Number(r.n);
+    else addEdge(edges, from, to, String(r.kind), Number(r.n));
   }
+  if (folded.length)
+    nodes.push({
+      id: OTHERS,
+      label: `${folded.length} other groups`,
+      detail:
+        `${offset > 0 ? "Earlier and later" : "Later"} groups` +
+        (among ? ` · ${among} connections among them` : ""),
+      type: "more",
+      records: folded.reduce((t, [, n]) => t + n, 0),
+      codeLinks: folded.reduce((t, [grp]) => t + (code.get(grp) ?? 0), 0),
+    });
   return {
     group: null,
     nodes,
     edges: [...edges.values()],
     total: sized.length,
     offset,
-    nextOffset: rest > 0 ? offset + GROUP_LIMIT : null,
+    nextOffset:
+      offset + GROUP_LIMIT < sized.length ? offset + GROUP_LIMIT : null,
   };
 }
 
+/** A plan row's node ID: its entity ID, qualified by its place as the index
+ * qualifies an ID defined more than once (`plan:R1@…`). */
+const recordNode = (
+  id: string,
+  document: string,
+  position: number,
+  repeated: boolean,
+) =>
+  "plan:" +
+  id +
+  (repeated ? "@" + hash(JSON.stringify([document, ["items", position]])) : "");
+
 /**
  * One group's records, a page at a time (`PAGE` from `offset`, in plan
- * order), with their parts and connections: a connection to or from a
- * record outside the page is drawn to that record's group.
+ * order), with their parts and connections. A connection's other end off the
+ * page is drawn to the node standing for it: this group's other pages
+ * (`MORE`), its own group, or, past `LINKED_GROUPS` groups, `OTHERS`; so a
+ * page's edges are bounded by its nodes, never by its links.
  */
 export function designGraphGroup(
   db: DatabaseSync,
   group: string,
   offset = 0,
 ): DesignLevel {
-  // The group's records, as their plan rows' bare IDs.
-  const members = group.startsWith("folder:")
-    ? `members(bare) AS (
-        SELECT p.id FROM plan_records p
-        WHERE rtrim(p.document, replace(p.document, '/', '')) = ?1
-          AND (p.parent IS NULL OR NOT EXISTS (SELECT 1 FROM plan_records q WHERE q.id = substr(p.parent, 6)))
-          AND NOT EXISTS (SELECT 1 FROM plan_records c WHERE c.parent = 'plan:' || p.id))`
-    : `members(bare) AS (
-        SELECT ?1 UNION
-        SELECT p.id FROM members JOIN plan_records p ON p.parent = 'plan:' || members.bare)`;
-  const key = group.startsWith("folder:") ? group.slice(7) : group.slice(5);
+  return withGroups(db, () => groupLevel(db, group, offset));
+}
+function groupLevel(
+  db: DatabaseSync,
+  group: string,
+  offset: number,
+): DesignLevel {
   const total = Number(
     db
-      .prepare(
-        `WITH RECURSIVE ${members} SELECT COUNT(*) AS n FROM members JOIN plan_records p ON p.id = members.bare`,
-      )
-      .get(key)?.n ?? 0,
+      .prepare("SELECT COUNT(*) AS n FROM temp.design_groups WHERE grp = ?")
+      .get(group)?.n ?? 0,
   );
   const page = db
     .prepare(
-      `WITH RECURSIVE ${members}
-       SELECT p.document, p.position, p.id, p.kind, p.title, p.parent
-       FROM members JOIN plan_records p ON p.id = members.bare
-       ORDER BY p.document, p.position LIMIT ?2 OFFSET ?3`,
+      `SELECT g.document, g.position, g.id, p.kind, p.title, p.parent,
+         (SELECT COUNT(*) FROM temp.design_groups d WHERE d.id = g.id) > 1 AS repeated
+       FROM temp.design_groups g JOIN plan_records p
+         ON p.document = g.document AND p.position = g.position
+       WHERE g.grp = ? ORDER BY g.document, g.position LIMIT ? OFFSET ?`,
     )
-    .all(key, PAGE, offset);
-  const ids = new Set(page.map((r) => "plan:" + String(r.id)));
-  const list = JSON.stringify([...ids]);
+    .all(group, PAGE, offset);
+  db.exec(
+    "CREATE TEMP TABLE design_page (document TEXT, position INTEGER, id TEXT NOT NULL, node TEXT NOT NULL, PRIMARY KEY (document, position)) WITHOUT ROWID",
+  );
+  const insert = db.prepare("INSERT INTO temp.design_page VALUES (?, ?, ?, ?)");
   const code = codeLinksBy(
     db,
     `WITH ${codeLinkCounts} SELECT record AS key, n FROM links WHERE record IN (SELECT value FROM json_each(?))`,
-    list,
+    JSON.stringify(page.map((r) => String(r.id))),
   );
   const nodes: DesignNode[] = page.map((r) => {
-    const id = "plan:" + String(r.id);
+    const id = recordNode(
+      String(r.id),
+      String(r.document),
+      Number(r.position),
+      Number(r.repeated) === 1,
+    );
+    insert.run(String(r.document), Number(r.position), String(r.id), id);
     return {
       id,
       label: String(r.title),
       detail: `${String(r.kind)} ${String(r.id)}`,
       type: "record",
       records: 1,
-      codeLinks: code.get(id) ?? 0,
+      codeLinks: code.get(String(r.id)) ?? 0,
     };
   });
-  const edges = new Map<string, DesignEdge>();
-  for (const r of page)
-    if (typeof r.parent === "string" && ids.has(r.parent))
-      addEdge(edges, "plan:" + String(r.id), r.parent, "part of", 1);
-  // Connections that touch the page, each end outside it shown as its group.
-  const links = db
+  // Each link that touches the page, by its page node, the place of its
+  // other end and its kind: out of the page (`out` 1) or into it.
+  const touching = `touch(here, kind, there, out) AS (
+      SELECT pg.node, l.kind,
+        COALESCE(tp.node, CASE WHEN t.grp = ?1 THEN '${MORE}' ELSE t.grp END), 1
+      FROM plan_record_links l
+      JOIN temp.design_page pg ON pg.document = l.document AND pg.position = l.position
+      JOIN temp.design_groups t ON l.target LIKE 'plan:%' AND t.id = substr(l.target, 6)
+      LEFT JOIN temp.design_page tp ON tp.document = t.document AND tp.position = t.position
+      WHERE ${onceDefined}
+    UNION ALL
+      SELECT tp.node, l.kind, CASE WHEN s.grp = ?1 THEN '${MORE}' ELSE s.grp END, 0
+      FROM temp.design_page tp
+      JOIN temp.design_groups t ON t.document = tp.document AND t.position = tp.position
+      JOIN plan_record_links l ON l.target = 'plan:' || tp.id
+      JOIN temp.design_groups s ON s.document = l.document AND s.position = l.position
+      LEFT JOIN temp.design_page sp ON sp.document = s.document AND sp.position = s.position
+      WHERE sp.node IS NULL AND ${onceDefined}
+  )`;
+  // The groups most linked with the page are drawn; the rest are summed.
+  const linked = db
     .prepare(
-      `SELECT source, target, kind FROM plan_record_links
-       WHERE source IN (SELECT value FROM json_each(?1))
-          OR target IN (SELECT value FROM json_each(?1))`,
+      `WITH ${touching} SELECT there, COUNT(*) AS n FROM touch
+       WHERE there <> '${MORE}' AND there NOT LIKE 'plan:%'
+       GROUP BY there ORDER BY n DESC, there LIMIT ${LINKED_GROUPS}`,
     )
-    .all(list)
-    .map((r) => [String(r.source), String(r.target), String(r.kind)] as const);
-  const outside = new Set(
-    links.flatMap(([s, t]) => [s, t]).filter((id) => !ids.has(id)),
-  );
-  const groupOf = new Map<string, string>();
-  const sizes = new Map<string, number>();
-  if (outside.size)
-    withGroups(db, () => {
-      for (const r of db
-        .prepare(
-          "SELECT id, grp FROM temp.design_groups WHERE id IN (SELECT value FROM json_each(?))",
-        )
-        .all(JSON.stringify([...outside])))
-        groupOf.set(String(r.id), String(r.grp));
-      const size = db.prepare(
-        "SELECT COUNT(*) AS n FROM temp.design_groups WHERE grp = ?",
-      );
-      for (const grp of new Set(groupOf.values()))
-        sizes.set(grp, Number(size.get(grp)?.n ?? 0));
-    });
-  const shownGroups = new Map<string, number>();
-  const end = (id: string) => {
-    if (ids.has(id)) return id;
-    const grp = groupOf.get(id);
-    if (!grp) return null;
-    // A connection within the group to a record on another page is drawn
-    // to the next page's node.
-    const at = grp === group ? MORE : grp;
-    shownGroups.set(at, 0);
-    return at;
-  };
-  for (const [source, target, kind] of links) {
-    const from = end(source),
-      to = end(target);
-    if (from && to) addEdge(edges, from, to, kind, 1);
+    .all(group)
+    .map((r) => String(r.there));
+  const edges = new Map<string, DesignEdge>();
+  for (const r of db
+    .prepare(
+      `WITH ${touching},
+       drawn(there) AS (SELECT value FROM json_each(?2))
+       SELECT here, kind, out, COUNT(*) AS n,
+         CASE WHEN there = '${MORE}' OR there LIKE 'plan:%'
+           OR there IN (SELECT there FROM drawn) THEN there ELSE '${OTHERS}' END AS place
+       FROM touch GROUP BY here, kind, out, place`,
+    )
+    .all(group, JSON.stringify(linked))) {
+    const here = String(r.here),
+      there = String(r.place);
+    if (Number(r.out)) addEdge(edges, here, there, String(r.kind), Number(r.n));
+    else addEdge(edges, there, here, String(r.kind), Number(r.n));
   }
+  // Parts: a parent on the page, on another page of the group, or (for a
+  // parent defined more than once, unresolved) none.
+  const parentOf = db.prepare(
+    `SELECT COALESCE(pg.node, CASE WHEN t.grp = ? THEN '${MORE}' ELSE t.grp END) AS there
+     FROM temp.design_groups t
+     LEFT JOIN temp.design_page pg ON pg.document = t.document AND pg.position = t.position
+     WHERE t.id = ? AND ${onceDefined}`,
+  );
+  page.forEach((r, i) => {
+    if (typeof r.parent !== "string") return;
+    const there = parentOf.get(group, r.parent.slice(5))?.there;
+    if (typeof there === "string")
+      addEdge(edges, nodes[i]!.id, there, "part of", 1);
+  });
+  const ends = new Set([...edges.values()].flatMap((e) => [e.from, e.to]));
+  const size = db.prepare(
+    "SELECT COUNT(*) AS n FROM temp.design_groups WHERE grp = ?",
+  );
+  for (const grp of linked)
+    if (ends.has(grp))
+      nodes.push(groupNode(db, grp, Number(size.get(grp)?.n ?? 0), 0));
+  if (ends.has(OTHERS))
+    nodes.push({
+      id: OTHERS,
+      label: "Other groups",
+      detail: `Groups beyond the ${LINKED_GROUPS} most connected to this page`,
+      type: "more",
+      records: 0,
+      codeLinks: 0,
+    });
   const nextOffset = offset + PAGE < total ? offset + PAGE : null;
-  for (const grp of shownGroups.keys())
-    if (grp !== MORE) nodes.push(groupNode(db, grp, sizes.get(grp) ?? 0, 0));
-  if (nextOffset !== null || shownGroups.has(MORE))
+  if (total > page.length || ends.has(MORE))
     nodes.push({
       id: MORE,
       label:
@@ -352,20 +418,29 @@ export type DesignGraphAnswer =
   | { planned: true; current: true; level: DesignLevel };
 
 /** The top level (no `group`) or one group's page, from the active
- * revision's plan rows. */
+ * revision's plan rows. A store whose rows or their tables are not there
+ * yet (an older store) is not current, never an empty plan. */
 export async function designGraphLevel(
   architecture: ArchitectureAccess,
   group: string,
   offset: number,
 ): Promise<DesignGraphAnswer> {
   const store = await architectureAccess.open(architecture);
-  if (!store || !hasTable(store.db, "plan_records")) return { planned: false };
-  if (!planRowsFresh(store.db)) return { planned: true, current: false };
+  if (!store) return { planned: false };
+  const db = store.db;
+  if (
+    !hasTable(db, "plan_records") ||
+    !hasTable(db, "plan_record_links") ||
+    !planRowsFresh(db)
+  )
+    return { planned: true, current: false };
+  if (!db.prepare("SELECT 1 FROM plan_records LIMIT 1").get())
+    return { planned: false };
   return {
     planned: true,
     current: true,
     level: group
-      ? designGraphGroup(store.db, group, offset)
-      : designGraphTop(store.db, offset),
+      ? designGraphGroup(db, group, offset)
+      : designGraphTop(db, offset),
   };
 }

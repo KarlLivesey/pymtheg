@@ -688,6 +688,102 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         if (blocked) second.exec("ROLLBACK");
         second.close();
       }
+      // The design graph draws everything a level does not show as a node
+      // standing for it, never dropping an edge or a count.
+      const { designGraphTop, designGraphGroup, MORE, OTHERS } = await import(
+        "../dist/studio/design-graph.js"
+      );
+      const rows = new DatabaseSync(":memory:");
+      rows.exec(
+        "CREATE TABLE plan_records (document TEXT, position INTEGER, id TEXT, kind TEXT, title TEXT, parent TEXT, location TEXT, body TEXT);" +
+          "CREATE TABLE plan_record_links (document TEXT, position INTEGER, ordinal INTEGER, source TEXT, kind TEXT, target TEXT);" +
+          "CREATE TABLE code_links (key TEXT, removed INTEGER);",
+      );
+      const at = new Map();
+      const add = (document, id, parent = null) => {
+        const position = at.get(document) ?? 0;
+        at.set(document, position + 1);
+        rows
+          .prepare(
+            "INSERT INTO plan_records VALUES (?, ?, ?, 'component', ?, ?, NULL, '{}')",
+          )
+          .run(document, position, id, "Title " + id, parent);
+        return [document, position];
+      };
+      const link = ([document, position], target) =>
+        rows
+          .prepare(
+            "INSERT INTO plan_record_links VALUES (?, ?, 0, ?, 'depends-on', ?)",
+          )
+          .run(document, position, "plan:x", "plan:" + target);
+      // A root with 61 parts: two pages.
+      add("architecture/plan.json", "ROOT");
+      for (let i = 1; i <= 61; i++)
+        add("architecture/plan.json", `C${i}`, "plan:ROOT");
+      // 65 more groups of two: the last six are folded at the top level.
+      const part = new Map();
+      for (let i = 1; i <= 65; i++) {
+        const n = String(i).padStart(2, "0");
+        add("architecture/groups.json", `G${n}`);
+        part.set(i, add("architecture/groups.json", `P${n}`, `plan:G${n}`));
+      }
+      rows
+        .prepare("INSERT INTO code_links VALUES (?, 0)")
+        .run(JSON.stringify(["plan:P60", "x"]));
+      link(part.get(61), "P62");
+      link(part.get(1), "P65");
+      // One ID defined in two documents.
+      add("architecture/plan.json", "D1");
+      add("architecture/extra.json", "D1");
+      try {
+        // Parts on the second page keep their edges, to the first page's.
+        const second = designGraphGroup(rows, "plan:ROOT", 60);
+        assert.deepEqual(
+          second.edges.map((e) => [e.to, e.kinds["part of"]]),
+          [
+            [MORE, 1],
+            [MORE, 1],
+          ],
+        );
+        // Folded groups keep their code links and their connections.
+        const top = designGraphTop(rows);
+        const others = top.nodes.find((n) => n.id === OTHERS);
+        assert.deepEqual(
+          [others.records, others.codeLinks, others.detail],
+          [14, 1, "Later groups · 1 connections among them"],
+        );
+        assert.ok(
+          top.edges.some((e) => e.from === "plan:G01" && e.to === OTHERS),
+        );
+        const later = designGraphTop(rows, 60);
+        assert.ok(
+          later.edges.some((e) => e.from === OTHERS && e.to === "plan:G65"),
+          JSON.stringify(later.edges),
+        );
+        // Both definitions of D1 count, each under its own entity ID.
+        const loose = designGraphGroup(rows, "folder:architecture/");
+        assert.equal(loose.total, 2);
+        const ids = loose.nodes.map((n) => n.id);
+        assert.ok(
+          ids.length === 2 &&
+            new Set(ids).size === 2 &&
+            ids.every((id) => /^plan:D1@[0-9a-f]{64}$/.test(id)),
+          JSON.stringify(ids),
+        );
+      } finally {
+        rows.close();
+      }
+      // A store whose plan rows' tables are not there yet is not current,
+      // never an error or an empty plan.
+      const drop = new DatabaseSync(
+        join(root, ".pymtheg/shared/architecture.sqlite"),
+      );
+      drop.exec("DROP TABLE plan_record_links");
+      drop.close();
+      assert.deepEqual(await ok("architecture/design-graph"), {
+        planned: true,
+        current: false,
+      });
     },
     (root) =>
       writeFile(

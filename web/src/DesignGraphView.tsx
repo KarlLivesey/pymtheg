@@ -45,9 +45,13 @@ const top: Level = { group: "", label: "All groups", offset: 0 };
 /** The group of the design files' declarations, made here from the run. */
 const DESIGN = "design:files";
 const PAGE = 60;
+/** The server's nodes standing for what a level does not draw itself. */
+const MORE = "@more",
+  OTHERS = "@others";
 
 /** The design files' declarations other than plain types, a page from
- * `offset`, with the dependencies among them counted by kind. */
+ * `offset`, with their dependencies counted by kind: one whose other end is
+ * on another page is drawn to the node standing for those pages. */
 function designFilesLevel(
   declared: readonly SymbolView[],
   dependencies: Report["dependencies"],
@@ -56,24 +60,42 @@ function designFilesLevel(
   const page = declared.slice(offset, offset + PAGE);
   const ids = new Set(page.map((s) => s.id));
   const edges = new Map<string, DesignLevel["edges"][number]>();
+  const declaredIds = new Set(declared.map((s) => s.id));
+  const place = (id: string) =>
+    ids.has(id) ? id : declaredIds.has(id) ? MORE : null;
   for (const d of dependencies) {
-    if (d.from === d.to || !ids.has(d.from) || !ids.has(d.to)) continue;
-    const key = `${d.from}\u0000${d.to}`;
-    const edge = edges.get(key) ?? { from: d.from, to: d.to, kinds: {} };
+    const from = place(d.from),
+      to = place(d.to);
+    if (!from || !to || from === to || (from === MORE && to === MORE)) continue;
+    const key = `${from}\u0000${to}`;
+    const edge = edges.get(key) ?? { from, to, kinds: {} };
     edge.kinds[d.kind] = (edge.kinds[d.kind] ?? 0) + 1;
     edges.set(key, edge);
   }
   const next = offset + PAGE < declared.length ? offset + PAGE : null;
+  const nodes: DesignNode[] = page.map((s) => ({
+    id: s.id,
+    label: s.name,
+    detail: s.kind,
+    type: "declaration",
+    records: 1,
+    codeLinks: 0,
+  }));
+  if (declared.length > page.length)
+    nodes.push({
+      id: MORE,
+      label:
+        next !== null
+          ? `${declared.length - next} more declarations`
+          : "Earlier declarations",
+      detail: "Declarations on other pages",
+      type: "more",
+      records: declared.length - page.length,
+      codeLinks: 0,
+    });
   return {
     group: DESIGN,
-    nodes: page.map((s) => ({
-      id: s.id,
-      label: s.name,
-      detail: s.kind,
-      type: "declaration",
-      records: 1,
-      codeLinks: 0,
-    })),
+    nodes,
     edges: [...edges.values()],
     total: declared.length,
     offset,
@@ -96,8 +118,9 @@ export function DesignGraphView({
   dependencies: Report["dependencies"];
   /** Opens a design file declaration in the design editor. */
   onOpenDeclaration: (span: Span) => void;
-  /** Opens a record (its plan ID, `R1`) in Architecture. */
-  onOpenRecord: (item: string) => void;
+  /** Opens a record (its entity ID, `plan:R1`, or `plan:R1@…` for one of
+   * several definitions) in Architecture. */
+  onOpenRecord: (entity: string) => void;
   /** Opens the code graph (for a record's code links). */
   onOpenCode: () => void;
 }) {
@@ -196,11 +219,12 @@ export function DesignGraphView({
     setSelected(null);
     if (node.type === "group")
       setLevel({ group: node.id, label: node.label, offset: 0 });
-    else if (node.type === "record") onOpenRecord(node.id.slice(5));
+    else if (node.type === "record") onOpenRecord(node.id);
     else if (node.type === "declaration") {
       const symbol = declared.find((s) => s.id === id);
       if (symbol) onOpenDeclaration(symbol.span);
-    } else if (data.nextOffset !== null)
+    } else if (node.id === OTHERS) setLevel(top);
+    else if (data.nextOffset !== null)
       setLevel({ ...level, offset: data.nextOffset });
     else if (level.offset > 0) setLevel({ ...level, offset: 0 });
   };

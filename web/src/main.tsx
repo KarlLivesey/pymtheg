@@ -545,10 +545,10 @@ function App() {
               setArchitectureOpen(false);
               jump(span);
             }}
-            onOpenRecord={(item) => {
+            onOpenRecord={(entity) => {
               workspaceViewChosen.current = true;
               setOpenRecord((ask) => ({
-                id: "plan:" + item,
+                id: entity,
                 count: (ask?.count ?? 0) + 1,
               }));
               setDesignGraphOpen(false);
