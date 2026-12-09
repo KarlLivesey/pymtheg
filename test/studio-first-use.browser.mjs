@@ -118,6 +118,15 @@ try {
   await expect(
     page.getByRole("button", { name: "Add planning record", exact: true }),
   ).toBeEnabled();
+  // A reload opens the screen that was showing, whatever the address said
+  // when the page was loaded.
+  await page.goto(new URL("/#view=editor", app.url).href);
+  await page.reload();
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Architecture workspace", exact: true }),
+  ).toBeVisible();
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",
   );
