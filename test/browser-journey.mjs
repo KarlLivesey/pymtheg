@@ -28,7 +28,11 @@ function flush() {
   record.pendingRequests = [...pending.values()];
   mkdirSync(root, { recursive: true });
   const target = join(root, basename(file) + ".diagnostics.json");
-  writeFileSync(target + ".tmp", JSON.stringify(record, null, 2));
+  writeFileSync(
+    target + ".tmp",
+    // Studio's address carries its session token.
+    JSON.stringify(record, null, 2).replace(/#token=[0-9a-f]+/g, "#token=…"),
+  );
   renameSync(target + ".tmp", target);
 }
 function event(kind, detail) {
