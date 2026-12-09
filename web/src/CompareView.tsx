@@ -97,7 +97,7 @@ export function CompareView({
                 ? "The requested kinds of analysis differ. "
                 : ""}
               {comparison.coverageChanged
-                ? "Different source files were checked. "
+                ? "Different design files were checked. "
                 : ""}
               {comparison.scopeChanged
                 ? "Scopes, seeds, tool versions or assumptions differ. "

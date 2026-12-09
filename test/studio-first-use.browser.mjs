@@ -72,7 +72,7 @@ try {
     !component.includes("-> Bool")
   )
     throw Error("Input builder did not create the described interface");
-  await page.getByRole("button", { name: "Create source file" }).click();
+  await page.getByRole("button", { name: "New design file" }).click();
   await page
     .getByRole("button", { name: "Create and check", exact: true })
     .click();
@@ -96,7 +96,7 @@ try {
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
-  await page.getByRole("button", { name: "Create source file" }).click();
+  await page.getByRole("button", { name: "New design file" }).click();
   await expect(page.getByLabel("Design file name")).toHaveValue(
     "work-budget-2.pym",
   );

@@ -49,7 +49,7 @@ try {
   await expect(coach).toContainText("budget cannot be checked");
   await expect(coach).not.toContainText("fits the declared budget");
   await expect(coach).not.toContainText("null external");
-  await page.getByRole("button", { name: "Create source file" }).click();
+  await page.getByRole("button", { name: "New design file" }).click();
   await page
     .getByRole("button", { name: /Define a reusable decision/ })
     .click();
