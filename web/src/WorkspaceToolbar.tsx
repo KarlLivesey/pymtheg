@@ -81,49 +81,49 @@ export function WorkspaceToolbar({
           Check design
         </button>
         <div className="behaviour-controls" role="group" aria-label="Behaviour">
-        <select
-          aria-label="Behaviour entry point"
-          value={entry}
-          onChange={(e) => onEntry(e.target.value)}
-        >
-          <option value="">Select entry</option>
-          {entries.map((s) => (
-            <option key={s.id} value={s.name}>
-              {s.name} · {s.kind}
-            </option>
-          ))}
-        </select>
-        {selectedEntry?.kind === "flow" && (
+          <select
+            aria-label="Behaviour entry point"
+            value={entry}
+            onChange={(e) => onEntry(e.target.value)}
+          >
+            <option value="">Select entry</option>
+            {entries.map((s) => (
+              <option key={s.id} value={s.name}>
+                {s.name} · {s.kind}
+              </option>
+            ))}
+          </select>
+          {selectedEntry?.kind === "flow" && (
+            <button
+              className="button secondary"
+              aria-pressed={tryOpen}
+              onClick={onTryToggle}
+            >
+              Try inputs
+            </button>
+          )}
+          <button className="button secondary" onClick={onScenario}>
+            Scenario
+          </button>
           <button
             className="button secondary"
-            aria-pressed={tryOpen}
-            onClick={onTryToggle}
+            onClick={() => onRun("simulate")}
+            disabled={
+              !file || !entries.some((s) => s.name === entry) || !connected
+            }
           >
-            Try inputs
+            Simulate
           </button>
-        )}
-        <button className="button secondary" onClick={onScenario}>
-          Scenario
-        </button>
-        <button
-          className="button secondary"
-          onClick={() => onRun("simulate")}
-          disabled={
-            !file || !entries.some((s) => s.name === entry) || !connected
-          }
-        >
-          Simulate
-        </button>
-        <button
-          className="button secondary"
-          onClick={() => onRun("verify")}
-          disabled={
-            !file || !entries.some((s) => s.name === entry) || !connected
-          }
-          title="Exhaustive finite-state checking"
-        >
-          Verify
-        </button>
+          <button
+            className="button secondary"
+            onClick={() => onRun("verify")}
+            disabled={
+              !file || !entries.some((s) => s.name === entry) || !connected
+            }
+            title="Exhaustive finite-state checking"
+          >
+            Verify
+          </button>
         </div>
         {active && (
           <button className="button stop" onClick={() => onCancel(active)}>
