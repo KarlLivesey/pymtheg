@@ -170,7 +170,14 @@ export async function runProcess(
     // exit is separate from close: a descendant may retain inherited pipes.
     child.on("exit", (code, signal) => {
       kill("SIGTERM");
-      finishTimer = clock.schedule(() => finish(code, signal), 120);
+      // When that grace ends, one more turn of the event loop first reads
+      // what the exited process wrote, all of it already in the pipes: after
+      // a stall the expired timer runs before the poll that reads them, and
+      // the output would be lost (a result that depended on machine speed).
+      finishTimer = clock.schedule(
+        () => setImmediate(() => finish(code, signal)),
+        120,
+      );
     });
     child.on("close", (code, signal) => finish(code, signal));
     options.signal?.addEventListener("abort", abort, { once: true });

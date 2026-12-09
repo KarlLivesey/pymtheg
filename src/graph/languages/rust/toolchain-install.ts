@@ -107,7 +107,13 @@ function locate(
 const addAnalyzer = "rustup component add rust-analyzer";
 
 export const firstLine = (result: ProcessResult) =>
-  (result.stderr.trim() || result.stdout.trim()).split("\n")[0] ?? "";
+  (result.stderr.trim() || result.stdout.trim()).split("\n")[0] ||
+  // Nothing printed: how it ended, so a silent failure still says why.
+  (result.signal
+    ? `ended by ${result.signal}`
+    : result.kind === "exited"
+      ? `exited with code ${result.code} and printed nothing`
+      : result.kind);
 export const cancelled = (result: ProcessResult) => {
   if (result.kind === "cancelled") throw Error("Indexing was cancelled");
 };
