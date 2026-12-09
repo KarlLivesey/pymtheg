@@ -5,8 +5,9 @@
 // there are none, and every such invocation is withheld as opaque.
 import { standardMacroUnits } from "./library-std.js";
 import type { RustResolver } from "./resolve-state.js";
+import { ownedCache } from "./owned-caches.js";
 
-const neutral = new WeakMap<RustResolver, ReadonlySet<string>>();
+const neutral = ownedCache<RustResolver, ReadonlySet<string>>();
 
 export function neutralStandardMacros(st: RustResolver): ReadonlySet<string> {
   let names = neutral.get(st);

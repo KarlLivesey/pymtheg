@@ -17,6 +17,7 @@ import {
   type DependencyReader,
 } from "./dependency-source.js";
 import { exportNamespace } from "./library.js";
+import { ownedCache } from "./owned-caches.js";
 
 export type SourceRef = { key: string; reader: DependencyReader };
 const procKinds = new Set(["derive", "attribute", "bang"]);
@@ -452,7 +453,7 @@ export function sourceMacros(
   return origins;
 }
 
-const traitNameCache = new WeakMap<
+const traitNameCache = ownedCache<
   DependencyReader,
   Map<string, Set<string> | null>
 >();

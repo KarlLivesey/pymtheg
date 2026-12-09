@@ -7,7 +7,14 @@
 // does not complete. Every store equals a cold index row for row.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -61,8 +68,52 @@ async function differencesFromCold(base, root, registry) {
 const index = (root, session) =>
   executeGraph({ command: "index", root }, { session });
 
-test("seeded edits through one production session each equal a cold index", async () => {
+test("seeded edits through one production session each equal a cold index", async (t) => {
   const production = await discoverLanguages();
+  // Every Rust analysis also checks that setup reads only the surface
+  // (setup-surface.ts); a difference fails it, and the sync with it.
+  process.env.PYMTHEG_RUST_SETUP_CHECK = "1";
+  t.after(() => delete process.env.PYMTHEG_RUST_SETUP_CHECK);
+  // The guard compares the module-level tables it knows of: every one the
+  // Rust module keeps (a module-level `let`, or a Map or Set filled later)
+  // is registered with it (owned-caches.ts), or named here as no resolver
+  // state.
+  const notResolverState = new Set([
+    "parse.sharedHelper",
+    "parse.pending",
+    "dependency-facts.loading",
+    "dependency-facts.helper",
+    "dependency-facts.pending",
+    "std-macro-facts.memo",
+    "index.current",
+    "resident-process.kept",
+    "toolchain-route.controls",
+    "owned-caches.registered",
+    "owned-caches.tables",
+  ]);
+  const rustSources = new URL("../src/graph/languages/rust/", import.meta.url);
+  const unregistered = [];
+  for (const name of readdirSync(rustSources).filter((n) =>
+    n.endsWith(".ts"),
+  )) {
+    const text = readFileSync(new URL(name, rustSources), "utf8");
+    const stem = name.slice(0, -3);
+    const kept = [...text.matchAll(/^(?:export )?let (\w+)/gm)].map(
+      (m) => m[1],
+    );
+    for (const [, table] of text.matchAll(
+      /^(?:export )?const (\w+)(?::[^=]+)? = new (?:Map|Set|WeakMap)\b/gm,
+    ))
+      if (new RegExp(`\\b${table}\\.(?:set|add|delete|clear)\\(`).test(text))
+        kept.push(table);
+    for (const table of kept)
+      if (
+        !notResolverState.has(`${stem}.${table}`) &&
+        !new RegExp(`moduleTable\\(\\s*"${stem}\\.${table}"`).test(text)
+      )
+        unregistered.push(`${stem}.${table}`);
+  }
+  assert.deepEqual(unregistered, []);
   const { base, root, write } = tree({
     "package.json": JSON.stringify({ name: "fixture", private: true }),
     "tsconfig.json": JSON.stringify({
