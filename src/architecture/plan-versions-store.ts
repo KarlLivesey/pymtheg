@@ -198,6 +198,7 @@ export async function withPlan<T>(
     withHeadPlan,
     orEmpty,
     input.designLoaded,
+    input.signal,
   );
   async function withHeadPlan(store: ArchitectureStore | null) {
     // An imported plan document's records are a plan too (plan-records-read.ts).
