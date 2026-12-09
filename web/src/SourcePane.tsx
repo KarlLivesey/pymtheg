@@ -146,7 +146,6 @@ export function SourcePane({
             Revert to saved…
           </button>
         </div>
-        <span>One design · two ways to edit</span>
       </div>
       {!frozen &&
         project?.files.find((source) => source.path === file)?.exists ===

@@ -144,7 +144,7 @@ export function PlannedNotes({
     <section aria-label="Planned" aria-busy={!!key && read.key !== key}>
       <h3>Planned</h3>
       {!items.length && !pending && (
-        <p className="muted">No planned item links to this code.</p>
+        <p className="muted">No planned record links to this code.</p>
       )}
       {((items.length > 0 && !current) || (!items.length && pending)) && (
         <p className="muted">Loading…</p>
@@ -335,8 +335,8 @@ export function PlanDrift({
       {quiet && (
         <p className="muted">
           {drift.compared
-            ? `The code matches the ${drift.compared} planned connections between built items.`
-            : "No planned connection between built items to compare yet."}
+            ? `The code matches the ${drift.compared} planned connections between built records.`
+            : "No planned connection between built records to compare yet."}
         </p>
       )}
       {left && (
@@ -407,7 +407,7 @@ export function PlanDrift({
           <div role="group" aria-label="Apply these plan changes?">
             <p>
               Apply these changes to the plan? They make it say what the code
-              does{change.partial ? " for the items listed" : ""}.
+              does{change.partial ? " for the records listed" : ""}.
             </p>
             <ul aria-label="Plan changes">
               {change.items.flatMap((c) => [

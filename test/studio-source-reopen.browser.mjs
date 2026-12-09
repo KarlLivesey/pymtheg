@@ -24,7 +24,7 @@ try {
     page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url);
-  const files = page.getByRole("navigation", { name: "Source files" }),
+  const files = page.getByRole("navigation", { name: "Design files" }),
     editor = page.locator(".cm-content");
   await files.getByRole("button", { name: /a.pym/ }).click();
   await expect(editor).toContainText("return 1;");
