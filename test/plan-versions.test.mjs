@@ -90,10 +90,14 @@ import {
 } from "../dist/architecture/json.js";
 import {
   connectionsInto,
+  factsRule,
   planRecord,
   planRecordsPage,
   planRowsFresh,
 } from "../dist/architecture/plan-rows.js";
+import { nativeRecordsOfRows } from "../dist/architecture/native-rows.js";
+import { planVisits } from "../dist/architecture/model-documents.js";
+import { storeNativePlan } from "../dist/architecture/plan-pages.js";
 import {
   fileDigest,
   readManifest,
@@ -2142,6 +2146,28 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
             files.map((f) => readFile(join(folder, f), "utf8")),
           ),
           files.map((f) => whole.textOf(f)),
+        );
+        // The index visits of the pages' records: each page's kept total
+        // (current for every page), summed, is their visits one at a time.
+        const head = storeActiveRevisionId(s);
+        const paths = storeNativePlan(s, head);
+        const each = s.db.prepare(
+          "SELECT COALESCE(exact, body) AS body FROM plan_records WHERE document = ?",
+        );
+        let one = 0;
+        for (const path of paths)
+          for (const row of each.all(path))
+            one += planVisits(JSON.parse(row.body));
+        assert.deepEqual(
+          [
+            s.db
+              .prepare(
+                "SELECT count(*) AS n FROM plan_visits AS v JOIN plan_documents AS f ON f.document = v.document AND f.hash = v.hash AND f.rule = ? WHERE v.document IN (SELECT value FROM json_each(?))",
+              )
+              .get(factsRule, JSON.stringify(paths)).n,
+            nativeRecordsOfRows(s.db, paths).visits(),
+          ],
+          [paths.length, one],
         );
       } finally {
         closeArchitectureStore(s);
