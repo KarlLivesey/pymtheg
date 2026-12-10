@@ -1833,7 +1833,7 @@ test("a planning record shows its requirement links to code and their state afte
     process.env.PYMTHEG_AUTO_SYNC = "0";
     const settled = () => {
       const status = autoSyncStatus(local.autoSync);
-      return status.mode === "local" && !status.pending;
+      return status.mode === "watching" && !status.pending;
     };
     try {
       await until(settled);
