@@ -12,8 +12,11 @@ import {
   manifestOfHeldDigest,
   type FolderDigests,
   type FolderFile,
+  manifestWithOwn,
 } from "./design-folder.js";
+import { createHash } from "node:crypto";
 import { hashPairsOf } from "../shared/identity.js";
+import { keepsAuthorForm } from "./design-own.js";
 import { compareText } from "../shared/order.js";
 import {
   heldPlan,
@@ -94,6 +97,15 @@ async function fromManifest(
   const made = [...next.made]
     .map(([path, text]): [string, string] => [path, fileDigest(text)])
     .sort(([a], [b]) => compareText(a, b));
+  // Files kept in their author's form (design-own.ts): read with the
+  // manifest in the same walk, so the next folder as the store would write
+  // it is hashed beside the folder itself.
+  const withOwn = keepsAuthorForm(store.db, heldDigest);
+  const authorForm = {
+    render: createHash("sha256"),
+    kept: 0,
+    drop: [] as string[],
+  };
   // The next folder, in path order: the folder's files merged with the
   // files made (a made file in place of the folder's), each kept or not.
   // `touched` collects what the save writes (with its digest) or removes.
@@ -101,24 +113,66 @@ async function fromManifest(
     touched?: Map<string, string | null>,
   ): Generator<[string, string]> {
     let i = 0;
-    for (const [path, digest] of folder.under("")) {
+    // Only the walk that collects what the save touches records the folder
+    // as the store would write it, and the kept files' entries.
+    const rendered = (path: string, digest: string) => {
+      if (touched)
+        authorForm.render
+          .update(path)
+          .update("\u0000")
+          .update(digest)
+          .update("\u0000");
+    };
+    const held: Iterable<readonly [string, string, string | null]> =
+      touched && withOwn
+        ? manifestWithOwn(store.db)
+        : (function* () {
+            for (const [path, digest] of folder.under(""))
+              yield [path, digest, null] as const;
+          })();
+    for (const [path, digest, kept] of held) {
       for (; i < made.length && compareText(made[i]![0], path) < 0; i++) {
         touched?.set(made[i]![0], made[i]![1]);
+        rendered(...made[i]!);
         yield made[i]!;
       }
-      if (i < made.length && made[i]![0] === path) {
+      if (i < made.length && made[i]![0] === path && made[i]![1] === kept) {
+        // Made again as the folder already holds it, in its author's form:
+        // the same content, so the file stays as it is.
+        authorForm.kept++;
+        rendered(path, kept);
+        i++;
+        yield [path, digest];
+      } else if (i < made.length && made[i]![0] === path) {
         if (made[i]![1] !== digest) touched?.set(path, made[i]![1]);
+        if (kept !== null) authorForm.drop.push(path);
+        rendered(...made[i]!);
         yield made[i++]!;
-      } else if (next.keep(path)) yield [path, digest];
-      else touched?.set(path, null);
+      } else if (next.keep(path)) {
+        if (kept !== null) authorForm.kept++;
+        rendered(path, kept ?? digest);
+        yield [path, digest];
+      } else {
+        touched?.set(path, null);
+        if (kept !== null) authorForm.drop.push(path);
+      }
     }
     for (; i < made.length; i++) {
       touched?.set(made[i]![0], made[i]![1]);
+      rendered(...made[i]!);
       yield made[i]!;
     }
   }
   const touched = new Map<string, string | null>();
   const digest = hashPairsOf(nextFolder(touched));
+  // What the hold keeps of the files in their author's form: none when
+  // they are not known for this folder (the hold then clears them).
+  const ownHold = withOwn
+    ? {
+        drop: authorForm.drop,
+        render: authorForm.kept ? authorForm.render.digest("hex") : null,
+      }
+    : undefined;
   const entry = store.db.prepare(
     "SELECT digest, stat FROM design_text_files WHERE path = ?",
   );
@@ -133,9 +187,14 @@ async function fromManifest(
     if (!(await asHeld(root, path, heldEntry(path), absentDirectories)))
       return null;
   if (!touched.size) {
-    await holdFolderChanges(store, new Map(), digest, seen, {
-      [heldPlan]: next.plan,
-    });
+    await holdFolderChanges(
+      store,
+      new Map(),
+      digest,
+      seen,
+      { [heldPlan]: next.plan },
+      ownHold,
+    );
     return "unchanged" as const;
   }
   await setMeta(store, { [writing]: digest });
@@ -190,10 +249,14 @@ async function fromManifest(
           ? null
           : { digest: now, ...(await writtenStat(root, path, now)) },
       );
-    await holdFolderChanges(store, changes, digest, seen, {
-      [writing]: null,
-      [heldPlan]: next.plan,
-    });
+    await holdFolderChanges(
+      store,
+      changes,
+      digest,
+      seen,
+      { [writing]: null, [heldPlan]: next.plan },
+      ownHold,
+    );
     saved = { from: heldDigest, to: digest };
     return "written" as const;
   }

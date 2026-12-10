@@ -381,15 +381,32 @@ export function nativeRecordsOfRows(
       count(
         `SELECT count(*) AS n FROM plan_records WHERE ${native} AND parent IS NOT NULL AND parent <> ''`,
       ),
-    // Counted a record at a time.
+    // A document's total kept with its facts (`plan_visits`), while they
+    // are its text's under this release's rule; else its records counted
+    // one at a time.
     visits: () => {
-      let visits = 0;
-      for (const r of db
+      const kept = db
         .prepare(
-          `SELECT ${exactBody("plan_records")} AS body FROM plan_records WHERE ${native}`,
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'plan_visits'",
         )
-        .iterate())
-        visits += planVisits(JSON.parse(String(r.body)) as PlanItem);
+        .get()
+        ? db.prepare(
+            "SELECT v.visits FROM plan_visits AS v JOIN plan_documents AS f ON f.document = v.document AND f.hash = v.hash AND f.rule = ? WHERE v.document = ?",
+          )
+        : null;
+      const bodies = db.prepare(
+        `SELECT ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ?`,
+      );
+      let visits = 0;
+      for (const path of paths) {
+        const total = kept?.get(factsRule, path)?.visits;
+        if (total !== undefined && total !== null) {
+          visits += Number(total);
+          continue;
+        }
+        for (const r of bodies.iterate(path))
+          visits += planVisits(JSON.parse(String(r.body)) as PlanItem);
+      }
       return visits;
     },
     withTargetPrefix: (prefix) => {

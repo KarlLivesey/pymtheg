@@ -173,6 +173,69 @@ export const viewFixtures = () => {
         }),
       ]),
     ],
+    // The open-work walk's kinds: issues each record's own facts decide
+    // (counted from a document's work summary), and those it walks: an open
+    // question, and a record with evidence.
+    work: [
+      planDocument("architecture/plan/00001.json", [
+        planRecord("W1", { title: "No check" }),
+        planRecord("W2", { kind: "decision", title: "Open choice" }),
+        planRecord("W3", { kind: "question", title: "Which clock?" }),
+        planRecord("W4", {
+          title: "Claimed",
+          status: "implemented",
+          acceptance: "Check it",
+        }),
+        planRecord("W5", {
+          title: "Evidenced",
+          acceptance: "Check it",
+          evidence: "Seen working",
+          evidenceRevision: "rev-gone",
+          links: [{ kind: "depends-on", target: "plan:W1" }],
+        }),
+      ]),
+      planDocument("architecture/plan/00002.json", [
+        planRecord("W6", {
+          kind: "risk",
+          title: "Risky",
+          status: "in-progress",
+        }),
+        planRecord("W7", { title: "Another check missing" }),
+      ]),
+    ],
+    // A plan document copied from a source that tracks it elsewhere (a
+    // fork): every record's links are compared, none counted alone.
+    forked: [
+      planDocument("architecture/plan.json", [
+        planRecord("F1", {
+          title: "Uses the copy",
+          links: [{ kind: "depends-on", target: "plan:F2" }],
+        }),
+      ]),
+      planDocument("docs/copy-plan.json", [
+        planRecord("F2", { title: "Copied" }),
+      ]),
+      json(".pymtheg-sources.json", {
+        schema: "pymtheg.sources/v1",
+        sources: [
+          {
+            id: "folder:upstream",
+            label: "upstream",
+            kind: "folder",
+            documents: [{ path: "docs/upstream-plan.json", baselineHash: "x" }],
+          },
+        ],
+        nativeDocuments: [],
+        divergedDocuments: [
+          {
+            path: "docs/copy-plan.json",
+            sourceId: "folder:upstream",
+            sourcePath: "docs/upstream-plan.json",
+            baselineHash: "x",
+          },
+        ],
+      }),
+    ],
     surrogateRetitled: [
       planDocument("architecture/plan.json", [
         planRecord("R\uD800", { title: "After" }),

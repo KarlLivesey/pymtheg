@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { workPage } from "../architecture/work-page.js";
 import type { BranchState } from "../architecture/store-revisions.js";
 import {
   planKindSchema,
@@ -348,17 +349,29 @@ export function registerArchitectureTools(
                   a.offset + a.limit < page.total ? a.offset + a.limit : null,
               });
             }
-            case "work":
-              return output(
-                paged(
-                  await studio.architectureWork(
+            case "work": {
+              // Counted as Needs attention counts them (a summarized
+              // document walked only where the page reaches it).
+              const page = workPage(
+                (
+                  await studio.architectureWorkIssues(
                     access,
                     index.id,
                     ctx.mcpReq.signal,
                     true,
-                  ),
-                ),
+                  )
+                ).issues,
+                a.offset,
+                a.limit,
               );
+              return output({
+                ...common,
+                total: page.total,
+                offset: a.offset,
+                items: page.items,
+                nextOffset: page.nextOffset,
+              });
+            }
             case "summary": {
               const [needing, unknown, reviewed, revisions] = await Promise.all(
                 [

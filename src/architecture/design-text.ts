@@ -163,12 +163,20 @@ function* planFileEntries(
   yield ["plan/document.json", pretty(plan.document)];
   yield ["plan/order", planOrder(plan.items)];
   if (records)
-    for (const item of plan.items)
-      yield [recordFile(item), pretty(canonicalPlanItem(item))];
+    for (const item of plan.items) yield [recordFile(item), recordText(item)];
 }
 /** A record's file in the text form. */
 export const recordFile = (item: { id: string }) =>
   `plan/records/${fileName(item.id)}.json`;
+/** A record's file's text, as every write makes it. */
+export const recordText = (item: { id: string }) =>
+  pretty(canonicalPlanItem(item));
+/** Whether two records make the same file (`recordText`): one that differs
+ * only in the order of its fields is the same record. A record the plan-item
+ * schema refuses keeps its own text, so two such are the same only when
+ * their JSON is. */
+export const sameRecordFile = (a: { id: string }, b: { id: string }) =>
+  JSON.stringify(a) === JSON.stringify(b) || recordText(a) === recordText(b);
 /** The `plan/order` text of records in plan order. */
 export const planOrder = (items: readonly { id: string }[]) =>
   items.map((i) => fileName(i.id) + "\n").join("");
@@ -316,13 +324,12 @@ export function planTextChanges(
     made.set("plan/document.json", pretty(b.document));
   if (planOrder(a.items) !== planOrder(b.items))
     made.set("plan/order", planOrder(b.items));
-  const held = new Map(a.items.map((i) => [i.id, JSON.stringify(i)]));
-  for (const item of b.items)
-    if (held.get(item.id) !== JSON.stringify(item))
-      made.set(
-        `plan/records/${fileName(item.id)}.json`,
-        pretty(canonicalPlanItem(item)),
-      );
+  const held = new Map(a.items.map((i) => [i.id, i]));
+  for (const item of b.items) {
+    const was = held.get(item.id);
+    if (!was || !sameRecordFile(was, item))
+      made.set(`plan/records/${fileName(item.id)}.json`, recordText(item));
+  }
   const now = new Set(b.items.map((i) => i.id));
   const gone = new Set(
     a.items
@@ -491,13 +498,17 @@ export function parseDesignWithPlan(
       const path = `plan/records/${name}.json`;
       const record = json(path) as { id: string };
       const valid = validFile(path, planItemSchema, record);
+      // The store holds each record in the form every writer gives it
+      // (`recordText`), whatever form its file has: what a load stores does
+      // not depend on the folder's bytes.
+      const own = canonicalFrom(record, valid);
       if (recordDigests) {
-        const text = pretty(canonicalFrom(record, valid));
+        const text = pretty(own);
         digests.push(
           text === files.get(recordFile(record)) ? null : fileDigest(text),
         );
       }
-      return record;
+      return own;
     });
     if (recordDigests) digestsOut = digests;
     const native = nativePlanText(

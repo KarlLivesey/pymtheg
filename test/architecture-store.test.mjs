@@ -26,6 +26,7 @@ import {
   searchStore,
   storeActiveRevisionId,
   storeIndexHeader,
+  storeRecordSide,
   storeRevisions,
   storeStorageStats,
 } from "../dist/architecture/store.js";
@@ -38,7 +39,8 @@ import {
   compareArchitecture,
   indexArchitecture,
 } from "../dist/architecture/model.js";
-import { openArchitectureWork } from "../dist/architecture/work.js";
+import { openArchitectureWork, workIssues } from "../dist/architecture/work.js";
+import { workPage } from "../dist/architecture/work-page.js";
 import {
   assertViewMatchesIndex,
   changedPaths,
@@ -292,6 +294,31 @@ test("saved versions keep their exact documents, names and order across reopen",
           ],
           `${name}: work and compare`,
         );
+        // Its pages, counted from the documents' work summaries where they
+        // hold (only the records they leave to the walk read), are the whole
+        // walk's: the total, each kind's count and advice, and the pages.
+        const items = [...workIssues(view, new Map(), documents, planning)];
+        if (name === "work")
+          assert.deepEqual(
+            items.filter((i) => i.block).map((i) => i.count),
+            [5, 2],
+            name,
+          );
+        if (name === "forked") assert.ok(!items.some((i) => i.block), name);
+        for (const [offset, limit] of [
+          [0, 2],
+          [1, 3],
+          [3, 1000],
+        ])
+          assert.deepEqual(
+            workPage(
+              workIssues(view, new Map(), documents, planning),
+              offset,
+              limit,
+            ),
+            workPage(workIssues(index, new Map(), documents), offset, limit),
+            `${name}: work page from ${offset}`,
+          );
         // Studio compares with the revision before read as a side of it
         // (`readStoreRevisionView`), as with its whole index.
         if (views.length) {
@@ -660,6 +687,7 @@ test("saved versions keep their exact documents, names and order across reopen",
             first.set(kind + key, `${kind} ${key} ${digest}`);
         return [...first.values()].sort();
       };
+      let keptSides = 0;
       for (const [at, [name, edited, saved]] of recordEdits().entries()) {
         const [head, next] = [edited, saved].map(inPathOrder);
         await saveStoreCheckpoint(store, `${name} head`, "local", head);
@@ -697,7 +725,27 @@ test("saved versions keep their exact documents, names and order across reopen",
           recordsOfDesign(next),
           `${name} (recorded)`,
         );
+        // The saved revision's side, when kept from the index the save
+        // prepared, is the one reading it from the rows makes.
+        const savedId = storeActiveRevisionId(store);
+        const kept = store.views.get(savedId);
+        if (!kept) continue;
+        keptSides++;
+        store.views.clear();
+        const sideOf = ({ resident, view }) => [
+          resident,
+          view.documents,
+          view.warnings,
+          [...view.entities()],
+          [...view.edges()],
+        ];
+        assert.deepEqual(
+          sideOf(kept),
+          sideOf(storeRecordSide(store, savedId).side),
+          `${name} (side)`,
+        );
       }
+      assert.ok(keptSides > 0, "a saved revision's side is kept");
       // Heading identities prepared from the documents other than the
       // native plan's, with the headings the plans link to found apart, are
       // those preparing every document gives. A linked heading moves to a

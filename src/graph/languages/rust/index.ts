@@ -508,6 +508,7 @@ const rust: LanguageModule = {
         if (answer.scoped) {
           count("analyze.rust.lookupCuts", answer.cuts);
           if (answer.keptSetupReused) count("analyze.rust.keptSetupReused");
+          if (answer.checkSetupReused) count("analyze.rust.checkSetupReused");
           count("analyze.rust.scopedFiles", answer.scope.length);
           if (answer.isomorphic) count("analyze.rust.isomorphicScopes");
           return {
@@ -529,6 +530,7 @@ const rust: LanguageModule = {
           : rustPhases.analyzeScoped(request);
         count("analyze.rust.lookupCuts", output.cuts);
         if (output.scoped) {
+          if (output.checkSetupReused) count("analyze.rust.checkSetupReused");
           count("analyze.rust.scopedFiles", output.scope.length);
           if (output.isomorphic) count("analyze.rust.isomorphicScopes");
           return {

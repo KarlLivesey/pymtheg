@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
+import { createHash } from "node:crypto";
 import { codeAttention } from "./code-attention.js";
 import {
   designBoundary,
@@ -22,7 +23,10 @@ import {
 } from "../architecture/import-merge.js";
 import { fieldChanges, changedText } from "../architecture/diff.js";
 import {
-  openArchitectureWork,
+  everyIssue,
+  workIssues,
+  type WorkIssue,
+  type WorkItem,
   authoredDocuments,
   projectEvidenceSnapshot,
   forkReviewTargets,
@@ -451,7 +455,19 @@ export async function candidatePlanImpact(
       : empty.meaning,
   };
 }
+/** Every work issue of `revision`, as Needs attention lists them, in a
+ * list (`architectureWorkIssues`). */
 export async function architectureWork(
+  ...args: Parameters<typeof architectureWorkIssues>
+) {
+  return [...everyIssue((await architectureWorkIssues(...args)).issues)];
+}
+/** The work issues of `revision` (only `origin`'s, when given), given one
+ * at a time as they are found, and the key of what they are made from: the walk of the plan runs as they are read,
+ * and none is kept, so a caller pages or counts them without holding them
+ * all. Read them before the next await: the walk reads the store as it is
+ * then. */
+export async function architectureWorkIssues(
   architecture: ArchitectureAccess,
   sources: SourceCatalogues,
   revision: string,
@@ -459,7 +475,8 @@ export async function architectureWork(
   /** The caller checked the design folder for this answer already (as
    * CodeLinkOptions' `designLoaded`): it is not checked again. */
   designLoaded = false,
-) {
+  origin?: "authored" | "imported",
+): Promise<{ key: string; issues: Iterable<WorkItem> }> {
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
@@ -510,13 +527,8 @@ export async function architectureWork(
         revision: index.id,
       }).catch(() => undefined)
     : undefined;
-  const issues = openArchitectureWork(
-    index,
-    history,
-    provenance,
-    records,
-    answers,
-  );
+  // The issues the source and code checks find (a few, after the walk's).
+  const later: WorkIssue[] = [];
   const native = authoredDocuments(index, provenance, records);
   const sourcePlans = [];
   for (const { entity, record } of sourceLinkedPlans(store, index, records))
@@ -528,12 +540,36 @@ export async function architectureWork(
         : ("imported" as const),
     });
   if (sourcePlans.length) {
-    issues.push(...(await sourceAttention(sources, sourcePlans, signal)));
+    later.push(...(await sourceAttention(sources, sourcePlans, signal)));
   }
   // Linked code and drift describe today's code: only for the current version.
-  if (index.id === storeActiveRevisionId(store))
-    issues.push(...(await codeAttention(architecture.root, current)));
-  return issues;
+  const readsCode = index.id === storeActiveRevisionId(store);
+  if (readsCode)
+    later.push(...(await codeAttention(architecture.root, current)));
+  return {
+    // Everything the issues are made from beyond the revision's own text:
+    // two reads with one key give the same issues, so a later page of one
+    // continues the other's (a save since makes the revision's code checks
+    // read otherwise, or not at all).
+    key: createHash("sha256")
+      .update(
+        JSON.stringify([
+          index.id,
+          current,
+          readsCode,
+          [...history.keys()],
+          answers ? [...answers].sort(([a], [b]) => (a < b ? -1 : 1)) : null,
+          later,
+        ]),
+      )
+      .digest("hex")
+      .slice(0, 32),
+    issues: (function* () {
+      yield* workIssues(index, history, provenance, records, answers, origin);
+      for (const issue of later)
+        if (!origin || issue.origin === origin) yield issue;
+    })(),
+  };
 }
 export async function architectureRecord(
   architecture: ArchitectureAccess,
