@@ -693,6 +693,8 @@ export const workPageSchema = z
   .object({
     revision: z.string(),
     origin: z.enum(["authored", "imported"]).nullable(),
+    /** What the issues were made from: a later page sends it back. */
+    key: z.string(),
     total: z.number().int(),
     offset: z.number().int(),
     items: z.array(workIssueSchema),

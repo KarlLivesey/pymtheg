@@ -101,6 +101,7 @@ try {
         json: {
           revision: asked.get("revision"),
           origin: asked.get("origin"),
+          key: "answered",
           ...workPage(
             answerWith.filter((i) => i.origin === asked.get("origin")),
             Number(asked.get("offset")),

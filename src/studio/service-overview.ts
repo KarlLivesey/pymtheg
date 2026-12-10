@@ -187,12 +187,14 @@ export async function studioOverviewChecks(
   // Counted by kind as they are found, with the first few kept.
   const issues = await part(errors, "issues", async () =>
     workPage(
-      await studio.architectureWorkIssues(
-        service,
-        active,
-        signal,
-        options.designLoaded,
-      ),
+      (
+        await studio.architectureWorkIssues(
+          service,
+          active,
+          signal,
+          options.designLoaded,
+        )
+      ).issues,
       0,
       listed,
     ),

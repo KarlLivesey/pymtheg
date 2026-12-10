@@ -203,6 +203,7 @@ export async function architectureReadRoutes({
         url.searchParams.get("revision") ?? "",
         {
           origin,
+          key: url.searchParams.get("key") ?? undefined,
           offset: count("offset", 0, Number.MAX_SAFE_INTEGER),
           limit: Math.max(1, count("limit", 100, 1000)),
         },

@@ -351,14 +351,16 @@ export function registerArchitectureTools(
             case "work":
               return output(
                 paged(
-                  await studio.architectureWorkIssues(
+                  (
+                    await studio.architectureWorkIssues(
                     access,
                     index.id,
                     ctx.mcpReq.signal,
                     true,
-                  ),
-                ),
-              );
+                  )
+                ).issues,
+              ),
+            );
             case "summary": {
               const [needing, unknown, reviewed, revisions] = await Promise.all(
                 [

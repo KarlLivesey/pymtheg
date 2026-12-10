@@ -365,22 +365,32 @@ export async function architectureWorkPage(
   revision: string,
   page: {
     origin?: "authored" | "imported" | undefined;
+    /** The first page's `key`: a later page is refused when it changed. */
+    key?: string | undefined;
     offset: number;
     limit: number;
   },
   signal?: AbortSignal,
   designLoaded = false,
 ) {
-  const issues = await architectureWorkIssues(
+  const { key, issues } = await architectureWorkIssues(
     service,
     revision,
     signal,
     designLoaded,
     page.origin,
   );
+  // A later page continues the first only while the issues are made from
+  // the same state: else its offsets may overlap or skip.
+  if (page.key !== undefined && page.key !== key)
+    throw new StudioError(
+      409,
+      "The work to review changed since its first page was read; read it again from the start.",
+    );
   return {
     revision,
     origin: page.origin ?? null,
+    key,
     ...workPage(issues, page.offset, page.limit),
   };
 }

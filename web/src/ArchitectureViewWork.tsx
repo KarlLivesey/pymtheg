@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { z } from "zod";
 import { useChanged } from "./useChanged";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import {
   workPageSchema,
   type ArchitectureEntity,
@@ -10,13 +10,16 @@ import {
 
 type WorkPage = z.infer<typeof workPageSchema>;
 type Origin = "authored" | "imported";
-/** A page asked for: a new object each time, so asking again reads again. */
-type Ask = { offset: number } | null;
+/** A page asked for: a new object each time, so asking again reads again.
+ * A later page carries the first page's `key`: the server refuses it when
+ * the issues are no longer made from what the first page was. */
+type Ask = { offset: number; key?: string } | null;
 /** One origin's gaps as far as they are read: every kind's count and
  * advice, as the latest page gave them, and the issues of each page read so
  * far; `answered` is the ask the latest answer or failure was for. */
 interface OriginWork {
   answered: Ask;
+  key: string;
   error: string;
   read: boolean;
   total: number;
@@ -26,6 +29,7 @@ interface OriginWork {
 }
 const unread: OriginWork = {
   answered: null,
+  key: "",
   error: "",
   read: false,
   total: 0,
@@ -59,7 +63,8 @@ function readPage(
   if (!ask) return;
   const controller = new AbortController();
   void api(
-    `architecture/work?revision=${encodeURIComponent(revision)}&origin=${origin}&offset=${ask.offset}&limit=100`,
+    `architecture/work?revision=${encodeURIComponent(revision)}&origin=${origin}&offset=${ask.offset}&limit=100` +
+      (ask.key ? `&key=${encodeURIComponent(ask.key)}` : ""),
     undefined,
     controller.signal,
   )
@@ -70,6 +75,7 @@ function readPage(
         ...w,
         [origin]: {
           answered: ask,
+          key: page.key,
           error: "",
           read: true,
           total: page.total,
@@ -83,6 +89,13 @@ function readPage(
     })
     .catch((error) => {
       if (controller.signal.aborted) return;
+      // A later page of what changed since the first: what is held is
+      // dropped and the first page read again.
+      if (ask.offset && error instanceof ApiError && error.status === 409) {
+        setWork((w) => ({ ...w, [origin]: unread }));
+        setAsks((a) => ({ ...a, [origin]: { offset: 0 } }));
+        return;
+      }
       setWork((w) => ({
         ...w,
         [origin]: { ...w[origin], answered: ask, error: String(error) },
@@ -140,7 +153,10 @@ export function useArchitectureWork(indexId: string | undefined, view: string) {
     more: (origin: Origin) => {
       const next = work[origin].nextOffset;
       if (next !== null && stateOf(origin) !== "loading")
-        setAsks((a) => ({ ...a, [origin]: { offset: next } }));
+        setAsks((a) => ({
+          ...a,
+          [origin]: { offset: next, key: work[origin].key },
+        }));
     },
     setWorkRetry,
   };
@@ -191,7 +207,12 @@ export function ArchitectureViewWork({
       {/* Gaps of one kind together: its name, and its message once when
           every gap of that kind says the same. */}
       {kindsOf(origin.items).map(([kind, gaps]) => {
-        const about = origin.kinds.find((k) => k.kind === kind)!;
+        // Counted by the page that gave them; a kind with no count (never
+        // so while pages share a key) counts what is listed.
+        const about = origin.kinds.find((k) => k.kind === kind) ?? {
+          kind,
+          count: gaps.length,
+        };
         const count = countOf(about);
         // With some of the kind not given, no advice is claimed shared.
         const shared = count === about.count ? (about.message ?? "") : "";
@@ -266,9 +287,11 @@ export function ArchitectureViewWork({
       <h2 title="Gaps in the stored design and its evidence. Imported claims have not been proved.">
         What needs attention?
       </h2>
-      {stateOf("authored") === "failed" ? (
+      {/* Until the first page is read; a later page loads beside what is
+          shown, both lists staying as they are. */}
+      {!authored.read && stateOf("authored") === "failed" ? (
         failed(authored)
-      ) : stateOf("authored") !== "loaded" ? (
+      ) : !authored.read ? (
         <p role="status">Checking recorded planning gaps…</p>
       ) : authored.total === 0 &&
         stateOf("imported") === "loaded" &&
@@ -286,6 +309,7 @@ export function ArchitectureViewWork({
             ) : (
               <p>No native planning gaps found.</p>
             )}
+            {stateOf("authored") === "failed" && failed(authored)}
           </section>
           {/* Its own heading, so its groups sit under it, not under the
               planning work above; read when opened. */}
@@ -306,13 +330,12 @@ export function ArchitectureViewWork({
               reflect unsupported catalogue notation; review the original
               documents. They are not proof of defects in your plans.
             </p>
-            {stateOf("imported") === "failed" ? (
-              failed(imported)
-            ) : imported.read ? (
+            {imported.read ? (
               content("imported", imported)
-            ) : (
+            ) : stateOf("imported") !== "failed" ? (
               <p role="status">Checking imported records…</p>
-            )}
+            ) : null}
+            {stateOf("imported") === "failed" && failed(imported)}
           </details>
         </>
       )}

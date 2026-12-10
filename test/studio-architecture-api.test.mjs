@@ -1173,7 +1173,7 @@ test("plan saves refuse source choices the user did not review and concurrent pl
   ));
 
 test("a planning record shows its requirement links to code and their state after a re-index", async () => {
-  await withStudio(async ({ app, ok, root }) => {
+  await withStudio(async ({ app, call, ok, root }) => {
     const file = join(root, "total.ts");
     await writeFile(
       file,
@@ -2116,6 +2116,27 @@ test("a planning record shows its requirement links to code and their state afte
       await client.close();
       await server.close();
     }
+    // A later page carries the first page's key: after a save, the
+    // revision's code checks read otherwise (it is no longer the head), so
+    // the page is refused as stale rather than overlapping or skipping.
+    const first = await ok(
+      `architecture/work?revision=${revision}&origin=authored&limit=40`,
+    );
+    await changePlanVersion({
+      root,
+      action: "plan",
+      items: [{ item: "D0", title: "d0 again" }],
+    });
+    const stale = await call(
+      `architecture/work?revision=${revision}&origin=authored&offset=40&limit=40&key=${first.key}`,
+    );
+    assert.equal(stale.status, 409, JSON.stringify(stale.body));
+    assert.match(stale.body.error, /read it again from the start/);
+    assert.notEqual(
+      (await ok(`architecture/work?revision=${revision}&origin=authored`))
+        .key,
+      first.key,
+    );
   });
   // A notice the kernel drops (a full event queue, which Node does not
   // report) leaves reads to the watch's word no longer than its lifetime:

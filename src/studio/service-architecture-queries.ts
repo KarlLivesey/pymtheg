@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
+import { createHash } from "node:crypto";
 import { codeAttention } from "./code-attention.js";
 import {
   designBoundary,
@@ -457,10 +458,10 @@ export async function candidatePlanImpact(
 export async function architectureWork(
   ...args: Parameters<typeof architectureWorkIssues>
 ) {
-  return [...(await architectureWorkIssues(...args))];
+  return [...(await architectureWorkIssues(...args)).issues];
 }
 /** The work issues of `revision` (only `origin`'s, when given), given one
- * at a time as they are found: the walk of the plan runs as they are read,
+ * at a time as they are found, and the key of what they are made from: the walk of the plan runs as they are read,
  * and none is kept, so a caller pages or counts them without holding them
  * all. Read them before the next await: the walk reads the store as it is
  * then. */
@@ -473,7 +474,7 @@ export async function architectureWorkIssues(
    * CodeLinkOptions' `designLoaded`): it is not checked again. */
   designLoaded = false,
   origin?: "authored" | "imported",
-): Promise<Iterable<WorkIssue>> {
+): Promise<{ key: string; issues: Iterable<WorkIssue> }> {
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
@@ -540,13 +541,33 @@ export async function architectureWorkIssues(
     later.push(...(await sourceAttention(sources, sourcePlans, signal)));
   }
   // Linked code and drift describe today's code: only for the current version.
-  if (index.id === storeActiveRevisionId(store))
+  const readsCode = index.id === storeActiveRevisionId(store);
+  if (readsCode)
     later.push(...(await codeAttention(architecture.root, current)));
-  return (function* () {
-    yield* workIssues(index, history, provenance, records, answers, origin);
-    for (const issue of later)
-      if (!origin || issue.origin === origin) yield issue;
-  })();
+  return {
+    // Everything the issues are made from beyond the revision's own text:
+    // two reads with one key give the same issues, so a later page of one
+    // continues the other's (a save since makes the revision's code checks
+    // read otherwise, or not at all).
+    key: createHash("sha256")
+      .update(
+        JSON.stringify([
+          index.id,
+          current,
+          readsCode,
+          [...history.keys()],
+          answers ? [...answers].sort(([a], [b]) => (a < b ? -1 : 1)) : null,
+          later,
+        ]),
+      )
+      .digest("hex")
+      .slice(0, 32),
+    issues: (function* () {
+      yield* workIssues(index, history, provenance, records, answers, origin);
+      for (const issue of later)
+        if (!origin || issue.origin === origin) yield issue;
+    })(),
+  };
 }
 export async function architectureRecord(
   architecture: ArchitectureAccess,
