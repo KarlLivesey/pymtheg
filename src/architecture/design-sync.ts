@@ -531,7 +531,7 @@ async function readCheck(
         const unlisted = db!.prepare(
           "SELECT count(*) AS n FROM json_each(?) AS j WHERE NOT EXISTS (SELECT 1 FROM design_text_files WHERE path = j.value)",
         );
-        const check = heldFolderCheck(
+        const check = await heldFolderCheck(
           root,
           all.iterate() as Iterable<[string, string]>,
           (path) => {
