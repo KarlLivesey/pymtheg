@@ -517,8 +517,9 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     // A links add saves in its worker, which watches nothing: the save's
     // files are registered with this server's watch through it, so their
     // notices are taken as its own and the read after the add is vouched
-    // for rather than checked in full. (The first link makes the links
-    // folder, which no check has read yet: the read after it checks.)
+    // for rather than checked in full. The first link, which makes the
+    // links folder, is added before the watch starts, so the check the
+    // watch vouches from has read that folder.
     const { setVouchClock, vouchedChecks, vouchedReads, ownNoticesTaken } =
       await import("../dist/architecture/design-vouch.js");
     const { until } = await import("./until.mjs");
@@ -526,9 +527,6 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
       join(root, "f1.ts"),
       "export function after() {}\nexport function later() {}\n",
     );
-    await agentWorkspace.watchDesignFolder(workspace);
-    // A stopped clock: the vouch is never too old to take.
-    const restoreClock = setVouchClock(() => 0);
     const add = async (selector) => {
       const added = await call(client, "requirement_links", {
         action: "add",
@@ -538,8 +536,11 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
       });
       assert.equal(added.state, "complete", JSON.stringify(added));
     };
+    await add("after");
+    await agentWorkspace.watchDesignFolder(workspace);
+    // A stopped clock: the vouch is never too old to take.
+    const restoreClock = setVouchClock(() => 0);
     try {
-      await add("after");
       await call(client, "read_architecture", { section: "summary" });
       const [checks, reads, taken] = [
         vouchedChecks(hooked),
