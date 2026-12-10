@@ -631,6 +631,29 @@ export function manifestDigests(db: Database): FolderDigests {
   };
 }
 
+/** Each file of the manifest in `compareText` order with the digest of the
+ * store's own text of it where it is kept in its author's form (the
+ * `design_text_own` entries, design-own.ts), else null: one walk of the
+ * manifest gives both the folder and the folder as the store would write
+ * it. Throws `FolderOrder` as `manifestDigests`' walk does. */
+export function* manifestWithOwn(
+  db: Database,
+): Generator<readonly [string, string, string | null]> {
+  const rows = db.prepare(
+    "SELECT f.path, f.digest, o.digest FROM design_text_files AS f LEFT JOIN design_text_own AS o ON o.path = f.path ORDER BY f.path",
+  );
+  rows.setReturnArrays(true);
+  let last: string | undefined;
+  for (const row of rows.iterate() as Iterable<
+    [string, string, string | null]
+  >) {
+    if (last !== undefined && compareText(last, row[0]) >= 0)
+      throw new FolderOrder();
+    last = row[0];
+    yield row;
+  }
+}
+
 /** A walk of the manifest met paths out of `compareText` order (characters
  * past U+FFFF). */
 export class FolderOrder extends Error {}

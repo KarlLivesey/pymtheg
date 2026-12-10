@@ -4,6 +4,7 @@
 // design editing; this class adds source contracts and architecture and
 // implementation records, each kept in a service-*.ts collaborator, and owns
 // closing them in order.
+import { workPage } from "../architecture/work-page.js";
 import { randomUUID } from "node:crypto";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import type { SourceSelection } from "../shared/source-contracts.js";
@@ -338,6 +339,60 @@ export async function architectureWork(
     signal,
     designLoaded,
   );
+}
+/** `architectureWork`'s issues one at a time (only `origin`'s, when given),
+ * none kept: read them before the next await. */
+export async function architectureWorkIssues(
+  service: StudioService,
+  revision: string,
+  signal?: AbortSignal,
+  designLoaded = false,
+  origin?: "authored" | "imported",
+) {
+  return queries.architectureWorkIssues(
+    service.architecture,
+    service.sources,
+    revision,
+    signal,
+    designLoaded,
+    origin,
+  );
+}
+/** One page of the work issues (only `origin`'s, when given), with every
+ * kind's count and shared advice (`workPage`). */
+export async function architectureWorkPage(
+  service: StudioService,
+  revision: string,
+  page: {
+    origin?: "authored" | "imported" | undefined;
+    /** The first page's `key`: a later page is refused when it changed. */
+    key?: string | undefined;
+    offset: number;
+    limit: number;
+  },
+  signal?: AbortSignal,
+  designLoaded = false,
+) {
+  const { key, issues } = await architectureWorkIssues(
+    service,
+    revision,
+    signal,
+    designLoaded,
+    page.origin,
+  );
+  // A later page continues the first only while the issues are made from
+  // the same state: else its offsets may overlap or skip.
+  if (page.key !== undefined && page.key !== key)
+    throw new StudioError(
+      409,
+      "The work to review changed since its first page was read; read it again from the start.",
+    );
+  return {
+    revision,
+    origin: page.origin ?? null,
+    key,
+    ...workPage(issues, page.offset, page.limit),
+  };
 }
 
 export async function architectureRecord(

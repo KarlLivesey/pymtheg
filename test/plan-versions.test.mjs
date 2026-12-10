@@ -18,7 +18,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { copyFileSync, existsSync, renameSync } from "node:fs";
-import { keptAnswerHooks } from "../dist/architecture/plan-status-memo.js";
+import {
+  forgetKeptAnswers,
+  keptAnswerHooks,
+} from "../dist/architecture/plan-status-memo.js";
+import { statusCarryHooks } from "../dist/architecture/plan-status-carry.js";
 import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -1547,7 +1551,17 @@ test("plan versions: built comes from code links; finish needs every item built,
       // next read loads the folder as a store holding none would, checks it
       // as that load does, and never writes the folder. A valid plan
       // document added since loads; an invalid one is refused by name.
-      await writeFile(r2, JSON.stringify(JSON.parse(await readFile(r2))));
+      // Its fields in another order too: the store holds what it would
+      // from the file in its own form.
+      const r2Own = await readFile(r2, "utf8");
+      await writeFile(
+        r2,
+        JSON.stringify(
+          Object.fromEntries(
+            Object.entries(JSON.parse(await readFile(r2))).reverse(),
+          ),
+        ),
+      );
       await planItemDetail({ ...cloned, item: "R2" });
       // Held so, the minified file is not a write of the store's: a later
       // change to the folder loads, never a conflict.
@@ -1564,6 +1578,43 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await planItemDetail({ ...cloned, item: "R1" })).title,
         "Pulled one",
       );
+      // A save writes only what it changes: an edit of R1 leaves the
+      // minified R2 as the folder holds it, byte for byte, and the next
+      // check finds the folder held (nothing to load). A later edit of R1
+      // made outside still loads.
+      const minified = await readFile(r2, "utf8");
+      await changePlanVersion({
+        ...cloned,
+        action: "plan",
+        items: [{ item: "R1", title: "Saved beside" }],
+      });
+      assert.equal(await readFile(r2, "utf8"), minified);
+      assert.equal(await loadDesignText(clone), "current");
+      await writeFile(
+        r1,
+        JSON.stringify(
+          { ...JSON.parse(await readFile(r1, "utf8")), title: "Pulled two" },
+          null,
+          2,
+        ) + "\n",
+      );
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R1" })).title,
+        "Pulled two",
+      );
+      assert.equal(await readFile(r2, "utf8"), minified);
+      // What the reload stored of R2 is its own form, not its file's.
+      {
+        const held = await openArchitectureStore(clone, { readOnly: true });
+        try {
+          assert.equal(
+            designText(storeDesignContent(held)).get("plan/records/R2.json"),
+            r2Own,
+          );
+        } finally {
+          closeArchitectureStore(held);
+        }
+      }
       const ruleMark = async () => {
         const s = await openArchitectureStore(clone, { readOnly: true });
         try {
@@ -3232,6 +3283,171 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       }
       await createCodeLink({ ...at, record: "F1", selector: "start" });
       assert.equal((await read()).F1, "built");
+      // After a save, the statuses kept for the revision before it are
+      // carried, and only the records the save can change are judged again:
+      // each changed record and what its parent and satisfies connections
+      // reach, before and after (plan-status-carry.ts). Each answer equals
+      // a full pass.
+      const plan = (items) =>
+        changePlanVersion({ ...at, action: "plan", items });
+      await plan([
+        { item: "C1", title: "Clock", kind: "component" },
+        { item: "C2", title: "Timer", kind: "component" },
+        { item: "F1", parent: "C1" },
+        { item: "F2", parent: "C1" },
+        { item: "X1", title: "tick()", kind: "function", parent: "C1" },
+        { item: "Q1", title: "Which tick?", kind: "question" },
+        { item: "Q2", title: "Which timer?", kind: "question" },
+        {
+          item: "D1",
+          title: "Tick each second",
+          kind: "decision",
+          connections: [{ kind: "satisfies", to: "Q1" }],
+        },
+      ]);
+      await read();
+      const ways = [];
+      statusCarryHooks.read = (how) => ways.push(how);
+      const judged = [];
+      const after = async (shape, save) => {
+        await save();
+        ways.length = 0;
+        const carried = await read();
+        const [how] = ways;
+        await forgetKeptAnswers(fresh);
+        assert.deepEqual(carried, await read(), shape);
+        judged.push([shape, how.carried ?? how.full]);
+      };
+      try {
+        await after("edit", () => plan([{ item: "F1", title: "begin()" }]));
+        await after("parent moved", () => plan([{ item: "F2", parent: "C2" }]));
+        await after("satisfies added", () =>
+          plan([
+            { item: "F2", connections: [{ kind: "satisfies", to: "Q2" }] },
+          ]),
+        );
+        await after("satisfies removed", () =>
+          plan([{ item: "F2", disconnect: [{ kind: "satisfies", to: "Q2" }] }]),
+        );
+        await after("made of parts", () =>
+          plan([{ item: "C2", requires: "parts" }]),
+        );
+        await after("question answered", () =>
+          plan([{ item: "D1", status: "accepted" }]),
+        );
+        // Its answer's own text changed: the question is judged again.
+        await after("answer edited", () =>
+          plan([{ item: "D1", title: "Tick each half second" }]),
+        );
+        // X1 removed and added again in one save, another kind and parent.
+        await after("removed and added", () =>
+          plan([
+            { item: "X9", renameFrom: "X1" },
+            { item: "X1", title: "Ticker", kind: "component", parent: "C2" },
+          ]),
+        );
+        await after("removed", () => removePlanRecord({ ...at, item: "X9" }));
+        // Shapes judged in full: a record whose own ID starts with plan:,
+        // a save whose earlier text cannot be read, and an ID defined twice.
+        // A load of the folder (the first and last here) writes every code
+        // link again, so it is judged in full for that before anything else.
+        const folder = join(fresh, ".pymtheg/design/plan");
+        await after("own ID starts with plan:", async () => {
+          const f2 = JSON.parse(
+            await readFile(join(folder, "records/F2.json"), "utf8"),
+          );
+          await writeFile(
+            join(folder, "records/plan%3AZ1.json"),
+            JSON.stringify({ ...f2, id: "plan:Z1", title: "z()", links: [] }),
+          );
+          await writeFile(
+            join(folder, "order"),
+            (await readFile(join(folder, "order"), "utf8")) + "plan%3AZ1\n",
+          );
+        });
+        // While it is there, any save is judged in full, an edit of
+        // another record too.
+        await after("edited beside a plan: ID", () =>
+          plan([{ item: "Q2", title: "Which timer, then?" }]),
+        );
+        await after("plan: ID removed", async () => {
+          await rm(join(folder, "records/plan%3AZ1.json"));
+          await writeFile(
+            join(folder, "order"),
+            (await readFile(join(folder, "order"), "utf8")).replace(
+              "plan%3AZ1\n",
+              "",
+            ),
+          );
+        });
+        await after("earlier text unreadable", async () => {
+          await plan([{ item: "F1", title: "start()" }]);
+          const db = new Sqlite(storagePath(fresh, "planning"));
+          try {
+            const snapshot = (checkpoint) =>
+              db
+                .prepare("SELECT snapshot FROM checkpoints WHERE id = ?")
+                .get(checkpoint).snapshot;
+            const head = db
+              .prepare("SELECT value FROM meta WHERE key = 'active'")
+              .get().value;
+            const { parent } = db
+              .prepare(
+                "SELECT parent FROM checkpoint_parents WHERE checkpoint = ?",
+              )
+              .get(head);
+            const gone = db
+              .prepare(
+                "SELECT hash FROM documents WHERE revision = ?1 AND path LIKE '%.json' EXCEPT SELECT hash FROM documents WHERE revision = ?2",
+              )
+              .all(snapshot(parent), snapshot(head));
+            assert.ok(gone.length);
+            for (const { hash } of gone)
+              db.prepare("DELETE FROM blobs WHERE hash = ?").run(hash);
+          } finally {
+            db.close();
+          }
+        });
+        // The folder refuses a native ID listed twice; a plan document
+        // beside it defining a native record's ID again is accepted.
+        await after("defined twice", async () => {
+          const f1 = JSON.parse(
+            await readFile(join(folder, "records/F1.json"), "utf8"),
+          );
+          await mkdir(join(fresh, ".pymtheg/design/documents"), {
+            recursive: true,
+          });
+          await writeFile(
+            join(fresh, ".pymtheg/design/documents/merged.json"),
+            JSON.stringify({
+              schema: "pymtheg.plan/v1",
+              items: [{ ...f1, kind: "component", title: "Merged" }],
+            }),
+          );
+        });
+        await after("defined twice, then edited", () =>
+          plan([{ item: "F1", title: "start again()" }]),
+        );
+      } finally {
+        statusCarryHooks.read = undefined;
+      }
+      assert.deepEqual(judged, [
+        ["edit", ["C1", "F1"]],
+        ["parent moved", ["C1", "C2", "F2"]],
+        ["satisfies added", ["C2", "F2", "Q2"]],
+        ["satisfies removed", ["C2", "F2", "Q2"]],
+        ["made of parts", ["C2"]],
+        ["question answered", ["D1", "Q1"]],
+        ["answer edited", ["D1", "Q1"]],
+        ["removed and added", ["C1", "C2", "X1", "X9"]],
+        ["removed", ["C1", "X9"]],
+        ["own ID starts with plan:", "code links changed"],
+        ["edited beside a plan: ID", "an ID starts with plan:"],
+        ["plan: ID removed", "code links changed"],
+        ["earlier text unreadable", "saves not readable"],
+        ["defined twice", "code links changed"],
+        ["defined twice, then edited", "an ID defined more than once"],
+      ]);
       await writeFile(
         join(fresh, "ts", "app.ts"),
         tsSource.replaceAll("start", "begin"),
@@ -4816,6 +5032,51 @@ test("drift compares planned connections by kind, and a record's parent with the
     );
     assert.deepEqual(drift.unplanned, []);
     assert.equal(drift.compared, 5);
+    // What each linked symbol owns, worked out a file at a time (each
+    // file's symbols read once, nested ranges by a binary search), is what
+    // reading its file's symbols for each symbol gives: here for every
+    // symbol, with a class's members and a function nested in another.
+    await writeFile(
+      join(root, "ts", "nested.ts"),
+      "export class Shelf {\n  count = 0;\n  add(n: number) {\n    const inner = () => n + 1;\n    return inner();\n  }\n}\nexport function outer() {\n  function middle() {\n    function deepest() {\n      return 1;\n    }\n    return deepest();\n  }\n  return middle();\n}\n",
+    );
+    await executeGraph({ command: "index", root });
+    {
+      const { openGraph } = await import(
+        "../dist/architecture/code-links-graph.js"
+      );
+      const graphRows = await import("../dist/graph/store.js");
+      const { ownedMembers, ownedSymbolsOf } = await import(
+        "../dist/architecture/plan-ownership.js"
+      );
+      const graph = openGraph(root);
+      try {
+        const every = graphRows.findSymbols(graph);
+        const scanned = (symbol) => {
+          const owned = new Map();
+          for (const base of [symbol, ...ownedMembers(graph, symbol)])
+            for (const s of graphRows.findSymbols(graph, { file: base.file }))
+              if (
+                s.range.start >= base.range.start &&
+                s.range.end <= base.range.end
+              )
+                owned.set(s.id, s);
+          return [...owned.values()];
+        };
+        const owned = ownedSymbolsOf(graph, every);
+        assert.ok(
+          every.some(
+            (s) => s.file.endsWith("nested.ts") && scanned(s).length > 2,
+          ),
+        );
+        assert.deepEqual(
+          every.map((s) => owned.get(s.id)),
+          every.map(scanned),
+        );
+      } finally {
+        graphRows.close(graph);
+      }
+    }
     // A directional connection is unconfirmed only by an unresolved link at
     // its own end: Beta's open call toward Alpha leaves Alpha calls Beta
     // missing, not unconfirmed.

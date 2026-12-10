@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { settledByStatus } from "./plan-progress.js";
-import { codeKinds } from "./plan-status.js";
+import {
+  comparesOwnLinks,
+  factIssues,
+  factKinds,
+  factMessages,
+} from "./work-facts.js";
+import type { WorkSummary } from "./plan-rows.js";
 import { nativePlanDocuments } from "./plan-pages.js";
 import {
   sourceRegistry,
@@ -21,6 +27,7 @@ import {
   workInIndexOrder,
   planningRecordsFor,
   type PlanningRecords,
+  type WorkListing,
 } from "./plan-entities.js";
 import { asView, chunks, type ArchitectureView } from "./view.js";
 export interface EvidenceSnapshot {
@@ -166,8 +173,35 @@ function chunkLookups(view: ArchitectureView, records: PlanningRecords) {
     edgesFrom: (id: string) => edges.get(id) ?? view.edgesFrom(id),
   };
 }
-/** Findings about stored plans; never upgrades a recorded status into verification. */
-export function openArchitectureWork(
+export type WorkIssue = z.infer<typeof workIssueSchema>;
+/** A plan document's gaps counted from its work summary (plan-rows.ts):
+ * how many there are, each kind's count and message (null when they
+ * differ) in the order the kinds first appear, and the gaps themselves,
+ * walked when read. Read them before the walk goes on: the walk's lookups
+ * are those of the chunk read last. */
+export interface WorkBlock {
+  block: true;
+  count: number;
+  kinds: { kind: WorkIssue["kind"]; count: number; message: string | null }[];
+  issues: () => Iterable<WorkIssue>;
+}
+/** One gap, or a document's gaps counted together. */
+export type WorkItem = WorkIssue | WorkBlock;
+/** Every gap of `items`, a block's walked. */
+export function* everyIssue(items: Iterable<WorkItem>): Generator<WorkIssue> {
+  for (const item of items)
+    if ("block" in item) yield* item.issues();
+    else yield item;
+}
+/**
+ * Findings about stored plans, one at a time; never upgrades a recorded
+ * status into verification. Those of native (authored) documents come
+ * first, then imported ones: native work cannot be buried by imported
+ * volume. With `origin`, only that origin's, and only its documents are
+ * walked. None is kept once given, so a caller may count or page them
+ * without holding them all.
+ */
+export function* workIssues(
   source: ArchitectureIndex | ArchitectureView,
   history: ReadonlyMap<string, EvidenceSnapshot>,
   documents: readonly ArchitectureDocument[] = [],
@@ -177,11 +211,19 @@ export function openArchitectureWork(
    * for the current revision. Without them (an older revision, where code
    * is not read) a satisfier counts by a settling status only. */
   answers?: ReadonlyMap<string, readonly string[]>,
-) {
+  only?: WorkIssue["origin"],
+): Generator<WorkItem> {
+  if (!only) {
+    for (const one of ["authored", "imported"] as const)
+      yield* workIssues(source, history, documents, records, answers, one);
+    return;
+  }
+  const origin: WorkIssue["origin"] = only;
   const view = asView(source);
   const authored = authoredDocuments(view, documents, records);
+  const originOf = (document: string) =>
+    authored.has(document) ? "authored" : "imported";
   const forkTargets = forkReviewTargets(view, documents);
-  const issues: z.infer<typeof workIssueSchema>[] = [];
   // Records and the edges from them, a chunk of the walk read together.
   const read = chunkLookups(view, records);
   const current = { get: read.record },
@@ -209,45 +251,121 @@ export function openArchitectureWork(
   // evidence, or a revision to compare them with: without any, the walk
   // finds nothing in them, and they are not read.
   const comparesLinks = (plan: NonNullable<PlanListing["planning"]>) =>
-    forkTargets.size > 0 ||
-    plan.hasEvidence ||
-    !!plan.linkReviewRevision ||
-    !!plan.originRevision ||
-    Object.keys(plan.linkBaselines ?? {}).length > 0;
-  // A chunk of planning records at a time: the edges from them, then the
-  // records their compared links lead to and the edges from those.
-  function* prefetched() {
-    // Each planning record's listing: the walk reads its ID, kind, status,
-    // document and planning fields; the linked targets' hashes are read
-    // with them (`read.records`).
-    for (const chunk of chunks(
-      workInIndexOrder(view, records),
-      (e) => !!e.planning,
-    )) {
-      read.next();
-      const comparing = chunk.filter((e) => comparesLinks(e.planning!));
-      read.edges(comparing.map((e) => e.id));
-      const targets = new Set<string>();
-      for (const e of comparing)
-        for (const link of read.edgesFrom(e.id)) {
-          const forks = forkTargets.get(link.to) ?? [];
-          if (
-            !e.planning!.hasEvidence &&
-            !linkComparisonBase(e.planning!, link.to).revision &&
-            !forks.length
-          )
-            continue;
-          targets.add(link.to);
-          for (const fork of forks) if (fork.target) targets.add(fork.target);
-        }
-      read.records([...targets]);
-      read.edges([...targets]);
+    forkTargets.size > 0 || comparesOwnLinks(plan);
+  /** Reads a chunk of planning records' lookups together: the edges from
+   * those whose links are compared, then the records their compared links
+   * lead to and the edges from those. Each planning record's listing: the
+   * walk reads its ID, kind, status, document and planning fields. */
+  const prefetch = (chunk: readonly (WorkListing | ArchitectureEntity)[]) => {
+    read.next();
+    const comparing = chunk.filter((e) => comparesLinks(e.planning!));
+    read.edges(comparing.map((e) => e.id));
+    const targets = new Set<string>();
+    for (const e of comparing)
+      for (const link of read.edgesFrom(e.id)) {
+        const forks = forkTargets.get(link.to) ?? [];
+        if (
+          !e.planning!.hasEvidence &&
+          !linkComparisonBase(e.planning!, link.to).revision &&
+          !forks.length
+        )
+          continue;
+        targets.add(link.to);
+        for (const fork of forks) if (fork.target) targets.add(fork.target);
+      }
+    read.records([...targets]);
+    read.edges([...targets]);
+  };
+  /** Records a chunk at a time, read together (`prefetch`). */
+  function* walked(listing: Iterable<WorkListing | ArchitectureEntity>) {
+    for (const chunk of chunks(listing, (e) => !!e.planning)) {
+      prefetch(chunk);
       yield* chunk;
     }
   }
-  for (const entity of prefetched()) {
-    const plan = entity.planning;
-    if (!plan) continue;
+  // A document with a work summary is counted from it, and only the records
+  // it leaves to the walk are read; never with a forked import, which
+  // compares every record's links.
+  const summaryOf = (path: string) =>
+    forkTargets.size ? undefined : records.workSummary?.(path);
+  let held: (WorkListing | ArchitectureEntity)[] = [];
+  for (const item of workInIndexOrder(
+    view,
+    records,
+    (path) => originOf(path) === origin,
+    summaryOf,
+  )) {
+    if (!("summarized" in item)) {
+      if (item.planning && held.push(item) === 256) {
+        for (const entity of walked(held)) yield* issuesOf(entity);
+        held = [];
+      }
+      continue;
+    }
+    for (const entity of walked(held)) yield* issuesOf(entity);
+    held = [];
+    yield blockOf(item.summarized, item.summary);
+  }
+  for (const entity of walked(held)) yield* issuesOf(entity);
+  /** A summarized document's gaps: counted from its summary and the
+   * records it lists, and walked whole only when they are read. */
+  function blockOf(path: string, summary: WorkSummary): WorkBlock {
+    // Each kind's count and message, and where it first appears (record
+    // position, then its place among the record's issues).
+    const kinds = new Map<
+      WorkIssue["kind"],
+      { at: [number, number]; count: number; message: string | null }
+    >();
+    for (const { kind, count, first } of summary.kinds)
+      kinds.set(kind, {
+        at: [first, factKinds.indexOf(kind)],
+        count,
+        message: factMessages[kind],
+      });
+    const listed = records.workAt!(path, summary.walk);
+    for (const part of chunks(listed)) {
+      prefetch(part.map(([, work]) => work));
+      for (const [position, work] of part)
+        issuesOf(work).forEach((issue, rank) => {
+          const kind = kinds.get(issue.kind);
+          if (!kind)
+            kinds.set(issue.kind, {
+              at: [position, rank],
+              count: 1,
+              message: issue.message,
+            });
+          else {
+            kind.count++;
+            if (
+              position < kind.at[0] ||
+              (position === kind.at[0] && rank < kind.at[1])
+            )
+              kind.at = [position, rank];
+            if (kind.message !== issue.message) kind.message = null;
+          }
+        });
+    }
+    const ordered = [...kinds].sort(
+      ([, a], [, b]) => a.at[0] - b.at[0] || a.at[1] - b.at[1],
+    );
+    return {
+      block: true,
+      count: ordered.reduce((sum, [, kind]) => sum + kind.count, 0),
+      kinds: ordered.map(([kind, { count, message }]) => ({
+        kind,
+        count,
+        message,
+      })),
+      issues: function* () {
+        for (const entity of walked(records.workOfDocument(path)))
+          yield* issuesOf(entity);
+      },
+    };
+  }
+  /** One planning record's gaps, in the order they are listed. */
+  function issuesOf(entity: WorkListing | ArchitectureEntity): WorkIssue[] {
+    const plan = entity.planning!;
+    const issues: WorkIssue[] = [];
     const add = (
       kind: z.infer<typeof workIssueSchema>["kind"],
       message: string,
@@ -256,27 +374,18 @@ export function openArchitectureWork(
       issues.push({
         id: entity.id,
         kind,
-        origin: authored.has(entity.document) ? "authored" : "imported",
+        origin,
         message,
         ...(target ? { target } : {}),
       });
-    if (["requirement", "test"].includes(entity.kind) && !plan.hasAcceptance)
-      add("missing-criteria", "Describe an observable acceptance check.");
-    if (
-      ["implemented", "reviewed"].includes(entity.status) &&
-      !plan.hasEvidence &&
-      // A code item's progress is its code links, not a recorded claim.
-      !codeKinds.has(entity.kind)
-    )
-      add(
-        "missing-evidence",
-        "This recorded status has no supporting evidence.",
-      );
-    if (
-      ["decision", "risk"].includes(entity.kind) &&
-      ["proposed", "in-progress"].includes(entity.status)
-    )
-      add("open-decision", "This decision or risk is still open.");
+    // What the record's own facts decide (work-facts.ts, the rule a
+    // document's work summary counts by).
+    for (const kind of factIssues({
+      kind: entity.kind,
+      status: entity.status,
+      planning: plan,
+    }))
+      add(kind, factMessages[kind]);
     // A question is answered by a settled record that satisfies it (a
     // decision, once accepted), as plan progress reads it.
     if (
@@ -315,7 +424,7 @@ export function openArchitectureWork(
       issues.push({
         id: entity.id,
         kind,
-        origin: authored.has(entity.document) ? "authored" : "imported",
+        origin,
         message,
         target,
         linkReview,
@@ -363,7 +472,7 @@ export function openArchitectureWork(
           issues.push({
             id: entity.id,
             kind: "unknown-link-review",
-            origin: authored.has(entity.document) ? "authored" : "imported",
+            origin,
             message:
               linkReview === "reviewed"
                 ? "The revision used to review these links is unavailable; review their current targets."
@@ -412,18 +521,18 @@ export function openArchitectureWork(
           linkReview,
         );
     }
-    if (!plan.hasEvidence) continue;
+    if (!plan.hasEvidence) return issues;
     const previous = history.get(plan.evidenceRevision);
     if (!plan.evidenceRevision || !previous) {
       add("unknown-evidence", "Choose a retained revision for this evidence.");
-      continue;
+      return issues;
     }
     if (!links.length) {
       add(
         "unscoped-evidence",
         "Link the evidence to the contract or plan it reviewed.",
       );
-      continue;
+      return issues;
     }
     const before = previousEntities.get(previous.id)!;
     const changed = (target: string) => {
@@ -440,6 +549,7 @@ export function openArchitectureWork(
           `Linked target “${current.get(target)?.name ?? target}” changed or disappeared since the evidence revision. Review its evidence again.`,
           target,
         );
+    return issues;
   }
   for (const chunk of chunks(
     view.unresolvedEdges?.() ?? view.edges(),
@@ -448,24 +558,25 @@ export function openArchitectureWork(
     read.next();
     read.records(chunk.map((e) => e.from));
     for (const edge of chunk)
-      issues.push({
-        id: edge.from,
-        kind:
-          edge.kind === "uses-type" && !edge.from.startsWith("plan:")
-            ? "unresolved-type"
-            : "broken-link",
-        origin: authored.has(current.get(edge.from)?.document ?? "")
-          ? "authored"
-          : "imported",
-        message: `The target ${edge.targetName} is missing or ambiguous.`,
-        target: edge.to,
-      });
+      if (originOf(current.get(edge.from)?.document ?? "") === origin)
+        yield {
+          id: edge.from,
+          kind:
+            edge.kind === "uses-type" && !edge.from.startsWith("plan:")
+              ? "unresolved-type"
+              : "broken-link",
+          origin,
+          message: `The target ${edge.targetName} is missing or ambiguous.`,
+          target: edge.to,
+        };
   }
-  // Stable linear partition: native work cannot be buried by imported volume.
-  return [
-    ...issues.filter((i) => i.origin === "authored"),
-    ...issues.filter((i) => i.origin === "imported"),
-  ];
+}
+
+/** Findings about stored plans, every one in a list: `workIssues`. */
+export function openArchitectureWork(
+  ...args: Parameters<typeof workIssues>
+): WorkIssue[] {
+  return [...everyIssue(workIssues(...args))];
 }
 
 export function authoredDocuments(

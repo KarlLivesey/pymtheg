@@ -24,6 +24,9 @@ import { hostname } from "node:os";
 import {
   changesWalkRules,
   keepKnownFiles,
+  askRewalk,
+  captureLive,
+  countNotice,
   liveInventory,
   liveSource,
   noticeChange,
@@ -34,7 +37,7 @@ import {
   type LiveInventory,
 } from "./live-inventory.js";
 import type { LanguageRegistry } from "./registry.js";
-import type { SourceFilter } from "./source-filter.js";
+import { sameFilterInputs, type SourceFilter } from "./source-filter.js";
 import {
   acquireLease,
   leaseRenewMs,
@@ -122,6 +125,8 @@ export interface AutoSync {
   /** Lease renewal (holder) or takeover attempts (reader). */
   heartbeat: ReturnType<typeof setInterval> | undefined;
   closed: boolean;
+  /** The inventory's filter last compared with the watch's (`captureWatched`). */
+  filterCompared: SourceFilter | undefined;
 }
 
 /** Whether auto-sync is opted out by the environment. */
@@ -146,7 +151,10 @@ export function startAutoSync(
     root,
     options,
     inventory,
-    source: liveSource(inventory),
+    source: {
+      ...liveSource(inventory),
+      capture: (signal) => captureWatched(sync, signal),
+    },
     lease: syncLease(options.leasePath),
     watch: undefined,
     mode: "off",
@@ -160,6 +168,7 @@ export function startAutoSync(
     firstNotice: undefined,
     heartbeat: undefined,
     closed: false,
+    filterCompared: undefined,
   };
   void claim(sync);
   sync.heartbeat = setInterval(() => beat(sync), heartbeatMs(sync));
@@ -260,7 +269,7 @@ async function claim(sync: AutoSync): Promise<void> {
   sync.watch = watch;
   // The first capture reads the whole tree: changes made while nothing
   // watched are found by it.
-  sync.inventory.rewalk = true;
+  askRewalk(sync.inventory);
   registerSource(sync.root, sync.source);
   if (!takeLease(sync)) {
     // Not watched any more when the lease cannot be written (takeLease).
@@ -379,6 +388,25 @@ async function run(sync: AutoSync): Promise<void> {
   }
 }
 
+/**
+ * A capture of the inventory. One that walked the whole tree loaded the
+ * project's filter again; a watch armed under other rules (Git's tracked
+ * files or exclude files, `graph.exclude`) misses what the new ones take,
+ * such as a file added to Git under an ignored folder, so it watches again.
+ */
+async function captureWatched(
+  sync: AutoSync,
+  signal: AbortSignal,
+): Promise<InventorySnapshot> {
+  const snapshot = await captureLive(sync.inventory, signal);
+  const { filter } = sync.inventory;
+  if (sync.watch && filter !== sync.filterCompared) {
+    sync.filterCompared = filter;
+    if (!sameFilterInputs(sync.watch.filter, filter)) void rewatch(sync);
+  }
+  return snapshot;
+}
+
 /** Watches again under rules that have changed. */
 async function rewatch(sync: AutoSync): Promise<void> {
   if (!sync.watch) return;
@@ -398,8 +426,8 @@ async function rewatch(sync: AutoSync): Promise<void> {
     sync.watch = watch;
     // Nothing watched while the filter loaded: read the whole tree again,
     // and count it as a notice so a sync that captured before it is followed.
-    sync.inventory.rewalk = true;
-    Atomics.add(sync.inventory.counter, 0, 1);
+    askRewalk(sync.inventory);
+    countNotice(sync.inventory);
     if (sync.mode !== "watching") return;
     sync.pending = true;
     publish(sync);

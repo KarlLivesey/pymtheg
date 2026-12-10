@@ -55,6 +55,7 @@ import {
 } from "./design-next.js";
 import { fileName } from "./design-text.js";
 import { sourceRegistry } from "./import-merge.js";
+import { readOwn, renderWithOwn, writeOwn } from "./design-own.js";
 import { withKnownJson } from "./json.js";
 import { planRowsFresh } from "./plan-rows.js";
 import { canonicalFrom, planItemSchema } from "./schema.js";
@@ -171,7 +172,10 @@ async function applyChanged(
     meta(store, loadedFolder) !== meta(store, written) ||
     meta(store, writtenRevision) !== head ||
     meta(store, heldRule) !== loadRule ||
-    meta(store, heldRender) !== undefined ||
+    // The folder is the store's own text, or the files kept in their
+    // author's form are known (design-own.ts).
+    (meta(store, heldRender) !== undefined &&
+      !readOwn(db, meta(store, written))?.size) ||
     [dirty, loading, writing].some((key) => meta(store, key) !== undefined) ||
     trackedChanges(db).length ||
     !planRowsFresh(db)
@@ -239,6 +243,12 @@ async function applyChanged(
   const digest = folderDigest(
     Array.from(nextManifest, ([path, entry]) => [path, entry.digest] as const),
   );
+  // The files kept in their author's form, but for those changed now: a
+  // changed record file is in the store's own form (`readChanged`).
+  const own = readOwn(db, meta(store, written));
+  const dropped = [...changes.keys()].filter((path) => own?.has(path));
+  const kept = new Map(own);
+  for (const path of dropped) kept.delete(path);
   // As a full load writes it (design-sync.ts `reconcile`).
   await setMeta(store, { [loading]: digest });
   await withKnownJson(values, () =>
@@ -262,11 +272,17 @@ async function applyChanged(
       [heldPlan]: headPlanKey(store),
       [tracked]: tracksDesignChanges(db) ? trackedForm : null,
       [heldRule]: loadRule,
-      [heldRender]: null,
+      [heldRender]: kept.size
+        ? renderWithOwn(
+            Array.from(nextManifest, ([path, entry]) => [path, entry.digest]),
+            kept,
+          )
+        : null,
       [loadedFolder]: digest,
     },
     () => {
       writeManifest(db, manifest, nextManifest, digest);
+      writeOwn(db, digest, own ? { drop: dropped } : { all: true });
       forgetDesignChanges(db, "all");
     },
   );

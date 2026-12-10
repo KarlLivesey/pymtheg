@@ -12,6 +12,7 @@ import { reviewStatus } from "../architecture/review-gate-store.js";
 import type { OverviewSummary } from "../architecture/schema.js";
 import { reviewGateFolder } from "../architecture/review-gate.js";
 import { storeDocumentPaths } from "../architecture/store.js";
+import { workPage } from "../architecture/work-page.js";
 import type {
   StudioOverview,
   StudioOverviewChecks,
@@ -183,8 +184,20 @@ export async function studioOverviewChecks(
   const errors: Record<string, string> = {};
   const { active, options } = await checked(service, errors, signal);
   if (!active) return { issues: null, checks: null, errors };
-  const issues = await part(errors, "issues", () =>
-    studio.architectureWork(service, active, signal, options.designLoaded),
+  // Counted by kind as they are found, with the first few kept.
+  const issues = await part(errors, "issues", async () =>
+    workPage(
+      (
+        await studio.architectureWorkIssues(
+          service,
+          active,
+          signal,
+          options.designLoaded,
+        )
+      ).issues,
+      0,
+      listed,
+    ),
   );
   // Gates are read only when the head holds one: reading them reads every
   // record's owner.
@@ -198,14 +211,13 @@ export async function studioOverviewChecks(
     ? await part(errors, "checks", () => reviewStatus(options))
     : { gates: [] };
   const byKind: Record<string, number> = {};
-  for (const issue of issues ?? [])
-    byKind[issue.kind] = (byKind[issue.kind] ?? 0) + 1;
+  for (const { kind, count } of issues?.kinds ?? []) byKind[kind] = count;
   const open = gates?.gates.filter((g) => g.accepted < g.targets) ?? [];
   const answer: StudioOverviewChecks = {
     issues: issues && {
-      total: issues.length,
+      total: issues.total,
       byKind,
-      first: issues.slice(0, listed).map((i) => ({
+      first: issues.items.map((i) => ({
         id: i.id,
         kind: i.kind,
         message: i.message,

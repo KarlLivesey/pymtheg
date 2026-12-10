@@ -18,9 +18,11 @@ import { planItemForms, planItemsOf } from "./plan-text.js";
 import { planVisits } from "./model-documents.js";
 import {
   namedRevisions,
+  planListing,
   planSearchListing,
   type PlanListing,
 } from "./plan-entity.js";
+import { factIssues, walkedForWork, type FactKind } from "./work-facts.js";
 
 function hasRows(db: Database) {
   return !!db
@@ -68,7 +70,8 @@ function ensureTables(db: Database) {
       "CREATE INDEX IF NOT EXISTS plan_record_history_id ON plan_record_history (id, seq);" +
       // What reading a plan document gave (`planFacts`).
       "CREATE TABLE IF NOT EXISTS plan_documents (document TEXT PRIMARY KEY, hash TEXT NOT NULL, rule TEXT NOT NULL, exact_numbers INTEGER NOT NULL);" +
-      visitsTable,
+      visitsTable +
+      workTable,
   );
   if (!hasExactColumn(db))
     db.exec("ALTER TABLE plan_records ADD COLUMN exact TEXT");
@@ -240,7 +243,8 @@ const rowsRule = "8";
  * no longer matches its facts' hash. */
 // "2": each document's index visits are kept beside its facts
 // (`plan_visits`).
-export const factsRule = "2";
+// "3": each document's work summary too (`plan_work`).
+export const factsRule = "3";
 
 /** The index visits a plan document's records cost, as the index counts
  * them (`planVisits`), from the form the index reads (exact numbers kept). */
@@ -262,6 +266,60 @@ const visitsKeeper = (db: Database) => {
   db.exec(visitsTable);
   return db.prepare(
     "INSERT INTO plan_visits VALUES (?, ?, ?) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash, visits = excluded.visits",
+  );
+};
+
+/** What the open-work walk (work.ts) finds in a plan document, as far as
+ * each record's own facts decide it (work-facts.ts): the issues of each
+ * such kind, with the position of the first record giving one, and the
+ * positions of the records whose issues need more (`walkedForWork`), which
+ * the walk reads. */
+export interface WorkSummary {
+  kinds: { kind: FactKind; count: number; first: number }[];
+  walk: number[];
+}
+/** `WorkSummary` of a document's records, read as the index reads them
+ * (exact numbers kept), as their rows' work facts are. */
+export function documentWork(
+  items: readonly PlanItem[],
+  exact: readonly PlanItem[] | null,
+  path: string,
+): WorkSummary {
+  const kinds = new Map<FactKind, { count: number; first: number }>();
+  const walk: number[] = [];
+  (exact ?? items).forEach((item, position) => {
+    const facts = planListing(item, path, position);
+    const record = {
+      kind: facts.kind,
+      status: facts.status,
+      planning: facts.planning!,
+    };
+    if (walkedForWork(record)) walk.push(position);
+    else
+      for (const kind of factIssues(record)) {
+        const found = kinds.get(kind);
+        if (found) found.count++;
+        else kinds.set(kind, { count: 1, first: position });
+      }
+  });
+  return {
+    kinds: [...kinds].map(([kind, { count, first }]) => ({
+      kind,
+      count,
+      first,
+    })),
+    walk,
+  };
+}
+/** Each plan document's work summary under the hash of the text it comes
+ * from, beside `plan_documents` as `plan_visits` is. */
+const workTable =
+  "CREATE TABLE IF NOT EXISTS plan_work (document TEXT PRIMARY KEY, hash TEXT NOT NULL, summary TEXT NOT NULL);";
+/** Keeps a document's work summary, in the caller's write transaction. */
+const workKeeper = (db: Database) => {
+  db.exec(workTable);
+  return db.prepare(
+    "INSERT INTO plan_work VALUES (?, ?, ?) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash, summary = excluded.summary",
   );
 };
 
@@ -292,7 +350,8 @@ function applyPlanRows(
   if (!incremental)
     db.exec(
       visitsTable +
-        "DELETE FROM plan_records; DELETE FROM plan_record_links; DELETE FROM plan_documents; DELETE FROM plan_visits;",
+        workTable +
+        "DELETE FROM plan_records; DELETE FROM plan_record_links; DELETE FROM plan_documents; DELETE FROM plan_visits; DELETE FROM plan_work;",
     );
   // Rows written into empty tables (a rebuild, a first load) are written
   // without their lookup indexes, each built once from them at the end (a
@@ -350,6 +409,8 @@ function applyPlanRows(
   const forget = db.prepare("DELETE FROM plan_documents WHERE document = ?");
   const keepVisits = visitsKeeper(db);
   const forgetVisits = db.prepare("DELETE FROM plan_visits WHERE document = ?");
+  const keepWork = workKeeper(db);
+  const forgetWork = db.prepare("DELETE FROM plan_work WHERE document = ?");
   const removeRecord = db.prepare(
     "DELETE FROM plan_records WHERE document = ? AND position = ?",
   );
@@ -365,9 +426,15 @@ function applyPlanRows(
     if (exactNumbers === null) {
       forget.run(path);
       forgetVisits.run(path);
+      forgetWork.run(path);
     } else {
       known.run(path, now.get(path)!, factsRule, exactNumbers);
       keepVisits.run(path, now.get(path)!, documentVisits(items, exact));
+      keepWork.run(
+        path,
+        now.get(path)!,
+        JSON.stringify(documentWork(items, exact, path)),
+      );
     }
     // What the rows hold for the document now, by position: both bodies.
     const rows = bodies.all(path);
@@ -753,11 +820,17 @@ function fillPlanFacts(db: Database, text: (path: string) => string) {
       "INSERT INTO plan_documents VALUES (?, ?, ?, ?) ON CONFLICT (document) DO UPDATE SET hash = excluded.hash, rule = excluded.rule, exact_numbers = excluded.exact_numbers",
     );
     const keepVisits = visitsKeeper(db);
+    const keepWork = workKeeper(db);
     for (const path of lacking) {
       const { items, exact, exactNumbers } = planItemForms(text(path));
       if (exactNumbers === null) continue;
       known.run(path, hashes.get(path)!, factsRule, exactNumbers);
       keepVisits.run(path, hashes.get(path)!, documentVisits(items, exact));
+      keepWork.run(
+        path,
+        hashes.get(path)!,
+        JSON.stringify(documentWork(items, exact, path)),
+      );
     }
     db.exec("COMMIT");
   } catch (error) {
