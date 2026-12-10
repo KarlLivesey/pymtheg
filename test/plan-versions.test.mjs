@@ -70,6 +70,7 @@ import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
 import {
   closeArchitectureStore,
+  loadSaveHooks,
   openArchitectureStore,
   readStoreDocument,
   readStoreIndex,
@@ -4376,6 +4377,152 @@ test("planning records are rows that follow the active revision, filled for an o
       ],
       ["First", "Kept"],
     );
+    // A load of the folder edited outside saves as an edit does while the
+    // store holds its head's index records and rows (keepStoreCheckpoint):
+    // it records and stores what a whole save of the same folder does. The
+    // twin, a copy of the project (the same record IDs), holds no record
+    // mark before each load, so its loads save whole.
+    const twin = root + "-whole";
+    try {
+      const { DatabaseSync } = await import("node:sqlite");
+      await cp(root, twin, { recursive: true });
+      const storeOf = (dir, readOnly = true) =>
+        new DatabaseSync(
+          join(dir, ".pymtheg/shared/architecture.sqlite"),
+          readOnly ? { readOnly } : {},
+        );
+      // What a store holds and has recorded, its record IDs named by key
+      // (a checkpoint's key is its random ID: named by its kind alone).
+      const held = (dir) => {
+        const db = storeOf(dir);
+        try {
+          const named = new Map(
+            db
+              .prepare(
+                "SELECT id, kind, key FROM shared_record_lineage UNION ALL SELECT id, kind, key FROM shared_record_ids",
+              )
+              .all()
+              .map((r) => [
+                r.id,
+                r.kind === "checkpoint" ? r.kind : `${r.kind}:${r.key}`,
+              ]),
+          );
+          const head = db
+            .prepare("SELECT value FROM meta WHERE key = 'active'")
+            .get().value;
+          return {
+            records: db
+              .prepare(
+                "SELECT kind, key, hash FROM shared_record_ids ORDER BY kind, key",
+              )
+              .all()
+              .map((r) => [
+                r.kind,
+                r.kind === "checkpoint" ? null : r.key,
+                r.hash,
+              ])
+              .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
+            changes: recordedChangeList(db).map((c) =>
+              c.changes
+                .map((d) => JSON.stringify([named.get(d.record), d.before, d.after]))
+                .sort(),
+            ),
+            snapshot: db
+              .prepare("SELECT snapshot FROM checkpoints WHERE id = ?")
+              .get(head).snapshot,
+            marked: !!db
+              .prepare("SELECT 1 FROM meta WHERE key = 'index_records'")
+              .get(),
+          };
+        } finally {
+          db.close();
+        }
+      };
+      const records = (dir) => join(dir, ".pymtheg/design/plan");
+      const both = async (edit, outcome) => {
+        for (const dir of [root, twin]) await edit(records(dir));
+        assert.ok(held(root).marked);
+        const unmark = storeOf(twin, false);
+        unmark.exec("DELETE FROM meta WHERE key = 'index_records'");
+        unmark.close();
+        const prepared = loadSaveHooks.prepared;
+        const rootLoad = await loadDesignText(root);
+        const saved = loadSaveHooks.prepared - prepared;
+        assert.deepEqual(
+          [rootLoad, await loadDesignText(twin)],
+          [outcome, outcome],
+        );
+        // The project's load saved as an edit does (when it saved); the
+        // twin's, whole.
+        assert.equal(loadSaveHooks.prepared - prepared, saved);
+        assert.equal(saved, outcome === "rebuilt" ? 1 : 0);
+        const { marked: _a, ...delta } = held(root);
+        const { marked: _b, ...whole } = held(twin);
+        assert.deepEqual(delta, whole);
+      };
+      const order = (plan) => readFile(join(plan, "order"), "utf8");
+      const record = (id, title) =>
+        JSON.stringify({ ...newPlanItem(id), title }, null, 2) + "\n";
+      // One record edited.
+      await both(async (plan) => {
+        const name = (await order(plan)).split("\n")[0];
+        const file = join(plan, "records", `${name}.json`);
+        const item = JSON.parse(await readFile(file, "utf8"));
+        await writeFile(
+          file,
+          JSON.stringify({ ...item, title: "Edited outside" }, null, 2) + "\n",
+        );
+      }, "rebuilt");
+      // A record's ID given again by an imported plan document: a load
+      // takes it (both definitions kept, renamed), as a whole save does.
+      await both(async (plan) => {
+        const name = (await order(plan)).split("\n")[0];
+        const id = JSON.parse(
+          await readFile(join(plan, "records", `${name}.json`), "utf8"),
+        ).id;
+        await mkdir(join(plan, "../documents/architecture"), {
+          recursive: true,
+        });
+        await writeFile(
+          join(plan, "../documents/architecture/again.json"),
+          JSON.stringify({
+            schema: "pymtheg.plan/v1",
+            items: [{ ...newPlanItem(id), title: "Again" }],
+          }),
+        );
+      }, "rebuilt");
+      // A plan grown past a page (its pages added, plan.json removed), then
+      // back (plan.json added, its pages removed).
+      const many = Array.from(
+        { length: 1001 },
+        (_, i) => `P${String(i).padStart(4, "0")}`,
+      );
+      await both(async (plan) => {
+        for (const id of many)
+          await writeFile(join(plan, "records", `${id}.json`), record(id, id));
+        await writeFile(
+          join(plan, "order"),
+          (await order(plan)) + many.map((id) => id + "\n").join(""),
+        );
+      }, "rebuilt");
+      await both(async (plan) => {
+        for (const id of many) await rm(join(plan, "records", `${id}.json`));
+        await writeFile(
+          join(plan, "order"),
+          (await order(plan))
+            .split("\n")
+            .filter((line) => line && !many.includes(line))
+            .map((line) => line + "\n")
+            .join(""),
+        );
+      }, "rebuilt");
+      // No change: nothing loaded, and nothing more recorded.
+      const before = held(root).changes.length;
+      await both(async () => {}, "current");
+      assert.equal(held(root).changes.length, before);
+    } finally {
+      await rm(twin, { recursive: true, force: true });
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
