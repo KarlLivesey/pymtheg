@@ -38,6 +38,7 @@ import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork } from "../dist/graph/work.js";
 import { liveChildGroups } from "../dist/backends/child-groups.js";
+import { readBody, writeBody } from "../dist/graph/session-saved-body.js";
 import { parseRust } from "../dist/graph/languages/rust/parse.js";
 import { labelPositions } from "../dist/graph/languages/rust/positions.js";
 import { until } from "./until.mjs";
@@ -613,4 +614,26 @@ test("a kept value that holds a resource is disposed once the session no longer 
   completeRun(fourth, "c3");
   dropSession(session);
   assert.deepEqual(disposed.sort(), ["a", "b", "c", "d", "e"]);
+  // A saved value reads back equal, its long arrays a page at a time, and
+  // one value saved under two names reads back as one object.
+  const folder = mkdtempSync(join(tmpdir(), "pym-saved-"));
+  try {
+    const record = {
+      key: "k",
+      pairs: Array.from({ length: 10_001 }, (_, i) => [`t${i}`, i % 2 === 0]),
+      nested: { short: [1, 2], long: Array.from({ length: 9000 }, String) },
+    };
+    const path = join(folder, "body.json");
+    writeBody(path, [
+      ["go\u00001", "a", "k", record],
+      ["go\u00001", "notes:a", "k", record],
+      ["rust\u00001", "reads", "v", [["p", "s"]]],
+    ]);
+    const read = readBody(path);
+    assert.deepEqual(read[0][3], record);
+    assert.equal(read[0][3], read[1][3]);
+    assert.deepEqual(read[2], ["rust\u00001", "reads", "v", [["p", "s"]]]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

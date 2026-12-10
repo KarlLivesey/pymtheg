@@ -392,6 +392,9 @@ test("a live inventory fed change notices captures what a full walk does", async
       mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
       assert.equal(await goEdit("a restarted session"), true);
       assert.equal(lastCounts["session.savedLoaded"], 1);
+      // Go's implements decisions are made again only where the edit
+      // reaches, from the saved record (checked against the whole pass).
+      assert.equal(lastCounts["go.implementsMade"], undefined);
       // A graph write between sessions (which removes the completion
       // record) and an index that publishes the same tree's completion
       // again, at a newer sequence: what was saved is not taken, and Rust
@@ -409,6 +412,7 @@ test("a live inventory fed change notices captures what a full walk does", async
       mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
       assert.equal(await goEdit("an index between sessions"), false);
       assert.equal(lastCounts["session.savedLoaded"], undefined);
+      assert.equal(lastCounts["go.implementsMade"], 1);
       rmSync(extracted);
       assert.equal(await goEdit("an extracted source removed"), false);
       write(
