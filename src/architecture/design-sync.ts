@@ -845,7 +845,9 @@ export async function loadDesignText(
   // The read's check without the lock, and what proves it still holds
   // when the lock is taken (`sameAsFirst`).
   let first:
-    | { check: Awaited<ReturnType<typeof readCheck>>; mark: (WatchMark & { folders: ReadonlySet<string> }) | null;
+    | {
+        check: Awaited<ReturnType<typeof readCheck>>;
+        mark: (WatchMark & { folders: ReadonlySet<string> }) | null;
       }
     | undefined;
   if (!keepKeys) {
