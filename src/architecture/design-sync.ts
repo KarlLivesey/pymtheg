@@ -1034,15 +1034,55 @@ const fullReadCheck = (
   signal?: AbortSignal,
 ) => verifying(root, () => loadDesignText(root, writer, false, signal));
 
+/**
+ * Starts `check`, a full read check of `root` run elsewhere (Studio's
+ * start-up load, in a process of its own), as the check reads arriving now
+ * share, under the same rules as one this process runs. It reports the
+ * folders it read with its outcome. Only an outcome it finished with is
+ * shared: one that failed or stopped leaves the reads waiting for it to
+ * check on their own. `check` is not run when a check runs here already.
+ */
+export function shareReadCheck(
+  root: string,
+  check: () => Promise<{ result: LoadResult; folders: readonly string[] }>,
+  /** Stops the wait for a check this process runs already. */
+  signal?: AbortSignal,
+): Promise<LoadResult> {
+  // With a read check running here already (another Studio's), this is a
+  // read like any other: it shares that one, and nothing runs elsewhere.
+  if (readChecks.get(root)?.running)
+    return loadDesignTextForRead(root, undefined, signal);
+  const unfinished = new AbortController();
+  const verified = verifying(
+    root,
+    () =>
+      check().catch((error: unknown) => {
+        unfinished.abort();
+        throw error;
+      }),
+    (done) => done.folders,
+  ).then(
+    ({ outcome, watchedThroughout }): Verified<LoadResult> => ({
+      outcome:
+        outcome.status === "fulfilled"
+          ? { status: "fulfilled", value: outcome.value.result }
+          : outcome,
+      watchedThroughout,
+    }),
+  );
+  return startReadCheck(root, undefined, unfinished.signal, verified);
+}
+
 async function startReadCheck(
   root: string,
   writer: HistoryWriter | undefined,
   signal?: AbortSignal,
+  verified = fullReadCheck(root, writer, signal),
 ): Promise<LoadResult> {
   let state = readChecks.get(root);
   if (!state) readChecks.set(root, (state = { writer, running: null }));
   const running: RunningCheck = {
-    verified: fullReadCheck(root, writer, signal),
+    verified,
     startedAt: vouchClock(),
     signal,
   };

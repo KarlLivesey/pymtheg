@@ -35,7 +35,13 @@ import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { shareReadCheck } from "../architecture/design-sync.js";
+import {
+  type DesignLoad,
+  dropDesignLoad,
+  forkDesignLoad,
+  runDesignLoad,
+} from "./design-load-process.js";
 import {
   holdPlanning,
   stopPlanningWatch,
@@ -58,6 +64,9 @@ export async function startStudio(options: {
   outputRegistry?: OutputRegistry;
   /** Keep the code graph current as files change (the CLI's default). */
   autoSync?: boolean;
+  /** The start-up design load's process, started by the caller before
+   * Studio's modules loaded (the CLI); one is started here otherwise. */
+  designLoad?: DesignLoad;
 }): Promise<{
   url: string;
   token: string;
@@ -248,6 +257,7 @@ export async function startStudio(options: {
   const stopServer = () =>
     new Promise<void>((yes, no) => server.close((e) => (e ? no(e) : yes())));
   let design: DesignWatch, designLoaded: Promise<void>;
+  const designLoad = options.designLoad ?? forkDesignLoad();
   try {
     // Clients are served only once both watchers hold the state they
     // compare with, so a change made after any read a client can make is
@@ -280,18 +290,33 @@ export async function startStudio(options: {
     );
     // The design is loaded now, by the check the first read would make, so
     // the first screen does not wait for all of it: a read arriving while
-    // it runs shares it (design-sync.ts). Whatever it finds is reported to
-    // that read, as its own check would report it; start-up does not wait.
-    designLoaded = designWatched.load = loadDesignTextForRead(
+    // it runs shares it (design-sync.ts). It runs in a process of its own
+    // (design-load-process.ts), so the page and every other request are
+    // answered meanwhile. What it finished with is that read's; one that
+    // did not finish leaves the read to check on its own. Start-up does not
+    // wait. Like Studio's own writes, it holds the planning watch's looks:
+    // the child's commits are announced once, when it ends, not each by a
+    // look that would make this process load again meanwhile. Closing does
+    // not wait for that look (it may queue behind one waiting for the
+    // design lock), and a look once closing announces nothing.
+    const stopLoad = design.abort.signal,
+      settle = holdPlanning(planning);
+    designLoaded = shareReadCheck(
       root,
-      undefined,
-      design.abort.signal,
-    ).then(
-      () => undefined,
-      () => undefined,
-    );
+      () => runDesignLoad(designLoad, root, stopLoad),
+      stopLoad,
+    )
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      // A child that shared another's check instead was never told.
+      .finally(() => dropDesignLoad(designLoad));
+    designWatched.load = designLoaded;
+    void designLoaded.then(settle);
   } catch (error) {
     // A port in use, say: nothing startup made is left running.
+    dropDesignLoad(designLoad);
     await release();
     if (server.listening) await stopServer();
     throw error;

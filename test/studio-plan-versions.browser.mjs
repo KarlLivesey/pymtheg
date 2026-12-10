@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { storagePath } from "../dist/storage/local.js";
@@ -810,6 +810,45 @@ try {
     assert.equal(existsSync(storagePath(root, "graphSync")), false);
     assert.equal(existsSync(daemonSocketPath(root)), false);
   }
+  // Studio serves its page while its start-up design load runs: with the
+  // design lock held elsewhere, the page and its Overview show, the design's
+  // parts waiting, and the design arrives once the lock is let go.
+  if (app) await app.close();
+  app = undefined;
+  await mkdir(join(root, ".pymtheg/design/documents"), { recursive: true });
+  await writeFile(
+    join(root, ".pymtheg/design/documents/held.md"),
+    "# Held at start\n",
+  );
+  const { DatabaseSync } = await import("node:sqlite");
+  const { designLockWaited } = await import(
+    "../dist/architecture/design-lock.js"
+  );
+  const lock = new DatabaseSync(
+    join(dirname(storagePath(root, "planning")), "design.lock"),
+  );
+  lock.exec("BEGIN IMMEDIATE");
+  const startedOverview = page.getByRole("region", { name: "Overview" });
+  const startedDesign = startedOverview.getByRole("article", {
+    name: "Design",
+  });
+  try {
+    app = await startStudio({ path: root });
+    await designLockWaited(root, (waiting) => waiting.polling > 0);
+    await page.goto(app.url);
+    await expect(
+      startedOverview.getByRole("heading", { level: 1, name: "Overview" }),
+    ).toBeVisible();
+    await expect(
+      startedDesign.locator(".overview-skeleton").first(),
+    ).toBeVisible();
+  } finally {
+    lock.exec("ROLLBACK");
+    lock.close();
+  }
+  await expect(
+    startedDesign.getByRole("button", { name: /\d+ records/ }),
+  ).toBeVisible();
   console.log("plan versions panel: ok");
 } finally {
   await browser?.close();

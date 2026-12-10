@@ -226,7 +226,6 @@ try {
       process.exitCode = source === formatted ? 0 : 1;
     } else process.stdout.write(formatted);
   } else if (args[0] === "studio") {
-    const { startStudio } = await import("../studio/server.js");
     const noAutoSync = args.includes("--no-auto-sync");
     const launch = outputPluginArguments(
       args.slice(1).filter((arg) => arg !== "--no-auto-sync"),
@@ -242,17 +241,31 @@ try {
       throw Error(
         `--port is a whole number from 1 to 65535, or 0 for any free port; ${JSON.stringify(rest[1])} is not one.`,
       );
-    const outputRegistry = await loadOutputRegistry(
-      launch.specifications,
-      cancel.signal,
-      { timeoutMs: launch.timeoutMs },
+    // The start-up design load's process starts first, while Studio's own
+    // modules load (design-load-process.ts).
+    const { forkDesignLoad, dropDesignLoad } = await import(
+      "../studio/design-load-process.js"
     );
-    const app = await startStudio({
-      path,
-      port,
-      outputRegistry,
-      autoSync: !noAutoSync,
-    });
+    const designLoad = forkDesignLoad();
+    let app;
+    try {
+      const { startStudio } = await import("../studio/server.js");
+      const outputRegistry = await loadOutputRegistry(
+        launch.specifications,
+        cancel.signal,
+        { timeoutMs: launch.timeoutMs },
+      );
+      app = await startStudio({
+        path,
+        port,
+        outputRegistry,
+        autoSync: !noAutoSync,
+        designLoad,
+      });
+    } catch (error) {
+      dropDesignLoad(designLoad);
+      throw error;
+    }
     console.log(
       `Pymtheg Studio\nOpen in Firefox: ${app.url}\nPress Ctrl-C to close the workspace.`,
     );
