@@ -139,10 +139,44 @@ try {
   app = await startStudio({ path: typed });
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".summary-strip")).toBeVisible();
-  // The page's heading is the file it edits.
+  // The page's heading is the view's title; the file it edits heads the
+  // editing area.
   await expect(
-    page.getByRole("heading", { level: 1, name: "Design editor: typed.pym" }),
+    page.getByRole("heading", { level: 1, name: "Design editor" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Design editor: typed.pym" }),
+  ).toBeVisible();
+  // One page title.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  // At a narrow width the explorer's new-design button stays in view and
+  // opens the new design dialog.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 480, height: 800 });
+  const newDesign = page.getByRole("button", { name: "New design file" });
+  await expect(newDesign).toBeInViewport({ ratio: 1 });
+  // Not clipped by any container: its own centre is what a click hits.
+  expect(
+    await newDesign.evaluate((button) => {
+      const own = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        own.left + own.width / 2,
+        own.top + own.height / 2,
+      );
+      return button === hit || button.contains(hit);
+    }),
+  ).toBe(true);
+  await newDesign.click();
+  const recipes = page.getByRole("dialog", {
+    name: "What would you like to work out?",
+  });
+  await expect(recipes).toBeVisible();
+  await recipes
+    .locator(".modal-actions")
+    .getByRole("button", { name: "Cancel" })
+    .click();
+  await expect(recipes).toHaveCount(0);
+  await page.setViewportSize(wide);
   // The summary counts every finding, warnings too, and opens the list of
   // just those.
   const summaryFindings = page
