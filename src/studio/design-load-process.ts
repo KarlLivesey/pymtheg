@@ -82,6 +82,7 @@ const killGraceMs = 100;
  * be started at all (this process may not start children, say) throws
  * `DesignLoadStopped`: nothing was loaded, and nothing said of the folder. */
 export function forkDesignLoad(): DesignLoad {
+  forked++;
   let child: ChildProcess;
   try {
     // Our own script, with nothing the project chooses: no shell, no
@@ -197,6 +198,10 @@ function stopDesignLoad(load: DesignLoad) {
     load.endTimer = setTimeout(() => endAtOnce(load), killGraceMs);
   } else endAtOnce(load);
 }
+
+/** Children started, counted (for tests). */
+let forked = 0;
+export const designLoadsForked = () => forked;
 
 /** `forkDesignLoad`, or why the child could not start: a load not done,
  * as one that stopped is. */
