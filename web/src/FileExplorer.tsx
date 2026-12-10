@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The explorer sidebar: searchable design files with unsaved markers, the
-// new-design button and the workspace guide link.
+// The explorer sidebar: the view's title, searchable design files with
+// unsaved markers, the new-design button and the workspace guide link.
 import { useState } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
@@ -26,8 +26,9 @@ export function FileExplorer({
     [fileLimit, setFileLimit] = useState(200);
   return (
     <aside className="sidebar" inert={modalOpen} hidden={architectureOpen}>
-      <div className="section-label">
-        EXPLORER
+      {/* The view's title, where every view has its own. */}
+      <div className="editor-title">
+        <h1 className="view-title">Design editor</h1>
         <button
           aria-label="New design file"
           title="New design file"

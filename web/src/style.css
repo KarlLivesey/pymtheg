@@ -229,17 +229,16 @@ kbd {
   border-right: 1px solid #dce4e8;
   min-height: 0;
 }
-.section-label {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 1.7px;
-  color: #7b909c;
+/* The design editor's title, where every view keeps its own, with the
+   new-design button beside it. */
+.editor-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 23px 19px 12px;
+  gap: 8px;
+  padding: 26px 19px 4px 34px;
 }
-.section-label button {
+.editor-title button {
   border: 0;
   background: none;
   font-size: 18px;
@@ -362,7 +361,8 @@ kbd {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* The page's heading: the file being edited, as the toolbar shows it. */
+/* The edited file's heading, as the toolbar shows it (the view's title is
+   the explorer's). */
 .current-file-name {
   margin: 0;
   font-size: inherit;
@@ -1310,6 +1310,12 @@ select {
   .app-shell {
     grid-template-columns: 185px minmax(0, 1fr);
   }
+  .editor-title {
+    padding-left: 19px;
+  }
+  .editor-title .view-title {
+    font-size: 22px;
+  }
   .work-area {
     grid-template-columns: minmax(280px, 0.9fr) minmax(350px, 1.1fr);
   }
@@ -1406,10 +1412,6 @@ select {
 .cost-card p,
 .evidence-card p,
 .lifecycle-card p {
-  font-size: 14px;
-  color: #506774;
-}
-.section-label {
   font-size: 14px;
   color: #506774;
 }
@@ -2035,7 +2037,7 @@ select {
   padding: clamp(30px, 6vw, 90px);
   background: #f8fbfc;
 }
-.first-use h1 {
+.first-use h2 {
   font-size: clamp(28px, 3vw, 42px);
   max-width: 700px;
   line-height: 1.2;
@@ -3671,10 +3673,14 @@ select {
     border-bottom: 1px solid #dce4e8;
     border-right: 0;
   }
-  .sidebar > .section-label {
+  .sidebar > .editor-title {
     padding: 8px;
     min-width: 108px;
     gap: 12px;
+  }
+  .sidebar > .editor-title .view-title {
+    font-size: 18px;
+    margin: 0;
   }
   .sidebar .workspace-name,
   .sidebar .file-list {

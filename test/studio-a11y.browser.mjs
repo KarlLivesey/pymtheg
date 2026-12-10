@@ -139,9 +139,13 @@ try {
   app = await startStudio({ path: typed });
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".summary-strip")).toBeVisible();
-  // The page's heading is the file it edits.
+  // The page's heading is the view's title; the file it edits heads the
+  // editing area.
   await expect(
-    page.getByRole("heading", { level: 1, name: "Design editor: typed.pym" }),
+    page.getByRole("heading", { level: 1, name: "Design editor" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Design editor: typed.pym" }),
   ).toBeVisible();
   // The summary counts every finding, warnings too, and opens the list of
   // just those.

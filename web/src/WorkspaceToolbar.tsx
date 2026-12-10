@@ -47,13 +47,13 @@ export function WorkspaceToolbar({
         <span className="file-icon">p</span>
         {/* Named for a screen reader in full; no hidden text, which reads
             as a clipped name. */}
-        <h1
+        <h2
           className="current-file-name"
           title={file}
           aria-label={`Design editor: ${basename(file) || "Open a specification"}`}
         >
           {basename(file) || "Open a specification"}
-        </h1>
+        </h2>
         <span
           className="file-save-state muted"
           role={!modalOpen && lastSave?.path === file ? "status" : undefined}
