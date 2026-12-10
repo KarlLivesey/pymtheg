@@ -6,6 +6,12 @@ import { findProjectRoot } from "../storage/local.js";
 import type { LinkView } from "./links-view.js";
 import type { WorkerInventory } from "./graph-worker.js";
 import {
+  hostOwnFiles,
+  ownFilesHost,
+  ownFilesWorkerExited,
+  type OwnFilesMessage,
+} from "./links-own-files.js";
+import {
   jobChildGroups,
   killChildGroups,
   releaseJobChildGroups,
@@ -28,7 +34,8 @@ export interface LinkJob {
 type LinkWorkerMessage =
   | { kind: "progress"; phase: string; action: string }
   | { kind: "result"; view: LinkView }
-  | { kind: "error"; error: NonNullable<LinkJob["error"]> };
+  | { kind: "error"; error: NonNullable<LinkJob["error"]> }
+  | OwnFilesMessage;
 /** A link worker kept between jobs, with the registry of the processes it starts. */
 interface LinkWorker {
   worker: Worker;
@@ -65,11 +72,19 @@ function launchWorker(jobs: LinkJobs): LinkWorker {
   // C-54: a link job can index (the Go route runs `go`), so its worker
   // records its children in a registry this server kills.
   const childGroups = jobChildGroups();
-  const worker = jobs.launch({ childGroups });
+  // Its design saves' files, registered with this server's watch
+  // (links-own-files.ts), whichever job is running.
+  const ownFiles = new SharedArrayBuffer(4);
+  const own = ownFilesHost(ownFiles);
+  const worker = jobs.launch({ childGroups, ownFiles });
   worker.stdout?.resume();
   worker.stderr?.resume();
+  worker.on("message", (m: LinkWorkerMessage) => {
+    if (m.kind === "own-files") hostOwnFiles(own, m);
+  });
   const exit = new Promise<number>((resolve) =>
     worker.once("exit", (code) => {
+      ownFilesWorkerExited(own);
       if (jobs.idle?.worker === worker) jobs.idle = null;
       // Whatever the worker left running, this server kills.
       releaseJobChildGroups(childGroups);
@@ -137,7 +152,7 @@ export function start(
     } else void retire(linkWorker).then(settle);
   };
   const onMessage = (m: LinkWorkerMessage) => {
-    if (job.state !== "running") return;
+    if (job.state !== "running" || m.kind === "own-files") return;
     if (m.kind === "progress") {
       job.progress = m;
       for (const f of job.listeners) f(m);

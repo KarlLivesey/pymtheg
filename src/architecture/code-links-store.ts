@@ -86,6 +86,20 @@ export async function withStore<T>(
   return storeAccess(root, write, writer, use, create, designLoaded, signal);
 }
 
+/** `withStore` for a read, with the writer of `input` and its word that
+ * the caller loaded the design folder already (`designLoaded`,
+ * CodeLinkOptions). */
+export function withReadStore<T>(
+  root: string,
+  input: {
+    writer?: HistoryWriter | undefined;
+    designLoaded?: boolean | undefined;
+  },
+  use: (store: ArchitectureStore | null) => Promise<T> | T,
+): Promise<T> {
+  return withStore(root, false, input.writer, use, false, input.designLoaded);
+}
+
 /** `withStore` for a write, with the writer and the request's signal of
  * `input` (CodeLinkOptions). */
 export function withWriteStore<T>(

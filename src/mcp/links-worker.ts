@@ -15,6 +15,7 @@ import {
   unregisterSource,
 } from "../graph/live-inventory.js";
 import type { WorkerInventory } from "./graph-worker.js";
+import { relayToServer } from "./links-own-files.js";
 /** A link library result and input, as the link view reads them. */
 type LinkResult = Parameters<typeof makeLinkView>[1];
 type LinkInput = NonNullable<Parameters<typeof makeLinkView>[2]>;
@@ -27,7 +28,15 @@ interface LinkWorkerJob {
 }
 // C-54: every child process a job starts is recorded in this worker's
 // registry, so the server can kill it whatever this thread does.
-useChildGroups((workerData as { childGroups: SharedArrayBuffer }).childGroups);
+const data = workerData as {
+  childGroups: SharedArrayBuffer;
+  ownFiles?: SharedArrayBuffer;
+};
+useChildGroups(data.childGroups);
+// A write's design save registers its files with the server's watch, so
+// the server does not take them for an edit made elsewhere.
+if (data.ownFiles)
+  relayToServer((message) => parentPort!.postMessage(message), data.ownFiles);
 // A graph write of a link job waits for another writer's lock with no
 // deadline. The server cancels a job by terminating this worker, which
 // ends the wait at once (it sleeps in Atomics.wait between tries).

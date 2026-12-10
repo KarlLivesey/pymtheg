@@ -19,6 +19,8 @@ import { linkSections, type LinkSection } from "./links-view.js";
 import * as graphJobs from "./graph-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import * as linkJobs from "./links-jobs.js";
+import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { projectRoot } from "../architecture/code-links-store.js";
 const actions = [
   "requirement",
   "add",
@@ -401,6 +403,22 @@ export function registerLinkTools(
         if (a.action === "requirement" || a.action === "add")
           if (await agentWorkspace.trustForFirstWrite(workspace, a.trust))
             input.trust = a.trust;
+        // A read takes this server's check of the design folder, which its
+        // watch usually vouches for with no walk, and the job reads the
+        // store as that check left it: the worker watches nothing, so its
+        // own check would walk the whole folder. A check that fails here is
+        // left to the job's own, which reports it as it always has.
+        if (readActions.has(a.action))
+          try {
+            await loadDesignTextForRead(
+              await projectRoot(workspace.links.root),
+              undefined,
+              ctx.mcpReq.signal,
+            );
+            input.designLoaded = true;
+          } catch {
+            ctx.mcpReq.signal.throwIfAborted();
+          }
         // While the tree is watched, the job's graph requests (one per pair
         // of a batch add) read the live inventory instead of each walking
         // and hashing every file.
