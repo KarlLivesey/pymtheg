@@ -2404,6 +2404,29 @@ select {
   max-height: calc(100vh - 130px);
   overflow: auto;
 }
+/* Beside the records, the workspace's title and main actions stay where
+   every view has its title, at the top left, as the records scroll: the
+   header sticks where it starts (the workspace's top padding is its own). */
+@media (min-width: 1101px) {
+  .architecture-mode .main-workspace {
+    scroll-padding-top: var(--architecture-heading-height, 0px);
+  }
+  .architecture-workspace {
+    padding-top: 0;
+  }
+  .architecture-heading {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 26px;
+    padding-bottom: 8px;
+    background: #edf2f4;
+  }
+  .architecture-detail {
+    top: var(--architecture-heading-height, 0px);
+    max-height: calc(100vh - 130px - var(--architecture-heading-height, 0px));
+  }
+}
 .architecture-detail h2 {
   font-size: 20px;
 }
