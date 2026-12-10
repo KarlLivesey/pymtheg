@@ -248,11 +248,15 @@ export async function planDrift(
       const markUncertain = db.prepare(
         "UPDATE drift_record SET uncertain = ? WHERE record = ? AND uncertain IS NULL",
       );
+      // Each linked symbol decoded once, however many records link it.
+      const decoded = new Map<string, GraphSymbol | undefined>();
+      const symbolOf = (id: string) => {
+        if (!decoded.has(id)) decoded.set(id, graphStore.getSymbol(graph, id));
+        return decoded.get(id);
+      };
       const symbolsOf = (links: { graphId: string | null }[]) =>
         links
-          .flatMap((l) =>
-            l.graphId ? [graphStore.getSymbol(graph, l.graphId)] : [],
-          )
+          .flatMap((l) => (l.graphId ? [symbolOf(l.graphId)] : []))
           .filter((s): s is GraphSymbol => !!s);
       // Each record's linked symbols, then what each owns, worked out a
       // file at a time (each file's symbols read once); both passes walk it.

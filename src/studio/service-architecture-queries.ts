@@ -545,9 +545,7 @@ export async function architectureWorkIssues(
   // Linked code and drift describe today's code: only for the current version.
   const readsCode = index.id === storeActiveRevisionId(store);
   if (readsCode)
-    later.push(
-      ...(await keptCodeAttention(architecture.root, store, current)),
-    );
+    later.push(...(await keptCodeAttention(architecture.root, store, current)));
   return {
     // Everything the issues are made from beyond the revision's own text:
     // two reads with one key give the same issues, so a later page of one

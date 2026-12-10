@@ -478,8 +478,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       // those from the IDs kept.
       if (!bares.every(jsonReadable)) {
         const wanted = new Set(bares);
-        for (const c of reader.planned())
-          if (wanted.has(bare(c.from))) yield c;
+        for (const c of reader.planned()) if (wanted.has(bare(c.from))) yield c;
         return;
       }
       plannedFromQuery ??= db.prepare(plannedSql(true));
@@ -610,9 +609,7 @@ function fromItems(
     planned: () => items.flatMap(connections),
     plannedFrom: (ids) => {
       const wanted = new Set(ids.map(bare));
-      return items
-        .filter((item) => wanted.has(item.id))
-        .flatMap(connections);
+      return items.filter((item) => wanted.has(item.id)).flatMap(connections);
     },
   };
   return reader;

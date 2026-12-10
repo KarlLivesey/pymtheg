@@ -119,7 +119,10 @@ export async function keptAnswerAsync<T>(
     return value;
   }
   kept.delete(root);
-  kept.set(root, (held ?? (new Map() as Kept)).set(name, { key: before, value }));
+  kept.set(
+    root,
+    (held ?? (new Map() as Kept)).set(name, { key: before, value }),
+  );
   if (kept.size > keptProjectLimit) kept.delete(kept.keys().next().value!);
   return value;
 }
