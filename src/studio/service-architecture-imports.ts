@@ -358,7 +358,8 @@ export async function previewArchitectureHistory(
       }
       const store = await architectureAccess.open(imports.architecture),
         head =
-          (store ? await readStoreIndexKeptAsync(store) : undefined)?.id ?? null;
+          (store ? await readStoreIndexKeptAsync(store) : undefined)?.id ??
+          null;
       if (owned.aborted)
         throw new StudioError(409, "History preview cancelled");
       const token = randomUUID();
