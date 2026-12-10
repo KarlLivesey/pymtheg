@@ -86,12 +86,18 @@ export async function watchDesign(
     const parent = lstatSync(dirname(top));
     if (parent.isSymbolicLink() || !parent.isDirectory()) return design;
     design.parent = watchFolder(dirname(top), (_event, name) => {
-      if (name === null || name === basename(top)) void rearm(design);
+      // The folder itself made, removed or replaced: watched afresh, its
+      // identity aside (a folder made again can get the inode of the one
+      // removed just before it).
+      if (name === null || name === basename(top)) void rearm(design, true);
     });
     design.parent.on("error", () => {
       design.parent?.close();
       design.parent = null;
     });
+    // A folder replaced after its watch was set and before the parent's
+    // was is caught here.
+    void rearm(design);
   } catch {
     // No parent yet: the first design write makes it, and starts the watch
     // from the planning change it makes.
@@ -111,13 +117,14 @@ const linkAt = (path: string) => {
  * watched: a folder made, or one that replaced it, is watched afresh and
  * loaded once (an edit made before the watch held is not missed); a
  * removed one is no longer watched. */
-async function rearm(design: DesignWatch): Promise<void> {
+async function rearm(design: DesignWatch, always = false): Promise<void> {
   if (design.closed) return;
   await design.starting;
   const top = join(design.root, designFolder);
   const now = folderIdentity(top);
   const watched = design.watch?.identities.get("");
-  if (design.watch && watched !== undefined && watched === now) return;
+  if (!always && design.watch && watched !== undefined && watched === now)
+    return;
   // The old watch's word no longer holds (its folder's identity is not the
   // path's), so nothing it vouched for stands; the new watch counts a
   // notice when it starts, so no mark taken before matches it either.
@@ -144,6 +151,13 @@ export function startDesignWatch(
 ): Promise<void> {
   if (design.closed || design.watch) return Promise.resolve();
   return (design.starting ??= (async () => {
+    const top = join(design.root, designFolder);
+    // Only real folders: a link could point anywhere.
+    if (linkAt(dirname(top)) || linkAt(top)) {
+      design.unavailable = "the design folder is a symbolic link";
+      return;
+    }
+    const own: { watch?: ProjectWatch } = {};
     // Every folder the design scan reads is watched (design-folder.ts).
     const watch = await watchProject(
       join(design.root, designFolder),
@@ -153,7 +167,9 @@ export function startDesignWatch(
         if (!ownNotice(design.root, path, () => noticed(design)))
           noticed(design);
       },
+      // A late failure of a watch already replaced is not this one's.
       (reason) => {
+        if (own.watch && design.watch !== own.watch) return;
         design.watch = null;
         design.unavailable = reason;
       },
@@ -161,6 +177,21 @@ export function startDesignWatch(
     );
     if ("unavailable" in watch) {
       design.unavailable = watch.unavailable;
+      return;
+    }
+    own.watch = watch;
+    // The folder the watch was set on is the real folder at the path now:
+    // a link or another folder put there while the watch was being set is
+    // not watched (checked by identity once the watch holds, the most a
+    // watch set by path allows).
+    const held = watch.identities.get("");
+    if (held === undefined || held !== folderIdentity(top)) {
+      closeWatch(watch);
+      design.unavailable = linkAt(top)
+        ? "the design folder is a symbolic link"
+        : "the design folder changed while its watch was set";
+      if (held !== undefined && folderIdentity(top) !== null)
+        setImmediate(() => void rearm(design));
       return;
     }
     design.unavailable = null;
