@@ -191,11 +191,12 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       };
       try {
         // While it watches again (every watch closed until its root is
-        // noticed), the watch does not hold the tree: an answer kept while
-        // a watch holds (studio/code-attention.ts) is not kept then.
+        // noticed), the watch does not hold the tree, though it is set and
+        // not closed: an answer kept while a watch holds
+        // (studio/code-attention.ts) is not kept then.
         const during = [];
         watchWalkHooks.set(flood, async (path) => {
-          if (path === "bulk") during.push(watchHolds(watch));
+          if (path === "bulk") during.push([!watch.closed, watchHolds(watch)]);
         });
         overflow("f", "fresh");
         // Without the overflow noticed, these never hold: a hang the test
@@ -203,10 +204,12 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
         await until(() => seen.has(""));
         await until(() => !watch.relooking);
         watchWalkHooks.delete(flood);
+        assert.ok(during.length > 0);
         assert.deepEqual(
-          [during.length > 0, during.includes(true), watchHolds(watch)],
-          [true, false, true],
+          [...new Set(during.map((d) => JSON.stringify(d)))],
+          ["[true,false]"],
         );
+        assert.equal(watchHolds(watch), true);
         write(flood, "fresh/late.txt", "late\n");
         await until(() => seen.has("fresh/late.txt"));
         // Closed while it watches again: it stops there and leaves nothing
