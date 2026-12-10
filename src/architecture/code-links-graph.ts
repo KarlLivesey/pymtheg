@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Graph requests and the read-only graph view the code-link commands resolve against. */
 import { existsSync } from "node:fs";
-import {
-  executeGraph,
-  type GraphRequest,
-  type GraphResponse,
-} from "../graph/commands.js";
+import type { GraphRequest, GraphResponse } from "../graph/commands.js";
 import { graphLocations, locate } from "../graph/command-locations.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
 import type { GraphSymbol } from "../graph/types.js";
@@ -29,6 +25,19 @@ export type GraphRunner = (
   request: GraphRequest,
   signal: AbortSignal | undefined,
 ) => Promise<GraphResponse>;
+/**
+ * The graph commands load with their first request: they bring in every
+ * language module, which a process that reads designs and never runs a
+ * graph request (Studio and the MCP server in a design-only project) does
+ * not need.
+ */
+async function executeGraph(
+  request: GraphRequest,
+  options: { signal?: AbortSignal },
+): Promise<GraphResponse> {
+  const commands = await import("../graph/commands.js");
+  return commands.executeGraph(request, options);
+}
 let graphRunner: GraphRunner = (request, signal) =>
   executeGraph(request, signal ? { signal } : {});
 /**
