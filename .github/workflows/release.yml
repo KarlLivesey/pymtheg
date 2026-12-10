@@ -68,11 +68,14 @@ jobs:
           # upgrade and the full list of changes: since the previous release,
           # and since the series began (X.Y.0 for a patch release; the
           # previous X.Y.0 for an X.Y.0 release).
-          previous="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          # The links are extras: a failed lookup leaves them out and never
+          # stops the release (npm has already published).
+          previous="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')" || previous=""
           series=""
           case "$VERSION" in
             *-*) ;;
-            *.0) series="$(gh release list --exclude-drafts --limit 200 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.0$"))][0] // empty')" ;;
+            # The X.Y.0 release just before this one in version order.
+            *.0) series="$({ gh release list --exclude-drafts --limit 10000 --json tagName --jq '.[].tagName'; echo "$GITHUB_REF_NAME"; } | grep -E '^v[0-9]+\.[0-9]+\.0$' | sort -uV | grep -B1 -x -F "$GITHUB_REF_NAME" | head -n -1)" || series="" ;;
             *) series="v${VERSION%.*}.0" ;;
           esac
           compare() {
