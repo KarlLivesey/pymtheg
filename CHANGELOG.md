@@ -1,5 +1,30 @@
 # Changes
 
+## 0.6.9
+
+Large designs open faster and with less memory, Studio's record search and Overview answer much sooner, and Go and mixed Go and Rust projects re-index much faster after an edit.
+
+### New
+
+- Opening a 100,000-record design for the first time is about 3 s faster, with lower peak memory: about 660 MiB instead of 760 MiB at 100,000 records and 1,150 MiB instead of 1,370 MiB at 200,000 (#1314, #1316, #1319, #1320, #1321, #1323, #1328, #1330)
+- Searching records in Studio takes about 0.85 s instead of 1.4 s at 100,000 records (#1309, #1313)
+- The Overview's progress and checks answer sooner on large designs, and Studio skips re-checking the design folder while its watch confirms nothing changed (#1313, #1317, #1326, #1329)
+- In a Go project, an edit to a package's exported names re-indexes in about 52 s instead of 92 s on a 3,700-file project (#1322)
+- In a project with both Go and Rust, a Go edit no longer re-runs the Rust analysis when nothing Rust reads has changed, saving about 26 s per edit (#1325)
+- Auto-sync keeps TypeScript's library files between analyses, so a TypeScript edit re-indexes faster (#1312)
+- Two Studio notes are shorter and easier to read: the outcome-steps note in the block editor, and each code suggestion's reason on its own line (#1324)
+
+### Fixes
+
+- Two TypeScript projects with different compiler settings no longer share a parsed file, which could give a wrong link target (#1318)
+- Undo in the text editor treats each change made outside the editor as its own step (#1310)
+- Rarely, a record whose ID matched a built-in name was shown without its status on the records page (#1309)
+
+### Stored data
+
+- The planning store's format moves to version 9 when 0.6.9 first writes to it. Older Pymtheg versions then refuse that store with a "written by a newer Pymtheg" message, so upgrade every Pymtheg that opens the project. Exported and shared history are unchanged (#1323)
+- Each project rebuilds its planning rows once after the upgrade (#1309)
+
 ## 0.6.8
 
 Studio picks up design edits made outside it, saving one record in a large design is much faster, large designs open faster with less memory, and editing a record keeps Save and Cancel in view.
