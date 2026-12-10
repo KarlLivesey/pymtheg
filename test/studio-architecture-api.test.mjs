@@ -1698,7 +1698,8 @@ test("a planning record shows its requirement links to code and their state afte
     };
     assert.equal((await reindex()).counts.files, 1);
     // With no code link, Needs attention makes no code checks (nothing to
-    // check, no record with code for drift): no graph is read for them.
+    // check, no record with code for drift) and takes no kept answer's key:
+    // no graph is read for them.
     const { codeAttentionHooks } = await import(
       "../dist/studio/code-attention.js"
     );
@@ -1710,6 +1711,7 @@ test("a planning record shows its requirement links to code and their state afte
         )
       ).items;
     let madeBefore = codeAttentionHooks.made;
+    const keyedBefore = codeAttentionHooks.keyed;
     assert.deepEqual(
       (await needsAttention()).filter((i) =>
         ["linked-code", "plan-drift"].includes(i.kind),
@@ -1717,6 +1719,7 @@ test("a planning record shows its requirement links to code and their state afte
       [],
     );
     assert.equal(codeAttentionHooks.made, madeBefore);
+    assert.equal(codeAttentionHooks.keyed, keyedBefore);
     // Link from Studio: find the declaration in the code graph, link the hit.
     const hit = (await ok("code-graph/search?text=total")).find(
       (h) => h.name === "total",
