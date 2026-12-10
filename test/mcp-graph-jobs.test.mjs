@@ -309,6 +309,22 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     assert.equal((await run(retiring.jobs)).state, "complete");
     assert.equal(retiring.jobs.generation, 2);
     await graphJobs.close(retiring.jobs);
+    // A job that asks for it ends its worker once it has reported, however
+    // little the worker keeps (auto-sync's sync of a tree with nothing to read).
+    const ending = jobsFor(root, "pause-memory");
+    ending.release();
+    const ended = graphJobs.start(
+      ending.jobs,
+      { command: "index" },
+      undefined,
+      true,
+    );
+    await ended.done;
+    await ended.rested;
+    assert.equal(ended.workerEnded, true);
+    assert.equal((await run(ending.jobs)).state, "complete");
+    assert.equal(ending.jobs.generation, 2);
+    await graphJobs.close(ending.jobs);
     // A worker run as a separate process that cannot start ends its job,
     // and its jobs close.
     const unstarted = graphJobs.createGraphJobs(root, {
