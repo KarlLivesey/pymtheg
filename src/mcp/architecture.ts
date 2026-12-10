@@ -351,7 +351,7 @@ export function registerArchitectureTools(
             case "work":
               return output(
                 paged(
-                  await studio.architectureWork(
+                  await studio.architectureWorkIssues(
                     access,
                     index.id,
                     ctx.mcpReq.signal,

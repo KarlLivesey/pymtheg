@@ -1791,9 +1791,12 @@ test("a planning record shows its requirement links to code and their state afte
     await reindex();
     const after = await ok("architecture/code-links?record=plan:R1");
     assert.equal(after.links[0].state, "changed");
-    const attention = await ok(
-      "architecture/work?revision=" + (await ok("architecture")).index.id,
-    );
+    const attention = (
+      await ok(
+        "architecture/work?limit=1000&revision=" +
+          (await ok("architecture")).index.id,
+      )
+    ).items;
     assert.ok(
       attention.some((i) => i.kind === "linked-code" && i.id === "plan:R1"),
       JSON.stringify(attention),
@@ -2014,15 +2017,99 @@ test("a planning record shows its requirement links to code and their state afte
           : {}),
       })),
     });
-    const drift = (
-      await ok(
-        "architecture/work?revision=" + (await ok("architecture")).index.id,
-      )
-    ).filter((i) => i.kind === "plan-drift");
+    const revision = (await ok("architecture")).index.id;
+    // Needs attention is read a page at a time, each origin's with every
+    // kind's count and shared advice; MCP's work pages are the same list.
+    // Both are what the whole list gives, built here in the test only.
+    const whole = await studio.architectureWork(app.service, revision);
+    const drift = whole.filter((i) => i.kind === "plan-drift");
     assert.deepEqual(
       [drift.length, [...new Set(drift.map((i) => i.kindTotal))]],
       [100, [101]],
     );
+    const kindsOf = (list) => {
+      const kinds = new Map();
+      for (const i of list) {
+        const k = kinds.get(i.kind);
+        if (!k)
+          kinds.set(i.kind, {
+            kind: i.kind,
+            count: 1,
+            total: i.kindTotal ?? 0,
+            message: i.message,
+          });
+        else {
+          k.count++;
+          k.total = Math.max(k.total, i.kindTotal ?? 0);
+          if (k.message !== i.message) k.message = null;
+        }
+      }
+      return [...kinds.values()].map(({ kind, count, total, message }) => ({
+        kind,
+        count,
+        ...(total > count ? { kindTotal: total } : {}),
+        ...(message !== null ? { message } : {}),
+      }));
+    };
+    for (const origin of ["authored", "imported"]) {
+      const list = whole.filter((i) => i.origin === origin);
+      const pages = [];
+      for (let offset = 0; offset !== null; ) {
+        const page = await ok(
+          `architecture/work?revision=${revision}&origin=${origin}&offset=${offset}&limit=40`,
+        );
+        pages.push(page);
+        offset = page.nextOffset;
+      }
+      assert.deepEqual(pages.flatMap((p) => p.items), list, origin);
+      for (const page of pages)
+        assert.deepEqual(
+          [page.revision, page.origin, page.total, page.kinds],
+          [revision, origin, list.length, kindsOf(list)],
+        );
+    }
+    assert.ok(whole.length > 100, String(whole.length));
+    const { InMemoryTransport } = await import("@modelcontextprotocol/server");
+    const { Client } = await import("@modelcontextprotocol/client");
+    const { createAgentServer } = await import("../dist/mcp/server.js");
+    const { createAgentWorkspace } = await import("../dist/mcp/workspace.js");
+    const server = createAgentServer(createAgentWorkspace(root)),
+      client = new Client({ name: "work-pages", version: "1" }),
+      [left, right] = InMemoryTransport.createLinkedPair();
+    await server.connect(left);
+    await client.connect(right);
+    try {
+      for (const [offset, limit] of [
+        [0, 40],
+        [40, 70],
+        [100, 1000],
+      ]) {
+        const read = await client.callTool({
+          name: "read_architecture",
+          arguments: { section: "work", offset, limit },
+        });
+        const answer = read.structuredContent;
+        const common = Object.fromEntries(
+          Object.entries(answer).filter(
+            ([key]) => !["total", "offset", "items", "nextOffset"].includes(key),
+          ),
+        );
+        // Byte for byte the whole list paged, as MCP paged it.
+        assert.equal(
+          JSON.stringify(answer),
+          JSON.stringify({
+            ...common,
+            total: whole.length,
+            offset,
+            items: whole.slice(offset, offset + limit),
+            nextOffset: offset + limit < whole.length ? offset + limit : null,
+          }),
+        );
+      }
+    } finally {
+      await client.close();
+      await server.close();
+    }
   });
   // A notice the kernel drops (a full event queue, which Node does not
   // report) leaves reads to the watch's word no longer than its lifetime:

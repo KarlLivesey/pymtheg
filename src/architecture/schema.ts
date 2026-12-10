@@ -687,4 +687,25 @@ export const workIssueSchema = z
     kindTotal: z.number().int().optional(),
   })
   .strict();
-export const workIssuesSchema = z.array(workIssueSchema);
+/** One page of work issues with every kind's count (`/api/architecture/work`,
+ * work-page.ts). */
+export const workPageSchema = z
+  .object({
+    revision: z.string(),
+    origin: z.enum(["authored", "imported"]).nullable(),
+    total: z.number().int(),
+    offset: z.number().int(),
+    items: z.array(workIssueSchema),
+    nextOffset: z.number().int().nullable(),
+    kinds: z.array(
+      z
+        .object({
+          kind: workIssueSchema.shape.kind,
+          count: z.number().int(),
+          kindTotal: z.number().int().optional(),
+          message: z.string().optional(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();

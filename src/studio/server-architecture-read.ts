@@ -185,11 +185,27 @@ export async function architectureReadRoutes({
     return send(await read(service, cancel.signal));
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/work") {
+    // One page of the issues (of one origin, when asked), with every
+    // kind's count: the list is never sent whole.
     const cancel = abortOnClose(res);
+    const origin = url.searchParams.get("origin") ?? undefined;
+    if (origin !== undefined && origin !== "authored" && origin !== "imported")
+      throw new StudioError(400, "origin must be authored or imported");
+    const count = (name: string, fallback: number, max: number) => {
+      const n = Number(url.searchParams.get(name) ?? fallback);
+      if (!Number.isSafeInteger(n) || n < 0 || n > max)
+        throw new StudioError(400, `${name} must be 0..${max}`);
+      return n;
+    };
     return send(
-      await studio.architectureWork(
+      await studio.architectureWorkPage(
         service,
         url.searchParams.get("revision") ?? "",
+        {
+          origin,
+          offset: count("offset", 0, Number.MAX_SAFE_INTEGER),
+          limit: Math.max(1, count("limit", 100, 1000)),
+        },
         cancel.signal,
       ),
     );
