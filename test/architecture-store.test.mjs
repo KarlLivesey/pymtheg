@@ -26,6 +26,7 @@ import {
   searchStore,
   storeActiveRevisionId,
   storeIndexHeader,
+  storeRecordSide,
   storeRevisions,
   storeStorageStats,
 } from "../dist/architecture/store.js";
@@ -691,6 +692,24 @@ test("saved versions keep their exact documents, names and order across reopen",
           heldRecords(),
           recordsOfDesign(next),
           `${name} (recorded)`,
+        );
+        // The saved revision's side is kept from the index the save
+        // prepared, as reading it from the rows makes it.
+        const savedId = storeActiveRevisionId(store);
+        const kept = store.views.get(savedId);
+        assert.ok(kept, `${name} (side kept)`);
+        store.views.clear();
+        const sideOf = ({ resident, view }) => [
+          resident,
+          view.documents,
+          view.warnings,
+          [...view.entities()],
+          [...view.edges()],
+        ];
+        assert.deepEqual(
+          sideOf(kept),
+          sideOf(storeRecordSide(store, savedId).side),
+          `${name} (side)`,
         );
       }
       // Heading identities prepared from the documents other than the
