@@ -343,7 +343,7 @@ export function mergeDesignData(db: Database, design: DesignData) {
   }
 
   const putChange = db.prepare(
-    "INSERT OR IGNORE INTO recorded_changes VALUES (?,?,?,?,?)",
+    "INSERT OR IGNORE INTO recorded_changes VALUES (?,?,?,?,?,0)",
   );
   for (const c of design.changes)
     putChange.run(

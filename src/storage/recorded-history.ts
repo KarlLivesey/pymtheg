@@ -84,22 +84,25 @@ export function compareRecordedChanges(
 export function initializeRecordedHistory(db: DatabaseSync): void {
   db.exec(`CREATE TABLE IF NOT EXISTS shared_record_ids(kind TEXT,key TEXT,id TEXT NOT NULL UNIQUE,hash TEXT,PRIMARY KEY(kind,key));
     CREATE TABLE IF NOT EXISTS shared_record_lineage(id TEXT PRIMARY KEY,kind TEXT NOT NULL,key TEXT NOT NULL,previous TEXT);
-    CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL,change_count INTEGER,first_record TEXT);
+    CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL,change_count INTEGER,first_record TEXT,part_count INTEGER);
     CREATE INDEX IF NOT EXISTS recorded_changes_sequence ON recorded_changes(sequence);
     CREATE TABLE IF NOT EXISTS recorded_change_parts(change TEXT NOT NULL,part INTEGER NOT NULL,text TEXT NOT NULL,PRIMARY KEY(change,part)) WITHOUT ROWID;
     CREATE TRIGGER IF NOT EXISTS recorded_change_parts_gone AFTER DELETE ON recorded_changes BEGIN DELETE FROM recorded_change_parts WHERE change = OLD.id; END;`);
   // An older store's changes gain how many record changes each holds and
-  // its first record, read from their texts (whole: none is in parts).
+  // its first record, read from their texts (whole: none is in parts, so
+  // none has a part count).
   if (!hasChangeFacts(db))
     db.exec(`ALTER TABLE recorded_changes ADD COLUMN change_count INTEGER;
       ALTER TABLE recorded_changes ADD COLUMN first_record TEXT;
+      ALTER TABLE recorded_changes ADD COLUMN part_count INTEGER;
       UPDATE recorded_changes SET change_count = json_array_length(body,'$.changes'), first_record = json_extract(body,'$.changes[0].record') WHERE json_valid(body);`);
   indexRecordTriggers(db, true);
 }
-/** Whether the recorded changes carry how many record changes each holds
- * and its first record (`change_count`, `first_record`): an older store's
- * do once it is written (`initializeRecordedHistory`). A change whose text
- * could not be read as JSON then has neither. */
+/** Whether the recorded changes carry how many record changes each holds,
+ * its first record and how many parts its text has beyond its row
+ * (`change_count`, `first_record`, `part_count`, none when NULL): an older
+ * store's do once it is written (`initializeRecordedHistory`). A change
+ * whose text could not be read as JSON then has no count or first record. */
 export const hasChangeFacts = (db: DatabaseSync) =>
   db
     .prepare("SELECT name FROM pragma_table_info('recorded_changes')")
@@ -274,27 +277,40 @@ export function recordedChangeText(
 }
 /** Each recorded change's ID and text as it was written, one at a time:
  * its row's text, then its parts in order (a long change is stored in
- * parts, `commit`). A part missing is a damaged store, refused. */
+ * parts, `commit`). A part missing, or more or fewer parts than the row
+ * records, is a damaged store, refused. */
 export function* recordedChangeTexts(
   db: DatabaseSync,
   id?: string,
 ): Generator<[string, string]> {
   const one = id === undefined ? "" : " WHERE r.id = ?";
+  const count = hasChangeFacts(db) ? "coalesce(r.part_count,0)" : "0";
   const rows = (
     hasParts(db)
       ? db.prepare(
-          `SELECT r.id,r.body,p.part,p.text FROM recorded_changes r LEFT JOIN recorded_change_parts p ON p.change = r.id${one} ORDER BY r.id,p.part`,
+          `SELECT r.id,r.body,${count} AS parts,p.part,p.text FROM recorded_changes r LEFT JOIN recorded_change_parts p ON p.change = r.id${one} ORDER BY r.id,p.part`,
         )
       : db.prepare(
-          `SELECT r.id,r.body,NULL AS part,NULL AS text FROM recorded_changes r${one}`,
+          `SELECT r.id,r.body,0 AS parts,NULL AS part,NULL AS text FROM recorded_changes r${one}`,
         )
   ).iterate(...(id === undefined ? [] : [id]));
-  let current: { id: string; pieces: string[] } | undefined;
+  let current: { id: string; parts: number; pieces: string[] } | undefined;
+  const whole = (change: NonNullable<typeof current>): [string, string] => {
+    if (change.pieces.length !== change.parts + 1)
+      throw Error(
+        `Recorded history is damaged: change ${change.id} has ${change.pieces.length - 1} of its ${change.parts} parts`,
+      );
+    return [change.id, change.pieces.join("")];
+  };
   for (const row of rows) {
     const rowId = String(row.id);
     if (current?.id !== rowId) {
-      if (current) yield [current.id, current.pieces.join("")];
-      current = { id: rowId, pieces: [String(row.body)] };
+      if (current) yield whole(current);
+      current = {
+        id: rowId,
+        parts: Number(row.parts),
+        pieces: [String(row.body)],
+      };
     }
     if (row.part === null) continue;
     if (Number(row.part) !== current.pieces.length)
@@ -303,7 +319,26 @@ export function* recordedChangeTexts(
       );
     current.pieces.push(String(row.text));
   }
-  if (current) yield [current.id, current.pieces.join("")];
+  if (current) yield whole(current);
+}
+/** A recorded change's count of record changes and its first record, or
+ * undefined when there is no such change or it has no count
+ * (`hasChangeFacts`). */
+export function recordedChangeFacts(
+  db: DatabaseSync,
+  id: string,
+): { count: number; first: string | null } | undefined {
+  if (!hasChangeFacts(db)) return undefined;
+  const row = db
+    .prepare(
+      "SELECT change_count,first_record FROM recorded_changes WHERE id = ?",
+    )
+    .get(id);
+  if (!row || row.change_count === null) return undefined;
+  return {
+    count: Number(row.change_count),
+    first: row.first_record === null ? null : String(row.first_record),
+  };
 }
 const hasParts = (db: DatabaseSync) =>
   !!db
@@ -677,19 +712,23 @@ function writeReceipt(db: DatabaseSync, change: RecordedChange) {
   const pieces = Math.max(1, Math.ceil(count / size));
   // Each piece made in SQL from one page of the changes (after the record
   // `?`), so no change's text is held here.
-  const items =
-    "(SELECT group_concat(json_object('record',record,'before',before,'after',after),',' ORDER BY record) FROM (SELECT record,before,after FROM temp.commit_changes WHERE record > :after ORDER BY record LIMIT :size))";
+  // The first piece from the first record (an empty ID included), each
+  // later one from after the last record of the one before.
+  const from = (first: boolean) => (first ? ">=" : ">");
+  const items = (first: boolean) =>
+    `(SELECT group_concat(json_object('record',record,'before',before,'after',after),',' ORDER BY record) FROM (SELECT record,before,after FROM temp.commit_changes WHERE record ${from(first)} :after ORDER BY record LIMIT :size))`;
   const piece = (first: boolean, done: boolean) =>
-    `${first ? ":head" : "','"}||coalesce(${items},'')${done ? "||']}'" : ""}`;
-  const lastOf = db.prepare(
-    "SELECT record FROM temp.commit_changes WHERE record > ? ORDER BY record LIMIT 1 OFFSET ?",
-  );
+    `${first ? ":head" : "','"}||coalesce(${items(first)},'')${done ? "||']}'" : ""}`;
+  const lastOf = (first: boolean) =>
+    db.prepare(
+      `SELECT record FROM temp.commit_changes WHERE record ${from(first)} ? ORDER BY record LIMIT 1 OFFSET ?`,
+    );
   let after = "";
   for (let at = 0; at < pieces; at++) {
     const done = at === pieces - 1;
     if (at === 0)
       db.prepare(
-        `INSERT INTO recorded_changes VALUES(:id,:sequence,${piece(true, done)},:count,(SELECT min(record) FROM temp.commit_changes))`,
+        `INSERT INTO recorded_changes VALUES(:id,:sequence,${piece(true, done)},:count,(SELECT min(record) FROM temp.commit_changes),:parts)`,
       ).run({
         id: change.id,
         sequence: change.sequence,
@@ -697,12 +736,13 @@ function writeReceipt(db: DatabaseSync, change: RecordedChange) {
         after,
         size,
         count,
+        parts: pieces - 1,
       });
     else
       db.prepare(
         `INSERT INTO recorded_change_parts VALUES(:id,:part,${piece(false, done)})`,
       ).run({ id: change.id, part: at, after, size });
-    if (!done) after = String(lastOf.get(after, size - 1)!.record);
+    if (!done) after = String(lastOf(at === 0).get(after, size - 1)!.record);
   }
 }
 /** Connections writing a recorded change now, and those whose staging

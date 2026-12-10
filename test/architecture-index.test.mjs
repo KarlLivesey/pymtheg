@@ -318,7 +318,7 @@ test("records keep unverified status, unknown fields and stable IDs across renam
         };
         write(headRecords, "c1");
         old.exec(
-          "DROP TRIGGER recorded_change_parts_gone; DROP TABLE recorded_change_parts; ALTER TABLE recorded_changes DROP COLUMN change_count; ALTER TABLE recorded_changes DROP COLUMN first_record",
+          "DROP TRIGGER recorded_change_parts_gone; DROP TABLE recorded_change_parts; ALTER TABLE recorded_changes DROP COLUMN change_count; ALTER TABLE recorded_changes DROP COLUMN first_record; ALTER TABLE recorded_changes DROP COLUMN part_count",
         );
         const before = recordedChangeList(old);
         initializeRecordedHistory(old);
@@ -348,6 +348,12 @@ test("records keep unverified status, unknown fields and stable IDs across renam
         assert.deepEqual(recordedChangeList(old).slice(0, 1), before);
         old.exec("BEGIN");
         old.exec("DELETE FROM recorded_change_parts WHERE part = 1");
+        assert.throws(() => recordedChangeList(old), /damaged/);
+        old.exec("ROLLBACK");
+        old.exec("BEGIN");
+        old.exec(
+          "DELETE FROM recorded_change_parts WHERE part = (SELECT max(part) FROM recorded_change_parts)",
+        );
         assert.throws(() => recordedChangeList(old), /damaged/);
         old.exec("ROLLBACK");
         old.exec("BEGIN");

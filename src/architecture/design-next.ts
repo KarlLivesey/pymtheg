@@ -3,7 +3,10 @@
  * digest with its text made on demand: in full, or from what changed since
  * the folder was last held, reading only documents whose file differs. */
 import { designFolderFiles } from "../storage/layout.js";
-import { recordedChangeText } from "../storage/recorded-history.js";
+import {
+  recordedChangeFacts,
+  recordedChangeText,
+} from "../storage/recorded-history.js";
 import {
   fileDigest,
   type FolderDigests,
@@ -373,9 +376,18 @@ export function changedNext(
     const redone = new Set<string>();
     for (const id of changed) {
       if (id.startsWith(rowChange)) continue;
-      const now = change(id),
-        file = `history/${fileName(id)}.json`;
+      const file = `history/${fileName(id)}.json`;
       redone.add(file);
+      // A change whose first record is not a design record is none: its
+      // text (an index commit's may be large) is not read.
+      const facts = recordedChangeFacts(store.db, id);
+      if (
+        facts &&
+        facts.count > 0 &&
+        !designKinds.has(kinds(facts.first ?? "")!)
+      )
+        continue;
+      const now = change(id);
       if (now && now.changes.every((d) => designKinds.has(kinds(d.record)!))) {
         const { path, text } = historyText(now);
         made.set(path, text);
