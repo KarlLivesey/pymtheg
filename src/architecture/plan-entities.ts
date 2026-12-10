@@ -412,6 +412,21 @@ export function recordsInIndexOrder(
   );
 }
 
+/** Each planning document as `blocks` answers it (one SQL answer for all
+ * its records, `searchRows`), else its records as search listings; every
+ * other entity as it is; in the index's order: a pass that counts and
+ * pages without reading every record. */
+export function blocksInIndexOrder(
+  source: ArchitectureIndex | ArchitectureView,
+  records: PlanningRecords,
+  blocks: (path: string) => RowsBlock | undefined,
+): Generator<RowsBlock | SearchListing | ArchitectureEntity> {
+  return inIndexOrder<RowsBlock | SearchListing>(source, records, (path) => {
+    const block = blocks(path);
+    return block ? [block] : records.searchListingOfDocument(path);
+  });
+}
+
 function* inIndexOrder<T>(
   source: ArchitectureIndex | ArchitectureView,
   records: PlanningRecords,
