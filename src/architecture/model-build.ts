@@ -162,9 +162,11 @@ export function addEntity(
   entity: ArchitectureEntity,
 ): ArchitectureEntity {
   build.entities.push(entity);
-  const bucket = build.buckets.get(entity.id) ?? [];
-  bucket.push(entity);
-  build.buckets.set(entity.id, bucket);
+  // A new bucket is made holding its first entity: most identities have
+  // one, and a list made empty and pushed to keeps room for sixteen.
+  const bucket = build.buckets.get(entity.id);
+  if (bucket) bucket.push(entity);
+  else build.buckets.set(entity.id, [entity]);
   return entity;
 }
 
@@ -173,11 +175,11 @@ export function addTypeName(
   name: string,
   entity: ArchitectureEntity,
 ): void {
-  const group = build.typeNames.get(name) ?? [];
+  const group = build.typeNames.get(name);
   // A type found under one name twice (its `rustPath` is its name) is still
   // one definition.
-  if (!group.includes(entity)) group.push(entity);
-  build.typeNames.set(name, group);
+  if (!group) build.typeNames.set(name, [entity]);
+  else if (!group.includes(entity)) group.push(entity);
 }
 
 export const record = (v: unknown): v is Record<string, unknown> =>
