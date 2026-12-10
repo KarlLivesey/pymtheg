@@ -1047,6 +1047,93 @@ test("plan versions: built comes from code links; finish needs every item built,
           .get(),
         undefined,
       );
+      // A further edit of a record's file outside, on a store whose head is
+      // that full load, is loaded from that file alone on a read
+      // (design-contained-edit.ts), storing what a full load of the folder
+      // stores: of two copies of the project edited alike, one read and one
+      // loaded in full store the same. A links change is loaded in full
+      // either way.
+      const { containedEdits } = await import(
+        "../dist/architecture/design-contained-edit.js"
+      );
+      const { DatabaseSync } = await import("node:sqlite");
+      const stored = (at) => {
+        const db = new DatabaseSync(storagePath(at, "planning"), {
+          readOnly: true,
+        });
+        try {
+          const all = (sql, ...args) =>
+            db
+              .prepare(sql)
+              .all(...args)
+              .map((row) => JSON.stringify(row));
+          const head = db
+            .prepare("SELECT value FROM meta WHERE key='active'")
+            .get().value;
+          return {
+            documents: all(
+              "SELECT d.path, d.hash FROM documents d JOIN checkpoints c ON c.snapshot = d.revision WHERE c.id = ? ORDER BY d.path",
+              head,
+            ),
+            rows: all("SELECT * FROM plan_records ORDER BY document, position"),
+            links: all(
+              "SELECT * FROM plan_record_links ORDER BY document, position, ordinal",
+            ),
+            history: all(
+              "SELECT seq, document, id, change, body FROM plan_record_history ORDER BY seq",
+            ),
+            manifest: all(
+              "SELECT path, digest FROM design_text_files ORDER BY path",
+            ),
+            meta: db
+              .prepare("SELECT key, value FROM meta ORDER BY key")
+              .all()
+              .filter((m) => m.key !== "active")
+              .map((m) => [m.key, m.value === head ? "head" : m.value]),
+          };
+        } finally {
+          db.close();
+        }
+      };
+      const readCopy = await mkdtemp(join(tmpdir(), "pym-contained-")),
+        fullCopy = await mkdtemp(join(tmpdir(), "pym-contained-"));
+      const editBoth = async (change) => {
+        for (const at of [readCopy, fullCopy]) {
+          const file = join(at, ".pymtheg/design/plan/records/R2.json");
+          const record = JSON.parse(await readFile(file, "utf8"));
+          await writeFile(file, JSON.stringify(change(record), null, 2) + "\n");
+        }
+      };
+      try {
+        for (const [change, fromFile] of [
+          [(r) => ({ ...r, title: "Retitled outside" }), 1],
+          [
+            (r) => ({
+              ...r,
+              links: [{ kind: "depends-on", target: "plan:R1" }],
+            }),
+            0,
+          ],
+        ]) {
+          for (const at of [readCopy, fullCopy]) {
+            await rm(at, { recursive: true, force: true });
+            await cp(root, at, { recursive: true });
+          }
+          await editBoth(change);
+          const before = containedEdits();
+          assert.equal(
+            await loadDesignText(readCopy, undefined, false),
+            "rebuilt",
+          );
+          assert.equal(containedEdits(), before + fromFile);
+          assert.equal(await loadDesignText(fullCopy), "rebuilt");
+          assert.equal(containedEdits(), before + fromFile);
+          assert.deepEqual(stored(readCopy), stored(fullCopy));
+        }
+      } finally {
+        await rm(readCopy, { recursive: true, force: true });
+        await rm(fullCopy, { recursive: true, force: true });
+      }
     } finally {
       closeArchitectureStore(open);
     }
