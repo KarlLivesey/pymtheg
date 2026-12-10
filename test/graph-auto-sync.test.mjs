@@ -915,6 +915,29 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     revision = await synced(revision);
     if (revision === null) return;
     await equalToCold("add and delete");
+    // A change to the ignore rules alone, then nothing: the sync it starts
+    // completes. Watching again under the new rules counts a notice, which
+    // the sync process must see too (its notices file), or it takes the
+    // capture as stale and the index stays incomplete until some other
+    // notice comes. The rules are replaced
+    // as an atomic writer replaces a file (renamed into place), so their
+    // file's last event comes before the watch is set again.
+    const replace = (path, text) => {
+      write(root, `${path}.next`, text);
+      renameSync(join(root, `${path}.next`), join(root, path));
+    };
+    write(root, "hidden/h.ts", "export const h = 1;\n");
+    revision = await synced(revision);
+    if (revision === null) return;
+    replace(".gitignore", "hidden/\n");
+    revision = await synced(revision);
+    if (revision === null) return;
+    const hidden = await status();
+    assert.equal(hidden.complete, true, JSON.stringify(hidden));
+    replace(".gitignore", "");
+    revision = await synced(revision);
+    if (revision === null) return;
+    await equalToCold("ignore rules changed and changed back");
     // A folder deleted and made again at its path is another folder: it is
     // watched again, so an edit in it after its first sync is noticed.
     rmSync(join(root, "src"), { recursive: true });
