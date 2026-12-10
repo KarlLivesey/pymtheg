@@ -1,5 +1,33 @@
 # Changes
 
+## 0.6.10
+
+Editing designs outside Studio shows up much sooner, Studio saves and opens large designs faster with less memory, projects without code no longer run the code index, and the first code edit after a restart is much faster in mixed Go and Rust projects.
+
+### New
+
+- Changing one record file outside Studio (in an editor, by git or by an agent) loads only the changed files: about 2–3 s instead of 12 s at 100,000 records, with far less memory (#1343, #1344, #1348)
+- Saving one record in Studio takes about 2.1 s instead of 3.1 s at 100,000 records, and the next read is almost instant (#1345)
+- Studio starts loading the design as soon as it starts, so the first screen appears sooner (#1331)
+- A large design's first open uses less memory: Studio's peak at 100,000 records is about 620–750 MiB instead of 860 MiB (#1338, #1340, #1341, #1342, #1347)
+- In a project with designs but no code, Studio and the MCP server start no code-index processes until the first code file appears: about 100 MiB less for Studio and half the memory for the MCP server (#1347, #1350)
+- The first code edit after restarting Pymtheg reuses the last session's Rust work: about 18 s instead of 55 s on a large mixed Go and Rust project (#1346)
+- In a Go project, an edit to a package's exported names re-checks only the packages it can affect: about 24 s instead of 54 s on a 3,700-file project (#1335)
+- The design editor's title sits at the top left like every other view, and the new design file button stays in view on narrow screens (#1339)
+- The design graph's open action is the view's one main button (#1336)
+- The Overview's checks answer sooner on large designs (#1332, #1337)
+
+### Fixes
+
+- Studio's live view keeps updating when the design folder is replaced, for example by a restore from backup (#1351)
+- A project whose code-index process finished with nothing to index no longer keeps that process running (#1334)
+- A test of plan saves no longer fails at random under a heavy load (#1352)
+
+### Stored data
+
+- Each project rebuilds its planning rows once after the upgrade (#1332)
+- Each project re-indexes its code once after the upgrade (#1347)
+
 ## 0.6.9
 
 Large designs open faster and with less memory, Studio's record search and Overview answer much sooner, and Go and mixed Go and Rust projects re-index much faster after an edit.
