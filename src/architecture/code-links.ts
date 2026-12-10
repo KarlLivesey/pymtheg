@@ -21,6 +21,7 @@ import {
   captureSymbols,
   chooseSymbols,
   kindWarning,
+  type LocatedSymbol,
 } from "./code-links-select.js";
 import {
   planningRecords,
@@ -144,7 +145,7 @@ type PreparedLink =
       key: string;
       value: Record<string, unknown>;
       record: ArchitectureEntity;
-      symbol: Awaited<ReturnType<typeof chooseSymbol>>["symbol"] & object;
+      symbol: LocatedSymbol;
       ref: StoredCodeLink["symbol"];
       graph: GraphSummary | null;
       /** An active link from this record to this symbol already. */
