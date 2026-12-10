@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, StatementSync } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import {
   closeArchitectureStore,
@@ -54,6 +54,8 @@ import {
   ownersReadHooks,
 } from "../dist/architecture/native-rows.js";
 import { factsRule } from "../dist/architecture/plan-rows.js";
+import { planListing } from "../dist/architecture/plan-entity.js";
+import { readsCode } from "../dist/architecture/plan-code.js";
 import { nativePlanDocuments } from "../dist/architecture/import-merge.js";
 import { indexRecordChanges } from "../dist/architecture/record-changes.js";
 import {
@@ -335,7 +337,7 @@ test("saved versions keep their exact documents, names and order across reopen",
           store.db
             .prepare("SELECT value FROM meta WHERE key = 'plan_rows_rule'")
             .get().value,
-          "7",
+          "8",
         );
         // Each row keeps its status, what it requires and its owner as SQLite
         // reads them from the body the index reads.
@@ -347,6 +349,35 @@ test("saved versions keep their exact documents, names and order across reopen",
             .get().n,
           0,
         );
+        // And what reads of every record take from it: its listing's status
+        // and planning fields, whether it names a revision, and whether its
+        // body holds a location.
+        for (const row of store.db
+          .prepare(
+            "SELECT document, position, COALESCE(exact, body) AS read, work_facts, names_revision, located, json_extract(body, '$.location') IS NOT NULL AS has FROM plan_records",
+          )
+          .all()) {
+          const listing = planListing(
+            JSON.parse(row.read),
+            row.document,
+            row.position,
+          );
+          assert.deepEqual(
+            [JSON.parse(row.work_facts), row.names_revision, row.located],
+            [
+              JSON.parse(
+                JSON.stringify({
+                  id: listing.id.slice("plan:".length),
+                  kind: listing.kind,
+                  status: listing.status,
+                  planning: listing.planning,
+                }),
+              ),
+              namedRevisions(listing).length ? 1 : 0,
+              row.has,
+            ],
+          );
+        }
       }
       // A large text is stored in chunks: the rows' view takes its size in
       // UTF-8 bytes from them, unread, as reading it gives.
@@ -356,9 +387,13 @@ test("saved versions keep their exact documents, names and order across reopen",
           text:
             "# Große Überschrift\n" + "Zeile äöü — 😀 mit Text\n".repeat(5000),
         },
-        planDocument("architecture/plan.json", [planRecord("R1")]),
+        planDocument("architecture/plan.json", [
+          planRecord("R1", { title: "Located", location: { path: "src" } }),
+        ]),
       ]);
       {
+        // A planned location, kept by the rows, makes the plan read code.
+        assert.equal(readsCode(store.db), true);
         const view = await readStoreRowsView(store);
         const whole = readStoreIndex(store);
         assert.equal(view.nativeRows, true);
@@ -366,6 +401,43 @@ test("saved versions keep their exact documents, names and order across reopen",
           [view.documents, view.measurements],
           [whole.documents, whole.measurements],
         );
+        // A writer of an earlier rule committing just as a read finds the
+        // rows fresh: the read decides in the transaction it reads in, so
+        // it reads the rule it decided on, or the bodies, never the other
+        // writer's rows as this rule's.
+        const records = planningRecordsFor(store, view);
+        const listed = [...records.workOfDocument("architecture/plan.json")];
+        const other = new DatabaseSync(store.db.location());
+        other.exec("PRAGMA busy_timeout = 0");
+        const get = StatementSync.prototype.get;
+        let armed = false;
+        StatementSync.prototype.get = function (...args) {
+          const row = get.apply(this, args);
+          if (armed && args[0] === "plan_rows_rule") {
+            armed = false;
+            try {
+              other.exec(
+                "BEGIN IMMEDIATE; UPDATE plan_records SET work_facts = NULL, names_revision = NULL, located = NULL; UPDATE meta SET value = '7' WHERE key = 'plan_rows_rule'; COMMIT",
+              );
+            } catch {
+              if (other.isTransaction) other.exec("ROLLBACK");
+            }
+          }
+          return row;
+        };
+        try {
+          armed = true;
+          assert.equal(readsCode(store.db), true);
+          armed = true;
+          assert.deepEqual(
+            [...records.workOfDocument("architecture/plan.json")],
+            listed,
+          );
+          assert.equal(readsCode(store.db), true);
+        } finally {
+          StatementSync.prototype.get = get;
+          other.close();
+        }
       }
       // A plan whose schema value is spelled with an escape (`\/`) has rows:
       // its rows' view answers as the whole index of its documents does.
