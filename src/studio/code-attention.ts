@@ -63,7 +63,13 @@ export function keptCodeAttention(
           )
         : null;
     },
-    () => codeChecks(root, designLoaded),
+    // With no active code link there is no linked code to check and no
+    // record with code for drift to compare: an empty, complete answer,
+    // read from the store alone (no graph opened or loaded).
+    () =>
+      hasActiveCodeLink(store)
+        ? codeChecks(root, designLoaded)
+        : Promise.resolve({ issues: [], complete: true }),
     // An answer a part of which failed is given, never kept.
     (checks) => checks.complete && checks.issues.length <= keptIssueLimit,
   ).then((checks) => checks.issues);
@@ -164,3 +170,9 @@ async function codeChecks(
       if (issue.kind === "plan-drift") issue.kindTotal = total;
   return { issues, complete };
 }
+
+/** Whether the store holds any active code link: one row looked up. */
+const hasActiveCodeLink = (store: ArchitectureStore) =>
+  !!store.db
+    .prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1")
+    .get();

@@ -1697,6 +1697,26 @@ test("a planning record shows its requirement links to code and their state afte
       return run;
     };
     assert.equal((await reindex()).counts.files, 1);
+    // With no code link, Needs attention makes no code checks (nothing to
+    // check, no record with code for drift): no graph is read for them.
+    const { codeAttentionHooks } = await import(
+      "../dist/studio/code-attention.js"
+    );
+    const needsAttention = async () =>
+      (
+        await ok(
+          "architecture/work?limit=1000&revision=" +
+            (await ok("architecture")).index.id,
+        )
+      ).items;
+    let madeBefore = codeAttentionHooks.made;
+    assert.deepEqual(
+      (await needsAttention()).filter((i) =>
+        ["linked-code", "plan-drift"].includes(i.kind),
+      ),
+      [],
+    );
+    assert.equal(codeAttentionHooks.made, madeBefore);
     // Link from Studio: find the declaration in the code graph, link the hit.
     const hit = (await ok("code-graph/search?text=total")).find(
       (h) => h.name === "total",
@@ -1710,6 +1730,10 @@ test("a planning record shows its requirement links to code and their state afte
       ).status,
       "created",
     );
+    // A link added: the next read makes the code checks.
+    madeBefore = codeAttentionHooks.made;
+    await needsAttention();
+    assert.equal(codeAttentionHooks.made, madeBefore + 1);
     const shown = await ok("architecture/code-links?record=plan:R1");
     assert.deepEqual(
       shown.links.map((l) => [l.name, l.path, l.state, l.recordChanged]),
@@ -1869,9 +1893,6 @@ test("a planning record shows its requirement links to code and their state afte
     // The code checks are kept between reads only while a watch of the tree
     // has every change it noticed in the index, and the store and the index
     // are as they were: with nothing watching, each read makes them.
-    const { codeAttentionHooks } = await import(
-      "../dist/studio/code-attention.js"
-    );
     const { startProjectSync, stopProjectSync } = await import(
       "../dist/mcp/graph-sync.js"
     );
