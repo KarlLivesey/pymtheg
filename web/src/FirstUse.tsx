@@ -14,7 +14,7 @@ export function FirstUse({
   return (
     <section className="first-use">
       <span className="eyebrow">WORK OUT THE DESIGN BEFORE THE CODE</span>
-      <h1>Bring your design together</h1>
+      <h2>Bring your design together</h2>
       <p>
         Keep the whole architecture in one place, then check the parts where a
         decision needs testing.
@@ -30,7 +30,7 @@ export function FirstUse({
       )}
       <div className="first-use-doors">
         <article>
-          <h2>Plan your architecture</h2>
+          <h3>Plan your architecture</h3>
           <p>
             Bring existing documents, requirements and decisions together. Link
             plans to contracts and keep track of changes and open questions.
@@ -40,7 +40,7 @@ export function FirstUse({
           </button>
         </article>
         <article>
-          <h2>Try a small design</h2>
+          <h3>Try a small design</h3>
           <p>
             Describe inputs, a business decision or a retry. See missing cases
             and repeated work with a guided example.

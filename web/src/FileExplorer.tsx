@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// The explorer sidebar: searchable design files with unsaved markers, the
-// new-design button and the workspace guide link.
+// The explorer sidebar: the view's title, searchable design files with
+// unsaved markers, the new-design button and the workspace guide link.
 import { useState } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
@@ -24,10 +24,25 @@ export function FileExplorer({
 }) {
   const [fileQuery, setFileQuery] = useState(""),
     [fileLimit, setFileLimit] = useState(200);
+  const workspace = project
+    ? (project.workspace?.name ?? basename(project.root))
+    : "Your project";
   return (
     <aside className="sidebar" inert={modalOpen} hidden={architectureOpen}>
-      <div className="section-label">
-        EXPLORER
+      {/* The view's title, where every view has its own. */}
+      <div className="editor-title">
+        <h1 className="view-title">Design editor</h1>
+      </div>
+      <div className="workspace-name">
+        {/* The name takes the room the button leaves, cut short with an
+            ellipsis (in full as its title); the button keeps its size. */}
+        <div className="workspace-label">
+          <strong title={workspace}>{workspace}</strong>
+          <span>
+            {project?.files.length ?? 0} design{" "}
+            {project?.files.length === 1 ? "file" : "files"}
+          </span>
+        </div>
         <button
           aria-label="New design file"
           title="New design file"
@@ -35,15 +50,6 @@ export function FileExplorer({
         >
           ＋
         </button>
-      </div>
-      <div className="workspace-name">
-        {project
-          ? (project.workspace?.name ?? basename(project.root))
-          : "Your project"}
-        <span>
-          {project?.files.length ?? 0} design{" "}
-          {project?.files.length === 1 ? "file" : "files"}
-        </span>
       </div>
       <div className="file-list" role="navigation" aria-label="Design files">
         <input
