@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isStackLimit } from "./nesting-limit.js";
 import ts from "typescript";
 import { CheckerInstantiationLimit } from "./checker-bound.js";
 import { globalTypeAvailability } from "./global-types.js";
@@ -128,9 +129,7 @@ export interface Targets {
 }
 // The session retries an instantiation stop at its failed-file walk site.
 export const isLimit = (error: unknown) =>
-  error instanceof RangeError &&
-  !(error instanceof CheckerInstantiationLimit) &&
-  /call stack/i.test(error.message);
+  isStackLimit(error) && !(error instanceof CheckerInstantiationLimit);
 /** Thrown when the checker overflows: retry with `key` in RenameContext.skip. */
 export class CheckerLimit extends Error {
   constructor(readonly key: string) {

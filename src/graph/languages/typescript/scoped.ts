@@ -22,6 +22,7 @@
  * cover makes them `undefined`: the caller then runs the full analysis.
  */
 import ts from "typescript";
+import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import type { Json, ParseResult, SymbolDraft } from "../../types.js";
 import { surfaceTesting, type SurfacePart } from "./scoped-readers.js";
@@ -100,6 +101,27 @@ const scriptKind = (path: string): ts.ScriptKind =>
         : ts.ScriptKind.TS;
 
 /**
+ * A file's text parsed as the surfaces below read it, once for all of
+ * them; undefined past the nesting limit (nesting-limit.ts).
+ */
+export function surfaceSource(
+  path: string,
+  text: string,
+): ts.SourceFile | undefined {
+  const parsed = parseWithinLimit(
+    path,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(path),
+  );
+  return "source" in parsed ? parsed.source : undefined;
+}
+/** `surfaceSource`, failing with `NestingLimit` past the limit. */
+const readSurface = (path: string, text: string) =>
+  parsedWithinLimit(path, text, ts.ScriptTarget.Latest, true, scriptKind(path));
+
+/**
  * The syntactic surface of one file's text, or undefined when the file can
  * declare or augment anything outside itself (a declaration file, `declare
  * global`, `declare module`).
@@ -107,15 +129,10 @@ const scriptKind = (path: string): ts.ScriptKind =>
 export function syntacticSurface(
   path: string,
   text: string,
+  parsed?: ts.SourceFile,
 ): string | undefined {
   if (declarationFile(path)) return undefined;
-  const source = ts.createSourceFile(
-    path,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    scriptKind(path),
-  );
+  const source = parsed ?? readSurface(path, text);
   const parts: string[] = [];
   /** One record of a named part (PROGRAM_READERS names the parts). */
   const add = (part: SurfacePart, text: string) => {
@@ -234,20 +251,22 @@ export function syntacticSurface(
 }
 
 /** C-41 may read any use of an imported value, including a use in a body. */
-export function receiverSurface(path: string, text: string): string {
+export function receiverSurface(
+  path: string,
+  text: string,
+  parsed?: ts.SourceFile,
+): string {
   return surfaceTesting.omit.has("receiver")
     ? ""
-    : wholeFileSurface(path, text);
+    : wholeFileSurface(path, text, parsed);
 }
 
-export function wholeFileSurface(path: string, text: string): string {
-  const source = ts.createSourceFile(
-    path,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    scriptKind(path),
-  );
+export function wholeFileSurface(
+  path: string,
+  text: string,
+  parsed?: ts.SourceFile,
+): string {
+  const source = parsed ?? readSurface(path, text);
   // Keep the tree as well as the token spellings. A line break can change
   // the parse without changing the flattened sequence of tokens.
   const parts: (number | string)[] = [];

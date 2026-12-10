@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One full (or scoped) analysis over a project model: every project group's
 // extraction, tied configs merged, and the facts every result records.
+import { isNestingFailure } from "./nesting-limit.js";
 import type {
   AnalyzedFile,
   GraphFile,
@@ -284,7 +285,17 @@ export function openAnalysis(
       // exceptions and diagnostics added by a Program remain retryable. Compare
       // the whole diagnostic set: a local syntax error must not hide another,
       // context-dependent failure. Tied configs may order diagnostics differently.
-      if (result.status === "failed" && result.failureKind !== "transient") {
+      if (
+        result.status === "failed" &&
+        result.failureKind !== "transient" &&
+        isNestingFailure(result.diagnostics[0]?.message ?? "")
+      )
+        // The limit is read from the file's text alone (nesting-limit.ts).
+        result = { ...result, failureKind: "content" };
+      else if (
+        result.status === "failed" &&
+        result.failureKind !== "transient"
+      ) {
         const file = byPath.get(item.path)!;
         // Recover the harness transcript after ordinary analysis. Other
         // programs still cannot import it as a single TypeScript file or

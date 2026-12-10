@@ -10,6 +10,7 @@
 import { posix } from "node:path";
 import type { ContextFile } from "../../types.js";
 import { compiler } from "./compiler.js";
+import { isStackLimit } from "./nesting-limit.js";
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -60,7 +61,14 @@ export function followedConfigs(
       posix.basename(file.path) === "package.json"
     )
       continue;
-    const parsed = compiler().parseConfigFileTextToJson(file.path, file.text);
+    let parsed: { config?: unknown };
+    try {
+      parsed = compiler().parseConfigFileTextToJson(file.path, file.text);
+    } catch (error) {
+      // Nested too deeply to read: names nothing, as a syntax error.
+      if (isStackLimit(error)) continue;
+      throw error;
+    }
     const value = record(parsed.config)?.extends;
     for (const base of Array.isArray(value) ? value : [value]) {
       if (typeof base !== "string" || !base) continue;
