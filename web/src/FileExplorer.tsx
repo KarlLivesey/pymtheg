@@ -24,6 +24,9 @@ export function FileExplorer({
 }) {
   const [fileQuery, setFileQuery] = useState(""),
     [fileLimit, setFileLimit] = useState(200);
+  const workspace = project
+    ? (project.workspace?.name ?? basename(project.root))
+    : "Your project";
   return (
     <aside className="sidebar" inert={modalOpen} hidden={architectureOpen}>
       {/* The view's title, where every view has its own. */}
@@ -31,10 +34,10 @@ export function FileExplorer({
         <h1 className="view-title">Design editor</h1>
       </div>
       <div className="workspace-name">
-        <div>
-          {project
-            ? (project.workspace?.name ?? basename(project.root))
-            : "Your project"}
+        {/* The name takes the room the button leaves, cut short with an
+            ellipsis (in full as its title); the button keeps its size. */}
+        <div className="workspace-label">
+          <strong title={workspace}>{workspace}</strong>
           <span>
             {project?.files.length ?? 0} design{" "}
             {project?.files.length === 1 ? "file" : "files"}
