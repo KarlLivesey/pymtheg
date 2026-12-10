@@ -11,10 +11,7 @@ import {
   keptAnswerAsync,
   storeStateKey,
 } from "../architecture/plan-status-memo.js";
-import {
-  fileIdentity,
-  type ArchitectureStore,
-} from "../architecture/store.js";
+import { fileIdentity, type ArchitectureStore } from "../architecture/store.js";
 import { hasActiveCodeLink } from "../architecture/store-records.js";
 import * as graphStore from "../graph/store.js";
 import { registeredSource } from "../graph/live-inventory.js";
