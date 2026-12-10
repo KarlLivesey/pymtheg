@@ -331,6 +331,9 @@ export interface DesignFilesState {
   filesRevision: string | null;
   message?: string;
 }
+/** Test seam: how many times the design files' state walked the folder. */
+export const designFilesHooks = { scans: 0 };
+
 export function designFilesState(
   store: ArchitectureStore,
   /** The project's root (a read-only store does not know it). */
@@ -352,6 +355,7 @@ export function designFilesState(
   let folder = true,
     outside = false;
   if (!folderHeld) {
+    designFilesHooks.scans++;
     const manifest = readManifest(store.db),
       scanned = scanDesignFolder(root, manifest, false);
     folder = !!scanned;
@@ -389,14 +393,16 @@ export async function designFilesReport(
   root: string,
 ): Promise<{ designFiles?: DesignFilesState }> {
   if (!(await storeExists(root))) return {};
-  // While the folder's watch vouches it unchanged since a full check found
-  // the store holding it (design-vouch.ts), as a read takes that word, it
-  // is the folder the store last wrote: it is not walked. Otherwise it is.
   const watched = findProjectRoot(await realpath(root));
-  const vouch = readVouch(watched);
-  if (vouch === "renew") renewVouch(watched);
   const store = await openArchitectureStore(root, { readOnly: true });
   try {
+    // While the folder's watch vouches it unchanged since a full check found
+    // the store holding it (design-vouch.ts), as a read takes that word, it
+    // is the folder the store last wrote: it is not walked. Otherwise it is.
+    // The word is taken after the last wait, where it is used: a notice the
+    // watch received meanwhile withdraws it.
+    const vouch = readVouch(watched);
+    if (vouch === "renew") renewVouch(watched);
     const state = designFilesState(
       store,
       root,
