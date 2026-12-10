@@ -67,7 +67,20 @@ export async function watchDesign(
   planning: PlanningWatch | null = null,
   announce: (outcome: DesignOutcome) => Promise<void> = async () => {},
 ): Promise<DesignWatch> {
-  const design: DesignWatch = {
+  const design = designWatch(root, planning, announce);
+  await armDesignWatch(design);
+  return design;
+}
+
+/** A design watch not watching yet (`armDesignWatch`): a caller that
+ * keeps it before arming it can stop it at any time, a start under way
+ * included (`stopDesignWatch`). */
+export function designWatch(
+  root: string,
+  planning: PlanningWatch | null = null,
+  announce: (outcome: DesignOutcome) => Promise<void> = async () => {},
+): DesignWatch {
+  return {
     root,
     planning,
     announce,
@@ -83,12 +96,18 @@ export async function watchDesign(
     again: false,
     closed: false,
   };
+}
+
+/** Starts `design`'s watch of the folder and of its parent; resolves once
+ * they hold, or at once when it was stopped meanwhile. */
+export async function armDesignWatch(design: DesignWatch): Promise<void> {
   await startDesignWatch(design, false);
-  const top = join(root, designFolder);
+  if (design.closed) return;
+  const top = join(design.root, designFolder);
   try {
     // Only a real folder is watched: a link could point anywhere.
     const parent = lstatSync(dirname(top));
-    if (parent.isSymbolicLink() || !parent.isDirectory()) return design;
+    if (parent.isSymbolicLink() || !parent.isDirectory()) return;
     design.parent = watchFolder(dirname(top), (_event, name) => {
       // The folder itself made, removed or replaced: watched afresh, its
       // identity aside (a folder made again can get the inode of the one
@@ -106,7 +125,6 @@ export async function watchDesign(
     // No parent yet: the first design write makes it, and starts the watch
     // from the planning change it makes.
   }
-  return design;
 }
 
 const linkAt = (path: string) => {

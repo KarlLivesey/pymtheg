@@ -2,11 +2,12 @@
 import { designFilesReport } from "../architecture/design-sync.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import {
+  armDesignWatch,
   designSeen,
+  designWatch,
   designWord,
   startDesignWatch,
   stopDesignWatch,
-  watchDesign,
   type DesignWatch,
 } from "../studio/design-watch.js";
 import {
@@ -789,12 +790,10 @@ export async function watchDesignFolder(
   if (workspace.design || workspace.shutdown.signal.aborted) return;
   // The project the design reads read (`projectAccess`).
   const root = await projectRoot(workspace.root);
-  const watch = await watchDesign(root);
-  // Closed meanwhile: nothing keeps it.
-  if (workspace.shutdown.signal.aborted || workspace.design) {
-    await stopDesignWatch(watch);
-    return;
-  }
+  if (workspace.design || workspace.shutdown.signal.aborted) return;
+  // Kept before it is armed, so close stops it whenever it comes: a start
+  // under way then ends with nothing watched (`stopDesignWatch`).
+  const watch = designWatch(root);
   workspace.design = {
     watch,
     withdraw: vouchForReads(
@@ -803,6 +802,7 @@ export async function watchDesignFolder(
       () => designSeen(watch),
     ),
   };
+  await armDesignWatch(watch);
 }
 
 /**
