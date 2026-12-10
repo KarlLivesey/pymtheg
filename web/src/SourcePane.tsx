@@ -18,8 +18,9 @@ import { lazyView } from "./LazyView";
 
 // The text editor (CodeMirror) is loaded when a design file is first
 // shown, not with the first screen.
-const Editor = lazyView("text editor", () =>
-  import("./Editor").then((module) => module.Editor),
+const Editor = lazyView(
+  "text editor",
+  async () => (await import("./Editor")).Editor,
 );
 const editorFrame = (content: React.ReactNode) => (
   <div className="editor-loading">{content}</div>

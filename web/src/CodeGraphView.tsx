@@ -31,7 +31,7 @@ export function CodeGraphView({
   planningChanges?: number;
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
-} = {}) {
+}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [level, setLevel] = useState<Level>({ type: "folder", dir: "" });
   const levelKey = JSON.stringify(level);

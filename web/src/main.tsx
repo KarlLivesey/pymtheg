@@ -66,11 +66,13 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar";
 import "./style.css";
 import { lazyView } from "./LazyView";
 // The graph views are loaded when first opened, not with the first screen.
-const CodeGraphView = lazyView("code graph", () =>
-  import("./CodeGraphView").then((module) => module.CodeGraphView),
+const CodeGraphView = lazyView(
+  "code graph",
+  async () => (await import("./CodeGraphView")).CodeGraphView,
 );
-const DesignGraphView = lazyView("design graph", () =>
-  import("./DesignGraphView").then((module) => module.DesignGraphView),
+const DesignGraphView = lazyView(
+  "design graph",
+  async () => (await import("./DesignGraphView")).DesignGraphView,
 );
 /** A graph view's frame, as the view draws it: nothing moves when it
  * arrives. */

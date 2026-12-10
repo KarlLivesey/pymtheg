@@ -7,7 +7,6 @@ import {
   lazy,
   Suspense,
   useState,
-  type ComponentProps,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -30,17 +29,18 @@ class LoadFailure extends Component<FailureProps, { error: boolean }> {
 
 /** The view `name` (as in "the code graph"), loaded by `load` when first
  * shown, in the frame its caller gives; Retry loads it afresh. */
-export function lazyView<View extends ComponentType<never>>(
+export function lazyView<P extends object>(
   name: string,
-  load: () => Promise<View>,
+  load: () => Promise<(props: P) => ReactNode>,
 ) {
-  const loaded = () => lazy(() => load().then((view) => ({ default: view })));
+  const loaded = () =>
+    lazy<ComponentType<P>>(() => load().then((view) => ({ default: view })));
   // Once loaded, every later showing uses the loaded view at once.
   let current = loaded();
   return function LazyView({
     frame,
     ...props
-  }: ComponentProps<View> & {
+  }: P & {
     /** The view's frame, around what shows while it loads or failed. */
     frame: (content: ReactNode) => ReactNode;
   }) {
@@ -65,7 +65,7 @@ export function lazyView<View extends ComponentType<never>>(
         )}
       >
         <Suspense fallback={frame(<p role="status">Loading the {name}…</p>)}>
-          <Loaded {...(props as ComponentProps<View>)} />
+          <Loaded {...(props as P)} />
         </Suspense>
       </LoadFailure>
     );
