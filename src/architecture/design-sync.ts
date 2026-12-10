@@ -607,6 +607,10 @@ async function readCheck(
   }
 }
 const manifestCount = "SELECT count(*) AS files FROM design_text_files";
+/** Read checks taken under the lock from the one made without it, counted
+ * (for tests). */
+let reused = 0;
+export const reusedReadChecks = () => reused;
 const storeKey = (
   marks: Map<string, string>,
   rule: string | undefined,
@@ -892,13 +896,13 @@ export async function loadDesignText(
         // watch saw no change since it began, less than the vouch's
         // lifetime ago, and no writer changed what it read of the store:
         // it is not made again (design-vouch.ts `unchangedSince`).
-        const again =
+        const reuse =
           first?.mark &&
           unchangedSince(root, first.mark) &&
           first.check.store !== null &&
-          first.check.store === (await storeKeyOf(root))
-            ? first.check
-            : await readCheck(root);
+          first.check.store === (await storeKeyOf(root));
+        if (reuse) reused++;
+        const again = reuse ? first!.check : await readCheck(root);
         if (again.result) return again.result;
         // A folder that differs from the store's only in a few record
         // files is loaded from them (design-contained-edit.ts).
