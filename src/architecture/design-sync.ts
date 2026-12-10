@@ -1117,6 +1117,10 @@ async function nextReadCheck(
     : nextReadCheck(root, writer, signal);
 }
 
+/** The page cache of a load's connection, in KiB: a bound, kept by the
+ * connection only while the load runs. */
+const loadCacheKiB = 65536;
+
 async function loadUnderLock(
   root: string,
   state: FolderState,
@@ -1143,6 +1147,10 @@ async function loadUnderLock(
   if (holds(view, state)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
+    // This load's own connection, closed below: a page cache large enough
+    // for a whole design's record indexes, which a commit of every record
+    // otherwise reads back from the file page by page.
+    store.db.exec(`PRAGMA cache_size=-${loadCacheKiB}`);
     return await reconcile(store, state, text, digest);
   } finally {
     closeArchitectureStore(store);
