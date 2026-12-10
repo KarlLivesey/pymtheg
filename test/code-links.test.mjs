@@ -9,6 +9,7 @@ import {
   codeLinkDifference,
   codeLinkHistory,
   createCodeLink,
+  createCodeLinks,
   createRequirement,
   listCodeLinks,
   refreshCodeLink,
@@ -659,6 +660,75 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     await writeStoreCodeLink(damaged, orphanKey, null);
     closeArchitectureStore(damaged);
     assert.deepEqual((await checkCodeLinks(options)).orphaned, []);
+    // A batch add answers each pair as a single add does, though its
+    // selectors are read in one graph command and its symbols captured
+    // from one view: each refusal the same, and a clean batch stores what
+    // single adds store.
+    await createRequirement({ root, id: "B1", title: "Batched one" });
+    await createRequirement({ root, id: "B2", title: "Batched two" });
+    // A selector past the query's bound (1,001 methods of one name): its
+    // pair alone carries the bound's warning.
+    await writeFile(
+      join(root, "ts", "bulk.ts"),
+      Array.from(
+        { length: 1001 },
+        (_, i) =>
+          `export class Bulk${i} {\n  go() {\n    return ${i};\n  }\n}\n`,
+      ).join(""),
+    );
+    // Indexed first, so every add below reads the same index.
+    await checkCodeLinks(options);
+    const pairs = [
+      { record: "B1", selector: "Index" },
+      { record: "B9", selector: "Save" },
+      { record: "B1", selector: "NoSuchSymbolAnywhere" },
+      { record: "B1", selector: "go" },
+      { record: "B1", selector: "Save" },
+    ];
+    const singles = [];
+    for (const pair of pairs.slice(0, 4))
+      singles.push(await createCodeLink({ ...options, ...pair }));
+    assert.deepEqual(
+      singles.map((r) => r.status),
+      [
+        "ambiguous-selector",
+        "record-not-found",
+        "selector-not-found",
+        "ambiguous-selector",
+      ],
+    );
+    const bound = (result) =>
+      !!result.graph?.warnings.some((w) => w.startsWith("query-bound:"));
+    assert.deepEqual(singles.map(bound), [false, false, false, true]);
+    const without = (value, keys) =>
+      Object.fromEntries(
+        Object.entries(value).filter(([key]) => !keys.includes(key)),
+      );
+    const mixed = await createCodeLinks({ ...options, links: pairs });
+    assert.equal(mixed.status, "refused");
+    assert.deepEqual(
+      mixed.results.slice(0, 4).map((r) => without(r, ["record", "selector"])),
+      singles,
+    );
+    assert.equal(mixed.results[4].status, "not-written");
+    assert.equal(bound(mixed.results[4]), false);
+    const selectors = ["Save", "ts/app.ts:1"];
+    const alone = [];
+    for (const selector of selectors)
+      alone.push(
+        (await createCodeLink({ ...options, record: "B1", selector })).link,
+      );
+    const batch = await createCodeLinks({
+      ...options,
+      links: selectors.map((selector) => ({ record: "B2", selector })),
+    });
+    assert.equal(batch.status, "created", batch.message);
+    const stored = (link) =>
+      without(link, ["id", "record", "reviewedRecordHash", "created"]);
+    assert.deepEqual(
+      batch.results.map((r) => stored(r.link)),
+      alone.map(stored),
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
