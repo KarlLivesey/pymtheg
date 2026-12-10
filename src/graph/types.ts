@@ -601,6 +601,35 @@ export interface LanguageModule {
     | readonly LinkResolution[]
     | ResolutionResult
     | Promise<readonly LinkResolution[] | ResolutionResult>;
+  /**
+   * Optional, for a module that records derived inputs (`derivedInput`):
+   * whether every one it recorded still holds, decided from what is kept
+   * and on disk, without running anything its analysis would run (a
+   * package manager). A sync asks it when such an input is the only reason
+   * to run the unchanged module; anything but `true`, or a throw, runs it.
+   */
+  derivedInputsCurrent?: (
+    check: DerivedInputCheck,
+  ) => boolean | Promise<boolean>;
+}
+/** What `derivedInputsCurrent` is given. */
+export interface DerivedInputCheck {
+  root: string;
+  /** The module's captured context files, as its analysis is given them. */
+  contextFiles: readonly ContextFile[];
+  /** The module's recorded dependency inputs, derived ones among them. */
+  recorded: readonly {
+    path: string;
+    dependency?: import("./dependency-inputs.js").DependencyStamp;
+  }[];
+  /** False when the user chose not to download missing dependencies. */
+  fetchDependencies: boolean;
+  /**
+   * The module's state kept from the session's last completed run, when
+   * the sync runs in a session. A value the check uses is kept only if it
+   * sets it again.
+   */
+  kept?: import("./session.js").KeptState;
 }
 export interface SymbolQuery {
   name?: string;
