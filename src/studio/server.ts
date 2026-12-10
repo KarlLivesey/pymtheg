@@ -137,7 +137,7 @@ export async function startStudio(options: {
   const designWatched: {
     watch?: DesignWatch;
     withdraw?: () => void;
-    /** The design load started with Studio, settled and announced. */
+    /** The design load started with Studio, settled. */
     load?: Promise<void>;
   } = {};
   // Set once Studio starts closing: nothing more is read or announced.
@@ -316,16 +316,24 @@ export async function startStudio(options: {
     // did not finish leaves the read to check on its own. Start-up does not
     // wait. Like Studio's own writes, it holds the planning watch's looks:
     // the child's commits are announced once, when it ends, not each by a
-    // look that would make this process load again meanwhile.
+    // look that would make this process load again meanwhile. Closing does
+    // not wait for that look (it may queue behind one waiting for the
+    // design lock), and a look once closing announces nothing.
     const stopLoad = design.abort.signal,
       settle = holdPlanning(planning);
-    designLoaded = shareReadCheck(root, () =>
-      runDesignLoad(designLoad, root, stopLoad),
-    ).then(
-      () => undefined,
-      () => undefined,
-    );
-    designWatched.load = designLoaded.then(settle);
+    designLoaded = shareReadCheck(
+      root,
+      () => runDesignLoad(designLoad, root, stopLoad),
+      stopLoad,
+    )
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      // A child that shared another's check instead was never told.
+      .finally(() => dropDesignLoad(designLoad));
+    designWatched.load = designLoaded;
+    void designLoaded.then(settle);
   } catch (error) {
     // A port in use, say: nothing startup made is left running.
     dropDesignLoad(designLoad);

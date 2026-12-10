@@ -40,6 +40,10 @@ export interface DesignLoad {
   ended: Promise<Loaded>;
 }
 
+/** The child's Node options: this process's own, as `fork` gives by
+ * default. */
+const childExecArgv = (): string[] => [...process.execArgv];
+
 /** Starts the child; it waits to be told what to load. */
 export function forkDesignLoad(): DesignLoad {
   // Our own script, with nothing the project chooses: no shell, no
@@ -47,7 +51,10 @@ export function forkDesignLoad(): DesignLoad {
   const child = fork(
     fileURLToPath(new URL("./design-load-child.js", import.meta.url)),
     [],
-    { stdio: ["ignore", "inherit", "inherit", "ipc"] },
+    {
+      stdio: ["ignore", "inherit", "inherit", "ipc"],
+      execArgv: childExecArgv(),
+    },
   );
   // The child's waits as this process's, taken back when it ends.
   const waiting: DesignLockWaiters = { queued: 0, polling: 0 };
@@ -87,7 +94,7 @@ export function forkDesignLoad(): DesignLoad {
   child.on("message", (message: DesignLoadMessage) => {
     if ("ready" in message) {
       load.ready = true;
-      if (load.told) tell(load, load.told);
+      send(load);
     } else if ("wait" in message) {
       waiting[message.wait.phase] += message.wait.by;
       countDesignLockWait(load.root!, message.wait.phase, message.wait.by);
@@ -99,7 +106,14 @@ export function forkDesignLoad(): DesignLoad {
 function tell(load: DesignLoad, what: Told) {
   if (load.told === "stop") return;
   load.told = what;
-  if (load.ready && load.child.connected) load.child.send(what);
+  send(load);
+}
+
+/** Sends the child what it was last told, once it listens: a "go" and a
+ * "stop" told before then send the "stop" alone. */
+function send(load: DesignLoad) {
+  if (load.ready && load.told && load.child.connected)
+    load.child.send(load.told);
 }
 
 /** Tells the child to load `root`; `signal` stops its wait for the design

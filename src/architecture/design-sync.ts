@@ -1002,12 +1002,18 @@ const fullReadCheck = (
  * share, under the same rules as one this process runs. It reports the
  * folders it read with its outcome. Only an outcome it finished with is
  * shared: one that failed or stopped leaves the reads waiting for it to
- * check on their own.
+ * check on their own. `check` is not run when a check runs here already.
  */
 export function shareReadCheck(
   root: string,
   check: () => Promise<{ result: LoadResult; folders: readonly string[] }>,
+  /** Stops the wait for a check this process runs already. */
+  signal?: AbortSignal,
 ): Promise<LoadResult> {
+  // With a read check running here already (another Studio's), this is a
+  // read like any other: it shares that one, and nothing runs elsewhere.
+  if (readChecks.get(root)?.running)
+    return loadDesignTextForRead(root, undefined, signal);
   const unfinished = new AbortController();
   const verified = verifying(
     root,
