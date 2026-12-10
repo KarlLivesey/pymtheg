@@ -562,11 +562,24 @@ export const rustPhases = {
     if (handOver && inScope)
       files.forEach((file, i) => {
         if (inScope.has(file.path)) return;
-        // As stored, labelled as the resolver sees this file.
-        const stored = labels[i]?.apply(file.result) ?? file.result;
-        stored.links.forEach((link, j) =>
-          outside.set(facts[i]!.links[j]!, resolvedData(link.data)),
-        );
+        // As stored, labelled as the resolver sees this file: made once
+        // while the record is kept (its entry), since only the record and
+        // its labels decide it.
+        const entry = entries[i];
+        const made = () =>
+          (labels[i]?.apply(file.result) ?? file.result).links.map((link) =>
+            resolvedData(link.data),
+          );
+        let data = entry?.stored;
+        if (!data) {
+          data = made();
+          if (entry) entry.stored = guard(data);
+        } else if (
+          process.env.PYMTHEG_TEST === "1" &&
+          JSON.stringify(data) !== JSON.stringify(made())
+        )
+          throw Error(`Rust kept stored link data differs at ${file.path}`);
+        data.forEach((value, j) => outside.set(facts[i]!.links[j]!, value));
       });
     if (process.env.PYMTHEG_RUST_SETUP_CHECK) {
       // The test suite's and the fuzzer's guard (setup-surface.ts).
