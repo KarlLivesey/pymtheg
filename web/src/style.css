@@ -4424,6 +4424,10 @@ select {
 .code-graph-node.dim {
   opacity: 0.35;
 }
+/* A node with the keyboard's focus is read in full. */
+.code-graph-node.dim:focus-visible {
+  opacity: 1;
+}
 .code-graph-node .label {
   font-size: 13px;
   font-weight: 600;
