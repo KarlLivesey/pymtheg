@@ -90,19 +90,30 @@ export function hiddenReachable(
   const cached = memoGet(r.hiddenMemo, key);
   if (cached !== undefined) return cached;
   const cutoffs = r.cutoffs;
-  let reachable = false;
-  for (const type of r.symbolsById.values()) {
+  const reachable = hiddenCarrier(r, name, pkgKey) !== undefined;
+  if (r.cutoffs === cutoffs) memoSet(r.hiddenMemo, key, reachable);
+  return reachable;
+}
+
+/**
+ * The first carrier (see `hiddenReachable`) of package `pkgKey`'s
+ * unexported method `name`, in symbol order, among `types` (default: every
+ * symbol), or undefined.
+ */
+export function hiddenCarrier(
+  r: GoResolver,
+  name: string,
+  pkgKey: string,
+  types: Iterable<GraphSymbol> = r.symbolsById.values(),
+): GraphSymbol | undefined {
+  for (const type of types) {
     if (!TYPE_KINDS.has(type.kind) || !exported(type.name)) continue;
     if ((type.data as { local?: boolean } | undefined)?.local) continue;
     if (r.files.get(type.file)?.fact.test) continue;
     if (!outsideReachable(r, pkgOf(r, type))) continue;
-    if (carries(r, type, name, pkgKey)) {
-      reachable = true;
-      break;
-    }
+    if (carries(r, type, name, pkgKey)) return type;
   }
-  if (r.cutoffs === cutoffs) memoSet(r.hiddenMemo, key, reachable);
-  return reachable;
+  return undefined;
 }
 
 /** The type's method set includes (or may include) package `pkgKey`'s unexported `name`. */
