@@ -355,7 +355,11 @@ test("a live inventory fed change notices captures what a full walk does", async
     let edits = 1;
     /** A Go edit's sync: whether it skipped Rust. */
     const goEdit = async (step) => {
-      write(mixed, "p/p.go", `package p\n\nfunc P() int { return ${++edits} }\n`);
+      write(
+        mixed,
+        "p/p.go",
+        `package p\n\nfunc P() int { return ${++edits} }\n`,
+      );
       noticeChange(mixedTree, "p/p.go");
       const job = graphJobs.start(
         mixedJobs,
@@ -382,7 +386,11 @@ test("a live inventory fed change notices captures what a full walk does", async
       assert.equal(await goEdit("nothing else changed"), true);
       rmSync(extracted);
       assert.equal(await goEdit("an extracted source removed"), false);
-      write(home, "registry/src/index/ext-1.0.0/src/lib.rs", "pub fn thing() -> u32 {\n    1\n}\n");
+      write(
+        home,
+        "registry/src/index/ext-1.0.0/src/lib.rs",
+        "pub fn thing() -> u32 {\n    1\n}\n",
+      );
       await goEdit("restore: source");
       assert.equal(await goEdit("source restored"), true);
       const kept = readFileSync(archive);
@@ -391,14 +399,24 @@ test("a live inventory fed change notices captures what a full walk does", async
       writeFileSync(archive, kept);
       await goEdit("restore: archive");
       assert.equal(await goEdit("archive restored"), true);
+      // A source the reader reaches through a link: the link pointed at a
+      // file outside the package, then that file changed.
+      const target = join(home, "elsewhere/real.rs");
+      write(home, "elsewhere/real.rs", "pub fn thing() -> u32 {\n    1\n}\n");
+      rmSync(extracted);
+      symlinkSync(target, extracted);
+      await goEdit("restore: source through a link");
+      assert.equal(await goEdit("source through a link"), true);
+      writeFileSync(target, "pub fn other() -> u32 {\n    1\n}\n");
+      assert.equal(await goEdit("the link's target changed"), false);
       write(
         mixed,
         ".pymtheg/settings.json",
         JSON.stringify({
-        version: 1,
-        scenarios: {},
-        graph: { dependencies: { rust: "yes" } },
-      }),
+          version: 1,
+          scenarios: {},
+          graph: { dependencies: { rust: "yes" } },
+        }),
       );
       fetching = true;
       assert.equal(await goEdit("fetching turned on"), false);

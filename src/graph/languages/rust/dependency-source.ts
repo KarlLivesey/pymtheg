@@ -74,16 +74,23 @@ export type DependencyReader = {
  */
 export type DependencyReads = Map<string, string>;
 
-/** A file's identity: device, inode, size and nanosecond mtime and ctime
- * (an in-place rewrite with its mtime put back still moves ctime); "-"
- * when it cannot be stated. */
+/**
+ * A file's identity: device, inode, size and nanosecond mtime and ctime
+ * (an in-place rewrite with its mtime put back still moves ctime), of the
+ * path itself and of what it leads to, which the reader reads (a link
+ * pointed elsewhere, or its target changed, both count); "-" for either
+ * that cannot be stated.
+ */
 export function fileIdentity(path: string): string {
-  try {
-    const s = lstatSync(path, { bigint: true });
-    return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
-  } catch {
-    return "-";
-  }
+  const identity = (follow: boolean) => {
+    try {
+      const s = (follow ? statSync : lstatSync)(path, { bigint: true });
+      return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
+    } catch {
+      return "-";
+    }
+  };
+  return `${identity(false)}|${identity(true)}`;
 }
 /** A directory's entries, each name with its kind; "-" when unreadable. */
 export function listingIdentity(path: string): string {
