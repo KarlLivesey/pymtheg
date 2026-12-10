@@ -103,6 +103,12 @@ import {
   writtenRevision,
 } from "./design-marks.js";
 import { withKnownJson } from "./json.js";
+import {
+  conflictMarked,
+  loadContainedEdit,
+  loadLabel,
+  loadSource,
+} from "./design-contained-edit.js";
 import { heldBefore, replaceDesignData } from "./store-design.js";
 import {
   closeArchitectureStore,
@@ -400,6 +406,10 @@ async function readCheck(
   keepFrom?: bigint,
 ): Promise<{
   result: "none" | "current" | undefined;
+  /** When the manifest decided the folder, file by file, and it holds the
+   * manifest's files and no others: the files whose digest is not their
+   * row's, as the stat pass found them. Null otherwise. */
+  changes: Map<string, FolderFile> | null;
   /** The manifest was written with the held digest (`manifestOfHeldDigest`). */
   manifestHeld: boolean;
   held: string | undefined;
@@ -435,8 +445,12 @@ async function readCheck(
     marks = rows = undefined;
     manifestHeld = false;
   }
+  const changes = new Map<string, FolderFile>();
+  let changesKnown = false,
+    tooMany = false;
   const answer = (result: "none" | "current" | undefined) => ({
     result,
+    changes: changesKnown ? changes : null,
     manifestHeld,
     held: marks?.size === 1 ? marks.get(written) : undefined,
     keys,
@@ -460,18 +474,21 @@ async function readCheck(
     // path and each file the folder lists looked up as a row
     // (`heldFolderCheck`), nothing held per file or per directory. A folder it leaves to a walk in order is
     // walked in order, so what is refused is what that walk refuses.
-    const seen =
-      keepFrom === undefined
-        ? undefined
-        : (
-            path: string,
-            file: FolderFile,
-            entry: { digest: string; stat: string } | undefined,
-          ) => {
-            const stat = settledKey(file.stat, file.modifiedNs, keepFrom);
-            if (stat && entry?.stat !== stat)
-              keys.set(path, { digest: file.digest, stat });
-          };
+    const seen = (
+      path: string,
+      file: FolderFile,
+      entry: { digest: string; stat: string } | undefined,
+    ) => {
+      // A few changed files are kept, for a contained edit; past that the
+      // folder is loaded whole, as always, and none are held.
+      if (entry && entry.digest !== file.digest)
+        if (changes.size < containedChanges) changes.set(path, file);
+        else tooMany = true;
+      if (keepFrom === undefined) return;
+      const stat = settledKey(file.stat, file.modifiedNs, keepFrom);
+      if (stat && entry?.stat !== stat)
+        keys.set(path, { digest: file.digest, stat });
+    };
     let folder: ReturnType<typeof streamedDigest> | undefined;
     if (manifestHeld && rows)
       try {
@@ -501,10 +518,16 @@ async function readCheck(
           files: check.files,
           known: check.known,
         };
+        changesKnown =
+          !!check &&
+          !tooMany &&
+          check.files === check.rows &&
+          check.known + changes.size === check.files;
       } catch {
         // Any fault is the walk in order's to report, as it reports it.
         keys.clear();
       }
+    if (!changesKnown) changes.clear();
     // Otherwise the manifest of the folder the walk is in, read in path
     // order beside the walk's own (it meets a folder's files together, in
     // path order): nothing is held per file. A row the two orders disagree
@@ -573,6 +596,8 @@ async function readCheck(
   }
 }
 const manifestCount = "SELECT count(*) AS files FROM design_text_files";
+/** The most changed files a check keeps for a contained edit. */
+const containedChanges = 1000;
 /** The rule the store holds its folder under (`heldRule`). */
 const ruleOf = (db: ReturnType<typeof openDatabase>) => {
   const value = db
@@ -743,10 +768,7 @@ function refuseInconsistentPlan(text: DesignText) {
  * line starting `>>>>>>> ` (`=======` alone is also a Markdown underline). */
 function conflictedFiles(text: DesignText) {
   return [...text]
-    .filter(
-      ([, content]) =>
-        /^<{7}( |$)/m.test(content) && /^>{7}( |$)/m.test(content),
-    )
+    .filter(([, content]) => conflictMarked(content))
     .map(([path]) => path)
     .sort();
 }
@@ -822,8 +844,14 @@ export async function loadDesignText(
       // a read the write's own folder changes start does: the write has
       // ended now, and the store most often holds the folder it wrote.
       if (!keepKeys) {
-        const again = (await readCheck(root)).result;
-        if (again) return again;
+        const again = await readCheck(root);
+        if (again.result) return again.result;
+        // A folder that differs from the store's only in a few record
+        // files is loaded from them (design-contained-edit.ts).
+        if (again.changes) {
+          const edited = await loadContainedEdit(root, again.changes, writer);
+          if (edited) return edited;
+        }
       }
       const state = scanDesignFolder(root, noManifest(), true);
       // No folder, or the folder as init leaves it: nothing to load (a
@@ -1100,8 +1128,8 @@ async function reconcile(
     await withKnownJson(plan?.values ?? [], () =>
       keepStoreCheckpoint(
         store,
-        "Loaded from .pymtheg/design",
-        "design text",
+        loadLabel,
+        loadSource,
         // The folder holds the shared design; private sources' documents
         // are this store's own and stay (design-local.ts).
         withLocalDesign(content.documents, local),
