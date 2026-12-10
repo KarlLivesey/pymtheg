@@ -519,7 +519,7 @@ test("invalid requests, missing content and busy stores return actionable errors
     const { shareReadCheck, loadDesignTextForRead } = await import(
       "../dist/architecture/design-sync.js"
     );
-    const { loadInChild } = await import(
+    const { forkDesignLoad, runDesignLoad } = await import(
       "../dist/studio/design-load-process.js"
     );
     const copy = await mkdtemp(join(tmpdir(), "pym-arch-killed-"));
@@ -533,8 +533,9 @@ test("invalid requests, missing content and busy stores return actionable errors
       // waits for this one.
       const store = new DatabaseSync(storagePath(copy, "planning"));
       store.exec("BEGIN IMMEDIATE");
+      const load = forkDesignLoad();
       const shared = shareReadCheck(copy, () =>
-        loadInChild(copy, new AbortController().signal),
+        runDesignLoad(load, copy, new AbortController().signal),
       );
       // Until the load holds the design lock: taking it fails.
       const designLock = new DatabaseSync(
@@ -551,10 +552,7 @@ test("invalid requests, missing content and busy stores return actionable errors
         await new Promise((resolve) => setImmediate(resolve));
       }
       designLock.close();
-      const child = spawnSync("pgrep", ["-f", `design-load-child.js ${copy}`], {
-        encoding: "utf8",
-      }).stdout.trim();
-      process.kill(Number(child), "SIGKILL");
+      load.child.kill("SIGKILL");
       await assert.rejects(shared, /stopped before it ended/);
       store.exec("ROLLBACK");
       store.close();

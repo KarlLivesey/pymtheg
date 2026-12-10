@@ -36,7 +36,12 @@ import * as studio from "./service.js";
 import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import { shareReadCheck } from "../architecture/design-sync.js";
-import { loadInChild } from "./design-load-process.js";
+import {
+  type DesignLoad,
+  dropDesignLoad,
+  forkDesignLoad,
+  runDesignLoad,
+} from "./design-load-process.js";
 import {
   holdPlanning,
   stopPlanningWatch,
@@ -79,6 +84,9 @@ export async function startStudio(options: {
   outputRegistry?: OutputRegistry;
   /** Keep the code graph current as files change (the CLI's default). */
   autoSync?: boolean;
+  /** The start-up design load's process, started by the caller before
+   * Studio's modules loaded (the CLI); one is started here otherwise. */
+  designLoad?: DesignLoad;
 }): Promise<{
   url: string;
   token: string;
@@ -129,7 +137,7 @@ export async function startStudio(options: {
   const designWatched: {
     watch?: DesignWatch;
     withdraw?: () => void;
-    /** The design load started with Studio, settled. */
+    /** The design load started with Studio, settled and announced. */
     load?: Promise<void>;
   } = {};
   // Set once Studio starts closing: nothing more is read or announced.
@@ -269,6 +277,7 @@ export async function startStudio(options: {
   const stopServer = () =>
     new Promise<void>((yes, no) => server.close((e) => (e ? no(e) : yes())));
   let design: DesignWatch, designLoaded: Promise<void>;
+  const designLoad = options.designLoad ?? forkDesignLoad();
   try {
     // Clients are served only once both watchers hold the state they
     // compare with, so a change made after any read a client can make is
@@ -305,16 +314,21 @@ export async function startStudio(options: {
     // (design-load-process.ts), so the page and every other request are
     // answered meanwhile. What it finished with is that read's; one that
     // did not finish leaves the read to check on its own. Start-up does not
-    // wait.
-    const stopLoad = design.abort.signal;
-    designLoaded = designWatched.load = shareReadCheck(root, () =>
-      loadInChild(root, stopLoad),
+    // wait. Like Studio's own writes, it holds the planning watch's looks:
+    // the child's commits are announced once, when it ends, not each by a
+    // look that would make this process load again meanwhile.
+    const stopLoad = design.abort.signal,
+      settle = holdPlanning(planning);
+    designLoaded = shareReadCheck(root, () =>
+      runDesignLoad(designLoad, root, stopLoad),
     ).then(
       () => undefined,
       () => undefined,
     );
+    designWatched.load = designLoaded.then(settle);
   } catch (error) {
     // A port in use, say: nothing startup made is left running.
+    dropDesignLoad(designLoad);
     await release();
     if (server.listening) await stopServer();
     throw error;

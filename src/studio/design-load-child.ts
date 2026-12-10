@@ -1,39 +1,56 @@
 // SPDX-License-Identifier: MIT
 /** Studio's start-up design load, in a process of its own
- * (design-load-process.ts), so the server answers while it runs. The
- * checkout is its one argument. It loads as a read's full check does
+ * (design-load-process.ts), so the server answers while it runs. Told a
+ * checkout ("go"), it loads it as a read's full check does
  * (`loadDesignText`, under the design lock), forwards its waits for that
- * lock as they change, stops waiting when asked (or when its parent goes),
- * reports its outcome with the folders the load read (design-vouch.ts), and
- * ends. */
+ * lock as they change, stops waiting when told "stop" (or when its parent
+ * goes), reports its outcome with the folders the load read
+ * (design-vouch.ts), and ends. Told "stop" first, it ends without loading. */
 import "../shared/quiet-warnings.js";
 import { walkedFolders } from "../architecture/design-folder.js";
 import { onDesignLockWait } from "../architecture/design-lock.js";
 import { loadDesignText } from "../architecture/design-sync.js";
 import type { DesignLoadMessage } from "./design-load-process.js";
 
-const root = process.argv[2]!;
 const stop = new AbortController();
-process.on("message", (message) => {
-  if (message === "stop") stop.abort();
+const told = new Promise<string | null>((resolve) => {
+  process.on("message", (message: unknown) => {
+    if (message === "stop") {
+      stop.abort();
+      resolve(null);
+    } else if (
+      typeof message === "object" &&
+      message !== null &&
+      typeof (message as { go?: unknown }).go === "string"
+    )
+      resolve((message as { go: string }).go);
+  });
+  process.on("disconnect", () => {
+    stop.abort();
+    resolve(null);
+  });
 });
-process.on("disconnect", () => stop.abort());
 const send = (message: DesignLoadMessage) =>
   new Promise<void>((resolve) => {
     if (!process.connected) return resolve();
     process.send!(message, () => resolve());
   });
-onDesignLockWait((phase, by) => void send({ wait: { phase, by } }));
-// A stop sent before the listener above was there would be lost: the
-// parent sends one only once this is told.
+// What is told before the listener above was there would be lost: the
+// parent tells only once this is sent.
 await send({ ready: true });
-const folders = new Set<string>();
-try {
-  const result = await walkedFolders.run(folders, () =>
-    loadDesignText(root, undefined, false, stop.signal),
-  );
-  await send({ result, folders: [...folders] });
-} catch (error) {
-  await send({ error: error instanceof Error ? error.message : String(error) });
+const root = await told;
+if (root !== null) {
+  onDesignLockWait((phase, by) => void send({ wait: { phase, by } }));
+  const folders = new Set<string>();
+  try {
+    const result = await walkedFolders.run(folders, () =>
+      loadDesignText(root, undefined, false, stop.signal),
+    );
+    await send({ result, folders: [...folders] });
+  } catch (error) {
+    await send({
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
-process.disconnect();
+if (process.connected) process.disconnect();
