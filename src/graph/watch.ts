@@ -211,6 +211,12 @@ function noticed(
   }
   const entry = String(name);
   const path = folder ? `${folder}/${entry}` : entry;
+  // A change to what a path holds that is not a watched folder (a file
+  // written in place) is noticed at once: a folder that appears, or is made
+  // again, arrives as a rename, so a change needs no look at what the path
+  // is now. Enough on a rewrite of many files to matter (one stat each).
+  if (event === "change" && !state.watchers.has(path))
+    return state.changed(path);
   // A folder there now (never a link: the walk enters none) is noticed
   // once it is watched, so nothing written in it after its notice is
   // missed; anything else is noticed at once.
