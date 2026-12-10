@@ -24,9 +24,10 @@ export type MacroScopeAudit = {
   blocked(link: GraphLink, blockers: readonly MacroScopeBlocker[]): void;
 };
 
-export const macroScopeAssumption = "rust-external-macro-name";
-export const macroScopeAssumptionText =
-  "External function-like macros must receive an item-name identifier. We assume external expansions introduce only names present in their input or, for derives and attributes, names built from whole case-insensitive components of input item names.";
+export {
+  macroScopeAssumption,
+  macroScopeAssumptionText,
+} from "./macro-scope-assumption.js";
 
 export type MacroScopeMode = "baseline" | "proven" | "assumed";
 
