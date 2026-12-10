@@ -27,7 +27,9 @@ import {
   parseDesignWithPlan,
   planFileProblems,
   writeDesignText,
+  type DesignContent,
   type DesignText,
+  type JoinedPlan,
 } from "./design-text.js";
 import {
   blankState,
@@ -107,6 +109,29 @@ const texts = (state: FolderState): DesignText =>
  * folder does not: its plan is then more than the folder's. */
 const holdsPrivate = (documents: Parameters<typeof sourceRegistry>[0]) =>
   sourceRegistry(documents).sources.some((source) => source.private);
+
+/** The digest of the store's own text of what a load parsed, from the plan
+ * the parse joined: the folder's digest when that text is the folder's,
+ * file by file, and only otherwise its own digest. A plan the parse did
+ * not join (one kept whole in a document) is found as the render always
+ * finds it. Made apart from the load, so that text is not held while the
+ * load saves. */
+function loadedRender(
+  content: DesignContent,
+  plan: JoinedPlan | null,
+  text: DesignText,
+  digest: string,
+) {
+  const own = plan ? designText(content, plan) : designText(content);
+  return sameText(own, text) ? digest : designTextHash(own);
+}
+
+/** Lets go of a load's folder texts once they are parsed: the state keeps
+ * each file's digest and stat key, which is all the load still reads. */
+function releaseTexts(state: FolderState, text: DesignText) {
+  text.clear();
+  for (const file of state.values()) delete file.text;
+}
 
 /** Whether two texts of a folder hold the same files with the same text. */
 const sameText = (a: DesignText, b: DesignText) =>
@@ -954,13 +979,10 @@ async function reconcile(
       "The last design document was removed from .pymtheg/design/ (a pull, checkout or edit), and a design keeps at least one document. Nothing was changed. Restore it (git checkout -- .pymtheg/design) or replace it with another document, or move .pymtheg/shared/architecture.sqlite aside to start this checkout's design from the folder.",
     );
   await setMeta(store, { [loading]: digest });
-  // The store's own text of what it loads, from the plan the parse joined:
-  // the folder's digest when that text is the folder's, file by file, and
-  // only otherwise its own digest.
-  // A plan the parse did not join (one kept whole in a document) is found
-  // as the render always finds it.
-  const own = plan ? designText(content, plan) : designText(content);
-  const render = sameText(own, text) ? digest : designTextHash(own);
+  const render = loadedRender(content, plan, text, digest);
+  // The save reads what the parse made: the folder's texts are not held
+  // beside it.
+  releaseTexts(state, text);
   // The plan's documents are read by the save as the values the parse
   // made them from, not parsed again.
   if (content.documents.length)
