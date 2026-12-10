@@ -19,6 +19,10 @@ import { linkSections, type LinkSection } from "./links-view.js";
 import * as graphJobs from "./graph-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import * as linkJobs from "./links-jobs.js";
+import { readVouch } from "../architecture/design-vouch.js";
+import { renewVouch } from "../architecture/design-renew.js";
+import { findProjectRoot } from "../storage/local.js";
+import { realpathSync } from "node:fs";
 const actions = [
   "requirement",
   "add",
@@ -42,6 +46,21 @@ const readActions = new Set<string>([
   "history",
   "difference",
 ]);
+/** Whether this server's watch of the design folder vouches for it, as a
+ * read takes that word (`loadDesignTextForRead`): the folder is as a full
+ * check found the store holding it. A renewing word starts its renewal, as
+ * a read's does. Looked up only, never a check or a load. */
+function designVouched(root: string): boolean {
+  let at;
+  try {
+    at = findProjectRoot(realpathSync(root));
+  } catch {
+    return false;
+  }
+  const vouch = readVouch(at);
+  if (vouch === "renew") renewVouch(at);
+  return vouch === "fresh" || vouch === "renew";
+}
 const text = z.string().min(1).max(4096);
 const page = {
   section: z.enum(linkSections).default("items"),
@@ -409,6 +428,7 @@ export function registerLinkTools(
           a.action,
           input,
           await workerInventory(workspace.sync, ctx.mcpReq.signal),
+          readActions.has(a.action) ? designVouched : undefined,
         );
         job = started;
         slot?.release(started.done);

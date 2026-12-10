@@ -31,6 +31,7 @@ import {
   recordLinks,
   selectRecord,
   withStore,
+  withReadStore,
   withWriteStore,
 } from "./code-links-store.js";
 import {
@@ -537,7 +538,7 @@ export async function unlinkedWork(
       "invalid-input",
       "Limit must be an integer from 1 to 10000",
     );
-  return withStore(root, false, input.writer, async (store) => {
+  return withReadStore(root, input, async (store) => {
     const records = planningRecords(store);
     const links = readLinks(store);
     const linked = new Set(links.map((l) => l.record));

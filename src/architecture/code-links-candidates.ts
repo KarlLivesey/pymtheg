@@ -30,7 +30,7 @@ import {
   projectRoot,
   readLinks,
   selectRecord,
-  withStore,
+  withReadStore,
 } from "./code-links-store.js";
 import {
   CodeLinkError,
@@ -279,7 +279,7 @@ export async function linkCandidates(
   input: LinkCandidatesInput = {},
 ): Promise<LinkCandidatesResult> {
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, async (store) => {
+  return withReadStore(root, input, async (store) => {
     const records = planningRecords(store);
     const links = readLinks(store);
     const recordWords = (r: ArchitectureEntity) =>
