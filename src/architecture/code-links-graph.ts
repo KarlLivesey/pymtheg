@@ -174,6 +174,9 @@ export interface GraphView {
   fileHash(path: string): string | undefined;
   /** The symbol's source text in the indexed snapshot ("" when unavailable). */
   text(symbol: GraphSymbol): string;
+  /** Let go of the files read so far (their text, lines and symbols): a
+   * batch reading one item's files at a time holds one item's worth. */
+  forgetFiles(): void;
 }
 
 export function graphView(
@@ -272,6 +275,11 @@ export function graphView(
           reason: file.diagnostic?.message ?? `File parsed ${file.status}`,
         };
       return { status: "clean", reason: "" };
+    },
+    forgetFiles: () => {
+      sources.clear();
+      fileSymbols.clear();
+      locations.files.clear();
     },
   };
 }

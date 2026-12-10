@@ -269,6 +269,16 @@ export function adoptDraft(
   }
 }
 
+/** Whether the store has the code-link table: older or read-only stores
+ * (a read-only open skips migrations) may not, and then hold no link. */
+const hasCodeLinkTable = (db: Database) =>
+  !!db.prepare("SELECT name FROM sqlite_master WHERE name='code_links'").get();
+
+/** Whether the store holds any active code link: one row looked up. */
+export const hasActiveCodeLink = (db: Database) =>
+  hasCodeLinkTable(db) &&
+  !!db.prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1").get();
+
 /** Stored code links (R1-D). Older or read-only stores without the table have none. */
 export function codeLinkRows(db: Database): {
   id: string;
@@ -276,10 +286,7 @@ export function codeLinkRows(db: Database): {
   body: string;
   removed: boolean;
 }[] {
-  if (
-    !db.prepare("SELECT name FROM sqlite_master WHERE name='code_links'").get()
-  )
-    return [];
+  if (!hasCodeLinkTable(db)) return [];
   return db
     .prepare("SELECT id,key,body,removed FROM code_links ORDER BY rowid")
     .all()

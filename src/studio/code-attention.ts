@@ -11,7 +11,8 @@ import {
   keptAnswerAsync,
   storeStateKey,
 } from "../architecture/plan-status-memo.js";
-import type { ArchitectureStore } from "../architecture/store.js";
+import { fileIdentity, type ArchitectureStore } from "../architecture/store.js";
+import { hasActiveCodeLink } from "../architecture/store-records.js";
 import * as graphStore from "../graph/store.js";
 import { registeredSource } from "../graph/live-inventory.js";
 import { statSync } from "node:fs";
@@ -29,10 +30,16 @@ const stateWords: Record<string, string> = {
   unverifiable: "its code cannot be checked",
 };
 
-/** Test seams: how many times the code checks were made (not kept), and a
- * hook run before drift is read (a test makes it fail once). */
-export const codeAttentionHooks: { made: number; beforeDrift?: () => void } = {
+/** Test seams: how many times the code checks were made (not kept), how
+ * many times their kept answer's key was taken (it opens the code index),
+ * and a hook run before drift is read (a test makes it fail once). */
+export const codeAttentionHooks: {
+  made: number;
+  keyed: number;
+  beforeDrift?: () => void;
+} = {
   made: 0,
+  keyed: 0,
 };
 
 /** Answers of more issues than this are made again on each read rather
@@ -49,10 +56,16 @@ export function keptCodeAttention(
   store: ArchitectureStore,
   designLoaded = false,
 ): Promise<WorkIssue[]> {
+  // With no active code link there is no linked code to check and no record
+  // with code for drift to compare: an empty, complete answer, read from the
+  // store alone. Nothing to make, so nothing is kept and no key is taken
+  // (the key opens the code index).
+  if (noCodeLinks(root, store)) return Promise.resolve([]);
   return keptAnswerAsync(
     root,
     "code attention",
     async () => {
+      codeAttentionHooks.keyed++;
       const source = registeredSource(root);
       if (!source?.settled || !(await source.settled())) return null;
       const state = storeStateKey(root, store);
@@ -163,4 +176,18 @@ async function codeChecks(
     for (const issue of issues)
       if (issue.kind === "plan-drift") issue.kindTotal = total;
   return { issues, complete };
+}
+
+/** Whether the planning store holds no active code link, as the file its
+ * path names now holds it: Studio's long-lived handle reads the file it
+ * opened, so the answer stands only while the path still names that file
+ * after the read (one replaced since is not what the handle reads). A
+ * frozen copy is its own store. */
+function noCodeLinks(root: string, store: ArchitectureStore): boolean {
+  if (hasActiveCodeLink(store.db)) return false;
+  if (store.snapshotSource) return true;
+  return (
+    !!store.opened &&
+    store.opened === fileIdentity(storagePath(root, "planning"))
+  );
 }
