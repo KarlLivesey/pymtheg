@@ -46,13 +46,24 @@ export interface DesignLoad {
   ended: Promise<Loaded>;
 }
 
+/** Options that size V8's heap, or make V8 refuse a flag given twice
+ * (`_` and `-` are one in V8's flag names). */
+const heapOption =
+  /^--(?:max-heap-size|max-old-space-size|max-semi-space-size|min-semi-space-size|max-young-generation-size|initial-heap-size|initial-old-space-size|semi-space-growth-factor|abort-on-contradictory-flags)(?:=|$)/;
+const setsHeap = (options: readonly string[]) =>
+  options.some((option) => heapOption.test(option.replace(/_/g, "-")));
+
 /** The child's Node options: this process's own, as `fork` gives by
  * default, with a small young generation: the load's short-lived objects
- * are collected sooner, which lowers its peak for a little more time. */
-const childExecArgv = (): string[] => [
-  ...process.execArgv,
-  "--max-semi-space-size=4",
-];
+ * are collected sooner, which lowers its peak for a little more time. Only
+ * when nothing else sizes the heap (here or in NODE_OPTIONS): a size of
+ * ours beside the user's can contradict it, and V8 then stops the child
+ * before it runs. */
+const childExecArgv = (): string[] =>
+  setsHeap(process.execArgv) ||
+  setsHeap((process.env.NODE_OPTIONS ?? "").split(/\s+/))
+    ? [...process.execArgv]
+    : [...process.execArgv, "--max-semi-space-size=4"];
 
 /** How long an ended child has between SIGTERM and SIGKILL, as for other
  * child processes (backends/process.ts). */
