@@ -402,6 +402,7 @@ export function ArchitectureView({
         setNaming={setNaming}
         setVersionName={setVersionName}
         moreButton={moreButton}
+        detailShown={!!detail && (view === "records" || view === "documents")}
         setError={setError}
       />
       {planningActionHelp && (

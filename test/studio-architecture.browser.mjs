@@ -25,6 +25,8 @@ try {
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   // An empty workspace can start with a design document.
   await page.getByRole("button", { name: "Add document", exact: true }).click();
+  // The form takes focus, so it is in view wherever the page was scrolled.
+  await expect(page.getByLabel("Document path")).toBeFocused();
   await page.getByLabel("Document path").fill("design/storage.md");
   await page
     .getByLabel("Decision or document text")
@@ -81,10 +83,10 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "Restart and read the same value.",
   );
-  // Editing is the record's main action: the panel's one primary button.
-  await expect(page.locator(".architecture-detail .button.primary")).toHaveText(
-    ["Edit planning record"],
-  );
+  // Editing is the record's main action: the view's one primary button.
+  await expect(
+    page.locator(".architecture-workspace .button.primary:visible"),
+  ).toHaveText(["Edit planning record"]);
   await expect(page.locator(".architecture-detail")).toContainText(
     "No supporting evidence recorded.",
   );
