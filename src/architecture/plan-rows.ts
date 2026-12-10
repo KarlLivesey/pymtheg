@@ -240,30 +240,12 @@ export const factsRule = "1";
 
 export { planItemsOf };
 
-/** A page cache bound for a rows write, in KiB (SQLite's negative form):
- * many rows and their indexes are written and sorted within it rather than
- * the connection's smaller default, with fewer passes over the file and
- * the sort's temporary files; the same rows either way. */
-const rowsWriteCache = -65536;
-
 /** The rows brought to revision `snapshot`, whose documents are `now` (path
  * to content hash) and read with `text`, in the caller's transaction.
  * Rows of the current rule start from the revision they reflect, so only
  * documents whose content changed are read, and in those only the records
  * that changed are rewritten; rows of another rule are rebuilt. */
-function applyPlanRows(...args: Parameters<typeof writeRows>): void {
-  const [db] = args;
-  const before = Number(db.prepare("PRAGMA cache_size").get()?.cache_size);
-  db.exec(`PRAGMA cache_size=${rowsWriteCache}`);
-  try {
-    writeRows(...args);
-  } finally {
-    db.exec(`PRAGMA cache_size=${before}`);
-  }
-}
-
-/** `applyPlanRows`' write. */
-function writeRows(
+function applyPlanRows(
   db: Database,
   snapshot: string,
   now: ReadonlyMap<string, string | undefined>,
