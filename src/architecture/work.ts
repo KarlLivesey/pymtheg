@@ -270,198 +270,198 @@ export function* workIssues(
     plan: NonNullable<PlanListing["planning"]>,
   ): WorkIssue[] {
     const issues: WorkIssue[] = [];
-      const add = (
-        kind: z.infer<typeof workIssueSchema>["kind"],
-        message: string,
-        target?: string,
-      ) =>
-        issues.push({
-          id: entity.id,
-          kind,
-          origin,
-          message,
-          ...(target ? { target } : {}),
-        });
-      if (["requirement", "test"].includes(entity.kind) && !plan.hasAcceptance)
-        add("missing-criteria", "Describe an observable acceptance check.");
-      if (
-        ["implemented", "reviewed"].includes(entity.status) &&
-        !plan.hasEvidence &&
-        // A code item's progress is its code links, not a recorded claim.
-        !codeKinds.has(entity.kind)
-      )
-        add(
-          "missing-evidence",
-          "This recorded status has no supporting evidence.",
-        );
-      if (
-        ["decision", "risk"].includes(entity.kind) &&
-        ["proposed", "in-progress"].includes(entity.status)
-      )
-        add("open-decision", "This decision or risk is still open.");
-      // A question is answered by a settled record that satisfies it (a
-      // decision, once accepted), as plan progress reads it.
-      if (
-        entity.kind === "question" &&
-        entity.status !== "superseded" &&
-        !answered(entity.id)
-      )
-        add(
-          "open-question",
-          "This question is still open: nothing that satisfies it is accepted or built yet.",
-        );
-      const links = comparesLinks(plan) ? (outgoing.get(entity.id) ?? []) : [];
-      // A baseline records when a never-reviewed link was added; only an explicit review is a review.
-      const referenceFor = (to: string) => {
-        const { revision, state } = linkComparisonBase(plan, to);
-        return revision
-          ? {
-              reviewed: previousEntities.get(revision),
-              linkReview:
-                state === "reviewed"
-                  ? ("reviewed" as const)
-                  : ("never-reviewed" as const),
-            }
-          : undefined;
-      };
-      const since = (linkReview: "reviewed" | "never-reviewed") =>
-        linkReview === "reviewed"
-          ? "since this plan reviewed it"
-          : "since this link was added (never reviewed)";
-      const addLink = (
-        kind: z.infer<typeof workIssueSchema>["kind"],
-        message: string,
-        target: string,
-        linkReview: "reviewed" | "never-reviewed",
-      ) =>
-        issues.push({
-          id: entity.id,
-          kind,
-          origin,
-          message,
-          target,
-          linkReview,
-        });
-      const seenForks = new Set<string>();
-      for (const link of links)
-        for (const fork of forkTargets.get(link.to) ?? []) {
-          const key = JSON.stringify(fork);
-          if (seenForks.has(key)) continue;
-          seenForks.add(key);
-          const reference = referenceFor(link.to);
-          const reviewed = reference?.reviewed;
-          const linkReview = reference?.linkReview ?? "never-reviewed";
-          const before = fork.target ? reviewed?.get(fork.target) : undefined;
-          const after = fork.target ? current.get(fork.target) : undefined;
-          if (!reviewed || before?.contentHash !== after?.contentHash)
-            addLink(
-              "diverged-target",
-              `This plan links to the local copy ${current.get(link.to)?.document ?? link.to}. ` +
-                (after
-                  ? `The separately tracked copy from ${fork.source} at ${after.document} is new or changed ${linkReview === "reviewed" ? "since this relationship was reviewed" : reference ? "since this link was added (never reviewed)" : "and this link was never reviewed"}. Compare it before reviewing the link or choosing a different target.`
-                  : `The separately tracked copy from ${fork.source} was removed. Review whether the local copy still represents the intended design.`),
-              fork.target ?? link.to,
-              linkReview,
-            );
-        }
-      // A record is never stale with respect to itself. A target linked by
-      // several connection kinds is compared once, not once per kind.
-      const compared = new Set<string>();
-      const documentLinks = links.filter(
-        (link) =>
-          !link.to.startsWith("source:") &&
-          link.to !== entity.id &&
-          !compared.has(link.to) &&
-          !!compared.add(link.to),
+    const add = (
+      kind: z.infer<typeof workIssueSchema>["kind"],
+      message: string,
+      target?: string,
+    ) =>
+      issues.push({
+        id: entity.id,
+        kind,
+        origin,
+        message,
+        ...(target ? { target } : {}),
+      });
+    if (["requirement", "test"].includes(entity.kind) && !plan.hasAcceptance)
+      add("missing-criteria", "Describe an observable acceptance check.");
+    if (
+      ["implemented", "reviewed"].includes(entity.status) &&
+      !plan.hasEvidence &&
+      // A code item's progress is its code links, not a recorded claim.
+      !codeKinds.has(entity.kind)
+    )
+      add(
+        "missing-evidence",
+        "This recorded status has no supporting evidence.",
       );
-      const unknownReported = new Set<string>();
-      for (const link of documentLinks) {
-        const reference = referenceFor(link.to);
-        if (!reference) continue;
-        const { reviewed, linkReview } = reference;
-        if (!reviewed) {
-          if (!unknownReported.has(linkReview)) {
-            unknownReported.add(linkReview);
-            issues.push({
-              id: entity.id,
-              kind: "unknown-link-review",
-              origin,
-              message:
-                linkReview === "reviewed"
-                  ? "The revision used to review these links is unavailable; review their current targets."
-                  : "The revision recorded when these links were added is unavailable, and they were never reviewed; review their current targets.",
-              linkReview,
-            });
+    if (
+      ["decision", "risk"].includes(entity.kind) &&
+      ["proposed", "in-progress"].includes(entity.status)
+    )
+      add("open-decision", "This decision or risk is still open.");
+    // A question is answered by a settled record that satisfies it (a
+    // decision, once accepted), as plan progress reads it.
+    if (
+      entity.kind === "question" &&
+      entity.status !== "superseded" &&
+      !answered(entity.id)
+    )
+      add(
+        "open-question",
+        "This question is still open: nothing that satisfies it is accepted or built yet.",
+      );
+    const links = comparesLinks(plan) ? (outgoing.get(entity.id) ?? []) : [];
+    // A baseline records when a never-reviewed link was added; only an explicit review is a review.
+    const referenceFor = (to: string) => {
+      const { revision, state } = linkComparisonBase(plan, to);
+      return revision
+        ? {
+            reviewed: previousEntities.get(revision),
+            linkReview:
+              state === "reviewed"
+                ? ("reviewed" as const)
+                : ("never-reviewed" as const),
           }
-          continue;
-        }
-        const before = reviewed.get(link.to),
-          after = current.get(link.to);
-        if (!before && after) {
-          // Never skip silently: the reference revision cannot show this target.
+        : undefined;
+    };
+    const since = (linkReview: "reviewed" | "never-reviewed") =>
+      linkReview === "reviewed"
+        ? "since this plan reviewed it"
+        : "since this link was added (never reviewed)";
+    const addLink = (
+      kind: z.infer<typeof workIssueSchema>["kind"],
+      message: string,
+      target: string,
+      linkReview: "reviewed" | "never-reviewed",
+    ) =>
+      issues.push({
+        id: entity.id,
+        kind,
+        origin,
+        message,
+        target,
+        linkReview,
+      });
+    const seenForks = new Set<string>();
+    for (const link of links)
+      for (const fork of forkTargets.get(link.to) ?? []) {
+        const key = JSON.stringify(fork);
+        if (seenForks.has(key)) continue;
+        seenForks.add(key);
+        const reference = referenceFor(link.to);
+        const reviewed = reference?.reviewed;
+        const linkReview = reference?.linkReview ?? "never-reviewed";
+        const before = fork.target ? reviewed?.get(fork.target) : undefined;
+        const after = fork.target ? current.get(fork.target) : undefined;
+        if (!reviewed || before?.contentHash !== after?.contentHash)
           addLink(
-            "unknown-link-review",
-            `Comparison unavailable: linked target “${after.name.slice(0, 240)}” is not in the revision ${linkReview === "reviewed" ? "this plan reviewed" : "recorded when this link was added (never reviewed)"}. Review the current target.`,
-            link.to,
-            linkReview,
-          );
-          continue;
-        }
-        if (before?.document && after && before.document !== after.document)
-          addLink(
-            "moved-target",
-            `Linked target “${after.name.slice(0, 240)}” moved from ${before.document} to ${after.document} ${since(linkReview)}. Review the retained target at its new location.`,
-            link.to,
-            linkReview,
-          );
-        if (before?.name && after && before.name !== after.name)
-          addLink(
-            "retitled-target",
-            `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this record still points to the intended design.`,
-            link.to,
-            linkReview,
-          );
-        else if (
-          !plan.hasEvidence &&
-          before &&
-          after &&
-          targetChanged(before, after, outgoing.get(link.to) ?? [])
-        )
-          addLink(
-            "changed-target",
-            `Linked target “${after.name.slice(0, 240)}” has changed ${since(linkReview)}. Review whether the relationship still represents the intended design.`,
-            link.to,
+            "diverged-target",
+            `This plan links to the local copy ${current.get(link.to)?.document ?? link.to}. ` +
+              (after
+                ? `The separately tracked copy from ${fork.source} at ${after.document} is new or changed ${linkReview === "reviewed" ? "since this relationship was reviewed" : reference ? "since this link was added (never reviewed)" : "and this link was never reviewed"}. Compare it before reviewing the link or choosing a different target.`
+                : `The separately tracked copy from ${fork.source} was removed. Review whether the local copy still represents the intended design.`),
+            fork.target ?? link.to,
             linkReview,
           );
       }
-      if (!plan.hasEvidence) return issues;
-      const previous = history.get(plan.evidenceRevision);
-      if (!plan.evidenceRevision || !previous) {
-        add("unknown-evidence", "Choose a retained revision for this evidence.");
-        return issues;
+    // A record is never stale with respect to itself. A target linked by
+    // several connection kinds is compared once, not once per kind.
+    const compared = new Set<string>();
+    const documentLinks = links.filter(
+      (link) =>
+        !link.to.startsWith("source:") &&
+        link.to !== entity.id &&
+        !compared.has(link.to) &&
+        !!compared.add(link.to),
+    );
+    const unknownReported = new Set<string>();
+    for (const link of documentLinks) {
+      const reference = referenceFor(link.to);
+      if (!reference) continue;
+      const { reviewed, linkReview } = reference;
+      if (!reviewed) {
+        if (!unknownReported.has(linkReview)) {
+          unknownReported.add(linkReview);
+          issues.push({
+            id: entity.id,
+            kind: "unknown-link-review",
+            origin,
+            message:
+              linkReview === "reviewed"
+                ? "The revision used to review these links is unavailable; review their current targets."
+                : "The revision recorded when these links were added is unavailable, and they were never reviewed; review their current targets.",
+            linkReview,
+          });
+        }
+        continue;
       }
-      if (!links.length) {
-        add(
-          "unscoped-evidence",
-          "Link the evidence to the contract or plan it reviewed.",
+      const before = reviewed.get(link.to),
+        after = current.get(link.to);
+      if (!before && after) {
+        // Never skip silently: the reference revision cannot show this target.
+        addLink(
+          "unknown-link-review",
+          `Comparison unavailable: linked target “${after.name.slice(0, 240)}” is not in the revision ${linkReview === "reviewed" ? "this plan reviewed" : "recorded when this link was added (never reviewed)"}. Review the current target.`,
+          link.to,
+          linkReview,
         );
-        return issues;
+        continue;
       }
-      const before = previousEntities.get(previous.id)!;
-      const changed = (target: string) => {
-        const was = before.get(target),
-          now = current.get(target);
-        return !was || !now
-          ? was !== now
-          : targetChanged(was, now, outgoing.get(target) ?? []);
-      };
-      for (const target of new Set(links.map((link) => link.to)))
-        if (changed(target))
-          add(
-            "stale-evidence",
-            `Linked target “${current.get(target)?.name ?? target}” changed or disappeared since the evidence revision. Review its evidence again.`,
-            target,
-          );
+      if (before?.document && after && before.document !== after.document)
+        addLink(
+          "moved-target",
+          `Linked target “${after.name.slice(0, 240)}” moved from ${before.document} to ${after.document} ${since(linkReview)}. Review the retained target at its new location.`,
+          link.to,
+          linkReview,
+        );
+      if (before?.name && after && before.name !== after.name)
+        addLink(
+          "retitled-target",
+          `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this record still points to the intended design.`,
+          link.to,
+          linkReview,
+        );
+      else if (
+        !plan.hasEvidence &&
+        before &&
+        after &&
+        targetChanged(before, after, outgoing.get(link.to) ?? [])
+      )
+        addLink(
+          "changed-target",
+          `Linked target “${after.name.slice(0, 240)}” has changed ${since(linkReview)}. Review whether the relationship still represents the intended design.`,
+          link.to,
+          linkReview,
+        );
+    }
+    if (!plan.hasEvidence) return issues;
+    const previous = history.get(plan.evidenceRevision);
+    if (!plan.evidenceRevision || !previous) {
+      add("unknown-evidence", "Choose a retained revision for this evidence.");
+      return issues;
+    }
+    if (!links.length) {
+      add(
+        "unscoped-evidence",
+        "Link the evidence to the contract or plan it reviewed.",
+      );
+      return issues;
+    }
+    const before = previousEntities.get(previous.id)!;
+    const changed = (target: string) => {
+      const was = before.get(target),
+        now = current.get(target);
+      return !was || !now
+        ? was !== now
+        : targetChanged(was, now, outgoing.get(target) ?? []);
+    };
+    for (const target of new Set(links.map((link) => link.to)))
+      if (changed(target))
+        add(
+          "stale-evidence",
+          `Linked target “${current.get(target)?.name ?? target}” changed or disappeared since the evidence revision. Review its evidence again.`,
+          target,
+        );
     return issues;
   }
   for (const chunk of chunks(

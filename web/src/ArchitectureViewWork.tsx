@@ -208,8 +208,8 @@ export function ArchitectureViewWork({
               // What is listed, and how many Studio was not sent (no "Show
               // more" brings those).
               <p className="muted">
-                {gaps.length} of {count} listed here; {count - about.count}{" "}
-                not read into this view.
+                {gaps.length} of {count} listed here; {count - about.count} not
+                read into this view.
               </p>
             )}
             <ul className="attention-items" role="list">

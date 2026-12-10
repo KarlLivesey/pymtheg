@@ -544,7 +544,8 @@ export async function architectureWorkIssues(
     later.push(...(await codeAttention(architecture.root, current)));
   return (function* () {
     yield* workIssues(index, history, provenance, records, answers, origin);
-    for (const issue of later) if (!origin || issue.origin === origin) yield issue;
+    for (const issue of later)
+      if (!origin || issue.origin === origin) yield issue;
   })();
 }
 export async function architectureRecord(

@@ -2061,7 +2061,11 @@ test("a planning record shows its requirement links to code and their state afte
         pages.push(page);
         offset = page.nextOffset;
       }
-      assert.deepEqual(pages.flatMap((p) => p.items), list, origin);
+      assert.deepEqual(
+        pages.flatMap((p) => p.items),
+        list,
+        origin,
+      );
       for (const page of pages)
         assert.deepEqual(
           [page.revision, page.origin, page.total, page.kinds],
@@ -2081,17 +2085,19 @@ test("a planning record shows its requirement links to code and their state afte
     try {
       for (const [offset, limit] of [
         [0, 40],
-        [40, 70],
-        [100, 1000],
+        [40, 50],
+        [90, 50],
       ]) {
         const read = await client.callTool({
           name: "read_architecture",
           arguments: { section: "work", offset, limit },
         });
         const answer = read.structuredContent;
+        assert.ok(answer && !read.isError, JSON.stringify(read));
         const common = Object.fromEntries(
           Object.entries(answer).filter(
-            ([key]) => !["total", "offset", "items", "nextOffset"].includes(key),
+            ([key]) =>
+              !["total", "offset", "items", "nextOffset"].includes(key),
           ),
         );
         // Byte for byte the whole list paged, as MCP paged it.
