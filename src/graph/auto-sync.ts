@@ -25,6 +25,7 @@ import {
   changesWalkRules,
   keepKnownFiles,
   askRewalk,
+  countNotice,
   liveInventory,
   liveSource,
   noticeChange,
@@ -400,7 +401,7 @@ async function rewatch(sync: AutoSync): Promise<void> {
     // Nothing watched while the filter loaded: read the whole tree again,
     // and count it as a notice so a sync that captured before it is followed.
     askRewalk(sync.inventory);
-    Atomics.add(sync.inventory.counter, 0, 1);
+    countNotice(sync.inventory);
     if (sync.mode !== "watching") return;
     sync.pending = true;
     publish(sync);

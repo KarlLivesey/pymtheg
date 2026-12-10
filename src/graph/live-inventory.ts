@@ -117,8 +117,7 @@ export function liveInventory(
 
 /** Records that `path` (relative to the root) may have changed. */
 export function noticeChange(inventory: LiveInventory, path: string): void {
-  const notices = Atomics.add(inventory.counter, 0, 1) + 1;
-  if (inventory.noticesFile) writeNotices(inventory.noticesFile, notices);
+  const notices = countNotice(inventory);
   // The root itself (events lost): the whole tree is read again.
   if (path === "" || changesWalkRules(path)) askRewalk(inventory);
   else inventory.pending.set(path, notices);
@@ -136,6 +135,15 @@ export function noticeChange(inventory: LiveInventory, path: string): void {
  * tree instead. A walk costs about what reading as many paths one by one
  * does, so past this the walk is no slower. */
 export const pendingPathsKept = 10_000;
+
+/** Counts a notice: the count in shared memory and the one written for a
+ * sync in another process (`noticesFile`) move together, so a capture taken
+ * now is current to both. Returns the new count. */
+export function countNotice(inventory: LiveInventory): number {
+  const notices = Atomics.add(inventory.counter, 0, 1) + 1;
+  if (inventory.noticesFile) writeNotices(inventory.noticesFile, notices);
+  return notices;
+}
 
 /** Has the next capture walk the whole tree. */
 export function askRewalk(inventory: LiveInventory): void {
