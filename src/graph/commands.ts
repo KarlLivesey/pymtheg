@@ -346,6 +346,12 @@ async function executeGraphOnce(
         request.command === "explore" &&
         (request.args?.length ?? 0) >= 1 &&
         request.args!.length <= EXPLORE_SELECTORS
+      ) &&
+      // symbol of each of several selectors (`eachInput`, link batches)
+      !(
+        request.command === "symbol" &&
+        request.eachInput &&
+        (request.args?.length ?? 0) >= 1
       ))
   )
     throw Error(
