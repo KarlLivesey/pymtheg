@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -422,7 +423,10 @@ test("imported records, documents, versions, search and plans round-trip through
   }));
 
 test("invalid requests, missing content and busy stores return actionable errors", () =>
-  withStudio(async ({ app, call, ok }) => {
+  withStudio(async ({ app, call, ok, root }) => {
+    // With no design, the load Studio starts with makes no store.
+    await app.designLoaded;
+    assert.equal(existsSync(storagePath(root, "planning")), false);
     const plain = (r) =>
       assert.ok(
         !JSON.stringify(r.body).includes('\\"code\\"'),
@@ -837,7 +841,6 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       // not a server error: the overview and a save answer it by the file's
       // name, and once the file is fixed the overview loads again.
       // (The plan is in one document here, or in record files.)
-      const { existsSync } = await import("node:fs");
       const split = existsSync(join(design, "plan/records/R1.json"));
       const r1File = join(
           design,
@@ -1283,7 +1286,20 @@ test("a planning record shows its requirement links to code and their state afte
     const before = planningEvents.length;
     await writeFile(recordFile("R1"), "{ unfinished");
     await designFilesAfter(before, "refused");
-    assert.ok((await ok("overview")).errors.design);
+    const refusal = (await ok("overview")).errors.design;
+    assert.ok(refusal);
+    // A Studio started on it starts, and its first read reports the same.
+    const refusedAtStart = await startStudio({ path: root });
+    try {
+      await refusedAtStart.designLoaded;
+      const first = await fetch(new URL("/api/overview", refusedAtStart.url), {
+        headers: { Authorization: "Bearer " + refusedAtStart.token },
+      });
+      assert.equal(first.status, 200);
+      assert.equal((await first.json()).errors.design, refusal);
+    } finally {
+      await refusedAtStart.close();
+    }
     assert.equal(await storedTitle("R1"), "Totals 20");
     const undone = planningEvents.length;
     await writeFile(recordFile("R1"), good);
@@ -1384,6 +1400,7 @@ test("a planning record shows its requirement links to code and their state afte
     // (both Studios' loads are waiting, as the lock says), the planning
     // store changes meanwhile, and the second Studio closes.
     const second = await startStudio({ path: root });
+    await second.designLoaded;
     try {
       lockHolder.exec("BEGIN IMMEDIATE");
       await retitle("Held");
@@ -1398,6 +1415,41 @@ test("a planning record shows its requirement links to code and their state afte
       lockHolder.close();
     }
     await storeHolds(async () => (await storedTitle("R1")) === "Held");
+    // A Studio started while the folder holds an edit not yet loaded loads
+    // it at start, waiting for the design lock as any load does. Closing that
+    // Studio ends the wait; in another, a read arriving meanwhile takes that
+    // load's outcome, and no second check runs.
+    const { loadDesignTextForRead } = await import(
+      "../dist/architecture/design-sync.js"
+    );
+    const { vouchedChecks } = await import(
+      "../dist/architecture/design-vouch.js"
+    );
+    const startLock = new DatabaseSync(
+      join(dirname(storagePath(root, "planning")), "design.lock"),
+    );
+    startLock.exec("BEGIN IMMEDIATE");
+    await retitle("At start");
+    await designLockWaited(root, (w) => w.queued + w.polling === 1);
+    const closed = await startStudio({ path: root });
+    await designLockWaited(root, (w) => w.queued + w.polling === 2);
+    await closed.close();
+    await closed.designLoaded;
+    const waiters = designLockWaiters(root);
+    assert.equal(waiters.queued + waiters.polling, 1);
+    const warm = await startStudio({ path: root });
+    try {
+      await designLockWaited(root, (w) => w.queued + w.polling === 2);
+      const read = loadDesignTextForRead(warm.service.root);
+      startLock.exec("ROLLBACK");
+      await read;
+      await warm.designLoaded;
+      assert.equal(vouchedChecks(warm.service.root), 1);
+      assert.equal(await storedTitle("R1"), "At start");
+    } finally {
+      await warm.close();
+      startLock.close();
+    }
     await writeFile(recordFile("R1"), original);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals");
     // A port already in use leaves no watch behind.
@@ -1816,11 +1868,31 @@ test("a planning record shows its requirement links to code and their state afte
   // A notice the kernel drops (a full event queue, which Node does not
   // report) leaves reads to the watch's word no longer than its lifetime:
   // within it a read is not checked, after it a read checks in full.
+  // Held from before Studio starts, so its start-up load waits for it.
+  let startLock, keptText;
   await withStudio(
     async ({ app, ok, root }) => {
-      const { setVouchClock, vouchLifetimeMs, vouchedReads } = await import(
-        "../dist/architecture/design-vouch.js"
+      const { setVouchClock, vouchLifetimeMs, vouchedReads, vouchedChecks } =
+        await import("../dist/architecture/design-vouch.js");
+      const { designLockWaited } = await import(
+        "../dist/architecture/design-lock.js"
       );
+      const { loadDesignTextForRead } = await import(
+        "../dist/architecture/design-sync.js"
+      );
+      // A notice arriving while Studio's start-up load runs (the folder put
+      // back as the store holds it): a read arriving then does not take that
+      // load's outcome, and checks on its own.
+      const r1File = join(root, ".pymtheg/design/plan/records/R1.json");
+      await designLockWaited(root, (w) => w.queued + w.polling === 1);
+      await writeFile(r1File, keptText);
+      await designLockWaited(root, (w) => w.queued + w.polling === 2);
+      const read = loadDesignTextForRead(app.service.root);
+      startLock.exec("ROLLBACK");
+      startLock.close();
+      await read;
+      await app.designLoaded;
+      assert.equal(vouchedChecks(app.service.root), 2);
       let now = 0;
       const restoreClock = setVouchClock(() => now);
       try {
@@ -1913,13 +1985,26 @@ test("a planning record shows its requirement links to code and their state afte
         restoreClock();
       }
     },
-    (root) =>
-      createRequirement({
+    async (root) => {
+      await createRequirement({
         root,
         id: "R1",
         title: "Kept",
         trust: "source-only",
-      }),
+      });
+      // Edited since the store last held it, so the start-up load needs the
+      // lock.
+      const r1 = join(root, ".pymtheg/design/plan/records/R1.json");
+      keptText = await readFile(r1, "utf8");
+      await writeFile(
+        r1,
+        JSON.stringify({ ...JSON.parse(keptText), title: "At start" }) + "\n",
+      );
+      startLock = new DatabaseSync(
+        join(dirname(storagePath(root, "planning")), "design.lock"),
+      );
+      startLock.exec("BEGIN IMMEDIATE");
+    },
   );
   // Closing Studio drops the project's kept code statuses; however many
   // projects are read in turn, at most a few keep answers.
