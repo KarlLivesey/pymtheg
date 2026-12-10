@@ -7,12 +7,13 @@ import { project, registry } from "./graph-typescript-fixture.mjs";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
-test("a file nested past the index's limits fails only that file, with the depth found, the same on every run", async () => {
+test("a file nested past the index's limit fails only that file, the same way on every run", async () => {
   const nested = (n) => `export const x = ${"(".repeat(n)}1${")".repeat(n)};\n`;
   // Each `.map(...)` adds two levels to the syntax tree.
   const chain = (n) => `export const y = [1]${".map((v) => v)".repeat(n)};\n`;
   const files = {
-    "nested.ts": nested(201),
+    // Past the parser's stack, or past the limit: the same outcome.
+    "nested.ts": nested(5000),
     "chain.ts": chain(300),
     "shallow.ts": chain(150),
     "fine.ts": "export function f() {}\nf();\n",
@@ -25,7 +26,7 @@ test("a file nested past the index's limits fails only that file, with the depth
       const failure = (path) => {
         const result = graphStore.getFile(graph.store, path).result;
         // A property of the text, not of the environment: not retried.
-        assert.equal(result.failureKind, undefined, path);
+        assert.equal(result.failureKind, "content", path);
         return result.diagnostics[0].message;
       };
       outcomes.push([failure("nested.ts"), failure("chain.ts")]);
@@ -38,10 +39,9 @@ test("a file nested past the index's limits fails only that file, with the depth
         "fine.ts#f",
       );
     });
-  assert.deepEqual(outcomes[0], [
-    "This file nests brackets 201 deep, past this index's nesting limit of 200, so that its outcome is the same on every run",
-    "This file nests its syntax 606 deep, past this index's nesting limit of 500, so that its outcome is the same on every run",
-  ]);
+  const limit =
+    "This file nests its syntax past this index's nesting limit of 500, so its outcome is the same on every run";
+  assert.deepEqual(outcomes[0], [limit, limit]);
   assert.deepEqual(outcomes[1], outcomes[0]);
 });
 

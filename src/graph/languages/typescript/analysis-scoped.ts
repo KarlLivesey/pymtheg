@@ -26,7 +26,9 @@ import {
   syntacticSurface,
   receiverSurface,
   wholeFileSurface,
+  withinNestingLimit,
 } from "./scoped.js";
+import { parsedWithinLimit } from "./nesting-limit.js";
 import { reproducesJavaScriptFailure } from "./syntax-retry.js";
 import { receiverStatistics } from "./receiver-arms-walk.js";
 import {
@@ -282,6 +284,13 @@ export function scopedCandidate(attempt: ScopedAttempt):
   )
     return declined("a loading program reached a taint limit");
   const current = files.find((file) => file.path === path)!;
+  // Past the nesting limit before or after: the full analysis, where it
+  // fails at the limit (nesting-limit.ts); no surface below reads it.
+  if (
+    !withinNestingLimit(path, previous.text) ||
+    !withinNestingLimit(path, current.text)
+  )
+    return declined("past the nesting limit");
   let equalSyntax: boolean | undefined;
   const sameSyntax = () =>
     (equalSyntax ??=
@@ -567,7 +576,7 @@ export function scopedAnalysis(
         // The host caches what it parsed, so the other files are the
         // same objects (never a program's project-reference redirect).
         name === virtual
-          ? ts.createSourceFile(name, previous.text, version, true)
+          ? parsedWithinLimit(name, previous.text, version, true)
           : host.getSourceFile(name, version, onError, create),
     };
     const before = ts.createProgram({

@@ -2,7 +2,7 @@
 // Programs and checkers for one config's roots (sessions), rebuilt after
 // compiler overflows and exceptions, and the checker wrapper that attributes
 // a compiler exception to the file last asked about.
-import { isStackLimit } from "./analysis-results.js";
+import { isStackLimit } from "./nesting-limit.js";
 import ts from "typescript";
 import { boundedPhase, checkerCall, setCallBound } from "./checker-bound.js";
 import { nonReturningFlow } from "./flow.js";

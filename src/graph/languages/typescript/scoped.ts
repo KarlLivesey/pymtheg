@@ -22,6 +22,7 @@
  * cover makes them `undefined`: the caller then runs the full analysis.
  */
 import ts from "typescript";
+import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import type { Json, ParseResult, SymbolDraft } from "../../types.js";
 import { surfaceTesting, type SurfacePart } from "./scoped-readers.js";
@@ -99,6 +100,13 @@ const scriptKind = (path: string): ts.ScriptKind =>
         ? ts.ScriptKind.JS
         : ts.ScriptKind.TS;
 
+/** Whether a file's text parses within the nesting limit (nesting-limit.ts). */
+export const withinNestingLimit = (path: string, text: string) =>
+  !(
+    "failure" in
+    parseWithinLimit(path, text, ts.ScriptTarget.Latest, true, scriptKind(path))
+  );
+
 /**
  * The syntactic surface of one file's text, or undefined when the file can
  * declare or augment anything outside itself (a declaration file, `declare
@@ -109,7 +117,7 @@ export function syntacticSurface(
   text: string,
 ): string | undefined {
   if (declarationFile(path)) return undefined;
-  const source = ts.createSourceFile(
+  const source = parsedWithinLimit(
     path,
     text,
     ts.ScriptTarget.Latest,
@@ -241,7 +249,7 @@ export function receiverSurface(path: string, text: string): string {
 }
 
 export function wholeFileSurface(path: string, text: string): string {
-  const source = ts.createSourceFile(
+  const source = parsedWithinLimit(
     path,
     text,
     ts.ScriptTarget.Latest,

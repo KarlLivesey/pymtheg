@@ -17,13 +17,7 @@ import {
   virtualEntries,
 } from "./project-files.js";
 import { grouped, LIB_ROOT, libFile, toVirtual } from "./project-paths.js";
-import {
-  BRACKET_LIMIT,
-  bracketDepth,
-  nestingFailure,
-  TREE_LIMIT,
-  treeDepth,
-} from "./nesting-limit.js";
+import { parseWithinLimit } from "./nesting-limit.js";
 import {
   beginProgram,
   keepParse,
@@ -160,7 +154,11 @@ export function createHost(
           sources.set(at, reused);
           return reused;
         }
-        const source = ts.createSourceFile(name, text, languageVersion, true);
+        // As an unreadable dependency file: absent, when it nests past
+        // this index's limit (nesting-limit.ts).
+        const parsed = parseWithinLimit(name, text, languageVersion, true);
+        if ("failure" in parsed) return undefined;
+        const source = parsed.source;
         if (
           (source as ts.SourceFile & { parseDiagnostics?: unknown[] })
             .parseDiagnostics?.length
@@ -208,38 +206,26 @@ export function createHost(
         (override === undefined ? shared?.get(at) : undefined) ??
         (parses && key ? reuseParse(parses, name, key, text) : undefined);
       if (!file) {
-        // Nesting past this index's limits fails the file before the
-        // compiler reads it, the same on every run (nesting-limit.ts).
-        // The compiler reads every file but TypeScript's own with JSX.
-        const brackets = bracketDepth(
-          text,
-          typeof languageVersion === "object"
-            ? languageVersion.languageVersion
-            : languageVersion,
-          !/\.[cm]?ts$/i.test(path),
-        );
-        if (brackets > BRACKET_LIMIT) {
-          failures.set(
-            path.slice(1),
-            nestingFailure("brackets", brackets, BRACKET_LIMIT),
-          );
-          requested.add(path.slice(1));
-          return undefined;
-        }
-        // Each file parses in its own guard: a parser stack overflow (e.g.
-        // thousands of nested parentheses) fails that file only.
+        // Each file parses in its own guard, and past this index's nesting
+        // limit (or out of stack while parsing) fails before anything else
+        // reads its tree, the same on every run (nesting-limit.ts).
+        let parsed: ReturnType<typeof parseWithinLimit>;
         try {
-          file = ts.createSourceFile(path, text, languageVersion, true);
+          parsed = parseWithinLimit(path, text, languageVersion, true);
         } catch (error) {
           failures.set(
             path.slice(1),
-            error instanceof RangeError && /call stack/i.test(error.message)
-              ? "The TypeScript parser exhausted its stack on this file"
-              : `The TypeScript parser threw on this file: ${error instanceof Error ? error.message : String(error)}`,
+            `The TypeScript parser threw on this file: ${error instanceof Error ? error.message : String(error)}`,
           );
           requested.add(path.slice(1));
           return undefined;
         }
+        if ("failure" in parsed) {
+          failures.set(path.slice(1), parsed.failure);
+          requested.add(path.slice(1));
+          return undefined;
+        }
+        file = parsed.source;
         // A file that cannot be read is not valid code: it has failed.
         const relative = path.slice(1);
         const errors =
@@ -254,15 +240,6 @@ export function createHost(
           failures.set(
             relative,
             "This file has a syntax error: it is not valid code",
-          );
-          requested.add(relative);
-          return undefined;
-        }
-        const depth = treeDepth(file);
-        if (depth > TREE_LIMIT) {
-          failures.set(
-            relative,
-            nestingFailure("its syntax", depth, TREE_LIMIT),
           );
           requested.add(relative);
           return undefined;

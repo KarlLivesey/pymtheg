@@ -42,13 +42,15 @@ import {
   failed,
   internalErrorMessage,
   invalidKeys,
-  isStackLimit,
   operationalFailure,
   withoutTaint,
   withoutUnknownCauses,
 } from "./analysis-results.js";
-import { isNestingFailure } from "./nesting-limit.js";
+import { isNestingFailure, isStackLimit } from "./nesting-limit.js";
 import { askedFile, forgetAsked, type Session } from "./analysis-session.js";
+
+/** The key of a stack overflow met outside a guarded checker lookup. */
+const UNATTRIBUTED_LIMIT = "\u0000stack";
 
 /** What one project's extraction reads of its project's analysis. */
 export interface GroupExtraction {
@@ -356,14 +358,9 @@ export function groupExtractor(env: GroupExtraction) {
       if (error instanceof CheckerLimit) return { limit: error.key };
       if (isCompilerAssertion(error))
         return { drop: compilerFailure(error), blame: askedFile() };
-      // Out of stack while reading the file: the same resource limit as
-      // the parser's and binder's, not a defect of this module.
-      if (isStackLimit(error))
-        return {
-          result: operationalFailure(
-            "The TypeScript checker exhausted its stack on this file (a resource limit of the TypeScript compiler in this environment, not a defect in the file; it is retried on the next index)",
-          ),
-        };
+      // Out of stack outside a guarded lookup: the checker's limit, taken
+      // as one (rebuilt and retried); no lookup has this key to omit.
+      if (isStackLimit(error)) return { limit: UNATTRIBUTED_LIMIT };
       return { internal: internalErrorMessage(path, error) };
     }
   };

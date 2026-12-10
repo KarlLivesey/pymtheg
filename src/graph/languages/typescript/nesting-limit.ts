@@ -1,122 +1,96 @@
 // SPDX-License-Identifier: MIT
 /**
- * Nesting limits counted by this module, so that a deeply nested file has
+ * A nesting limit counted by this module, so that a deeply nested file has
  * the same outcome on every run. The TypeScript parser, binder and checker
  * recurse on nesting; where the engine's stack runs out depends on how the
  * engine compiled the frames on the way, which varies from run to run, so
- * an outcome decided by running out of stack is not reproducible. A file
- * nested deeper than these limits fails before the compiler reads it, with
- * the depth found as its reason.
+ * an outcome decided by running out of stack is not reproducible.
  *
- * Both limits leave a margin under the capacity measured on the smallest
+ * Every parse of a file goes through `parseWithinLimit`: a syntax tree
+ * deeper than `TREE_LIMIT`, walked without recursion straight after the
+ * parse, fails the file before anything else reads it, and so does a parse
+ * that runs out of stack. Both give one fixed reason, so the outcome is the
+ * same whichever happens: the parser ran out of stack only past 250 nested
+ * brackets, a tree deeper than 755, already past the limit.
+ *
+ * The limit leaves a margin under the capacity measured on the smallest
  * stack this index runs the compiler on (a process's main thread, default
- * size), in the interpreter and with optimized code alike:
- * - BRACKET_LIMIT: the parser read 250 nested brackets and ran out of stack
- *   at 400;
- * - TREE_LIMIT: the binder and checker read trees 806 deep and ran out of
- *   stack at 1,206.
+ * size), in the interpreter and with optimized code alike: the binder and
+ * checker read trees 806 deep and ran out of stack at 1,206.
  */
 import ts from "typescript";
 
-/** Brackets open at once, counted before parsing (see above). */
-export const BRACKET_LIMIT = 200;
-/** Depth of the syntax tree, counted before binding (see above). */
+/** Depth of the syntax tree past which a file fails (see above). */
 export const TREE_LIMIT = 500;
 
-const NESTING = "This file nests ";
-/** The reason a file nested past a limit fails. */
-export const nestingFailure = (what: string, found: number, limit: number) =>
-  `${NESTING}${what} ${found} deep, past this index's nesting limit of ${limit}, so that its outcome is the same on every run`;
-/** Whether a failure is a nesting limit's (a property of the file's text). */
-export const isNestingFailure = (message: string) =>
-  message.startsWith(NESTING);
+/** The reason a file nested past the limit fails. */
+export const NESTING_FAILURE = `This file nests its syntax past this index's nesting limit of ${TREE_LIMIT}, so its outcome is the same on every run`;
 
-/** Tokens after which a slash divides; after any other, it starts a regular expression. */
-const OPERAND_END = new Set<ts.SyntaxKind>([
-  ts.SyntaxKind.Identifier,
-  ts.SyntaxKind.PrivateIdentifier,
-  ts.SyntaxKind.NumericLiteral,
-  ts.SyntaxKind.BigIntLiteral,
-  ts.SyntaxKind.StringLiteral,
-  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
-  ts.SyntaxKind.TemplateTail,
-  ts.SyntaxKind.RegularExpressionLiteral,
-  ts.SyntaxKind.CloseParenToken,
-  ts.SyntaxKind.CloseBracketToken,
-  ts.SyntaxKind.CloseBraceToken,
-  ts.SyntaxKind.PlusPlusToken,
-  ts.SyntaxKind.MinusMinusToken,
-  ts.SyntaxKind.ThisKeyword,
-  ts.SyntaxKind.SuperKeyword,
-  ts.SyntaxKind.NullKeyword,
-  ts.SyntaxKind.TrueKeyword,
-  ts.SyntaxKind.FalseKeyword,
-]);
+/** Whether a failure is the nesting limit's (a property of the file's text). */
+export const isNestingFailure = (message: string) =>
+  message === NESTING_FAILURE;
+
+/** The engine ran out of stack (V8's own message for it). */
+export const isStackLimit = (error: unknown) =>
+  error instanceof RangeError &&
+  error.message.includes("Maximum call stack size exceeded");
+
+/** Thrown where a caller has no failure to record but its own error. */
+export class NestingLimit extends Error {
+  constructor() {
+    super(NESTING_FAILURE);
+  }
+}
 
 /**
- * The most brackets (parentheses, square brackets, braces and template
- * substitutions) open at once in `text`, read token by token without
- * recursion.
+ * The depth of `source`'s syntax tree, as the binder walks it (with the
+ * JSDoc attached to nodes), walked with a stack of its own rather than by
+ * recursion; counting stops past `TREE_LIMIT`.
  */
-export function bracketDepth(
-  text: string,
-  languageVersion: ts.ScriptTarget,
-  jsx: boolean,
-): number {
-  const scanner = ts.createScanner(
-    languageVersion,
-    true,
-    jsx ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard,
-    text,
-  );
-  // What each open bracket is: a template substitution closes with `}` too.
-  const open: boolean[] = [];
+export function treeDepth(source: ts.SourceFile): number {
   let deepest = 0;
-  let previous = ts.SyntaxKind.Unknown;
-  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; ) {
-    if (
-      (token === ts.SyntaxKind.SlashToken ||
-        token === ts.SyntaxKind.SlashEqualsToken) &&
-      !OPERAND_END.has(previous)
-    )
-      token = scanner.reScanSlashToken();
-    if (
-      token === ts.SyntaxKind.OpenParenToken ||
-      token === ts.SyntaxKind.OpenBracketToken ||
-      token === ts.SyntaxKind.OpenBraceToken ||
-      token === ts.SyntaxKind.TemplateHead
-    ) {
-      open.push(token === ts.SyntaxKind.TemplateHead);
-      if (open.length > deepest) deepest = open.length;
-    } else if (token === ts.SyntaxKind.CloseBraceToken && open.at(-1)) {
-      // The end of a substitution: the template goes on or ends.
-      token = scanner.reScanTemplateToken(false);
-      if (token === ts.SyntaxKind.TemplateTail) open.pop();
-    } else if (
-      token === ts.SyntaxKind.CloseParenToken ||
-      token === ts.SyntaxKind.CloseBracketToken ||
-      token === ts.SyntaxKind.CloseBraceToken
-    )
-      open.pop();
-    previous = token;
-    token = scanner.scan();
+  const pending: [ts.Node, number][] = [[source, 1]];
+  const add = (node: ts.Node, depth: number) => {
+    pending.push([node, depth]);
+  };
+  while (pending.length) {
+    const [node, depth] = pending.pop()!;
+    if (depth > deepest) {
+      deepest = depth;
+      if (deepest > TREE_LIMIT) return deepest;
+    }
+    for (const doc of (node as { jsDoc?: readonly ts.Node[] }).jsDoc ?? [])
+      add(doc, depth + 1);
+    ts.forEachChild(node, (child) => add(child, depth + 1));
   }
   return deepest;
 }
 
 /**
- * The depth of `source`'s syntax tree, walked with a stack of its own
- * rather than by recursion.
+ * Parses `text`, or fails it with `NESTING_FAILURE` when its tree is
+ * deeper than the limit or the parse runs out of stack. Anything else the
+ * parser throws is thrown.
  */
-export function treeDepth(source: ts.SourceFile): number {
-  let deepest = 0;
-  const pending: [ts.Node, number][] = [[source, 1]];
-  while (pending.length) {
-    const [node, depth] = pending.pop()!;
-    if (depth > deepest) deepest = depth;
-    ts.forEachChild(node, (child) => {
-      pending.push([child, depth + 1]);
-    });
+export function parseWithinLimit(
+  ...args: Parameters<typeof ts.createSourceFile>
+): { source: ts.SourceFile } | { failure: string } {
+  let source: ts.SourceFile;
+  try {
+    source = ts.createSourceFile(...args);
+  } catch (error) {
+    if (isStackLimit(error)) return { failure: NESTING_FAILURE };
+    throw error;
   }
-  return deepest;
+  return treeDepth(source) > TREE_LIMIT
+    ? { failure: NESTING_FAILURE }
+    : { source };
+}
+
+/** As `parseWithinLimit`, throwing `NestingLimit` past the limit. */
+export function parsedWithinLimit(
+  ...args: Parameters<typeof ts.createSourceFile>
+): ts.SourceFile {
+  const parsed = parseWithinLimit(...args);
+  if ("failure" in parsed) throw new NestingLimit();
+  return parsed.source;
 }
