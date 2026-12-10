@@ -199,6 +199,19 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     assert.equal(unsent.state, "cancelled");
     await answered.rested;
     assert.ok(answered.memory.liveBytes > 0);
+    // The worker the server starts (no stand-in) runs on its set stack, as
+    // the thread itself reads its limits.
+    const own = tree({ "a.ts": "export const a = 1;\n" });
+    const standard = graphJobs.createGraphJobs(own.root);
+    try {
+      const indexed = graphJobs.start(standard, { command: "index" });
+      await indexed.done;
+      await indexed.rested;
+      assert.equal(indexed.memory.stackSizeMb, 4);
+    } finally {
+      await graphJobs.close(standard);
+      rmSync(own.base, { recursive: true, force: true });
+    }
     assert.equal((await run(resting.jobs)).state, "complete");
     assert.equal(resting.jobs.generation, 1);
     await graphJobs.close(resting.jobs);
