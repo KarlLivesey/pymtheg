@@ -7,7 +7,16 @@ import { type FileFact, GO_MODULE_VERSION, TYPE_KINDS } from "./model.js";
 import type { InterfaceMethod, View } from "./resolver-types.js";
 import { hasMethod, interfaceMethods } from "./resolve-identity.js";
 import { compareText, push2 } from "./resolve-index.js";
-import { embedsExternal, hiddenReachable } from "./resolve-reach.js";
+import { embedsExternal } from "./resolve-reach.js";
+import {
+  hiddenAnswers,
+  importGraph,
+  type ImplementsReuse,
+  pairKey,
+  type Previous,
+  previousFor,
+} from "./resolve-implements-reuse.js";
+import { directoryOf } from "./gomod.js";
 import { pkgOf } from "./resolve-scope.js";
 import { viewOf } from "./resolve-select.js";
 import type { GoResolver } from "./resolve.js";
@@ -42,48 +51,91 @@ export interface ImplementsDecisions {
   ][];
 }
 
-/** Where a build leaves its decisions in the run's own state (`runState`). */
+/** Where a build leaves its record in the run's own state (`runState`). */
 const HANDED = "go:implements:handed:";
+/** The key a session keeps a build's record under (its own key is inside). */
+const RECORD = "record";
+
+/** A build's decisions, the key they were made under, and what the next
+ * build needs to make them again incrementally. */
+interface ImplementsRecord {
+  key: string;
+  decisions: ImplementsDecisions;
+  reuse: ImplementsReuse;
+}
 
 export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
   // C-56: the decisions are used again under a key of everything they are
   // made from: a session keeps them, and within one index run a build hands
   // them to the next (the notes build to the resolution build, which see
   // the same files) through the run's own state, which ends with the run.
-  // A different key finds nothing, and they are made again. The resolver
-  // that ignores lossy packages has its own (the mode is in the key; its
-  // decisions differ).
+  // Under another key they are made again, from the last record where an
+  // edit cannot change them (C-56c). The resolver that ignores lossy
+  // packages has its own (the mode is in the key; its decisions differ).
   const kept = r.context.kept;
   const name = r.ignoreLossy ? IMPLEMENTS_LOSSLESS : IMPLEMENTS;
-  const key = implementsKey(r);
-  const fromKept = kept?.get(name, key) as ImplementsDecisions | undefined;
+  const parts = implementsKeyParts(r);
+  const fromKept = kept?.get(name, RECORD) as ImplementsRecord | undefined;
   const run = r.context.runState;
-  const made = run?.get(HANDED + name) as
-    | { key: string; decisions: ImplementsDecisions }
-    | undefined;
+  const made = run?.get(HANDED + name) as ImplementsRecord | undefined;
   run?.delete(HANDED + name);
-  const handed = made?.key === key ? made.decisions : undefined;
-  const held = fromKept ?? handed;
-  let decisions: ImplementsDecisions;
-  if (held && knowsAll(r, held)) {
-    count(fromKept ? "go.implementsReused" : "go.implementsHandedOver");
-    decisions = held;
+  const exact = [fromKept, made].find(
+    (record) => record?.key === parts.key && knowsAll(r, record.decisions),
+  );
+  let record: ImplementsRecord;
+  if (exact) {
+    count(
+      exact === fromKept ? "go.implementsReused" : "go.implementsHandedOver",
+    );
+    record = exact;
     // Under the tests, and when asked (seeded edits), the kept value is
     // made again and must be identical, or the run fails.
     if (checkKept()) {
-      if (JSON.stringify(implementsDecisions(r)) !== JSON.stringify(held))
+      if (
+        JSON.stringify(implementsDecisions(r)) !==
+        JSON.stringify(exact.decisions)
+      )
         throw Error(
           "C-56: the kept implements decisions differ from a recomputation",
         );
       count("go.implementsChecked");
     }
   } else {
-    count("go.implementsMade");
-    decisions = implementsDecisions(r);
+    const last = made ?? fromKept;
+    const previous =
+      last &&
+      previousFor(r, last.decisions, last.reuse, parts.global, parts.files);
+    count(previous ? "go.implementsUpdated" : "go.implementsMade");
+    const { decisions, hidden } = makeDecisions(r, previous);
+    // Under the tests, decisions made again from a previous record must be
+    // those of the whole pass.
+    if (
+      previous &&
+      checkKept() &&
+      JSON.stringify(implementsDecisions(r)) !== JSON.stringify(decisions)
+    )
+      throw Error(
+        "C-56c: implements decisions made again from the last differ from the whole pass",
+      );
+    record = {
+      key: parts.key,
+      decisions,
+      reuse: {
+        global: parts.global,
+        files: parts.files.map(([path, part]) => [
+          path,
+          part,
+          directoryOf(path),
+        ]),
+        packages: importGraph(r),
+        hidden,
+      },
+    };
   }
-  kept?.set(name, key, decisions);
-  // Handed on to the next build, unless they were taken from the last one.
-  if (decisions !== handed) run?.set(HANDED + name, { key, decisions });
+  kept?.set(name, RECORD, record);
+  // Handed on to the next build, unless it was taken from the last one.
+  if (record !== made) run?.set(HANDED + name, record);
+  const decisions = record.decisions;
   // Under the test suite the decisions cross JSON before they are used, so
   // every Go test shows they are plain data, as a kept value must be.
   applyImplements(
@@ -186,6 +238,14 @@ function filePart(file: KeyFile, fileSymbols: readonly GraphSymbol[]): string {
  * declaration's id.
  */
 export function implementsKey(r: GoResolver): string {
+  return implementsKeyParts(r).key;
+}
+/** `implementsKey`, with its parts: each Go file's, and the rest's. */
+export function implementsKeyParts(r: GoResolver): {
+  key: string;
+  files: (readonly [string, string])[];
+  global: string;
+} {
   const byFile = new Map<string, GraphSymbol[]>();
   for (const symbol of r.context.symbols)
     if (symbol.module === r.moduleId) push2(byFile, symbol.file, symbol);
@@ -223,7 +283,7 @@ export function implementsKey(r: GoResolver): string {
   // directory, not the standard library).
   const directories = [...r.fileDirectories].sort(compareText);
   const vendorRoots = [...r.vendorRoots].sort(compareText);
-  return contentHash(
+  const global = contentHash(
     JSON.stringify([
       "C-56",
       r.ignoreLossy ? "lossless" : "normal",
@@ -232,9 +292,13 @@ export function implementsKey(r: GoResolver): string {
       contexts,
       directories,
       vendorRoots,
-      files,
     ]),
   );
+  return {
+    key: contentHash(JSON.stringify([global, files])),
+    files,
+    global,
+  };
 }
 
 /** Every id the decisions name is a symbol of this build. */
@@ -257,6 +321,21 @@ export function knowsAll(
  * and links.
  */
 export function implementsDecisions(r: GoResolver): ImplementsDecisions {
+  return makeDecisions(r, undefined).decisions;
+}
+
+/**
+ * The implements pass, using `previous` decisions where they stand (C-56c):
+ * a pair whose type and interface are both in clean packages, and whose
+ * hidden-method answers did not change, keeps its previous decision. The
+ * order and every decision are those of the whole pass.
+ */
+function makeDecisions(
+  r: GoResolver,
+  previous: Previous | undefined,
+): { decisions: ImplementsDecisions; hidden: [string, string | null][] } {
+  const hidden = hiddenAnswers(r, previous);
+  let reused = 0;
   const decisions: ImplementsDecisions = {
     complete: [],
     possible: [],
@@ -337,6 +416,27 @@ export function implementsDecisions(r: GoResolver): ImplementsDecisions {
     skipped += candidates ? interfaces.length - candidates.length : 0;
     for (const index of candidates ?? interfaces.keys()) {
       const { iface, methods } = interfaces[index]!;
+      if (
+        previous &&
+        !previous.dirty(type) &&
+        !previous.dirty(iface) &&
+        !(
+          embedsExternal(r, type) &&
+          [...methods.values()].some(
+            ({ name, access }) =>
+              access !== undefined && hidden.changed(name, access),
+          )
+        )
+      ) {
+        reused++;
+        const pair = pairKey(type.id, iface.id);
+        if (previous.possible.has(pair)) {
+          decisions.possible.push([type.id, iface.id]);
+          const implementer = previous.implementers.get(pair);
+          if (implementer) decisions.implementers.push(implementer);
+        }
+        continue;
+      }
       let byValue = true;
       let byPointer = true;
       let refuted = false;
@@ -358,7 +458,7 @@ export function implementsDecisions(r: GoResolver): ImplementsDecisions {
           !has.unknown &&
           access !== undefined &&
           embedsExternal(r, type) &&
-          hiddenReachable(r, name, access);
+          hidden.carrier(name, access) !== null;
         if (has.unknown || inherited) {
           unknown = true;
           continue;
@@ -395,7 +495,9 @@ export function implementsDecisions(r: GoResolver): ImplementsDecisions {
   }
   count("go.typeInterfacePairs", types.length * interfaces.length);
   count("go.typeInterfacePairsSkipped", skipped);
-  return decisions;
+  count("go.typeInterfacePairsReused", reused);
+  count("go.implementsHiddenKeys", hidden.answers.size);
+  return { decisions, hidden: hidden.kept() };
 }
 
 /**
