@@ -211,8 +211,10 @@ const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>
     (reason: unknown) => ({ status: "rejected", reason }),
   );
 
-/** The most files one save registers as its own; a larger save's notices
- * are counted. */
+/** The most files registered as a save's own at once: a larger save's
+ * notices are counted, and older entries go to make room. Entries are also
+ * dropped at every full check, so with notices coalesced or never coming
+ * the registry stays within this. */
 const ownLimit = 1000;
 
 /**
@@ -283,6 +285,9 @@ export function savingOwnFiles(
     // A vouch withdrawn meanwhile (Studio closing) registers nothing.
     if (vouches.get(root) !== vouch) saved = null;
     if (saved) {
+      // Bounded: past `ownLimit` entries the older ones go (their notices,
+      // should any still come, are counted).
+      if (vouch.own.size + writes.size > ownLimit) vouch.own.clear();
       for (const [path, digest] of writes) vouch.own.set(path, digest);
       carry(root, vouch, writes, saved.from, saved.to);
     }
