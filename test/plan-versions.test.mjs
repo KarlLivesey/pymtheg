@@ -4424,7 +4424,9 @@ test("planning records are rows that follow the active revision, filled for an o
               .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
             changes: recordedChangeList(db).map((c) =>
               c.changes
-                .map((d) => JSON.stringify([named.get(d.record), d.before, d.after]))
+                .map((d) =>
+                  JSON.stringify([named.get(d.record), d.before, d.after]),
+                )
                 .sort(),
             ),
             snapshot: db
@@ -4456,8 +4458,9 @@ test("planning records are rows that follow the active revision, filled for an o
         // twin's, whole.
         assert.equal(loadSaveHooks.prepared - prepared, saved);
         assert.equal(saved, outcome === "rebuilt" ? 1 : 0);
-        const { marked: _a, ...delta } = held(root);
-        const { marked: _b, ...whole } = held(twin);
+        const [delta, whole] = [held(root), held(twin)];
+        delete delta.marked;
+        delete whole.marked;
         assert.deepEqual(delta, whole);
       };
       const order = (plan) => readFile(join(plan, "order"), "utf8");
