@@ -15,8 +15,8 @@
  * store's own text, with its ID, parent and links as stored. Anything else
  * is left to the full load, which judges and reports it as always.
  */
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { compareText } from "../shared/order.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import { designFolder } from "../storage/layout.js";
 import { settledKey } from "../shared/file-stat.js";
@@ -24,6 +24,7 @@ import { withLocalDesign } from "./design-local.js";
 import {
   fileDigest,
   folderDigest,
+  readDesignFile,
   readManifest,
   writeManifest,
   type FolderFile,
@@ -34,6 +35,7 @@ import {
   heldPlan,
   heldRender,
   heldRule,
+  loadedFolder,
   loadRule,
   loading,
   meta,
@@ -123,7 +125,7 @@ function readChanged(
     if (name === undefined) return null;
     let text: string;
     try {
-      text = readFileSync(join(root, designFolder, path), "utf8");
+      text = readDesignFile(join(root, designFolder, path));
     } catch {
       return null;
     }
@@ -155,8 +157,9 @@ async function applyChanged(
 ): Promise<"rebuilt" | undefined> {
   const db = store.db;
   const head = storeActiveRevisionId(store);
-  // The head is a full load's checkpoint of the folder the store holds,
-  // with nothing written or tracked since and its rows current.
+  // The head is a load's checkpoint of the folder the store holds, with
+  // nothing written since (the folder it read is still the one the store
+  // holds), nothing tracked and its rows current.
   const checkpoint = head
     ? db.prepare("SELECT label, source FROM checkpoints WHERE id = ?").get(head)
     : undefined;
@@ -165,6 +168,7 @@ async function applyChanged(
     checkpoint?.label !== loadLabel ||
     checkpoint.source !== loadSource ||
     meta(store, written) === undefined ||
+    meta(store, loadedFolder) !== meta(store, written) ||
     meta(store, writtenRevision) !== head ||
     meta(store, heldRule) !== loadRule ||
     meta(store, heldRender) !== undefined ||
@@ -218,10 +222,10 @@ async function applyChanged(
     text.set(path, made);
     values.push([made, value]);
   }
-  const next = documents.map((d) => ({
-    path: d.path,
-    text: text.get(d.path)!,
-  }));
+  // In the order a load lists them (the store's is by UTF-8 bytes).
+  const next = documents
+    .map((d) => ({ path: d.path, text: text.get(d.path)! }))
+    .sort((a, b) => compareText(a.path, b.path));
   // The folder's digest and manifest: the held ones, with the changed
   // files' entries as the stat pass found them.
   const manifest: Manifest = readManifest(db);
@@ -259,6 +263,7 @@ async function applyChanged(
       [tracked]: tracksDesignChanges(db) ? trackedForm : null,
       [heldRule]: loadRule,
       [heldRender]: null,
+      [loadedFolder]: digest,
     },
     () => {
       writeManifest(db, manifest, nextManifest, digest);

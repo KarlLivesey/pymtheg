@@ -92,6 +92,7 @@ import {
   heldRender,
   heldRule,
   holdFolder,
+  loadedFolder,
   loadRule,
   loading,
   meta,
@@ -1155,6 +1156,7 @@ async function reconcile(
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
       [heldRule]: loadRule,
       [heldRender]: render === digest ? null : render,
+      [loadedFolder]: digest,
     },
     () => {
       replaceDesignData(store.db, content.design);
