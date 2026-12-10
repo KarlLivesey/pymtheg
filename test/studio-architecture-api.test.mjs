@@ -1342,6 +1342,38 @@ test("a planning record shows its requirement links to code and their state afte
         now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
         assert.equal(checks(), checked + 2);
+        // A folder moved in whole is noticed before its watch is set: while
+        // that walk is held, no read is vouched for.
+        {
+          const { watchWalkHooks } = await import("../dist/graph/watch.js");
+          const documents = join(root, ".pymtheg/design/documents");
+          await mkdir(documents, { recursive: true });
+          while (app.design.loading) await app.design.loading;
+          await ok("overview");
+          const moved = join(root, "moved-notes");
+          await mkdir(moved);
+          await writeFile(join(moved, "a.md"), "Moved in\n");
+          const watched = join(app.service.root, ".pymtheg/design");
+          let release = () => {};
+          const held = new Promise((done) => (release = done));
+          const reached = new Promise((done) =>
+            watchWalkHooks.set(watched, async () => {
+              watchWalkHooks.delete(watched);
+              done();
+              await held;
+            }),
+          );
+          const spared = reads();
+          try {
+            await rename(moved, join(documents, "moved-notes"));
+            await reached;
+            await ok("overview");
+            assert.equal(reads(), spared);
+          } finally {
+            watchWalkHooks.delete(watched);
+            release();
+          }
+        }
         // Another process's save since leaves the store holding another
         // folder: Studio's saved file is no longer its own, so a notice of
         // it counts, though the file still holds what Studio wrote.

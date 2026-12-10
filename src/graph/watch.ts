@@ -235,16 +235,27 @@ async function enter(
       return state.changed(path);
     unwatchFolder(state, path);
   }
+  // Noticed at once, so that while its watch is being set nothing takes
+  // the watch's silence for no change (a folder moved in whole); and again
+  // once it holds, for files written before it did.
+  state.changed(path);
   const decision = entered(state, path, name, parentIgnored);
   if (!decision.skip)
     try {
+      await watchWalkHooks.get(state.root)?.(path);
       await watchTree(state, path, decision.ignored);
     } catch (error) {
       fail(state, error);
     }
-  // Files written before the watch was set are noticed with the folder.
   state.changed(path);
 }
+
+/** Test hooks, none in use: by watched root, run as a folder that has just
+ * appeared starts to be walked (`enter`), so a test can hold the walk. */
+export const watchWalkHooks = new Map<
+  string,
+  (path: string) => Promise<void>
+>();
 
 /** Ends the watches on `path` and every folder below it. */
 function unwatchFolder(state: ProjectWatch, path: string): void {
