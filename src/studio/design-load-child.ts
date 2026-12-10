@@ -9,9 +9,15 @@
 import "../shared/quiet-warnings.js";
 import { walkedFolders } from "../architecture/design-folder.js";
 import { onDesignLockWait } from "../architecture/design-lock.js";
-import { loadDesignText } from "../architecture/design-sync.js";
+import {
+  loadDesignText,
+  useLoadPageCache,
+} from "../architecture/design-sync.js";
 import type { DesignLoadMessage } from "./design-load-process.js";
 
+// This process ends with its load: its connection may keep a larger page
+// cache, whose memory goes back when the process does.
+useLoadPageCache(32768);
 const stop = new AbortController();
 const told = new Promise<string | null>((resolve) => {
   process.on("message", (message: unknown) => {

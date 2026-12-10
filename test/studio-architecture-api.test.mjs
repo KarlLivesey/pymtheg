@@ -1919,8 +1919,82 @@ test("a planning record shows its requirement links to code and their state afte
     assert.ok(
       change.rows.some((r) => r.kind === "added" && /n \+ 2/.test(r.text)),
     );
-    // Accepting the change after review is the CLI/MCP refresh.
-    await ok("architecture/code-links/refresh", { link: after.links[0].id });
+    // The code checks are kept between reads only while a watch of the tree
+    // has every change it noticed in the index, and the store and the index
+    // are as they were: with nothing watching, each read makes them.
+    const { codeAttentionHooks } = await import(
+      "../dist/studio/code-attention.js"
+    );
+    const { startProjectSync, stopProjectSync } = await import(
+      "../dist/mcp/graph-sync.js"
+    );
+    const { autoSyncStatus } = await import("../dist/graph/auto-sync.js");
+    const workPage = async () =>
+      (
+        await ok(
+          "architecture/work?limit=1000&revision=" +
+            (await ok("architecture")).index.id,
+        )
+      ).items;
+    let made = codeAttentionHooks.made;
+    assert.deepEqual(await workPage(), attention);
+    assert.equal(codeAttentionHooks.made, made + 1);
+    process.env.PYMTHEG_AUTO_SYNC = "1";
+    const local = await startProjectSync(root);
+    process.env.PYMTHEG_AUTO_SYNC = "0";
+    const settled = () => {
+      const status = autoSyncStatus(local.autoSync);
+      return status.mode === "watching" && !status.pending;
+    };
+    // A hang backstop, counted in polls rather than timed: a wait that can
+    // never end fails with what it saw last.
+    const awaited = async (condition, what) => {
+      let polls = 0;
+      await until(() => condition() || ++polls > 30_000);
+      if (!condition())
+        assert.fail(
+          `${what} never held: ${JSON.stringify(autoSyncStatus(local.autoSync))}`,
+        );
+    };
+    try {
+      await awaited(settled, "auto-sync settled");
+      await workPage();
+      made = codeAttentionHooks.made;
+      assert.deepEqual(await workPage(), attention);
+      assert.equal(codeAttentionHooks.made, made);
+      // An answer a part of which failed (drift, once) is given, not kept:
+      // the next read makes the checks again, and that one is kept.
+      await ok("architecture/code-links/refresh", { link: after.links[0].id });
+      await awaited(settled, "auto-sync settled");
+      codeAttentionHooks.beforeDrift = () => {
+        codeAttentionHooks.beforeDrift = undefined;
+        throw Error("drift failed once");
+      };
+      made = codeAttentionHooks.made;
+      await workPage();
+      await workPage();
+      await workPage();
+      assert.equal(codeAttentionHooks.made, made + 2);
+      made = codeAttentionHooks.made;
+      // A source edit the watch notices, indexed or not yet: made again.
+      const noticed = local.autoSync.source.notices();
+      await writeFile(join(root, "other.ts"), "export const other = 1;\n");
+      await awaited(
+        () => local.autoSync.source.notices() > noticed,
+        "the edit noticed",
+      );
+      await workPage();
+      assert.equal(codeAttentionHooks.made, made + 1);
+      // The link refreshed above (accepting the change after review, a link
+      // edit) took the linked-code issue away.
+      assert.ok(
+        !(await workPage()).some(
+          (i) => i.kind === "linked-code" && i.id === "plan:R1",
+        ),
+      );
+    } finally {
+      await stopProjectSync(local);
+    }
     const accepted = (await ok("architecture/code-links?record=plan:R1"))
       .links[0];
     assert.deepEqual([accepted.state, accepted.recordChanged], ["ok", false]);

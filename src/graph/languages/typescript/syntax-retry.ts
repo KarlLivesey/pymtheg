@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { parseWithinLimit } from "./nesting-limit.js";
 import type { Diagnostic, GraphFile } from "../../types.js";
 import { syntaxFailure, toVirtual } from "./project.js";
 
@@ -15,12 +16,15 @@ export function reproducesJavaScriptFailure(file: GraphFile): boolean {
   // Trying both is safe for the same snapshot. The result stays retryable so
   // a later config edit still rechecks it in its project.
   return [false, true].some((experimentalDecorators) => {
-    const source = ts.createSourceFile(
+    const parsed = parseWithinLimit(
       filename,
       file.text,
       ts.ScriptTarget.Latest,
       true,
     );
+    // Past the nesting limit: not reproduced here (nesting-limit.ts).
+    if ("failure" in parsed) return false;
+    const source = parsed.source;
     const program = ts.createProgram({
       rootNames: [filename],
       options: {

@@ -1146,6 +1146,15 @@ async function nextReadCheck(
     : nextReadCheck(root, writer, signal);
 }
 
+/** The page cache a load's own connection keeps while it runs, in KiB;
+ * SQLite's default when null. Set only by a process that ends with its
+ * load (studio/design-load-child.ts): a process that goes on keeps much of
+ * a large cache's memory after the connection closes. */
+let loadCacheKiB: number | null = null;
+export function useLoadPageCache(kib: number) {
+  loadCacheKiB = kib;
+}
+
 async function loadUnderLock(
   root: string,
   state: FolderState,
@@ -1172,6 +1181,12 @@ async function loadUnderLock(
   if (holds(view, state)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
+    // This load's own connection, closed below: in a process that ends
+    // with the load, a page cache large enough for much of a whole design's
+    // record indexes, which a commit of every record otherwise reads back
+    // from the file page by page.
+    if (loadCacheKiB !== null)
+      store.db.exec(`PRAGMA cache_size=-${loadCacheKiB}`);
     return await reconcile(store, state, text, digest);
   } finally {
     closeArchitectureStore(store);

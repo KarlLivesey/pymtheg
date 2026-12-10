@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { parseWithinLimit } from "./nesting-limit.js";
 import { contentHash } from "../../index.js";
 import type {
   AnalysisPath,
@@ -343,12 +344,15 @@ export function typescriptAnalysis(
         );
       };
       const sideEffectImport = (file: GraphFile, start: number) => {
-        const source = ts.createSourceFile(
+        const parsed = parseWithinLimit(
           toVirtual(file.path),
           file.text,
           ts.ScriptTarget.Latest,
           true,
         );
+        // Past the nesting limit: not read (nesting-limit.ts).
+        if ("failure" in parsed) return false;
+        const source = parsed.source;
         return source.statements.some(
           (statement) =>
             ts.isImportDeclaration(statement) &&
