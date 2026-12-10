@@ -153,11 +153,32 @@ function setField(object: object, key: string, value: unknown): void {
 /** Reads what `writeBody` wrote; throws on anything else. */
 export function readBody(path: string): SavedEntry[] {
   const next = lines(path);
+  // Each distinct string once, as a copy of its own: a string a parse
+  // returns may refer to the whole line it came from, and a value repeated
+  // in many places (an id) is one string in a value built in memory too.
+  const strings = new Map<string, string>();
+  const own = (text: string): string => {
+    let kept = strings.get(text);
+    if (kept === undefined) {
+      kept = Buffer.from(text, "utf16le").toString("utf16le");
+      strings.set(kept, kept);
+    }
+    return kept;
+  };
+  const share = (value: unknown): unknown => {
+    if (typeof value === "string") return own(value);
+    if (Array.isArray(value))
+      for (let i = 0; i < value.length; i++) value[i] = share(value[i]);
+    else if (typeof value === "object" && value !== null)
+      for (const key of Object.keys(value))
+        setField(value, key, share(Reflect.get(value, key)));
+    return value;
+  };
   try {
     const take = (): unknown[] => {
       const line = next.next();
       if (line.done) throw Error("saved body ends early");
-      const parsed: unknown = JSON.parse(line.value);
+      const parsed = share(JSON.parse(line.value));
       if (!Array.isArray(parsed)) throw Error("saved body line malformed");
       return parsed;
     };
