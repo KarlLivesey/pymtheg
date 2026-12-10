@@ -2,7 +2,7 @@
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
 import { createHash } from "node:crypto";
-import { codeAttention } from "./code-attention.js";
+import { keptCodeAttention } from "./code-attention.js";
 import {
   designBoundary,
   privateConflictText,
@@ -545,7 +545,9 @@ export async function architectureWorkIssues(
   // Linked code and drift describe today's code: only for the current version.
   const readsCode = index.id === storeActiveRevisionId(store);
   if (readsCode)
-    later.push(...(await codeAttention(architecture.root, current)));
+    later.push(
+      ...(await keptCodeAttention(architecture.root, store, current)),
+    );
   return {
     // Everything the issues are made from beyond the revision's own text:
     // two reads with one key give the same issues, so a later page of one

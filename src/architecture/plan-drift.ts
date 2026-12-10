@@ -164,6 +164,10 @@ const targets = (link: GraphLink) =>
       ? [link.targetId]
       : link.candidates.map((c) => c.id);
 
+/** Test seam: drift walks every planned connection, as it did before it
+ * read only those from records with code; the answer is the same. */
+export const driftHooks = { everyConnection: false };
+
 export async function planDrift(
   input: PlanDriftInput = {},
 ): Promise<PlanDrift> {
@@ -216,6 +220,9 @@ export async function planDrift(
         "CREATE INDEX temp.drift_parent_parent ON drift_parent (parent);",
     );
     try {
+      // A record's kind alone (a column of its row), not the whole record.
+      const kindOf = (record: string) =>
+        snapshot.records.progressFacts(record)?.kind ?? "";
       const own = db.prepare(
         "INSERT INTO drift_owner VALUES (?, ?, ?) ON CONFLICT (symbol, record) DO UPDATE SET rank = MAX(rank, excluded.rank)",
       );
@@ -225,9 +232,7 @@ export async function planDrift(
       // holding it as a member or nested symbol. So a requirement linked to
       // a function's code does not take that code's connections.
       const rankOf = (record: string, direct: boolean) =>
-        (codeRecordKinds.has(snapshot.records.record(record)?.kind ?? "")
-          ? 2
-          : 0) + (direct ? 1 : 0);
+        (codeRecordKinds.has(kindOf(record)) ? 2 : 0) + (direct ? 1 : 0);
       const ownersQuery = db.prepare(
         "SELECT record FROM drift_owner o WHERE symbol = ? AND rank = (SELECT MAX(rank) FROM drift_owner WHERE symbol = o.symbol) ORDER BY record",
       );
@@ -352,6 +357,19 @@ export async function planDrift(
       const coded = db.prepare(
         "SELECT uncertain FROM drift_record WHERE record = ?",
       );
+      // Only a record with code can give one, and only a record with code
+      // is in a code pair (a sibling met through its whole): the planned
+      // connections from those records, in plan order, are every one the
+      // passes below use.
+      const connectionsFromCode = () =>
+        driftHooks.everyConnection
+          ? snapshot.records.planned()
+          : snapshot.records.plannedFrom(
+              db
+                .prepare("SELECT record FROM drift_record ORDER BY record")
+                .all()
+                .map((r) => String(r.record)),
+            );
       const sameCode =
         "SELECT ? AS r UNION SELECT y.record FROM drift_owner x JOIN drift_owner y ON y.symbol = x.symbol WHERE x.record = ? AND x.rank % 2 = 1 AND y.rank % 2 = 1";
       const pairsBetween = db.prepare(
@@ -403,16 +421,14 @@ export async function planDrift(
       const addParent = db.prepare(
         "INSERT INTO drift_parent VALUES (?, ?) ON CONFLICT DO NOTHING",
       );
-      for (const { from, to, kind } of snapshot.records.planned())
+      for (const { from, to, kind } of connectionsFromCode())
         if (kind === "part-of") addParent.run(from, to);
       const throughSibling = db.prepare(
         "SELECT 1 FROM drift_parent s JOIN drift_pair p ON (p.a = ? AND p.b = s.record) OR (p.b = ? AND p.a = s.record) WHERE s.parent = ? AND s.record <> ? LIMIT 1",
       );
-      const kindOf = (record: string) =>
-        snapshot.records.record(record)?.kind ?? "";
       // Every planned connection, a record's parent as "part-of", streamed
       // from the plan's rows (or its document when they are behind).
-      for (const { from, to, kind } of snapshot.records.planned()) {
+      for (const { from, to, kind } of connectionsFromCode()) {
         const fromCode = coded.get(from),
           toCode = to === from ? undefined : coded.get(to);
         if (!fromCode || !toCode) continue;

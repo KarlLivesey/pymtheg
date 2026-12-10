@@ -5,6 +5,14 @@
 import { checkCodeLinks } from "../architecture/code-links.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { driftTitles } from "./drift-titles.js";
+import { codeLinkMark } from "../architecture/code-link-changes.js";
+import { openGraph } from "../architecture/code-links-graph.js";
+import {
+  keptAnswerAsync,
+  storeStateKey,
+} from "../architecture/plan-status-memo.js";
+import type { ArchitectureStore } from "../architecture/store.js";
+import * as graphStore from "../graph/store.js";
 import type { z } from "zod";
 import type { workIssueSchema } from "../architecture/schema.js";
 
@@ -17,11 +25,50 @@ const stateWords: Record<string, string> = {
   unverifiable: "its code cannot be checked",
 };
 
+/** Test seam: how many times the code checks were made (not kept). */
+export const codeAttentionHooks = { made: 0 };
+
+/** `codeAttention`, kept between reads while what it reads is as it was:
+ * the planning store (`storeStateKey`, its code links among it, and their
+ * mark) and the code index's published state. */
+export function keptCodeAttention(
+  root: string,
+  store: ArchitectureStore,
+  designLoaded = false,
+): Promise<WorkIssue[]> {
+  return keptAnswerAsync(
+    root,
+    "code attention",
+    () => {
+      const state = storeStateKey(root, store);
+      const graph = publishedGraph(root);
+      return state && graph
+        ? `${state}\u0000${graph}\u0000${codeLinkMark(store.db)}`
+        : null;
+    },
+    () => codeAttention(root, designLoaded),
+  );
+}
+/** The code index's published state; null when it has none to key by. */
+function publishedGraph(root: string): string | null {
+  const graph = openGraph(root);
+  if (!graph) return "no index";
+  try {
+    const published = graphStore.readCommandSnapshot(graph, () =>
+      graphStore.publishedCompletion(graph),
+    );
+    return published === null ? null : String(published);
+  } finally {
+    graphStore.close(graph);
+  }
+}
+
 export async function codeAttention(
   root: string,
   /** The caller loaded the design folder for this answer (CodeLinkOptions). */
   designLoaded = false,
 ): Promise<WorkIssue[]> {
+  codeAttentionHooks.made++;
   const issues: WorkIssue[] = [];
   const links = await checkCodeLinks({ root, noSync: true, designLoaded });
   for (const r of links.links) {

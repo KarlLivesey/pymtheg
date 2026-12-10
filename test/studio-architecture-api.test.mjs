@@ -1808,8 +1808,29 @@ test("a planning record shows its requirement links to code and their state afte
     assert.ok(
       change.rows.some((r) => r.kind === "added" && /n \+ 2/.test(r.text)),
     );
+    // The code checks are kept between reads while the store and the code
+    // index are as they were; a link edit makes them again.
+    const { codeAttentionHooks } = await import(
+      "../dist/studio/code-attention.js"
+    );
+    const workPage = async () =>
+      (
+        await ok(
+          "architecture/work?limit=1000&revision=" +
+            (await ok("architecture")).index.id,
+        )
+      ).items;
+    const madeBefore = codeAttentionHooks.made;
+    assert.deepEqual(await workPage(), attention);
+    assert.equal(codeAttentionHooks.made, madeBefore);
     // Accepting the change after review is the CLI/MCP refresh.
     await ok("architecture/code-links/refresh", { link: after.links[0].id });
+    assert.ok(
+      !(await workPage()).some(
+        (i) => i.kind === "linked-code" && i.id === "plan:R1",
+      ),
+    );
+    assert.equal(codeAttentionHooks.made, madeBefore + 1);
     const accepted = (await ok("architecture/code-links?record=plan:R1"))
       .links[0];
     assert.deepEqual([accepted.state, accepted.recordChanged], ["ok", false]);

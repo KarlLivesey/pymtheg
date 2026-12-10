@@ -55,6 +55,9 @@ export interface PlanRecords {
   /** Every planned connection between records, in plan order: each
    * record's connections, then its parent (`part-of`). */
   planned(): Iterable<PlannedConnection>;
+  /** `planned`, only the connections from `ids` (`R1` or `plan:R1`): the
+   * same connections, in the same order. */
+  plannedFrom(ids: readonly string[]): Iterable<PlannedConnection>;
   /** Every record, one at a time, in plan order. */
   all(): Iterable<PlanItem>;
   /** Every record of one of `kinds`, one at a time, in plan order. */
@@ -229,11 +232,13 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
       `UNION ALL SELECT NOT ${nativeSql(native, "r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of' FROM plan_records AS r WHERE r.parent = ? AND ${recordVisible(native, "r")} ` +
       "ORDER BY imported, document, position, part, ordinal",
   );
-  const planned = db.prepare(
-    `SELECT NOT ${nativeSql(native, "l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE substr(l.target, 1, 5) = 'plan:' AND ${linkVisible(native, "l")} ` +
-      `UNION ALL SELECT NOT ${nativeSql(native, "r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of', r.parent FROM plan_records AS r WHERE r.parent IS NOT NULL AND ${recordVisible(native, "r")} ` +
-      "ORDER BY imported, document, position, part, ordinal",
-  );
+  const plannedSql = (from: boolean) =>
+    `SELECT NOT ${nativeSql(native, "l.document")} AS imported, l.document, l.position, 0 AS part, l.ordinal, l.source AS from_record, l.kind, l.target AS to_record FROM plan_record_links AS l WHERE substr(l.target, 1, 5) = 'plan:' AND ${linkVisible(native, "l")}${from ? " AND l.source IN (SELECT 'plan:' || value FROM json_each(:ids))" : ""} ` +
+    `UNION ALL SELECT NOT ${nativeSql(native, "r.document")}, r.document, r.position, 1, 0, 'plan:' || r.id, 'part-of', r.parent FROM plan_records AS r WHERE r.parent IS NOT NULL AND ${recordVisible(native, "r")}${from ? " AND r.id IN (SELECT value FROM json_each(:ids))" : ""} ` +
+    "ORDER BY imported, document, position, part, ordinal";
+  const planned = db.prepare(plannedSql(false));
+  // Read only when asked for: a plan that never asks prepares nothing more.
+  let plannedFromQuery: ReturnType<Database["prepare"]> | undefined;
   const page = (
     where: string,
     args: string[],
@@ -467,6 +472,24 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
           kind: String(r.kind),
         };
     },
+    plannedFrom: function* (ids) {
+      const bares = ids.map(bare);
+      // An ID `json_each` would not read as stored: every connection,
+      // those from the IDs kept.
+      if (!bares.every(jsonReadable)) {
+        const wanted = new Set(bares);
+        for (const c of reader.planned())
+          if (wanted.has(bare(c.from))) yield c;
+        return;
+      }
+      plannedFromQuery ??= db.prepare(plannedSql(true));
+      for (const r of plannedFromQuery.iterate({ ids: JSON.stringify(bares) }))
+        yield {
+          from: String(r.from_record),
+          to: String(r.to_record),
+          kind: String(r.kind),
+        };
+    },
   };
   return reader;
 }
@@ -585,6 +608,12 @@ function fromItems(
         .filter((c) => c.to === "plan:" + bare(id))
         .map(({ from, kind }) => ({ from, kind })),
     planned: () => items.flatMap(connections),
+    plannedFrom: (ids) => {
+      const wanted = new Set(ids.map(bare));
+      return items
+        .filter((item) => wanted.has(item.id))
+        .flatMap(connections);
+    },
   };
   return reader;
 }
