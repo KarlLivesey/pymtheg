@@ -24,6 +24,7 @@ import { hostname } from "node:os";
 import {
   changesWalkRules,
   keepKnownFiles,
+  askRewalk,
   liveInventory,
   liveSource,
   noticeChange,
@@ -260,7 +261,7 @@ async function claim(sync: AutoSync): Promise<void> {
   sync.watch = watch;
   // The first capture reads the whole tree: changes made while nothing
   // watched are found by it.
-  sync.inventory.rewalk = true;
+  askRewalk(sync.inventory);
   registerSource(sync.root, sync.source);
   if (!takeLease(sync)) {
     // Not watched any more when the lease cannot be written (takeLease).
@@ -398,7 +399,7 @@ async function rewatch(sync: AutoSync): Promise<void> {
     sync.watch = watch;
     // Nothing watched while the filter loaded: read the whole tree again,
     // and count it as a notice so a sync that captured before it is followed.
-    sync.inventory.rewalk = true;
+    askRewalk(sync.inventory);
     Atomics.add(sync.inventory.counter, 0, 1);
     if (sync.mode !== "watching") return;
     sync.pending = true;

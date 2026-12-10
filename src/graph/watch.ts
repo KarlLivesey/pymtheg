@@ -12,7 +12,7 @@
  * reached; the caller then syncs on demand. A notice says only that a path
  * may have changed: the inventory reads it again (live-inventory.ts).
  */
-import { watch, type FSWatcher } from "node:fs";
+import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { folderIdentity } from "../shared/file-stat.js";
 import { readFile, readdir, statfs } from "node:fs/promises";
 import { join } from "node:path";
@@ -47,6 +47,10 @@ export interface ProjectWatch {
    * began may have watched what the check could not rely on. */
   walking: number;
   walksEnded: number;
+  /** Linux: watching again after an overflow (`relookAfterOverflow`), one
+   * at a time; another asked meanwhile runs once it ends. */
+  relooking: Promise<void> | undefined;
+  relookAgain: boolean;
 }
 
 /** Filesystems whose change events are not reliable (statfs magic numbers). */
@@ -92,6 +96,8 @@ export async function watchProject(
     identities: new Map(),
     walking: 0,
     walksEnded: 0,
+    relooking: undefined,
+    relookAgain: false,
   };
   try {
     if (process.platform === "linux")
@@ -104,11 +110,86 @@ export async function watchProject(
     closeWatch(state);
     return { unavailable: await refusal(error) };
   }
+  if (process.platform === "linux") live.add(state);
   return state;
+}
+
+/**
+ * Linux: the events this thread's inotify queue delivered in one read of it
+ * (libuv reads the queue until it is empty, each event's callback called in
+ * turn, before the loop's next check phase). A queue that overflowed loses
+ * every event past its limit (`fs.inotify.max_queued_events`), and nothing
+ * says so: the kernel queues an IN_Q_OVERFLOW event, but its watch
+ * descriptor is -1, which libuv finds no watcher for and drops as stale. An
+ * overflow leaves the queue full, so the read after it delivers about the
+ * limit: a read of half of it or more is taken as one, and every watch of
+ * the thread is set again and notices its root (`relookAfterOverflow`).
+ */
+const live = new Set<ProjectWatch>();
+let delivered = 0;
+let drainEnds: NodeJS.Immediate | undefined;
+let overflowAt: number | undefined;
+function counted(): void {
+  delivered++;
+  drainEnds ??= setImmediate(() => {
+    const read = delivered;
+    delivered = 0;
+    drainEnds = undefined;
+    overflowAt ??= Math.floor(queueLimit() / 2);
+    if (read >= overflowAt) for (const state of [...live]) relook(state);
+  });
+}
+/** The kernel's inotify queue limit (its default when it cannot be read). */
+function queueLimit(): number {
+  try {
+    const limit = Number(
+      readFileSync("/proc/sys/fs/inotify/max_queued_events", "utf8").trim(),
+    );
+    return Number.isSafeInteger(limit) && limit > 0 ? limit : 16_384;
+  } catch {
+    return 16_384;
+  }
+}
+/** Watches `state` again after events were lost (`relookAfterOverflow`):
+ * one at a time, another asked meanwhile run once it ends. */
+function relook(state: ProjectWatch): void {
+  if (state.closed) return;
+  if (state.relooking) {
+    state.relookAgain = true;
+    return;
+  }
+  state.relooking = (async () => {
+    do {
+      state.relookAgain = false;
+      await relookAfterOverflow(state);
+    } while (state.relookAgain && !state.closed);
+  })().finally(() => {
+    state.relooking = undefined;
+  });
+}
+/** After events were lost: every folder watched again (one made or replaced
+ * meanwhile among them), then the root noticed, so what the watch's owner
+ * holds of the tree is read again whole. A watch closed meanwhile stops:
+ * its walk opens nothing once it is closed. */
+async function relookAfterOverflow(state: ProjectWatch): Promise<void> {
+  if (state.closed) return;
+  for (const watcher of state.watchers.values()) watcher.close();
+  state.watchers.clear();
+  state.identities.clear();
+  try {
+    await walking(state, () => watchTree(state, "", false));
+  } catch (error) {
+    fail(state, error);
+    return;
+  }
+  if (state.closed) return;
+  if (!state.everything) watchSettings(state);
+  state.changed("");
 }
 
 export function closeWatch(state: ProjectWatch): void {
   state.closed = true;
+  live.delete(state);
   for (const watcher of state.watchers.values()) watcher.close();
   state.watchers.clear();
   state.identities.clear();
@@ -159,9 +240,10 @@ async function watchTree(
     // A folder replaced by a link after its parent listed it is watched
     // through the link (the watch follows it): a race between the listing
     // and the watch, bounded by `maxWatchedFolders` like any folder.
-    watcher = watch(join(state.root, folder), (event, name) =>
-      noticed(state, folder, ignored, event, name),
-    );
+    watcher = watch(join(state.root, folder), (event, name) => {
+      counted();
+      noticed(state, folder, ignored, event, name);
+    });
   } catch (error) {
     // Gone since its parent listed it (a tree replaced while it is walked):
     // its parent's notice of it reads it again. Only the root's absence, or
@@ -355,7 +437,10 @@ function watchSettings(state: ProjectWatch): void {
     [".git/info", "exclude", ".git/info/exclude"],
   ] as const)
     try {
+      // One watch a folder: a handle already set there stays the one.
+      if (state.watchers.has(folder)) continue;
       const watcher = watch(join(state.root, folder), (_event, changed) => {
+        counted();
         if (!state.closed && (changed === null || changed === name))
           state.changed(path);
       });
