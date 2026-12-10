@@ -154,7 +154,9 @@ function markIndexRecords(
     ).run(indexRecordsMark, recordsOfSnapshot(snapshot));
   else db.prepare("DELETE FROM meta WHERE key = ?").run(indexRecordsMark);
 }
-const holdsRecordsOf = (db: DatabaseSync, snapshot: string) =>
+/** Whether the index records the store holds are those of snapshot
+ * `snapshot` (`markIndexRecords`). */
+export const holdsRecordsOf = (db: DatabaseSync, snapshot: string) =>
   db.prepare("SELECT value FROM meta WHERE key = ?").get(indexRecordsMark)
     ?.value === recordsOfSnapshot(snapshot);
 export function recordedHistoryBytes(db: DatabaseSync): number {
