@@ -35,6 +35,7 @@ import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
+import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import {
   holdPlanning,
   stopPlanningWatch,
@@ -76,6 +77,8 @@ export async function startStudio(options: {
   service: StudioService;
   /** The design folder's watch (design-watch.ts), as its state says. */
   design: DesignWatch;
+  /** Settles once the design load Studio starts with has ended. */
+  designLoaded: Promise<void>;
   close: () => Promise<void>;
 }> {
   const input = await realpath(options.path);
@@ -115,7 +118,12 @@ export async function startStudio(options: {
   ];
   const streams = new Set<ServerResponse>();
   // The design folder's watch, once started (below).
-  const designWatched: { watch?: DesignWatch; withdraw?: () => void } = {};
+  const designWatched: {
+    watch?: DesignWatch;
+    withdraw?: () => void;
+    /** The design load started with Studio, settled. */
+    load?: Promise<void>;
+  } = {};
   // Set once Studio starts closing: nothing more is read or announced.
   let closing = false;
   // A planning store change by any process tells open screens the head
@@ -238,6 +246,8 @@ export async function startStudio(options: {
     closing = true;
     designWatched.withdraw?.();
     if (designWatched.watch) await stopDesignWatch(designWatched.watch);
+    // Stopping the watch stops the start-up load's wait for the lock.
+    await designWatched.load;
     stopPlanningWatch(planning);
     stopCodeWatch(code);
     await studio.close(service);
@@ -250,7 +260,7 @@ export async function startStudio(options: {
   };
   const stopServer = () =>
     new Promise<void>((yes, no) => server.close((e) => (e ? no(e) : yes())));
-  let design: DesignWatch;
+  let design: DesignWatch, designLoaded: Promise<void>;
   try {
     // Clients are served only once both watchers hold the state they
     // compare with, so a change made after any read a client can make is
@@ -277,6 +287,18 @@ export async function startStudio(options: {
     // Reads in this process take the watch's word that the folder has not
     // changed, while it can give one (design-vouch.ts).
     designWatched.withdraw = vouchForReads(root, () => designWord(design));
+    // The design is loaded now, by the check the first read would make, so
+    // the first screen does not wait for all of it: a read arriving while
+    // it runs shares it (design-sync.ts). Whatever it finds is reported to
+    // that read, as its own check would report it; start-up does not wait.
+    designLoaded = designWatched.load = loadDesignTextForRead(
+      root,
+      undefined,
+      design.abort.signal,
+    ).then(
+      () => undefined,
+      () => undefined,
+    );
   } catch (error) {
     // A port in use, say: nothing startup made is left running.
     await release();
@@ -288,6 +310,7 @@ export async function startStudio(options: {
     token,
     service,
     design,
+    designLoaded,
     close: async () => {
       await release();
       await stopServer();

@@ -137,15 +137,19 @@ export function designLockWaited(
   });
 }
 
-/** `waiting`, or the abort of `signal`, whichever comes first. */
-function untilAborted(waiting: Promise<void>, signal: AbortSignal) {
+/** `waiting` (which does not fail), or the abort of `signal`, whichever
+ * comes first. */
+export function untilAborted<T>(
+  waiting: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
   signal.throwIfAborted();
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<T>((resolve, reject) => {
     const stop = () => reject(signal.reason as Error);
     signal.addEventListener("abort", stop, { once: true });
-    void waiting.then(() => {
+    void waiting.then((value) => {
       signal.removeEventListener("abort", stop);
-      resolve();
+      resolve(value);
     });
   });
 }
