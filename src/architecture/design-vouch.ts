@@ -128,6 +128,9 @@ function heldDigest(root: string): string | null {
   }
 }
 
+/** Now, on the clock vouches are aged by. */
+export const vouchClock = () => clock();
+
 /** Whether a read of `root` is vouched for: no check needed. */
 export function vouched(root: string): boolean {
   const vouch = vouches.get(root);

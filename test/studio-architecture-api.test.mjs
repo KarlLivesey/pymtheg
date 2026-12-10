@@ -1416,9 +1416,12 @@ test("a planning record shows its requirement links to code and their state afte
     }
     await storeHolds(async () => (await storedTitle("R1")) === "Held");
     // A Studio started while the folder holds an edit not yet loaded loads
-    // it at start, waiting for the design lock as any load does. Closing that
-    // Studio ends the wait; in another, a read arriving meanwhile takes that
-    // load's outcome, and no second check runs.
+    // it at start, waiting for the design lock as any load does; a second
+    // started then shares that load. Each closes while the lock is still
+    // held: the second stops waiting for the shared load, and the first's
+    // load stops waiting for the lock. In another Studio, a read arriving
+    // while its start-up load waits takes that load's outcome, and no second
+    // check runs.
     const { loadDesignTextForRead } = await import(
       "../dist/architecture/design-sync.js"
     );
@@ -1431,10 +1434,13 @@ test("a planning record shows its requirement links to code and their state afte
     startLock.exec("BEGIN IMMEDIATE");
     await retitle("At start");
     await designLockWaited(root, (w) => w.queued + w.polling === 1);
-    const closed = await startStudio({ path: root });
+    const firstAtStart = await startStudio({ path: root });
     await designLockWaited(root, (w) => w.queued + w.polling === 2);
-    await closed.close();
-    await closed.designLoaded;
+    const secondAtStart = await startStudio({ path: root });
+    await secondAtStart.close();
+    await secondAtStart.designLoaded;
+    await firstAtStart.close();
+    await firstAtStart.designLoaded;
     const waiters = designLockWaiters(root);
     assert.equal(waiters.queued + waiters.polling, 1);
     const warm = await startStudio({ path: root });
@@ -1928,8 +1934,23 @@ test("a planning record shows its requirement links to code and their state afte
         );
         await ok("overview");
         assert.equal(await titleOf(), "Kept");
+        // Past the vouch's lifetime a read checks in full; a read arriving
+        // when that check began a lifetime ago does not take its outcome,
+        // and checks on its own after it.
+        const holder = new DatabaseSync(
+          join(dirname(storagePath(root, "planning")), "design.lock"),
+        );
+        holder.exec("BEGIN IMMEDIATE");
         now = vouchLifetimeMs;
-        await ok("overview");
+        const checksBefore = vouchedChecks(app.service.root);
+        const older = loadDesignTextForRead(app.service.root);
+        await designLockWaited(root, (w) => w.queued + w.polling === 1);
+        now = 2 * vouchLifetimeMs;
+        const later = loadDesignTextForRead(app.service.root);
+        holder.exec("ROLLBACK");
+        holder.close();
+        await Promise.all([older, later]);
+        assert.equal(vouchedChecks(app.service.root), checksBefore + 2);
         assert.equal(await titleOf(), "Unnoticed");
         // A folder made with its notice lost is read by the next full
         // check, but not watched: no read is vouched for while it is there.
@@ -1950,7 +1971,7 @@ test("a planning record shows its requirement links to code and their state afte
         };
         await mkdir(notes);
         await writeFile(join(notes, "a.md"), "First\n");
-        now = 2 * vouchLifetimeMs;
+        now = 3 * vouchLifetimeMs;
         await ok("overview");
         assert.equal(await noteText(), "First\n");
         await writeFile(join(notes, "a.md"), "Second\n");
