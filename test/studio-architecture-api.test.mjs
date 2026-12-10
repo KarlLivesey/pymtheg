@@ -1909,6 +1909,20 @@ test("a planning record shows its requirement links to code and their state afte
       made = codeAttentionHooks.made;
       assert.deepEqual(await workPage(), attention);
       assert.equal(codeAttentionHooks.made, made);
+      // An answer a part of which failed (drift, once) is given, not kept:
+      // the next read makes the checks again, and that one is kept.
+      await ok("architecture/code-links/refresh", { link: after.links[0].id });
+      await awaited(settled, "auto-sync settled");
+      codeAttentionHooks.beforeDrift = () => {
+        codeAttentionHooks.beforeDrift = undefined;
+        throw Error("drift failed once");
+      };
+      made = codeAttentionHooks.made;
+      await workPage();
+      await workPage();
+      await workPage();
+      assert.equal(codeAttentionHooks.made, made + 2);
+      made = codeAttentionHooks.made;
       // A source edit the watch notices, indexed or not yet: made again.
       const noticed = local.autoSync.source.notices();
       await writeFile(join(root, "other.ts"), "export const other = 1;\n");
@@ -1918,18 +1932,13 @@ test("a planning record shows its requirement links to code and their state afte
       );
       await workPage();
       assert.equal(codeAttentionHooks.made, made + 1);
-      // Accepting the change after review (the CLI/MCP refresh), a link
-      // edit: made again, without the linked-code issue.
-      await awaited(settled, "auto-sync settled");
-      await workPage();
-      made = codeAttentionHooks.made;
-      await ok("architecture/code-links/refresh", { link: after.links[0].id });
+      // The link refreshed above (accepting the change after review, a link
+      // edit) took the linked-code issue away.
       assert.ok(
         !(await workPage()).some(
           (i) => i.kind === "linked-code" && i.id === "plan:R1",
         ),
       );
-      assert.equal(codeAttentionHooks.made, made + 1);
     } finally {
       await stopProjectSync(local);
     }

@@ -14,7 +14,9 @@ import {
 import type { ArchitectureStore } from "../architecture/store.js";
 import * as graphStore from "../graph/store.js";
 import { registeredSource } from "../graph/live-inventory.js";
-import { createHash } from "node:crypto";
+import { statSync } from "node:fs";
+import { storagePath } from "../storage/local.js";
+import { PlanVersionError } from "../architecture/plan-versions.js";
 import type { z } from "zod";
 import type { workIssueSchema } from "../architecture/schema.js";
 
@@ -27,8 +29,11 @@ const stateWords: Record<string, string> = {
   unverifiable: "its code cannot be checked",
 };
 
-/** Test seam: how many times the code checks were made (not kept). */
-export const codeAttentionHooks = { made: 0 };
+/** Test seams: how many times the code checks were made (not kept), and a
+ * hook run before drift is read (a test makes it fail once). */
+export const codeAttentionHooks: { made: number; beforeDrift?: () => void } = {
+  made: 0,
+};
 
 /** Answers of more issues than this are made again on each read rather
  * than kept: memory stays flat however much the checks find. */
@@ -58,22 +63,24 @@ export function keptCodeAttention(
           )
         : null;
     },
-    () => codeAttention(root, designLoaded),
-    (issues) => issues.length <= keptIssueLimit,
-  );
+    () => codeChecks(root, designLoaded),
+    // An answer a part of which failed is given, never kept.
+    (checks) => checks.complete && checks.issues.length <= keptIssueLimit,
+  ).then((checks) => checks.issues);
 }
-/** A digest of the code index's published state; null when it has none to
- * key by. */
+/** The code index's published state, read small: the store file's
+ * identity and the sequence each publication advances (and any graph write
+ * removes), so a hit reads no inventory; null when it has none to key by. */
 function publishedGraph(root: string): string | null {
   const graph = openGraph(root);
   if (!graph) return "no index";
   try {
-    const published = graphStore.readCommandSnapshot(graph, () =>
-      graphStore.publishedCompletion(graph),
+    const sequence = graphStore.readCommandSnapshot(graph, () =>
+      graphStore.completionSequence(graph),
     );
-    return published === null
-      ? null
-      : createHash("sha256").update(JSON.stringify(published)).digest("hex");
+    if (sequence === null) return null;
+    const file = statSync(storagePath(root, "graph"), { bigint: true });
+    return `${file.dev}:${file.ino}:${sequence}`;
   } finally {
     graphStore.close(graph);
   }
@@ -84,6 +91,15 @@ export async function codeAttention(
   /** The caller loaded the design folder for this answer (CodeLinkOptions). */
   designLoaded = false,
 ): Promise<WorkIssue[]> {
+  return (await codeChecks(root, designLoaded)).issues;
+}
+
+/** The code checks' issues, and whether every part was read: drift that
+ * failed (other than for a project with no plan) leaves it incomplete. */
+async function codeChecks(
+  root: string,
+  designLoaded: boolean,
+): Promise<{ issues: WorkIssue[]; complete: boolean }> {
   codeAttentionHooks.made++;
   const issues: WorkIssue[] = [];
   const links = await checkCodeLinks({ root, noSync: true, designLoaded });
@@ -101,10 +117,19 @@ export async function codeAttention(
       target: r.link.symbol.path,
     });
   }
-  // Drift needs plan versions; a project without them has none to report.
-  const drift = await planDrift({ root, noSync: true, designLoaded }).catch(
-    () => null,
-  );
+  // Drift needs a plan; a project without one has none to report. Any
+  // other failure is reported by leaving the answer incomplete.
+  let complete = true;
+  const drift = await Promise.resolve()
+    .then(() => {
+      codeAttentionHooks.beforeDrift?.();
+      return planDrift({ root, noSync: true, designLoaded });
+    })
+    .catch((error: unknown) => {
+      if (!(error instanceof PlanVersionError && error.code === "no-plan"))
+        complete = false;
+      return null;
+    });
   // Records by title (by ID when the record has none), as the graph names them.
   const titles = drift
     ? await driftTitles(
@@ -137,5 +162,5 @@ export async function codeAttention(
   if (total > listed)
     for (const issue of issues)
       if (issue.kind === "plan-drift") issue.kindTotal = total;
-  return issues;
+  return { issues, complete };
 }

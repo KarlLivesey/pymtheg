@@ -46,7 +46,12 @@ import {
   syncLease,
   type SyncLease,
 } from "./sync-lease.js";
-import { closeWatch, watchProject, type ProjectWatch } from "./watch.js";
+import {
+  closeWatch,
+  watchHolds,
+  watchProject,
+  type ProjectWatch,
+} from "./watch.js";
 
 export type AutoSyncMode =
   /** Not started, or opted out (`PYMTHEG_AUTO_SYNC=0`, `graph.autoSync`). */
@@ -154,12 +159,10 @@ export function startAutoSync(
     source: {
       ...liveSource(inventory),
       capture: (signal) => captureWatched(sync, signal),
-      settled: () =>
-        !sync.closed &&
-        !!sync.watch &&
-        sync.mode === "watching" &&
-        !sync.pending &&
-        !sync.syncing,
+      settled: () => {
+        const status = autoSyncStatus(sync);
+        return !sync.closed && status.mode === "watching" && !status.pending;
+      },
     },
     lease: syncLease(options.leasePath),
     watch: undefined,
@@ -213,10 +216,12 @@ export function autoSyncStatus(sync: AutoSync | undefined): AutoSyncStatus {
   return {
     mode: sync.mode,
     // While watching, no watcher means a rewatch gap: edits go unnoticed.
+    // Nor while its watches are being set or set again (an overflow's
+    // recovery closes them all until its root is noticed).
     pending:
       sync.pending ||
       !!sync.syncing ||
-      (sync.mode === "watching" && !sync.watch),
+      (sync.mode === "watching" && (!sync.watch || !watchHolds(sync.watch))),
     ...(sync.reason ? { reason: sync.reason } : {}),
     ...(sync.syncing && sync.progress ? { progress: sync.progress } : {}),
   };

@@ -187,6 +187,12 @@ async function relookAfterOverflow(state: ProjectWatch): Promise<void> {
   state.changed("");
 }
 
+/** Whether the watch holds every folder now: not closed, with no walk
+ * setting watches and no recovery after an overflow under way (one closes
+ * every watch until its root is noticed). */
+export const watchHolds = (state: ProjectWatch): boolean =>
+  !state.closed && !state.relooking && state.walking === 0;
+
 export function closeWatch(state: ProjectWatch): void {
   state.closed = true;
   live.delete(state);
