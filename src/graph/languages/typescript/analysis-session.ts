@@ -2,6 +2,7 @@
 // Programs and checkers for one config's roots (sessions), rebuilt after
 // compiler overflows and exceptions, and the checker wrapper that attributes
 // a compiler exception to the file last asked about.
+import { isStackLimit } from "./nesting-limit.js";
 import ts from "typescript";
 import { boundedPhase, checkerCall, setCallBound } from "./checker-bound.js";
 import { nonReturningFlow } from "./flow.js";
@@ -24,8 +25,6 @@ import {
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
 
-const isStackLimit = (error: unknown) =>
-  error instanceof RangeError && /call stack/i.test(error.message);
 /** Files a session fails for compiler exceptions before failing the rest. */
 const MAX_COMPILER_FAILURES = 100;
 /**

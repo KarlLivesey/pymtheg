@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { isStackLimit } from "./nesting-limit.js";
 import { compare } from "../../index.js";
 import type { ContextFile, GraphFile } from "../../types.js";
 import type { ProjectGroup } from "./project.js";
@@ -153,6 +154,26 @@ export function readConfigs(
       ? ts.flattenDiagnosticMessageText(diagnostics[0]!.messageText, " ")
       : undefined;
   };
+  /**
+   * A config's parse and its value, or why it is unreadable: a syntax
+   * error, or the compiler running out of stack reading it (deeply nested
+   * JSON), which is reported as one.
+   */
+  const readJson = (
+    path: string,
+    text: string,
+  ): { source?: ts.TsConfigSourceFile; unreadable?: string; raw?: unknown } => {
+    try {
+      const source = ts.parseJsonText(path, text);
+      const unreadable = syntaxError(source);
+      return unreadable
+        ? { source, unreadable }
+        : { source, raw: ts.convertToObject(source, []) as unknown };
+    } catch (error) {
+      if (!isStackLimit(error)) throw error;
+      return { unreadable: "nested too deeply to read" };
+    }
+  };
   for (const config of configs) {
     const group: ProjectGroup = {
       config: config.path,
@@ -165,11 +186,10 @@ export function readConfigs(
     const fail = (message: string) => {
       group.failure ??= message;
     };
-    const source = ts.parseJsonText(toVirtual(config.path), config.text);
-    const syntax = syntaxError(source);
-    const raw = syntax
-      ? undefined
-      : (ts.convertToObject(source, []) as unknown);
+    const read = readJson(toVirtual(config.path), config.text);
+    const source = read.source;
+    const syntax = read.unreadable;
+    const raw = read.raw;
     if (syntax) fail(`Unreadable TypeScript config ${config.path}: ${syntax}`);
     else if (raw === null || typeof raw !== "object" || Array.isArray(raw))
       fail(`Unreadable TypeScript config ${config.path}: not an object`);
@@ -249,18 +269,15 @@ export function readConfigs(
         if (seen.has(context.path)) continue;
         seen.add(context.path);
         extended.add(context.path);
-        const baseSource = ts.parseJsonText(
-          toVirtual(context.path),
-          context.text,
-        );
-        const baseSyntax = syntaxError(baseSource);
+        const baseRead = readJson(toVirtual(context.path), context.text);
+        const baseSyntax = baseRead.unreadable;
         if (baseSyntax) {
           fail(
             `TypeScript config ${from} extends ${context.path}, which is unreadable: ${baseSyntax}`,
           );
           break;
         }
-        const parsed = ts.convertToObject(baseSource, []) as unknown;
+        const parsed = baseRead.raw;
         if (
           parsed === null ||
           typeof parsed !== "object" ||
@@ -310,7 +327,7 @@ export function readConfigs(
           `${config.path}: references "${value}", which is missing from the snapshot`,
         );
     }
-    if (!syntax) {
+    if (!syntax && source) {
       configRead.installed = false;
       const jsconfig = posix.basename(config.path).startsWith("jsconfig");
       const parsed = ts.parseJsonSourceFileConfigFileContent(

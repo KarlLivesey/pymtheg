@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { NestingLimit, parsedWithinLimit } from "./nesting-limit.js";
 import ts from "typescript";
 import { createBuiltins, MODULE } from "./rename-builtins.js";
 import { findDynamicScope, reassignedWrapperParams } from "./rename-dynamic.js";
@@ -110,7 +111,7 @@ export function classify(
   text: string,
   options: { esm?: boolean } = {},
 ): Occurrence[] {
-  const file = ts.createSourceFile(
+  const file = parsedWithinLimit(
     path,
     text,
     ts.ScriptTarget.Latest,
@@ -307,7 +308,11 @@ export function renameShadowed(
     return {
       text,
       ...empty,
-      error: `Scope analysis of require/module/exports failed: ${error instanceof Error ? error.message : String(error)}`,
+      // Past the nesting limit: its fixed reason (nesting-limit.ts).
+      error:
+        error instanceof NestingLimit
+          ? error.message
+          : `Scope analysis of require/module/exports failed: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
   // Declaration names of a real binding stay (e.g. `var require;` alone).

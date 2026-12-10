@@ -8,6 +8,7 @@
  * analysis then writes the file whole.
  */
 import ts from "typescript";
+import { NestingLimit } from "./nesting-limit.js";
 import type { Json, LinkDraft, SymbolDraft } from "../../types.js";
 import { syntaxFailure, syntaxSource } from "./project-syntax.js";
 import {
@@ -145,7 +146,14 @@ export function outlineSource(
   path: string,
   text: string,
 ): { symbols: SymbolDraft[]; links: LinkDraft[] } | undefined {
-  const source = syntaxSource(path, text);
+  let source: ts.SourceFile;
+  try {
+    source = syntaxSource(path, text);
+  } catch (error) {
+    // Past the nesting limit: failed, as a file with a syntax error is.
+    if (error instanceof NestingLimit) return undefined;
+    throw error;
+  }
   // Without a byte-order mark the syntax check reads this same parse.
   const bom = text.startsWith("\uFEFF");
   if (syntaxFailure(path, text, [], bom ? undefined : source)) return undefined;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { parseWithinLimit } from "./nesting-limit.js";
 
 /**
  * The global names an installed `@types/node` declares or merges into, read
@@ -130,7 +131,10 @@ export function readNodeGlobals(
     const text = host.readFile(path);
     // An unreadable file of the package may declare anything.
     if (text === undefined) return undefined;
-    const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
+    // Past the nesting limit, as an unreadable file (nesting-limit.ts).
+    const parsed = parseWithinLimit(path, text, ts.ScriptTarget.Latest);
+    if ("failure" in parsed) return undefined;
+    const source = parsed.source;
     for (const reference of source.referencedFiles) {
       const next = posix.normalize(
         posix.join(posix.dirname(path), reference.fileName),

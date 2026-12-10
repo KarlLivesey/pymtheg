@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { parsedWithinLimit } from "./nesting-limit.js";
 import { validSourceRange } from "../../identity.js";
 import type { Diagnostic, Json, ParseResult } from "../../types.js";
 import { extractFile, type TargetFact } from "./extract.js";
@@ -43,7 +44,7 @@ function sectionResult(
   const projected =
     text.slice(0, start).replace(/[^\r\n\u2028\u2029]/g, " ") +
     text.slice(start, end);
-  const source = ts.createSourceFile(
+  const source = parsedWithinLimit(
     filename,
     projected,
     ts.ScriptTarget.Latest,
