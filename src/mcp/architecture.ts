@@ -23,6 +23,7 @@ import type { AgentWorkspace } from "./workspace.js";
 import * as studio from "../studio/service.js";
 import { keptView } from "../studio/service-revision-index.js";
 import { designBoundary } from "../architecture/design-local.js";
+import { loadDesignTextForRead } from "../architecture/design-sync.js";
 import { sourceRegistryPath } from "../architecture/import-merge.js";
 
 /** How many of `items` are `wanted`. */
@@ -66,7 +67,11 @@ async function shownStatus(
   let statuses: Record<string, string>;
   try {
     statuses = (
-      await planCodeStatuses({ root: workspace.root, storedGraph: true })
+      await planCodeStatuses({
+        root: workspace.root,
+        storedGraph: true,
+        designLoaded: true,
+      })
     ).statuses;
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
@@ -218,6 +223,17 @@ export function registerArchitectureTools(
         throw Error(
           "Continue search with the revision returned by its first page",
         );
+      // The design folder is checked first, as plan_versions and Studio's
+      // reads check it: a file edited by hand is loaded before the view is
+      // read, and the reads below are told so (designLoaded), so none loads
+      // it mid-call under a view read before. A named revision never
+      // changes: it needs no check.
+      if (!a.revision)
+        await loadDesignTextForRead(
+          workspace.root,
+          undefined,
+          ctx.mcpReq.signal,
+        );
       // The records listing reads the revision as Studio's records page
       // does (keptView: the active revision's planning records from the
       // rows, an earlier revision as a side), never its whole index.
@@ -308,6 +324,7 @@ export function registerArchitectureTools(
                 workspace.access,
                 index.id,
                 ctx.mcpReq.signal,
+                true,
               ),
             ),
           );
@@ -438,6 +455,7 @@ export function registerArchitectureTools(
             workspace.access,
             index.id,
             a.id,
+            true,
           );
           const content =
             Buffer.byteLength(json(record.data)) > 128 * 1024

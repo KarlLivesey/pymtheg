@@ -539,6 +539,9 @@ export async function architectureRecord(
   architecture: ArchitectureAccess,
   revision: string,
   id: string,
+  /** The caller checked the design folder for this answer already (as
+   * CodeLinkOptions' `designLoaded`): it is not checked again. */
+  designLoaded = false,
 ) {
   const store = await architectureAccess.open(architecture),
     // The rows' view of the active revision while they are current: the
@@ -570,6 +573,7 @@ export async function architectureRecord(
             root: architecture.root,
             storedGraph: true,
             revision: index.id,
+            designLoaded,
           }).then(
             (answers) => answers?.get(id) ?? byStatus(),
             () => byStatus(),

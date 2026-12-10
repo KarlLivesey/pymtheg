@@ -95,11 +95,8 @@ async function subdirectoryReadSeesOutsideEdit() {
         env: { ...process.env },
       }),
     );
-    return async (args) => {
-      const r = await client.callTool({
-        name: "plan_versions",
-        arguments: args,
-      });
+    return async (args, name = "plan_versions") => {
+      const r = await client.callTool({ name, arguments: args });
       assert.equal(r.isError, undefined, JSON.stringify(r));
       return r.structuredContent;
     };
@@ -114,6 +111,11 @@ async function subdirectoryReadSeesOutsideEdit() {
       id: "v0",
       items: [{ item: "S1", title: "Original title" }],
     });
+    // read_architecture, its store already open, loads the edit first
+    // too: the new title, under the revision that loaded it.
+    const record = () =>
+      atRoot({ section: "record", id: "plan:S1" }, "read_architecture");
+    const before = await record();
     const file = join(root, ".pymtheg/design/plan/records/S1.json");
     await writeFile(
       file,
@@ -122,11 +124,18 @@ async function subdirectoryReadSeesOutsideEdit() {
         '"title": "Edited title"',
       ),
     );
+    const after = await record();
+    assert.equal(after.data.title, "Edited title");
+    assert.notEqual(after.revision, before.revision);
     for (const read of [inSrc, atRoot])
       assert.equal(
         (await read({ action: "item", item: "S1" })).title,
         "Edited title",
       );
+    assert.equal(
+      (await atRoot({ action: "item", item: "S1" })).revision,
+      after.revision,
+    );
   } finally {
     for (const client of clients) await client.close();
     await rm(root, { recursive: true, force: true });
