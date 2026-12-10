@@ -107,7 +107,7 @@ import {
   written,
   writtenRevision,
 } from "./design-marks.js";
-import { ownRender, ownRenderMark, writeOwn } from "./design-own.js";
+import { writeOwn } from "./design-own.js";
 import { withKnownJson } from "./json.js";
 import {
   conflictMarked,
@@ -132,17 +132,6 @@ function texts(state: FolderState): DesignText {
   const text: DesignText = new Map();
   for (const [path, file] of state) text.set(path, file.text!);
   return text;
-}
-
-/** The folder the store holds as the store would write it (`heldRender`):
- * made from the kept files' own digests while some are kept in their
- * author's form (design-own.ts); undefined when the folder is the store's
- * own text, or when those entries no longer describe it. */
-function heldRenderOf(store: ArchitectureStore): string | undefined {
-  const value = meta(store, heldRender);
-  return value === ownRenderMark
-    ? ownRender(store.db, meta(store, written))
-    : value;
 }
 
 /** Whether a store's head holds a private source's documents, which the
@@ -1160,7 +1149,7 @@ async function reconcile(
     }
     // Changed since it was held: compared with its own text of the folder
     // it loaded when that differs from the folder's bytes (`heldRender`).
-    const heldAs = heldRenderOf(store) ?? last;
+    const heldAs = meta(store, heldRender) ?? last;
     const storeChanged =
       last === undefined
         ? !empty(held)
@@ -1253,7 +1242,7 @@ async function reconcile(
       [heldPlan]: ownForm ? headPlanKey(store) : null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
       [heldRule]: loadRule,
-      [heldRender]: render === digest ? null : ownForm ? ownRenderMark : render,
+      [heldRender]: render === digest ? null : render,
       [loadedFolder]: digest,
     },
     () => {

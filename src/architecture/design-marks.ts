@@ -7,6 +7,7 @@ import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import {
   heldDigestMark,
   manifestOf,
+  readManifest,
   stateDigest,
   writeManifest,
   writeManifestChanges,
@@ -14,7 +15,7 @@ import {
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
-import { ownRenderMark, readOwn, writeOwn } from "./design-own.js";
+import { readOwn, renderWithOwn, writeOwn } from "./design-own.js";
 import {
   forgetDesignChanges,
   trackedChanges,
@@ -154,7 +155,14 @@ export function holdFolder(
     },
     ownForm,
   );
-  return hold(store, digest, seen, also, own, () =>
+  const render =
+    own.kept.size > 0
+      ? renderWithOwn(
+          Array.from(state, ([path, file]) => [path, file.digest] as const),
+          own.kept,
+        )
+      : null;
+  return hold(store, digest, seen, also, own, render, () =>
     writeManifest(store.db, previous, manifestOf(state), digest),
   );
 }
@@ -180,7 +188,21 @@ export function holdFolderChanges(
     ]),
   );
   const own = carryOwn(store, (path) => !changes.has(path));
-  return hold(store, digest, seen, also, own, () =>
+  let render: string | null = null;
+  if (own.kept.size > 0) {
+    // The held manifest with these changes: every file's digest.
+    const next = new Map(
+      Array.from(readManifest(store.db), ([path, entry]) => [
+        path,
+        entry.digest,
+      ]),
+    );
+    for (const [path, entry] of entries)
+      if (entry) next.set(path, entry.digest);
+      else next.delete(path);
+    render = renderWithOwn(next, own.kept);
+  }
+  return hold(store, digest, seen, also, own, render, () =>
     writeManifestChanges(store.db, entries, digest),
   );
 }
@@ -190,7 +212,7 @@ export function holdFolderChanges(
  * the entries change. None when they do not describe the folder held now
  * (or `ownForm` is false): the folder left is the store's own text. */
 interface OwnCarry {
-  kept: number;
+  kept: Map<string, string>;
   change: { all?: boolean; drop?: string[] };
 }
 function carryOwn(
@@ -199,11 +221,11 @@ function carryOwn(
   ownForm = true,
 ): OwnCarry {
   const previous = ownForm ? readOwn(store.db, meta(store, written)) : null;
-  if (!previous) return { kept: 0, change: { all: true } };
+  if (!previous) return { kept: new Map(), change: { all: true } };
   const drop: string[] = [];
-  let kept = 0;
-  for (const path of previous.keys())
-    if (unchanged(path)) kept++;
+  const kept = new Map<string, string>();
+  for (const [path, own] of previous)
+    if (unchanged(path)) kept.set(path, own);
     else drop.push(path);
   return { kept, change: { drop } };
 }
@@ -214,6 +236,9 @@ function hold(
   seen: readonly string[],
   also: Record<string, string | null>,
   own: OwnCarry,
+  /** The folder as the store would write it, when some files are kept in
+   * their author's form; null when the folder is the store's own text. */
+  render: string | null,
   manifest: () => void,
 ) {
   return setMeta(
@@ -224,8 +249,8 @@ function hold(
       [dirty]: null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
       // The folder as the store would write it: the folder itself, unless
-      // some files are kept in their author's form (made when read).
-      [heldRender]: own.kept ? ownRenderMark : null,
+      // some files are kept in their author's form.
+      [heldRender]: render,
       // The first folder a store holds is this release's own text.
       ...(meta(store, written) === undefined ? { [heldRule]: loadRule } : {}),
       ...also,

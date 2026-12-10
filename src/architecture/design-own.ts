@@ -14,16 +14,12 @@
  * store's own form is made whole once, as it was before them.
  */
 import type { DatabaseSync as Database } from "node:sqlite";
-import { folderDigest, readManifest } from "./design-folder.js";
+import { folderDigest } from "./design-folder.js";
 
 const table =
   "CREATE TABLE IF NOT EXISTS design_text_own (path TEXT PRIMARY KEY, digest TEXT NOT NULL)";
 /** The meta row naming the folder digest the entries describe. */
 const ownMark = "design-text-own";
-/** `heldRender`'s value while the entries give it: the digest is made from
- * the manifest and the entries when a reader asks (`ownRender`). */
-export const ownRenderMark = "own";
-
 /** The kept files' own-text digests, by path, when they describe the
  * folder the store holds (`held`, its digest); null when they do not. */
 export function readOwn(
@@ -74,26 +70,16 @@ export function writeOwn(
   ).run(ownMark, digest);
 }
 
-/** Whether any kept file is in its author's form (entries that describe
- * the held folder `held`). */
-export function holdsOwn(db: Database, held: string | undefined): boolean {
-  const own = readOwn(db, held);
-  return !!own && own.size > 0;
-}
-
-/** The folder the store holds as the store would write it: each file's
- * digest from the manifest, or its own text's where it is kept in its
- * author's form. Undefined when the entries do not describe that folder. */
-export function ownRender(
-  db: Database,
-  held: string | undefined,
-): string | undefined {
-  const own = readOwn(db, held);
-  if (!own) return undefined;
+/** The folder as the store would write it (`heldRender`): each file's
+ * digest, or its own text's where it is kept in its author's form. */
+export function renderWithOwn(
+  digests: Iterable<readonly [string, string]>,
+  own: ReadonlyMap<string, string>,
+): string {
   return folderDigest(
     Array.from(
-      readManifest(db),
-      ([path, entry]) => [path, own.get(path) ?? entry.digest] as const,
+      digests,
+      ([path, digest]) => [path, own.get(path) ?? digest] as const,
     ),
   );
 }

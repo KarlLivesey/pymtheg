@@ -55,7 +55,7 @@ import {
 } from "./design-next.js";
 import { fileName } from "./design-text.js";
 import { sourceRegistry } from "./import-merge.js";
-import { ownRenderMark, readOwn, writeOwn } from "./design-own.js";
+import { readOwn, renderWithOwn, writeOwn } from "./design-own.js";
 import { withKnownJson } from "./json.js";
 import { planRowsFresh } from "./plan-rows.js";
 import { canonicalFrom, planItemSchema } from "./schema.js";
@@ -175,8 +175,7 @@ async function applyChanged(
     // The folder is the store's own text, or the files kept in their
     // author's form are known (design-own.ts).
     (meta(store, heldRender) !== undefined &&
-      (meta(store, heldRender) !== ownRenderMark ||
-        !readOwn(db, meta(store, written)))) ||
+      !readOwn(db, meta(store, written))?.size) ||
     [dirty, loading, writing].some((key) => meta(store, key) !== undefined) ||
     trackedChanges(db).length ||
     !planRowsFresh(db)
@@ -248,7 +247,8 @@ async function applyChanged(
   // changed record file is in the store's own form (`readChanged`).
   const own = readOwn(db, meta(store, written));
   const dropped = [...changes.keys()].filter((path) => own?.has(path));
-  const kept = own ? own.size - dropped.length : 0;
+  const kept = new Map(own);
+  for (const path of dropped) kept.delete(path);
   // As a full load writes it (design-sync.ts `reconcile`).
   await setMeta(store, { [loading]: digest });
   await withKnownJson(values, () =>
@@ -272,7 +272,12 @@ async function applyChanged(
       [heldPlan]: headPlanKey(store),
       [tracked]: tracksDesignChanges(db) ? trackedForm : null,
       [heldRule]: loadRule,
-      [heldRender]: kept ? ownRenderMark : null,
+      [heldRender]: kept.size
+        ? renderWithOwn(
+            Array.from(nextManifest, ([path, entry]) => [path, entry.digest]),
+            kept,
+          )
+        : null,
       [loadedFolder]: digest,
     },
     () => {
