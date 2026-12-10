@@ -517,4 +517,3 @@ function resultCounts(
     observedLinks: length(data?.observedLinks),
   };
 }
-

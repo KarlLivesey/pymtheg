@@ -147,7 +147,7 @@ export function captureSymbol(
 }
 
 /** `captureSymbol` of each of `symbols`, read from one graph snapshot with
- * one view. A symbol gone from the graph since it was chosen fails them
+ * one view, one symbol's files held at a time. A symbol gone from the graph since it was chosen fails them
  * all, as it fails a single capture. */
 export function captureSymbols(
   root: string,
@@ -158,11 +158,12 @@ export function captureSymbols(
   if (!symbols.length) return [];
   const codeGraph = openGraph(root)!;
   try {
-    return graphStore.readCommandSnapshot(codeGraph, () =>
-      symbols.map((symbol) => {
-        // A view of its own: the files one capture reads are let go before
-        // the next, as when each is captured alone.
-        const view = graphView(codeGraph, failedFiles);
+    return graphStore.readCommandSnapshot(codeGraph, () => {
+      const view = graphView(codeGraph, failedFiles);
+      return symbols.map((symbol) => {
+        // The files one capture read are let go before the next, as when
+        // each is captured alone.
+        view.forgetFiles();
         const current = graphStore.getSymbol(codeGraph, symbol.id);
         if (!current)
           throw new CodeLinkError(
@@ -178,8 +179,8 @@ export function captureSymbols(
           fileState: state?.status ?? "missing",
           reason: state?.reason ?? "",
         };
-      }),
-    );
+      });
+    });
   } finally {
     graphStore.close(codeGraph);
   }
