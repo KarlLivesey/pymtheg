@@ -3318,6 +3318,21 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             (await readFile(join(folder, "order"), "utf8")) + "plan%3AZ1\n",
           );
         });
+        // While it is there, any save is judged in full, an edit of
+        // another record too.
+        await after("edited beside a plan: ID", () =>
+          plan([{ item: "Q2", title: "Which timer, then?" }]),
+        );
+        await after("plan: ID removed", async () => {
+          await rm(join(folder, "records/plan%3AZ1.json"));
+          await writeFile(
+            join(folder, "order"),
+            (await readFile(join(folder, "order"), "utf8")).replace(
+              "plan%3AZ1\n",
+              "",
+            ),
+          );
+        });
         await after("earlier text unreadable", async () => {
           await plan([{ item: "F1", title: "start()" }]);
           const db = new Sqlite(storagePath(fresh, "planning"));
@@ -3380,6 +3395,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["removed and added", ["C1", "C2", "X1", "X9"]],
         ["removed", ["C1", "X9"]],
         ["own ID starts with plan:", "code links changed"],
+        ["edited beside a plan: ID", "an ID starts with plan:"],
+        ["plan: ID removed", "code links changed"],
         ["earlier text unreadable", "saves not readable"],
         ["defined twice", "code links changed"],
         ["defined twice, then edited", "an ID defined more than once"],

@@ -72,7 +72,11 @@ export function readCodeStatuses(
     native: JSON.stringify([...plan.records.nativeDocuments].sort()),
     rows: planRowsFresh(db),
   };
-  const why = carryRefused(earlier, read);
+  const why =
+    carryRefused(earlier, read) ??
+    // A record whose own ID starts with `plan:` reads as a reference to
+    // another (the reader takes `plan:Q1` for Q1's links): never carried.
+    (prefixedId(db) ? "an ID starts with plan:" : null);
   let affected: Set<string> | string | null = null;
   if (!why)
     try {
@@ -283,3 +287,12 @@ const definedTwice = (db: Database, ids: readonly string[]) =>
       "SELECT 1 FROM json_each(?) AS j JOIN plan_records AS r ON r.id = j.value GROUP BY j.value HAVING count(*) > 1 LIMIT 1",
     )
     .get(JSON.stringify(ids));
+
+/** Whether any plan record's own ID starts with `plan:`: one range of the
+ * rows' ID index. */
+const prefixedId = (db: Database) =>
+  !!db
+    .prepare(
+      "SELECT 1 FROM plan_records WHERE id >= 'plan:' AND id < 'plan;' LIMIT 1",
+    )
+    .get();
