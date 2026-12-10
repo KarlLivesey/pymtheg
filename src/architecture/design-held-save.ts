@@ -28,6 +28,7 @@ import {
 import { changedNext } from "./design-next.js";
 import { ChangedOutside, writeDesignChanges } from "./design-text.js";
 import type { ArchitectureStore } from "./store.js";
+import { savingOwnFiles } from "./design-vouch.js";
 
 /**
  * A save from the manifest of the folder this store last held, with no
@@ -138,51 +139,64 @@ async function fromManifest(
     return "unchanged" as const;
   }
   await setMeta(store, { [writing]: digest });
-  const written = [...touched].flatMap(([path, now]) =>
-    now === null ? [] : [path],
-  );
-  const removed = [...touched].flatMap(([path, now]) =>
-    now === null ? [path] : [],
-  );
-  // Files removed first, each checked again just before: one changed
-  // meanwhile stops the save before anything is written, its writing mark
-  // cleared, so the full path finds the change rather than finishing the
-  // write over it.
+  // The watch takes this save's notices as its own once it has saved
+  // (design-vouch.ts); if it stops, they are counted as any other.
+  const own = savingOwnFiles(root, touched);
+  let saved: { from: string; to: string } | null = null;
   try {
-    await writeDesignChanges(
-      root,
-      written,
-      removed,
-      (path) => next.made.get(path)!,
-      function* () {
-        for (const [path] of nextFolder()) yield path;
-      },
-      false,
-      (path) => asHeld(root, path, heldEntry(path), new Map<string, boolean>()),
-    );
-  } catch (error) {
-    if (!(error instanceof ChangedOutside)) throw error;
-    await setMeta(store, { [writing]: null });
-    return null;
+    return await writeHeld();
+  } finally {
+    own?.(saved);
   }
-  // Each written file's stat key, so a later check need not read it again;
-  // kept only when the file still holds what was written, and (manifestOf)
-  // once its modification is older than the racy window, so an edit made in
-  // the same clock tick as this write is still read. Files left as they
-  // were keep their manifest entry.
-  const changes = new Map<string, FolderFile | null>();
-  for (const [path, now] of touched)
-    changes.set(
-      path,
-      now === null
-        ? null
-        : { digest: now, ...(await writtenStat(root, path, now)) },
+  async function writeHeld() {
+    const written = [...touched].flatMap(([path, now]) =>
+      now === null ? [] : [path],
     );
-  await holdFolderChanges(store, changes, digest, seen, {
-    [writing]: null,
-    [heldPlan]: next.plan,
-  });
-  return "written" as const;
+    const removed = [...touched].flatMap(([path, now]) =>
+      now === null ? [path] : [],
+    );
+    // Files removed first, each checked again just before: one changed
+    // meanwhile stops the save before anything is written, its writing mark
+    // cleared, so the full path finds the change rather than finishing the
+    // write over it.
+    try {
+      await writeDesignChanges(
+        root,
+        written,
+        removed,
+        (path) => next.made.get(path)!,
+        function* () {
+          for (const [path] of nextFolder()) yield path;
+        },
+        false,
+        (path) =>
+          asHeld(root, path, heldEntry(path), new Map<string, boolean>()),
+      );
+    } catch (error) {
+      if (!(error instanceof ChangedOutside)) throw error;
+      await setMeta(store, { [writing]: null });
+      return null;
+    }
+    // Each written file's stat key, so a later check need not read it again;
+    // kept only when the file still holds what was written, and (manifestOf)
+    // once its modification is older than the racy window, so an edit made in
+    // the same clock tick as this write is still read. Files left as they
+    // were keep their manifest entry.
+    const changes = new Map<string, FolderFile | null>();
+    for (const [path, now] of touched)
+      changes.set(
+        path,
+        now === null
+          ? null
+          : { digest: now, ...(await writtenStat(root, path, now)) },
+      );
+    await holdFolderChanges(store, changes, digest, seen, {
+      [writing]: null,
+      [heldPlan]: next.plan,
+    });
+    saved = { from: heldDigest, to: digest };
+    return "written" as const;
+  }
 }
 
 /** Whether the design file at `path` is as the manifest holds it: its

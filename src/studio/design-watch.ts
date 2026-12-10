@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { loadDesignText } from "../architecture/design-sync.js";
 import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
 import { designFolder } from "../storage/layout.js";
+import { ownNotice } from "../architecture/design-vouch.js";
 import { holdPlanning, type PlanningWatch } from "./planning-watch.js";
 
 /** What a watch load found, as announced. */
@@ -89,7 +90,11 @@ export function startDesignWatch(
     const watch = await watchProject(
       join(design.root, designFolder),
       undefined,
-      () => noticed(design),
+      // A notice of this process's own save is not a change (design-vouch.ts).
+      (path) => {
+        if (!ownNotice(design.root, path, () => noticed(design)))
+          noticed(design);
+      },
       (reason) => {
         design.watch = null;
         design.unavailable = reason;
