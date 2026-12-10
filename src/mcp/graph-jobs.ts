@@ -8,7 +8,7 @@ import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import type { GraphRequest, GraphProgress } from "../graph/commands.js";
-import { GRAPH_HEAP_MB } from "../graph/worker-heap.js";
+import { GRAPH_WORKER_LIMITS } from "../graph/worker-heap.js";
 import type { GraphView } from "./graph-view.js";
 import { agentLimits } from "./limits.js";
 import { CONTROL, SECTION, controlLength } from "./graph-control.js";
@@ -50,7 +50,7 @@ export interface GraphJob {
   /** The worker's session counters after the job (C-48). */
   session?: { loads: number; runs: number; dropped: number };
   /** The worker's live heap after the job, after a full collection. */
-  memory?: { liveBytes: number; heapBytes: number };
+  memory?: { liveBytes: number; heapBytes: number; stackSizeMb?: number };
   /**
    * Settles once the worker has reported `memory` after its answer, or
    * has exited without (graph-worker.ts collects after it answers).
@@ -246,7 +246,7 @@ export function createGraphJobs(
       ((control, childGroups) =>
         new Worker(new URL("./graph-worker-main.js", import.meta.url), {
           workerData: { control, childGroups },
-          resourceLimits: { maxOldGenerationSizeMb: GRAPH_HEAP_MB },
+          resourceLimits: GRAPH_WORKER_LIMITS,
           stdout: true,
           stderr: true,
         })),
