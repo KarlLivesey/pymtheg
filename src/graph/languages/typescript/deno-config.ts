@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { isStackLimit } from "./nesting-limit.js";
 import type { ContextFile } from "../../types.js";
 
 /** Reading Deno config files: import maps, scopes, `exclude` lists and workspace members. */
@@ -14,8 +15,14 @@ export const record = (value: unknown): Record<string, unknown> | undefined =>
 
 export function read(file: ContextFile) {
   if (file.status !== "clean") return undefined;
-  const parsed = ts.parseConfigFileTextToJson(file.path, file.text);
-  return parsed.error ? undefined : record(parsed.config);
+  try {
+    const parsed = ts.parseConfigFileTextToJson(file.path, file.text);
+    return parsed.error ? undefined : record(parsed.config);
+  } catch (error) {
+    // Nested too deeply to read: unreadable, as a syntax error is.
+    if (isStackLimit(error)) return undefined;
+    throw error;
+  }
 }
 
 /** Keep checkout paths distinct from external URLs and absolute host paths. */

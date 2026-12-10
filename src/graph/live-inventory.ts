@@ -342,6 +342,10 @@ export interface InventorySource {
   notices(): number;
   /** Names the tree it gives when that cannot change (a fixed snapshot). */
   key?(): string | undefined;
+  /** Whether the tree is watched and every change noticed is in the index
+   * (none pending or being synced): while it holds, the index answers for
+   * the tree as it is. */
+  settled?(): boolean | Promise<boolean>;
 }
 
 export const liveSource = (inventory: LiveInventory): InventorySource => ({
