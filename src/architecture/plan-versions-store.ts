@@ -182,8 +182,8 @@ function readPlanDocument(
  * yet reads as an empty plan, and a write creates the planning store, so a
  * version can be started before its first record. */
 /** Test hooks, none in use: by project root (its real path), a save that
- * lands after that project's plan is opened and before the caller reads
- * it. Only the project that set one runs it, as tests run concurrently. */
+ * lands after that project's plan is opened and its code read, and before
+ * the caller reads it. Only the project that set one runs it, as tests run concurrently. */
 export const planReadHooks = new Map<string, () => Promise<void>>();
 
 /** The head plan: its revision, and a reader of its records. */
@@ -257,21 +257,44 @@ export async function withPlan<T>(
     )
       throw new PlanVersionError("no-plan", noPlan(!!store));
     const plan = headPlan(store);
-    const opened = planReadHooks.get(root);
-    if (opened) await opened();
-    // A write takes the store's write lock after the graph sync, waiting
-    // for another writer without a deadline, and writes in that transaction.
-    try {
-      return await withPlanCode(
-        root,
-        store.db,
-        (record) => !!plan.records.record(record),
-        input,
-        (code) => use(store, plan, code, root),
-        write ? () => takeWriteLock(store.db, input.signal) : undefined,
-      );
-    } finally {
-      if (write) releaseWriteLock(store.db);
+    let opened = planReadHooks.get(root);
+    // The code was read without links when the store had none: a link
+    // committed since, seen inside the transaction, reads it again with
+    // them, so no answer pairs that code with what the transaction reads.
+    const redo = Symbol("redo");
+    const answer = (code: PlanCode, now: PlanReading) =>
+      !code.readsCode && readsCode(store.db)
+        ? redo
+        : { value: use(store, now, code, root) };
+    for (;;) {
+      // A write takes the store's write lock after the graph sync, waiting
+      // for another writer without a deadline, and writes in that
+      // transaction.
+      try {
+        const answered = await withPlanCode(
+          root,
+          store.db,
+          (record) => !!plan.records.record(record),
+          input,
+          // A read runs in one read transaction, the head plan read at its
+          // start (`readPlanAt`): a save cannot land between its queries,
+          // and the revision labels what it read. A write reads in its own.
+          (code) =>
+            write
+              ? answer(code, plan)
+              : readPlanAt(store, (now) => answer(code, now)),
+          async () => {
+            // A test's save: after the code is read, before the answer.
+            const hook = opened;
+            opened = undefined;
+            if (hook) await hook();
+            if (write) await takeWriteLock(store.db, input.signal);
+          },
+        );
+        if (answered !== redo) return answered.value;
+      } finally {
+        if (write) releaseWriteLock(store.db);
+      }
     }
   }
 }
@@ -744,12 +767,14 @@ export async function planVersionsPage(
   limit: number,
 ): Promise<Pick<PlanVersionStatus, "versions" | "versionsTotal">> {
   const root = await projectRoot(input.root);
+  // The page and its count in one read transaction: a version started
+  // between them is in both or neither.
   return withStore(root, false, input.writer, (store) =>
     store
-      ? {
+      ? readPlanAt(store, () => ({
           versions: table.versionsPage(store.db, offset, limit),
           versionsTotal: table.versionCount(store.db),
-        }
+        }))
       : { versions: [], versionsTotal: 0 },
   );
 }
@@ -1783,11 +1808,14 @@ export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
 
 /** Every question's answers in the current plan (`questionAnswers`), by
  * `plan:<ID>`: what open work and Studio read, so they agree with the
- * question's status. */
+ * question's status. With `revision`, none (undefined) unless the plan read
+ * is that revision's: a save landed since the caller read it. */
 export async function planQuestionAnswers(
-  input: CodeLinkOptions,
-): Promise<Map<string, string[]>> {
+  input: CodeLinkOptions & { revision?: string },
+): Promise<Map<string, string[]> | undefined> {
   return withPlan(input, false, (_store, plan, code) => {
+    if (input.revision !== undefined && plan.revision !== input.revision)
+      return undefined;
     const progress = progressContext(
       plan.records,
       code.linksOf,
