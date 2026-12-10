@@ -36,6 +36,11 @@ import {
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import { captureInventory } from "../dist/graph/command-snapshot.js";
+import {
+  closeWatch,
+  watchProject,
+  watchWalkHooks,
+} from "../dist/graph/watch.js";
 import { graphWork } from "../dist/graph/work.js";
 import { projectSourceFilter } from "../dist/graph/commands-settings.js";
 import {
@@ -114,6 +119,95 @@ test("a live inventory fed change notices captures what a full walk does", async
     write(root, ".gitignore", "");
     noticeChange(live, ".gitignore");
     await same("ignore rules changed");
+    // A notice of the root itself (events lost) reads the whole tree again:
+    // a file made and one removed with no notice of their own are found.
+    write(root, "src/f.ts", "export const f = 6;\n");
+    rmSync(join(root, "src/b.ts"));
+    noticeChange(live, "");
+    await same("root noticed");
+    // A capture cancelled before it ends leaves what it was to read (the
+    // whole tree, and each path noticed) for the next capture.
+    write(root, "src/g.ts", "export const g = 7;\n");
+    noticeChange(live, "src/g.ts");
+    noticeChange(live, "");
+    await assert.rejects(captureLive(live, AbortSignal.abort()));
+    assert.equal(live.rewalk, true);
+    assert.equal(live.pending.has("src/g.ts"), true);
+    await same("after a cancelled capture");
+    // An overflow of the kernel's inotify queue is reported by no event
+    // (libuv drops it): a read of the queue delivering half its limit or more
+    // sets the watch again and notices its root. This thread is held
+    // (spawnSync) while a child fills a watched folder past the limit and
+    // then makes a new folder, whose creation is so lost: the new folder is
+    // watched afterwards, and a write in it is noticed.
+    if (process.platform === "linux") {
+      const limit = Number(
+        readFileSync("/proc/sys/fs/inotify/max_queued_events", "utf8"),
+      );
+      const flood = mkdtempSync(join(tmpdir(), "pym-flood-"));
+      mkdirSync(join(flood, "bulk"));
+      // A settings folder, whose watch the walk does not set (see below).
+      mkdirSync(join(flood, ".pymtheg"));
+      const seen = new Set();
+      const watch = await watchProject(
+        flood,
+        undefined,
+        (path) => seen.add(path),
+        () => {},
+      );
+      // Files written past the limit (their names from `prefix`), then a
+      // folder made: the child's own failure (no space, say) fails the test
+      // at once, never a wait.
+      const overflow = (prefix, made) => {
+        const run = spawnSync(
+          process.execPath,
+          [
+            "-e",
+            `const fs = require("fs"), p = require("path");
+for (let i = 0; i < ${limit}; i++) fs.writeFileSync(p.join(process.argv[1], "bulk", process.argv[3] + i), "x");
+if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
+            flood,
+            made,
+            prefix,
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(run.status, 0, run.stderr);
+        assert.equal(
+          readdirSync(join(flood, "bulk")).filter((n) => n.startsWith(prefix))
+            .length,
+          limit,
+        );
+      };
+      try {
+        overflow("f", "fresh");
+        // Without the overflow noticed, these never hold: a hang the test
+        // runner reports.
+        await until(() => seen.has(""));
+        write(flood, "fresh/late.txt", "late\n");
+        await until(() => seen.has("fresh/late.txt"));
+        // Closed while it watches again: it stops there and leaves nothing
+        // open, its settings folder's watch among it.
+        let closedAt;
+        watchWalkHooks.set(flood, async (path) => {
+          if (path === "bulk" && !closedAt) {
+            closedAt = path;
+            closeWatch(watch);
+          }
+        });
+        try {
+          overflow("g", "");
+          await until(() => closedAt && !watch.relooking);
+          assert.equal(watch.closed, true);
+          assert.equal(watch.watchers.size, 0);
+        } finally {
+          watchWalkHooks.delete(flood);
+        }
+      } finally {
+        closeWatch(watch);
+        rmSync(flood, { recursive: true, force: true });
+      }
+    }
     // A warm start takes a file read before unread while its stat key is
     // the same; one edited meanwhile is read. Times set in the past keep
     // the keys out of the same-tick window.
