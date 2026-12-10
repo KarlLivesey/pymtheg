@@ -344,8 +344,14 @@ export async function architectureRecord(
   service: StudioService,
   revision: string,
   id: string,
+  designLoaded = false,
 ) {
-  return queries.architectureRecord(service.architecture, revision, id);
+  return queries.architectureRecord(
+    service.architecture,
+    revision,
+    id,
+    designLoaded,
+  );
 }
 
 /** A checkable model of a catalogue function record and its callees. */
