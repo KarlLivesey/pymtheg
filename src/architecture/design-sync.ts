@@ -86,6 +86,7 @@ import {
   written,
   writtenRevision,
 } from "./design-marks.js";
+import { withKnownJson } from "./json.js";
 import { heldBefore, replaceDesignData } from "./store-design.js";
 import {
   closeArchitectureStore,
@@ -990,17 +991,21 @@ async function reconcile(
   // as the render always finds it.
   const own = plan ? designText(content, plan) : designText(content);
   const render = sameText(own, text) ? digest : designTextHash(own);
+  // The plan's documents are read by the save as the values the parse
+  // made them from, not parsed again.
   if (content.documents.length)
-    await keepStoreCheckpoint(
-      store,
-      "Loaded from .pymtheg/design",
-      "design text",
-      // The folder holds the shared design; private sources' documents are
-      // this store's own and stay (design-local.ts).
-      withLocalDesign(content.documents, local),
-      undefined,
-      storeActiveRevisionId(store) ?? null,
-      { skipUnchanged: true },
+    await withKnownJson(plan?.values ?? [], () =>
+      keepStoreCheckpoint(
+        store,
+        "Loaded from .pymtheg/design",
+        "design text",
+        // The folder holds the shared design; private sources' documents
+        // are this store's own and stay (design-local.ts).
+        withLocalDesign(content.documents, local),
+        undefined,
+        storeActiveRevisionId(store) ?? null,
+        { skipUnchanged: true },
+      ),
     );
   await setMeta(
     store,

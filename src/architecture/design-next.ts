@@ -4,6 +4,10 @@
  * the folder was last held, reading only documents whose file differs. */
 import { designFolderFiles } from "../storage/layout.js";
 import {
+  recordedChangeFacts,
+  recordedChangeText,
+} from "../storage/recorded-history.js";
+import {
   fileDigest,
   type FolderDigests,
   type FolderState,
@@ -304,10 +308,9 @@ export function changedNext(
   // others are kept as the folder holds them. History is made only for the
   // recorded changes added or removed since the folder was held; the rest
   // is kept. When they are not tracked, every design change is read.
-  const body = store.db.prepare("SELECT body FROM recorded_changes WHERE id=?");
   const change = (id: string) => {
-    const row = body.get(id);
-    return row ? (JSON.parse(String(row.body)) as Change) : undefined;
+    const text = recordedChangeText(store.db, id);
+    return text === undefined ? undefined : (JSON.parse(text) as Change);
   };
   const kinds = recordKinds(store.db);
   // A folder still holding a version in an earlier release's one-file form
@@ -373,9 +376,18 @@ export function changedNext(
     const redone = new Set<string>();
     for (const id of changed) {
       if (id.startsWith(rowChange)) continue;
-      const now = change(id),
-        file = `history/${fileName(id)}.json`;
+      const file = `history/${fileName(id)}.json`;
       redone.add(file);
+      // A change whose first record is not a design record is none: its
+      // text (an index commit's may be large) is not read.
+      const facts = recordedChangeFacts(store.db, id);
+      if (
+        facts &&
+        facts.count > 0 &&
+        !designKinds.has(kinds(facts.first ?? "")!)
+      )
+        continue;
+      const now = change(id);
       if (now && now.changes.every((d) => designKinds.has(kinds(d.record)!))) {
         const { path, text } = historyText(now);
         made.set(path, text);

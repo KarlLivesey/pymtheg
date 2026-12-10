@@ -3,7 +3,7 @@
  * document whose path ends in `.json` (any case) and whose text, a
  * byte-order mark aside, parses as a `pymtheg.plan/v1` plan. The planning
  * rows, the heading readers and the plan-version reads use this one rule. */
-import { parseArchitectureJson } from "./json.js";
+import { parseArchitectureJson, readArchitectureJson } from "./json.js";
 import { mayBePlan, planSchema, type PlanItem } from "./schema.js";
 
 /** A JSON document, by its path, as the index reads one. */
@@ -95,7 +95,7 @@ export function planItemForms(text: string): {
   if (!mayBePlan(text)) return none;
   let raw: unknown, read: ReturnType<typeof parseArchitectureJson>;
   try {
-    read = parseArchitectureJson(text);
+    read = readArchitectureJson(text);
     // Without exact numbers the two readings are one value: parsed and
     // checked once.
     raw = read.exactNumbers

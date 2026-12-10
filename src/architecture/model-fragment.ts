@@ -9,7 +9,7 @@ import type { ArchitectureHeading } from "./headings.js";
 import { hashParts } from "../shared/identity.js";
 import { remember, type IndexCache } from "./index-cache.js";
 import { documentHash } from "./stored-document.js";
-import { parseArchitectureJson } from "./json.js";
+import { readArchitectureJson } from "./json.js";
 import {
   newArchitectureBuild,
   record,
@@ -62,7 +62,7 @@ function documentFragment(
     // refused, never reported as invalid JSON.
     const text = d.text;
     try {
-      const parsedJson = parseArchitectureJson(text);
+      const parsedJson = readArchitectureJson(text);
       raw = parsedJson.value;
       if (parsedJson.exactNumbers)
         build.warnings.push(

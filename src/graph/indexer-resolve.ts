@@ -9,6 +9,7 @@ import {
   needsContext,
   parsedLinks,
   read,
+  runStateOf,
   summaries,
   StorageRead,
 } from "./indexer-common.js";
@@ -47,6 +48,8 @@ export interface ResolutionRun {
   resolutionScopes: ReadonlyMap<string, ReadonlySet<string>>;
   /** An analysis's own resolution of its scope or project, by module. */
   handedResolutions: ReadonlyMap<string, ResolutionResult>;
+  /** Each module's values for this run alone, by module id. */
+  runStates: Map<string, Map<string, unknown>>;
   /** The modules that own at least one stored file, after analysis. */
   modules: ReadonlySet<string>;
   batched: <T>(action: () => Promise<T>) => Promise<T>;
@@ -124,6 +127,7 @@ export async function resolveModule(
             run.keptAccess.keptInput(module),
             emitDecisions,
             run.root,
+            runStateOf(run.runStates, module.id),
           )
         : [];
     const emitted = staging
