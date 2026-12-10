@@ -523,6 +523,12 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     const { setVouchClock, vouchedChecks, vouchedReads, ownNoticesTaken } =
       await import("../dist/architecture/design-vouch.js");
     const { until } = await import("./until.mjs");
+    // project_info says whether the shared design files hold the store's
+    // revision. With nothing watching the folder it walks it; while the
+    // folder's watch vouches for it, as a read takes that word, it does not.
+    const { designFilesHooks } = await import(
+      "../dist/architecture/design-sync.js"
+    );
     await writeFile(
       join(root, "f1.ts"),
       "export function after() {}\nexport function later() {}\n",
@@ -548,12 +554,18 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     };
     await add("after");
     assert.ok((await listChecks()) > 0);
+    let scans = designFilesHooks.scans;
+    assert.equal((await call(client, "project_info")).designFiles, undefined);
+    assert.equal(designFilesHooks.scans, scans + 1);
     await agentWorkspace.watchDesignFolder(workspace);
     // A stopped clock: the vouch is never too old to take.
     const restoreClock = setVouchClock(() => 0);
     try {
       await call(client, "read_architecture", { section: "summary" });
       assert.equal(await listChecks(), 0);
+      scans = designFilesHooks.scans;
+      assert.equal((await call(client, "project_info")).designFiles, undefined);
+      assert.equal(designFilesHooks.scans, scans);
       const [checks, reads, taken] = [
         vouchedChecks(hooked),
         vouchedReads(hooked),
