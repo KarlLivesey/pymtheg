@@ -100,7 +100,7 @@ import {
 } from "../dist/architecture/design-folder.js";
 import { changedNextText, fullNext } from "../dist/architecture/design-next.js";
 import { mapDigests } from "../dist/architecture/design-folder.js";
-import { hashPartsOf } from "../dist/shared/identity.js";
+import { hash, hashPartsOf } from "../dist/shared/identity.js";
 import { settledKey, statKey } from "../dist/shared/file-stat.js";
 import { writtenStat } from "../dist/architecture/design-held-save.js";
 import {
@@ -4441,23 +4441,24 @@ test("planning records are rows that follow the active revision, filled for an o
         }
       };
       const records = (dir) => join(dir, ".pymtheg/design/plan");
-      const both = async (edit, outcome) => {
+      // `prepared`: whether the project's load saves as an edit does.
+      const both = async (edit, outcome, prepared = outcome === "rebuilt") => {
         for (const dir of [root, twin]) await edit(records(dir));
         assert.ok(held(root).marked);
         const unmark = storeOf(twin, false);
         unmark.exec("DELETE FROM meta WHERE key = 'index_records'");
         unmark.close();
-        const prepared = loadSaveHooks.prepared;
+        const counted = loadSaveHooks.prepared;
         const rootLoad = await loadDesignText(root);
-        const saved = loadSaveHooks.prepared - prepared;
+        const saved = loadSaveHooks.prepared - counted;
         assert.deepEqual(
           [rootLoad, await loadDesignText(twin)],
           [outcome, outcome],
         );
         // The project's load saved as an edit does (when it saved); the
         // twin's, whole.
-        assert.equal(loadSaveHooks.prepared - prepared, saved);
-        assert.equal(saved, outcome === "rebuilt" ? 1 : 0);
+        assert.equal(loadSaveHooks.prepared - counted, saved);
+        assert.equal(saved, prepared ? 1 : 0);
         const [delta, whole] = [held(root), held(twin)];
         delete delta.marked;
         delete whole.marked;
@@ -4523,6 +4524,61 @@ test("planning records are rows that follow the active revision, filled for an o
       const before = held(root).changes.length;
       await both(async () => {}, "current");
       assert.equal(held(root).changes.length, before);
+      // A shared catalogue and a private one (kept in the store, not the
+      // folder) naming one owner: the owner record goes to the first
+      // catalogue in the order the documents are indexed in.
+      const catalogue = (name) =>
+        JSON.stringify({
+          functions: [{ id: name, name, owner: "Core" }],
+          types: {},
+        });
+      const withCatalogues = await openArchitectureStore(root, { writer });
+      try {
+        const head = storeActiveRevisionId(withCatalogues);
+        const documents = storeDocumentPaths(withCatalogues, head).map((path) =>
+          readStoreDocument(withCatalogues, head, path),
+        );
+        const kept = { path: "a-private.json", text: catalogue("kept") };
+        const registry = sourceRegistry(documents);
+        registry.sources.push({
+          id: "folder:kept",
+          label: "Kept",
+          kind: "folder",
+          private: true,
+          documents: [{ path: kept.path, baselineHash: hash(kept.text) }],
+        });
+        await saveStoreCheckpoint(withCatalogues, "Catalogues", "test", [
+          ...documents.filter(
+            (d) => d.path !== registryDocument(registry).path,
+          ),
+          registryDocument(registry),
+          kept,
+          { path: "z-public.json", text: catalogue("shared") },
+        ]);
+      } finally {
+        closeArchitectureStore(withCatalogues);
+      }
+      // A write publishes the store's design to the folder.
+      await changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "D2", note: "Published" }],
+      });
+      await rm(twin, { recursive: true, force: true });
+      await cp(root, twin, { recursive: true });
+      // The shared catalogue edited: the store's private documents follow
+      // the folder's, out of path order, which the whole save keeps; so it
+      // saves whole, and the owner record stays where it put it.
+      await both(
+        async (plan) => {
+          await writeFile(
+            join(plan, "../documents/z-public.json"),
+            catalogue("shared again"),
+          );
+        },
+        "rebuilt",
+        false,
+      );
     } finally {
       await rm(twin, { recursive: true, force: true });
     }

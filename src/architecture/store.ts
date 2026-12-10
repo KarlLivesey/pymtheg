@@ -327,8 +327,9 @@ export async function keepStoreCheckpoint(
 export const loadSaveHooks = { prepared: 0 };
 /** The save of `documents` over the store's head as an edit makes it
  * (`prepareSave`), when the store holds the head's index records and its
- * planning rows are the head's: only then is a save that reads the head
- * from them and records only what changed as quick as it is sure. Null
+ * planning rows are the head's, and `documents` are in path order (the
+ * order an edit's save indexes them in): only then is a save that reads the
+ * head from them and records only what changed as quick as it is sure. Null
  * otherwise, and when preparing fails: preparing writes nothing, and the
  * whole save then runs (and refuses what it refuses). */
 function loadDelta(
@@ -337,9 +338,13 @@ function loadDelta(
 ): PreparedSave | null {
   const head = activeRevisionId(store.db);
   const record = head ? indexRecord(store.db, version(store), head) : null;
+  // An edit's save indexes the documents in path order; the whole save, in
+  // the order given (a load gives the store's private documents after the
+  // folder's): the two are the same save only when those orders are.
   if (
     !head ||
     !record ||
+    !inPathOrder(documents) ||
     !rowsAt(store, record.snapshot) ||
     !holdsRecordsOf(store.db, record.snapshot)
   )
