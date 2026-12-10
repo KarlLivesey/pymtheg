@@ -10,7 +10,6 @@ import type { ArchitectureView } from "../architecture/view.js";
 import { statusFromCode } from "../architecture/plan-status.js";
 import {
   blocksInIndexOrder,
-  entitiesInIndexOrder,
   searchListingInIndexOrder,
 } from "../architecture/plan-entities.js";
 import type { SearchListing } from "../architecture/plan-entity.js";
@@ -397,8 +396,10 @@ export function registerArchitectureTools(
                 },
                 measurements: {
                   ...index.measurements,
+                  // No planning record is a document: a view that keeps its
+                  // native records elsewhere counts without reading them.
                   documents: count(
-                    index.entities(),
+                    index.residentEntities?.() ?? index.entities(),
                     (e) =>
                       e.kind === "document" &&
                       !planningDocuments.has(e.document),
@@ -662,7 +663,8 @@ export function registerArchitectureTools(
               const records = await planningRecords();
               function* matching(index: ArchitectureView) {
                 if (!query) return;
-                for (const e of entitiesInIndexOrder(index, records))
+                // Search listings: the text matched, without the hashes.
+                for (const e of searchListingInIndexOrder(index, records))
                   if (
                     e.planning &&
                     `${e.key} ${e.summary} ${e.searchText ?? ""}`
