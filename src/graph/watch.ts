@@ -41,6 +41,12 @@ export interface ProjectWatch {
    * set, the same just before and after: a watch follows its folder, so a
    * folder at that path now with another identity is not watched. */
   readonly identities: Map<string, string>;
+  /** Walks setting watches under way (the first, and each folder that
+   * appears): while one runs, a folder below one watched may not be
+   * watched yet. And how many have ended: one that ended since a check
+   * began may have watched what the check could not rely on. */
+  walking: number;
+  walksEnded: number;
 }
 
 /** Filesystems whose change events are not reliable (statfs magic numbers). */
@@ -84,9 +90,12 @@ export async function watchProject(
     closed: false,
     everything,
     identities: new Map(),
+    walking: 0,
+    walksEnded: 0,
   };
   try {
-    if (process.platform === "linux") await watchTree(state, "", false);
+    if (process.platform === "linux")
+      await walking(state, () => watchTree(state, "", false));
     else watchRecursive(state);
     // A walk of every folder has no rules to follow, so none to watch; and
     // a settings folder inside it is one of its own (`watchers` by path).
@@ -136,6 +145,8 @@ async function watchTree(
   folder: string,
   ignored: boolean,
 ): Promise<void> {
+  if (state.closed || state.watchers.has(folder)) return;
+  await watchWalkHooks.get(state.root)?.(folder);
   if (state.closed || state.watchers.has(folder)) return;
   if (state.watchers.size >= maxWatchedFolders)
     throw Object.assign(
@@ -242,16 +253,27 @@ async function enter(
   const decision = entered(state, path, name, parentIgnored);
   if (!decision.skip)
     try {
-      await watchWalkHooks.get(state.root)?.(path);
-      await watchTree(state, path, decision.ignored);
+      await walking(state, () => watchTree(state, path, decision.ignored));
     } catch (error) {
       fail(state, error);
     }
   state.changed(path);
 }
 
-/** Test hooks, none in use: by watched root, run as a folder that has just
- * appeared starts to be walked (`enter`), so a test can hold the walk. */
+/** `walk`, counted in `walking` while it runs and in `walksEnded` once it
+ * has ended, however it ends. */
+async function walking(state: ProjectWatch, walk: () => Promise<void>) {
+  state.walking++;
+  try {
+    await walk();
+  } finally {
+    state.walking--;
+    state.walksEnded++;
+  }
+}
+
+/** Test hooks, none in use: by watched root, run as the walk comes to each
+ * folder, before its watch is set, so a test can hold the walk there. */
 export const watchWalkHooks = new Map<
   string,
   (path: string) => Promise<void>

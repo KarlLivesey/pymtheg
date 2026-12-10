@@ -1342,8 +1342,10 @@ test("a planning record shows its requirement links to code and their state afte
         now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
         assert.equal(checks(), checked + 2);
-        // A folder moved in whole is noticed before its watch is set: while
-        // that walk is held, no read is vouched for.
+        // A folder moved in whole is noticed before its watch is set, and no
+        // read is vouched for while a walk sets its watches: not while the
+        // walk is held at the folder, nor after a full check that ended with
+        // the walk held at a folder below it, edited unwatched since.
         {
           const { watchWalkHooks } = await import("../dist/graph/watch.js");
           const documents = join(root, ".pymtheg/design/documents");
@@ -1351,27 +1353,45 @@ test("a planning record shows its requirement links to code and their state afte
           while (app.design.loading) await app.design.loading;
           await ok("overview");
           const moved = join(root, "moved-notes");
-          await mkdir(moved);
+          await mkdir(join(moved, "deep"), { recursive: true });
           await writeFile(join(moved, "a.md"), "Moved in\n");
+          await writeFile(join(moved, "deep/b.md"), "Deep\n");
           const watched = join(app.service.root, ".pymtheg/design");
-          let release = () => {};
-          const held = new Promise((done) => (release = done));
-          const reached = new Promise((done) =>
-            watchWalkHooks.set(watched, async () => {
-              watchWalkHooks.delete(watched);
-              done();
-              await held;
-            }),
-          );
+          const gates = new Map();
+          const gate = (path) => {
+            const g = {};
+            g.held = new Promise((done) => (g.release = done));
+            g.reached = new Promise((done) => (g.reach = done));
+            gates.set(path, g);
+            return g;
+          };
+          const top = gate("documents/moved-notes"),
+            below = gate("documents/moved-notes/deep");
+          watchWalkHooks.set(watched, async (path) => {
+            const g = gates.get(path);
+            if (!g) return;
+            g.reach();
+            await g.held;
+          });
           const spared = reads();
           try {
             await rename(moved, join(documents, "moved-notes"));
-            await reached;
+            await top.reached;
+            await ok("overview");
+            assert.equal(reads(), spared);
+            top.release();
+            await below.reached;
+            now += vouchLifetimeMs;
+            await ok("overview");
+            await writeFile(
+              join(documents, "moved-notes/deep/b.md"),
+              "Edited unwatched\n",
+            );
             await ok("overview");
             assert.equal(reads(), spared);
           } finally {
             watchWalkHooks.delete(watched);
-            release();
+            for (const g of gates.values()) g.release();
           }
         }
         // Another process's save since leaves the store holding another
