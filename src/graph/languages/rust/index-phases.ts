@@ -283,6 +283,8 @@ export const rustPhases = {
     resolveDecisionCuts?: number;
     /** The kept process's setup stood for this pass's (keptSetup). */
     keptSetupReused?: true;
+    /** What its reader read outside the checkout (DependencyReads). */
+    dependencyReads?: [string, string][];
   } {
     const {
       projectId,
@@ -493,16 +495,19 @@ export const rustPhases = {
     // links: the resolver runs once.
     const handOver = (!inScope || !!handOverScope) && !toolchain;
     const answered: { id: string; data?: Json | undefined }[] = [];
+    // One reader for the analysis and the resolution it hands over: what
+    // it read outside the checkout is returned with them.
+    const reader =
+      dependencyReader ??
+      (dependencySources
+        ? openDependencySources(dependencySources)
+        : undefined);
     const args: Parameters<typeof resolveRust> = [
       {
         projectId,
         files: resolverFiles,
         contextFiles,
-        ...(dependencyReader
-          ? { dependencyReader }
-          : dependencySources
-            ? { dependencyReader: openDependencySources(dependencySources) }
-            : {}),
+        ...(reader ? { dependencyReader: reader } : {}),
         symbols: symbolOrder(facts.flatMap((f) => f.symbols)),
         links: linkOrder(facts.flatMap((f) => f.links)),
       },
@@ -696,6 +701,7 @@ export const rustPhases = {
     return {
       files: inScope ? analyzed.filter((a) => inScope.has(a.path)) : analyzed,
       ...(handedOver ? { resolution: handedOver } : {}),
+      ...(reader ? { dependencyReads: [...reader.reads] } : {}),
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
       ...(reuse ? { keptSetupReused: true as const } : {}),
