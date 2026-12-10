@@ -38,6 +38,9 @@ export interface PlanCode {
    * equal keys mean equal links. Null when nothing may be kept (a graph
    * with no published completion). */
   graphKey: string | null;
+  /** Whether code links were read: false when the store had none to read
+   * (`readsCode`) as this was made. */
+  readsCode: boolean;
 }
 
 const hasTable = (db: Database) =>
@@ -163,6 +166,7 @@ export async function withPlanCode<T>(
       view: null,
       summary: null,
       graphKey: "no code links",
+      readsCode: false,
     });
   }
   const { summary } = await syncGraph(root, options);
@@ -246,6 +250,7 @@ export async function withPlanCode<T>(
     view,
     summary,
     graphKey: graph ? graphKey : `${root}\u0000no graph`,
+    readsCode: true,
   });
   await beforeUse();
   if (!graph) return use(code(null));

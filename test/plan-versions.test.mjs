@@ -2984,6 +2984,22 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const asked = (revision) => planQuestionAnswers({ ...at, revision });
       assert.equal(await asked(late.revision), undefined);
       assert.ok((await asked(settled.revision)) instanceof Map);
+      // The first code link, committed after the read found none and before
+      // its transaction: read with the code, not as planned with no links.
+      planReadHooks.set(hooked, async () => {
+        planReadHooks.delete(hooked);
+        await createCodeLink({ ...at, record: "B", selector: "start" });
+      });
+      let atCode;
+      try {
+        atCode = await planItemsWithCodeAt({ ...at, path: "ts" });
+      } finally {
+        planReadHooks.delete(hooked);
+      }
+      assert.deepEqual(
+        atCode.items.map((i) => [i.item, i.state, i.links.length]),
+        [["B", "built", 1]],
+      );
     } finally {
       await rm(twice, { recursive: true, force: true });
     }

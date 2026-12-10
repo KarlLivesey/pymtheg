@@ -7,7 +7,7 @@ import { lockError, projectRoot, withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { PlanVersionError } from "./plan-versions.js";
-import type { RecordWriteInput } from "./plan-versions-store.js";
+import { readPlanAt, type RecordWriteInput } from "./plan-versions-store.js";
 import { storeActiveRevisionId, storeRevisionPage } from "./store.js";
 
 export type RestoreCheckpointInput = CodeLinkOptions &
@@ -68,17 +68,21 @@ export async function checkpointPage(
     input.writer,
     (store) => {
       if (!store) return { current: null, items: [], total: 0 };
-      const page = storeRevisionPage(store, offset, limit);
-      return {
-        current: storeActiveRevisionId(store),
-        items: page.items.map((r) => ({
-          id: r.id,
-          label: r.label,
-          created: r.created,
-          source: r.source,
-        })),
-        total: page.total,
-      };
+      // The page, its count and the current checkpoint in one read
+      // transaction: a save between them is in all or none.
+      return readPlanAt(store, () => {
+        const page = storeRevisionPage(store, offset, limit);
+        return {
+          current: storeActiveRevisionId(store),
+          items: page.items.map((r) => ({
+            id: r.id,
+            label: r.label,
+            created: r.created,
+            source: r.source,
+          })),
+          total: page.total,
+        };
+      });
     },
     false,
     input.designLoaded,
