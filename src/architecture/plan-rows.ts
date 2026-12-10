@@ -204,6 +204,20 @@ export function planRowsFresh(db: Database): boolean {
   );
 }
 
+/** `read` given whether the rows are fresh (`planRowsFresh`), decided in
+ * the same read transaction as its queries (the caller's, when one is
+ * open): a writer of another rule cannot commit between the decision and
+ * the read, so columns this rule keeps are read only while they hold. */
+export function readFresh<T>(db: Database, read: (fresh: boolean) => T): T {
+  if (db.isTransaction) return read(planRowsFresh(db));
+  db.exec("BEGIN");
+  try {
+    return read(planRowsFresh(db));
+  } finally {
+    db.exec("COMMIT");
+  }
+}
+
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
 // "5": a plan whose schema value is spelled with an escape has rows.

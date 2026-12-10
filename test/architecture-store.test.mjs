@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, StatementSync } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import {
   closeArchitectureStore,
@@ -401,6 +401,43 @@ test("saved versions keep their exact documents, names and order across reopen",
           [view.documents, view.measurements],
           [whole.documents, whole.measurements],
         );
+        // A writer of an earlier rule committing just as a read finds the
+        // rows fresh: the read decides in the transaction it reads in, so
+        // it reads the rule it decided on, or the bodies, never the other
+        // writer's rows as this rule's.
+        const records = planningRecordsFor(store, view);
+        const listed = [...records.workOfDocument("architecture/plan.json")];
+        const other = new DatabaseSync(store.db.location());
+        other.exec("PRAGMA busy_timeout = 0");
+        const get = StatementSync.prototype.get;
+        let armed = false;
+        StatementSync.prototype.get = function (...args) {
+          const row = get.apply(this, args);
+          if (armed && args[0] === "plan_rows_rule") {
+            armed = false;
+            try {
+              other.exec(
+                "BEGIN IMMEDIATE; UPDATE plan_records SET work_facts = NULL, names_revision = NULL, located = NULL; UPDATE meta SET value = '7' WHERE key = 'plan_rows_rule'; COMMIT",
+              );
+            } catch {
+              if (other.isTransaction) other.exec("ROLLBACK");
+            }
+          }
+          return row;
+        };
+        try {
+          armed = true;
+          assert.equal(readsCode(store.db), true);
+          armed = true;
+          assert.deepEqual(
+            [...records.workOfDocument("architecture/plan.json")],
+            listed,
+          );
+          assert.equal(readsCode(store.db), true);
+        } finally {
+          StatementSync.prototype.get = get;
+          other.close();
+        }
       }
       // A plan whose schema value is spelled with an escape (`\/`) has rows:
       // its rows' view answers as the whole index of its documents does.

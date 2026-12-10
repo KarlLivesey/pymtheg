@@ -12,6 +12,7 @@ import { hash } from "../shared/identity.js";
 import {
   namedRevisions,
   planEntity,
+  planListing,
   planSearchListing,
   type PlanListing,
   type SearchListing,
@@ -20,6 +21,7 @@ import {
   exactBody,
   jsonReadable,
   planRowsFresh,
+  readFresh,
   type WorkFacts,
 } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
@@ -160,11 +162,44 @@ function fromRows(db: Database): PlanningRecords {
         .find((e) => e.id === id);
     return named(bare) ?? (at < 0 ? undefined : named(bare.slice(0, at)));
   };
-  // A document's records as the open-work walk reads them, from the
-  // columns the rows keep for it: no body is read.
-  const works = db.prepare(
-    "SELECT position, work_facts FROM plan_records WHERE document = ? ORDER BY position",
-  );
+  // A document's records as the open-work walk reads them: from the
+  // columns the rows keep for it while they are of this rule, reading the
+  // body only of a row without them; else from each body.
+  const works = {
+    columns: db.prepare(
+      `SELECT position, work_facts, CASE WHEN work_facts IS NULL THEN ${exactBody("plan_records")} END AS body FROM plan_records WHERE document = ? ORDER BY position`,
+    ),
+    bodies: db.prepare(
+      `SELECT position, NULL AS work_facts, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
+    ),
+  };
+  /** A record's work facts read from its body, as its listing has them. */
+  const bodyFacts = (body: string, path: string, position: number) => {
+    const item = JSON.parse(body) as PlanItem;
+    const { kind, status, planning } = planListing(item, path, position);
+    return { id: item.id, kind, status, planning } satisfies WorkFacts;
+  };
+  const toWork = (row: Record<string, unknown>, path: string): WorkListing => {
+    const position = Number(row.position);
+    const facts: WorkFacts =
+      row.work_facts === null
+        ? bodyFacts(String(row.body), path, position)
+        : (JSON.parse(row.work_facts as string) as WorkFacts);
+    const id = "plan:" + facts.id;
+    const work: WorkListing = {
+      id,
+      kind: facts.kind,
+      status: facts.status,
+      document: path,
+      planning: facts.planning!,
+    };
+    // As `renamed` gives it (the pointer `planListing` makes).
+    if (duplicates.has(facts.id)) {
+      work.conflictOf = id;
+      work.id = id + "@" + hash(JSON.stringify([path, ["items", position]]));
+    }
+    return work;
+  };
   const inDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
@@ -223,28 +258,10 @@ function fromRows(db: Database): PlanningRecords {
         yield brief;
       }
     },
-    workOfDocument: function* (path) {
-      for (const row of works.iterate(path)) {
-        const facts = JSON.parse(String(row.work_facts)) as WorkFacts;
-        const id = "plan:" + facts.id;
-        const work: WorkListing = {
-          id,
-          kind: facts.kind,
-          status: facts.status,
-          document: path,
-          planning: facts.planning!,
-        };
-        // As `renamed` gives it (the pointer `planListing` makes).
-        if (duplicates.has(facts.id)) {
-          work.conflictOf = id;
-          work.id =
-            id +
-            "@" +
-            hash(JSON.stringify([path, ["items", Number(row.position)]]));
-        }
-        yield work;
-      }
-    },
+    workOfDocument: (path) =>
+      readFresh(db, (fresh) =>
+        (fresh ? works.columns : works.bodies).all(path),
+      ).map((row) => toWork(row, path)),
     get: (id) => found(id, (bare) => byId.all(bare)),
     getMany: (ids) => {
       const bares = new Set<string>();
