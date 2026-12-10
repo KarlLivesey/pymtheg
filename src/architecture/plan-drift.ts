@@ -21,14 +21,16 @@
  *   code's silence neither confirms nor disproves it.
  * Records without current code are not drift: they are not built yet.
  *
- * Code links are streamed in key order twice (see `plan-code.ts`); symbol
- * ownership and the pairs found live in temporary tables, and the lists are
- * paged, so drift holds neither every link nor every pair in memory. */
+ * Code links are read once in key order (see `plan-code.ts`): what drift
+ * holds grows with the linked symbols and the code they own, as their
+ * ownership is worked out a file at a time, never with the whole graph.
+ * Symbol owners and the pairs found live in temporary tables, and the lists
+ * are paged, so drift holds no pair in memory. */
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import { withPlan } from "./plan-versions-store.js";
 import { planVersionsSchema, PlanVersionError } from "./plan-versions.js";
 import * as graphStore from "../graph/store.js";
-import { ownedSymbols } from "./plan-ownership.js";
+import { ownedSymbolsOf } from "./plan-ownership.js";
 import {
   couldReach,
   openLink,
@@ -241,24 +243,25 @@ export async function planDrift(
       const markUncertain = db.prepare(
         "UPDATE drift_record SET uncertain = ? WHERE record = ? AND uncertain IS NULL",
       );
-      // Both passes walk the same symbols' members: walked once.
-      const ownedOnce = new Map<string, GraphSymbol[]>();
-      const owned = (symbol: GraphSymbol) => {
-        let list = ownedOnce.get(symbol.id);
-        if (!list)
-          ownedOnce.set(symbol.id, (list = ownedSymbols(graph, symbol)));
-        return list;
-      };
       const symbolsOf = (links: { graphId: string | null }[]) =>
         links
           .flatMap((l) =>
             l.graphId ? [graphStore.getSymbol(graph, l.graphId)] : [],
           )
           .filter((s): s is GraphSymbol => !!s);
+      // Each record's linked symbols, then what each owns, worked out a
+      // file at a time (each file's symbols read once); both passes walk it.
+      const linked: { record: string; symbols: GraphSymbol[] }[] = [];
+      for (const { record, links } of code.records())
+        linked.push({ record, symbols: symbolsOf(links) });
+      const ownedOnce = ownedSymbolsOf(
+        graph,
+        linked.flatMap(({ symbols }) => symbols),
+      );
+      const owned = (symbol: GraphSymbol) => ownedOnce.get(symbol.id)!;
       // Pass 1: each record's code. A symbol linked directly belongs to that
       // record first; members and nested symbols to the record that holds them.
-      for (const { record, links } of code.records()) {
-        const symbols = symbolsOf(links);
+      for (const { record, symbols } of linked) {
         if (!symbols.length) continue;
         hasCode.run(record);
         for (const symbol of symbols) {
@@ -283,8 +286,8 @@ export async function planDrift(
       // Unresolved links are kept per record; each planned connection asks
       // whether one of them could be it.
       const addOpen = db.prepare("INSERT INTO drift_open VALUES (?, ?)");
-      for (const { record, links } of code.records())
-        for (const symbol of symbolsOf(links))
+      for (const { record, symbols } of linked)
+        for (const symbol of symbols)
           for (const source of owned(symbol)) {
             if (!ownersOf(source.id).includes(record)) continue;
             for (const link of graphStore.outgoing(graph, source.id)) {
