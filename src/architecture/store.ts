@@ -70,6 +70,8 @@ import {
 } from "./model.js";
 import {
   contentStorage,
+  keepRetainedBytes,
+  keptRetainedBytes,
   retainedBytes,
   snapshotId,
   storageStats,
@@ -244,6 +246,11 @@ export async function openArchitectureStore(
     );
     store.projectRoot = root;
     store.opened = opened;
+    // The quota's bytes kept by triggers (store-accounting.ts), summed once
+    // for a store that does not keep them yet, or kept for another version.
+    const counted = storedVersion(db, store.storageVersion);
+    if (keptRetainedBytes(db, counted) === undefined)
+      await withWriteLock(db, () => keepRetainedBytes(db, counted));
     store.recorded = createRecordedHistory(
       db,
       options.writer ?? localHistoryWriter(root),
