@@ -101,6 +101,7 @@ import {
   loading,
   meta,
   setMeta,
+  writeMetaValues,
   tracked,
   trackedForm,
   writing,
@@ -1327,6 +1328,39 @@ async function reconcile(
   // The save reads what the parse made: the folder's texts are not held
   // beside it.
   releaseTexts(state, text);
+  // The folder holds the files the store would write of the plan just
+  // loaded from it, and nothing else: the next save makes only what
+  // changes, and leaves the files it does not change as they are, whatever
+  // their form (each kept file's own digest recorded, design-own.ts). Any
+  // other (another layout, or private sources' documents loaded beside it)
+  // is made whole once, so a save leaves the folder as the store's text.
+  const ownForm = layout && !holdsPrivate(local);
+  // The load's end: the folder held, its design rows and manifest, the
+  // mark cleared. Written in the checkpoint's own transaction, so no stop
+  // between the two leaves a head the folder's digest does not stand for
+  // (the next load would take it for a write of this store's).
+  const finish = () => {
+    replaceDesignData(store.db, content.design);
+    writeManifest(store.db, manifest, manifestOf(state), digest);
+    writeOwn(store.db, digest, {
+      all: true,
+      put: ownForm ? own : new Map(),
+    });
+    // Loaded in this transaction: the folder holds every change.
+    forgetDesignChanges(store.db, "all");
+  };
+  const finished = () => ({
+    [written]: digest,
+    [writtenRevision]: storeActiveRevisionId(store) ?? null,
+    [dirty]: null,
+    [loading]: null,
+    [heldPlan]: ownForm ? headPlanKey(store) : null,
+    [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
+    [heldRule]: loadRule,
+    [heldRender]: render === digest ? null : render,
+    [loadedFolder]: digest,
+  });
+  let ended = false;
   // The plan's documents are read by the save as the values the parse
   // made them from, not parsed again.
   if (content.documents.length)
@@ -1340,39 +1374,18 @@ async function reconcile(
         withLocalDesign(content.documents, local),
         undefined,
         storeActiveRevisionId(store) ?? null,
-        { skipUnchanged: true },
+        {
+          skipUnchanged: true,
+          atCommit: () => {
+            finish();
+            writeMetaValues(store, finished());
+            ended = true;
+          },
+        },
       ),
     );
-  // The folder holds the files the store would write of the plan just
-  // loaded from it, and nothing else: the next save makes only what
-  // changes, and leaves the files it does not change as they are, whatever
-  // their form (each kept file's own digest recorded, design-own.ts). Any
-  // other (another layout, or private sources' documents loaded beside it)
-  // is made whole once, so a save leaves the folder as the store's text.
-  const ownForm = layout && !holdsPrivate(local);
-  await setMeta(
-    store,
-    {
-      [written]: digest,
-      [writtenRevision]: storeActiveRevisionId(store) ?? null,
-      [dirty]: null,
-      [loading]: null,
-      [heldPlan]: ownForm ? headPlanKey(store) : null,
-      [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
-      [heldRule]: loadRule,
-      [heldRender]: render === digest ? null : render,
-      [loadedFolder]: digest,
-    },
-    () => {
-      replaceDesignData(store.db, content.design);
-      writeManifest(store.db, manifest, manifestOf(state), digest);
-      writeOwn(store.db, digest, {
-        all: true,
-        put: ownForm ? own : new Map(),
-      });
-      // Loaded in this transaction: the folder holds every change.
-      forgetDesignChanges(store.db, "all");
-    },
-  );
+  // No checkpoint made (the documents unchanged, or none): the head did
+  // not move, and the end is written on its own.
+  if (!ended) await setMeta(store, finished(), finish);
   return "rebuilt" as const;
 }

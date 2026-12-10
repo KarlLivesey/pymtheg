@@ -542,7 +542,12 @@ test("invalid requests, missing content and busy stores return actionable errors
         join(dirname(storagePath(copy, "planning")), "design.lock"),
       );
       designLock.exec("PRAGMA busy_timeout = 0");
-      for (;;) {
+      // A hang backstop, not a time limit: polls, failing with what they saw.
+      for (let polls = 0; ; polls++) {
+        assert.ok(
+          polls < 1_000_000,
+          `the start-up child never held the design lock (exit ${load.child.exitCode}, signal ${load.child.signalCode})`,
+        );
         try {
           designLock.exec("BEGIN IMMEDIATE");
           designLock.exec("ROLLBACK");
@@ -612,9 +617,15 @@ test("invalid requests, missing content and busy stores return actionable errors
     // the store.
     store.exec("ROLLBACK");
     store.close();
-    for (let loads = 0; app.design.loading; loads++) {
-      assert.ok(loads < 100, "the watch's load did not end");
-      await app.design.loading;
+    for (let polls = 0; app.design.loading; polls++) {
+      assert.ok(
+        polls < 1_000_000,
+        `the watch's load did not end (noticed ${app.design.noticed}, handled ${app.design.handled})`,
+      );
+      await Promise.race([
+        app.design.loading,
+        new Promise((resolve) => setImmediate(resolve)),
+      ]);
     }
     assert.notEqual(app.design.outcome, "refused");
     assert.equal(app.design.handled, handled);

@@ -21,6 +21,10 @@ export interface PlanningWatch {
   queued: boolean;
   /** Studio's own writes running: the interval does not look meanwhile. */
   writes: number;
+  /** Design loads running (`holdPlanningForLoad`): no look announces
+   * meanwhile, as one could announce a load part way; the last to end
+   * looks once. */
+  loads: number;
 }
 
 async function fileState(path: string) {
@@ -53,6 +57,7 @@ export function watchPlanning(
     looking: Promise.resolve(),
     queued: false,
     writes: 0,
+    loads: 0,
   };
   watch.timer.unref();
   watch.ready = lookPlanning(watch);
@@ -69,6 +74,9 @@ function lookPlanning(watch: PlanningWatch): Promise<void> {
   watch.queued = true;
   const look = watch.looking.then(async () => {
     watch.queued = false;
+    // Asked for before a load began, run while it runs: the load's own end
+    // looks (`holdPlanningForLoad`), and the state is left unseen for it.
+    if (watch.loads) return;
     try {
       const state = await fileState(watch.path);
       const previous = watch.seen;
@@ -83,21 +91,36 @@ function lookPlanning(watch: PlanningWatch): Promise<void> {
 }
 
 /**
- * Holds the interval's looks while one of Studio's own writes or loads
- * runs, so the commits it makes on the way are not announced one by one,
- * each making open screens read again. The returned `settle` ends the hold
- * and, once no other hold is outstanding, looks once, announcing the
- * change; calling it again waits for that. While another hold runs (a load
- * in a child, say), its own settle announces what both changed: a look now
- * could announce that load part way.
+ * Holds the interval's looks while one of Studio's own writes runs, so the
+ * commits it makes on the way are not announced one by one, each making
+ * open screens read again. The returned `settle` looks once, announcing the
+ * write's change, then ends the hold; calling it again waits for that look.
+ * While a design load runs, that look announces nothing: the load's end
+ * announces both.
  */
 export function holdPlanning(watch: PlanningWatch): () => Promise<void> {
   watch.writes++;
   let settled: Promise<void> | null = null;
   return () =>
-    (settled ??= (async () => {
+    (settled ??= lookPlanning(watch).finally(() => {
       watch.writes--;
-      if (!watch.writes) await lookPlanning(watch);
+    }));
+}
+
+/**
+ * Holds every look while a design load runs (in this process or a child):
+ * its commits are not announced part way, by a look of the interval or of
+ * a write's `settle`. The returned `settle` ends the hold and, once no other
+ * load runs, looks once, announcing what changed meanwhile; calling it
+ * again waits for that look.
+ */
+export function holdPlanningForLoad(watch: PlanningWatch): () => Promise<void> {
+  watch.loads++;
+  let settled: Promise<void> | null = null;
+  return () =>
+    (settled ??= (async () => {
+      watch.loads--;
+      if (!watch.loads) await lookPlanning(watch);
     })());
 }
 

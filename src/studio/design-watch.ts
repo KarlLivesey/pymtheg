@@ -27,7 +27,7 @@ import {
 import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
 import { designFolder } from "../storage/layout.js";
 import { ownNotice } from "../architecture/design-vouch.js";
-import { holdPlanning, type PlanningWatch } from "./planning-watch.js";
+import { holdPlanningForLoad, type PlanningWatch } from "./planning-watch.js";
 
 /** What a watch load found, as announced. */
 export type DesignOutcome = "loaded" | "refused";
@@ -259,7 +259,7 @@ function noticed(design: DesignWatch): void {
  * takes. Its lock waits count as this process's; Studio closing stops it. */
 async function load(design: DesignWatch): Promise<boolean> {
   const settle = design.planning
-    ? holdPlanning(design.planning)
+    ? holdPlanningForLoad(design.planning)
     : () => Promise.resolve();
   let outcome: DesignOutcome = "loaded",
     ended = true;

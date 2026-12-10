@@ -45,6 +45,7 @@ import {
 } from "./design-load-process.js";
 import {
   holdPlanning,
+  holdPlanningForLoad,
   stopPlanningWatch,
   watchPlanning,
 } from "./planning-watch.js";
@@ -301,7 +302,7 @@ export async function startStudio(options: {
     // not wait for that look (it may queue behind one waiting for the
     // design lock), and a look once closing announces nothing.
     const stopLoad = design.abort.signal,
-      settle = holdPlanning(planning);
+      settle = holdPlanningForLoad(planning);
     designLoaded = shareReadCheck(
       root,
       () => runDesignLoad(designLoad, root, stopLoad),
