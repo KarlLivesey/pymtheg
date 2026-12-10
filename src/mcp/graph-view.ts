@@ -5,7 +5,7 @@ import type { ToolchainModuleState } from "../graph/command-toolchain.js";
 import {
   macroScopeAssumption,
   macroScopeAssumptionText,
-} from "../graph/languages/rust/macro-scope.js";
+} from "../graph/languages/rust/macro-scope-assumption.js";
 import {
   unbuiltEntryAssumption,
   unbuiltEntryAssumptionText,

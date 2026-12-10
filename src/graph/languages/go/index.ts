@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import claims from "./claims.js";
 import { parseInWorkers } from "../../parse-pool.js";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -34,7 +35,7 @@ import {
   type ToolchainFacts,
 } from "./toolchain-facts.js";
 
-const ID = "go";
+const ID = claims.id;
 /** Key of the one package symbol hosted per directory package (added by analyze). */
 const PACKAGE_KEY = "package";
 
@@ -602,12 +603,10 @@ async function analyze(
 }
 
 const go: LanguageModule = {
-  id: ID,
+  ...claims,
   version: GO_MODULE_VERSION,
-  extensions: [".go"],
   // The go tool builds a `_test.go` file only into a package's tests.
   testFile: (path) => path.endsWith("_test.go"),
-  contextFiles: ["go.mod", "go.work", "go.sum", "**/vendor/modules.txt"],
   incrementalAnalysis: true,
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,

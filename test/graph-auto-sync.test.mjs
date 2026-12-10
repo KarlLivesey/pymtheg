@@ -559,13 +559,9 @@ test("a running MCP server keeps the graph equal to a cold index as files change
   let client;
   try {
     execFileSync("git", ["init", "-q", root]);
-    write(root, "package.json", '{"name":"p","type":"module"}\n');
-    write(
-      root,
-      "src/a.ts",
-      'import { b } from "./b.js";\nexport const a = () => b();\n',
-    );
-    write(root, "src/b.ts", "export function b() {\n  return 1;\n}\n");
+    // Nothing a language module reads yet: the code is written once the
+    // server runs (below).
+    write(root, "README.md", "# A design, for now\n");
     const session = async () => {
       const opened = new Client({ name: "auto-sync", version: "1" });
       await opened.connect(
@@ -637,6 +633,44 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       }
     };
     const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+    // With nothing to index, auto-sync waits: it watches, and no daemon,
+    // sync process or index is made.
+    const daemons = () =>
+      process.platform !== "linux"
+        ? []
+        : readdirSync("/proc")
+            .filter((d) => /^\d+$/.test(d))
+            .filter((pid) => {
+              let args;
+              try {
+                args = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0");
+              } catch {
+                return false;
+              }
+              return (
+                args.includes("graph-daemon") &&
+                (args.includes(root) || args.includes(realpathSync(root)))
+              );
+            });
+    let waiting = await status();
+    while (!waiting.autoSync || waiting.autoSync.mode === "off")
+      waiting = await status();
+    assert.equal(waiting.autoSync.mode, "watching", JSON.stringify(waiting));
+    // A read answers from the empty tree, as a complete empty index, and
+    // starts nothing.
+    assert.equal(waiting.complete, true, JSON.stringify(waiting));
+    assert.deepEqual(daemons(), []);
+    assert.equal(existsSync(graph), false);
+    // The first files a module reads start auto-sync as for any project,
+    // here in a folder moved in whole (one notice, for the folder).
+    const staged = join(base, "staged");
+    write(
+      staged,
+      "src/a.ts",
+      'import { b } from "./b.js";\nexport const a = () => b();\n',
+    );
+    write(staged, "src/b.ts", "export function b() {\n  return 1;\n}\n");
+    renameSync(join(staged, "src"), join(root, "src"));
     let connections;
     const equalToCold = async (step) => {
       const reader = openSqliteGraphStore(graph, undefined, { readOnly: true });
