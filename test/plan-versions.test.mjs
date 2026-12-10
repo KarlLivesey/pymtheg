@@ -2130,6 +2130,23 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       ],
       [1002, "S1", false, true],
     );
+    // The order and record a save added at the end wrote are a full
+    // re-make's, byte for byte.
+    {
+      const s = await openArchitectureStore(root, { readOnly: true });
+      try {
+        const whole = fullNext(s);
+        const files = ["plan/order", "plan/records/S1.json"];
+        assert.deepEqual(
+          await Promise.all(
+            files.map((f) => readFile(join(folder, f), "utf8")),
+          ),
+          files.map((f) => whole.textOf(f)),
+        );
+      } finally {
+        closeArchitectureStore(s);
+      }
+    }
     // A clone loads the folder into pages again, beside the imported page.
     const clone = await mkdtemp(join(tmpdir(), "pym-paged-clone-"));
     try {

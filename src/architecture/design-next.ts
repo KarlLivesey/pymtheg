@@ -2,7 +2,9 @@
 /** The design text a store's head and design data give, as each file's
  * digest with its text made on demand: in full, or from what changed since
  * the folder was last held, reading only documents whose file differs. */
-import { designFolderFiles } from "../storage/layout.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { designFolder, designFolderFiles } from "../storage/layout.js";
 import {
   recordedChangeFacts,
   recordedChangeText,
@@ -516,15 +518,25 @@ function pageChanges(
   const order =
     (fresh &&
       changedIds.every(jsonReadable) &&
-      streamedOrder(
-        store.db,
-        pages,
-        after,
-        unchanged,
-        changedIds,
+      (heldOrder(
+        store.projectRoot,
         folder,
+        heldPages,
+        pages,
+        beforePaths,
+        before,
+        after,
         sameOrder,
-      )) ||
+      ) ||
+        streamedOrder(
+          store.db,
+          pages,
+          after,
+          unchanged,
+          changedIds,
+          folder,
+          sameOrder,
+        ))) ||
     wholeOrder(store.db, fresh, pages, after, text, folder);
   if (order.duplicate) return null;
   if (order.text === undefined) made.delete("plan/order");
@@ -543,6 +555,79 @@ function pageChanges(
 interface NextOrder {
   duplicate: boolean;
   text?: string | undefined;
+}
+
+/**
+ * `NextOrder` from the order file the folder holds, read once, when the
+ * change leaves every record where it was: the order is the folder's
+ * (`sameOrder`, an edit), or records are added at the end only (the pages
+ * are the held ones, a new last page besides; only the last held page and
+ * a new one changed; and that page's records before are the first of its
+ * records now). The order is then the held one with the new IDs' lines
+ * after it, as a full order lists them; a repeated file name among the
+ * held lines or the new ones is a duplicate, as the rows would show it.
+ * False otherwise, or when the file is not the one the folder's manifest
+ * holds.
+ */
+function heldOrder(
+  root: string,
+  folder: FolderDigests,
+  heldPaths: readonly string[],
+  pages: readonly string[],
+  beforePaths: readonly string[],
+  before: readonly (SplitPlan | null)[],
+  after: ReadonlyMap<string, SplitPlan | null>,
+  /** The order is known to be the folder's. */
+  sameOrder: boolean,
+): NextOrder | false {
+  // The new IDs (none when the order is the folder's, whichever pages
+  // changed): past the last held page's earlier records, then a new page's.
+  const added: string[] = [];
+  if (!sameOrder) {
+    const n = heldPaths.length;
+    const last = heldPaths[n - 1];
+    if (
+      !n ||
+      pages.length > n + 1 ||
+      heldPaths.some((path, i) => pages[i] !== path) ||
+      [...after.keys()].some((path) => path !== last && path !== pages[n])
+    )
+      return false;
+    const now = after.get(last!);
+    if (now) {
+      const was = before[beforePaths.indexOf(last!)];
+      if (!was || was.items.length > now.items.length) return false;
+      if (was.items.some((item, i) => item.id !== now.items[i]!.id))
+        return false;
+      for (const item of now.items.slice(was.items.length)) added.push(item.id);
+    }
+    const next = pages[n] === undefined ? undefined : after.get(pages[n]);
+    if (pages[n] !== undefined && !next) return false;
+    for (const item of next?.items ?? []) added.push(item.id);
+    if (!added.length) return false;
+  }
+  let text: string;
+  try {
+    text = readFileSync(join(root, designFolder, "plan/order"), "utf8");
+  } catch {
+    return false;
+  }
+  if (fileDigest(text) !== folder.get("plan/order")) return false;
+  const lines = text.split("\n");
+  if (lines.pop() !== "") return false;
+  const names = new Set(lines);
+  if (names.size !== lines.length) return { duplicate: true };
+  const appended = added.map(fileName);
+  for (const name of appended) {
+    if (names.has(name)) return { duplicate: true };
+    names.add(name);
+  }
+  return {
+    duplicate: false,
+    text: appended.length
+      ? text + appended.map((name) => name + "\n").join("")
+      : undefined,
+  };
 }
 
 /** `NextOrder` with the IDs of the pages left alone read from the rows a
