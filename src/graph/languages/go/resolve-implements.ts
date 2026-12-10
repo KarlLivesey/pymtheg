@@ -132,7 +132,9 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
       },
     };
   }
-  kept?.set(name, RECORD, record);
+  // Saved for the next session too (session-saved.ts): it is checked as
+  // a kept one, by its key and `previousFor`, before anything is reused.
+  kept?.set(name, RECORD, record, { save: true });
   // Handed on to the next build, unless it was taken from the last one.
   if (record !== made) run?.set(HANDED + name, record);
   const decisions = record.decisions;

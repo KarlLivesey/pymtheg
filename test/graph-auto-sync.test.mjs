@@ -305,6 +305,11 @@ test("a live inventory fed change notices captures what a full walk does", async
     );
     write(mixed, "go.mod", "module example.com/m\n\ngo 1.22\n");
     write(mixed, "p/p.go", "package p\n\nfunc P() int { return 1 }\n");
+    // A type and the interface it implements, in a package the edits to p
+    // do not reach: their decision is one the saved record holds.
+    const shapes = (result) =>
+      `package q\n\ntype Shape interface{ Area() int }\n\ntype Square struct{}\n\nfunc (Square) Area() ${result} { return 1 }\n`;
+    write(mixed, "q/q.go", shapes("int"));
     write(
       mixed,
       "Cargo.toml",
@@ -355,13 +360,13 @@ test("a live inventory fed change notices captures what a full walk does", async
     let edits = 1;
     let lastCounts = {};
     /** A Go edit's sync: whether it skipped Rust. */
-    const goEdit = async (step) => {
-      write(
-        mixed,
-        "p/p.go",
-        `package p\n\nfunc P() int { return ${++edits} }\n`,
-      );
-      noticeChange(mixedTree, "p/p.go");
+    const goEdit = async (
+      step,
+      path = "p/p.go",
+      text = `package p\n\nfunc P() int { return ${++edits} }\n`,
+    ) => {
+      write(mixed, path, text);
+      noticeChange(mixedTree, path);
       const job = graphJobs.start(
         mixedJobs,
         { command: "sync" },
@@ -392,6 +397,25 @@ test("a live inventory fed change notices captures what a full walk does", async
       mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
       assert.equal(await goEdit("a restarted session"), true);
       assert.equal(lastCounts["session.savedLoaded"], 1);
+      // Go's implements decisions are made again only where the edit
+      // reaches, from the saved record (checked against the whole pass).
+      assert.equal(lastCounts["go.implementsMade"], undefined);
+      // Another restart, then an edit that changes the method of a pair the
+      // saved decisions hold (its signature, so the type no longer
+      // implements the interface): that decision is made again (equal to
+      // cold).
+      await graphJobs.close(mixedJobs);
+      mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
+      assert.equal(
+        await goEdit(
+          "a saved pair's method changed",
+          "q/q.go",
+          shapes("int64"),
+        ),
+        true,
+      );
+      assert.equal(lastCounts["session.savedLoaded"], 1);
+      assert.equal(lastCounts["go.implementsMade"], undefined);
       // The next session under another Cargo home (the same archive, its
       // source not extracted): what was saved names the first home's files,
       // so Rust runs, and the rows equal a cold index under the new home.
@@ -425,6 +449,7 @@ test("a live inventory fed change notices captures what a full walk does", async
       mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
       assert.equal(await goEdit("an index between sessions"), false);
       assert.equal(lastCounts["session.savedLoaded"], undefined);
+      assert.equal(lastCounts["go.implementsMade"], 1);
       rmSync(extracted);
       assert.equal(await goEdit("an extracted source removed"), false);
       write(
@@ -796,6 +821,29 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     revision = await synced(revision);
     if (revision === null) return;
     await equalToCold("add and delete");
+    // A folder deleted and made again at its path is another folder: it is
+    // watched again, so an edit in it after its first sync is noticed.
+    rmSync(join(root, "src"), { recursive: true });
+    write(root, "src/b.ts", "export function b() {\n  return 5;\n}\n");
+    revision = await synced(revision);
+    if (revision === null) return;
+    await equalToCold("folder made again");
+    write(root, "src/b.ts", "export function b() {\n  return 6;\n}\n");
+    revision = await synced(revision);
+    if (revision === null) return;
+    await equalToCold("edit in a folder made again");
+    write(
+      root,
+      "src/b.ts",
+      "export function b() {\n  return 4;\n}\nexport const c = 3;\n",
+    );
+    write(
+      root,
+      "src/new.ts",
+      'import { c } from "./b.js";\nexport const d = c;\n',
+    );
+    revision = await synced(revision);
+    if (revision === null) return;
     // An explicit index right after an edit, while auto-sync syncs the same
     // edit, ends complete: auto-sync holds while it runs, so neither takes
     // the store from the other. Over MCP and from the CLI.
