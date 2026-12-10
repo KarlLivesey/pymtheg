@@ -43,34 +43,14 @@ import {
 } from "./planning-watch.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import {
+  designSeen,
+  designWord,
   startDesignWatch,
   stopDesignWatch,
   watchDesign,
   type DesignOutcome,
   type DesignWatch,
 } from "./design-watch.js";
-/** The design watch's word for reads (design-vouch.ts): its count of
- * notices and its folders' identities while it watches, is starting or
- * loading nothing, has handled every notice and its last load was not
- * refused; else null. */
-const designWord = (design: DesignWatch) =>
-  !design.closed &&
-  design.watch &&
-  !design.watch.closed &&
-  !design.starting &&
-  !design.loading &&
-  design.noticed === design.handled &&
-  design.outcome !== "refused"
-    ? { notices: design.noticed, folders: design.watch.identities }
-    : null;
-
-/** The design watch's notices and folders while it watches, a load of its
- * own under way or not (design-vouch.ts `unchangedSince`). */
-const designSeen = (design: DesignWatch) =>
-  !design.closed && design.watch && !design.watch.closed && !design.starting
-    ? { notices: design.noticed, folders: design.watch.identities }
-    : null;
-
 export async function startStudio(options: {
   path: string;
   port?: number;
