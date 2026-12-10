@@ -80,6 +80,9 @@ interface Vouch {
   held: [path: string, count: () => void][];
   /** Full read checks run, counted (for tests). */
   checks: number;
+  /** Aborted when the vouch is withdrawn (its watch stopped, its host
+   * closing): a renewal under way stops waiting for the design lock. */
+  ended: AbortController;
 }
 /** What a full read check found, and when it began. */
 interface Verification {
@@ -120,12 +123,19 @@ export function vouchForReads(
     ownFolder: null,
     saving: null,
     held: [],
+    ended: new AbortController(),
   };
   vouches.set(root, vouch);
   return () => {
+    vouch.ended.abort();
     if (vouches.get(root) === vouch) vouches.delete(root);
   };
 }
+
+/** Aborted when the vouch for reads of `root` is withdrawn; undefined with
+ * none. */
+export const vouchEnded = (root: string): AbortSignal | undefined =>
+  vouches.get(root)?.ended.signal;
 
 /** The watch's count of notices when it can vouch, every folder it watches
  * is still the one its watch was set on, and each of `read` is one of them;
@@ -204,6 +214,10 @@ export const vouchedChecks = (root: string) => vouches.get(root)?.checks ?? 0;
 export interface Verified<T> {
   outcome: PromiseSettledResult<T>;
   watchedThroughout: boolean;
+  /** The watch could vouch when the check began, and by its end it had
+   * counted a notice or could not vouch: what the check found may be older
+   * than the folder. */
+  moved: boolean;
 }
 
 /** Runs a full read check of `root`: whether it ends well or not, says
@@ -223,7 +237,11 @@ export async function verifying<T>(
 ): Promise<Verified<T>> {
   const vouch = vouches.get(root);
   if (!vouch)
-    return { outcome: await settled(check()), watchedThroughout: false };
+    return {
+      outcome: await settled(check()),
+      watchedThroughout: false,
+      moved: false,
+    };
   vouch.checks++;
   vouch.own.clear();
   const notices = watched(root, vouch.word, new Set()),
@@ -239,7 +257,10 @@ export async function verifying<T>(
   }
   if (walked && outcome.status === "fulfilled")
     for (const folder of walked(outcome.value)) folders.add(folder);
+  const moved =
+    notices !== null && watched(root, vouch.word, new Set()) !== notices;
   const watchedThroughout =
+    !moved &&
     notices !== null &&
     folders.size > 0 &&
     watched(root, vouch.word, folders) === notices &&
@@ -252,7 +273,7 @@ export async function verifying<T>(
     const digest = heldDigest(root);
     if (digest !== null) vouch.verified = { notices, at, digest, folders };
   }
-  return { outcome, watchedThroughout };
+  return { outcome, watchedThroughout, moved };
 }
 
 const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>

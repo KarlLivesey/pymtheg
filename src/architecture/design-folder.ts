@@ -336,8 +336,10 @@ export function blankFolder(root: string): boolean | null {
 }
 
 /**
- * The folder checked against the manifest the store keeps of it, `rows`
- * (each path and stat key) in path order, as `streamedDigest` checks it but
+ * The folder checked against the manifest the store keeps of it, `rowsAfter`
+ * giving it a page at a time (each path and stat key, in path order, after
+ * the path given, from the start for null; an empty page ends it), as
+ * `streamedDigest` checks it but
  * with nothing held per file or per directory, nor any directory's names
  * sorted: each row's file is looked at by its path, and read, its digest
  * compared with the row's (`digestOf`), only when its stat key is not the
@@ -351,13 +353,14 @@ export function blankFolder(root: string): boolean | null {
  * spelling still opens it), at a symbolic link anywhere in the folder (a
  * path looked at through one is not the walk's), at a file a walk refuses
  * and at any error, so that the caller's walk in order decides. It gives
- * way to other work every `checkTurn` entries: a large folder's check does
- * not hold up its process's requests (a change meanwhile is the caller's
- * to find, as one made by another process is).
+ * way to other work every `checkTurn` entries, between pages, so a large
+ * folder's check does not hold up its process's requests: nothing it asks
+ * of the store is open across a turn, and a change meanwhile is the
+ * caller's to find, as one made by another process is.
  */
 export async function heldFolderCheck(
   root: string,
-  rows: Iterable<readonly [string, string]>,
+  rowsAfter: (after: string | null) => readonly (readonly [string, string])[],
   /** A row's digest, by its path. */
   digestOf: (path: string) => string | undefined,
   /** Whether every one of `paths` is a row's path. */
@@ -421,8 +424,15 @@ export async function heldFolderCheck(
     known = 0;
   const base = top + sep,
     largest = BigInt(architectureLimits.documentBytes);
-  for (const [path, stat] of rows) {
-    await turn();
+  const rows = function* () {
+    let page = rowsAfter(null);
+    while (page.length) {
+      yield* page;
+      page = rowsAfter(page[page.length - 1]![0]);
+    }
+  };
+  for (const [path, stat] of rows()) {
+    if (manifestRows % checkTurn === 0) await setImmediate();
     manifestRows++;
     let file;
     try {

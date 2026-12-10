@@ -2252,6 +2252,20 @@ test("a planning record shows its requirement links to code and their state afte
           }
         };
         await ok("overview");
+        // Past the lifetime with nothing changed, a read is answered at once
+        // (vouched for) and starts the one check that renews the vouch: the
+        // read after it is vouched for, with no check of its own.
+        const counts = () => [
+          vouchedChecks(app.service.root),
+          vouchedReads(app.service.root),
+        ];
+        now = vouchLifetimeMs;
+        const [checksAt, readsAt] = counts();
+        await ok("overview");
+        assert.deepEqual(counts(), [checksAt + 1, readsAt + 1]);
+        await readCheckEnded(app.service.root);
+        await ok("overview");
+        assert.deepEqual(counts(), [checksAt + 1, readsAt + 2]);
         // The watch's events lost, as a full kernel queue loses them.
         for (const watcher of app.design.watch.watchers.values())
           watcher.close();
@@ -2275,7 +2289,7 @@ test("a planning record shows its requirement links to code and their state afte
           join(dirname(storagePath(root, "planning")), "design.lock"),
         );
         holder.exec("BEGIN IMMEDIATE");
-        now = vouchLifetimeMs;
+        now = 2 * vouchLifetimeMs;
         const { reusedReadChecks } = await import(
           "../dist/architecture/design-sync.js"
         );
@@ -2283,10 +2297,10 @@ test("a planning record shows its requirement links to code and their state afte
           reusedBefore = reusedReadChecks();
         assert.equal(await loadDesignTextForRead(app.service.root), "current");
         await designLockWaited(root, (w) => w.queued + w.polling === 1);
-        now = 2 * vouchLifetimeMs - 1;
+        now = 3 * vouchLifetimeMs - 1;
         assert.equal(await loadDesignTextForRead(app.service.root), "current");
         assert.equal(vouchedChecks(app.service.root), checksBefore + 1);
-        now = 2 * vouchLifetimeMs + 2000;
+        now = 3 * vouchLifetimeMs + 2000;
         holder.exec("ROLLBACK");
         holder.close();
         await readCheckEnded(app.service.root);
@@ -2315,7 +2329,7 @@ test("a planning record shows its requirement links to code and their state afte
         };
         await mkdir(notes);
         await writeFile(join(notes, "a.md"), "First\n");
-        now = 4 * vouchLifetimeMs;
+        now = 5 * vouchLifetimeMs;
         await ok("overview");
         await readCheckEnded(app.service.root);
         assert.equal(await noteText(), "First\n");

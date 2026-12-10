@@ -87,6 +87,7 @@ import {
   watchMark,
   verifying,
   vouchClock,
+  vouchEnded,
   readVouch,
   vouchLifetimeMs,
 } from "./design-vouch.js";
@@ -521,10 +522,18 @@ async function readCheck(
     let folder: ReturnType<typeof streamedDigest> | undefined;
     if (manifestHeld && rows)
       try {
-        const all = db!.prepare(
-          "SELECT path, stat FROM design_text_files ORDER BY path",
+        // A page of rows at a time, each read whole: nothing is open while
+        // the check gives way to other work. A commit by any other
+        // connection meanwhile (this process's saves included) moves the
+        // store's data version: the check is then left to the walk in order.
+        const page = db!.prepare(
+          "SELECT path, stat FROM design_text_files WHERE path > ? ORDER BY path LIMIT 1024",
         );
-        all.setReturnArrays(true);
+        page.setReturnArrays(true);
+        const version = db!.prepare("PRAGMA data_version");
+        version.setReturnArrays(true);
+        const versionNow = () => Number(version.get()?.[0]);
+        const before = versionNow();
         const digest = db!.prepare(
           "SELECT digest FROM design_text_files WHERE path = ?",
         );
@@ -533,7 +542,7 @@ async function readCheck(
         );
         const check = await heldFolderCheck(
           root,
-          all.iterate() as Iterable<[string, string]>,
+          (after) => page.all(after ?? "") as unknown as [string, string][],
           (path) => {
             const row = digest.get(path);
             return row && String(row.digest);
@@ -541,6 +550,8 @@ async function readCheck(
           (paths) => Number(unlisted.get(JSON.stringify(paths))?.n) === 0,
           seen,
         );
+        if (versionNow() !== before)
+          throw Error("The store changed during the check");
         folder = check && {
           digest: undefined,
           blank: check.blank,
@@ -1037,13 +1048,17 @@ export async function loadDesignTextForWrite(
  * one that found nothing to load renews it (design-vouch.ts `verifying`);
  * a change, failure or refusal ends it, so the next read checks in full. */
 function renewVouch(root: string, writer: HistoryWriter | undefined) {
+  // Stopped with the vouch: a renewal never outlives its watch or host.
+  const signal = vouchEnded(root);
   const verified = verifying(
     root,
-    () => loadDesignText(root, writer, false),
+    () => loadDesignText(root, writer, false, signal),
     undefined,
     (result) => result === "current",
   );
-  startReadCheck(root, writer, undefined, verified).catch(() => {
+  // Nothing takes its answer: a change it met while it ran is a reason not
+  // to renew (above), not to check again.
+  startReadCheck(root, writer, signal, verified, false).catch(() => {
     // Ended the vouch (above): the next read checks in full.
   });
 }
@@ -1087,12 +1102,13 @@ export function shareReadCheck(
       }),
     (done) => done.folders,
   ).then(
-    ({ outcome, watchedThroughout }): Verified<LoadResult> => ({
+    ({ outcome, watchedThroughout, moved }): Verified<LoadResult> => ({
       outcome:
         outcome.status === "fulfilled"
           ? { status: "fulfilled", value: outcome.value.result }
           : outcome,
       watchedThroughout,
+      moved,
     }),
   );
   return startReadCheck(root, undefined, unfinished.signal, verified);
@@ -1103,6 +1119,8 @@ async function startReadCheck(
   writer: HistoryWriter | undefined,
   signal?: AbortSignal,
   verified = fullReadCheck(root, writer, signal),
+  /** Whether a check the watch moved during is followed by another. */
+  again = true,
 ): Promise<LoadResult> {
   let state = readChecks.get(root);
   if (!state) readChecks.set(root, (state = { writer, running: null }));
@@ -1120,7 +1138,18 @@ async function startReadCheck(
     if (!checks.running && readChecks.get(root) === checks)
       readChecks.delete(root);
   });
-  return outcomeOf(await running.verified);
+  const check = await running.verified;
+  // The watch noticed a change while the check ran (it gives way to other
+  // work as it walks): its answer may be older than the folder. A check
+  // that began since is taken instead, as a read whose vouch failed takes
+  // one; that one's answer stands.
+  if (again && check.moved && check.outcome.status === "fulfilled") {
+    const since = readChecks.get(root)?.running;
+    return since
+      ? nextReadCheck(root, writer, signal)
+      : startReadCheck(root, writer, signal, undefined, false);
+  }
+  return outcomeOf(check);
 }
 
 /** For a read that waited for a check it may not take: the check running
