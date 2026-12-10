@@ -2980,6 +2980,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       );
       assert.notEqual(status.revision, late.revision);
       assert.equal(status.revision, settled.revision);
+      // Answers asked for a revision are that revision's or none.
+      const asked = (revision) => planQuestionAnswers({ ...at, revision });
+      assert.equal(await asked(late.revision), undefined);
+      assert.ok((await asked(settled.revision)) instanceof Map);
     } finally {
       await rm(twice, { recursive: true, force: true });
     }

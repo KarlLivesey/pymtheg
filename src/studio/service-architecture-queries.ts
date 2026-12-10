@@ -501,11 +501,13 @@ export async function architectureWork(
   // check of the design folder, made here, loaded it: one for the page
   // rather than one each.
   if (current && !designLoaded) await loadDesignTextForRead(architecture.root);
+  // Only the page's revision's: none when a save landed since it was read.
   const answers = current
     ? await planQuestionAnswers({
         root: architecture.root,
         storedGraph: true,
         designLoaded: true,
+        revision: index.id,
       }).catch(() => undefined)
     : undefined;
   const issues = openArchitectureWork(
@@ -567,8 +569,9 @@ export async function architectureRecord(
         ? await planQuestionAnswers({
             root: architecture.root,
             storedGraph: true,
+            revision: index.id,
           }).then(
-            (answers) => answers.get(id) ?? byStatus(),
+            (answers) => answers?.get(id) ?? byStatus(),
             () => byStatus(),
           )
         : byStatus();

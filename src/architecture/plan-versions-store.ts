@@ -1789,11 +1789,14 @@ export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
 
 /** Every question's answers in the current plan (`questionAnswers`), by
  * `plan:<ID>`: what open work and Studio read, so they agree with the
- * question's status. */
+ * question's status. With `revision`, none (undefined) unless the plan read
+ * is that revision's: a save landed since the caller read it. */
 export async function planQuestionAnswers(
-  input: CodeLinkOptions,
-): Promise<Map<string, string[]>> {
+  input: CodeLinkOptions & { revision?: string },
+): Promise<Map<string, string[]> | undefined> {
   return withPlan(input, false, (_store, plan, code) => {
+    if (input.revision !== undefined && plan.revision !== input.revision)
+      return undefined;
     const progress = progressContext(
       plan.records,
       code.linksOf,
