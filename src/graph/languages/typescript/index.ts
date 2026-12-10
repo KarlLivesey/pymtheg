@@ -8,11 +8,8 @@
  */
 import type { LanguageModule } from "../../types.js";
 import type { TypeScriptModuleOptions } from "./analysis-common.js";
-import {
-  CONTEXT_PATTERNS,
-  MODULE_VERSION,
-  statistics,
-} from "./module-claims.js";
+import claims from "./claims.js";
+import { MODULE_VERSION, statistics } from "./module-claims.js";
 import { targetFiles } from "./link-targets.js";
 import { followedConfigs } from "./project-follow.js";
 
@@ -34,12 +31,9 @@ export function typescriptModule(
   let loaded: ReturnType<typeof analysisOf> | undefined;
   const analysis = () => (loaded ??= analysisOf(hooks));
   return {
-    id: "typescript",
+    ...claims,
     version: MODULE_VERSION,
     utf16Source: true,
-    // `.d.ts`, `.d.mts` and `.d.cts` are covered by the `.ts`, `.mts` and `.cts` claims.
-    extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"],
-    contextFiles: CONTEXT_PATTERNS,
     followContexts: followedConfigs,
     dependencyInputs: true,
     reportsAnalysisPath: true,
