@@ -231,7 +231,13 @@ export function DesignGraphView({
       setLevel({ ...level, offset: data.nextOffset });
     else if (level.offset > 0) setLevel({ ...level, offset: 0 });
   };
-  const chosen = selected ? byId.get(selected) : undefined;
+  // The node the panel shows: the one chosen on this level, else the
+  // level's first, so the panel always offers its node's next step.
+  const shownId =
+    selected !== null && byId.has(selected)
+      ? selected
+      : (data?.nodes[0]?.id ?? null);
+  const chosen = shownId === null ? undefined : byId.get(shownId);
   return (
     <section className="code-graph-view" aria-label="Design graph">
       <header className="code-graph-header">
@@ -277,7 +283,7 @@ export function DesignGraphView({
           <CodeGraphCanvas
             nodes={drawn.nodes}
             edges={drawn.edges}
-            selected={selected}
+            selected={shownId}
             showOpen={false}
             planOnly={false}
             onSelect={setSelected}
@@ -308,7 +314,10 @@ export function DesignGraphView({
                   </button>
                 </p>
               )}
-              <button className="text-link" onClick={() => open(chosen.id)}>
+              <button
+                className="button primary"
+                onClick={() => open(chosen.id)}
+              >
                 {chosen.type === "group"
                   ? "Show its records"
                   : chosen.type === "record"
@@ -323,7 +332,7 @@ export function DesignGraphView({
             {(data?.nodes ?? []).map((n) => (
               <li key={n.id}>
                 <button
-                  aria-pressed={selected === n.id}
+                  aria-pressed={shownId === n.id}
                   onClick={() => setSelected(n.id)}
                   onDoubleClick={() => open(n.id)}
                 >
