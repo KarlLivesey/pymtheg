@@ -23,8 +23,10 @@ import {
 } from "../architecture/import-merge.js";
 import { fieldChanges, changedText } from "../architecture/diff.js";
 import {
+  everyIssue,
   workIssues,
   type WorkIssue,
+  type WorkItem,
   authoredDocuments,
   projectEvidenceSnapshot,
   forkReviewTargets,
@@ -458,7 +460,7 @@ export async function candidatePlanImpact(
 export async function architectureWork(
   ...args: Parameters<typeof architectureWorkIssues>
 ) {
-  return [...(await architectureWorkIssues(...args)).issues];
+  return [...everyIssue((await architectureWorkIssues(...args)).issues)];
 }
 /** The work issues of `revision` (only `origin`'s, when given), given one
  * at a time as they are found, and the key of what they are made from: the walk of the plan runs as they are read,
@@ -474,7 +476,7 @@ export async function architectureWorkIssues(
    * CodeLinkOptions' `designLoaded`): it is not checked again. */
   designLoaded = false,
   origin?: "authored" | "imported",
-): Promise<{ key: string; issues: Iterable<WorkIssue> }> {
+): Promise<{ key: string; issues: Iterable<WorkItem> }> {
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
