@@ -6,8 +6,11 @@
 // (resident-process.ts); the indexer says which paths changed since that
 // read (AnalysisInput.since), and only their facts are read, sent and
 // decoded. Anything it cannot confirm runs as before: a process whose read
-// is not the one the indexer last confirmed is not kept, and one above the
-// session's bound is ended after its run. A process, not a worker thread:
+// is not the one the indexer last confirmed is not kept, and one whose facts
+// are above the session's bound is ended after its run. Its stored-link
+// cache counts against the bound beside the facts: a cache that does not
+// fit in the room the facts leave is dropped, and the process kept without
+// it (resident-process.ts). A process, not a worker thread:
 // a thread that ends leaves its heap pages in this process, where they
 // would add to the next full pass's peak; a process that exits gives its
 // memory back (as the sync process itself does, #1152).
@@ -33,10 +36,18 @@ export interface ResidentRequest {
   paths: readonly string[];
   /** The process's kept facts stand for the paths not sent. */
   reuse: boolean;
+  /** The bytes its caches may keep: the session's bound less the facts'. */
+  cacheRoom: number;
 }
-export type ResidentMessage =
-  | { kind: "done"; result: Scoped }
-  | { kind: "error"; message: string };
+type Done = {
+  kind: "done";
+  result: Scoped;
+  /** Its kept stored-link cache's serialized bytes; 0 once dropped. */
+  cacheBytes: number;
+  /** This run dropped the cache: it did not fit in `cacheRoom`. */
+  dropped: boolean;
+};
+export type ResidentMessage = Done | { kind: "error"; message: string };
 
 /** A kept process, the read its facts are from, and their stored bytes. */
 interface Resident {
@@ -127,7 +138,8 @@ function startResident(): Resident {
 /**
  * Runs the scoped analysis in the session's kept process, reading only the
  * facts that changed since its kept read. Keeps the process for the next
- * run when its facts are within the session's bound.
+ * run when its facts are within the session's bound, and its stored-link
+ * cache when that fits beside them.
  */
 export async function residentScoped(
   kept: KeptState & { programBytes: number },
@@ -168,13 +180,21 @@ export async function residentScoped(
     }
     for (const file of facts)
       bytes.set(file.path, Buffer.byteLength(file.result));
-    const result = await runResident(
-      current,
-      { context: { ...request, facts }, paths: input.paths, reuse },
-      signal,
-    );
     let total = 0;
     for (const size of bytes.values()) total += size;
+    count("analyze.rust.residentFactBytes", total);
+    const { result, cacheBytes, dropped } = await runResident(
+      current,
+      {
+        context: { ...request, facts },
+        paths: input.paths,
+        reuse,
+        cacheRoom: Math.max(0, kept.programBytes - total),
+      },
+      signal,
+    );
+    count("analyze.rust.residentCacheBytes", cacheBytes);
+    if (dropped) count("analyze.rust.residentCacheDropped");
     // After a full pass (the scoped analysis fell back) every file's record
     // is written again, so no kept fact would stand, and the process holds
     // that pass's heap: it is not kept.
@@ -235,12 +255,12 @@ function runResident(
   resident: Resident,
   request: ResidentRequest,
   signal: AbortSignal,
-): Promise<Scoped> {
+): Promise<Done> {
   signal.throwIfAborted();
   const { child } = resident;
   // Held while a run waits on it, so this process waits for the answer.
   child.channel?.ref();
-  return new Promise<Scoped>((resolve, reject) => {
+  return new Promise<Done>((resolve, reject) => {
     const settle = () => {
       child.off("message", message);
       child.off("error", fail);
@@ -254,7 +274,7 @@ function runResident(
     };
     const message = (m: ResidentMessage) => {
       settle();
-      if (m.kind === "done") resolve(m.result);
+      if (m.kind === "done") resolve(m);
       else reject(Error(m.message));
     };
     const exit = (code: number | null, signalName: string | null) => {
