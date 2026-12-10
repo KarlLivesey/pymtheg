@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { designFilesReport } from "../architecture/design-sync.js";
+import { vouchForReads } from "../architecture/design-vouch.js";
+import {
+  armDesignWatch,
+  designSeen,
+  designWatch,
+  designWord,
+  startDesignWatch,
+  stopDesignWatch,
+  type DesignWatch,
+} from "../studio/design-watch.js";
 import {
   startGraphSync as startSync,
   stopGraphSync,
@@ -113,6 +123,11 @@ export interface AgentWorkspace {
   readonly outputs: OutputRegistry;
   /** Settles when the last planning write started on this connection has finished. */
   planningWrites: Promise<void>;
+  /** The design folder's watch (studio/design-watch.ts), whose word lets
+   * this process's reads skip their check of the folder while it holds
+   * (design-vouch.ts), and the withdrawal of that word; none until
+   * `watchDesignFolder` has set it. */
+  design: { watch: DesignWatch; withdraw: () => void } | undefined;
   /** The project above `root` and its service, for a server started in a
    * subdirectory of a project initialised after it (`projectAccess`). */
   above: { root: string; access: StudioService } | undefined;
@@ -134,6 +149,7 @@ export function createAgentWorkspace(
     inventories: projectInventories.createProjectInventories(),
     access,
     planningWrites: Promise.resolve(),
+    design: undefined,
     above: undefined,
     shutdown: new AbortController(),
     active: null,
@@ -209,7 +225,16 @@ export function reservePlanningWrite(workspace: AgentWorkspace) {
   });
   return {
     ready,
-    release: (done: Promise<unknown> = Promise.resolve()) => finish(done),
+    release: (done: Promise<unknown> = Promise.resolve()) => {
+      finish(done);
+      // A design folder the write made (the project's first design write)
+      // is watched from then on, whatever the write's outcome; a no-op
+      // while it is watched.
+      const watch = () => {
+        if (workspace.design) void startDesignWatch(workspace.design.watch);
+      };
+      void done.then(watch, watch);
+    },
   };
 }
 
@@ -753,6 +778,34 @@ export async function startGraphSync(workspace: AgentWorkspace): Promise<void> {
 }
 
 /**
+ * The design folder's watch, as Studio keeps it: an edit made outside this
+ * process is loaded when noticed, and reads take the watch's word that
+ * the folder is unchanged rather than checking it per call. Where it
+ * cannot be watched (a network filesystem, the watch limit), each read
+ * checks the folder, as without it.
+ */
+export async function watchDesignFolder(
+  workspace: AgentWorkspace,
+): Promise<void> {
+  if (workspace.design || workspace.shutdown.signal.aborted) return;
+  // The project the design reads read (`projectAccess`).
+  const root = await projectRoot(workspace.root);
+  if (workspace.design || workspace.shutdown.signal.aborted) return;
+  // Kept before it is armed, so close stops it whenever it comes: a start
+  // under way then ends with nothing watched (`stopDesignWatch`).
+  const watch = designWatch(root);
+  workspace.design = {
+    watch,
+    withdraw: vouchForReads(
+      root,
+      () => designWord(watch),
+      () => designSeen(watch),
+    ),
+  };
+  await armDesignWatch(watch);
+}
+
+/**
  * The project this connection's design reads read, and its service: the
  * one `projectRoot` finds from the server's folder, as plan_versions and
  * requirement_links resolve it. A server started in a subdirectory before
@@ -775,8 +828,12 @@ export async function projectAccess(
 export async function close(workspace: AgentWorkspace) {
   workspace.shutdown.abort();
   closeSparePool(workspace.spares);
+  const design = workspace.design;
+  workspace.design = undefined;
+  design?.withdraw();
   try {
     await Promise.all([
+      ...(design ? [stopDesignWatch(design.watch)] : []),
       linkJobs.close(workspace.links),
       graphJobs.close(workspace.graph),
       ...(workspace.sync ? [stopGraphSync(workspace.sync)] : []),

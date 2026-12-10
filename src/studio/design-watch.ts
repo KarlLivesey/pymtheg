@@ -12,7 +12,9 @@
  * load after it, so a burst of edits costs at most two loads. A load
  * waiting for the design lock (another process writing) is abandoned when
  * Studio closes. Where the folder cannot be watched, reads still load it
- * before answering. */
+ * before answering. The MCP server watches it the same way, with no
+ * screens to tell (no planning watch, nothing announced): its reads take
+ * the watch's word as Studio's do (`designWord`, design-vouch.ts). */
 import { lstatSync, watch as watchFolder, type FSWatcher } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { folderIdentity } from "../shared/file-stat.js";
@@ -27,7 +29,9 @@ export type DesignOutcome = "loaded" | "refused";
 
 export interface DesignWatch {
   root: string;
-  planning: PlanningWatch;
+  /** Held during a load, so the store change it makes is announced; none
+   * where no screen is told (the MCP server). */
+  planning: PlanningWatch | null;
   /** Tells open screens of a load's outcome (a planning event). */
   announce: (outcome: DesignOutcome) => Promise<void>;
   /** The last load's outcome; null before the first. */
@@ -60,10 +64,23 @@ export interface DesignWatch {
  * watch holds, so an edit made after it is noticed. */
 export async function watchDesign(
   root: string,
-  planning: PlanningWatch,
-  announce: (outcome: DesignOutcome) => Promise<void>,
+  planning: PlanningWatch | null = null,
+  announce: (outcome: DesignOutcome) => Promise<void> = async () => {},
 ): Promise<DesignWatch> {
-  const design: DesignWatch = {
+  const design = designWatch(root, planning, announce);
+  await armDesignWatch(design);
+  return design;
+}
+
+/** A design watch not watching yet (`armDesignWatch`): a caller that
+ * keeps it before arming it can stop it at any time, a start under way
+ * included (`stopDesignWatch`). */
+export function designWatch(
+  root: string,
+  planning: PlanningWatch | null = null,
+  announce: (outcome: DesignOutcome) => Promise<void> = async () => {},
+): DesignWatch {
+  return {
     root,
     planning,
     announce,
@@ -79,12 +96,18 @@ export async function watchDesign(
     again: false,
     closed: false,
   };
+}
+
+/** Starts `design`'s watch of the folder and of its parent; resolves once
+ * they hold, or at once when it was stopped meanwhile. */
+export async function armDesignWatch(design: DesignWatch): Promise<void> {
   await startDesignWatch(design, false);
-  const top = join(root, designFolder);
+  if (design.closed) return;
+  const top = join(design.root, designFolder);
   try {
     // Only a real folder is watched: a link could point anywhere.
     const parent = lstatSync(dirname(top));
-    if (parent.isSymbolicLink() || !parent.isDirectory()) return design;
+    if (parent.isSymbolicLink() || !parent.isDirectory()) return;
     design.parent = watchFolder(dirname(top), (_event, name) => {
       // The folder itself made, removed or replaced: watched afresh, its
       // identity aside (a folder made again can get the inode of the one
@@ -102,7 +125,6 @@ export async function watchDesign(
     // No parent yet: the first design write makes it, and starts the watch
     // from the planning change it makes.
   }
-  return design;
 }
 
 const linkAt = (path: string) => {
@@ -225,7 +247,9 @@ function noticed(design: DesignWatch): void {
 }
 
 async function load(design: DesignWatch): Promise<void> {
-  const settle = holdPlanning(design.planning);
+  const settle = design.planning
+    ? holdPlanning(design.planning)
+    : () => Promise.resolve();
   let outcome: DesignOutcome = "loaded";
   try {
     // As a read loads it (keeping no stat keys), its lock wait stoppable.
@@ -258,3 +282,25 @@ export async function stopDesignWatch(design: DesignWatch): Promise<void> {
   await design.starting;
   await design.loading;
 }
+
+/** The design watch's word for reads (design-vouch.ts): its count of
+ * notices and its folders' identities while it watches, is starting or
+ * loading nothing, has handled every notice and its last load was not
+ * refused; else null. */
+export const designWord = (design: DesignWatch) =>
+  !design.closed &&
+  design.watch &&
+  !design.watch.closed &&
+  !design.starting &&
+  !design.loading &&
+  design.noticed === design.handled &&
+  design.outcome !== "refused"
+    ? { notices: design.noticed, folders: design.watch.identities }
+    : null;
+
+/** The design watch's notices and folders while it watches, a load of its
+ * own under way or not (design-vouch.ts `unchangedSince`). */
+export const designSeen = (design: DesignWatch) =>
+  !design.closed && design.watch && !design.watch.closed && !design.starting
+    ? { notices: design.noticed, folders: design.watch.identities }
+    : null;

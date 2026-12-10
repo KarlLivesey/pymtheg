@@ -208,7 +208,30 @@ export interface VersionTarget {
 interface Write extends VersionTarget {
   /** Hash of the entry rows written, per touched version. */
   touched: Map<string, Hash>;
+  /** The entry writes' statements, prepared once for the write. */
+  entries?: EntryWrites;
 }
+/** `putEntry`'s statements, and each version's next free position as the
+ * write counts it (read once from the table, then counted here). */
+interface EntryWrites {
+  position: StatementSync;
+  last: StatementSync;
+  put: StatementSync;
+  next: Map<string, number>;
+}
+const entryWrites = (w: Write): EntryWrites =>
+  (w.entries ??= {
+    position: w.db.prepare(
+      "SELECT position FROM plan_version_entries WHERE version = ? AND item = ?",
+    ),
+    last: w.db.prepare(
+      "SELECT COALESCE(MAX(position), -1) + 1 AS p FROM plan_version_entries WHERE version = ?",
+    ),
+    put: w.db.prepare(
+      "INSERT INTO plan_version_entries (version, item, position, grp, state, reason, baseline, links) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (version, item) DO UPDATE SET grp = excluded.grp, state = excluded.state, reason = excluded.reason, baseline = excluded.baseline, links = excluded.links",
+    ),
+    next: new Map(),
+  });
 
 /** One change in its own transaction. */
 function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
@@ -251,26 +274,20 @@ function touch(w: Write, version: string, row?: unknown) {
   w.touched.set(version, hash);
 }
 function putEntry(w: Write, version: string, entry: PlanVersionEntry) {
-  const db = w.db;
-  const position =
-    db
-      .prepare(
-        "SELECT position FROM plan_version_entries WHERE version = ? AND item = ?",
-      )
-      .get(version, entry.item)?.position ??
-    Number(
-      db
-        .prepare(
-          "SELECT COALESCE(MAX(position), -1) + 1 AS p FROM plan_version_entries WHERE version = ?",
-        )
-        .get(version)?.p ?? 0,
-    );
-  db.prepare(
-    "INSERT INTO plan_version_entries (version, item, position, grp, state, reason, baseline, links) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (version, item) DO UPDATE SET grp = excluded.grp, state = excluded.state, reason = excluded.reason, baseline = excluded.baseline, links = excluded.links",
-  ).run(
+  const writes = entryWrites(w);
+  const held = writes.position.get(version, entry.item)?.position;
+  let position: number;
+  if (held !== undefined) position = Number(held);
+  else {
+    // After the version's last entry: read once, then counted.
+    position =
+      writes.next.get(version) ?? Number(writes.last.get(version)?.p ?? 0);
+    writes.next.set(version, position + 1);
+  }
+  writes.put.run(
     version,
     entry.item,
-    Number(position),
+    position,
     entry.group,
     entry.state,
     entry.reason ?? null,
@@ -457,6 +474,7 @@ export function renameItemIn(target: VersionTarget, from: string, to: string) {
           "UPDATE plan_version_entries SET item = ? WHERE version = ? AND item = ?",
         )
         .run(to, String(row.version), from);
+      w.entries?.next.delete(String(row.version));
       touch(w, String(row.version), { ...toEntry(row), item: to });
     }
   });
@@ -530,6 +548,8 @@ export function removeItemIn(target: VersionTarget, item: string) {
           "DELETE FROM plan_version_entries WHERE version = ? AND item = ?",
         )
         .run(id, item);
+      // The version's last position is read again after a removal.
+      w.entries?.next.delete(id);
       touch(w, id, { removed: item });
     }
   });
