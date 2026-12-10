@@ -103,6 +103,7 @@ import {
   loading,
   meta,
   setMeta,
+  writeMetaValues,
   tracked,
   trackedForm,
   writing,
@@ -852,7 +853,7 @@ export function checkDesignText(root: string): number {
 
 /** Brings this checkout's store up to the committed design text before a
  * command uses it. Returns what it did. */
-export async function loadDesignText(
+export function loadDesignText(
   root: string,
   writer?: HistoryWriter,
   /** Keep stat keys the check had to read files for: a write's check only,
@@ -861,6 +862,34 @@ export async function loadDesignText(
   /** Stops a wait for the design lock (another process may hold it). */
   signal?: AbortSignal,
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
+  return loadDesign(root, writer, keepKeys, signal, true) as Promise<
+    "none" | "current" | "rebuilt" | "written"
+  >;
+}
+
+/**
+ * A read's `loadDesignText` (keeping no stat keys) that stops where only a
+ * reconcile of the whole folder is left (no check found the store holding
+ * it, and no contained edit loads it): "full" then, with the lock released
+ * and nothing read for it, for the caller to run elsewhere (a process of
+ * its own, studio/design-load-process.ts). A long-running process keeps
+ * the memory such a load takes; a child gives it back.
+ */
+export function loadDesignTextUnlessFull(
+  root: string,
+  signal?: AbortSignal,
+): Promise<"none" | "current" | "rebuilt" | "written" | "full"> {
+  return loadDesign(root, undefined, false, signal, false);
+}
+
+async function loadDesign(
+  root: string,
+  writer: HistoryWriter | undefined,
+  keepKeys: boolean,
+  signal: AbortSignal | undefined,
+  /** Whether a reconcile of the whole folder runs here. */
+  fullHere: boolean,
+): Promise<"none" | "current" | "rebuilt" | "written" | "full"> {
   // The quick check needs no lock and reads only the files changed since
   // the store's manifest: the store says it holds this folder and no write
   // or load is under way. Otherwise look again under the lock. A read's
@@ -935,6 +964,7 @@ export async function loadDesignText(
           if (edited) return edited;
         }
       }
+      if (!fullHere) return "full" as const;
       const state = scanDesignFolder(root, noManifest(), true);
       // No folder, or the folder as init leaves it: nothing to load (a
       // store with design data fills the folder at its next write).
@@ -1311,6 +1341,39 @@ async function reconcile(
   // The save reads what the parse made: the folder's texts are not held
   // beside it.
   releaseTexts(state, text);
+  // The folder holds the files the store would write of the plan just
+  // loaded from it, and nothing else: the next save makes only what
+  // changes, and leaves the files it does not change as they are, whatever
+  // their form (each kept file's own digest recorded, design-own.ts). Any
+  // other (another layout, or private sources' documents loaded beside it)
+  // is made whole once, so a save leaves the folder as the store's text.
+  const ownForm = layout && !holdsPrivate(local);
+  // The load's end: the folder held, its design rows and manifest, the
+  // mark cleared. Written in the checkpoint's own transaction, so no stop
+  // between the two leaves a head the folder's digest does not stand for
+  // (the next load would take it for a write of this store's).
+  const finish = () => {
+    replaceDesignData(store.db, content.design);
+    writeManifest(store.db, manifest, manifestOf(state), digest);
+    writeOwn(store.db, digest, {
+      all: true,
+      put: ownForm ? own : new Map(),
+    });
+    // Loaded in this transaction: the folder holds every change.
+    forgetDesignChanges(store.db, "all");
+  };
+  const finished = () => ({
+    [written]: digest,
+    [writtenRevision]: storeActiveRevisionId(store) ?? null,
+    [dirty]: null,
+    [loading]: null,
+    [heldPlan]: ownForm ? headPlanKey(store) : null,
+    [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
+    [heldRule]: loadRule,
+    [heldRender]: render === digest ? null : render,
+    [loadedFolder]: digest,
+  });
+  let ended = false;
   // The plan's documents are read by the save as the values the parse
   // made them from, not parsed again.
   if (content.documents.length)
@@ -1324,39 +1387,18 @@ async function reconcile(
         withLocalDesign(content.documents, local),
         undefined,
         storeActiveRevisionId(store) ?? null,
-        { skipUnchanged: true },
+        {
+          skipUnchanged: true,
+          atCommit: () => {
+            finish();
+            writeMetaValues(store, finished());
+            ended = true;
+          },
+        },
       ),
     );
-  // The folder holds the files the store would write of the plan just
-  // loaded from it, and nothing else: the next save makes only what
-  // changes, and leaves the files it does not change as they are, whatever
-  // their form (each kept file's own digest recorded, design-own.ts). Any
-  // other (another layout, or private sources' documents loaded beside it)
-  // is made whole once, so a save leaves the folder as the store's text.
-  const ownForm = layout && !holdsPrivate(local);
-  await setMeta(
-    store,
-    {
-      [written]: digest,
-      [writtenRevision]: storeActiveRevisionId(store) ?? null,
-      [dirty]: null,
-      [loading]: null,
-      [heldPlan]: ownForm ? headPlanKey(store) : null,
-      [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
-      [heldRule]: loadRule,
-      [heldRender]: render === digest ? null : render,
-      [loadedFolder]: digest,
-    },
-    () => {
-      replaceDesignData(store.db, content.design);
-      writeManifest(store.db, manifest, manifestOf(state), digest);
-      writeOwn(store.db, digest, {
-        all: true,
-        put: ownForm ? own : new Map(),
-      });
-      // Loaded in this transaction: the folder holds every change.
-      forgetDesignChanges(store.db, "all");
-    },
-  );
+  // No checkpoint made (the documents unchanged, or none): the head did
+  // not move, and the end is written on its own.
+  if (!ended) await setMeta(store, finished(), finish);
   return "rebuilt" as const;
 }

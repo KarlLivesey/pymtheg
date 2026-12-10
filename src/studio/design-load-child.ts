@@ -54,9 +54,11 @@ if (root !== null) {
     );
     await send({ result, folders: [...folders] });
   } catch (error) {
-    await send({
-      error: error instanceof Error ? error.message : String(error),
-    });
+    // Stopped, it says nothing: its parent asked for the stop.
+    if (!stop.signal.aborted)
+      await send({
+        error: error instanceof Error ? error.message : String(error),
+      });
   }
 }
 if (process.connected) process.disconnect();

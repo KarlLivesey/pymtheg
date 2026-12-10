@@ -243,10 +243,10 @@ try {
       );
     // The start-up design load's process starts first, while Studio's own
     // modules load (design-load-process.ts).
-    const { forkDesignLoad, dropDesignLoad } = await import(
+    const { forkDesignLoadOr, dropDesignLoad } = await import(
       "../studio/design-load-process.js"
     );
-    const designLoad = forkDesignLoad();
+    const designLoad = forkDesignLoadOr();
     let app;
     try {
       const { startStudio } = await import("../studio/server.js");

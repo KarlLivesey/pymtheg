@@ -542,7 +542,12 @@ test("invalid requests, missing content and busy stores return actionable errors
         join(dirname(storagePath(copy, "planning")), "design.lock"),
       );
       designLock.exec("PRAGMA busy_timeout = 0");
-      for (;;) {
+      // A hang backstop, not a time limit: polls, failing with what they saw.
+      for (let polls = 0; ; polls++) {
+        assert.ok(
+          polls < 1_000_000,
+          `the start-up child never held the design lock (exit ${load.child.exitCode}, signal ${load.child.signalCode})`,
+        );
         try {
           designLock.exec("BEGIN IMMEDIATE");
           designLock.exec("ROLLBACK");
@@ -569,6 +574,72 @@ test("invalid requests, missing content and busy stores return actionable errors
       }
     } finally {
       await rm(copy, { recursive: true, force: true });
+    }
+    // The watch's reload of the whole folder runs in a process of its own
+    // too. One killed while it holds the design lock (waiting on the store
+    // held here) says nothing of the folder: no refusal, and the watch's
+    // notice stays unhandled (no word for reads); the next read loads it.
+    // The document comes in one rename: one notice, so no second load.
+    const store = new DatabaseSync(storagePath(root, "planning"));
+    store.exec("BEGIN IMMEDIATE");
+    const handled = app.design.handled;
+    const staged = join(root, "whole.md.part");
+    await writeFile(staged, "# Whole\n");
+    await rename(staged, join(root, ".pymtheg/design/documents/whole.md"));
+    const designLock = new DatabaseSync(
+      join(dirname(storagePath(root, "planning")), "design.lock"),
+    );
+    designLock.exec("PRAGMA busy_timeout = 0");
+    // A hang backstop, not a time limit: polls, failing with what they saw.
+    let reload = "";
+    for (let polls = 0; ; polls++) {
+      assert.ok(
+        polls < 100000,
+        `no reload child holding the design lock (children: ${reload || "none"}; noticed ${app.design.noticed}, handled ${app.design.handled})`,
+      );
+      reload = spawnSync(
+        "pgrep",
+        ["-P", String(process.pid), "-f", "design-load-child"],
+        { encoding: "utf8" },
+      ).stdout.trim();
+      if (reload)
+        try {
+          designLock.exec("BEGIN IMMEDIATE");
+          designLock.exec("ROLLBACK");
+        } catch {
+          break;
+        }
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    designLock.close();
+    process.kill(Number(reload.split("\n")[0]), "SIGKILL");
+    // Released first: the watch's load announces what it found, which reads
+    // the store.
+    store.exec("ROLLBACK");
+    store.close();
+    for (let polls = 0; app.design.loading; polls++) {
+      assert.ok(
+        polls < 1_000_000,
+        `the watch's load did not end (noticed ${app.design.noticed}, handled ${app.design.handled})`,
+      );
+      await Promise.race([
+        app.design.loading,
+        new Promise((resolve) => setImmediate(resolve)),
+      ]);
+    }
+    assert.notEqual(app.design.outcome, "refused");
+    assert.equal(app.design.handled, handled);
+    assert.ok(app.design.noticed > handled);
+    assert.equal(await loadDesignTextForRead(root), "rebuilt");
+    const loaded = new DatabaseSync(storagePath(root, "planning"), {
+      readOnly: true,
+    });
+    try {
+      assert.ok(
+        loaded.prepare("SELECT 1 FROM documents WHERE path = 'whole.md'").get(),
+      );
+    } finally {
+      loaded.close();
     }
   }));
 
