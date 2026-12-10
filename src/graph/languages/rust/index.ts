@@ -185,6 +185,8 @@ const resolutionDigest = (
  * after a full analysis that also made the resolution, which read all the
  * stored analysis rests on. Kept, not stored: a scoped run reads less than
  * a cold index, and rows must not differ with what a run happened to read.
+ * Saved for the next session on the store with the completion it belongs
+ * to (session-saved.ts), and checked here like a kept one.
  */
 const CARGO_SOURCES = "cargo-sources";
 
@@ -208,7 +210,9 @@ async function cargoResolutionHolds({
     return false;
   const resolutionStamp = derived[0]!.dependency!.stamp;
   // What the last full run read from Cargo's cache reads the same now
-  // (unknown after a scoped run or outside a session: it runs).
+  // (unknown after a scoped run or outside a session: it runs). A list an
+  // earlier session saved arrives as a kept one and passes the same check:
+  // nothing is skipped unless every file it names reads the same.
   const reads = kept?.get(CARGO_SOURCES, VERSION) as
     | [string, string][]
     | undefined;
@@ -233,7 +237,7 @@ async function cargoResolutionHolds({
       }),
     );
   // Kept for the next sync: the stored analysis still rests on these reads.
-  if (holds) kept!.set(CARGO_SOURCES, VERSION, reads);
+  if (holds) kept!.set(CARGO_SOURCES, VERSION, reads, { save: true });
   return holds;
 }
 
@@ -554,7 +558,7 @@ const rust: LanguageModule = {
       : rustPhases.analyze(context);
     count("analyze.rust.lookupCuts", output.cuts);
     if (kept && output.resolution && output.dependencyReads) {
-      kept.set(CARGO_SOURCES, VERSION, output.dependencyReads);
+      kept.set(CARGO_SOURCES, VERSION, output.dependencyReads, { save: true });
       count("analyze.rust.dependencyReads", output.dependencyReads.length);
     }
     if (toolchain && output.toolchain)
