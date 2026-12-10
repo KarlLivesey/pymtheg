@@ -184,7 +184,18 @@ export async function runAgentStdio(
     root === undefined
       ? ({} as AgentWorkspace)
       : await agentWorkspace.openAgentWorkspace(root, outputs);
-  if (root !== undefined) startSync();
+  // The design folder's watch (agentWorkspace.watchDesignFolder): until
+  // it holds, or where it cannot, reads check the folder per call.
+  const watchDesign = () =>
+    void agentWorkspace
+      .watchDesignFolder(workspace)
+      .catch((error: unknown) =>
+        process.stderr.write(`Design watch did not start: ${String(error)}\n`),
+      );
+  if (root !== undefined) {
+    startSync();
+    watchDesign();
+  }
   let opening: Promise<void> | undefined =
     root === undefined ? undefined : Promise.resolve();
   const open = (where: Promise<string>) =>
@@ -194,6 +205,7 @@ export async function runAgentStdio(
         await agentWorkspace.openAgentWorkspace(path, outputs),
       );
       startSync();
+      watchDesign();
     }));
   let resolveClosed: () => void = () => {};
   const closed = new Promise<void>((resolve) => {
