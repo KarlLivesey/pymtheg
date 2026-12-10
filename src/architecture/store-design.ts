@@ -20,6 +20,8 @@ import {
 import { codeLinkRows } from "./store-records.js";
 import {
   compareRecordedChanges,
+  hasChangeFacts,
+  recordedChangeText,
   recordedRecords,
   type RecordedChange,
 } from "../storage/recorded-history.js";
@@ -152,12 +154,15 @@ export function exportDesignData(db: Database): DesignData {
   return { ...rows, changes: designChanges(db, ids) };
 }
 
-/** Which recorded change bodies may be design changes (`designChange`),
- * given the design record IDs as a JSON array: a change whose first record
- * is not one is none, and is not read. A body SQLite cannot read as JSON is
- * read and decided as any other. */
-const mayBeDesignChange =
-  "CASE WHEN json_valid(body) THEN json_array_length(body, '$.changes') = 0 OR json_extract(body, '$.changes[0].record') IN (SELECT value FROM json_each(?)) ELSE 1 END";
+/** Which recorded changes may be design changes (`designChange`), given
+ * the design record IDs as a JSON array: a change whose first record is not
+ * one is none, and is not read. A change without those facts (its text not
+ * JSON, or an older store read before its upgrade) is read and decided as
+ * any other. */
+const mayBeDesignChange = (facts: boolean) =>
+  facts
+    ? "CASE WHEN change_count IS NULL THEN 1 ELSE change_count = 0 OR first_record IN (SELECT value FROM json_each(?)) END"
+    : "CASE WHEN json_valid(body) THEN json_array_length(body, '$.changes') = 0 OR json_extract(body, '$.changes[0].record') IN (SELECT value FROM json_each(?)) ELSE 1 END";
 
 /** The recorded changes that are the design data's (`designChange`), in
  * order. Only those that may be are read into memory: a commit of a whole
@@ -172,10 +177,16 @@ function designChanges(
       .get()
   )
     return [];
+  // Each read whole: a long change's text is kept in parts.
   return db
-    .prepare(`SELECT body FROM recorded_changes WHERE ${mayBeDesignChange}`)
+    .prepare(
+      `SELECT id FROM recorded_changes WHERE ${mayBeDesignChange(hasChangeFacts(db))}`,
+    )
     .all(JSON.stringify([...ids]))
-    .map((row) => JSON.parse(String(row.body)) as RecordedChange)
+    .map(
+      (row) =>
+        JSON.parse(recordedChangeText(db, String(row.id))!) as RecordedChange,
+    )
     .filter((c) => designChange(c, ids))
     .sort(compareRecordedChanges);
 }
@@ -332,10 +343,16 @@ export function mergeDesignData(db: Database, design: DesignData) {
   }
 
   const putChange = db.prepare(
-    "INSERT OR IGNORE INTO recorded_changes VALUES (?,?,?)",
+    "INSERT OR IGNORE INTO recorded_changes VALUES (?,?,?,?,?)",
   );
   for (const c of design.changes)
-    putChange.run(c.id, c.sequence, JSON.stringify(c));
+    putChange.run(
+      c.id,
+      c.sequence,
+      JSON.stringify(c),
+      c.changes.length,
+      c.changes[0]?.record ?? null,
+    );
 
   // What both sides added independently must still hold together.
   const merged = exportDesignData(db);

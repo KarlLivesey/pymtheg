@@ -84,12 +84,27 @@ export function compareRecordedChanges(
 export function initializeRecordedHistory(db: DatabaseSync): void {
   db.exec(`CREATE TABLE IF NOT EXISTS shared_record_ids(kind TEXT,key TEXT,id TEXT NOT NULL UNIQUE,hash TEXT,PRIMARY KEY(kind,key));
     CREATE TABLE IF NOT EXISTS shared_record_lineage(id TEXT PRIMARY KEY,kind TEXT NOT NULL,key TEXT NOT NULL,previous TEXT);
-    CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS recorded_changes(id TEXT PRIMARY KEY,sequence INTEGER NOT NULL,body TEXT NOT NULL,change_count INTEGER,first_record TEXT);
     CREATE INDEX IF NOT EXISTS recorded_changes_sequence ON recorded_changes(sequence);
     CREATE TABLE IF NOT EXISTS recorded_change_parts(change TEXT NOT NULL,part INTEGER NOT NULL,text TEXT NOT NULL,PRIMARY KEY(change,part)) WITHOUT ROWID;
     CREATE TRIGGER IF NOT EXISTS recorded_change_parts_gone AFTER DELETE ON recorded_changes BEGIN DELETE FROM recorded_change_parts WHERE change = OLD.id; END;`);
+  // An older store's changes gain how many record changes each holds and
+  // its first record, read from their texts (whole: none is in parts).
+  if (!hasChangeFacts(db))
+    db.exec(`ALTER TABLE recorded_changes ADD COLUMN change_count INTEGER;
+      ALTER TABLE recorded_changes ADD COLUMN first_record TEXT;
+      UPDATE recorded_changes SET change_count = json_array_length(body,'$.changes'), first_record = json_extract(body,'$.changes[0].record') WHERE json_valid(body);`);
   indexRecordTriggers(db, true);
 }
+/** Whether the recorded changes carry how many record changes each holds
+ * and its first record (`change_count`, `first_record`): an older store's
+ * do once it is written (`initializeRecordedHistory`). A change whose text
+ * could not be read as JSON then has neither. */
+export const hasChangeFacts = (db: DatabaseSync) =>
+  db
+    .prepare("SELECT name FROM pragma_table_info('recorded_changes')")
+    .all()
+    .some((column) => column.name === "first_record");
 /** Any write to the index records but a commit of them (which sets or
  * clears the mark itself, and so goes without these) clears the mark: so do
  * writers that never knew of it. */
@@ -674,8 +689,15 @@ function writeReceipt(db: DatabaseSync, change: RecordedChange) {
     const done = at === pieces - 1;
     if (at === 0)
       db.prepare(
-        `INSERT INTO recorded_changes VALUES(:id,:sequence,${piece(true, done)})`,
-      ).run({ id: change.id, sequence: change.sequence, head, after, size });
+        `INSERT INTO recorded_changes VALUES(:id,:sequence,${piece(true, done)},:count,(SELECT min(record) FROM temp.commit_changes))`,
+      ).run({
+        id: change.id,
+        sequence: change.sequence,
+        head,
+        after,
+        size,
+        count,
+      });
     else
       db.prepare(
         `INSERT INTO recorded_change_parts VALUES(:id,:part,${piece(false, done)})`,

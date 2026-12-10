@@ -318,7 +318,7 @@ test("records keep unverified status, unknown fields and stable IDs across renam
         };
         write(headRecords, "c1");
         old.exec(
-          "DROP TRIGGER recorded_change_parts_gone; DROP TABLE recorded_change_parts",
+          "DROP TRIGGER recorded_change_parts_gone; DROP TABLE recorded_change_parts; ALTER TABLE recorded_changes DROP COLUMN change_count; ALTER TABLE recorded_changes DROP COLUMN first_record",
         );
         const before = recordedChangeList(old);
         initializeRecordedHistory(old);
@@ -332,8 +332,19 @@ test("records keep unverified status, unknown fields and stable IDs across renam
           old.prepare("SELECT count(*) AS n FROM recorded_change_parts").get()
             .n;
         assert.ok(parts() > 0);
-        for (const [, text] of recordedChangeTexts(old))
+        // Each change's count and first record, filled on the upgrade or
+        // written with it, are its text's.
+        const facts = old.prepare(
+          "SELECT change_count AS count, first_record AS first FROM recorded_changes WHERE id = ?",
+        );
+        for (const [id, text] of recordedChangeTexts(old)) {
           assert.equal(text, JSON.stringify(JSON.parse(text)));
+          const { changes } = JSON.parse(text);
+          assert.deepEqual(
+            { ...facts.get(id) },
+            { count: changes.length, first: changes[0]?.record ?? null },
+          );
+        }
         assert.deepEqual(recordedChangeList(old).slice(0, 1), before);
         old.exec("BEGIN");
         old.exec("DELETE FROM recorded_change_parts WHERE part = 1");
