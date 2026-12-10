@@ -46,7 +46,11 @@ import {
   withoutTaint,
   withoutUnknownCauses,
 } from "./analysis-results.js";
+import { isNestingFailure, isStackLimit } from "./nesting-limit.js";
 import { askedFile, forgetAsked, type Session } from "./analysis-session.js";
+
+/** The key of a stack overflow met outside a guarded checker lookup. */
+const UNATTRIBUTED_LIMIT = "\u0000stack";
 
 /** What one project's extraction reads of its project's analysis. */
 export interface GroupExtraction {
@@ -234,6 +238,9 @@ export function groupExtractor(env: GroupExtraction) {
               `${failure} (a resource limit of the TypeScript compiler in this environment, not a defect in the file; it is retried on the next index)`,
             ),
           };
+        // Nested past this index's limits: failed, the same on every run.
+        if (failure && isNestingFailure(failure))
+          return { result: failed(failure) };
         // The compiler threw on it, or its project is too large: a
         // failed file with that reason.
         if (failure?.startsWith(COMPILER_FAILURE) || model.omitted.has(path))
@@ -351,6 +358,9 @@ export function groupExtractor(env: GroupExtraction) {
       if (error instanceof CheckerLimit) return { limit: error.key };
       if (isCompilerAssertion(error))
         return { drop: compilerFailure(error), blame: askedFile() };
+      // Out of stack outside a guarded lookup: the checker's limit, taken
+      // as one (rebuilt and retried); no lookup has this key to omit.
+      if (isStackLimit(error)) return { limit: UNATTRIBUTED_LIMIT };
       return { internal: internalErrorMessage(path, error) };
     }
   };

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { NestingLimit, parsedWithinLimit } from "./nesting-limit.js";
 import type { Diagnostic } from "../../types.js";
 import { toVirtual } from "./project-paths.js";
 
@@ -21,7 +22,7 @@ export interface SyntaxFailure {
  */
 /** A text parsed alone, as the syntax check reads it. */
 export const syntaxSource = (path: string, text: string): ts.SourceFile =>
-  ts.createSourceFile(toVirtual(path), text, ts.ScriptTarget.Latest, true);
+  parsedWithinLimit(toVirtual(path), text, ts.ScriptTarget.Latest, true);
 
 export function syntaxFailure(
   path: string,
@@ -32,7 +33,16 @@ export function syntaxFailure(
 ): SyntaxFailure | undefined {
   const bom = text.startsWith("\uFEFF") ? 1 : 0;
   const plain = text.slice(bom);
-  const source = (parsed ?? syntaxSource(path, plain)) as ts.SourceFile & {
+  let read: ts.SourceFile;
+  try {
+    read = parsed ?? syntaxSource(path, plain);
+  } catch (error) {
+    // Past the nesting limit no syntax failure is read: the file fails
+    // at the limit wherever it is parsed (nesting-limit.ts).
+    if (error instanceof NestingLimit) return undefined;
+    throw error;
+  }
+  const source = read as ts.SourceFile & {
     parseDiagnostics?: readonly ts.Diagnostic[];
     externalModuleIndicator?: unknown;
     commonJsModuleIndicator?: unknown;
@@ -142,7 +152,7 @@ function globalNames(source: ts.SourceFile, text: string): string[] {
 export function declaredGlobalNames(path: string, text: string): string[] {
   const bom = text.startsWith("\uFEFF") ? 1 : 0;
   try {
-    const source = ts.createSourceFile(
+    const source = parsedWithinLimit(
       toVirtual(path),
       text.slice(bom),
       ts.ScriptTarget.Latest,
