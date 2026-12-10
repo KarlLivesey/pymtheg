@@ -1278,6 +1278,73 @@ test("a planning record shows its requirement links to code and their state afte
     // A burst of edits ends with the last one loaded.
     for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    // A record saved in Studio: the watch takes the save's own notices as
+    // no change, and the save carries the vouch of the check before it to
+    // the folder it wrote, from that check's start (design-vouch.ts). The
+    // read after it is vouched; a lifetime after that check a read checks
+    // in full; and the saved file then edited outside is loaded.
+    {
+      const { setVouchClock, vouchLifetimeMs, vouchedChecks, vouchedReads } =
+        await import("../dist/architecture/design-vouch.js");
+      let now = 0;
+      const restoreClock = setVouchClock(() => now);
+      try {
+        while (app.design.loading) await app.design.loading;
+        await ok("overview");
+        const head = (await ok("architecture")).index.id;
+        const r1 = await ok(
+          `architecture/record?revision=${head}&id=plan%3AR1`,
+        );
+        const checks = () => vouchedChecks(app.service.root),
+          reads = () => vouchedReads(app.service.root);
+        const [checked, vouchedFor] = [checks(), reads()];
+        await ok("architecture/plan", {
+          revision: head,
+          label: "Retitle R1 in Studio",
+          target: { document: r1.entity.document, originalId: "R1" },
+          item: { ...r1.data, title: "Saved in Studio" },
+          answer: "saved",
+        });
+        await ok("overview");
+        assert.deepEqual([checks(), reads() > vouchedFor], [checked, true]);
+        assert.equal(await storedTitle("R1"), "Saved in Studio");
+        now = vouchLifetimeMs;
+        await ok("overview");
+        assert.equal(checks(), checked + 1);
+        // Another process's save since leaves the store holding another
+        // folder: Studio's saved file is no longer its own, so a notice of
+        // it counts, though the file still holds what Studio wrote.
+        const { ownNotice } = await import(
+          "../dist/architecture/design-vouch.js"
+        );
+        const codeLinks = new URL(
+          "../dist/architecture/code-links.js",
+          import.meta.url,
+        ).href;
+        const other = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import { createRequirement } from ${JSON.stringify(codeLinks)}; await createRequirement({ root: ${JSON.stringify(root)}, id: "R2", title: "Another writer", trust: "source-only" });`,
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(other.status, 0, other.stderr);
+        assert.equal(
+          ownNotice(app.service.root, "plan/records/R1.json", () => {}),
+          false,
+        );
+        await retitle("Edited after the save");
+        await storeHolds(
+          async () => (await storedTitle("R1")) === "Edited after the save",
+        );
+      } finally {
+        restoreClock();
+      }
+      await retitle("Totals 20");
+      await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    }
     // A file that does not parse mid-edit loads nothing: the store keeps the
     // last design it held, and the screens, told of the refusal, read why.
     // Undoing the edit (the same bytes again) changes no store, and is
