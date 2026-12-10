@@ -796,6 +796,29 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     revision = await synced(revision);
     if (revision === null) return;
     await equalToCold("add and delete");
+    // A folder deleted and made again at its path is another folder: it is
+    // watched again, so an edit in it after its first sync is noticed.
+    rmSync(join(root, "src"), { recursive: true });
+    write(root, "src/b.ts", "export function b() {\n  return 5;\n}\n");
+    revision = await synced(revision);
+    if (revision === null) return;
+    await equalToCold("folder made again");
+    write(root, "src/b.ts", "export function b() {\n  return 6;\n}\n");
+    revision = await synced(revision);
+    if (revision === null) return;
+    await equalToCold("edit in a folder made again");
+    write(
+      root,
+      "src/b.ts",
+      "export function b() {\n  return 4;\n}\nexport const c = 3;\n",
+    );
+    write(
+      root,
+      "src/new.ts",
+      'import { c } from "./b.js";\nexport const d = c;\n',
+    );
+    revision = await synced(revision);
+    if (revision === null) return;
     // An explicit index right after an edit, while auto-sync syncs the same
     // edit, ends complete: auto-sync holds while it runs, so neither takes
     // the store from the other. Over MCP and from the CLI.
