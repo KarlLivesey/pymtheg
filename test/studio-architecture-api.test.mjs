@@ -2133,8 +2133,7 @@ test("a planning record shows its requirement links to code and their state afte
     assert.equal(stale.status, 409, JSON.stringify(stale.body));
     assert.match(stale.body.error, /read it again from the start/);
     assert.notEqual(
-      (await ok(`architecture/work?revision=${revision}&origin=authored`))
-        .key,
+      (await ok(`architecture/work?revision=${revision}&origin=authored`)).key,
       first.key,
     );
   });
