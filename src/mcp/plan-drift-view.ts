@@ -29,7 +29,10 @@ export function driftView(drift: PlanDrift, titles: Record<string, string>) {
         }
       : {}),
     next: !left
-      ? "No drift: the plan's connections and the code agree."
+      ? drift.compared
+        ? "No drift: the plan's connections and the code agree."
+        : // Nothing was compared: no agreement is claimed.
+          "Nothing could be compared yet: no planned connection has code linked at both ends, and the code connects no two linked records. Link the records to their code (requirement_links candidates, then one add of links), then read drift again."
       : change.length
         ? "Review each item's next. To make the plan say what the code does, send fix (the offered change) as one plan_versions plan change; its answer gives the drift left (driftAfter), so drift need not be read again."
         : "Only unconfirmed connections are left: the code cannot confirm them yet.",
