@@ -41,7 +41,7 @@ try {
   await expect(
     call.getByRole("button", { name: "Handle each outcome", exact: true }),
   ).toHaveCount(0);
-  await expect(call).toContainText("already has outcome steps");
+  await expect(call).toContainText("Handled by the outcome steps below.");
   await expect(page.locator(".cm-content")).toContainText(
     "Rejected(returnedValue)",
   );

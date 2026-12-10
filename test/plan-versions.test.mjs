@@ -79,6 +79,15 @@ import {
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
+  designChange,
+  exportDesignData,
+} from "../dist/architecture/store-design.js";
+import { recordedChangeList } from "../dist/storage/recorded-history.js";
+import {
+  readArchitectureJson,
+  withKnownJson,
+} from "../dist/architecture/json.js";
+import {
   connectionsInto,
   planRecord,
   planRecordsPage,
@@ -1187,6 +1196,21 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       assert.deepEqual(await designAt(clone), await designAt(root));
+      // The design's changes are read without the index commits: the same
+      // as every recorded change filtered.
+      const held = await openArchitectureStore(root, { readOnly: true });
+      try {
+        const design = exportDesignData(held.db),
+          ids = new Set(design.records.map((r) => r.id)),
+          all = recordedChangeList(held.db);
+        assert.ok(design.changes.length && design.changes.length < all.length);
+        assert.deepEqual(
+          design.changes,
+          all.filter((c) => designChange(c, ids)),
+        );
+      } finally {
+        closeArchitectureStore(held);
+      }
       // The clone lacks the checkpoint finished v1 ended on; its rows keep
       // their records' titles.
       const titles = async (o) =>
@@ -1213,6 +1237,50 @@ test("plan versions: built comes from code links; finish needs every item built,
           ).text,
         ).items.find((i) => i.id === "R2").title;
       assert.equal(await titleOf(), "Pulled title");
+      // A loaded record holding a number JavaScript cannot keep exactly is
+      // read with that number's literal, as any plan document is.
+      const pulled = await readFile(r2, "utf8");
+      await writeFile(
+        r2,
+        JSON.stringify({ ...JSON.parse(pulled), budget: 0 }, null, 2).replace(
+          '"budget": 0',
+          '"budget": 12345678901234567890',
+        ),
+      );
+      await codeLinkHistory(cloned);
+      const exactAt = await openArchitectureStore(clone, { readOnly: true });
+      try {
+        const row = exactAt.db
+          .prepare(
+            "SELECT r.exact, d.exact_numbers FROM plan_records r JOIN plan_documents d ON d.document = r.document WHERE r.id = 'R2'",
+          )
+          .get();
+        assert.equal(row.exact_numbers, 1);
+        assert.equal(
+          JSON.parse(row.exact).budget.$exactNumber,
+          "12345678901234567000",
+        );
+      } finally {
+        closeArchitectureStore(exactAt);
+      }
+      await writeFile(r2, pulled);
+      await codeLinkHistory(cloned);
+      // A save's plan values are its own: a read outside its async context,
+      // even while it runs, parses the text afresh.
+      const value = JSON.parse(pulled),
+        text = JSON.stringify(value);
+      let release;
+      const saving = new Promise((resolve) => (release = resolve));
+      const inside = withKnownJson([[text, value]], async () => {
+        const read = readArchitectureJson(text).value;
+        await saving;
+        return read;
+      });
+      const outside = readArchitectureJson(text).value;
+      release();
+      assert.equal(await inside, value);
+      assert.notEqual(outside, value);
+      assert.deepEqual(outside, value);
       // A read that meets a write under way waits for it: a file edited
       // outside before that write ends is loaded, not taken as the write's.
       const during = await openArchitectureStore(clone, { writer });

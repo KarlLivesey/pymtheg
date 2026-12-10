@@ -290,7 +290,6 @@ export function RecordCodeLinks({
                     {c.path}
                     {c.line ? ":" + c.line : ""}
                   </code>{" "}
-                  — {c.reason}{" "}
                   <button
                     type="button"
                     className="text-link"
@@ -298,6 +297,9 @@ export function RecordCodeLinks({
                   >
                     Link {c.name}
                   </button>
+                  {/* Why it is suggested, apart from where it is. */}
+                  <br />
+                  <small className="muted">{c.reason}</small>
                 </li>
               ))}
             </ul>
