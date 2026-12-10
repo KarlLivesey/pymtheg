@@ -161,15 +161,18 @@ try {
   await page.getByRole("button", { name: "Design graph", exact: true }).click();
   const design = page.getByRole("region", { name: "Design graph" });
   const designList = design.locator(".code-graph-list");
-  // On arrival the panel shows the level's first node and its next step,
-  // the view's one primary action.
+  // On arrival the panel shows the level's first node, pressed in the
+  // list, and its next step, the view's one primary action.
+  const pressed = designList.getByRole("button", { pressed: true });
+  await expect(pressed).toHaveCount(1);
   await expect(designList.getByRole("button").first()).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(
-    design.locator(".code-graph-selected .button.primary"),
-  ).toHaveCount(1);
+  await expect(design.locator(".code-graph-selected h2")).toHaveText(
+    await pressed.locator("strong").innerText(),
+  );
+  await expect(design.locator(".button.primary")).toHaveCount(1);
   await designList
     .getByRole("button", { name: /^Pricing\s+2 records/ })
     .click();
