@@ -135,20 +135,22 @@ export function queryGraph(
     );
   }
   const inputs = args.map((input) => {
-    const found = selectSymbols(store, view, input, limit);
+    // Each of several inputs answered alone (`eachInput`, a link batch) is
+    // read with a view of its own: what one read of the files is let go
+    // before the next, as when each is a command of its own.
+    const read = eachInput ? queryView(store, limit) : view;
+    const found = selectSymbols(store, read, input, limit);
     return {
       input,
       matches: found.slice(0, limit),
       truncated: found.length > limit,
       totalAtLeast: found.length,
-      ...(found.length ? {} : { nearMatches: nearMatches(store, view, input) }),
+      ...(found.length ? {} : { nearMatches: nearMatches(store, read, input) }),
     };
   });
-  if (command === "symbol" && eachInput)
-    return result(
-      { inputs },
-      inputs.some((item) => item.truncated),
-    );
+  // Each input's bound is its own (code-links-select.ts reports it on that
+  // input), not the whole answer's.
+  if (command === "symbol" && eachInput) return result({ inputs }, false);
   // explore takes every symbol its selectors name, within its own bounds.
   if (command === "explore")
     return exploreQuery(store, view, inputs, depth, limit);

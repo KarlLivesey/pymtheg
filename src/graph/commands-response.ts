@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The graph command's answer, read in one store snapshot: counts, failed
 // files, the toolchain state, warnings and the query's result.
+import { queryBoundWarning } from "./query-bound.js";
 import {
   readMetadata,
   type CommandCheckpoint,
@@ -342,14 +343,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "Unresolved links may hide additional callers or paths; returned routes are observations, not a completeness proof.",
       files: [],
     });
-  if (response.truncated)
-    response.warnings.push({
-      code: "query-bound",
-      incomplete: true,
-      message:
-        "Result reached a reported depth or result/node bound; omitted facts may exist.",
-      files: [],
-    });
+  if (response.truncated) response.warnings.push({ ...queryBoundWarning });
   response.resultCounts = resultCounts(response.data);
   const executionFailure =
     failed.size > 0 ||
@@ -523,3 +517,4 @@ function resultCounts(
     observedLinks: length(data?.observedLinks),
   };
 }
+

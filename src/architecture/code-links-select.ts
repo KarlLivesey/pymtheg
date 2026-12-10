@@ -18,6 +18,7 @@ import {
   type SymbolSummary,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
+import { queryBoundWarning } from "../graph/query-bound.js";
 
 export type LocatedSymbol = GraphSymbol & { line?: number };
 
@@ -68,7 +69,7 @@ export async function chooseSymbols(
     },
     options.signal,
   );
-  const graph: GraphSummary = {
+  const shared: GraphSummary = {
     complete: response.sync.complete,
     syncMode: response.sync.mode,
     failedFiles: response.failedFiles,
@@ -88,6 +89,18 @@ export async function chooseSymbols(
     : "";
   return selectors.map((selector, i) => {
     const input = data.inputs?.[i];
+    // An input cut at the query's bound carries the bound's warning, as its
+    // own command's answer would; the others do not.
+    const graph: GraphSummary = input?.truncated
+      ? {
+          ...shared,
+          warnings: [
+            ...shared.warnings,
+            `${queryBoundWarning.code}: ${queryBoundWarning.message}`,
+          ],
+          warningsIncomplete: true,
+        }
+      : shared;
     // One match, all of them read: the symbol a single selector's command
     // gives (`symbol`).
     if (input && input.matches.length === 1 && !input.truncated)
@@ -145,9 +158,11 @@ export function captureSymbols(
   if (!symbols.length) return [];
   const codeGraph = openGraph(root)!;
   try {
-    return graphStore.readCommandSnapshot(codeGraph, () => {
-      const view = graphView(codeGraph, failedFiles);
-      return symbols.map((symbol) => {
+    return graphStore.readCommandSnapshot(codeGraph, () =>
+      symbols.map((symbol) => {
+        // A view of its own: the files one capture reads are let go before
+        // the next, as when each is captured alone.
+        const view = graphView(codeGraph, failedFiles);
         const current = graphStore.getSymbol(codeGraph, symbol.id);
         if (!current)
           throw new CodeLinkError(
@@ -163,8 +178,8 @@ export function captureSymbols(
           fileState: state?.status ?? "missing",
           reason: state?.reason ?? "",
         };
-      });
-    });
+      }),
+    );
   } finally {
     graphStore.close(codeGraph);
   }
