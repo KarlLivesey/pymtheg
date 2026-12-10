@@ -25,11 +25,12 @@
  * check ran (`watchedThroughout`): it could vouch when the check started
  * and still can at its end, with no notice since, and every folder the
  * check read is watched as the folder its watch was set on. */
-import { join } from "node:path";
+import { lstatSync } from "node:fs";
+import { basename, join } from "node:path";
 import { folderIdentity } from "../shared/file-stat.js";
 import { openDatabase, storagePath } from "../storage/local.js";
-import { designFolder } from "../storage/layout.js";
-import { walkedFolders } from "./design-folder.js";
+import { designFolder, designStagingName } from "../storage/layout.js";
+import { fileDigest, readDesignFile, walkedFolders } from "./design-folder.js";
 import {
   dirty,
   heldRule,
@@ -62,6 +63,19 @@ interface Vouch {
   } | null;
   /** Reads vouched for, counted (for tests). */
   skipped: number;
+  /** Files a held save of this process wrote (path in the design folder →
+   * the digest written, or null when removed), whose notices are its own
+   * while the file still holds that (`ownNotice`). Dropped at the next full
+   * check, when a notice finds the file otherwise, when a later save
+   * writes the path, and with the vouch. */
+  own: Map<string, string | null>;
+  /** The folder digest the save that registered them left the store
+   * holding: they are its own only while the store holds it still. */
+  ownFolder: string | null;
+  /** The paths of a save under way, and the notices for them held until it
+   * ends: its own if it saved, counted if it did not. */
+  saving: Set<string> | null;
+  held: [path: string, count: () => void][];
   /** Full read checks run, counted (for tests). */
   checks: number;
 }
@@ -81,7 +95,16 @@ export function setVouchClock(now: () => number): () => void {
 /** Lets `word` vouch for reads of `root` in this process; returns the
  * function that withdraws it. */
 export function vouchForReads(root: string, word: FolderWord): () => void {
-  const vouch: Vouch = { word, verified: null, skipped: 0, checks: 0 };
+  const vouch: Vouch = {
+    word,
+    verified: null,
+    skipped: 0,
+    checks: 0,
+    own: new Map(),
+    ownFolder: null,
+    saving: null,
+    held: [],
+  };
   vouches.set(root, vouch);
   return () => {
     if (vouches.get(root) === vouch) vouches.delete(root);
@@ -169,6 +192,7 @@ export async function verifying<T>(
   if (!vouch)
     return { outcome: await settled(check()), watchedThroughout: false };
   vouch.checks++;
+  vouch.own.clear();
   const notices = watched(root, vouch.word, new Set()),
     at = clock(),
     folders = new Set<string>();
@@ -191,3 +215,134 @@ const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>
     (value) => ({ status: "fulfilled", value }),
     (reason: unknown) => ({ status: "rejected", reason }),
   );
+
+/** The most files registered as a save's own at once: a larger save's
+ * notices are counted, and older entries go to make room. Entries are also
+ * dropped at every full check, so with notices coalesced or never coming
+ * the registry stays within this. */
+const ownLimit = 1000;
+
+/**
+ * Whether the watch's notice for `path` (in the design folder) is taken
+ * care of here: true for a notice that is a held save's own (the file holds
+ * what the save wrote, or is still gone), or that is held until a save
+ * under way ends (then counted by `count` unless it is the save's own), or
+ * that names a writer's staging file (never a design file; the rename that
+ * follows is noticed). False otherwise: the caller counts it.
+ *
+ * A file that holds exactly what the save wrote holds what the store holds,
+ * so its notice changes nothing a read would load, even when another writer
+ * wrote the same bytes.
+ */
+export function ownNotice(
+  root: string,
+  path: string,
+  count: () => void,
+): boolean {
+  if (stagingFile(root, path)) return true;
+  const vouch = vouches.get(root);
+  if (!vouch) return false;
+  if (vouch.saving?.has(path)) {
+    vouch.held.push([path, count]);
+    return true;
+  }
+  if (!vouch.own.has(path)) return false;
+  // Another writer since (the CLI, say) left the store holding another
+  // folder: this save's files say nothing of it, so none is its own now.
+  if (heldDigest(root) !== vouch.ownFolder) {
+    vouch.own.clear();
+    return false;
+  }
+  if (holdsWritten(root, path, vouch.own.get(path)!)) return true;
+  vouch.own.delete(path);
+  return false;
+}
+
+/** Whether `path` names a writer's staging file, as a design write makes
+ * it (a regular file, or already renamed into place): never a design file,
+ * and the rename that follows is noticed. A directory of that name is not
+ * one, so its notice counts. */
+function stagingFile(root: string, path: string) {
+  if (!designStagingName.test(basename(path))) return false;
+  try {
+    return lstatSync(join(root, designFolder, path)).isFile();
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+}
+
+/** Whether the design file `path` holds `digest` (null: is absent). */
+function holdsWritten(root: string, path: string, digest: string | null) {
+  try {
+    const text = readDesignFile(join(root, designFolder, path));
+    return digest !== null && fileDigest(text) === digest;
+  } catch (error) {
+    return (
+      digest === null && (error as NodeJS.ErrnoException).code === "ENOENT"
+    );
+  }
+}
+
+/**
+ * Starts a held save's writes of `writes` (path → digest written, or null
+ * when removed) under the design lock; null when no watch vouches for
+ * `root` or the save is too large to register. The function returned ends
+ * it, still under the lock: with `saved` (the folder digests the store held
+ * before and holds now), right after the store records the new one, its
+ * files are registered as its own and a vouch for the folder it started
+ * from is carried to the folder it left, its check's start kept (so a lost
+ * notice is still found within `vouchLifetimeMs` of that check); without,
+ * nothing is registered and the notices held meanwhile are counted.
+ */
+export function savingOwnFiles(
+  root: string,
+  writes: ReadonlyMap<string, string | null>,
+): ((saved: { from: string; to: string } | null) => void) | null {
+  const vouch = vouches.get(root);
+  if (!vouch || vouch.saving || writes.size > ownLimit) return null;
+  vouch.saving = new Set(writes.keys());
+  for (const path of writes.keys()) vouch.own.delete(path);
+  return (saved) => {
+    vouch.saving = null;
+    const held = vouch.held;
+    vouch.held = [];
+    // A vouch withdrawn meanwhile (Studio closing) registers nothing.
+    if (vouches.get(root) !== vouch) saved = null;
+    if (saved) {
+      // Bounded: past `ownLimit` entries the older ones go (their notices,
+      // should any still come, are counted).
+      if (vouch.own.size + writes.size > ownLimit) vouch.own.clear();
+      for (const [path, digest] of writes) vouch.own.set(path, digest);
+      vouch.ownFolder = saved.to;
+      carry(root, vouch, writes, saved.from, saved.to);
+    }
+    for (const [path, count] of held)
+      if (!saved || !ownNotice(root, path, count)) count();
+  };
+}
+
+/** A vouch for the folder digest `from` made one for `to`: the folder a
+ * check found and the watch saw unchanged since, changed only by this
+ * save's own files, each in a folder the vouch watches. */
+function carry(
+  root: string,
+  vouch: Vouch,
+  writes: ReadonlyMap<string, string | null>,
+  from: string,
+  to: string,
+) {
+  const verified = vouch.verified;
+  if (
+    !verified ||
+    verified.digest !== from ||
+    watched(root, vouch.word, verified.folders) !== verified.notices
+  )
+    return;
+  for (const path of writes.keys()) {
+    const folder = path.includes("/")
+      ? path.slice(0, path.lastIndexOf("/"))
+      : "";
+    if (!verified.folders.has(folder)) return;
+  }
+  vouch.verified = { ...verified, digest: to };
+}
