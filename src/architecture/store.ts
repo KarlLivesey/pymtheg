@@ -5,6 +5,7 @@
  * functions in the `store-*` modules; the store record holds the open
  * database, its read-only flag, the index cache and the background index
  * readers, and the functions here take it as their first argument. */
+import { codeLinkMark, markCodeLinkChanges } from "./code-link-changes.js";
 import { withWriteLock } from "../storage/write-lock.js";
 import {
   branchCounts,
@@ -251,6 +252,9 @@ export async function openArchitectureStore(
     const counted = storedVersion(db, store.storageVersion);
     if (keptRetainedBytes(db, counted) === undefined)
       await withWriteLock(db, () => keepRetainedBytes(db, counted));
+    // Code link writes marked by triggers (code-link-changes.ts).
+    if (codeLinkMark(db) === null)
+      await withWriteLock(db, () => markCodeLinkChanges(db));
     store.recorded = createRecordedHistory(
       db,
       options.writer ?? localHistoryWriter(root),
