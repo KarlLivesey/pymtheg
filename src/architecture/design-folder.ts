@@ -24,7 +24,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sameStatKey, settledKey, statKey } from "../shared/file-stat.js";
-import { hash, hashPartsOf } from "../shared/identity.js";
+import { hash, hashPairsOf, hashPartsOf } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import {
   designFolder,
@@ -72,11 +72,25 @@ export const fileDigest = (text: string) => hash(text);
 /** One digest of the whole folder, from each file's path and digest. Every
  * release computes and compares it in this form. */
 export const folderDigest = (digests: Iterable<readonly [string, string]>) =>
-  hashPartsOf([...digests].sort(([a], [b]) => compareText(a, b)).flat());
+  hashPairsOf([...digests].sort(([a], [b]) => compareText(a, b)));
 
-/** The folder's digest from its state. */
-export const stateDigest = (state: FolderState) =>
-  folderDigest([...state].map(([path, file]) => [path, file.digest] as const));
+/** The folder's digest from its state. A scan's state holds its paths in
+ * that order already (`designFiles`): it is then hashed as it stands, with
+ * no list of its digests made. */
+export function stateDigest(state: FolderState): string {
+  let last: string | undefined;
+  for (const path of state.keys()) {
+    if (last !== undefined && compareText(last, path) >= 0)
+      return folderDigest(
+        Array.from(state, ([path, file]) => [path, file.digest] as const),
+      );
+    last = path;
+  }
+  return hashPairsOf(digestsOf(state));
+}
+function* digestsOf(state: FolderState): Generator<[string, string]> {
+  for (const [path, file] of state) yield [path, file.digest];
+}
 
 /** Whether a store holding the folder digest `held` holds the folder
  * `state`. With `manifest`, the store's manifest written with `held`

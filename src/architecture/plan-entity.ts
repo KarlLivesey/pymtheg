@@ -173,21 +173,26 @@ export function planEntity(
   position: number,
   visit: () => void = () => {},
 ): ArchitectureEntity {
-  const {
-    document,
-    pointer,
-    identity,
-    contentHash: content,
-    ...listed
-  } = planContentListing(item, path, position);
+  // One literal of every field, in the index's order: an index holds one
+  // entity per record, and an object made by spreading another keeps the
+  // fields added after the spread in a store of their own.
+  const listing = planListing(item, path, position);
+  const content = contentHash(item);
   return {
-    ...listed,
+    id: listing.id,
+    key: listing.key,
+    name: listing.name,
+    kind: listing.kind,
+    owner: listing.owner,
+    status: listing.status,
+    summary: listing.summary,
+    planning: listing.planning,
     contentHash: content,
     reviewHash: reviewHash(item),
     relationshipHash: relationshipHash(item, content),
     searchText: recordText(item, visit),
-    document,
-    pointer,
-    identity,
+    document: listing.document,
+    pointer: listing.pointer,
+    identity: listing.identity,
   };
 }

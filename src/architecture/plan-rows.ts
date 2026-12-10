@@ -309,6 +309,10 @@ function applyPlanRows(
   const addHistory = db.prepare(
     "INSERT INTO plan_record_history (checkpoint, document, id, change, body) VALUES (?, ?, ?, ?, ?)",
   );
+  // Every record of a document as added, in its order, from its rows.
+  const addedHistory = db.prepare(
+    "INSERT INTO plan_record_history (checkpoint, document, id, change, body) SELECT ?1, document, id, 'added', body FROM plan_records WHERE document = ?2 ORDER BY position",
+  );
   // History starts where the rows were already current: a full rebuild
   // (rows of an older store) records nothing.
   const recording = checkpoint !== undefined && incremental;
@@ -339,7 +343,9 @@ function applyPlanRows(
       ]),
     );
     const itemBodies = items.map((item) => JSON.stringify(item));
-    if (recording)
+    // A document with no rows before has every record added, as its rows
+    // now hold them: recorded from those rows once written (below).
+    if (recording && rows.length)
       recordChanges(
         rows.map((r) => ({ id: String(r.id), body: String(r.body) })),
         items.map((item, position) => ({
@@ -355,7 +361,8 @@ function applyPlanRows(
       const exactBody = exactText === body ? null : exactText;
       const old = held.get(position);
       held.delete(position);
-      if (old === JSON.stringify([body, exactBody])) return;
+      if (old !== undefined && old === JSON.stringify([body, exactBody]))
+        return;
       if (old !== undefined) {
         removeRecord.run(path, position);
         removeLinks.run(path, position);
@@ -395,6 +402,7 @@ function applyPlanRows(
         link.run(path, position, ordinal, "plan:" + item.id, l.kind, l.target),
       );
     });
+    if (recording && !rows.length) addedHistory.run(checkpoint, path);
     // Records past the document's new end.
     for (const position of held.keys()) {
       removeRecord.run(path, position);
