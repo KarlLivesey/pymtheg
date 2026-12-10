@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 import { expect as baseExpect } from "@playwright/test";
@@ -8,6 +9,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { workPage } from "../dist/architecture/work-page.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-work-ui-"));
 let app, browser, release;
@@ -86,10 +88,26 @@ try {
     release = resolve;
   });
   let attempts = 0;
-  // A list of gaps to answer a later read with, when set.
+  // A list of gaps to answer a later read with, when set: each read is
+  // answered with the page of it the read asks for, as Studio pages.
   let answerWith = null;
+  // The origins read, in order.
+  const origins = [];
   await page.route("**/api/architecture/work?*", async (route) => {
-    if (answerWith) await route.fulfill({ json: answerWith });
+    const asked = new URL(route.request().url()).searchParams;
+    origins.push(asked.get("origin"));
+    if (answerWith)
+      await route.fulfill({
+        json: {
+          revision: asked.get("revision"),
+          origin: asked.get("origin"),
+          ...workPage(
+            answerWith.filter((i) => i.origin === asked.get("origin")),
+            Number(asked.get("offset")),
+            Number(asked.get("limit")),
+          ),
+        },
+      });
     else if (++attempts === 1) {
       markReached();
       await gate;
@@ -123,6 +141,13 @@ try {
     .click();
   await expect(work).toContainText("Linked target “api” changed");
   await expect(work).toContainText("API review");
+  // The imported gaps are read only when their list is opened.
+  assert.deepEqual([...new Set(origins)], ["authored"]);
+  await work.getByText("Imported records and mapping gaps").click();
+  await expect(
+    work.locator("details.attention-imported").getByRole("status"),
+  ).toHaveCount(0);
+  assert.deepEqual([...new Set(origins)], ["authored", "imported"]);
   // Gaps of one kind are listed together, their shared advice said once.
   const missing = work
     .getByRole("region", { name: "Your planning work" })
@@ -156,6 +181,13 @@ try {
   await expect(stale.locator(":scope > p")).toHaveCount(0);
   await expect(stale.getByRole("listitem")).toHaveCount(100);
   await expect(stale.getByRole("listitem").first()).toContainText("Review A.");
+  // The next page is read when asked for.
+  await work
+    .getByRole("region", { name: "Your planning work" })
+    .getByRole("button", { name: "Show more items (1 remaining)" })
+    .click();
+  await expect(stale.getByRole("listitem")).toHaveCount(101);
+  await expect(stale.getByRole("listitem").last()).toContainText("Review B.");
   // A kind the server lists only a page of (plan drift) counts all of it,
   // in its group and in the list's heading, claims no shared advice, and
   // says how many are listed and how many were not sent: 101 of 102 sent,
