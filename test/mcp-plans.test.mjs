@@ -106,6 +106,20 @@ test("MCP source comparison uses an explicit plan and never treats an absent bas
       planId: "plan:A",
     });
     assert.deepEqual(reviewed.changedDependencies, []);
+    // A hand edit removing A's recorded expectations is read: the design
+    // folder is checked before the comparison.
+    const aFile = join(root, ".pymtheg/design/plan/records/A.json");
+    const aRecord = JSON.parse(await readFile(aFile, "utf8"));
+    assert.ok(aRecord.sourceExpectations);
+    delete aRecord.sourceExpectations;
+    delete aRecord.sourceRoots;
+    await writeFile(aFile, JSON.stringify(aRecord, null, 2) + "\n");
+    const edited = await call({
+      section: "source_contract",
+      id: "source:pay.pym#charge",
+      planId: "plan:A",
+    });
+    assert.match(edited.comparisonReason, /no recorded expectation/);
     const missing = await call({
       section: "source_contract",
       id: "source:pay.pym#absent",

@@ -101,3 +101,21 @@ export function operationError(
         : "Change what the message names, then call again. No complete answer is claimed."),
   };
 }
+
+/** A tool's refusal as its answer's `error`: `operationError`'s code,
+ * message and action, the action replaced by the tool's own advice for
+ * that code when it has some. One shape for every tool that answers a
+ * refusal in its result rather than failing the call. */
+export function refusal(
+  error: unknown,
+  root?: string,
+  advice: Readonly<Record<string, string>> = {},
+  fallback = "invalid-input",
+) {
+  const code = (error as { code?: unknown } | null)?.code;
+  const known = typeof code === "string" ? advice[code] : undefined;
+  return {
+    ...operationError(error, fallback, root),
+    ...(known ? { action: known } : {}),
+  };
+}
