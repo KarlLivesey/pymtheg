@@ -69,45 +69,39 @@ function nestedIn(file: FileSymbols, base: GraphSymbol): GraphSymbol[] {
   return found.sort((a, b) => a - b).map((i) => symbols[i]!);
 }
 
-/** The symbol and its members, each with every symbol nested in it. */
-export function ownedSymbols(
-  graph: GraphStore,
-  symbol: GraphSymbol,
-  /** A file's symbols (default: read for this call). */
-  symbolsOf: (file: string) => FileSymbols = (file) =>
-    fileSymbols(graphStore.findSymbols(graph, { file })),
-): GraphSymbol[] {
-  const owned = new Map<string, GraphSymbol>();
-  for (const base of [symbol, ...ownedMembers(graph, symbol)])
-    for (const s of nestedIn(symbolsOf(base.file), base)) owned.set(s.id, s);
-  return [...owned.values()];
-}
-
-/** `ownedSymbols` of each of `symbols`, by ID, worked out a file at a time:
- * each file's symbols are read and decoded once rather than once per symbol
- * linked in it, and only the latest two files' are held (a member may sit
- * in another file than its holder). */
+/** What each of `symbols` owns, by ID: the symbol and its members, each
+ * with every symbol nested in it. Worked out a file at a time: the symbols
+ * and members are grouped by the file they sit in, and each file's symbols
+ * are read and decoded once for all of them, one file's at a time. */
 export function ownedSymbolsOf(
   graph: GraphStore,
   symbols: Iterable<GraphSymbol>,
 ): Map<string, GraphSymbol[]> {
+  // Each symbol's ranges: itself, then its members.
+  const ranges = new Map<string, GraphSymbol[]>();
   const byFile = new Map<string, Map<string, GraphSymbol>>();
-  for (const s of symbols) {
-    const list = byFile.get(s.file);
-    if (list) list.set(s.id, s);
-    else byFile.set(s.file, new Map([[s.id, s]]));
+  for (const symbol of symbols) {
+    if (ranges.has(symbol.id)) continue;
+    const list = [symbol, ...ownedMembers(graph, symbol)];
+    ranges.set(symbol.id, list);
+    for (const base of list) {
+      const inFile = byFile.get(base.file);
+      if (inFile) inFile.set(base.id, base);
+      else byFile.set(base.file, new Map([[base.id, base]]));
+    }
   }
-  let held: [string, FileSymbols][] = [];
-  const symbolsOf = (file: string) => {
-    const found = held.find(([path]) => path === file)?.[1];
-    if (found) return found;
+  const nested = new Map<string, GraphSymbol[]>();
+  for (const [file, bases] of byFile) {
     const read = fileSymbols(graphStore.findSymbols(graph, { file }));
-    held = [[file, read], ...held.slice(0, 1)];
-    return read;
-  };
+    for (const base of bases.values())
+      nested.set(base.id, nestedIn(read, base));
+  }
   const owned = new Map<string, GraphSymbol[]>();
-  for (const list of byFile.values())
-    for (const symbol of list.values())
-      owned.set(symbol.id, ownedSymbols(graph, symbol, symbolsOf));
+  for (const [id, list] of ranges) {
+    const found = new Map<string, GraphSymbol>();
+    for (const base of list)
+      for (const s of nested.get(base.id)!) found.set(s.id, s);
+    owned.set(id, [...found.values()]);
+  }
   return owned;
 }
