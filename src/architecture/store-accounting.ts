@@ -2,10 +2,10 @@
 /** Storage version, checkpoint-to-snapshot lookup and byte accounting of the
  * planning database. */
 import type { DatabaseSync as Database } from "node:sqlite";
+import { beginImmediate } from "../storage/write-lock.js";
 import { hash } from "../shared/identity.js";
-import { recordedHistoryBytes } from "../storage/recorded-history.js";
 import type { ArchitectureDocument } from "./model.js";
-import { blobBytes, blobCost } from "./store-blobs.js";
+import { blobBytes, blobCost, chunkedStorage } from "./store-blobs.js";
 
 export const checkpointStorageBytes = (
   label: string,
@@ -38,56 +38,164 @@ export function snapshotId(
   return typeof value === "string" ? value : null;
 }
 
-/** Bytes counted against the retained-content quota. */
+/** What the retained-content quota counts: each table with the bytes one
+ * of its rows counts, as SQL over the row `r` (its columns `r.x`), for
+ * storage `version`. The full sum and the kept total's triggers are both
+ * made from this one list, so they count alike. */
+function countedTables(
+  version: number,
+): readonly (readonly [table: string, bytes: (r: string) => string])[] {
+  return [
+    [
+      "shared_record_lineage",
+      (r) =>
+        `length(CAST(${r}.id||${r}.kind||${r}.key||coalesce(${r}.previous,'') AS BLOB))`,
+    ],
+    ["recorded_changes", (r) => `length(CAST(${r}.body AS BLOB))`],
+    ["recorded_change_parts", (r) => `length(CAST(${r}.text AS BLOB))`],
+    [
+      "shared_record_ids",
+      (r) =>
+        `length(CAST(${r}.kind||${r}.key||${r}.id||coalesce(${r}.hash,'') AS BLOB))`,
+    ],
+    [
+      "blobs",
+      (r) =>
+        chunkedStorage(version)
+          ? `length(CAST(${r}.text AS BLOB))+coalesce(length(${r}.parts),0)`
+          : `length(CAST(${r}.text AS BLOB))`,
+    ],
+    ...(chunkedStorage(version)
+      ? ([
+          [
+            "blob_chunks",
+            (r: string) => `length(CAST(${r}.text AS BLOB))+length(${r}.hash)`,
+          ],
+        ] as const)
+      : []),
+    ["revisions", (r) => `length(CAST(${r}.index_json AS BLOB))`],
+    [
+      "checkpoints",
+      (r) =>
+        `length(CAST(${r}.label AS BLOB))+length(CAST(${r}.source AS BLOB))+length(${r}.created)+length(${r}.id)+length(${r}.snapshot)`,
+    ],
+    ["checkpoint_log", (r) => `length(${r}.checkpoint)+8`],
+    [
+      "checkpoint_reviews",
+      (r) => `length(${r}.checkpoint)+length(${r}.against)`,
+    ],
+    [
+      "checkpoint_parents",
+      (r) => `length(${r}.checkpoint)+coalesce(length(${r}.parent),0)`,
+    ],
+    ...(version >= 7
+      ? ([
+          [
+            "acknowledgement_records",
+            (r: string) =>
+              `length(CAST(${r}.record AS BLOB))+length(${r}.id)+length(${r}.checkpoint)+length(${r}.against)`,
+          ],
+        ] as const)
+      : []),
+  ];
+}
+/** Every table any version counts, whose triggers a version change drops. */
+const everyCounted = () => countedTables(Infinity).map(([table]) => table);
+
+const tableExists = (db: Database, name: string) =>
+  !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(name);
+
+/** Bytes counted against the retained-content quota: the kept total
+ * (`keepRetainedBytes`) where it holds, else summed. */
 export function retainedBytes(db: Database, version: number) {
-  return (
-    recordedHistoryBytes(db) +
-    blobBytes(db, version) +
-    Number(
-      db
-        .prepare(
-          "SELECT coalesce(sum(length(CAST(index_json AS BLOB))),0) AS n FROM revisions",
-        )
-        .get()?.n ?? 0,
-    ) +
-    Number(
-      db
-        .prepare(
-          "SELECT coalesce(sum(length(CAST(label AS BLOB))+length(CAST(source AS BLOB))+length(created)+length(id)+length(snapshot)),0) AS n FROM checkpoints",
-        )
-        .get()?.n ?? 0,
-    ) +
-    Number(
-      db
-        .prepare(
-          "SELECT coalesce(sum(length(checkpoint)+8),0) AS n FROM checkpoint_log",
-        )
-        .get()?.n ?? 0,
-    ) +
-    Number(
-      db
-        .prepare(
-          "SELECT coalesce(sum(length(checkpoint)+length(against)),0) AS n FROM checkpoint_reviews",
-        )
-        .get()?.n ?? 0,
-    ) +
-    Number(
-      db
-        .prepare(
-          "SELECT coalesce(sum(length(checkpoint)+coalesce(length(parent),0)),0) AS n FROM checkpoint_parents",
-        )
-        .get()?.n ?? 0,
-    ) +
-    (version >= 7
-      ? Number(
-          db
-            .prepare(
-              "SELECT coalesce(sum(length(CAST(record AS BLOB))+length(id)+length(checkpoint)+length(against)),0) AS n FROM acknowledgement_records",
-            )
-            .get()?.n ?? 0,
-        )
-      : 0)
+  return keptRetainedBytes(db, version) ?? summedRetainedBytes(db, version);
+}
+
+/** The quota's bytes summed over every counted table that exists. */
+export function summedRetainedBytes(db: Database, version: number) {
+  let total = 0;
+  for (const [table, bytes] of countedTables(version))
+    if (tableExists(db, table))
+      total += Number(
+        db
+          .prepare(`SELECT coalesce(sum(${bytes(table)}),0) AS n FROM ${table}`)
+          .get()?.n ?? 0,
+      );
+  return total;
+}
+
+const keptTable = "retained_total";
+const events = ["insert", "delete", "update"] as const;
+const triggerName = (table: string, event: (typeof events)[number]) =>
+  `retained_${table}_${event}`;
+
+/** The kept total, while it is kept for `version` and every counted table
+ * that exists has its triggers (a table made since, or a trigger dropped,
+ * is summed again until the next writable open keeps it); else undefined. */
+export function keptRetainedBytes(
+  db: Database,
+  version: number,
+): number | undefined {
+  if (!tableExists(db, keptTable)) return undefined;
+  const row = db
+    .prepare(`SELECT bytes, version FROM ${keptTable} WHERE id = 1`)
+    .get();
+  if (!row || Number(row.version) !== version) return undefined;
+  const wanted = countedTables(version)
+    .filter(([table]) => tableExists(db, table))
+    .flatMap(([table]) => events.map((event) => triggerName(table, event)));
+  const found = Number(
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM sqlite_master WHERE type = 'trigger' AND name IN (SELECT value FROM json_each(?))",
+      )
+      .get(JSON.stringify(wanted))?.n ?? 0,
   );
+  return found === wanted.length ? Number(row.bytes) : undefined;
+}
+
+/**
+ * Keeps the quota's bytes on a writable store, in one write transaction
+ * (under `withWriteLock`): a trigger on every counted table adds and subtracts each
+ * row's bytes as it is inserted, updated or deleted, in the transaction
+ * that writes it (whatever version of Pymtheg writes it: they are in the
+ * schema), and the total is summed once here. So it stays the sum, a crash
+ * included. Nothing is done while it is kept already.
+ */
+export function keepRetainedBytes(db: Database, version: number) {
+  beginImmediate(db);
+  try {
+    keep(db, version);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+function keep(db: Database, version: number) {
+  // Kept meanwhile by another writer: nothing to do.
+  if (keptRetainedBytes(db, version) !== undefined) return;
+  db.exec(
+    `CREATE TABLE IF NOT EXISTS ${keptTable} (id INTEGER PRIMARY KEY CHECK (id = 1), bytes INTEGER NOT NULL, version INTEGER NOT NULL)`,
+  );
+  // A version's count replaces another's whole.
+  for (const table of everyCounted())
+    for (const event of events)
+      db.exec(`DROP TRIGGER IF EXISTS ${triggerName(table, event)}`);
+  for (const [table, bytes] of countedTables(version)) {
+    if (!tableExists(db, table)) continue;
+    const add = (r: string) => `coalesce(${bytes(r)},0)`;
+    db.exec(
+      `CREATE TRIGGER ${triggerName(table, "insert")} AFTER INSERT ON ${table} BEGIN UPDATE ${keptTable} SET bytes = bytes + ${add("NEW")}; END;` +
+        `CREATE TRIGGER ${triggerName(table, "delete")} AFTER DELETE ON ${table} BEGIN UPDATE ${keptTable} SET bytes = bytes - ${add("OLD")}; END;` +
+        `CREATE TRIGGER ${triggerName(table, "update")} AFTER UPDATE ON ${table} BEGIN UPDATE ${keptTable} SET bytes = bytes + ${add("NEW")} - ${add("OLD")}; END;`,
+    );
+  }
+  db.prepare(
+    `INSERT INTO ${keptTable} (id, bytes, version) VALUES (1, ?, ?) ON CONFLICT (id) DO UPDATE SET bytes = excluded.bytes, version = excluded.version`,
+  ).run(summedRetainedBytes(db, version), version);
 }
 
 /** Read-only byte accounting using the same blob identity as save. */
