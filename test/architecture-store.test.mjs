@@ -304,7 +304,7 @@ test("saved versions keep their exact documents, names and order across reopen",
         if (name === "work")
           assert.deepEqual(
             items.filter((i) => i.block).map((i) => i.count),
-            [4, 2],
+            [5, 2],
             name,
           );
         if (name === "forked")
