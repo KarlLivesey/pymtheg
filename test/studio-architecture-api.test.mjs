@@ -570,6 +570,59 @@ test("invalid requests, missing content and busy stores return actionable errors
     } finally {
       await rm(copy, { recursive: true, force: true });
     }
+    // The watch's reload of the whole folder runs in a process of its own
+    // too. One killed while it holds the design lock says nothing of the
+    // folder: no refusal, no word from the watch for its notice, and the
+    // folder is loaded (by the watch's next load or the next read).
+    const store = new DatabaseSync(storagePath(root, "planning"));
+    store.exec("BEGIN IMMEDIATE");
+    const handled = app.design.handled;
+    await writeFile(
+      join(root, ".pymtheg/design/documents/whole.md"),
+      "# Whole\n",
+    );
+    const designLock = new DatabaseSync(
+      join(dirname(storagePath(root, "planning")), "design.lock"),
+    );
+    designLock.exec("PRAGMA busy_timeout = 0");
+    let reload;
+    for (;;) {
+      reload = spawnSync(
+        "pgrep",
+        ["-P", String(process.pid), "-f", "design-load-child"],
+        { encoding: "utf8" },
+      ).stdout.trim();
+      if (reload)
+        try {
+          designLock.exec("BEGIN IMMEDIATE");
+          designLock.exec("ROLLBACK");
+        } catch {
+          break;
+        }
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    designLock.close();
+    process.kill(Number(reload.split("\n")[0]), "SIGKILL");
+    // Released first: the watch's load announces what it found, which reads
+    // the store.
+    store.exec("ROLLBACK");
+    store.close();
+    while (app.design.loading) await app.design.loading;
+    // Not a refusal; and the watch vouches only once a load finished (a
+    // notice that came during the killed one loads again, in a child).
+    assert.notEqual(app.design.outcome, "refused");
+    if (app.design.handled === handled) assert.ok(app.design.noticed > handled);
+    await loadDesignTextForRead(root);
+    const loaded = new DatabaseSync(storagePath(root, "planning"), {
+      readOnly: true,
+    });
+    try {
+      assert.ok(
+        loaded.prepare("SELECT 1 FROM documents WHERE path = 'whole.md'").get(),
+      );
+    } finally {
+      loaded.close();
+    }
   }));
 
 test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>

@@ -850,7 +850,7 @@ export function checkDesignText(root: string): number {
 
 /** Brings this checkout's store up to the committed design text before a
  * command uses it. Returns what it did. */
-export async function loadDesignText(
+export function loadDesignText(
   root: string,
   writer?: HistoryWriter,
   /** Keep stat keys the check had to read files for: a write's check only,
@@ -859,6 +859,34 @@ export async function loadDesignText(
   /** Stops a wait for the design lock (another process may hold it). */
   signal?: AbortSignal,
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
+  return loadDesign(root, writer, keepKeys, signal, true) as Promise<
+    "none" | "current" | "rebuilt" | "written"
+  >;
+}
+
+/**
+ * A read's `loadDesignText` (keeping no stat keys) that stops where only a
+ * reconcile of the whole folder is left (no check found the store holding
+ * it, and no contained edit loads it): "full" then, with the lock released
+ * and nothing read for it, for the caller to run elsewhere (a process of
+ * its own, studio/design-load-process.ts). A long-running process keeps
+ * the memory such a load takes; a child gives it back.
+ */
+export function loadDesignTextUnlessFull(
+  root: string,
+  signal?: AbortSignal,
+): Promise<"none" | "current" | "rebuilt" | "written" | "full"> {
+  return loadDesign(root, undefined, false, signal, false);
+}
+
+async function loadDesign(
+  root: string,
+  writer: HistoryWriter | undefined,
+  keepKeys: boolean,
+  signal: AbortSignal | undefined,
+  /** Whether a reconcile of the whole folder runs here. */
+  fullHere: boolean,
+): Promise<"none" | "current" | "rebuilt" | "written" | "full"> {
   // The quick check needs no lock and reads only the files changed since
   // the store's manifest: the store says it holds this folder and no write
   // or load is under way. Otherwise look again under the lock. A read's
@@ -933,6 +961,7 @@ export async function loadDesignText(
           if (edited) return edited;
         }
       }
+      if (!fullHere) return "full" as const;
       const state = scanDesignFolder(root, noManifest(), true);
       // No folder, or the folder as init leaves it: nothing to load (a
       // store with design data fills the folder at its next write).

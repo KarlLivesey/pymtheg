@@ -27,6 +27,13 @@ export type DesignLoadMessage =
   | { result: LoadResult; folders: string[] }
   | { error: string };
 
+/** A child that ended with no answer (it crashed, was killed or was
+ * stopped): its load is not done, and says nothing of the folder, as a
+ * load's own error (a folder it refuses) does. */
+export class DesignLoadStopped extends Error {
+  override name = "DesignLoadStopped";
+}
+
 /** A started child: told what to load, or to stop. */
 export interface DesignLoad {
   child: ChildProcess;
@@ -77,7 +84,8 @@ export function forkDesignLoad(): DesignLoad {
     fileURLToPath(new URL("./design-load-child.js", import.meta.url)),
     [],
     {
-      stdio: ["ignore", "inherit", "inherit", "ipc"],
+      // No stdout: the MCP server's is its protocol stream.
+      stdio: ["ignore", "ignore", "inherit", "ipc"],
       execArgv: childExecArgv(),
     },
   );
@@ -110,11 +118,11 @@ export function forkDesignLoad(): DesignLoad {
           resolve({ result: answer.result, folders: answer.folders });
         else
           reject(
-            Error(
-              answer && "error" in answer
-                ? answer.error
-                : `The design load stopped before it ended (${why})`,
-            ),
+            answer && "error" in answer
+              ? Error(answer.error)
+              : new DesignLoadStopped(
+                  `The design load stopped before it ended (${why})`,
+                ),
           );
       };
       // Ended once its channel is closed too, not at its exit: every

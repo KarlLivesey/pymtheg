@@ -18,7 +18,12 @@
 import { lstatSync, watch as watchFolder, type FSWatcher } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { folderIdentity } from "../shared/file-stat.js";
-import { loadDesignText } from "../architecture/design-sync.js";
+import { loadDesignTextUnlessFull } from "../architecture/design-sync.js";
+import {
+  DesignLoadStopped,
+  forkDesignLoad,
+  runDesignLoad,
+} from "./design-load-process.js";
 import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
 import { designFolder } from "../storage/layout.js";
 import { ownNotice } from "../architecture/design-vouch.js";
@@ -238,35 +243,50 @@ function noticed(design: DesignWatch): void {
     do {
       design.again = false;
       const upTo = design.noticed;
-      await load(design);
-      design.handled = upTo;
+      // A load that did not end leaves its notices unhandled: the watch
+      // gives no word, and reads check the folder themselves.
+      if (await load(design)) design.handled = upTo;
     } while (design.again && !design.closed);
   })().finally(() => {
     design.loading = null;
   });
 }
 
-async function load(design: DesignWatch): Promise<void> {
+/** Loads the folder; whether the load ended (with the folder loaded or
+ * refused). A reconcile of the whole folder runs in a process of its own
+ * (design-load-process.ts), as Studio's start-up load does: this process
+ * keeps answering meanwhile, and gets back none of the memory such a load
+ * takes. Its lock waits count as this process's; Studio closing stops it. */
+async function load(design: DesignWatch): Promise<boolean> {
   const settle = design.planning
     ? holdPlanning(design.planning)
     : () => Promise.resolve();
-  let outcome: DesignOutcome = "loaded";
+  let outcome: DesignOutcome = "loaded",
+    ended = true;
   try {
     // As a read loads it (keeping no stat keys), its lock wait stoppable.
-    await loadDesignText(design.root, undefined, false, design.abort.signal);
-  } catch {
-    outcome = "refused";
+    const here = await loadDesignTextUnlessFull(
+      design.root,
+      design.abort.signal,
+    );
+    if (here === "full")
+      await runDesignLoad(forkDesignLoad(), design.root, design.abort.signal);
+  } catch (error) {
+    // A child that stopped with no answer says nothing of the folder.
+    if (error instanceof DesignLoadStopped) ended = false;
+    else outcome = "refused";
   } finally {
     // Announces the store change the load made, if any; once Studio is
     // closing, nothing is announced and close does not wait for it.
     if (design.closed) void settle();
     else await settle();
   }
-  if (design.closed) return;
+  if (design.closed || !ended) return ended;
   const before = design.outcome;
   design.outcome = outcome;
   if (outcome === "refused" || before === "refused")
     await design.announce(outcome);
+  return true;
 }
 
 /** Stops watching; resolves once a load under way has ended (one waiting
