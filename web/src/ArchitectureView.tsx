@@ -686,11 +686,8 @@ export function ArchitectureView({
           ) : view === "work" ? (
             <ArchitectureViewWork
               work={work}
-              indexId={index.id}
               byId={byId}
               need={lookup.need}
-              visibleCount={visibleCount}
-              setVisibleCount={setVisibleCount}
               setView={setView}
               inspect={inspect}
               openDocument={openDocument}

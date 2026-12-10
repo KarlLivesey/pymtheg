@@ -1,13 +1,49 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
+import type { z } from "zod";
 import { useChanged } from "./useChanged";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import {
-  workIssuesSchema,
+  workPageSchema,
   type ArchitectureEntity,
 } from "../../src/architecture/schema";
 
-/** Loads the planning gaps of the shown revision while the work view is open. */
+type WorkPage = z.infer<typeof workPageSchema>;
+/** What a page says of all the gaps of one kind. */
+type KindSummary = Pick<
+  WorkPage["kinds"][number],
+  "count" | "kindTotal" | "message"
+>;
+type Origin = "authored" | "imported";
+/** A page asked for: a new object each time, so asking again reads again.
+ * A later page carries the first page's `key`: the server refuses it when
+ * the issues are no longer made from what the first page was. */
+type Ask = { offset: number; key?: string } | null;
+/** One origin's gaps as far as they are read: every kind's count and
+ * advice, as the latest page gave them, and the issues of each page read so
+ * far; `answered` is the ask the latest answer or failure was for. */
+interface OriginWork {
+  answered: Ask;
+  key: string;
+  error: string;
+  read: boolean;
+  total: number;
+  kinds: WorkPage["kinds"];
+  items: WorkPage["items"];
+  nextOffset: number | null;
+}
+const unread: OriginWork = {
+  answered: null,
+  key: "",
+  error: "",
+  read: false,
+  total: 0,
+  kinds: [],
+  items: [],
+  nextOffset: null,
+};
+const notAsked: Record<Origin, Ask> = { authored: null, imported: null };
+
 /** Items grouped by kind, in the order each kind first appears. */
 function kindsOf<T extends { kind: string }>(items: T[]): [string, T[]][] {
   const groups = new Map<string, T[]>();
@@ -19,81 +55,234 @@ function kindsOf<T extends { kind: string }>(items: T[]): [string, T[]][] {
   return [...groups];
 }
 
+/** Reads `ask`'s page of `origin`'s gaps into `setWork`; the returned
+ * function abandons it. With no native gaps, the imported ones are asked
+ * for: whether there are any says whether there are gaps at all. */
+function readPage(
+  revision: string,
+  origin: Origin,
+  ask: Ask,
+  setWork: React.Dispatch<React.SetStateAction<Record<Origin, OriginWork>>>,
+  setAsks: React.Dispatch<React.SetStateAction<Record<Origin, Ask>>>,
+) {
+  if (!ask) return;
+  const controller = new AbortController();
+  void api(
+    `architecture/work?revision=${encodeURIComponent(revision)}&origin=${origin}&offset=${ask.offset}&limit=100` +
+      (ask.key ? `&key=${encodeURIComponent(ask.key)}` : ""),
+    undefined,
+    controller.signal,
+  )
+    .then((raw) => {
+      if (controller.signal.aborted) return;
+      const page = workPageSchema.parse(raw);
+      setWork((w) => ({
+        ...w,
+        [origin]: {
+          answered: ask,
+          key: page.key,
+          error: "",
+          read: true,
+          total: page.total,
+          kinds: page.kinds,
+          items: ask.offset ? [...w[origin].items, ...page.items] : page.items,
+          nextOffset: page.nextOffset,
+        },
+      }));
+      if (origin === "authored" && page.total === 0)
+        setAsks((a) => (a.imported ? a : { ...a, imported: { offset: 0 } }));
+    })
+    .catch((error) => {
+      if (controller.signal.aborted) return;
+      // A later page of what changed since the first: what is held is
+      // dropped and the first page read again.
+      if (ask.offset && error instanceof ApiError && error.status === 409) {
+        setWork((w) => ({ ...w, [origin]: unread }));
+        setAsks((a) => ({ ...a, [origin]: { offset: 0 } }));
+        return;
+      }
+      setWork((w) => ({
+        ...w,
+        [origin]: { ...w[origin], answered: ask, error: String(error) },
+      }));
+    });
+  return () => controller.abort();
+}
+
+/** Loads the planning gaps of the shown revision while the work view is
+ * open, a page at a time from Studio: the native ones at once, the
+ * imported ones when their list is opened (or at once when there are no
+ * native ones). */
 export function useArchitectureWork(indexId: string | undefined, view: string) {
-  const [workLoading, setWorkLoading] = useState(false);
-  const [workRevision, setWorkRevision] = useState<string | null>(null);
-  const [workError, setWorkError] = useState("");
-  const [workRetry, setWorkRetry] = useState(0);
-  const [work, setWork] = useState<
-    import("zod").infer<typeof workIssuesSchema>
-  >([]);
+  const [retry, setWorkRetry] = useState(0);
+  const [work, setWork] = useState<Record<Origin, OriginWork>>({
+    authored: unread,
+    imported: unread,
+  });
+  const [asks, setAsks] = useState<Record<Origin, Ask>>(notAsked);
   // Opening the work view for another revision, or retrying, starts again.
-  if (useChanged([indexId, view, workRetry]) && indexId && view === "work") {
-    setWork([]);
-    setWorkRevision(null);
-    setWorkError("");
-    setWorkLoading(true);
+  if (useChanged([indexId, view, retry]) && indexId && view === "work") {
+    setWork({ authored: unread, imported: unread });
+    setAsks({ authored: { offset: 0 }, imported: null });
   }
-  useEffect(() => {
-    if (!indexId || view !== "work") return;
-    const controller = new AbortController();
-    void api(
-      "architecture/work?revision=" + indexId,
-      undefined,
-      controller.signal,
-    )
-      .then((raw) => {
-        if (!controller.signal.aborted) {
-          setWork(workIssuesSchema.parse(raw));
-          setWorkRevision(indexId);
-          setWorkLoading(false);
-        }
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setWorkError(String(error));
-          setWorkRevision(indexId);
-          setWorkLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [indexId, view, workRetry]);
-  return { work, workLoading, workRevision, workError, setWorkRetry };
+  const authoredAsk = asks.authored,
+    importedAsk = asks.imported;
+  useEffect(
+    () =>
+      indexId && view === "work"
+        ? readPage(indexId, "authored", authoredAsk, setWork, setAsks)
+        : undefined,
+    [indexId, view, authoredAsk],
+  );
+  useEffect(
+    () =>
+      indexId && view === "work"
+        ? readPage(indexId, "imported", importedAsk, setWork, setAsks)
+        : undefined,
+    [indexId, view, importedAsk],
+  );
+  const stateOf = (origin: Origin) => {
+    const ask = asks[origin],
+      held = work[origin];
+    if (ask && held.answered !== ask) return "loading" as const;
+    if (held.error) return "failed" as const;
+    return held.read ? ("loaded" as const) : ("idle" as const);
+  };
+  return {
+    work,
+    stateOf,
+    /** Reads `origin`'s first page, unless it is read or asked for. */
+    open: (origin: Origin) =>
+      setAsks((a) => (a[origin] ? a : { ...a, [origin]: { offset: 0 } })),
+    /** Reads `origin`'s next page. */
+    more: (origin: Origin) => {
+      const next = work[origin].nextOffset;
+      if (next !== null && stateOf(origin) !== "loading")
+        setAsks((a) => ({
+          ...a,
+          [origin]: { offset: next, key: work[origin].key },
+        }));
+    },
+    setWorkRetry,
+  };
 }
 
 /** Planning gaps in the stored design, split into authored and imported. */
 export function ArchitectureViewWork({
-  work: { work, workLoading, workRevision, workError, setWorkRetry },
-  indexId,
+  work: { work, stateOf, open, more, setWorkRetry },
   byId,
   need,
-  visibleCount,
-  setVisibleCount,
   setView,
   inspect,
   openDocument,
 }: {
   work: ReturnType<typeof useArchitectureWork>;
-  indexId: string;
   byId: Map<string, ArchitectureEntity>;
   /** Looks up the records the shown findings name. */
   need: (ids: Iterable<string | undefined>) => void;
-  visibleCount: number;
-  setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
   setView: (view: string) => void;
   inspect: (id: string) => Promise<void>;
   openDocument: (path: string) => Promise<void>;
 }) {
   useEffect(() => {
     need(
-      (["authored", "imported"] as const).flatMap((origin) =>
-        work
-          .filter((issue) => issue.origin === origin)
-          .slice(0, visibleCount)
-          .flatMap((issue) => [issue.id, issue.target]),
-      ),
+      [...work.authored.items, ...work.imported.items].flatMap((issue) => [
+        issue.id,
+        issue.target,
+      ]),
     );
-  }, [work, visibleCount, need]);
+  }, [work, need]);
+  const authored = work.authored;
+  const failed = (origin: OriginWork) => (
+    <div role="alert">
+      <p>Could not check planning gaps. {origin.error}</p>
+      <button onClick={() => setWorkRetry((n) => n + 1)}>
+        Retry planning checks
+      </button>
+    </div>
+  );
+  // A kind's count is all of it, as the server counted it; a kind the
+  // server reads a page at a time (`kindTotal`) counts all it has.
+  const countOf = (kind: KindSummary) =>
+    Math.max(kind.count, kind.kindTotal ?? 0);
+  const totalOf = (origin: OriginWork) =>
+    origin.kinds.reduce((sum, kind) => sum + countOf(kind), 0);
+  const content = (name: Origin, origin: OriginWork) => (
+    <>
+      {/* Gaps of one kind together: its name, and its message once when
+          every gap of that kind says the same. */}
+      {kindsOf(origin.items).map(([kind, gaps]) => {
+        // Counted by the page that gave them; a kind with no count (never
+        // so while pages share a key) counts what is listed.
+        const about: KindSummary = origin.kinds.find(
+          (k) => k.kind === kind,
+        ) ?? { count: gaps.length };
+        const count = countOf(about);
+        // With some of the kind not given, no advice is claimed shared.
+        const shared = count === about.count ? (about.message ?? "") : "";
+        const label =
+          kind.replaceAll("-", " ").charAt(0).toUpperCase() +
+          kind.replaceAll("-", " ").slice(1);
+        return (
+          <section key={kind} aria-label={label}>
+            <h4>
+              {label} ({count})
+            </h4>
+            {shared && <p>{shared}</p>}
+            {count > about.count && (
+              // What is listed, and how many Studio was not sent (no "Show
+              // more" brings those).
+              <p className="muted">
+                {gaps.length} of {count} listed here; {count - about.count} not
+                read into this view.
+              </p>
+            )}
+            <ul className="attention-items" role="list">
+              {gaps.map((issue, i) => (
+                <li key={i}>
+                  <button
+                    className="text-link"
+                    onClick={() => {
+                      setView("records");
+                      void inspect(issue.id);
+                    }}
+                  >
+                    {byId.get(issue.id)?.name ?? issue.id}
+                  </button>
+                  {!shared && <p>{issue.message}</p>}
+                  {issue.kind === "diverged-target" &&
+                    issue.target &&
+                    byId.has(issue.target) && (
+                      <button
+                        className="text-link"
+                        onClick={() => {
+                          const target = byId.get(issue.target!);
+                          if (target) {
+                            setView("documents");
+                            void openDocument(target.document);
+                          }
+                        }}
+                      >
+                        Open tracked copy
+                      </button>
+                    )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      {origin.nextOffset !== null && (
+        <button
+          disabled={stateOf(name) === "loading"}
+          onClick={() => more(name)}
+        >
+          Show more items ({origin.total - origin.items.length} remaining)
+        </button>
+      )}
+    </>
+  );
+  const imported = work.imported;
   return (
     <section
       className="architecture-import"
@@ -102,127 +291,57 @@ export function ArchitectureViewWork({
       <h2 title="Gaps in the stored design and its evidence. Imported claims have not been proved.">
         What needs attention?
       </h2>
-      {workLoading || workRevision !== indexId ? (
+      {/* Until the first page is read; a later page loads beside what is
+          shown, both lists staying as they are. */}
+      {!authored.read && stateOf("authored") === "failed" ? (
+        failed(authored)
+      ) : !authored.read ? (
         <p role="status">Checking recorded planning gaps…</p>
-      ) : workError ? (
-        <div role="alert">
-          <p>Could not check planning gaps. {workError}</p>
-          <button onClick={() => setWorkRetry((n) => n + 1)}>
-            Retry planning checks
-          </button>
-        </div>
-      ) : work.length === 0 ? (
+      ) : authored.total === 0 &&
+        stateOf("imported") === "loaded" &&
+        imported.total === 0 ? (
         <p>
           No gaps found by these structural checks. This does not establish that
           the architecture is complete.
         </p>
       ) : (
-        (["authored", "imported"] as const).map((origin) => {
-          const items = work.filter((issue) => issue.origin === origin);
-          // Every gap of each kind (the whole list is loaded; "Show more"
-          // pages it here): a kind's count and shared message are its own,
-          // not its shown page's.
-          const everyOfKind = new Map(kindsOf(items));
-          // A kind the server reads a page at a time says how many there
-          // are in all (`kindTotal`): counts are those totals.
-          const totalOf = (all: typeof items) =>
-            Math.max(all.length, all[0]!.kindTotal ?? 0);
-          const total = [...everyOfKind.values()].reduce(
-            (sum, all) => sum + totalOf(all),
-            0,
-          );
-          const content = (
-            <>
-              {/* Gaps of one kind together: its name, and its message once
-                  when every gap of that kind says the same. */}
-              {kindsOf(items.slice(0, visibleCount)).map(([kind, gaps]) => {
-                const all = everyOfKind.get(kind)!;
-                // With some of the kind not here, no advice is claimed shared.
-                const count = totalOf(all);
-                const shared =
-                  count === all.length &&
-                  all.every((g) => g.message === all[0]!.message)
-                    ? all[0]!.message
-                    : "";
-                const name = kind.replaceAll("-", " ");
-                const label = name.charAt(0).toUpperCase() + name.slice(1);
-                return (
-                  <section key={kind} aria-label={label}>
-                    <h4>
-                      {label} ({count})
-                    </h4>
-                    {shared && <p>{shared}</p>}
-                    {count > all.length && (
-                      // What is listed, and how many Studio was not sent
-                      // (no "Show more" brings those).
-                      <p className="muted">
-                        {gaps.length} of {count} listed here;{" "}
-                        {count - all.length} not read into this view.
-                      </p>
-                    )}
-                    <ul className="attention-items" role="list">
-                      {gaps.map((issue, i) => (
-                        <li key={i}>
-                          <button
-                            className="text-link"
-                            onClick={() => {
-                              setView("records");
-                              void inspect(issue.id);
-                            }}
-                          >
-                            {byId.get(issue.id)?.name ?? issue.id}
-                          </button>
-                          {!shared && <p>{issue.message}</p>}
-                          {issue.kind === "diverged-target" &&
-                            issue.target &&
-                            byId.has(issue.target) && (
-                              <button
-                                className="text-link"
-                                onClick={() => {
-                                  const target = byId.get(issue.target!);
-                                  if (target) {
-                                    setView("documents");
-                                    void openDocument(target.document);
-                                  }
-                                }}
-                              >
-                                Open tracked copy
-                              </button>
-                            )}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                );
-              })}
-              {items.length > visibleCount && (
-                <button onClick={() => setVisibleCount((n) => n + 100)}>
-                  Show more items ({items.length - visibleCount} remaining)
-                </button>
-              )}
-            </>
-          );
-          return origin === "authored" ? (
-            <section key={origin} aria-label="Your planning work">
-              <h3>Your planning work ({total})</h3>
-              {items.length ? content : <p>No native planning gaps found.</p>}
-            </section>
-          ) : (
-            // Its own heading, so its groups sit under it, not under the
-            // planning work above.
-            <details key={origin} className="attention-imported">
-              <summary>
-                <h3>Imported records and mapping gaps ({total})</h3>
-              </summary>
-              <p>
-                These come from imported records. Unresolved type references may
-                reflect unsupported catalogue notation; review the original
-                documents. They are not proof of defects in your plans.
-              </p>
-              {content}
-            </details>
-          );
-        })
+        <>
+          <section aria-label="Your planning work">
+            <h3>Your planning work ({totalOf(authored)})</h3>
+            {authored.total ? (
+              content("authored", authored)
+            ) : (
+              <p>No native planning gaps found.</p>
+            )}
+            {stateOf("authored") === "failed" && failed(authored)}
+          </section>
+          {/* Its own heading, so its groups sit under it, not under the
+              planning work above; read when opened. */}
+          <details
+            className="attention-imported"
+            onToggle={(event) => {
+              if ((event.target as HTMLDetailsElement).open) open("imported");
+            }}
+          >
+            <summary>
+              <h3>
+                Imported records and mapping gaps
+                {imported.read ? ` (${totalOf(imported)})` : ""}
+              </h3>
+            </summary>
+            <p>
+              These come from imported records. Unresolved type references may
+              reflect unsupported catalogue notation; review the original
+              documents. They are not proof of defects in your plans.
+            </p>
+            {imported.read ? (
+              content("imported", imported)
+            ) : stateOf("imported") !== "failed" ? (
+              <p role="status">Checking imported records…</p>
+            ) : null}
+            {stateOf("imported") === "failed" && failed(imported)}
+          </details>
+        </>
       )}
     </section>
   );

@@ -351,12 +351,14 @@ export function registerArchitectureTools(
             case "work":
               return output(
                 paged(
-                  await studio.architectureWork(
-                    access,
-                    index.id,
-                    ctx.mcpReq.signal,
-                    true,
-                  ),
+                  (
+                    await studio.architectureWorkIssues(
+                      access,
+                      index.id,
+                      ctx.mcpReq.signal,
+                      true,
+                    )
+                  ).issues,
                 ),
               );
             case "summary": {
