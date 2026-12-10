@@ -47,6 +47,10 @@ import {
 } from "../dist/graph/live-inventory.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
+import { knownDerivedLocks } from "../dist/graph/languages/rust/cargo-derived-lock.js";
+import { keptDerived } from "../dist/graph/languages/rust/cargo-lock-cache.js";
+import { hostCargo } from "../dist/graph/languages/rust/cargo-run.js";
+import { registrySource } from "./graph-rust-macro-lock.mjs";
 import { startProjectSync, stopProjectSync } from "../dist/mcp/graph-sync.js";
 import { ownerIdentity } from "../dist/mcp/sync-owned-files.js";
 import {
@@ -266,6 +270,193 @@ test("a live inventory fed change notices captures what a full walk does", async
       );
     } finally {
       await graphJobs.close(jobs);
+    }
+    // A Go edit in a Go and Rust project skips the unchanged Rust analysis
+    // while what it rests on holds (derivedInputsCurrent): the Cargo
+    // resolution it derived, the settings it read it under, and every file
+    // it read from Cargo's cache. Each change below breaks one: the sync
+    // after a Go edit runs Rust, and every sync equals a cold index.
+    const { pin } = await registrySource(t, [
+      [
+        "ext",
+        "1.0.0",
+        {
+          "Cargo.toml":
+            '[package]\nname = "ext"\nversion = "1.0.0"\nedition = "2021"\n',
+          "src/lib.rs": "pub fn thing() -> u32 {\n    1\n}\n",
+        },
+      ],
+    ]);
+    const home = process.env.CARGO_HOME;
+    // The same name and version in another registry, not the locked archive.
+    write(home, "registry/cache/other/ext-1.0.0.crate", "another archive");
+    const mixed = join(root, "mixed");
+    write(mixed, ".pymtheg/rebuildable/.keep", "");
+    // Fetching off, as the user answered; the lock names a package the
+    // cache does not hold.
+    write(
+      mixed,
+      ".pymtheg/settings.json",
+      JSON.stringify({
+        version: 1,
+        scenarios: {},
+        graph: { dependencies: { rust: "no" } },
+      }),
+    );
+    write(mixed, "go.mod", "module example.com/m\n\ngo 1.22\n");
+    write(mixed, "p/p.go", "package p\n\nfunc P() int { return 1 }\n");
+    write(
+      mixed,
+      "Cargo.toml",
+      '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\next = "1.0.0"\ngone = "1.0.0"\n',
+    );
+    write(
+      mixed,
+      "Cargo.lock",
+      pin(
+        'version = 4\n\n[[package]]\nname="fixture"\nversion="0.1.0"\ndependencies = ["ext", "gone"]\n\n[[package]]\nname="ext"\nversion="1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n\n[[package]]\nname="gone"\nversion="1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum="' +
+          "0".repeat(64) +
+          '"\n',
+      ),
+    );
+    write(mixed, "src/lib.rs", "pub fn a() -> u32 {\n    ext::thing()\n}\n");
+    const mixedTree = liveInventory(mixed, registry, () =>
+      projectSourceFilter(mixed),
+    );
+    mixedTree.noticesFile = join(mixed, ".pymtheg/rebuildable/notices");
+    writeNotices(mixedTree.noticesFile, 0);
+    const mixedJobs = graphJobs.createGraphJobs(mixed, {
+      separateProcess: true,
+    });
+    const mixedGraph = join(mixed, ".pymtheg/rebuildable/graph.sqlite");
+    const equalsCold = async (step) => {
+      const stored = openSqliteGraphStore(mixedGraph, undefined, {
+        readOnly: true,
+      });
+      const coldPath = join(root, `mixed-cold-${step}.sqlite`);
+      const cold = openSqliteGraphStore(coldPath, stored.projectId);
+      graphStore.close(stored);
+      try {
+        await indexProject(mixed, registry, graphStore.graphStorage(cold), {
+          excludeDirectories: [".pymtheg"],
+          fetchDependencies: fetching,
+        });
+      } finally {
+        graphStore.close(cold);
+      }
+      assert.deepEqual(
+        compareRows(storeRows(mixedGraph), storeRows(coldPath)),
+        [],
+        step,
+      );
+    };
+    // As the project's remembered answer says (settings.json).
+    let fetching = false;
+    let edits = 1;
+    /** A Go edit's sync: whether it skipped Rust. */
+    const goEdit = async (step) => {
+      write(
+        mixed,
+        "p/p.go",
+        `package p\n\nfunc P() int { return ${++edits} }\n`,
+      );
+      noticeChange(mixedTree, "p/p.go");
+      const job = graphJobs.start(
+        mixedJobs,
+        { command: "sync" },
+        {
+          snapshot: await captureLive(mixedTree, signal),
+          counter: mixedTree.counter,
+          noticesFile: mixedTree.noticesFile,
+        },
+      );
+      await job.done;
+      assert.equal(job.view?.summary?.sync?.complete, true, step);
+      if (!step.startsWith("restore")) await equalsCold(step);
+      const counts = job.work?.counts ?? {};
+      return (
+        counts["analyze.rust.derivedInputsHold"] === 1 &&
+        counts["analyze.rust.unchanged"] === 1
+      );
+    };
+    const extracted = join(home, "registry/src/index/ext-1.0.0/src/lib.rs");
+    const archive = join(home, "registry/cache/index/ext-1.0.0.crate");
+    try {
+      await goEdit("restore: first sync");
+      assert.equal(await goEdit("nothing else changed"), true);
+      rmSync(extracted);
+      assert.equal(await goEdit("an extracted source removed"), false);
+      write(
+        home,
+        "registry/src/index/ext-1.0.0/src/lib.rs",
+        "pub fn thing() -> u32 {\n    1\n}\n",
+      );
+      await goEdit("restore: source");
+      assert.equal(await goEdit("source restored"), true);
+      const kept = readFileSync(archive);
+      rmSync(archive);
+      assert.equal(await goEdit("the locked archive removed"), false);
+      writeFileSync(archive, kept);
+      await goEdit("restore: archive");
+      assert.equal(await goEdit("archive restored"), true);
+      // A source the reader reaches through a link: the link pointed at a
+      // file outside the package, then that file changed.
+      const target = join(home, "elsewhere/real.rs");
+      write(home, "elsewhere/real.rs", "pub fn thing() -> u32 {\n    1\n}\n");
+      rmSync(extracted);
+      symlinkSync(target, extracted);
+      await goEdit("restore: source through a link");
+      assert.equal(await goEdit("source through a link"), true);
+      writeFileSync(target, "pub fn other() -> u32 {\n    1\n}\n");
+      assert.equal(await goEdit("the link's target changed"), false);
+      write(
+        mixed,
+        ".pymtheg/settings.json",
+        JSON.stringify({
+          version: 1,
+          scenarios: {},
+          graph: { dependencies: { rust: "yes" } },
+        }),
+      );
+      fetching = true;
+      assert.equal(await goEdit("fetching turned on"), false);
+    } finally {
+      await graphJobs.close(mixedJobs);
+    }
+    // The kept path: a resolution a run kept for the same Cargo files,
+    // Cargo and registry cache state is what the check reads; a change in
+    // the cache for those packages leaves it unknown.
+    const cargo = await hostCargo(mixed, false);
+    if (cargo) {
+      const unlocked = [
+        {
+          path: "Cargo.toml",
+          status: "clean",
+          text: '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\next = "1.0.0"\n',
+        },
+      ];
+      const derived = [
+        ...unlocked,
+        { path: "Cargo.lock", status: "clean", text: "version = 4\n" },
+      ];
+      assert.equal(
+        await knownDerivedLocks(unlocked, home, cargo, true),
+        undefined,
+      );
+      await keptDerived(unlocked, home, cargo).keep(async () => ({
+        contexts: derived,
+        notices: [],
+        asked: true,
+      }));
+      assert.deepEqual(
+        await knownDerivedLocks(unlocked, home, cargo, true),
+        derived,
+      );
+      write(home, "registry/cache/index/ext-1.0.1.crate", "a newer archive");
+      assert.equal(
+        await knownDerivedLocks(unlocked, home, cargo, true),
+        undefined,
+      );
     }
     // Each auto-sync owns its notice file: another session on the project
     // starting never writes over the count the first one's sync reads.

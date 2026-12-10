@@ -10,13 +10,20 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import {
+  namedRevisions,
   planEntity,
   planListing,
   planSearchListing,
   type PlanListing,
   type SearchListing,
 } from "./plan-entity.js";
-import { exactBody, jsonReadable, planRowsFresh } from "./plan-rows.js";
+import {
+  exactBody,
+  jsonReadable,
+  planRowsFresh,
+  readFresh,
+  type WorkFacts,
+} from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
 import {
   readBlock,
@@ -44,6 +51,15 @@ export type RecordBrief = Pick<
   "id" | "kind" | "owner" | "status" | "document" | "conflictOf"
 >;
 
+/** A planning record as the open-work walk reads it (work.ts): its ID
+ * (under the conflict's ID the index gives a repeated one), kind, status,
+ * document and planning fields. */
+export type WorkListing = Pick<
+  ArchitectureEntity,
+  "id" | "kind" | "status" | "document" | "conflictOf"
+> &
+  Required<Pick<ArchitectureEntity, "planning">>;
+
 export interface PlanningRecords {
   /** A record by its entity ID (`plan:R1`, or `plan:R1@…` for a conflict). */
   get(id: string): ArchitectureEntity | undefined;
@@ -63,14 +79,14 @@ export interface PlanningRecords {
   documents(): string[];
   /** One document's planning records, in position order. */
   ofDocument(path: string): Iterable<ArchitectureEntity>;
-  /** `ofDocument`, each record without its hashes or search text
-   * (`PlanListing`). */
-  listingOfDocument(path: string): Iterable<PlanListing>;
   /** `ofDocument`, each record without its hashes (`SearchListing`). */
   searchListingOfDocument(path: string): Iterable<SearchListing>;
   /** `ofDocument`, each record as its brief (`RecordBrief`): read without
    * the rest of the record. */
   briefOfDocument(path: string): Iterable<RecordBrief>;
+  /** `ofDocument`, each record as the open-work walk reads it
+   * (`WorkListing`): read without the rest of the record. */
+  workOfDocument(path: string): Iterable<WorkListing>;
   /** The record browser's answer for a document's rows in SQL
    * (`searchRows`), where the rows can give it; asked once per request,
    * before any record is read. */
@@ -79,20 +95,7 @@ export interface PlanningRecords {
   ): ((path: string) => RowsBlock | undefined) | undefined;
 }
 
-/** The earlier revisions a planning record names: its evidence's (when it
- * has evidence), the one its links were reviewed or made against, and each
- * link's baseline. */
-export const namedRevisions = (e: ArchitectureEntity): string[] => [
-  ...new Set([
-    ...(e.planning?.hasEvidence && e.planning.evidenceRevision
-      ? [e.planning.evidenceRevision]
-      : []),
-    ...(e.planning?.linkReviewRevision || e.planning?.originRevision
-      ? [e.planning.linkReviewRevision || e.planning.originRevision!]
-      : []),
-    ...Object.values(e.planning?.linkBaselines ?? {}),
-  ]),
-];
+export { namedRevisions };
 
 function fromRows(db: Database): PlanningRecords {
   // IDs defined more than once (rare), read once for the reader.
@@ -119,13 +122,6 @@ function fromRows(db: Database): PlanningRecords {
     return renamed(
       item,
       planEntity(item, String(row.document), Number(row.position)),
-    );
-  };
-  const toListing = (row: Record<string, unknown>) => {
-    const item = JSON.parse(String(row.body)) as PlanItem;
-    return renamed(
-      item,
-      planListing(item, String(row.document), Number(row.position)),
     );
   };
   const toSearchListing = (row: Record<string, unknown>) => {
@@ -166,6 +162,44 @@ function fromRows(db: Database): PlanningRecords {
         .find((e) => e.id === id);
     return named(bare) ?? (at < 0 ? undefined : named(bare.slice(0, at)));
   };
+  // A document's records as the open-work walk reads them: from the
+  // columns the rows keep for it while they are of this rule, reading the
+  // body only of a row without them; else from each body.
+  const works = {
+    columns: db.prepare(
+      `SELECT position, work_facts, CASE WHEN work_facts IS NULL THEN ${exactBody("plan_records")} END AS body FROM plan_records WHERE document = ? ORDER BY position`,
+    ),
+    bodies: db.prepare(
+      `SELECT position, NULL AS work_facts, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
+    ),
+  };
+  /** A record's work facts read from its body, as its listing has them. */
+  const bodyFacts = (body: string, path: string, position: number) => {
+    const item = JSON.parse(body) as PlanItem;
+    const { kind, status, planning } = planListing(item, path, position);
+    return { id: item.id, kind, status, planning } satisfies WorkFacts;
+  };
+  const toWork = (row: Record<string, unknown>, path: string): WorkListing => {
+    const position = Number(row.position);
+    const facts: WorkFacts =
+      row.work_facts === null
+        ? bodyFacts(String(row.body), path, position)
+        : (JSON.parse(row.work_facts as string) as WorkFacts);
+    const id = "plan:" + facts.id;
+    const work: WorkListing = {
+      id,
+      kind: facts.kind,
+      status: facts.status,
+      document: path,
+      planning: facts.planning!,
+    };
+    // As `renamed` gives it (the pointer `planListing` makes).
+    if (duplicates.has(facts.id)) {
+      work.conflictOf = id;
+      work.id = id + "@" + hash(JSON.stringify([path, ["items", position]]));
+    }
+    return work;
+  };
   const inDocument = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
   );
@@ -188,9 +222,6 @@ function fromRows(db: Database): PlanningRecords {
         .map((r) => String(r.document)),
     ofDocument: function* (path) {
       for (const row of inDocument.iterate(path)) yield toEntity(row);
-    },
-    listingOfDocument: function* (path) {
-      for (const row of inDocument.iterate(path)) yield toListing(row);
     },
     searchListingOfDocument: function* (path) {
       for (const row of inDocument.iterate(path)) yield toSearchListing(row);
@@ -227,6 +258,10 @@ function fromRows(db: Database): PlanningRecords {
         yield brief;
       }
     },
+    workOfDocument: (path) =>
+      readFresh(db, (fresh) =>
+        (fresh ? works.columns : works.bodies).all(path),
+      ).map((row) => toWork(row, path)),
     get: (id) => found(id, (bare) => byId.all(bare)),
     getMany: (ids) => {
       const bares = new Set<string>();
@@ -258,14 +293,12 @@ function fromRows(db: Database): PlanningRecords {
       for (const row of db.prepare(sql).iterate(...(kinds ? [...kinds] : [])))
         yield toEntity(row);
     },
-    // Only the rows whose record could name one: a field naming a revision
-    // that is not empty (or a body this cannot read), checked exactly once
-    // read.
+    // Only the rows whose record names one, as the rows were written
+    // (`names_revision`), checked again once read.
     naming: function* () {
-      const body = exactBody("plan_records");
       for (const row of db
         .prepare(
-          `SELECT document, position, ${body} AS body FROM plan_records WHERE NOT json_valid(${body}) OR json_extract(${body}, '$.evidenceRevision') <> '' OR json_extract(${body}, '$.linkReviewRevision') <> '' OR json_extract(${body}, '$.originRevision') <> '' OR json_type(${body}, '$.linkBaselines') = 'object' ORDER BY document, position`,
+          `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE names_revision = 1 ORDER BY document, position`,
         )
         .iterate()) {
         const entity = toEntity(row);
@@ -288,10 +321,11 @@ function fromEntities(entities: Iterable<ArchitectureEntity>): PlanningRecords {
   return {
     documents: () => [...new Set(planning.map((e) => e.document))].sort(),
     ofDocument: (path) => planning.filter((e) => e.document === path),
-    listingOfDocument: (path) => planning.filter((e) => e.document === path),
     searchListingOfDocument: (path) =>
       planning.filter((e) => e.document === path),
     briefOfDocument: (path) => planning.filter((e) => e.document === path),
+    workOfDocument: (path) =>
+      planning.filter((e) => e.document === path) as WorkListing[],
     get,
     getMany: (ids) => new Map(ids.map((id) => [id, get(id)])),
     byTitle: (title) => planning.filter((e) => e.key === title),
@@ -334,20 +368,18 @@ export function entitiesInIndexOrder(
   return inIndexOrder(source, records, (path) => records.ofDocument(path));
 }
 
-/** `entitiesInIndexOrder`, each planning record as its listing
- * (`listingOfDocument`): for a pass that reads none of its hashes or its
- * search text. */
-export function listingInIndexOrder(
+/** `entitiesInIndexOrder`, each planning record as the open-work walk reads
+ * it (`workOfDocument`). */
+export function workInIndexOrder(
   source: ArchitectureIndex | ArchitectureView,
   records: PlanningRecords,
-): Generator<PlanListing> {
-  return inIndexOrder(source, records, (path) =>
-    records.listingOfDocument(path),
-  );
+): Generator<WorkListing | ArchitectureEntity> {
+  return inIndexOrder(source, records, (path) => records.workOfDocument(path));
 }
 
-/** `listingInIndexOrder` with each planning record's search text
- * (`searchListingOfDocument`): for a pass that matches a query. */
+/** `entitiesInIndexOrder`, each planning record as its search listing
+ * (`searchListingOfDocument`, without its hashes): for a pass that matches
+ * a query. */
 export function searchListingInIndexOrder(
   source: ArchitectureIndex | ArchitectureView,
   records: PlanningRecords,
@@ -491,10 +523,10 @@ function rowsWhileCurrent(
     byTitle: (title) => read((r) => r.byTitle(title)),
     documents: () => read((r) => r.documents()),
     ofDocument: page,
-    listingOfDocument: (path) => read((r) => [...r.listingOfDocument(path)]),
     searchListingOfDocument: (path) =>
       read((r) => [...r.searchListingOfDocument(path)]),
     briefOfDocument: (path) => read((r) => [...r.briefOfDocument(path)]),
+    workOfDocument: (path) => read((r) => [...r.workOfDocument(path)]),
     naming: () => read((r) => [...r.naming()]),
     // A document at a time, each read whole while the rows hold.
     each: function* (kinds) {

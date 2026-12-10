@@ -7,7 +7,7 @@
 // nothing. Files are read and parsed when a lookup first needs them, once
 // per phase.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix } from "node:path";
 import type { ContextFile } from "../../types.js";
@@ -56,12 +56,64 @@ export type CrateSource = {
   macroProfiles?: Map<string, DependencyMacro[]>;
   /** Where this crate's parsed file facts are kept, when they are. */
   kept?: KeptFactsPlace;
+  /** Its reader's record of what was read. */
+  reads: DependencyReads;
 };
 /** A phase's reading state over the index's dependency sources. */
 export type DependencyReader = {
   sources: DependencySources;
   crates: Map<string, CrateSource | null>;
+  /** What it read outside the checkout (`DependencyReads`). */
+  reads: DependencyReads;
 };
+/**
+ * What a reader read outside the checkout, by absolute path: each file's
+ * and archive's identity before it was read (`fileIdentity`), or a listed
+ * directory's entries (`listingIdentity`). A later sync that finds every
+ * one the same knows a run would read the same (`readsHold`).
+ */
+export type DependencyReads = Map<string, string>;
+
+/**
+ * A file's identity: device, inode, size and nanosecond mtime and ctime
+ * (an in-place rewrite with its mtime put back still moves ctime), of the
+ * path itself and of what it leads to, which the reader reads (a link
+ * pointed elsewhere, or its target changed, both count); "-" for either
+ * that cannot be stated.
+ */
+export function fileIdentity(path: string): string {
+  const identity = (follow: boolean) => {
+    try {
+      const s = (follow ? statSync : lstatSync)(path, { bigint: true });
+      return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
+    } catch {
+      return "-";
+    }
+  };
+  return `${identity(false)}|${identity(true)}`;
+}
+/** A directory's entries, each name with its kind; "-" when unreadable. */
+export function listingIdentity(path: string): string {
+  try {
+    return `list:${readdirSync(path, { withFileTypes: true })
+      .map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+      .sort()
+      .join("\0")}`;
+  } catch {
+    return "-";
+  }
+}
+/** Whether every recorded read would read the same now. */
+export function readsHold(reads: Iterable<readonly [string, string]>): boolean {
+  for (const [path, identity] of reads)
+    if (
+      (identity.startsWith("list:")
+        ? listingIdentity(path)
+        : fileIdentity(path)) !== identity
+    )
+      return false;
+  return true;
+}
 
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_SCAN = 4000;
@@ -154,7 +206,7 @@ export function dependencySources(
 
 export const openDependencySources = (
   sources: DependencySources,
-): DependencyReader => ({ sources, crates: new Map() });
+): DependencyReader => ({ sources, crates: new Map(), reads: new Map() });
 
 /**
  * The registry checkout extracted from the archive with this checksum (with
@@ -164,10 +216,14 @@ function registryDirectory(
   home: string,
   key: string,
   checksum: string,
-  verify = true,
+  reads: DependencyReads,
 ) {
+  const cache = join(home, "registry", "cache");
+  reads.set(cache, listingIdentity(cache));
   const indexes = registryIndexes(home);
-  return indexes && registryDirectoryIn(home, indexes, key, checksum, verify);
+  return (
+    indexes && registryDirectoryIn(home, indexes, key, checksum, true, reads)
+  );
 }
 
 /** The registries Cargo's cache holds archives of, or undefined. */
@@ -185,12 +241,14 @@ function registryDirectoryIn(
   key: string,
   checksum: string,
   verify: boolean,
+  reads?: DependencyReads,
 ) {
   const at = key.lastIndexOf("@");
   const file = `${key.slice(0, at)}-${key.slice(at + 1)}`;
   for (const index of indexes) {
     try {
       const archive = join(home, "registry", "cache", index, `${file}.crate`);
+      reads?.set(archive, fileIdentity(archive));
       if (!verify) statSync(archive);
       else if (
         createHash("sha256").update(readFileSync(archive)).digest("hex") !==
@@ -198,7 +256,9 @@ function registryDirectoryIn(
       )
         continue;
       const directory = join(home, "registry", "src", index, file);
-      statSync(join(directory, ".cargo-ok"));
+      const ok = join(directory, ".cargo-ok");
+      reads?.set(ok, fileIdentity(ok));
+      statSync(ok);
       return directory;
     } catch {
       continue;
@@ -257,9 +317,14 @@ export function absentSources(
   return { locked: entries.length, absent };
 }
 
-function readText(directory: string, path: string): string | undefined {
+function readText(
+  directory: string,
+  path: string,
+  reads: DependencyReads,
+): string | undefined {
   try {
     const absolute = join(directory, path);
+    reads.set(absolute, fileIdentity(absolute));
     const stat = statSync(absolute);
     if (!stat.isFile() || stat.size > MAX_FILE) return undefined;
     return new TextDecoder("utf-8", { fatal: true }).decode(
@@ -295,8 +360,15 @@ export function crateSource(
     : undefined;
   const directory =
     checksum &&
-    registryDirectory(reader.sources.home, lockEntry(key), checksum);
-  const text = directory ? readText(directory, "Cargo.toml") : undefined;
+    registryDirectory(
+      reader.sources.home,
+      lockEntry(key),
+      checksum,
+      reader.reads,
+    );
+  const text = directory
+    ? readText(directory, "Cargo.toml", reader.reads)
+    : undefined;
   const manifest = text ? readToml(text) : null;
   if (!directory || !manifest) return undefined;
   const lib = table(manifest.lib);
@@ -322,6 +394,7 @@ export function crateSource(
     externs,
     modules: new Map(),
     declared: new Map(),
+    reads: reader.reads,
     ...(reader.sources.factsFolder && checksum
       ? { kept: { folder: reader.sources.factsFolder, checksum } }
       : {}),
@@ -338,7 +411,9 @@ function readModuleFile(
 ): void {
   const texts = candidates
     .map((path) => posix.normalize(path))
-    .map((path) => [path, readText(crate.directory, path)] as const)
+    .map(
+      (path) => [path, readText(crate.directory, path, crate.reads)] as const,
+    )
     .filter((entry): entry is readonly [string, string] => !!entry[1]);
   if (texts.length !== 1) {
     crate.modules.set(module, null);
@@ -401,8 +476,10 @@ export function crateMacroExports(crate: CrateSource): string[] | undefined {
   const files: string[] = [];
   const walk = (dir: string): boolean => {
     let entries;
+    const absolute = join(crate.directory, dir);
+    crate.reads.set(absolute, listingIdentity(absolute));
     try {
-      entries = readdirSync(join(crate.directory, dir), {
+      entries = readdirSync(absolute, {
         withFileTypes: true,
       });
     } catch {
@@ -421,7 +498,7 @@ export function crateMacroExports(crate: CrateSource): string[] | undefined {
   const names = new Set<string>();
   const profiles = new Map<string, DependencyMacro[]>();
   for (const path of files) {
-    const text = readText(crate.directory, path);
+    const text = readText(crate.directory, path, crate.reads);
     if (text === undefined || /#\s*\[\s*path\s*=\s*"[^"]*\.\./.test(text))
       return undefined;
     if (!/\bmacro_export\b|\binclude\s*!/.test(text)) continue;

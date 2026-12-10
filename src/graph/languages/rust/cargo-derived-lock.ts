@@ -114,6 +114,43 @@ export async function withDerivedLocks(
   return strip(await kept.keep(derive));
 }
 
+/**
+ * The contexts `withDerivedLocks` gives a sync, when that is known without
+ * asking Cargo: no lock to derive or fetch (no registry dependency, or a
+ * Cargo config that replaces sources), deriving that would ask Cargo
+ * nothing (no Cargo, or every workspace root locked and nothing a fetch
+ * would get), or what a run derived before for the same Cargo files, Cargo
+ * and registry cache state. Undefined when only Cargo could say, or when
+ * deriving gave a notice the run would report.
+ */
+export async function knownDerivedLocks(
+  contexts: readonly Context[],
+  home: string,
+  cargo: HostCargo | undefined,
+  fetch: boolean,
+): Promise<Context[] | undefined> {
+  const overrides = configOverrides(contexts);
+  if (overrides.open || overrides.names.size || !registryDependencies(contexts))
+    return [...contexts];
+  const asksCargo =
+    !!cargo &&
+    (unlockedRoots(contexts).length > 0 ||
+      (fetch &&
+        contexts.some(
+          (c) =>
+            posix.basename(c.path) === "Cargo.lock" &&
+            c.status === "clean" &&
+            missingDependencySources([c], home, false).missing > 0,
+        )));
+  if (!asksCargo) {
+    const derived = await deriveLocks(contexts, home, { cargo, fetch });
+    return derived.notices.length || derived.asked
+      ? undefined
+      : derived.contexts;
+  }
+  return fetch ? keptDerived(contexts, home, cargo).read() : undefined;
+}
+
 /** The derived contexts and notices, without the record of Cargo's part. */
 const strip = ({ contexts, notices }: Derived) => ({ contexts, notices });
 
