@@ -159,53 +159,6 @@ function markIndexRecords(
 export const holdsRecordsOf = (db: DatabaseSync, snapshot: string) =>
   db.prepare("SELECT value FROM meta WHERE key = ?").get(indexRecordsMark)
     ?.value === recordsOfSnapshot(snapshot);
-export function recordedHistoryBytes(db: DatabaseSync): number {
-  if (
-    !db
-      .prepare("SELECT name FROM sqlite_master WHERE name='recorded_changes'")
-      .get()
-  )
-    return 0;
-  const lineageBytes = db
-    .prepare(
-      "SELECT name FROM sqlite_master WHERE name='shared_record_lineage'",
-    )
-    .get()
-    ? Number(
-        db
-          .prepare(
-            "SELECT coalesce(sum(length(CAST(id||kind||key||coalesce(previous,'') AS BLOB))),0) AS n FROM shared_record_lineage",
-          )
-          .get()!.n,
-      )
-    : 0;
-  return (
-    lineageBytes +
-    Number(
-      db
-        .prepare(
-          "SELECT coalesce(sum(length(CAST(body AS BLOB))),0) AS n FROM recorded_changes",
-        )
-        .get()!.n,
-    ) +
-    (hasParts(db)
-      ? Number(
-          db
-            .prepare(
-              "SELECT coalesce(sum(length(CAST(text AS BLOB))),0) AS n FROM recorded_change_parts",
-            )
-            .get()!.n,
-        )
-      : 0) +
-    Number(
-      db
-        .prepare(
-          "SELECT coalesce(sum(length(CAST(kind||key||id||coalesce(hash,'') AS BLOB))),0) AS n FROM shared_record_ids",
-        )
-        .get()!.n,
-    )
-  );
-}
 /** Record identities with the identities they replaced (`previous`), in ID
  * order: every kind, or only `kinds`. */
 export function recordedRecords(
