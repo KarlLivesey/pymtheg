@@ -25,6 +25,7 @@ import {
   designTextFiles,
   designTextHash,
   parseDesignText,
+  recordFile,
   parseDesignWithPlan,
   planFileProblems,
   splitNativePlan,
@@ -137,6 +138,8 @@ const holdsPrivate = (documents: Parameters<typeof sourceRegistry>[0]) =>
 function loadedRender(
   content: DesignContent,
   plan: JoinedPlan | null,
+  /** The parse's `recordDigests` of `plan`'s record files, if it made them. */
+  records: readonly (string | null)[] | undefined,
   state: FolderState,
   digest: string,
 ) {
@@ -145,12 +148,19 @@ function loadedRender(
   // where the text is the folder's, else made here.
   const digests: [string, string][] = [];
   let same = true;
-  for (const [path, own] of designTextFiles(content, split)) {
+  for (const [path, own] of designTextFiles(content, split, !records)) {
     const file = state.get(path);
     const kept = file !== undefined && file.text === own;
     if (!kept) same = false;
     digests.push([path, kept ? file.digest : fileDigest(own)]);
   }
+  if (plan && records)
+    plan.items.forEach((item, i) => {
+      const path = recordFile(item);
+      const made = records[i]!;
+      if (made !== null) same = false;
+      digests.push([path, made ?? state.get(path)!.digest]);
+    });
   return same && digests.length === state.size ? digest : folderDigest(digests);
 }
 
@@ -1047,15 +1057,29 @@ async function reconcile(
   // Private sources' documents are this store's own and stay
   // (design-local.ts); a plan loaded in pages leaves their paths to them.
   const local = storeHeadDocuments(store);
-  const { content, plan } = refusedAsConflict(() =>
-    parseDesignWithPlan(
+  // With the store's own text's digest of what it parsed (`loadedRender`),
+  // made here so the record files' digests the parse made go with it.
+  const { content, plan, render } = refusedAsConflict(() => {
+    const parsed = parseDesignWithPlan(
       text,
       localPaths(
         sourceRegistry(local),
         local.map((d) => d.path),
       ),
-    ),
-  );
+      true,
+    );
+    return {
+      content: parsed.content,
+      plan: parsed.plan,
+      render: loadedRender(
+        parsed.content,
+        parsed.plan,
+        parsed.recordDigests,
+        state,
+        digest,
+      ),
+    };
+  });
   // A design has at least one document per revision, so a folder whose
   // last document went cannot be loaded; writing over it would bring the
   // document back.
@@ -1064,7 +1088,6 @@ async function reconcile(
       "The last design document was removed from .pymtheg/design/ (a pull, checkout or edit), and a design keeps at least one document. Nothing was changed. Restore it (git checkout -- .pymtheg/design) or replace it with another document, or move .pymtheg/shared/architecture.sqlite aside to start this checkout's design from the folder.",
     );
   await setMeta(store, { [loading]: digest });
-  const render = loadedRender(content, plan, state, digest);
   // The save reads what the parse made: the folder's texts are not held
   // beside it.
   releaseTexts(state, text);

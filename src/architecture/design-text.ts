@@ -38,6 +38,7 @@ import {
 } from "./import-merge.js";
 import type { z } from "zod";
 import {
+  canonicalFrom,
   canonicalPlanItem,
   planItemSchema,
   planSchema,
@@ -121,13 +122,15 @@ export const designText = (
 export function* designTextFiles(
   { documents, design }: DesignContent,
   plan: (SplitPlan & { paths: string[] }) | null,
+  /** Without the plan's record files (a caller that has them already). */
+  records = true,
 ): Generator<[string, string]> {
   yield* Object.entries(designFolderFiles);
   const split = new Set(plan?.paths);
   for (const document of documents)
     if (!split.has(document.path))
       yield ["documents/" + document.path, document.text];
-  if (plan) yield* planFileEntries(plan);
+  if (plan) yield* planFileEntries(plan, records);
   yield* designDataText(design);
 }
 
@@ -153,15 +156,19 @@ export interface SplitPlan {
 export const planFiles = (plan: SplitPlan): DesignText =>
   new Map(planFileEntries(plan));
 /** `planFiles` one at a time. */
-function* planFileEntries(plan: SplitPlan): Generator<[string, string]> {
+function* planFileEntries(
+  plan: SplitPlan,
+  records = true,
+): Generator<[string, string]> {
   yield ["plan/document.json", pretty(plan.document)];
   yield ["plan/order", planOrder(plan.items)];
-  for (const item of plan.items)
-    yield [
-      `plan/records/${fileName(item.id)}.json`,
-      pretty(canonicalPlanItem(item)),
-    ];
+  if (records)
+    for (const item of plan.items)
+      yield [recordFile(item), pretty(canonicalPlanItem(item))];
 }
+/** A record's file in the text form. */
+export const recordFile = (item: { id: string }) =>
+  `plan/records/${fileName(item.id)}.json`;
 /** The `plan/order` text of records in plan order. */
 export const planOrder = (items: readonly { id: string }[]) =>
   items.map((i) => fileName(i.id) + "\n").join("");
@@ -391,7 +398,7 @@ const entrySchema = designDataSchema.shape.planVersionEntries.element;
  * file and the first problem. */
 function validFile(path: string, schema: z.ZodType, value: unknown) {
   const valid = schema.safeParse(value);
-  if (valid.success) return;
+  if (valid.success) return valid;
   const issue = valid.error.issues[0]!;
   const field = issue.path.join(".");
   throw Error(
@@ -421,9 +428,16 @@ export function parseDesignWithPlan(
   /** Paths the folder cannot show (a private source's documents): a plan
    * loaded in pages skips them as it skips the folder's own. */
   taken: ReadonlySet<string> = new Set(),
+  /** Give `recordDigests` too. */
+  recordDigests = false,
 ): {
   content: DesignContent;
   plan: JoinedPlan | null;
+  /** Asked for (a load's render), with a joined plan: each of its
+   * records' file in the store's own text (`planFileEntries`), as its
+   * digest, or null where it is the folder's file; made from the schema's
+   * reading of the record that checks it. */
+  recordDigests?: (string | null)[];
 } {
   const documents: ArchitectureDocument[] = [];
   const read = (path: string) => {
@@ -463,6 +477,7 @@ export function parseDesignWithPlan(
       `${designFolder}/plan/document.json is missing, so the plan's records in ${designFolder}/plan/ cannot be read. Nothing was loaded.`,
     );
   let plan: JoinedPlan | null = null;
+  let digestsOut: (string | null)[] | undefined;
   if (files.has("plan/document.json")) {
     const own = json("plan/document.json");
     const order = read("plan/order").split("\n").filter(Boolean);
@@ -471,12 +486,20 @@ export function parseDesignWithPlan(
     // Each file is checked here, by its name: a record the plan schema
     // refuses would make the whole plan document read as no plan.
     validFile("plan/document.json", planSchema, { ...own, items: [] });
+    const digests: (string | null)[] = [];
     const items = order.map((name) => {
       const path = `plan/records/${name}.json`;
-      const record = json(path);
-      validFile(path, planItemSchema, record);
-      return record as { id: string };
+      const record = json(path) as { id: string };
+      const valid = validFile(path, planItemSchema, record);
+      if (recordDigests) {
+        const text = pretty(canonicalFrom(record, valid));
+        digests.push(
+          text === files.get(recordFile(record)) ? null : fileDigest(text),
+        );
+      }
+      return record;
     });
+    if (recordDigests) digestsOut = digests;
     const native = nativePlanText(
       { document: own, items },
       new Set([...taken, ...documents.map((d) => d.path)]),
@@ -648,7 +671,11 @@ export function parseDesignWithPlan(
       `${designFolder} holds an invalid ${issue.path.slice(2).join(".") || String(table)}${name === undefined ? "" : ` for ${JSON.stringify(name)}`}: ${issue.message}. Nothing was loaded.`,
     );
   }
-  return { content: { documents, design }, plan };
+  return {
+    content: { documents, design },
+    plan,
+    ...(digestsOut ? { recordDigests: digestsOut } : {}),
+  };
 }
 
 /** One digest of the whole text form: each file's path and digest. */
