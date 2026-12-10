@@ -38,12 +38,14 @@ import { vouchForReads } from "../architecture/design-vouch.js";
 import { shareReadCheck } from "../architecture/design-sync.js";
 import {
   type DesignLoad,
+  type DesignLoadStopped,
   dropDesignLoad,
-  forkDesignLoad,
+  forkDesignLoadOr,
   runDesignLoad,
 } from "./design-load-process.js";
 import {
   holdPlanning,
+  holdPlanningForLoad,
   stopPlanningWatch,
   watchPlanning,
 } from "./planning-watch.js";
@@ -66,7 +68,7 @@ export async function startStudio(options: {
   autoSync?: boolean;
   /** The start-up design load's process, started by the caller before
    * Studio's modules loaded (the CLI); one is started here otherwise. */
-  designLoad?: DesignLoad;
+  designLoad?: DesignLoad | DesignLoadStopped;
 }): Promise<{
   url: string;
   token: string;
@@ -257,7 +259,7 @@ export async function startStudio(options: {
   const stopServer = () =>
     new Promise<void>((yes, no) => server.close((e) => (e ? no(e) : yes())));
   let design: DesignWatch, designLoaded: Promise<void>;
-  const designLoad = options.designLoad ?? forkDesignLoad();
+  const designLoad = options.designLoad ?? forkDesignLoadOr();
   try {
     // Clients are served only once both watchers hold the state they
     // compare with, so a change made after any read a client can make is
@@ -300,7 +302,7 @@ export async function startStudio(options: {
     // not wait for that look (it may queue behind one waiting for the
     // design lock), and a look once closing announces nothing.
     const stopLoad = design.abort.signal,
-      settle = holdPlanning(planning);
+      settle = holdPlanningForLoad(planning);
     designLoaded = shareReadCheck(
       root,
       () => runDesignLoad(designLoad, root, stopLoad),

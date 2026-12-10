@@ -27,6 +27,13 @@ export type DesignLoadMessage =
   | { result: LoadResult; folders: string[] }
   | { error: string };
 
+/** A child that ended with no answer (it crashed, was killed or was
+ * stopped): its load is not done, and says nothing of the folder, as a
+ * load's own error (a folder it refuses) does. */
+export class DesignLoadStopped extends Error {
+  override name = "DesignLoadStopped";
+}
+
 /** A started child: told what to load, or to stop. */
 export interface DesignLoad {
   child: ChildProcess;
@@ -42,6 +49,8 @@ export interface DesignLoad {
   lockKey: string | null;
   /** SIGKILL after SIGTERM, when it was ended at once. */
   killTimer: NodeJS.Timeout | null;
+  /** Ending at once, a grace after a stop it was told. */
+  endTimer: NodeJS.Timeout | null;
   /** Its outcome: rejects unless it finished the load and exited cleanly. */
   ended: Promise<Loaded>;
 }
@@ -69,18 +78,28 @@ const childExecArgv = (): string[] =>
  * child processes (backends/process.ts). */
 const killGraceMs = 100;
 
-/** Starts the child; it waits to be told what to load. */
+/** Starts the child; it waits to be told what to load. One that cannot
+ * be started at all (this process may not start children, say) throws
+ * `DesignLoadStopped`: nothing was loaded, and nothing said of the folder. */
 export function forkDesignLoad(): DesignLoad {
-  // Our own script, with nothing the project chooses: no shell, no
-  // arguments; the checkout comes later, from this process.
-  const child = fork(
-    fileURLToPath(new URL("./design-load-child.js", import.meta.url)),
-    [],
-    {
-      stdio: ["ignore", "inherit", "inherit", "ipc"],
-      execArgv: childExecArgv(),
-    },
-  );
+  let child: ChildProcess;
+  try {
+    // Our own script, with nothing the project chooses: no shell, no
+    // arguments; the checkout comes later, from this process.
+    child = fork(
+      fileURLToPath(new URL("./design-load-child.js", import.meta.url)),
+      [],
+      {
+        // No stdout: the MCP server's is its protocol stream.
+        stdio: ["ignore", "ignore", "inherit", "ipc"],
+        execArgv: childExecArgv(),
+      },
+    );
+  } catch (error) {
+    throw new DesignLoadStopped(
+      `The design load did not start (${error instanceof Error ? error.message : String(error)})`,
+    );
+  }
   // The child's waits as this process's, taken back when it ends.
   const waiting: DesignLockWaiters = { queued: 0, polling: 0 };
   let answer: DesignLoadMessage | undefined;
@@ -91,6 +110,7 @@ export function forkDesignLoad(): DesignLoad {
     stopped: false,
     lockKey: null,
     killTimer: null,
+    endTimer: null,
     ended: new Promise((resolve, reject) => {
       let done = false;
       const ended = (clean: boolean, why: string) => {
@@ -110,11 +130,11 @@ export function forkDesignLoad(): DesignLoad {
           resolve({ result: answer.result, folders: answer.folders });
         else
           reject(
-            Error(
-              answer && "error" in answer
-                ? answer.error
-                : `The design load stopped before it ended (${why})`,
-            ),
+            answer && "error" in answer
+              ? Error(answer.error)
+              : new DesignLoadStopped(
+                  `The design load stopped before it ended (${why})`,
+                ),
           );
       };
       // Ended once its channel is closed too, not at its exit: every
@@ -122,6 +142,7 @@ export function forkDesignLoad(): DesignLoad {
       // then, so none is counted or taken after it ends.
       child.once("close", (code, signalName) => {
         if (load.killTimer) clearTimeout(load.killTimer);
+        if (load.endTimer) clearTimeout(load.endTimer);
         ended(code === 0 && !signalName, signalName ?? `exit ${code}`);
       });
       // A child that never started has no close of its own; a send that
@@ -163,24 +184,39 @@ function send(load: DesignLoad, message: { go: string } | "stop") {
   if (load.child.connected) load.child.send(message);
 }
 
-/** Stops the child: told so when it listens, so it stops waiting for the
- * lock and ends; ended at once otherwise (one that never says it listens,
- * stopped in a debugger say, would never hear it). Its load is then not
- * done. */
+/** Stops the child: told so when it listens, which ends a wait for the
+ * design lock; ended at once a grace later if it has not ended (one busy
+ * elsewhere, waiting on the planning store another connection holds, say:
+ * its transaction rolls back), and at once when it does not listen (stopped
+ * in a debugger, say). Its load is then not done. */
 function stopDesignLoad(load: DesignLoad) {
   if (load.stopped) return;
   load.stopped = true;
-  if (load.ready && load.child.connected) send(load, "stop");
-  else endAtOnce(load);
+  if (load.ready && load.child.connected) {
+    send(load, "stop");
+    load.endTimer = setTimeout(() => endAtOnce(load), killGraceMs);
+  } else endAtOnce(load);
+}
+
+/** `forkDesignLoad`, or why the child could not start: a load not done,
+ * as one that stopped is. */
+export function forkDesignLoadOr(): DesignLoad | DesignLoadStopped {
+  try {
+    return forkDesignLoad();
+  } catch (error) {
+    if (error instanceof DesignLoadStopped) return error;
+    throw error;
+  }
 }
 
 /** Tells the child to load `root`; `signal` stops it. A child is told
- * once. */
+ * once. One that could not start rejects as one that stopped. */
 export function runDesignLoad(
-  load: DesignLoad,
+  load: DesignLoad | DesignLoadStopped,
   root: string,
   signal: AbortSignal,
 ): Promise<Loaded> {
+  if (load instanceof DesignLoadStopped) return Promise.reject(load);
   if (load.go !== null) throw Error("A design load child is told once");
   load.go = root;
   try {
@@ -201,6 +237,7 @@ export function runDesignLoad(
 }
 
 /** Ends a child that was never told to load. */
-export function dropDesignLoad(load: DesignLoad) {
-  if (load.go === null) stopDesignLoad(load);
+export function dropDesignLoad(load: DesignLoad | DesignLoadStopped) {
+  if (!(load instanceof DesignLoadStopped) && load.go === null)
+    stopDesignLoad(load);
 }

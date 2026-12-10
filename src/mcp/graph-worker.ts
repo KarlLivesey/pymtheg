@@ -21,7 +21,7 @@
  * parent, and a cancel ends it.
  */
 import { operationError } from "./operation-errors.js";
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort, resourceLimits, workerData } from "node:worker_threads";
 import { executeGraph, type GraphRequest } from "../graph/commands.js";
 import {
   settleDependencies,
@@ -100,12 +100,20 @@ class Cancelled extends Error {
  * A full collection, then this worker's live heap in bytes (V8's count of
  * bytes in use) and the heap it holds from the system. A size, not a time.
  */
-function resting(): { liveBytes: number; heapBytes: number } {
+function resting(): {
+  liveBytes: number;
+  heapBytes: number;
+  stackSizeMb?: number;
+} {
   collect();
   const heap = getHeapStatistics();
   return {
     liveBytes: heap.used_heap_size + heap.external_memory,
     heapBytes: heap.total_heap_size,
+    // The stack this thread was given (none set in a process of its own).
+    ...(resourceLimits.stackSizeMb !== undefined
+      ? { stackSizeMb: resourceLimits.stackSizeMb }
+      : {}),
   };
 }
 let collector: (() => void) | undefined;

@@ -65,6 +65,22 @@ export function meta(store: ArchitectureStore, key: string) {
     .get(key)?.value;
   return typeof value === "string" ? value : undefined;
 }
+/** Sets (string) or clears (null) meta values, in a transaction the caller
+ * holds. */
+export function writeMetaValues(
+  store: ArchitectureStore,
+  values: Record<string, string | null>,
+) {
+  for (const [key, value] of Object.entries(values))
+    if (value === null)
+      store.db.prepare("DELETE FROM meta WHERE key=?").run(key);
+    else
+      store.db
+        .prepare(
+          "INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        )
+        .run(key, value);
+}
 /** Sets (string) or clears (null) meta values, plus `also` in the same transaction. */
 export async function setMeta(
   store: ArchitectureStore,
@@ -75,15 +91,7 @@ export async function setMeta(
     beginImmediate(store.db);
     try {
       also?.();
-      for (const [key, value] of Object.entries(values))
-        if (value === null)
-          store.db.prepare("DELETE FROM meta WHERE key=?").run(key);
-        else
-          store.db
-            .prepare(
-              "INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            )
-            .run(key, value);
+      writeMetaValues(store, values);
       store.db.exec("COMMIT");
     } catch (error) {
       store.db.exec("ROLLBACK");

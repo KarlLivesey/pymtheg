@@ -54,6 +54,9 @@ export interface CheckpointOptions {
     recorded: RecordedHistory,
     checkpoint: string,
   ) => void;
+  /** A write made last in the checkpoint's transaction, after its records
+   * are kept: as if made just after it, with no commit between. */
+  atCommit?: (db: Database, checkpoint: string) => void;
 }
 
 export function saveCheckpoint(
@@ -275,6 +278,7 @@ function writeCheckpoint(
     );
     options.inTransaction?.(db, recorded, id);
     saved.record(id, snapshotId, created);
+    options.atCommit?.(db, id);
     db.exec("COMMIT");
     return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {
