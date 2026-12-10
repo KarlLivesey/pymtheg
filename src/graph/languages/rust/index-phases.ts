@@ -499,7 +499,9 @@ export const rustPhases = {
     // it read outside the checkout is returned with them.
     const reader =
       dependencyReader ??
-      (dependencySources ? openDependencySources(dependencySources) : undefined);
+      (dependencySources
+        ? openDependencySources(dependencySources)
+        : undefined);
     const args: Parameters<typeof resolveRust> = [
       {
         projectId,

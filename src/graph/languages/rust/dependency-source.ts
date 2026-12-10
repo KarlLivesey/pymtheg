@@ -360,7 +360,12 @@ export function crateSource(
     : undefined;
   const directory =
     checksum &&
-    registryDirectory(reader.sources.home, lockEntry(key), checksum, reader.reads);
+    registryDirectory(
+      reader.sources.home,
+      lockEntry(key),
+      checksum,
+      reader.reads,
+    );
   const text = directory
     ? readText(directory, "Cargo.toml", reader.reads)
     : undefined;
@@ -406,7 +411,9 @@ function readModuleFile(
 ): void {
   const texts = candidates
     .map((path) => posix.normalize(path))
-    .map((path) => [path, readText(crate.directory, path, crate.reads)] as const)
+    .map(
+      (path) => [path, readText(crate.directory, path, crate.reads)] as const,
+    )
     .filter((entry): entry is readonly [string, string] => !!entry[1]);
   if (texts.length !== 1) {
     crate.modules.set(module, null);
