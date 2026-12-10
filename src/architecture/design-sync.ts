@@ -856,8 +856,8 @@ const ended = async (running: RunningCheck, signal?: AbortSignal) =>
  * one that arrives while a check runs waits for it, and takes its outcome
  * when the folder's watch vouched for the whole time it ran (no change
  * noticed: design-vouch.ts) and it began less than `vouchLifetimeMs` before
- * the read arrived; otherwise it shares the next check, which starts after
- * that one ends. So every read is preceded by a check that began after it
+ * the outcome is taken; otherwise it shares the next check, which starts
+ * after that one ends. So every read is preceded by a check that began after it
  * or that the watch vouches for, and a burst of reads costs at most two
  * checks rather than one each. A call chain holding the design lock checks
  * on its own (a shared check could be waiting for that lock), as does
@@ -878,8 +878,8 @@ export async function loadDesignTextForRead(
     return outcomeOf(await fullReadCheck(root, writer, signal));
   const running = checks?.running;
   if (!running) return startReadCheck(root, writer, signal);
-  const recent = vouchClock() - running.startedAt < vouchLifetimeMs;
   const check = await ended(running, signal);
+  const recent = vouchClock() - running.startedAt < vouchLifetimeMs;
   return recent && check.watchedThroughout && notStopped(running, check)
     ? outcomeOf(check)
     : nextReadCheck(root, writer, signal);

@@ -1425,7 +1425,7 @@ test("a planning record shows its requirement links to code and their state afte
     const { loadDesignTextForRead } = await import(
       "../dist/architecture/design-sync.js"
     );
-    const { vouchedChecks } = await import(
+    const { vouchedChecks, setVouchClock } = await import(
       "../dist/architecture/design-vouch.js"
     );
     const startLock = new DatabaseSync(
@@ -1443,6 +1443,8 @@ test("a planning record shows its requirement links to code and their state afte
     await firstAtStart.designLoaded;
     const waiters = designLockWaiters(root);
     assert.equal(waiters.queued + waiters.polling, 1);
+    // On a stopped clock, so the shared load is never too old to take.
+    const restoreClock = setVouchClock(() => 0);
     const warm = await startStudio({ path: root });
     try {
       await designLockWaited(root, (w) => w.queued + w.polling === 2);
@@ -1455,6 +1457,7 @@ test("a planning record shows its requirement links to code and their state afte
     } finally {
       await warm.close();
       startLock.close();
+      restoreClock();
     }
     await writeFile(recordFile("R1"), original);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals");
@@ -1934,9 +1937,9 @@ test("a planning record shows its requirement links to code and their state afte
         );
         await ok("overview");
         assert.equal(await titleOf(), "Kept");
-        // Past the vouch's lifetime a read checks in full; a read arriving
-        // when that check began a lifetime ago does not take its outcome,
-        // and checks on its own after it.
+        // Past the vouch's lifetime a read checks in full. A read joining
+        // that check just within the lifetime does not take its outcome when
+        // it ends past it: it checks on its own after it.
         const holder = new DatabaseSync(
           join(dirname(storagePath(root, "planning")), "design.lock"),
         );
@@ -1945,8 +1948,9 @@ test("a planning record shows its requirement links to code and their state afte
         const checksBefore = vouchedChecks(app.service.root);
         const older = loadDesignTextForRead(app.service.root);
         await designLockWaited(root, (w) => w.queued + w.polling === 1);
-        now = 2 * vouchLifetimeMs;
+        now = 2 * vouchLifetimeMs - 1;
         const later = loadDesignTextForRead(app.service.root);
+        now = 2 * vouchLifetimeMs + 2000;
         holder.exec("ROLLBACK");
         holder.close();
         await Promise.all([older, later]);
@@ -1971,7 +1975,7 @@ test("a planning record shows its requirement links to code and their state afte
         };
         await mkdir(notes);
         await writeFile(join(notes, "a.md"), "First\n");
-        now = 3 * vouchLifetimeMs;
+        now = 4 * vouchLifetimeMs;
         await ok("overview");
         assert.equal(await noteText(), "First\n");
         await writeFile(join(notes, "a.md"), "Second\n");
