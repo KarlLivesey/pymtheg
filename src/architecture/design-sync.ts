@@ -25,6 +25,7 @@ import {
   designTextFiles,
   designTextHash,
   parseDesignText,
+  recordFile,
   parseDesignWithPlan,
   planFileProblems,
   splitNativePlan,
@@ -35,6 +36,7 @@ import {
 } from "./design-text.js";
 import {
   blankState,
+  fileDigest,
   folderDigest,
   holdsFolder,
   manifestOfHeldDigest,
@@ -127,29 +129,39 @@ const holdsPrivate = (documents: Parameters<typeof sourceRegistry>[0]) =>
  * file by file, and only otherwise its own digest. A plan the parse did
  * not join (one kept whole in a document) is found as the render always
  * finds it. Its files are made one at a time (`designTextFiles`), each
- * compared and dropped, so the text is not held whole when it is the
- * folder's: their paths are distinct (each from its own document or
- * record), so the two are the same files when every one matches and there
- * are as many. */
+ * compared with the folder's (`state`, the scan with its texts) and
+ * dropped, so the text is never held whole, and made once: its own digest
+ * takes the scan's digest for each file whose text is the folder's. Their
+ * paths are distinct (each from its own document or record), so the two
+ * are the same files when every one matches and there are as many, and
+ * the digests are `designTextHash`'s of `designText`. */
 function loadedRender(
   content: DesignContent,
   plan: JoinedPlan | null,
-  text: DesignText,
+  /** The parse's `recordDigests` of `plan`'s record files, if it made them. */
+  records: readonly (string | null)[] | undefined,
+  state: FolderState,
   digest: string,
 ) {
   const split = plan ?? splitNativePlan(content.documents);
-  let count = 0,
-    same = true;
-  for (const [path, own] of designTextFiles(content, split)) {
-    if (text.get(path) !== own) {
-      same = false;
-      break;
-    }
-    count++;
+  // Each file's digest, as the whole text's digest takes them: the scan's
+  // where the text is the folder's, else made here.
+  const digests: [string, string][] = [];
+  let same = true;
+  for (const [path, own] of designTextFiles(content, split, !records)) {
+    const file = state.get(path);
+    const kept = file !== undefined && file.text === own;
+    if (!kept) same = false;
+    digests.push([path, kept ? file.digest : fileDigest(own)]);
   }
-  return same && count === text.size
-    ? digest
-    : designTextHash(designText(content, split));
+  if (plan && records)
+    plan.items.forEach((item, i) => {
+      const path = recordFile(item);
+      const made = records[i]!;
+      if (made !== null) same = false;
+      digests.push([path, made ?? state.get(path)!.digest]);
+    });
+  return same && digests.length === state.size ? digest : folderDigest(digests);
 }
 
 /** Lets go of a load's folder texts once they are parsed: the state keeps
@@ -1045,15 +1057,29 @@ async function reconcile(
   // Private sources' documents are this store's own and stay
   // (design-local.ts); a plan loaded in pages leaves their paths to them.
   const local = storeHeadDocuments(store);
-  const { content, plan } = refusedAsConflict(() =>
-    parseDesignWithPlan(
+  // With the store's own text's digest of what it parsed (`loadedRender`),
+  // made here so the record files' digests the parse made go with it.
+  const { content, plan, render } = refusedAsConflict(() => {
+    const parsed = parseDesignWithPlan(
       text,
       localPaths(
         sourceRegistry(local),
         local.map((d) => d.path),
       ),
-    ),
-  );
+      true,
+    );
+    return {
+      content: parsed.content,
+      plan: parsed.plan,
+      render: loadedRender(
+        parsed.content,
+        parsed.plan,
+        parsed.recordDigests,
+        state,
+        digest,
+      ),
+    };
+  });
   // A design has at least one document per revision, so a folder whose
   // last document went cannot be loaded; writing over it would bring the
   // document back.
@@ -1062,7 +1088,6 @@ async function reconcile(
       "The last design document was removed from .pymtheg/design/ (a pull, checkout or edit), and a design keeps at least one document. Nothing was changed. Restore it (git checkout -- .pymtheg/design) or replace it with another document, or move .pymtheg/shared/architecture.sqlite aside to start this checkout's design from the folder.",
     );
   await setMeta(store, { [loading]: digest });
-  const render = loadedRender(content, plan, text, digest);
   // The save reads what the parse made: the folder's texts are not held
   // beside it.
   releaseTexts(state, text);
