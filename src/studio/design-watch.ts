@@ -13,7 +13,9 @@
  * waiting for the design lock (another process writing) is abandoned when
  * Studio closes. Where the folder cannot be watched, reads still load it
  * before answering. */
-import { join } from "node:path";
+import { lstatSync, watch as watchFolder, type FSWatcher } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { folderIdentity } from "../shared/file-stat.js";
 import { loadDesignText } from "../architecture/design-sync.js";
 import { closeWatch, watchProject, type ProjectWatch } from "../graph/watch.js";
 import { designFolder } from "../storage/layout.js";
@@ -34,6 +36,10 @@ export interface DesignWatch {
   abort: AbortController;
   /** The folder's watch; none while the folder is missing or unwatchable. */
   watch: ProjectWatch | null;
+  /** The watch of the folder's parent, for the folder made, removed or
+   * replaced (moved aside and made again): the folder's own watch follows
+   * the folder it was set on, wherever it goes. None without the parent. */
+  parent: FSWatcher | null;
   /** Why the folder is not watched (missing, or the watch refused or
    * ended), while `watch` is null. */
   unavailable: string | null;
@@ -64,6 +70,7 @@ export async function watchDesign(
     outcome: null,
     abort: new AbortController(),
     watch: null,
+    parent: null,
     unavailable: null,
     noticed: 0,
     handled: 0,
@@ -73,7 +80,58 @@ export async function watchDesign(
     closed: false,
   };
   await startDesignWatch(design, false);
+  const top = join(root, designFolder);
+  try {
+    // Only a real folder is watched: a link could point anywhere.
+    const parent = lstatSync(dirname(top));
+    if (parent.isSymbolicLink() || !parent.isDirectory()) return design;
+    design.parent = watchFolder(dirname(top), (_event, name) => {
+      if (name === null || name === basename(top)) void rearm(design);
+    });
+    design.parent.on("error", () => {
+      design.parent?.close();
+      design.parent = null;
+    });
+  } catch {
+    // No parent yet: the first design write makes it, and starts the watch
+    // from the planning change it makes.
+  }
   return design;
+}
+
+const linkAt = (path: string) => {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+};
+
+/** Watches the design folder now at its path when it is not the one
+ * watched: a folder made, or one that replaced it, is watched afresh and
+ * loaded once (an edit made before the watch held is not missed); a
+ * removed one is no longer watched. */
+async function rearm(design: DesignWatch): Promise<void> {
+  if (design.closed) return;
+  await design.starting;
+  const top = join(design.root, designFolder);
+  const now = folderIdentity(top);
+  const watched = design.watch?.identities.get("");
+  if (design.watch && watched !== undefined && watched === now) return;
+  // The old watch's word no longer holds (its folder's identity is not the
+  // path's), so nothing it vouched for stands; the new watch counts a
+  // notice when it starts, so no mark taken before matches it either.
+  if (design.watch) closeWatch(design.watch);
+  design.watch = null;
+  if (now === null) {
+    // Gone, or something other than a real folder (a link the scan
+    // refuses): not watched until a real folder is there again.
+    design.unavailable = linkAt(top)
+      ? "the design folder is a symbolic link"
+      : "the design folder is missing";
+    return;
+  }
+  await startDesignWatch(design);
 }
 
 /** Starts the watch if the folder is there and nothing watches it yet. A
@@ -163,6 +221,8 @@ export async function stopDesignWatch(design: DesignWatch): Promise<void> {
   design.abort.abort();
   if (design.watch) closeWatch(design.watch);
   design.watch = null;
+  design.parent?.close();
+  design.parent = null;
   design.unavailable = "Studio closed";
   await design.starting;
   await design.loading;
