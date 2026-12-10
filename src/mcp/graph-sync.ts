@@ -207,6 +207,11 @@ export async function startProjectSync(
             ? { noticesFile: autoSync.inventory.noticesFile }
             : {}),
         },
+        // With no file any module claims or needs (a design-only project)
+        // there is nothing for the process to keep between syncs: it ends
+        // once this one has finished, and its memory goes back to the
+        // system. The first file a module wants starts a new one.
+        !snapshot.files.length,
       );
       // A query waiting for this sync reports where it is (graph.ts).
       const report = (progress: GraphProgress) => {
