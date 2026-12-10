@@ -63,8 +63,8 @@ export interface DesignWatch {
   starting: Promise<void> | null;
   /** The load under way, if any. */
   loading: Promise<void> | null;
-  /** A notice came during that load: load once more after it. */
-  again: boolean;
+  /** Loads run, counted (for tests). */
+  loads: number;
   /** The paths noticed since the last load began, kept to one past what a
    * contained edit takes (`containedChanges`); and whether a notice named
    * no path (the folder made or replaced, a catch-up), which says nothing
@@ -107,7 +107,7 @@ export function designWatch(
     handled: 0,
     starting: null,
     loading: null,
-    again: false,
+    loads: 0,
     paths: new Set(),
     unnamed: false,
     closed: false,
@@ -248,18 +248,17 @@ function noticed(design: DesignWatch, path?: string): void {
   design.noticed++;
   if (path === undefined) design.unnamed = true;
   else if (design.paths.size <= containedChanges) design.paths.add(path);
-  if (design.loading) {
-    design.again = true;
-    return;
-  }
+  // A load under way loads once more after it for the notices it did not
+  // count (`upTo`).
+  if (design.loading) return;
   design.loading = (async () => {
+    let upTo: number;
     do {
-      design.again = false;
       // The notices already queued (an edit of many files arrives as many)
       // are counted first: one turn of the event loop, not a delay.
       await new Promise((resolve) => setImmediate(resolve));
+      upTo = design.noticed;
       if (design.closed) break;
-      const upTo = design.noticed;
       // More files changed than a contained edit takes, each named: only a
       // reconcile of the whole folder can load them, so no check is made
       // here first. Anything less certain is checked here as before.
@@ -268,8 +267,9 @@ function noticed(design: DesignWatch, path?: string): void {
       design.unnamed = false;
       // A load that did not end leaves its notices unhandled: the watch
       // gives no word, and reads check the folder themselves.
+      design.loads++;
       if (await load(design, whole)) design.handled = upTo;
-    } while (design.again && !design.closed);
+    } while (design.noticed > upTo && !design.closed);
   })().finally(() => {
     design.loading = null;
   });
