@@ -106,6 +106,17 @@ async function startNow<S>(state: WaitingSync<S>): Promise<void> {
   }
 }
 
+/** Starts auto-sync now, when a read needs the graph (a graph or link
+ * query), and returns it once started; undefined when it did not start. */
+export async function startedSync<S>(
+  state: WaitingSync<S>,
+): Promise<S | undefined> {
+  while (state.starting) await state.starting;
+  begin(state);
+  await state.starting;
+  return state.sync;
+}
+
 /** Ends the wait; returns auto-sync if it had started, for the caller to stop. */
 export async function stopWaiting<S>(
   state: WaitingSync<S>,

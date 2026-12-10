@@ -42,6 +42,7 @@ import { discoverLanguages } from "../graph/registry.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import * as graphJobs from "./graph-jobs.js";
 import {
+  startedSync,
   stopWaiting,
   waitForSource,
   type WaitingSync,
@@ -164,6 +165,22 @@ export async function autoSyncSettled(
   return status;
 }
 
+/** Waits, at most `agentLimits.autoSyncWaitMs` (a backstop), until a just
+ * started auto-sync has claimed the tree and finished its first sync. */
+async function firstSyncDone(
+  sync: GraphSync | undefined,
+  signal: AbortSignal,
+): Promise<void> {
+  if (!sync) return;
+  const until = Date.now() + agentLimits.autoSyncWaitMs;
+  for (;;) {
+    const status = await graphSyncStatus(sync);
+    if ((status.mode !== "off" && !status.pending) || Date.now() >= until)
+      return;
+    await pause(100, undefined, { signal });
+  }
+}
+
 /**
  * The tree for a graph worker's request, while it is watched: the worker
  * reads it in place of walking. Undefined when it is not watched.
@@ -173,8 +190,14 @@ export async function workerInventory(
   signal: AbortSignal,
 ): Promise<WorkerInventory | undefined> {
   if (!sync) return undefined;
-  if (sync.kind === "waiting")
-    return workerInventory(sync.waiting.sync, signal);
+  if (sync.kind === "waiting") {
+    // A query needs the graph: auto-sync starts, and the query reads once
+    // its first sync is done, as in a project whose auto-sync started with
+    // the process.
+    const started = sync.waiting.sync ?? (await startedSync(sync.waiting));
+    await firstSyncDone(started, signal);
+    return workerInventory(started, signal);
+  }
   if (sync.kind === "local") {
     const source = watchedSource(sync.project.autoSync);
     if (!source) return undefined;
