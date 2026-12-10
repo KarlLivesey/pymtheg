@@ -244,9 +244,13 @@ test("seeded edits through one production session each equal a cold index", asyn
     // And whether its kept resolver setup stood for the edit's (step 3).
     const reusedSetup = [];
     const setups = () => graphWork.counts["analyze.rust.keptSetupReused"] ?? 0;
+    // And whether it stood for the check of the scope's old facts.
+    const checkedSetup = [];
+    const checks = () => graphWork.counts["analyze.rust.checkSetupReused"] ?? 0;
     for (const [path, text, memoHits] of edits) {
       const before = rustFacts();
       const setupsBefore = setups();
+      const checksBefore = checks();
       // A step writes one file, or several (null: removed) in one run.
       for (const [name, body] of Array.isArray(path) ? path : [[path, text]])
         if (body === null) rmSync(join(root, name));
@@ -257,6 +261,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       if (String(path).endsWith(".rs")) {
         kept.push(rustFacts() - before);
         reusedSetup.push(setups() - setupsBefore);
+        checkedSetup.push(checks() - checksBefore);
       }
       if (memoHits) {
         assert.ok(statistics.modelMemo.scans > scans, `scans after ${path}`);
@@ -277,6 +282,10 @@ test("seeded edits through one production session each equal a cold index", asyn
     // edited file's surface reuses it (a fresh setup is compared under the
     // test suite: setup-surface.ts); one that adds an item makes it anew.
     assert.deepEqual(reusedSetup, [0, 1, 0, 1, 0]);
+    // The check of the old facts runs first, from the setup the last run
+    // kept (compared with a fresh one too), so the edit that adds an item
+    // makes one setup, not two.
+    assert.deepEqual(checkedSetup, [0, 1, 0, 1, 1]);
     // Which locked sources Cargo's cache holds is part of the Cargo
     // resolution: a dependency's source arriving (`cargo fetch` in another
     // terminal, while this index does not fetch) or leaving, or a lock
