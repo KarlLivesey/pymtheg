@@ -19,10 +19,12 @@ import {
 } from "./plan-entity.js";
 import {
   exactBody,
+  factsRule,
   jsonReadable,
   planRowsFresh,
   readFresh,
   type WorkFacts,
+  type WorkSummary,
 } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
 import {
@@ -87,6 +89,13 @@ export interface PlanningRecords {
   /** `ofDocument`, each record as the open-work walk reads it
    * (`WorkListing`): read without the rest of the record. */
   workOfDocument(path: string): Iterable<WorkListing>;
+  /** A document's work summary (`documentWork`) while it was made from the
+   * document's text the rows hold; none otherwise, and the walk reads every
+   * record of it. */
+  workSummary?(path: string): WorkSummary | undefined;
+  /** The records at `positions` of a document, as `workOfDocument` gives
+   * them, each with its position, in position order. */
+  workAt?(path: string, positions: readonly number[]): [number, WorkListing][];
   /** The record browser's answer for a document's rows in SQL
    * (`searchRows`), where the rows can give it; asked once per request,
    * before any record is read. */
@@ -172,7 +181,22 @@ function fromRows(db: Database): PlanningRecords {
     bodies: db.prepare(
       `SELECT position, NULL AS work_facts, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? ORDER BY position`,
     ),
+    columnsAt: db.prepare(
+      `SELECT position, work_facts, CASE WHEN work_facts IS NULL THEN ${exactBody("plan_records")} END AS body FROM plan_records WHERE document = ? AND position IN (SELECT value FROM json_each(?)) ORDER BY position`,
+    ),
+    bodiesAt: db.prepare(
+      `SELECT position, NULL AS work_facts, ${exactBody("plan_records")} AS body FROM plan_records WHERE document = ? AND position IN (SELECT value FROM json_each(?)) ORDER BY position`,
+    ),
   };
+  // A document's work summary, while it was made from the text the rows
+  // were written from (the rows' revision's document) under this rule.
+  const summaries = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_work'")
+    .get()
+    ? db.prepare(
+        "SELECT w.summary FROM plan_work AS w JOIN plan_documents AS f ON f.document = w.document AND f.hash = w.hash AND f.rule = ? JOIN documents AS d ON d.path = w.document AND d.hash = w.hash AND d.revision = (SELECT value FROM meta WHERE key = 'plan_rows') WHERE w.document = ?",
+      )
+    : undefined;
   /** A record's work facts read from its body, as its listing has them. */
   const bodyFacts = (body: string, path: string, position: number) => {
     const item = JSON.parse(body) as PlanItem;
@@ -262,6 +286,22 @@ function fromRows(db: Database): PlanningRecords {
       readFresh(db, (fresh) =>
         (fresh ? works.columns : works.bodies).all(path),
       ).map((row) => toWork(row, path)),
+    workSummary: (path) => {
+      const row = summaries?.get(factsRule, path);
+      return row && planRowsFresh(db)
+        ? (JSON.parse(String(row.summary)) as WorkSummary)
+        : undefined;
+    },
+    workAt: (path, positions) =>
+      readFresh(db, (fresh) =>
+        (fresh ? works.columnsAt : works.bodiesAt).all(
+          path,
+          JSON.stringify(positions),
+        ),
+      ).map((row): [number, WorkListing] => [
+        Number(row.position),
+        toWork(row, path),
+      ]),
     get: (id) => found(id, (bare) => byId.all(bare)),
     getMany: (ids) => {
       const bares = new Set<string>();
@@ -375,10 +415,22 @@ export function workInIndexOrder(
   records: PlanningRecords,
   /** The planning documents read (by default all); the others are skipped. */
   wanted: (path: string) => boolean = () => true,
-): Generator<WorkListing | ArchitectureEntity> {
-  return inIndexOrder(source, records, (path) =>
-    wanted(path) ? records.workOfDocument(path) : [],
-  );
+  /** A document's work summary, when it is to stand for its records: the
+   * document is given as one `SummarizedWork` in their place. */
+  summaryOf: (path: string) => WorkSummary | undefined = () => undefined,
+): Generator<WorkListing | ArchitectureEntity | SummarizedWork> {
+  return inIndexOrder<WorkListing | SummarizedWork>(source, records, (path) => {
+    if (!wanted(path)) return [];
+    const summary = summaryOf(path);
+    return summary
+      ? [{ summarized: path, summary }]
+      : records.workOfDocument(path);
+  });
+}
+/** A plan document the open-work walk counts by its summary. */
+export interface SummarizedWork {
+  summarized: string;
+  summary: WorkSummary;
 }
 
 /** `entitiesInIndexOrder`, each planning record as its search listing
@@ -546,6 +598,15 @@ function rowsWhileCurrent(
       read((r) => [...r.searchListingOfDocument(path)]),
     briefOfDocument: (path) => read((r) => [...r.briefOfDocument(path)]),
     workOfDocument: (path) => read((r) => [...r.workOfDocument(path)]),
+    workSummary: (path) => read((r) => r.workSummary?.(path)),
+    workAt: (path, positions) =>
+      read((r) => {
+        if (r.workAt) return r.workAt(path, positions);
+        const wanted = new Set(positions);
+        return [...r.workOfDocument(path)]
+          .map((work, position): [number, WorkListing] => [position, work])
+          .filter(([position]) => wanted.has(position));
+      }),
     naming: () => read((r) => [...r.naming()]),
     // A document at a time, each read whole while the rows hold.
     each: function* (kinds) {
