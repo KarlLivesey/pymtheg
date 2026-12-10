@@ -197,18 +197,17 @@ export function joinPlans(splits: readonly (SplitPlan | null)[]) {
 export function nativePlanText(
   plan: SplitPlan,
   taken: ReadonlySet<string>,
-): ArchitectureDocument[] {
-  const text = (items: readonly unknown[]) =>
-    JSON.stringify({ ...plan.document, items }, null, 2);
+): (ArchitectureDocument & { value: unknown })[] {
+  const page = (path: string, items: readonly unknown[]) => {
+    const value = { ...plan.document, items };
+    return { path, text: JSON.stringify(value, null, 2), value };
+  };
   if (plan.items.length <= pageRecords)
-    return [{ path: nativePlanPath, text: text(plan.items) }];
-  const pages: ArchitectureDocument[] = [];
+    return [page(nativePlanPath, plan.items)];
+  const pages = [];
   for (let at = 0, n = 1; at < plan.items.length; at += pageRecords, n++) {
     while (taken.has(planPagePath(n))) n++;
-    pages.push({
-      path: planPagePath(n),
-      text: text(plan.items.slice(at, at + pageRecords)),
-    });
+    pages.push(page(planPagePath(n), plan.items.slice(at, at + pageRecords)));
   }
   return pages;
 }
@@ -399,6 +398,13 @@ export const parseDesignText = (
   taken?: ReadonlySet<string>,
 ): DesignContent => parseDesignWithPlan(files, taken).content;
 
+/** A native plan joined from its record files: its documents' paths, and
+ * each document's text with the value it was made from (`withKnownJson`). */
+export type JoinedPlan = SplitPlan & {
+  paths: string[];
+  values: (readonly [string, unknown])[];
+};
+
 /** `parseDesignText`, with the native plan it joined from the record files
  * (as `splitNativePlan` would split its documents again; null with none),
  * so a load renders it without splitting it again (`designText`). */
@@ -409,7 +415,7 @@ export function parseDesignWithPlan(
   taken: ReadonlySet<string> = new Set(),
 ): {
   content: DesignContent;
-  plan: (SplitPlan & { paths: string[] }) | null;
+  plan: JoinedPlan | null;
 } {
   const documents: ArchitectureDocument[] = [];
   const read = (path: string) => {
@@ -448,7 +454,7 @@ export function parseDesignWithPlan(
     throw Error(
       `${designFolder}/plan/document.json is missing, so the plan's records in ${designFolder}/plan/ cannot be read. Nothing was loaded.`,
     );
-  let plan: (SplitPlan & { paths: string[] }) | null = null;
+  let plan: JoinedPlan | null = null;
   if (files.has("plan/document.json")) {
     const own = json("plan/document.json");
     const order = read("plan/order").split("\n").filter(Boolean);
@@ -467,12 +473,13 @@ export function parseDesignWithPlan(
       { document: own, items },
       new Set([...taken, ...documents.map((d) => d.path)]),
     );
-    documents.push(...native);
+    documents.push(...native.map(({ path, text }) => ({ path, text })));
     // As `splitNativePlan` would split those documents again.
     plan = {
       document: { ...own, items: [] },
       items,
       paths: native.map((d) => d.path),
+      values: native.map(({ text, value }) => [text, value] as const),
     };
   }
   documents.sort((a, b) => compareText(a.path, b.path));
