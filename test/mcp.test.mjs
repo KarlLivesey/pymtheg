@@ -514,6 +514,22 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
       (await call(client, "read_architecture", { section: "summary" }))
         .revision,
     );
+    // project_info says whether the shared design files hold the store's
+    // revision without walking the folder while its watch vouches for it,
+    // as a read takes that word: the report is one of the reads vouched.
+    const { setVouchClock, vouchedReads } = await import(
+      "../dist/architecture/design-vouch.js"
+    );
+    await agentWorkspace.watchDesignFolder(workspace);
+    const restoreClock = setVouchClock(() => 0);
+    try {
+      await call(client, "read_architecture", { section: "summary" });
+      const reads = vouchedReads(hooked);
+      assert.equal((await call(client, "project_info")).designFiles, undefined);
+      assert.equal(vouchedReads(hooked), reads + 1);
+    } finally {
+      restoreClock();
+    }
   } finally {
     await agentWorkspace.close(workspace);
     await client.close();
