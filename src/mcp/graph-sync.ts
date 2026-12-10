@@ -111,11 +111,13 @@ export async function graphSyncStatus(
 ): Promise<AutoSyncStatus> {
   if (!sync) return { mode: "off", pending: false };
   if (sync.kind === "waiting") {
-    const { started, sync: running } = sync.waiting;
+    const { started, startEnded, sync: running } = sync.waiting;
+    if (running) return graphSyncStatus(running);
     if (!started) return { mode: "watching", pending: false };
-    // While auto-sync starts, the source found is not yet indexed.
-    return running
-      ? graphSyncStatus(running)
+    // While auto-sync starts, the source found is not yet indexed; a start
+    // that failed leaves none, as when auto-sync does not start at all.
+    return startEnded
+      ? { mode: "off", pending: false }
       : { mode: "watching", pending: true };
   }
   if (sync.kind === "local") {
@@ -181,16 +183,15 @@ export async function workerInventory(
 ): Promise<WorkerInventory | undefined> {
   if (!sync) return undefined;
   if (sync.kind === "waiting") {
-    const { started, sync: running } = sync.waiting;
-    // Nothing to index: the read takes the empty tree, and starts nothing.
-    // Once auto-sync has started, it reads as auto-sync gives the tree.
-    if (!started) {
-      const snapshot = emptySnapshot(sync.waiting);
-      const counter = new Int32Array(new SharedArrayBuffer(4));
-      Atomics.store(counter, 0, snapshot.notices);
-      return { snapshot, counter };
-    }
-    return workerInventory(running ?? (await started), signal);
+    // Until auto-sync has started, a read takes the tree as waiting saw it
+    // (nothing to index; status says a sync is pending once source was
+    // found), without waiting for the start.
+    const running = sync.waiting.sync;
+    if (running) return workerInventory(running, signal);
+    const snapshot = emptySnapshot(sync.waiting);
+    const counter = new Int32Array(new SharedArrayBuffer(4));
+    Atomics.store(counter, 0, snapshot.notices);
+    return { snapshot, counter };
   }
   if (sync.kind === "local") {
     const source = watchedSource(sync.project.autoSync);

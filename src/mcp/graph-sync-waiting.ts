@@ -45,8 +45,9 @@ export interface WaitingSync<S> {
   notices: number;
   /** The one start of auto-sync, once begun; the stop path awaits it. */
   started: Promise<S | undefined> | undefined;
-  /** Auto-sync, once that start has ended. */
+  /** Auto-sync, once that start has ended (undefined if it failed). */
   sync: S | undefined;
+  startEnded: boolean;
   closed: boolean;
 }
 
@@ -69,6 +70,7 @@ export async function waitForSource<S>(
     notices: 0,
     started: undefined,
     sync: undefined,
+    startEnded: false,
     closed: false,
   };
   // Looked at by hand, before any notice can start auto-sync: either the
@@ -100,7 +102,7 @@ export function emptySnapshot<S>(state: WaitingSync<S>): InventorySnapshot {
  * True when there is something to index or the tree cannot be watched. */
 async function watchAndWalk<S>(state: WaitingSync<S>): Promise<boolean> {
   const filter = await projectSourceFilter(state.root);
-  if (state.closed) return false;
+  if (state.closed || state.started) return false;
   const watch = await watchProject(
     state.root,
     filter,
@@ -108,7 +110,8 @@ async function watchAndWalk<S>(state: WaitingSync<S>): Promise<boolean> {
     () => begin(state),
   );
   if ("unavailable" in watch) return true;
-  if (state.closed) {
+  // Closed, or started (the old watch failed, say), while it was set up.
+  if (state.closed || state.started) {
     closeWatch(watch);
     return false;
   }
@@ -168,8 +171,14 @@ function begin<S>(state: WaitingSync<S>): void {
   if (state.watch) closeWatch(state.watch);
   state.watch = undefined;
   state.started = state.start().then(
-    (sync) => (state.sync = sync),
-    () => undefined,
+    (sync) => {
+      state.startEnded = true;
+      return (state.sync = sync);
+    },
+    () => {
+      state.startEnded = true;
+      return undefined;
+    },
   );
 }
 

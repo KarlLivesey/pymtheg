@@ -291,26 +291,33 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   else if (
     request.command !== "index" &&
     request.command !== "sync" &&
-    store &&
+    (store || emptyTree) &&
     !withholdRust
   ) {
     const command = request.command;
+    // An empty tree's query runs on an empty index, so it answers as one.
+    const queried = store ?? graphStore.openSqliteGraphStore(":memory:");
     // C-48 review: every store read of a query is a checkpoint, so a cancel
     // during query evaluation is acted on at the next read.
-    const query = graphStore.withReadCheckpoint(
-      store,
-      () => input.signal.throwIfAborted(),
-      () =>
-        queryGraph(
-          store,
-          command,
-          request.args ?? [],
-          input.depth,
-          input.limit,
-          request.caseSensitive ?? false,
-          request.includePossible ?? false,
-        ),
-    );
+    let query;
+    try {
+      query = graphStore.withReadCheckpoint(
+        queried,
+        () => input.signal.throwIfAborted(),
+        () =>
+          queryGraph(
+            queried,
+            command,
+            request.args ?? [],
+            input.depth,
+            input.limit,
+            request.caseSensitive ?? false,
+            request.includePossible ?? false,
+          ),
+      );
+    } finally {
+      if (!store) graphStore.close(queried);
+    }
     response.data = query.data;
     response.truncated = query.truncated;
     response.status = query.status;

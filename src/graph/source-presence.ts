@@ -9,7 +9,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { needsContext } from "./command-snapshot.js";
 import { close, openSqliteGraphStore } from "./store-connection.js";
-import { hasFilesUnder } from "./store.js";
+import { contextInventory, hasFilesUnder } from "./store.js";
 import { claimLanguage, type LanguageClaims } from "./registry.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
 
@@ -97,14 +97,15 @@ export async function hasSourceFilesAt(
   return false;
 }
 
-/** Whether the project's graph store holds indexed files; true when it
- * cannot be read, so the caller syncs as it would with one. */
+/** Whether the project's graph store holds any indexed path (a source or
+ * context file); true when it cannot be read, so the caller syncs as it
+ * would with one. */
 export function storeHoldsFiles(path: string): boolean {
   if (!existsSync(path)) return false;
   try {
     const store = openSqliteGraphStore(path, undefined, { readOnly: true });
     try {
-      return hasFilesUnder(store, "");
+      return hasFilesUnder(store, "") || contextInventory(store).length > 0;
     } finally {
       close(store);
     }
