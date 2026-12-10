@@ -1869,7 +1869,7 @@ test("a planning record shows its requirement links to code and their state afte
   // report) leaves reads to the watch's word no longer than its lifetime:
   // within it a read is not checked, after it a read checks in full.
   // Held from before Studio starts, so its start-up load waits for it.
-  let startLock, keptText;
+  let startLock, startDocument;
   await withStudio(
     async ({ app, ok, root }) => {
       const { setVouchClock, vouchLifetimeMs, vouchedReads, vouchedChecks } =
@@ -1880,12 +1880,12 @@ test("a planning record shows its requirement links to code and their state afte
       const { loadDesignTextForRead } = await import(
         "../dist/architecture/design-sync.js"
       );
-      // A notice arriving while Studio's start-up load runs (the folder put
-      // back as the store holds it): a read arriving then does not take that
-      // load's outcome, and checks on its own.
-      const r1File = join(root, ".pymtheg/design/plan/records/R1.json");
+      // A notice arriving while Studio's start-up load runs (the document
+      // edited again, which the watch's own load waits for the lock to
+      // load): a read arriving then does not take the start-up load's
+      // outcome, and checks on its own.
       await designLockWaited(root, (w) => w.queued + w.polling === 1);
-      await writeFile(r1File, keptText);
+      await writeFile(startDocument, "Edited while Studio started\n");
       await designLockWaited(root, (w) => w.queued + w.polling === 2);
       const read = loadDesignTextForRead(app.service.root);
       startLock.exec("ROLLBACK");
@@ -1893,6 +1893,7 @@ test("a planning record shows its requirement links to code and their state afte
       await read;
       await app.designLoaded;
       assert.equal(vouchedChecks(app.service.root), 2);
+      while (app.design.loading) await app.design.loading;
       let now = 0;
       const restoreClock = setVouchClock(() => now);
       try {
@@ -1992,14 +1993,11 @@ test("a planning record shows its requirement links to code and their state afte
         title: "Kept",
         trust: "source-only",
       });
-      // Edited since the store last held it, so the start-up load needs the
-      // lock.
-      const r1 = join(root, ".pymtheg/design/plan/records/R1.json");
-      keptText = await readFile(r1, "utf8");
-      await writeFile(
-        r1,
-        JSON.stringify({ ...JSON.parse(keptText), title: "At start" }) + "\n",
-      );
+      // A document the store does not hold yet, so the start-up load needs
+      // the lock.
+      startDocument = join(root, ".pymtheg/design/documents/at-start.md");
+      await mkdir(dirname(startDocument), { recursive: true });
+      await writeFile(startDocument, "Added before Studio started\n");
       startLock = new DatabaseSync(
         join(dirname(storagePath(root, "planning")), "design.lock"),
       );
