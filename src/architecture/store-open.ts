@@ -141,7 +141,7 @@ export async function snapshotChanged(source: SnapshotSource | undefined) {
 
 /** The planning store layout this version writes. A store with a higher
  * version comes from a newer Pymtheg and is never read or written. */
-export const storageVersion = 8;
+export const storageVersion = 9;
 /** Registers the store's SQL functions and returns the supported storage version. */
 export function storedVersionOnOpen(db: Database) {
   db.function("pym_lower", { deterministic: true }, (value) =>
@@ -166,7 +166,7 @@ export function storedVersionOnOpen(db: Database) {
 export function prepareJournal(db: Database) {
   db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
 }
-/** Creates the tables and upgrades older layouts to storage version 8, in one transaction. */
+/** Creates the tables and upgrades older layouts to storage version 9, in one transaction. */
 export function migrateSchema(db: Database, version: number | bigint) {
   beginImmediate(db);
   try {
@@ -237,7 +237,9 @@ export function migrateSchema(db: Database, version: number | bigint) {
     db.exec(
       "CREATE TABLE IF NOT EXISTS blob_chunks (hash TEXT PRIMARY KEY,text TEXT NOT NULL);",
     );
-    // A store already at version 8 has nothing to write: setting the version
+    // Version 9: a long recorded change is kept in parts (recorded-history.ts
+    // `recorded_change_parts`, made with the history tables above).
+    // A store already at version 9 has nothing to write: setting the version
     // again would make every open commit a changed header with a full sync.
     if (Number(version) !== storageVersion)
       db.exec(`PRAGMA user_version=${storageVersion}`);

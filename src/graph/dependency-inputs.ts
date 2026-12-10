@@ -459,7 +459,7 @@ export function derivedInput(
   digest: string,
 ): boolean {
   inputs.refreshed = true;
-  const stamp = DERIVED + digest;
+  const stamp = derivedStamp(digest);
   inputs.entries.set(path, {
     path,
     text: "",
@@ -471,6 +471,9 @@ export function derivedInput(
   note(inputs, path);
   return inputs.previous.get(path) !== stamp;
 }
+
+/** The stamp `derivedInput` records for a digest. */
+export const derivedStamp = (digest: string) => DERIVED + digest;
 
 /**
  * Whether any recorded input can be checked only by its module (a digest of

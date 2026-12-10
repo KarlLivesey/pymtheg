@@ -52,7 +52,10 @@ import {
   createRecordedHistory,
   indexRecords,
   initializeRecordedHistory,
+  receiptPiece,
   recordChanges,
+  recordedChangeList,
+  recordedChangeTexts,
   triples,
 } from "../dist/storage/recorded-history.js";
 import { DatabaseSync, constants } from "node:sqlite";
@@ -292,6 +295,73 @@ test("records keep unverified status, unknown fields and stable IDs across renam
       inTransaction(() =>
         commitIndexRecords(history, headRecords, "c1", "s1", time),
       );
+      if (touched === undefined) {
+        // A store from before receipts were kept in parts (version 8, no
+        // parts table) reads as it did; once upgraded, a long receipt is
+        // kept in parts and read whole, as JSON.stringify writes it; a part
+        // missing is refused; a change deleted takes its parts with it.
+        const old = new DatabaseSync(":memory:");
+        old.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)");
+        initializeRecordedHistory(old);
+        const oldHistory = createRecordedHistory(
+          old,
+          {
+            origin: { machine: "m", actor: "a", author: "x" },
+            now: () => time,
+          },
+          () => {},
+        );
+        const write = (records, checkpoint) => {
+          old.exec("BEGIN");
+          commitIndexRecords(oldHistory, records, checkpoint, checkpoint, time);
+          old.exec("COMMIT");
+        };
+        write(headRecords, "c1");
+        old.exec(
+          "DROP TRIGGER recorded_change_parts_gone; DROP TABLE recorded_change_parts; ALTER TABLE recorded_changes DROP COLUMN change_count; ALTER TABLE recorded_changes DROP COLUMN first_record; ALTER TABLE recorded_changes DROP COLUMN part_count",
+        );
+        const before = recordedChangeList(old);
+        initializeRecordedHistory(old);
+        receiptPiece.changes = 2;
+        try {
+          write([], "c2");
+        } finally {
+          receiptPiece.changes = 4096;
+        }
+        const parts = () =>
+          old.prepare("SELECT count(*) AS n FROM recorded_change_parts").get()
+            .n;
+        assert.ok(parts() > 0);
+        // Each change's count and first record, filled on the upgrade or
+        // written with it, are its text's.
+        const facts = old.prepare(
+          "SELECT change_count AS count, first_record AS first FROM recorded_changes WHERE id = ?",
+        );
+        for (const [id, text] of recordedChangeTexts(old)) {
+          assert.equal(text, JSON.stringify(JSON.parse(text)));
+          const { changes } = JSON.parse(text);
+          assert.deepEqual(
+            { ...facts.get(id) },
+            { count: changes.length, first: changes[0]?.record ?? null },
+          );
+        }
+        assert.deepEqual(recordedChangeList(old).slice(0, 1), before);
+        old.exec("BEGIN");
+        old.exec("DELETE FROM recorded_change_parts WHERE part = 1");
+        assert.throws(() => recordedChangeList(old), /damaged/);
+        old.exec("ROLLBACK");
+        old.exec("BEGIN");
+        old.exec(
+          "DELETE FROM recorded_change_parts WHERE part = (SELECT max(part) FROM recorded_change_parts)",
+        );
+        assert.throws(() => recordedChangeList(old), /damaged/);
+        old.exec("ROLLBACK");
+        old.exec("BEGIN");
+        old.exec("DELETE FROM recorded_changes");
+        assert.equal(parts(), 0);
+        old.exec("ROLLBACK");
+        old.close();
+      }
       const triggers = () =>
         db
           .prepare(
