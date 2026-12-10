@@ -652,7 +652,7 @@ async function storeKeyOf(root: string) {
   }
 }
 /** The most changed files a check keeps for a contained edit. */
-const containedChanges = 1000;
+export const containedChanges = 1000;
 /** The rule the store holds its folder under (`heldRule`). */
 const ruleOf = (db: ReturnType<typeof openDatabase>) => {
   const value = db
@@ -867,6 +867,10 @@ export function loadDesignText(
   >;
 }
 
+/** `loadDesignTextUnlessFull` calls made, counted (for tests). */
+let checksHere = 0;
+export const loadsUnlessFull = () => checksHere;
+
 /**
  * A read's `loadDesignText` (keeping no stat keys) that stops where only a
  * reconcile of the whole folder is left (no check found the store holding
@@ -879,6 +883,7 @@ export function loadDesignTextUnlessFull(
   root: string,
   signal?: AbortSignal,
 ): Promise<"none" | "current" | "rebuilt" | "written" | "full"> {
+  checksHere++;
   return loadDesign(root, undefined, false, signal, false);
 }
 

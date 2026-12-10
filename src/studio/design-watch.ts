@@ -18,7 +18,10 @@
 import { lstatSync, watch as watchFolder, type FSWatcher } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { folderIdentity } from "../shared/file-stat.js";
-import { loadDesignTextUnlessFull } from "../architecture/design-sync.js";
+import {
+  containedChanges,
+  loadDesignTextUnlessFull,
+} from "../architecture/design-sync.js";
 import {
   DesignLoadStopped,
   forkDesignLoad,
@@ -60,8 +63,14 @@ export interface DesignWatch {
   starting: Promise<void> | null;
   /** The load under way, if any. */
   loading: Promise<void> | null;
-  /** A notice came during that load: load once more after it. */
-  again: boolean;
+  /** Loads run, counted (for tests). */
+  loads: number;
+  /** The paths noticed since the last load began, kept to one past what a
+   * contained edit takes (`containedChanges`); and whether a notice named
+   * no path (the folder made or replaced, a catch-up), which says nothing
+   * of how much changed. */
+  paths: Set<string>;
+  unnamed: boolean;
   closed: boolean;
 }
 
@@ -98,7 +107,9 @@ export function designWatch(
     handled: 0,
     starting: null,
     loading: null,
-    again: false,
+    loads: 0,
+    paths: new Set(),
+    unnamed: false,
     closed: false,
   };
 }
@@ -191,8 +202,8 @@ export function startDesignWatch(
       undefined,
       // A notice of this process's own save is not a change (design-vouch.ts).
       (path) => {
-        if (!ownNotice(design.root, path, () => noticed(design)))
-          noticed(design);
+        if (!ownNotice(design.root, path, () => noticed(design, path)))
+          noticed(design, path);
       },
       // A late failure of a watch already replaced is not this one's.
       (reason) => {
@@ -232,21 +243,33 @@ export function startDesignWatch(
   }));
 }
 
-function noticed(design: DesignWatch): void {
+function noticed(design: DesignWatch, path?: string): void {
   if (design.closed) return;
   design.noticed++;
-  if (design.loading) {
-    design.again = true;
-    return;
-  }
+  if (path === undefined) design.unnamed = true;
+  else if (design.paths.size <= containedChanges) design.paths.add(path);
+  // A load under way loads once more after it for the notices it did not
+  // count (`upTo`).
+  if (design.loading) return;
   design.loading = (async () => {
+    let upTo: number;
     do {
-      design.again = false;
-      const upTo = design.noticed;
+      // The notices already queued (an edit of many files arrives as many)
+      // are counted first: one turn of the event loop, not a delay.
+      await new Promise((resolve) => setImmediate(resolve));
+      upTo = design.noticed;
+      if (design.closed) break;
+      // More files changed than a contained edit takes, each named: only a
+      // reconcile of the whole folder can load them, so no check is made
+      // here first. Anything less certain is checked here as before.
+      const whole = !design.unnamed && design.paths.size > containedChanges;
+      design.paths = new Set();
+      design.unnamed = false;
       // A load that did not end leaves its notices unhandled: the watch
       // gives no word, and reads check the folder themselves.
-      if (await load(design)) design.handled = upTo;
-    } while (design.again && !design.closed);
+      design.loads++;
+      if (await load(design, whole)) design.handled = upTo;
+    } while (design.noticed > upTo && !design.closed);
   })().finally(() => {
     design.loading = null;
   });
@@ -257,7 +280,7 @@ function noticed(design: DesignWatch): void {
  * (design-load-process.ts), as Studio's start-up load does: this process
  * keeps answering meanwhile, and gets back none of the memory such a load
  * takes. Its lock waits count as this process's; Studio closing stops it. */
-async function load(design: DesignWatch): Promise<boolean> {
+async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   const settle = design.planning
     ? holdPlanningForLoad(design.planning)
     : () => Promise.resolve();
@@ -265,10 +288,9 @@ async function load(design: DesignWatch): Promise<boolean> {
     ended = true;
   try {
     // As a read loads it (keeping no stat keys), its lock wait stoppable.
-    const here = await loadDesignTextUnlessFull(
-      design.root,
-      design.abort.signal,
-    );
+    const here = whole
+      ? "full"
+      : await loadDesignTextUnlessFull(design.root, design.abort.signal);
     if (here === "full")
       await runDesignLoad(forkDesignLoad(), design.root, design.abort.signal);
   } catch (error) {

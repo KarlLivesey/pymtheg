@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -641,6 +641,75 @@ test("invalid requests, missing content and busy stores return actionable errors
     } finally {
       loaded.close();
     }
+    // More files changed than a contained edit takes, each named: the watch
+    // sends the reload straight to a child, with no check here first, in
+    // one load announced once. Written synchronously from this process
+    // (Studio's), so their notices all arrive before its load begins.
+    const { loadsUnlessFull } = await import(
+      "../dist/architecture/design-sync.js"
+    );
+    const { designLoadsForked } = await import(
+      "../dist/studio/design-load-process.js"
+    );
+    const settled = async (what) => {
+      for (let polls = 0; app.design.loading; polls++) {
+        assert.ok(
+          polls < 1_000_000,
+          `${what}: the watch's load did not end (noticed ${app.design.noticed}, handled ${app.design.handled})`,
+        );
+        await Promise.race([
+          app.design.loading,
+          new Promise((resolve) => setImmediate(resolve)),
+        ]);
+      }
+    };
+    await settled("before the burst");
+    const planning = [];
+    const listening = new AbortController();
+    const events = await fetch(new URL("/api/events", app.url), {
+      headers: { Authorization: "Bearer " + app.token },
+      signal: listening.signal,
+    });
+    void (async () => {
+      let text = "";
+      for await (const chunk of events.body.pipeThrough(
+        new TextDecoderStream(),
+      ))
+        for (text += chunk; text.includes("\n"); ) {
+          const line = text.slice(0, text.indexOf("\n"));
+          text = text.slice(line.length + 1);
+          if (JSON.parse(line).kind === "planning") planning.push(line);
+        }
+    })().catch(() => {});
+    const [checks, forked, loads] = [
+      loadsUnlessFull(),
+      designLoadsForked(),
+      app.design.loads,
+    ];
+    for (let i = 0; i <= 1000; i++)
+      writeFileSync(
+        join(root, ".pymtheg/design/documents", `many-${i}.md`),
+        `# Many ${i}\n`,
+      );
+    for (let polls = 0; app.design.loads === loads; polls++) {
+      assert.ok(polls < 1_000_000, "the watch did not load the burst");
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    await settled("the burst");
+    for (let polls = 0; !planning.length; polls++) {
+      assert.ok(polls < 1_000_000, "the burst's load was not announced");
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    listening.abort();
+    assert.deepEqual(
+      {
+        loads: app.design.loads - loads,
+        checksHere: loadsUnlessFull() - checks,
+        children: designLoadsForked() - forked,
+        announced: planning.length,
+      },
+      { loads: 1, checksHere: 0, children: 1, announced: 1 },
+    );
   }));
 
 test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>
