@@ -63,6 +63,7 @@ export { storeHooks, storeSettings } from "./store-hooks.js";
 export { graphStorage } from "./store-storage.js";
 export {
   baselineCommandState,
+  baselineCompletionSequence,
   baselineRustToolchainState,
   beginIndexRun,
   claimIndexRun,
@@ -76,6 +77,7 @@ export {
   invalidateGraphCommandState,
   lastRustToolchainState,
   publishedCompletion,
+  publishedCompletionSequence,
   readCommandSnapshot,
   unfinishedIndexRun,
   verifiedCommandState,

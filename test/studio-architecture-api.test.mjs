@@ -2012,7 +2012,11 @@ test("a planning record shows its requirement links to code and their state afte
         );
         holder.exec("BEGIN IMMEDIATE");
         now = vouchLifetimeMs;
-        const checksBefore = vouchedChecks(app.service.root);
+        const { reusedReadChecks } = await import(
+          "../dist/architecture/design-sync.js"
+        );
+        const checksBefore = vouchedChecks(app.service.root),
+          reusedBefore = reusedReadChecks();
         const older = loadDesignTextForRead(app.service.root);
         await designLockWaited(root, (w) => w.queued + w.polling === 1);
         now = 2 * vouchLifetimeMs - 1;
@@ -2022,6 +2026,9 @@ test("a planning record shows its requirement links to code and their state afte
         holder.close();
         await Promise.all([older, later]);
         assert.equal(vouchedChecks(app.service.root), checksBefore + 2);
+        // Each check made before the lock was taken began more than the
+        // lifetime before it: the folder is checked again under the lock.
+        assert.equal(reusedReadChecks(), reusedBefore);
         assert.equal(await titleOf(), "Unnoticed");
         // A folder made with its notice lost is read by the next full
         // check, but not watched: no read is vouched for while it is there.
