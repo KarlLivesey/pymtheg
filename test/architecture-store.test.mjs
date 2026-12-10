@@ -30,6 +30,11 @@ import {
   storeStorageStats,
 } from "../dist/architecture/store.js";
 import {
+  keptRetainedBytes,
+  storedVersion,
+  summedRetainedBytes,
+} from "../dist/architecture/store-accounting.js";
+import {
   compareArchitecture,
   indexArchitecture,
 } from "../dist/architecture/model.js";
@@ -1209,6 +1214,25 @@ test("portable history round-trips versions and drafts; a corrupt archive change
       local.id,
       "importing again keeps newer local work",
     );
+    // The quota's kept total is the full sum after saves, an export and an
+    // import, and after rows deleted, changed and added directly; a store
+    // whose trigger is gone sums until a writable open keeps it again.
+    const kept = (store) => {
+      const version = storedVersion(store.db, 7);
+      const total = keptRetainedBytes(store.db, version);
+      assert.notEqual(total, undefined);
+      assert.equal(total, summedRetainedBytes(store.db, version));
+    };
+    kept(a);
+    kept(b);
+    a.db.exec(
+      "BEGIN IMMEDIATE; DELETE FROM recorded_changes WHERE rowid = (SELECT min(rowid) FROM recorded_changes); UPDATE checkpoints SET label = label || ' renamed' WHERE rowid = (SELECT min(rowid) FROM checkpoints); INSERT INTO checkpoint_reviews SELECT id, id FROM checkpoints LIMIT 1; COMMIT;",
+    );
+    kept(a);
+    b.db.exec("DROP TRIGGER retained_blobs_insert");
+    assert.equal(keptRetainedBytes(b.db, storedVersion(b.db, 7)), undefined);
+    const reopened = track(await openArchitectureStore(join(root, "b")));
+    kept(reopened);
   }));
 
 test("Studio versions: names, comparison, stale naming, legacy archives and size limits", () =>
