@@ -20,7 +20,8 @@ import { lazyView } from "./LazyView";
 // shown, not with the first screen.
 const Editor = lazyView(
   "text editor",
-  async () => (await import("./Editor")).Editor,
+  () => import("./Editor"),
+  (module) => module.Editor,
 );
 const editorFrame = (content: React.ReactNode) => (
   <div className="editor-loading">{content}</div>

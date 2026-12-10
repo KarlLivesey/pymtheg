@@ -27,16 +27,37 @@ class LoadFailure extends Component<FailureProps, { error: boolean }> {
   }
 }
 
-/** The view `name` (as in "the code graph"), loaded by `load` when first
- * shown, in the frame its caller gives; Retry loads it afresh. */
-export function lazyView<P extends object>(
+/** The view `name` (as in "the code graph"): `pick`'s export of the module
+ * `load` imports, loaded when first shown, in the frame its caller gives;
+ * Retry loads it afresh. */
+export function lazyView<M, P extends object>(
   name: string,
-  load: () => Promise<(props: P) => ReactNode>,
+  load: () => Promise<M>,
+  pick: (module: M) => (props: P) => ReactNode,
 ) {
-  const loaded = () =>
-    lazy<ComponentType<P>>(() => load().then((view) => ({ default: view })));
+  // A browser keeps a module that failed to load as failed, at its address:
+  // a retry asks for that address afresh when the failure names it.
+  let failed: string | undefined, retries = 0;
+  const loaded = (again: boolean) =>
+    lazy<ComponentType<P>>(async () => {
+      try {
+        const module =
+          again && failed
+            ? ((await import(
+                /* @vite-ignore */ `${failed}?retry=${++retries}`
+              )) as M)
+            : await load();
+        return { default: pick(module) };
+      } catch (error) {
+        failed =
+          (error instanceof Error &&
+            /\bhttps?:\/\/\S+?\.js\b/.exec(error.message)?.[0]) ||
+          failed;
+        throw error;
+      }
+    });
   // Once loaded, every later showing uses the loaded view at once.
-  let current = loaded();
+  let current = loaded(false);
   return function LazyView({
     frame,
     ...props
@@ -55,7 +76,7 @@ export function lazyView<P extends object>(
             <button
               type="button"
               onClick={() => {
-                current = loaded();
+                current = loaded(true);
                 setAttempt((n) => n + 1);
               }}
             >

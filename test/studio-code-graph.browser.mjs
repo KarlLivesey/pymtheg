@@ -38,7 +38,7 @@ try {
   // when the view arrives.
   let releaseGraph, graphRequests = 0;
   const graphHeld = new Promise((resolve) => (releaseGraph = resolve));
-  await page.route(/\/assets\/CodeGraphView-[^/]*\.js$/, async (route) => {
+  await page.route(/\/assets\/CodeGraphView-[^/?]*\.js(\?.*)?$/, async (route) => {
     if (++graphRequests === 1) return route.abort();
     await graphHeld;
     await route.continue();

@@ -68,11 +68,13 @@ import { lazyView } from "./LazyView";
 // The graph views are loaded when first opened, not with the first screen.
 const CodeGraphView = lazyView(
   "code graph",
-  async () => (await import("./CodeGraphView")).CodeGraphView,
+  () => import("./CodeGraphView"),
+  (module) => module.CodeGraphView,
 );
 const DesignGraphView = lazyView(
   "design graph",
-  async () => (await import("./DesignGraphView")).DesignGraphView,
+  () => import("./DesignGraphView"),
+  (module) => module.DesignGraphView,
 );
 /** A graph view's frame, as the view draws it: nothing moves when it
  * arrives. */

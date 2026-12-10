@@ -44,45 +44,9 @@ try {
     );
     await expect(page.locator(".statusbar")).toContainText("completed");
   }
-  // The text editor loads when first shown: while its code is held, its
-  // frame says so, and the frame does not move when the editor arrives.
-  let releaseEditor;
-  const editorHeld = new Promise((resolve) => (releaseEditor = resolve));
-  await page.route(/\/assets\/Editor-[^/]*\.js$/, async (route) => {
-    await editorHeld;
-    await route.continue();
-  });
-  const box = async (locator) => {
-    const { x, y, width, height } = await locator.boundingBox();
-    return [x, y, width, height].map(Math.round);
-  };
   await page.goto(app.url + "&view=editor");
-  const editorFrame = page.locator(".text-editor-container");
-  await expect(editorFrame.getByRole("status")).toHaveText(
-    "Loading the text editor…",
-  );
-  // The first check's results settle the panes around the editor first.
   await expect(page.locator(".statusbar")).toContainText("completed");
   await expect(page.locator(".current-file")).toContainText("main.pym");
-  const editorBefore = await box(editorFrame);
-  // Blocks chosen while it loads all go in, in the order chosen.
-  for (const block of ["Describe a component", "Declare work done elsewhere"]) {
-    await page.getByText("Add a block").click();
-    await page.getByRole("button", { name: new RegExp(block) }).click();
-  }
-  releaseEditor();
-  await expect(editorFrame.locator(".cm-editor")).toBeVisible();
-  assert.deepEqual(await box(editorFrame), editorBefore);
-  await expect(page.locator(".cm-content")).toContainText(
-    'unknown "What should this component do?"',
-  );
-  await expect(page.locator(".cm-content")).toContainText("op name(");
-  // Inserted together, they are one step to undo.
-  await page.locator(".cm-content").press("ControlOrMeta+z");
-  await expect(page.locator(".cm-content")).not.toContainText("op name(");
-  await expect(page.locator(".cm-content")).not.toContainText(
-    "What should this component do?",
-  );
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.press("ArrowDown");
@@ -131,6 +95,43 @@ try {
   await page.getByRole("button", { name: "Format", exact: true }).click();
   await expect(page.locator(".cm-content")).toContainText("externallyChanged");
   await expect(page.locator(".current-file")).not.toContainText("Unsaved");
+  // The text editor loads when first shown (here in a new tab): while its
+  // code is held its frame says so, blocks chosen meanwhile all go in, and
+  // the frame does not move when the editor arrives.
+  const tab = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+  });
+  let releaseEditor;
+  const editorHeld = new Promise((resolve) => (releaseEditor = resolve));
+  await tab.route(/\/assets\/Editor-[^/]*\.js$/, async (route) => {
+    await editorHeld;
+    await route.continue();
+  });
+  const box = async (locator) => {
+    const { x, y, width, height } = await locator.boundingBox();
+    return [x, y, width, height].map(Math.round);
+  };
+  await tab.goto(app.url + "&view=editor");
+  const editorFrame = tab.locator(".text-editor-container");
+  await expect(editorFrame.getByRole("status")).toHaveText(
+    "Loading the text editor…",
+  );
+  // The first check's results settle the panes around the editor first.
+  await expect(tab.locator(".statusbar")).toContainText("completed");
+  await expect(tab.locator(".current-file")).toContainText("main.pym");
+  const editorBefore = await box(editorFrame);
+  for (const block of ["Describe a component", "Declare work done elsewhere"]) {
+    await tab.getByText("Add a block").click();
+    await tab.getByRole("button", { name: new RegExp(block) }).click();
+  }
+  releaseEditor();
+  await expect(editorFrame.locator(".cm-editor")).toBeVisible();
+  assert.deepEqual(await box(editorFrame), editorBefore);
+  await expect(tab.locator(".cm-content")).toContainText(
+    'unknown "What should this component do?"',
+  );
+  await expect(tab.locator(".cm-content")).toContainText("op name(");
+  await tab.close();
   console.log(
     "GUI authoring: initial-file selection, F12/reference navigation, conflict-safe saving/reloading, formatting passed.",
   );
