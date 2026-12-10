@@ -448,6 +448,7 @@ export async function saveStorePreparedCheckpoint(
     signal,
   );
   await refreshStorePlanRowsLocked(store, signal);
+  keepPreparedSide(store, saved.id, prepared);
   return saved;
 }
 /** Refreshes the planning-record rows under the write lock, only when they are behind. */
@@ -790,6 +791,44 @@ function rowsSide(
   while (store.views.size > 2)
     store.views.delete(store.views.keys().next().value!);
   return side;
+}
+/** The side of the revision a prepared save just made, kept as `rowsSide`
+ * would make it (the native records read from the rows) from the index the
+ * save prepared: not indexed again. Only while that revision holds exactly
+ * the prepared snapshot, the rows reflect it, and its native plan's
+ * documents are those the prepared index held records of (a plan page that
+ * does not parse is an ordinary document to the save's index, a native one
+ * to the rows'); otherwise its side is made when it is read, as any other. */
+function keepPreparedSide(
+  store: ArchitectureStore,
+  id: string,
+  prepared: PreparedSave,
+) {
+  const record = indexRecord(store.db, version(store), id);
+  if (
+    !record ||
+    record.snapshot !== prepared.id ||
+    !rowsAt(store, record.snapshot) ||
+    store.views.has(record.chosen)
+  )
+    return;
+  const paths = nativeDocumentsOf(storedSnapshotDocuments(store, record));
+  if (
+    paths.length !== prepared.nativePaths.length ||
+    paths.some((path, i) => path !== prepared.nativePaths[i])
+  )
+    return;
+  const native = storeNativeRecords(store, record.chosen, paths);
+  store.views.set(record.chosen, {
+    view: overlayView(prepared.resident, native, {
+      id: record.chosen,
+      nativeRows: true,
+    }),
+    resident: prepared.resident,
+    native,
+  });
+  while (store.views.size > 2)
+    store.views.delete(store.views.keys().next().value!);
 }
 /** The rows reflect snapshot `snapshot`: it is the active revision's and
  * they are current. */

@@ -33,6 +33,7 @@ import {
   type AffectedRecords,
 } from "./record-changes.js";
 import type { ArchitectureDocument, ArchitectureIndex } from "./schema.js";
+import type { ResidentIndex } from "./model.js";
 import {
   nativeDocumentsOf,
   residentSide,
@@ -58,6 +59,11 @@ export interface PreparedSave {
   regression: string | null;
   /** Planning records the head has and the next design does not. */
   removed: string[];
+  /** The next design's index without its native plan's records, and that
+   * plan's documents: once saved, its revision is read as this with the
+   * records from the rows (store.ts `keepPreparedSide`), not indexed again. */
+  resident: ResidentIndex;
+  nativePaths: readonly string[];
   /** Records the save in recorded history, in its checkpoint's transaction. */
   record(
     history: RecordedHistory,
@@ -147,6 +153,8 @@ export function prepareSave(
       after: view,
     }),
     removed: before ? removedRecords(was, now) : [],
+    resident: after.resident,
+    nativePaths: after.native.paths,
     record: (history, checkpoint, snapshot, time) =>
       commitIndexChanges(
         history,
