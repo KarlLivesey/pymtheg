@@ -115,6 +115,18 @@ export interface LinkCandidatesInput extends CodeLinkOptions {
 }
 /** How many records with no link one call ranks, in plan order. */
 export const candidateRecordBound = 100;
+/** Where the next call starts (`nextAfter`): the last record ranked, by
+ * its place in plan order and its ID. */
+const cursorOf = (at: number, id: string) => `${at}:${id}`;
+function readCursor(after: string) {
+  const parts = /^(\d+):(plan:.+)$/.exec(after);
+  if (!parts)
+    throw new CodeLinkError(
+      "invalid-input",
+      `after “${after}” is not a nextAfter a candidates answer gave; call candidates without after to start again from the first record with no link.`,
+    );
+  return { at: Number(parts[1]), id: parts[2]! };
+}
 export interface LinkCandidate extends SymbolSummary {
   score: number;
   /** The record's words found in the declaration's name, the rest of its
@@ -230,6 +242,8 @@ const baseName = (name: string) =>
 function matchedWords(
   match: (token: string) => Map<string, number>,
   row: { name: string; identity: string; file: string; doc: string },
+  /** Whose words a name fills (`filled`): by default `match`'s. */
+  fill?: (token: string) => Map<string, number>,
 ) {
   const nameTokens = wordsOf(baseName(row.name));
   const name = found(match, nameTokens);
@@ -253,7 +267,11 @@ function matchedWords(
     owner: owner.words,
     path: path.words,
     doc: doc.words,
-    filled: nameTokens.length ? name.matchedTokens / nameTokens.length : 0,
+    filled: nameTokens.length
+      ? (fill
+          ? nameTokens.filter((token) => fill(token).size).length
+          : name.matchedTokens) / nameTokens.length
+      : 0,
   };
 }
 
@@ -264,8 +282,13 @@ export async function linkCandidates(
   return withStore(root, false, input.writer, async (store) => {
     const records = planningRecords(store);
     const links = readLinks(store);
+    const recordWords = (r: ArchitectureEntity) =>
+      new Set(wordsOf(`${r.name}\n${r.summary}`));
     let chosen: ArchitectureEntity[];
     let left = 0;
+    // The last record ranked, by its place in plan order.
+    let last = -1;
+    let fillWords: Set<string> | undefined;
     if (input.record !== undefined) {
       const one = selectRecord(records, input.record);
       if (!one.ok)
@@ -277,35 +300,39 @@ export async function linkCandidates(
         );
       chosen = [one.record];
     } else {
-      // The first records with no link (after `after`), in plan order;
+      // The first records with no link after the cursor, in plan order;
       // the rest are counted, not ranked: a call stays bounded however
-      // large the design.
+      // large the design. A ranking is the one every record with no link
+      // ranked together would give: what a name fills (`filled`) is read
+      // against all their words, kept as a set of words alone.
       const linked = new Set(links.map((l) => l.record));
-      const after =
-        input.after === undefined
-          ? undefined
-          : input.after.startsWith("plan:")
-            ? input.after
-            : "plan:" + input.after;
-      if (after !== undefined && !records.get(after))
-        throw new CodeLinkError(
-          "invalid-input",
-          `No planning record “${input.after}” to start after; give a record ID a candidates answer named as nextAfter.`,
-        );
-      let started = after === undefined;
-      chosen = [];
+      const cursor =
+        input.after === undefined ? undefined : readCursor(input.after);
+      fillWords = new Set();
+      // Where the cursor's record is now, and whether it names one
+      // definition still (a duplicate's second is `conflictOf` it).
+      let at: number | undefined;
+      let twice = false;
+      let position = 0;
       for (const r of records.each()) {
-        if (!started) {
-          started = r.id === after;
-          continue;
-        }
-        if (linked.has(r.id) || r.conflictOf) continue;
-        if (chosen.length < candidateRecordBound) chosen.push(r);
-        else left++;
+        if (cursor && r.id === cursor.id) at = position;
+        if (cursor && r.conflictOf === cursor.id) twice = true;
+        if (!linked.has(r.id) && !r.conflictOf)
+          for (const word of recordWords(r)) fillWords.add(word);
+        position++;
+      }
+      const from = !cursor ? -1 : at !== undefined && !twice ? at : cursor.at;
+      chosen = [];
+      position = 0;
+      for (const r of records.each()) {
+        const here = position++;
+        if (here <= from || linked.has(r.id) || r.conflictOf) continue;
+        if (chosen.length < candidateRecordBound) {
+          chosen.push(r);
+          last = here;
+        } else left++;
       }
     }
-    const recordWords = (r: ArchitectureEntity) =>
-      new Set(wordsOf(`${r.name}\n${r.summary}`));
     const wordsOfRecord = chosen.map(recordWords);
     const namesOfRecord = chosen.map((r) => namedIn(`${r.name}\n${r.summary}`));
     // Where each record is planned to live (`location`): a symbol named as
@@ -392,12 +419,12 @@ export async function linkCandidates(
         }),
       })),
       recordsLeft: left,
-      nextAfter: left ? (chosen.at(-1)?.id ?? null) : null,
+      nextAfter: left ? cursorOf(last, chosen.at(-1)!.id) : null,
       graph,
       message:
         "Candidates share words with each record's title and note; they are suggestions to review, never applied. Link the right one with add (record and the candidate's ref)." +
         (left
-          ? ` These are the first ${chosen.length} records with no link, in plan order; ${left} more have none. Link the right ones with one add (links), then call candidates again with after: nextAfter for the next ${Math.min(left, candidateRecordBound)}.`
+          ? ` These are the first ${chosen.length} records with no link, in plan order; ${left} more have none. Link the right ones with one add (links); the last page of this answer gives nextAfter, with which candidates ranks the next ${Math.min(left, candidateRecordBound)}.`
           : ""),
     });
     if (!chosen.length) return result([], null, () => undefined);
@@ -437,6 +464,7 @@ export async function linkCandidates(
     try {
       return graphStore.readCommandSnapshot(graph, () => {
         const match = matcher(usedBy.keys());
+        const fill = fillWords && matcher(fillWords);
         // Pass 1: how many declarations each word matches.
         const inNames = new Map<string, number>();
         const inDocs = new Map<string, number>();
@@ -474,7 +502,7 @@ export async function linkCandidates(
         });
         const ranked: Ranked[][] = chosen.map(() => []);
         for (const row of graphStore.symbolWordRows(graph)) {
-          const hit = matchedWords(match, row);
+          const hit = matchedWords(match, row, fill);
           const nearRecords = nearBy.get(row.id) ?? [];
           const naming = namedBy.get(row.name) ?? [];
           if (

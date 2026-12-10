@@ -157,9 +157,13 @@ function result(
     const nextOffset =
       offset + items.length < rows.length ? offset + items.length : null;
     try {
+      // candidates: the next call's start comes with the last page only,
+      // so no record of this answer is passed over unread.
+      const { nextAfter, ...rest } = view.summary;
       return output({
         ...state(job),
-        summary: view.summary,
+        summary:
+          nextAfter !== undefined && nextOffset === null ? view.summary : rest,
         failedFiles: {
           total: view.tables.failed_files.length,
           items: view.tables.failed_files.slice(0, 1),
