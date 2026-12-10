@@ -25,6 +25,7 @@
  * check ran (`watchedThroughout`): it could vouch when the check started
  * and still can at its end, with no notice since, and every folder the
  * check read is watched as the folder its watch was set on. */
+import { lstatSync } from "node:fs";
 import { basename, join } from "node:path";
 import { folderIdentity } from "../shared/file-stat.js";
 import { openDatabase, storagePath } from "../storage/local.js";
@@ -68,6 +69,9 @@ interface Vouch {
    * check, when a notice finds the file otherwise, when a later save
    * writes the path, and with the vouch. */
   own: Map<string, string | null>;
+  /** The folder digest the save that registered them left the store
+   * holding: they are its own only while the store holds it still. */
+  ownFolder: string | null;
   /** The paths of a save under way, and the notices for them held until it
    * ends: its own if it saved, counted if it did not. */
   saving: Set<string> | null;
@@ -97,6 +101,7 @@ export function vouchForReads(root: string, word: FolderWord): () => void {
     skipped: 0,
     checks: 0,
     own: new Map(),
+    ownFolder: null,
     saving: null,
     held: [],
   };
@@ -234,7 +239,7 @@ export function ownNotice(
   path: string,
   count: () => void,
 ): boolean {
-  if (designStagingName.test(basename(path))) return true;
+  if (stagingFile(root, path)) return true;
   const vouch = vouches.get(root);
   if (!vouch) return false;
   if (vouch.saving?.has(path)) {
@@ -242,9 +247,28 @@ export function ownNotice(
     return true;
   }
   if (!vouch.own.has(path)) return false;
+  // Another writer since (the CLI, say) left the store holding another
+  // folder: this save's files say nothing of it, so none is its own now.
+  if (heldDigest(root) !== vouch.ownFolder) {
+    vouch.own.clear();
+    return false;
+  }
   if (holdsWritten(root, path, vouch.own.get(path)!)) return true;
   vouch.own.delete(path);
   return false;
+}
+
+/** Whether `path` names a writer's staging file, as a design write makes
+ * it (a regular file, or already renamed into place): never a design file,
+ * and the rename that follows is noticed. A directory of that name is not
+ * one, so its notice counts. */
+function stagingFile(root: string, path: string) {
+  if (!designStagingName.test(basename(path))) return false;
+  try {
+    return lstatSync(join(root, designFolder, path)).isFile();
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
 }
 
 /** Whether the design file `path` holds `digest` (null: is absent). */
@@ -289,6 +313,7 @@ export function savingOwnFiles(
       // should any still come, are counted).
       if (vouch.own.size + writes.size > ownLimit) vouch.own.clear();
       for (const [path, digest] of writes) vouch.own.set(path, digest);
+      vouch.ownFolder = saved.to;
       carry(root, vouch, writes, saved.from, saved.to);
     }
     for (const [path, count] of held)

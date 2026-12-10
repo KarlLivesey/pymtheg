@@ -1311,6 +1311,30 @@ test("a planning record shows its requirement links to code and their state afte
         now = vouchLifetimeMs;
         await ok("overview");
         assert.equal(checks(), checked + 1);
+        // Another process's save since leaves the store holding another
+        // folder: Studio's saved file is no longer its own, so a notice of
+        // it counts, though the file still holds what Studio wrote.
+        const { ownNotice } = await import(
+          "../dist/architecture/design-vouch.js"
+        );
+        const codeLinks = new URL(
+          "../dist/architecture/code-links.js",
+          import.meta.url,
+        ).href;
+        const other = spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import { createRequirement } from ${JSON.stringify(codeLinks)}; await createRequirement({ root: ${JSON.stringify(root)}, id: "R2", title: "Another writer", trust: "source-only" });`,
+          ],
+          { encoding: "utf8" },
+        );
+        assert.equal(other.status, 0, other.stderr);
+        assert.equal(
+          ownNotice(app.service.root, "plan/records/R1.json", () => {}),
+          false,
+        );
         await retitle("Edited after the save");
         await storeHolds(
           async () => (await storedTitle("R1")) === "Edited after the save",
