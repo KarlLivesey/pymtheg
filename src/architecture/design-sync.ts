@@ -116,8 +116,11 @@ export { storeDesignContent };
 export { clearFailedWriteMark, markDesignWrite } from "./design-marks.js";
 
 /** The texts of a folder state read with its text. */
-const texts = (state: FolderState): DesignText =>
-  new Map([...state].map(([path, file]) => [path, file.text!]));
+function texts(state: FolderState): DesignText {
+  const text: DesignText = new Map();
+  for (const [path, file] of state) text.set(path, file.text!);
+  return text;
+}
 
 /** Whether a store's head holds a private source's documents, which the
  * folder does not: its plan is then more than the folder's. */
