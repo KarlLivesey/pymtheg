@@ -84,6 +84,10 @@ import {
 } from "../dist/architecture/store-design.js";
 import { recordedChangeList } from "../dist/storage/recorded-history.js";
 import {
+  readArchitectureJson,
+  withKnownJson,
+} from "../dist/architecture/json.js";
+import {
   connectionsInto,
   planRecord,
   planRecordsPage,
@@ -1261,6 +1265,22 @@ test("plan versions: built comes from code links; finish needs every item built,
       }
       await writeFile(r2, pulled);
       await codeLinkHistory(cloned);
+      // A save's plan values are its own: a read outside its async context,
+      // even while it runs, parses the text afresh.
+      const value = JSON.parse(pulled),
+        text = JSON.stringify(value);
+      let release;
+      const saving = new Promise((resolve) => (release = resolve));
+      const inside = withKnownJson([[text, value]], async () => {
+        const read = readArchitectureJson(text).value;
+        await saving;
+        return read;
+      });
+      const outside = readArchitectureJson(text).value;
+      release();
+      assert.equal(await inside, value);
+      assert.notEqual(outside, value);
+      assert.deepEqual(outside, value);
       // A read that meets a write under way waits for it: a file edited
       // outside before that write ends is loaded, not taken as the write's.
       const during = await openArchitectureStore(clone, { writer });
