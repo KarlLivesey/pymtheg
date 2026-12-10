@@ -2211,13 +2211,12 @@ test("a planning record shows its requirement links to code and their state afte
     restoreClock = () => {};
   await withStudio(
     async ({ app, ok, root }) => {
-      const { vouchLifetimeMs, vouchedReads, vouchedChecks } = await import(
-        "../dist/architecture/design-vouch.js"
-      );
+      const { vouchLifetimeMs, vouchedReads, vouchedChecks, renewalEnded } =
+        await import("../dist/architecture/design-vouch.js");
       const { designLockWaited } = await import(
         "../dist/architecture/design-lock.js"
       );
-      const { loadDesignTextForRead, readCheckEnded } = await import(
+      const { loadDesignTextForRead } = await import(
         "../dist/architecture/design-sync.js"
       );
       // A notice arriving while Studio's start-up load runs (the document
@@ -2253,8 +2252,8 @@ test("a planning record shows its requirement links to code and their state afte
         };
         await ok("overview");
         // Past the lifetime with nothing changed, a read is answered at once
-        // (vouched for) and starts the one check that renews the vouch: the
-        // read after it is vouched for, with no check of its own.
+        // (vouched for) and starts the vouch's renewal, a read-only check off
+        // the main thread: the read after it is vouched for, with no check.
         const counts = () => [
           vouchedChecks(app.service.root),
           vouchedReads(app.service.root),
@@ -2263,7 +2262,7 @@ test("a planning record shows its requirement links to code and their state afte
         const [checksAt, readsAt] = counts();
         await ok("overview");
         assert.deepEqual(counts(), [checksAt + 1, readsAt + 1]);
-        await readCheckEnded(app.service.root);
+        await renewalEnded(app.service.root);
         await ok("overview");
         assert.deepEqual(counts(), [checksAt + 1, readsAt + 2]);
         // The watch's events lost, as a full kernel queue loses them.
@@ -2281,35 +2280,22 @@ test("a planning record shows its requirement links to code and their state afte
         await ok("overview");
         assert.equal(await titleOf(), "Kept");
         // Past the vouch's lifetime, a read it still holds for exactly is
-        // answered at once (the lock is held: a check would wait for it) and
-        // starts one full check in the background, which a read meanwhile
-        // shares. The edit whose notice was lost is loaded by that check,
-        // which ends the vouch: the next read checks in full, and sees it.
-        const holder = new DatabaseSync(
-          join(dirname(storagePath(root, "planning")), "design.lock"),
-        );
-        holder.exec("BEGIN IMMEDIATE");
+        // answered at once and starts one renewal, which a read meanwhile
+        // does not start again. The renewal never loads: the edit whose
+        // notice was lost makes it withdraw the vouch, and the next read
+        // checks in full and loads it.
         now = 2 * vouchLifetimeMs;
-        const { reusedReadChecks } = await import(
-          "../dist/architecture/design-sync.js"
-        );
-        const checksBefore = vouchedChecks(app.service.root),
-          reusedBefore = reusedReadChecks();
+        const [checksBefore, readsBefore] = counts();
         assert.equal(await loadDesignTextForRead(app.service.root), "current");
-        await designLockWaited(root, (w) => w.queued + w.polling === 1);
         now = 3 * vouchLifetimeMs - 1;
         assert.equal(await loadDesignTextForRead(app.service.root), "current");
-        assert.equal(vouchedChecks(app.service.root), checksBefore + 1);
+        assert.deepEqual(counts(), [checksBefore + 1, readsBefore + 2]);
+        await renewalEnded(app.service.root);
+        assert.equal(await titleOf(), "Kept");
         now = 3 * vouchLifetimeMs + 2000;
-        holder.exec("ROLLBACK");
-        holder.close();
-        await readCheckEnded(app.service.root);
-        // The check began more than the lifetime before the lock was taken:
-        // the folder is checked again under the lock.
-        assert.equal(reusedReadChecks(), reusedBefore);
-        assert.equal(await titleOf(), "Unnoticed");
         await ok("overview");
         assert.equal(vouchedChecks(app.service.root), checksBefore + 2);
+        assert.equal(await titleOf(), "Unnoticed");
         // A folder made with its notice lost is read by the next full
         // check, but not watched: no read is vouched for while it is there.
         const design = join(root, ".pymtheg/design");
@@ -2331,7 +2317,8 @@ test("a planning record shows its requirement links to code and their state afte
         await writeFile(join(notes, "a.md"), "First\n");
         now = 5 * vouchLifetimeMs;
         await ok("overview");
-        await readCheckEnded(app.service.root);
+        await renewalEnded(app.service.root);
+        await ok("overview");
         assert.equal(await noteText(), "First\n");
         await writeFile(join(notes, "a.md"), "Second\n");
         await ok("overview");

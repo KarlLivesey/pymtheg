@@ -21,7 +21,6 @@ import {
   type Dirent,
 } from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { setImmediate } from "node:timers/promises";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sameStatKey, settledKey, statKey } from "../shared/file-stat.js";
@@ -336,10 +335,8 @@ export function blankFolder(root: string): boolean | null {
 }
 
 /**
- * The folder checked against the manifest the store keeps of it, `rowsAfter`
- * giving it a page at a time (each path and stat key, in path order, after
- * the path given, from the start for null; an empty page ends it), as
- * `streamedDigest` checks it but
+ * The folder checked against the manifest the store keeps of it, `rows`
+ * (each path and stat key) in path order, as `streamedDigest` checks it but
  * with nothing held per file or per directory, nor any directory's names
  * sorted: each row's file is looked at by its path, and read, its digest
  * compared with the row's (`digestOf`), only when its stat key is not the
@@ -352,15 +349,11 @@ export function blankFolder(root: string): boolean | null {
  * at a name no row has (a new file, or a name respelled where the old
  * spelling still opens it), at a symbolic link anywhere in the folder (a
  * path looked at through one is not the walk's), at a file a walk refuses
- * and at any error, so that the caller's walk in order decides. It gives
- * way to other work every `checkTurn` entries, between pages, so a large
- * folder's check does not hold up its process's requests: nothing it asks
- * of the store is open across a turn, and a change meanwhile is the
- * caller's to find, as one made by another process is.
+ * and at any error, so that the caller's walk in order decides.
  */
-export async function heldFolderCheck(
+export function heldFolderCheck(
   root: string,
-  rowsAfter: (after: string | null) => readonly (readonly [string, string])[],
+  rows: Iterable<readonly [string, string]>,
   /** A row's digest, by its path. */
   digestOf: (path: string) => string | undefined,
   /** Whether every one of `paths` is a row's path. */
@@ -371,12 +364,7 @@ export async function heldFolderCheck(
     file: FolderFile,
     entry: { digest: string; stat: string },
   ) => void,
-): Promise<{
-  blank: boolean;
-  files: number;
-  rows: number;
-  known: number;
-} | null> {
+): { blank: boolean; files: number; rows: number; known: number } | null {
   const top = join(root, designFolder);
   try {
     lstatSync(top);
@@ -386,25 +374,22 @@ export async function heldFolderCheck(
   }
   // A folder left to a walk in path order.
   const inOrder = () => Error("Left to a walk in path order");
-  let files = 0,
-    looked = 0;
-  const turn = () => ++looked % checkTurn === 0 && setImmediate();
+  let files = 0;
   const batch: string[] = [];
   const asked = () => {
     if (batch.length && !listed(batch)) throw inOrder();
     batch.length = 0;
   };
-  const count = async (directory: string, prefix: string) => {
+  const count = (directory: string, prefix: string) => {
     const info = lstatSync(directory);
     if (!info.isDirectory() || info.isSymbolicLink()) throw inOrder();
     walkedFolders.getStore()?.add(prefix.slice(0, -1));
     const entries = opendirSync(directory);
     try {
       for (let entry; (entry = entries.readSync()); ) {
-        await turn();
         const name = prefix + entry.name;
         if (entry.isDirectory())
-          await count(directory + sep + entry.name, name + "/");
+          count(directory + sep + entry.name, name + "/");
         else if (!entry.isFile()) throw inOrder();
         else if (!designStagingName.test(entry.name) && designPath(name)) {
           batch.push(name);
@@ -416,7 +401,7 @@ export async function heldFolderCheck(
       entries.closeSync();
     }
   };
-  await count(top, "");
+  count(top, "");
   asked();
   let total = 0,
     blank = true,
@@ -424,15 +409,7 @@ export async function heldFolderCheck(
     known = 0;
   const base = top + sep,
     largest = BigInt(architectureLimits.documentBytes);
-  const rows = function* () {
-    let page = rowsAfter(null);
-    while (page.length) {
-      yield* page;
-      page = rowsAfter(page[page.length - 1]![0]);
-    }
-  };
-  for (const [path, stat] of rows()) {
-    if (manifestRows % checkTurn === 0) await setImmediate();
+  for (const [path, stat] of rows) {
     manifestRows++;
     let file;
     try {
@@ -468,9 +445,6 @@ export async function heldFolderCheck(
   }
   return { blank: blank && known === files, files, rows: manifestRows, known };
 }
-
-/** How many entries `heldFolderCheck` looks at between turns it gives way. */
-const checkTurn = 1024;
 
 /** Only files init makes, as init makes them (or some of them, when init
  * stopped part way): a folder with no design in it. */
