@@ -498,13 +498,17 @@ export function parseDesignWithPlan(
       const path = `plan/records/${name}.json`;
       const record = json(path) as { id: string };
       const valid = validFile(path, planItemSchema, record);
+      // The store holds each record in the form every writer gives it
+      // (`recordText`), whatever form its file has: what a load stores does
+      // not depend on the folder's bytes.
+      const own = canonicalFrom(record, valid);
       if (recordDigests) {
-        const text = pretty(canonicalFrom(record, valid));
+        const text = pretty(own);
         digests.push(
           text === files.get(recordFile(record)) ? null : fileDigest(text),
         );
       }
-      return record;
+      return own;
     });
     if (recordDigests) digestsOut = digests;
     const native = nativePlanText(

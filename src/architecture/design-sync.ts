@@ -1170,10 +1170,24 @@ async function reconcile(
     // Changed since it was held: compared with its own text of the folder
     // it loaded when that differs from the folder's bytes (`heldRender`).
     const heldAs = meta(store, heldRender) ?? last;
+    // The folder held may keep files in their author's form (left by a
+    // save of this release, or of an earlier one since, which knows nothing
+    // of them): its digest then differs from the store's own text with
+    // nothing changed in the store. A store whose head is the revision the
+    // folder was held at, with its design changes tracked and none since and
+    // no write under way, has not changed, whatever the folder's form.
+    const unchangedSinceHeld =
+      meta(store, tracked) === trackedForm &&
+      meta(store, writtenRevision) ===
+        (storeActiveRevisionId(store) ?? undefined) &&
+      !seen.length &&
+      meta(store, dirty) === undefined;
     const storeChanged =
       last === undefined
         ? !empty(held)
-        : heldDigest !== heldAs && wholeTextDigest(designText(held)) !== last;
+        : !unchangedSinceHeld &&
+          heldDigest !== heldAs &&
+          wholeTextDigest(designText(held)) !== last;
     if (storeChanged && (digest === last || wholeTextDigest(text) === last)) {
       await saveDesignText(store);
       return "written" as const;

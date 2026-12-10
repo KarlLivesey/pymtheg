@@ -14,7 +14,7 @@
  * store's own form is made whole once, as it was before them.
  */
 import type { DatabaseSync as Database } from "node:sqlite";
-import { folderDigest } from "./design-folder.js";
+import { folderDigest, heldDigestMark as heldMark } from "./design-folder.js";
 
 const table =
   "CREATE TABLE IF NOT EXISTS design_text_own (path TEXT PRIMARY KEY, digest TEXT NOT NULL)";
@@ -68,6 +68,32 @@ export function writeOwn(
   db.prepare(
     "INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
   ).run(ownMark, digest);
+}
+
+/** The own-text digest of `path`'s file when it is kept in its author's
+ * form and the entries describe the folder the store holds. */
+export function ownOf(db: Database, path: string): string | undefined {
+  const held = db
+    .prepare("SELECT value FROM meta WHERE key = ?")
+    .get(heldMark)?.value;
+  if (typeof held !== "string" || !ownDescribes(db, held)) return undefined;
+  const row = db
+    .prepare("SELECT digest FROM design_text_own WHERE path = ?")
+    .get(path);
+  return row ? String(row.digest) : undefined;
+}
+
+/** Whether the entries describe the folder the store holds (`held`, its
+ * digest), read without the entries. */
+export function ownDescribes(db: Database, held: string | undefined) {
+  return (
+    held !== undefined &&
+    db.prepare("SELECT value FROM meta WHERE key = ?").get(ownMark)?.value ===
+      held &&
+    !!db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'design_text_own'")
+      .get()
+  );
 }
 
 /** The folder as the store would write it (`heldRender`): each file's

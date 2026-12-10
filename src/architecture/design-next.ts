@@ -31,6 +31,7 @@ import {
   type DesignContent,
   type DesignText,
 } from "./design-text.js";
+import { ownOf } from "./design-own.js";
 import type { DesignData } from "./history.js";
 import {
   nativePlanDocuments,
@@ -488,6 +489,7 @@ function pageChanges(
   if (
     fileDigest(made.get("plan/document.json")!) ===
       folder.get("plan/document.json") ||
+    !changed.length ||
     (heldDocument !== undefined &&
       JSON.stringify(heldDocument) === JSON.stringify(first.document))
   )
@@ -534,6 +536,7 @@ function pageChanges(
         before,
         after,
         sameOrder,
+        ownOf(store.db, "plan/order") !== undefined,
       ) ||
         streamedOrder(
           store.db,
@@ -586,6 +589,8 @@ function heldOrder(
   after: ReadonlyMap<string, SplitPlan | null>,
   /** The order is known to be the folder's. */
   sameOrder: boolean,
+  /** The folder's order file is kept in its author's form. */
+  authorForm: boolean,
 ): NextOrder | false {
   // The new IDs (none when the order is the folder's, whichever pages
   // changed): past the last held page's earlier records, then a new page's.
@@ -623,8 +628,12 @@ function heldOrder(
     return false;
   }
   if (fileDigest(text) !== folder.get("plan/order")) return false;
+  // Only an order file in the store's own form (one name a line, nothing
+  // else) is added to; one kept in its author's form (design-own.ts) is
+  // made whole instead.
+  if (authorForm) return false;
   const lines = text.split("\n");
-  if (lines.pop() !== "") return false;
+  if (lines.pop() !== "" || lines.includes("")) return false;
   const names = new Set(lines);
   if (names.size !== lines.length) return { duplicate: true };
   const appended = added.map(fileName);

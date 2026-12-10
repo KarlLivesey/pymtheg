@@ -176,6 +176,10 @@ export function holdFolderChanges(
   digest: string,
   seen: readonly string[],
   also: Record<string, string | null> = {},
+  /** The files in their author's form as the caller found them in its own
+   * walk of the manifest: the entries it no longer keeps, and the folder as
+   * the store would write it (null when none is kept). */
+  ownHold?: { drop: string[]; render: string | null },
 ) {
   const now = BigInt(Date.now()) * 1_000_000n;
   const entries = new Map(
@@ -187,6 +191,16 @@ export function holdFolderChanges(
       },
     ]),
   );
+  if (ownHold)
+    return hold(
+      store,
+      digest,
+      seen,
+      also,
+      { kept: new Map(), change: { drop: ownHold.drop } },
+      ownHold.render,
+      () => writeManifestChanges(store.db, entries, digest),
+    );
   const own = carryOwn(store, (path) => !changes.has(path));
   let render: string | null = null;
   if (own.kept.size > 0) {
