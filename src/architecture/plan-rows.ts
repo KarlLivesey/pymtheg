@@ -240,12 +240,30 @@ export const factsRule = "1";
 
 export { planItemsOf };
 
+/** A page cache bound for a rows write, in KiB (SQLite's negative form):
+ * many rows and their indexes are written and sorted within it rather than
+ * the connection's smaller default, with fewer passes over the file and
+ * the sort's temporary files; the same rows either way. */
+const rowsWriteCache = -65536;
+
 /** The rows brought to revision `snapshot`, whose documents are `now` (path
  * to content hash) and read with `text`, in the caller's transaction.
  * Rows of the current rule start from the revision they reflect, so only
  * documents whose content changed are read, and in those only the records
  * that changed are rewritten; rows of another rule are rebuilt. */
-function applyPlanRows(
+function applyPlanRows(...args: Parameters<typeof writeRows>): void {
+  const [db] = args;
+  const before = Number(db.prepare("PRAGMA cache_size").get()?.cache_size);
+  db.exec(`PRAGMA cache_size=${rowsWriteCache}`);
+  try {
+    writeRows(...args);
+  } finally {
+    db.exec(`PRAGMA cache_size=${before}`);
+  }
+}
+
+/** `applyPlanRows`' write. */
+function writeRows(
   db: Database,
   snapshot: string,
   now: ReadonlyMap<string, string | undefined>,
@@ -309,6 +327,10 @@ function applyPlanRows(
   const addHistory = db.prepare(
     "INSERT INTO plan_record_history (checkpoint, document, id, change, body) VALUES (?, ?, ?, ?, ?)",
   );
+  // Every record of a document as added, in its order, from its rows.
+  const addedHistory = db.prepare(
+    "INSERT INTO plan_record_history (checkpoint, document, id, change, body) SELECT ?1, document, id, 'added', body FROM plan_records WHERE document = ?2 ORDER BY position",
+  );
   // History starts where the rows were already current: a full rebuild
   // (rows of an older store) records nothing.
   const recording = checkpoint !== undefined && incremental;
@@ -339,7 +361,9 @@ function applyPlanRows(
       ]),
     );
     const itemBodies = items.map((item) => JSON.stringify(item));
-    if (recording)
+    // A document with no rows before has every record added, as its rows
+    // now hold them: recorded from those rows once written (below).
+    if (recording && rows.length)
       recordChanges(
         rows.map((r) => ({ id: String(r.id), body: String(r.body) })),
         items.map((item, position) => ({
@@ -355,7 +379,8 @@ function applyPlanRows(
       const exactBody = exactText === body ? null : exactText;
       const old = held.get(position);
       held.delete(position);
-      if (old === JSON.stringify([body, exactBody])) return;
+      if (old !== undefined && old === JSON.stringify([body, exactBody]))
+        return;
       if (old !== undefined) {
         removeRecord.run(path, position);
         removeLinks.run(path, position);
@@ -395,6 +420,7 @@ function applyPlanRows(
         link.run(path, position, ordinal, "plan:" + item.id, l.kind, l.target),
       );
     });
+    if (recording && !rows.length) addedHistory.run(checkpoint, path);
     // Records past the document's new end.
     for (const position of held.keys()) {
       removeRecord.run(path, position);
