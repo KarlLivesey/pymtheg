@@ -132,7 +132,11 @@ function affectedSince(
   head: string,
 ): Set<string> | string {
   const db = store.db;
-  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'").get())
+  if (
+    !db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'")
+      .get()
+  )
     return "no record changes kept";
   const steps = savesBetween(db, earlier.revision, head);
   if (typeof steps === "string") return steps;

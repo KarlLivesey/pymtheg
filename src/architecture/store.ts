@@ -5,10 +5,7 @@
  * functions in the `store-*` modules; the store record holds the open
  * database, its read-only flag, the index cache and the background index
  * readers, and the functions here take it as their first argument. */
-import {
-  codeLinkChanges,
-  countCodeLinkChanges,
-} from "./code-link-changes.js";
+import { codeLinkChanges, countCodeLinkChanges } from "./code-link-changes.js";
 import { withWriteLock } from "../storage/write-lock.js";
 import {
   branchCounts,
