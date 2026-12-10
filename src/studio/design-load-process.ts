@@ -47,8 +47,12 @@ export interface DesignLoad {
 }
 
 /** The child's Node options: this process's own, as `fork` gives by
- * default. */
-const childExecArgv = (): string[] => [...process.execArgv];
+ * default, with a small young generation: the load's short-lived objects
+ * are collected sooner, which lowers its peak for a little more time. */
+const childExecArgv = (): string[] => [
+  ...process.execArgv,
+  "--max-semi-space-size=4",
+];
 
 /** How long an ended child has between SIGTERM and SIGKILL, as for other
  * child processes (backends/process.ts). */
