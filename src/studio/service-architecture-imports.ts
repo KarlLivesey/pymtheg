@@ -36,7 +36,7 @@ import * as architectureAccess from "./service-architecture-access.js";
 import {
   commitStoreHistory,
   readStoreDocument,
-  readStoreIndexAsync,
+  readStoreIndexKeptAsync,
   saveStoreCheckpoint,
   type ArchitectureStore,
 } from "../architecture/store.js";
@@ -135,7 +135,7 @@ export async function previewArchitectureImport(
       if (mode !== "add" && mode !== "refresh")
         throw new StudioError(400, "Choose add or refresh");
       const store = await architectureAccess.open(imports.architecture),
-        head = store ? await readStoreIndexAsync(store) : undefined;
+        head = store ? await readStoreIndexKeptAsync(store) : undefined;
       const current = head
         ? head.documents.map((d) => readStoreDocument(store!, head.id, d.path))
         : [];
@@ -210,7 +210,7 @@ export async function commitPreparedArchitectureImport(
       if (owned.aborted) throw new StudioError(409, "Import cancelled");
       const inUse = importRemovesRecordsInUse(
         store,
-        await readStoreIndexAsync(store),
+        await readStoreIndexKeptAsync(store),
         plan.index,
       );
       if (inUse) throw new ArchitectureConflict(inUse);
@@ -244,7 +244,7 @@ async function commitArchitectureImport(
     invalidPlanIn(documents);
   if (problem) throw new StudioError(400, problem);
   const store = (await architectureAccess.open(imports.architecture, true))!,
-    head = await readStoreIndexAsync(store),
+    head = await readStoreIndexKeptAsync(store),
     current = head
       ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))
       : [];
@@ -358,7 +358,7 @@ export async function previewArchitectureHistory(
       }
       const store = await architectureAccess.open(imports.architecture),
         head =
-          (store ? await readStoreIndexAsync(store) : undefined)?.id ?? null;
+          (store ? await readStoreIndexKeptAsync(store) : undefined)?.id ?? null;
       if (owned.aborted)
         throw new StudioError(409, "History preview cancelled");
       const token = randomUUID();

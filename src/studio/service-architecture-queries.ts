@@ -66,7 +66,7 @@ import {
   exportStoreHistoryReport,
   readStoreDocument,
   readStoreDraft,
-  readStoreIndexAsync,
+  readStoreIndexKeptAsync,
   readStoreRevisionView,
   readStoreRowsView,
   readStoreViewAsync,
@@ -224,8 +224,8 @@ export async function architectureOverview(
   if (!summary) {
     const store = await architectureAccess.open(architecture);
     if (!store) return overviewOf(null, null, null);
-    const head = await readStoreIndexAsync(store),
-      index = revision ? await readStoreIndexAsync(store, revision) : head;
+    const head = await readStoreIndexKeptAsync(store),
+      index = revision ? await readStoreIndexKeptAsync(store, revision) : head;
     return overviewOf(store, head, index);
   }
   // One open: the view and every read after it use the same store.

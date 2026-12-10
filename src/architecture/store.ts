@@ -82,7 +82,6 @@ import {
   indexRecord,
   copyIndex,
   keepIndex,
-  presentIndex,
   checkDocumentUtf8,
   readDocument,
   snapshotIdentityWarning,
@@ -299,7 +298,7 @@ export function storeContentStorage(
 async function currentDigestForm(store: ArchitectureStore) {
   if (digestFormCurrent(store.db)) return;
   const headId = activeRevisionId(store.db);
-  const head = headId ? await readStoreIndexAsync(store, headId) : null;
+  const head = headId ? await readStoreIndexKeptAsync(store, headId) : null;
   adoptDigestForm(store.db, head, headId, () => activeRevisionId(store.db));
 }
 export async function saveStoreCheckpoint(
@@ -675,20 +674,31 @@ export async function withdrawStoreBranchReview(
     signal,
   );
 }
+/** Revision `id`'s whole index (the active revision's when left out), a
+ * copy the caller may change; null when the store has no such revision. */
 export function readStoreIndex(
+  store: ArchitectureStore,
+  id?: string,
+): ArchitectureIndex | null {
+  const index = readStoreIndexKept(store, id);
+  return index && copyIndex(index);
+}
+/** `readStoreIndex` without the copy: the index the store keeps, frozen
+ * (`keepIndex`), for a reader that only reads it. */
+export function readStoreIndexKept(
   store: ArchitectureStore,
   id?: string,
 ): ArchitectureIndex | null {
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   const cached = store.cache.get(record.chosen);
-  if (cached) return copyIndex(cached);
+  if (cached) return cached;
   const raw = JSON.parse(record.json) as StoredIndexRecord;
   const index =
     raw.indexVersion === architectureIndexVersion
       ? indexSchema.parse(raw)
       : indexArchitecture(snapshotDocuments(store, record));
-  return presentIndex(
+  return keepIndex(
     store.cache,
     record.chosen,
     record.snapshot,
@@ -706,7 +716,7 @@ export function readStoreView(
   store: ArchitectureStore,
   id?: string,
 ): ArchitectureView | null {
-  const index = readStoreIndex(store, id);
+  const index = readStoreIndexKept(store, id);
   return index && indexView(index);
 }
 /** `readStoreView`, indexing in the architecture worker when needed. */
@@ -714,7 +724,7 @@ export async function readStoreViewAsync(
   store: ArchitectureStore,
   id?: string,
 ): Promise<ArchitectureView | null> {
-  const index = await readStoreIndexAsync(store, id);
+  const index = await readStoreIndexKeptAsync(store, id);
   return index && indexView(index);
 }
 /** `readStoreViewAsync` with the native plan's records read from the rows
@@ -989,7 +999,16 @@ export async function readStoreRevisionView(
     return readStoreViewAsync(store, id);
   return storeRecordSide(store, id)?.side.view ?? null;
 }
+/** `readStoreIndex`, indexing in the architecture worker when needed. */
 export async function readStoreIndexAsync(
+  store: ArchitectureStore,
+  id?: string,
+): Promise<ArchitectureIndex | null> {
+  const index = await readStoreIndexKeptAsync(store, id);
+  return index && copyIndex(index);
+}
+/** `readStoreIndexKept`, indexing in the architecture worker when needed. */
+export async function readStoreIndexKeptAsync(
   store: ArchitectureStore,
   id?: string,
 ): Promise<ArchitectureIndex | null> {
@@ -1010,7 +1029,7 @@ async function readInWorker(
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   const cached = store.cache.get(record.chosen);
-  if (cached) return copyIndex(cached);
+  if (cached) return cached;
   const raw = JSON.parse(record.json) as StoredIndexRecord;
   const index =
     raw.indexVersion === architectureIndexVersion
@@ -1019,7 +1038,7 @@ async function readInWorker(
           snapshotDocuments(store, record),
           store.readAbort.signal,
         );
-  return presentIndex(
+  return keepIndex(
     store.cache,
     record.chosen,
     record.snapshot,
@@ -1140,7 +1159,7 @@ export function storeTextOfHash(
  * built from what is left; the checkpoint's label and source go too.
  */
 export function exportStoreBundle(store: ArchitectureStore, revision: string) {
-  const index = readStoreIndex(store, revision);
+  const index = readStoreIndexKept(store, revision);
   if (!index) throw Error("Unknown architecture revision");
   const stored = index.documents.map((d) =>
     readStoreDocument(store, revision, d.path),

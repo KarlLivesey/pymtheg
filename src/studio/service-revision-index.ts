@@ -11,7 +11,7 @@ import type {
 } from "../architecture/schema.js";
 import { resolveArchitectureTarget } from "../architecture/planning.js";
 import {
-  readStoreIndexAsync,
+  readStoreIndexKeptAsync,
   readStoreRevisionView,
   readStoreRowsView,
   storeActiveRevisionId,
@@ -72,7 +72,7 @@ export async function revisionIndex(
 ) {
   const store = await architectureAccess.open(access);
   if (!store) return null;
-  const index = await readStoreIndexAsync(store, revision || undefined);
+  const index = await readStoreIndexKeptAsync(store, revision || undefined);
   if (!index) {
     if (revision) throw new StudioError(404, "Architecture revision not found");
     return null;
