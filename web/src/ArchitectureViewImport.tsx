@@ -46,7 +46,10 @@ export function ArchitectureViewImport({
       </p>
       <label>
         Import action
+        {/* Opened from the header, wherever the page is scrolled: the form
+            takes focus, which brings it into view. */}
         <select
+          autoFocus
           aria-label="Import action"
           value={refreshSource}
           onChange={(e) => setRefreshSource(e.target.value)}

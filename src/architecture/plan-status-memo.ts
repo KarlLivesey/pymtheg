@@ -93,6 +93,42 @@ export function keptAnswer<T>(
   return value;
 }
 
+/** `keptAnswer` of an answer made asynchronously, under a key that may be
+ * read asynchronously: the key is taken before and after `make` settles,
+ * and an answer is kept only when it held throughout and `keep` takes it. A
+ * failed `make` keeps nothing. */
+export async function keptAnswerAsync<T>(
+  root: string,
+  name: string,
+  key: () => string | null | Promise<string | null>,
+  make: () => Promise<T>,
+  keep: (value: T) => boolean = () => true,
+): Promise<T> {
+  keptAnswerHooks.beforeKey?.();
+  const before = await key();
+  const answers = kept.get(root);
+  const found = answers?.get(name);
+  if (before !== null && found?.key === before) {
+    kept.delete(root);
+    kept.set(root, answers!);
+    return found.value as T;
+  }
+  const value = await make();
+  const held = kept.get(root);
+  if (before === null || !keep(value) || (await key()) !== before) {
+    held?.delete(name);
+    if (held?.size === 0) kept.delete(root);
+    return value;
+  }
+  kept.delete(root);
+  kept.set(
+    root,
+    (held ?? (new Map() as Kept)).set(name, { key: before, value }),
+  );
+  if (kept.size > keptProjectLimit) kept.delete(kept.keys().next().value!);
+  return value;
+}
+
 /** Drops what a project keeps: its Studio or agent workspace closed (a
  * command's short-lived service does not, so a write keeps them). Both the
  * root as given and as resolved (`projectRoot`, the key reads use). */
