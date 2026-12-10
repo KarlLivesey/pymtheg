@@ -16,8 +16,9 @@ import {
 import type { DesignLoadMessage } from "./design-load-process.js";
 
 // This process ends with its load: its connection may keep a larger page
-// cache, whose memory goes back when the process does.
-useLoadPageCache(32768);
+// cache, whose memory goes back when the process does. 8 MiB: at 100k
+// records most of a larger cache's speed-up for a fraction of its memory.
+useLoadPageCache(8192);
 const stop = new AbortController();
 const told = new Promise<string | null>((resolve) => {
   process.on("message", (message: unknown) => {
