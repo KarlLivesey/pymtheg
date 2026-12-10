@@ -512,6 +512,66 @@ test("invalid requests, missing content and busy stores return actionable errors
     } finally {
       Object.assign(hooks, original);
     }
+    // Studio's start-up load runs in a process of its own. One that stops
+    // while it holds the design lock (killed) saved nothing: the reads that
+    // shared it do not take it, and the next read loads the folder itself.
+    // On a copy no Studio watches, with a document added to its folder.
+    const { shareReadCheck, loadDesignTextForRead } = await import(
+      "../dist/architecture/design-sync.js"
+    );
+    const { loadInChild } = await import(
+      "../dist/studio/design-load-process.js"
+    );
+    const copy = await mkdtemp(join(tmpdir(), "pym-arch-killed-"));
+    try {
+      await cp(root, copy, { recursive: true });
+      await writeFile(
+        join(copy, ".pymtheg/design/documents/later.md"),
+        "# Later\n",
+      );
+      // The store's write lock, held: the load takes the design lock, then
+      // waits for this one.
+      const store = new DatabaseSync(storagePath(copy, "planning"));
+      store.exec("BEGIN IMMEDIATE");
+      const shared = shareReadCheck(copy, () =>
+        loadInChild(copy, new AbortController().signal),
+      );
+      // Until the load holds the design lock: taking it fails.
+      const designLock = new DatabaseSync(
+        join(dirname(storagePath(copy, "planning")), "design.lock"),
+      );
+      designLock.exec("PRAGMA busy_timeout = 0");
+      for (;;) {
+        try {
+          designLock.exec("BEGIN IMMEDIATE");
+          designLock.exec("ROLLBACK");
+        } catch {
+          break;
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      designLock.close();
+      const child = spawnSync("pgrep", ["-f", `design-load-child.js ${copy}`], {
+        encoding: "utf8",
+      }).stdout.trim();
+      process.kill(Number(child), "SIGKILL");
+      await assert.rejects(shared, /stopped before it ended/);
+      store.exec("ROLLBACK");
+      store.close();
+      assert.equal(await loadDesignTextForRead(copy), "rebuilt");
+      const held = new DatabaseSync(storagePath(copy, "planning"), {
+        readOnly: true,
+      });
+      try {
+        assert.ok(
+          held.prepare("SELECT 1 FROM documents WHERE path = 'later.md'").get(),
+        );
+      } finally {
+        held.close();
+      }
+    } finally {
+      await rm(copy, { recursive: true, force: true });
+    }
   }));
 
 test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>
