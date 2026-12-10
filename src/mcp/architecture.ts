@@ -13,6 +13,7 @@ import {
   searchListingInIndexOrder,
 } from "../architecture/plan-entities.js";
 import type { SearchListing } from "../architecture/plan-entity.js";
+import { jsonReadable, readFresh } from "../architecture/plan-rows.js";
 import {
   planCodeStatuses,
   PlanVersionError,
@@ -401,6 +402,9 @@ export function registerArchitectureTools(
             }
             case "records": {
               const shown = await shownStatus(access, root, index, a.revision);
+              // The store the records are read from, opened before them (no
+              // await after the records are read).
+              const store = await architectureAccess.open(access.architecture);
               const records = await planningRecords();
               const query = a.query.toLowerCase();
               // Every record is matched as its listing, as Studio's records page
@@ -439,36 +443,50 @@ export function registerArchitectureTools(
               // (`searchRows`, as Studio's records page reads them), so a page
               // costs the same wherever it is; its matches are the walk's
               // (owner and kind alone).
-              const blocks = query
-                ? undefined
-                : records.searchRows?.({
-                    owner: a.owner,
-                    kind: a.kind,
-                    query: "",
-                    codeStatuses: {},
-                  });
-              if (!blocks) return output(paged(matching(index), show));
-              let total = 0;
-              const items: unknown[] = [];
-              const end = a.offset + a.limit;
-              for (const e of blocksInIndexOrder(index, records, blocks)) {
-                if ("tally" in e) {
-                  const matched = e.tally().matched;
-                  const from = Math.max(a.offset - total, 0),
-                    to = Math.min(end - total, matched);
-                  if (from < to)
-                    for (const listed of e.page(from, to - from))
-                      items.push(show({ ...listed, status: shown(listed) }));
-                  total += matched;
-                } else if (
-                  (!a.owner || e.owner === a.owner) &&
-                  (!a.kind || e.kind === a.kind)
-                ) {
-                  if (total >= a.offset && total < end)
-                    items.push(show({ ...e, status: shown(e) }));
-                  total++;
+              // A filter SQLite would read otherwise (a lone surrogate) is
+              // matched by the walk.
+              const sqlReads =
+                !query &&
+                (!a.owner || jsonReadable(a.owner)) &&
+                (!a.kind || jsonReadable(a.kind));
+              const pageOf = () => {
+                const blocks = sqlReads
+                  ? records.searchRows?.({
+                      owner: a.owner,
+                      kind: a.kind,
+                      query: "",
+                      codeStatuses: {},
+                    })
+                  : undefined;
+                if (!blocks) return undefined;
+                let total = 0;
+                const items: unknown[] = [];
+                for (const e of blocksInIndexOrder(index, records, blocks)) {
+                  if ("tally" in e) {
+                    const matched = e.tally().matched;
+                    const from = Math.max(a.offset - total, 0),
+                      to = Math.min(end - total, matched);
+                    if (from < to)
+                      for (const listed of e.page(from, to - from))
+                        items.push(show({ ...listed, status: shown(listed) }));
+                    total += matched;
+                  } else if (
+                    (!a.owner || e.owner === a.owner) &&
+                    (!a.kind || e.kind === a.kind)
+                  ) {
+                    if (total >= a.offset && total < end)
+                      items.push(show({ ...e, status: shown(e) }));
+                    total++;
+                  }
                 }
-              }
+                return { total, items };
+              };
+              const end = a.offset + a.limit;
+              // Each document's tally and slice read in one read
+              // transaction: a save between them is in both or neither.
+              const found = store ? readFresh(store.db, pageOf) : pageOf();
+              if (!found) return output(paged(matching(index), show));
+              const { total, items } = found;
               return output({
                 ...common,
                 total,
