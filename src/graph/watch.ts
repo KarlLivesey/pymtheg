@@ -143,20 +143,22 @@ async function watchTree(
       { code: "EWATCHCAP" },
     );
   const before = folderIdentity(join(state.root, folder));
-  const watcher = watch(join(state.root, folder), (event, name) => {
-    if (state.closed) return;
-    if (name === null) {
-      // The folder's events were dropped: read all of it again.
-      state.changed(folder);
-      return;
-    }
-    const path = folder ? `${folder}/${name}` : name;
-    // A folder there now (never a link: the walk enters none) is noticed
-    // once it is watched, so nothing written in it after its notice is
-    // missed; anything else is noticed at once.
-    if (folderIdentity(join(state.root, path)) === null) state.changed(path);
-    else void enter(state, path, String(name), ignored, event === "rename");
-  });
+  let watcher: FSWatcher;
+  try {
+    // A folder replaced by a link after its parent listed it is watched
+    // through the link (the watch follows it): a race between the listing
+    // and the watch, bounded by `maxWatchedFolders` like any folder.
+    watcher = watch(join(state.root, folder), (event, name) =>
+      noticed(state, folder, ignored, event, name),
+    );
+  } catch (error) {
+    // Gone since its parent listed it (a tree replaced while it is walked):
+    // its parent's notice of it reads it again. Only the root's absence, or
+    // an error that means watching cannot work, ends the watch.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (folder && (code === "ENOENT" || code === "ENOTDIR")) return;
+    throw error;
+  }
   watcher.on("error", (error) => {
     // A deleted folder's watch ends: its parent reported the deletion.
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
@@ -180,6 +182,34 @@ async function watchTree(
     const decision = entered(state, path, entry.name, ignored);
     if (!decision.skip) await watchTree(state, path, decision.ignored);
   }
+}
+
+/** One event in a watched folder. */
+function noticed(
+  state: ProjectWatch,
+  folder: string,
+  ignored: boolean,
+  event: string,
+  name: string | Buffer | null,
+): void {
+  if (state.closed) return;
+  if (name === null) {
+    // The folder's events were dropped: read all of it again.
+    state.changed(folder);
+    return;
+  }
+  const entry = String(name);
+  const path = folder ? `${folder}/${entry}` : entry;
+  // A folder there now (never a link: the walk enters none) is noticed
+  // once it is watched, so nothing written in it after its notice is
+  // missed; anything else is noticed at once.
+  if (folderIdentity(join(state.root, path)) !== null)
+    return void enter(state, path, entry, ignored, event === "rename");
+  // A watched folder moved out, or replaced by a file or link: its watches
+  // (following the folder wherever it went) end.
+  if (event === "rename" && state.watchers.has(path))
+    unwatchFolder(state, path);
+  state.changed(path);
 }
 
 /**
