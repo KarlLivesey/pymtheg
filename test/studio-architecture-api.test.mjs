@@ -2198,12 +2198,22 @@ test("a planning record shows its requirement links to code and their state afte
   // A notice the kernel drops (a full event queue, which Node does not
   // report) leaves reads to the watch's word no longer than its lifetime:
   // within it a read is not checked, after it a read checks in full.
-  // Held from before Studio starts, so its start-up load waits for it.
-  let startLock, startDocument;
+  // Held from before Studio starts, so its start-up load waits for it. The
+  // vouch's clock is the test's from then on too, so every check the block
+  // makes is timed on it (a vouch timed on the real clock would read as
+  // fresh, however far the test's clock moves).
+  const { setVouchClock } = await import(
+    "../dist/architecture/design-vouch.js"
+  );
+  let startLock,
+    startDocument,
+    now = 0,
+    restoreClock = () => {};
   await withStudio(
     async ({ app, ok, root }) => {
-      const { setVouchClock, vouchLifetimeMs, vouchedReads, vouchedChecks } =
-        await import("../dist/architecture/design-vouch.js");
+      const { vouchLifetimeMs, vouchedReads, vouchedChecks } = await import(
+        "../dist/architecture/design-vouch.js"
+      );
       const { designLockWaited } = await import(
         "../dist/architecture/design-lock.js"
       );
@@ -2224,8 +2234,6 @@ test("a planning record shows its requirement links to code and their state afte
       await app.designLoaded;
       assert.equal(vouchedChecks(app.service.root), 2);
       while (app.design.loading) await app.design.loading;
-      let now = 0;
-      const restoreClock = setVouchClock(() => now);
       try {
         const titleOf = async () => {
           const reading = await openArchitectureStore(root, {
@@ -2355,8 +2363,10 @@ test("a planning record shows its requirement links to code and their state afte
         join(dirname(storagePath(root, "planning")), "design.lock"),
       );
       startLock.exec("BEGIN IMMEDIATE");
+      restoreClock = setVouchClock(() => now);
     },
   );
+  restoreClock();
   // Closing Studio drops the project's kept code statuses; however many
   // projects are read in turn, at most a few keep answers.
   assert.equal(keptProjects(), 0);
