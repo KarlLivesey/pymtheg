@@ -10,11 +10,13 @@ import { compareText, push2 } from "./resolve-index.js";
 import { embedsExternal } from "./resolve-reach.js";
 import {
   hiddenAnswers,
+  importGraph,
   type ImplementsReuse,
   pairKey,
   type Previous,
   previousFor,
 } from "./resolve-implements-reuse.js";
+import { directoryOf } from "./gomod.js";
 import { pkgOf } from "./resolve-scope.js";
 import { viewOf } from "./resolve-select.js";
 import type { GoResolver } from "./resolve.js";
@@ -123,8 +125,9 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
         files: parts.files.map(([path, part]) => [
           path,
           part,
-          r.files.get(path)?.pkg?.key ?? "",
+          directoryOf(path),
         ]),
+        packages: importGraph(r),
         hidden,
       },
     };
@@ -494,7 +497,7 @@ function makeDecisions(
   count("go.typeInterfacePairsSkipped", skipped);
   count("go.typeInterfacePairsReused", reused);
   count("go.implementsHiddenKeys", hidden.answers.size);
-  return { decisions, hidden: [...hidden.answers] };
+  return { decisions, hidden: hidden.kept() };
 }
 
 /**

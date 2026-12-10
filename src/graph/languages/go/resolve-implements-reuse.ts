@@ -11,7 +11,8 @@
 import type { GraphSymbol } from "../../types.js";
 import { TYPE_KINDS } from "./model.js";
 import type { ImplementsDecisions } from "./resolve-implements.js";
-import { hiddenCarrier, reachSet } from "./resolve-reach.js";
+import { directoryOf } from "./gomod.js";
+import { hiddenCarrier } from "./resolve-reach.js";
 import { memoSet } from "./resolve-memo.js";
 import { pkgOf } from "./resolve-scope.js";
 import type { GoResolver } from "./resolve.js";
@@ -20,11 +21,23 @@ import type { GoResolver } from "./resolve.js";
 export interface ImplementsReuse {
   /** The key's facts other than the Go files (contexts, directories). */
   global: string;
-  /** Each Go file's key part and package key. */
-  files: [path: string, part: string, pkg: string][];
-  /** Each hidden-method key asked (package, name): its carrier, or null. */
+  /** Each Go file's key part and directory. */
+  files: [path: string, part: string, directory: string][];
+  /** Each package's directory, whether it is lossy, and the packages its
+   * files import (`importGraph`). */
+  packages: [
+    key: string,
+    directory: string,
+    lossy: boolean,
+    imports: string[],
+  ][];
+  /** Each hidden-method key asked (package, name): its carrier, null for
+   * none, or `CUT` when a lookup was cut on the way. */
   hidden: [key: string, carrier: string | null][];
 }
+
+/** A hidden-method answer that met a lookup cut: not known. */
+const CUT = "\u0000cut";
 
 /** The previous decisions, as far as they still stand for this build. */
 export interface Previous {
@@ -41,13 +54,36 @@ export const pairKey = (type: string, iface: string) => `${type}\u0000${iface}`;
 export const hiddenKey = (pkgKey: string, name: string) =>
   `${pkgKey}\u0000${name}`;
 
+/** Each package's directory, lossiness and directly imported packages. */
+export function importGraph(r: GoResolver): ImplementsReuse["packages"] {
+  const graph: ImplementsReuse["packages"] = [];
+  for (const pkg of [...r.pkgs.values(), ...r.failedOnly.values()]) {
+    const imports = new Set<string>();
+    for (const path of pkg.files) {
+      const info = r.files.get(path);
+      if (!info) continue;
+      for (const entry of [...info.imports.values(), ...info.dots])
+        for (const target of entry.reach) imports.add(target.key);
+    }
+    graph.push([
+      pkg.key,
+      pkg.directory,
+      r.lossyPackages.has(pkg.key),
+      [...imports].sort(),
+    ]);
+  }
+  return graph;
+}
+
 /**
  * What the previous decisions say for this build, or undefined when they
- * cannot be used: no previous, a fact outside the Go files changed, or an
- * edited file in no package. A package is dirty when a file of it changed
- * (added, removed, or its part: its imports, declarations, build
- * constraints or status), or when its import closure (`reachSet`, which
- * takes a lossy package to reach every package) holds such a package.
+ * cannot be used (a fact outside the Go files changed). An edited file
+ * (added, removed, or its part changed: its package, imports,
+ * declarations, build constraints or status) edits every package of its
+ * directory, before and now, whatever package it names or failed to. A
+ * package is dirty when it is edited, when it imports a dirty package in
+ * the previous or the current import graph, or when it is lossy (it may
+ * import any package) and anything was edited.
  */
 export function previousFor(
   r: GoResolver,
@@ -58,27 +94,45 @@ export function previousFor(
 ): Previous | undefined {
   if (reuse.global !== global) return undefined;
   const before = new Map(
-    reuse.files.map(([path, part, pkg]) => [path, { part, pkg }] as const),
+    reuse.files.map(([path, part, directory]) => [path, { part, directory }]),
   );
-  const edited = new Set<string>();
+  const editedDirectories = new Set<string>();
   const now = new Set<string>();
   for (const [path, part] of files) {
     now.add(path);
     const old = before.get(path);
     if (old?.part === part) continue;
-    const pkg = r.files.get(path)?.pkg?.key;
-    if (pkg === undefined) return undefined;
-    edited.add(pkg);
-    if (old) edited.add(old.pkg);
+    editedDirectories.add(directoryOf(path));
+    if (old) editedDirectories.add(old.directory);
   }
-  for (const [path, { pkg }] of before) if (!now.has(path)) edited.add(pkg);
+  for (const [path, { directory }] of before)
+    if (!now.has(path)) editedDirectories.add(directory);
+  // Both graphs, reversed: who imports each package.
+  const importers = new Map<string, Set<string>>();
   const dirtyPackages = new Set<string>();
-  for (const key of [...r.pkgs.keys(), ...r.failedOnly.keys()])
-    for (const reached of reachSet(r, key))
-      if (edited.has(reached)) {
-        dirtyPackages.add(key);
-        break;
-      }
+  const queue: string[] = [];
+  const mark = (key: string) => {
+    if (dirtyPackages.has(key)) return;
+    dirtyPackages.add(key);
+    queue.push(key);
+  };
+  for (const [key, directory, lossy, imports] of [
+    ...reuse.packages,
+    ...importGraph(r),
+  ]) {
+    for (const target of imports) {
+      let set = importers.get(target);
+      if (!set) importers.set(target, (set = new Set()));
+      set.add(key);
+    }
+    if (
+      editedDirectories.has(directory) ||
+      (lossy && editedDirectories.size > 0)
+    )
+      mark(key);
+  }
+  for (let key = queue.pop(); key !== undefined; key = queue.pop())
+    for (const importer of importers.get(key) ?? []) mark(importer);
   const dirty = (symbol: GraphSymbol) => {
     const pkg = pkgOf(r, symbol);
     return !pkg || dirtyPackages.has(pkg.key);
@@ -105,10 +159,12 @@ export function previousFor(
 /**
  * The carriers of hidden methods, asked once per key: from the previous
  * answer where it stands (a carrier still in a clean package; no carrier,
- * and none among the dirty types), else from every type.
+ * and none among the dirty types), else from every type. An answer that
+ * met a lookup cut is not kept, and counts as changed.
  */
 export function hiddenAnswers(r: GoResolver, previous: Previous | undefined) {
   const answers = new Map<string, string | null>();
+  const cut = new Set<string>();
   const carrier = (name: string, pkgKey: string): string | null => {
     const key = hiddenKey(pkgKey, name);
     const known = answers.get(key);
@@ -116,31 +172,37 @@ export function hiddenAnswers(r: GoResolver, previous: Previous | undefined) {
     const before = previous?.hidden.get(key);
     const cutoffs = r.cutoffs;
     let found: string | null | undefined;
-    if (before !== undefined) {
-      if (before === null)
-        found =
-          hiddenCarrier(r, name, pkgKey, previous!.dirtyTypes)?.id ?? null;
-      else {
-        const type = r.symbolsById.get(before);
-        if (type && !previous!.dirty(type)) found = before;
-      }
+    if (before === null)
+      found = hiddenCarrier(r, name, pkgKey, previous!.dirtyTypes)?.id ?? null;
+    else if (before !== undefined && before !== CUT) {
+      const type = r.symbolsById.get(before);
+      if (type && !previous!.dirty(type)) found = before;
     }
-    found ??= hiddenCarrier(r, name, pkgKey)?.id ?? null;
+    if (found === undefined) found = hiddenCarrier(r, name, pkgKey)?.id ?? null;
     // Kept, as `hiddenReachable` keeps its answer, only when no lookup was
     // cut on the way.
     if (r.cutoffs === cutoffs) {
       answers.set(key, found);
       memoSet(r.hiddenMemo, key, found !== null);
-    }
+    } else cut.add(key);
     return found;
   };
-  /** Whether a key the previous decisions read now answers otherwise. */
+  /** Whether a key the previous decisions read may now answer otherwise. */
   const changed = (name: string, pkgKey: string) => {
-    const before = previous?.hidden.get(hiddenKey(pkgKey, name));
+    const key = hiddenKey(pkgKey, name);
+    const before = previous?.hidden.get(key);
+    if (before === undefined) return false;
+    const now = carrier(name, pkgKey);
     return (
-      before !== undefined &&
-      (before === null) !== (carrier(name, pkgKey) === null)
+      before === CUT || cut.has(key) || (before === null) !== (now === null)
     );
   };
-  return { answers, carrier, changed };
+  /** What the next build keeps: every answer, and the keys cut. */
+  const kept = (): [string, string | null][] => [
+    ...answers,
+    ...[...cut]
+      .filter((key) => !answers.has(key))
+      .map((key) => [key, CUT] as [string, string]),
+  ];
+  return { answers, carrier, changed, kept };
 }

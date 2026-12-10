@@ -239,6 +239,57 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       assert.deepEqual(compareRows(rows, storeRows(path)), [], name);
       rmSync(path, { force: true });
     }
+    // C-56c review: an import's target leaving the build, and a failed file
+    // deleted, both reach the importer's decisions. Under the tests the
+    // decisions made again from the last are checked against the whole
+    // pass (the index fails otherwise); each step also equals cold.
+    const small = join(base, "small");
+    const put = (path, text) => {
+      mkdirSync(dirname(join(small, path)), { recursive: true });
+      writeFileSync(join(small, path), text);
+    };
+    put("go.mod", "module example.com/m\n\ngo 1.22\n");
+    put(
+      "a/a.go",
+      'package a\n\nimport "example.com/m/b"\n\ntype T struct{ b.E }\n\ntype I interface{ M() }\n',
+    );
+    const e = "package b\n\ntype E struct{}\n\nfunc (E) M() {}\n";
+    put("b/b.go", e);
+    put("b/notes.txt", "kept\n");
+    const smallSession = indexSession({ registry });
+    const smallStep = async (step) => {
+      assert.equal(
+        (
+          await executeGraph(
+            { command: "index", root: small },
+            { session: smallSession },
+          )
+        ).sync.complete,
+        true,
+        step,
+      );
+      const rows = storeRows(join(small, ".pymtheg/rebuildable/graph.sqlite"));
+      const path = join(base, `small-cold.sqlite`);
+      rmSync(path, { force: true });
+      const cold = openSqliteGraphStore(path, rows.project[0]);
+      try {
+        await indexProject(small, registry, graphStore.graphStorage(cold), {
+          excludeDirectories: [".pymtheg"],
+        });
+      } finally {
+        graphStore.close(cold);
+      }
+      assert.deepEqual(compareRows(rows, storeRows(path)), [], step);
+    };
+    await smallStep("small first index");
+    put("b/b.go", `//go:build ignore\n\n${e}`);
+    await smallStep("the imported package's only file leaves the build");
+    put("b/b.go", e);
+    await smallStep("it comes back");
+    put("b/broken.go", "package b\n\nfunc Broken( {\n");
+    await smallStep("a failed file added");
+    rmSync(join(small, "b/broken.go"));
+    await smallStep("the failed file deleted");
     // A run that fails between the notes build and the resolution build
     // takes what the notes build made with it: the next run, in another
     // store of the same project (the same key), makes its own and is
