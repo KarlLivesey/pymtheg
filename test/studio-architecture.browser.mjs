@@ -25,6 +25,8 @@ try {
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
   // An empty workspace can start with a design document.
   await page.getByRole("button", { name: "Add document", exact: true }).click();
+  // The form takes focus, so it is in view wherever the page was scrolled.
+  await expect(page.getByLabel("Document path")).toBeFocused();
   await page.getByLabel("Document path").fill("design/storage.md");
   await page
     .getByLabel("Decision or document text")

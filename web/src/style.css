@@ -2424,7 +2424,10 @@ select {
   }
   .architecture-detail {
     top: var(--architecture-heading-height, 0px);
-    max-height: calc(100vh - 130px - var(--architecture-heading-height, 0px));
+    max-height: max(
+      calc(100vh - 130px - var(--architecture-heading-height, 0px)),
+      10rem
+    );
   }
 }
 .architecture-detail h2 {
