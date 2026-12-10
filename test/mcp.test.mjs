@@ -3,10 +3,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { mkdtemp, writeFile, readFile, rm, symlink } from "node:fs/promises";
+import {
+  mkdtemp,
+  writeFile,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
+import {
+  changePlanVersion,
+  planReadHooks,
+} from "../dist/architecture/plan-versions-store.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 async function fixture(fn, modern = false, plugins = []) {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-"));
@@ -471,6 +482,38 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
       assert.equal(result.session.state, "Cancelled");
       assert.equal(result.exitStatus, 130);
     }
+    // One read_architecture answer comes from one revision: a save landing
+    // between its record and the statuses read for it is read again whole.
+    await call(client, "plan_versions", {
+      action: "start",
+      id: "v1",
+      trust: "source-only",
+      items: [{ item: "F1", title: "Before", kind: "function" }],
+    });
+    const hooked = await realpath(root);
+    planReadHooks.set(hooked, async () => {
+      planReadHooks.delete(hooked);
+      await changePlanVersion({
+        root,
+        action: "plan",
+        items: [{ item: "F1", title: "After" }],
+      });
+    });
+    let record;
+    try {
+      record = await call(client, "read_architecture", {
+        section: "record",
+        id: "plan:F1",
+      });
+    } finally {
+      planReadHooks.delete(hooked);
+    }
+    assert.equal(record.entity.name, "After");
+    assert.equal(
+      record.revision,
+      (await call(client, "read_architecture", { section: "summary" }))
+        .revision,
+    );
   } finally {
     await agentWorkspace.close(workspace);
     await client.close();
