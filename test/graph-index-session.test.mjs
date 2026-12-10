@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -614,14 +615,20 @@ test("a kept value that holds a resource is disposed once the session no longer 
   completeRun(fourth, "c3");
   dropSession(session);
   assert.deepEqual(disposed.sort(), ["a", "b", "c", "d", "e"]);
-  // A saved value reads back equal, its long arrays a page at a time, and
-  // one value saved under two names reads back as one object.
+  // A saved value reads back equal, written in lines of bounded size (a
+  // dense import graph: many entries each listing the same long names), and
+  // one value saved under two names reads back as one object. A body cut
+  // short is refused, and its file is closed.
   const folder = mkdtempSync(join(tmpdir(), "pym-saved-"));
   try {
+    const names = Array.from({ length: 100 }, (_, i) =>
+      `example.com/some/rather/long/import/path/number/${i}/`.repeat(3),
+    );
     const record = {
       key: "k",
+      packages: Array.from({ length: 1000 }, (_, i) => [`p${i}`, names, names]),
       pairs: Array.from({ length: 10_001 }, (_, i) => [`t${i}`, i % 2 === 0]),
-      nested: { short: [1, 2], long: Array.from({ length: 9000 }, String) },
+      tricky: { ["__proto__"]: 1, nested: { short: [1, 2] } },
     };
     const path = join(folder, "body.json");
     writeBody(path, [
@@ -629,10 +636,19 @@ test("a kept value that holds a resource is disposed once the session no longer 
       ["go\u00001", "notes:a", "k", record],
       ["rust\u00001", "reads", "v", [["p", "s"]]],
     ]);
+    const text = readFileSync(path, "utf8");
+    const longest = Math.max(...text.split("\n").map((line) => line.length));
+    assert.ok(longest <= 2 * 2 ** 20, `a line of ${longest} characters`);
     const read = readBody(path);
     assert.deepEqual(read[0][3], record);
     assert.equal(read[0][3], read[1][3]);
     assert.deepEqual(read[2], ["rust\u00001", "reads", "v", [["p", "s"]]]);
+    const open = () =>
+      existsSync("/proc/self/fd") ? readdirSync("/proc/self/fd").length : 0;
+    const before = open();
+    writeFileSync(path, text.slice(0, text.length >> 1));
+    assert.throws(() => readBody(path));
+    assert.equal(open(), before);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

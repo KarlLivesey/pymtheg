@@ -1,37 +1,51 @@
 // SPDX-License-Identifier: MIT
 /**
- * A saved session body as JSON lines, written and read a page at a time,
- * so that saving or reading a large value (a project's implements
- * decisions) never holds a second whole copy of it as one string.
+ * A saved session body as JSON lines of bounded size, written and read a
+ * line at a time, so that saving or reading a large value (a project's
+ * implements decisions) never holds a line, or a second whole copy of the
+ * value, beyond `LINE_BUDGET` characters (one string longer than that is
+ * a line of its own).
  *
  * - The first line lists the entries (module, name, key) and which value
  *   each has: a value set under two names (one record two builds share) is
  *   written once and read back as one object.
- * - Each value is then one line with every array longer than `PAGE` left
- *   out, in its place a mark with the array's length, followed by the
- *   arrays' elements, `PAGE` to a line, in the order the marks appear.
+ * - Each value is then a sequence of lines. A value whose JSON fits the
+ *   budget is one line (`["v", value]`). A larger array or object is
+ *   opened (`["a"]`, `["o"]`) and closed (`["e"]`); between, its small
+ *   items are written together up to the budget (`["i", ...items]`,
+ *   `["f", [key, value], ...]`), and each large one is opened in turn (an
+ *   object's large field after its key: `["k", key]`), at any depth.
  */
 import { closeSync, openSync, readSync, writeSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import type { SavedEntry } from "./session.js";
 
-/** Elements of a long array per line. */
-const PAGE = 4096;
-/** The mark of an array left out of a value's line. */
-const PAGED = "\u0000paged";
+/** The characters of JSON a line holds at most (one item may fill it). */
+const LINE_BUDGET = 1 << 20;
 
-/** `value` with its long arrays left out, those arrays in `long`. */
-function outline(value: unknown, long: unknown[][]): unknown {
+/**
+ * The length of `value`'s JSON, or more than `limit` once it is known to
+ * exceed it (counting stops there).
+ */
+function sizeUpTo(value: unknown, limit: number): number {
   if (Array.isArray(value)) {
-    if (value.length <= PAGE) return value.map((item) => outline(item, long));
-    long.push(value);
-    return { [PAGED]: value.length };
+    let size = 2;
+    for (const item of value) {
+      size += sizeUpTo(item, limit - size) + 1;
+      if (size > limit) return size;
+    }
+    return size;
   }
-  if (typeof value === "object" && value !== null)
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, outline(item, long)]),
-    );
-  return value;
+  if (typeof value === "object" && value !== null) {
+    let size = 2;
+    for (const [key, item] of Object.entries(value)) {
+      size += JSON.stringify(key).length + 2;
+      size += sizeUpTo(item, limit - size);
+      if (size > limit) return size;
+    }
+    return size;
+  }
+  return (JSON.stringify(value) ?? "null").length;
 }
 
 /** Writes `entries` to `path` (an existing file is replaced). */
@@ -44,22 +58,68 @@ export function writeBody(path: string, entries: readonly SavedEntry[]): void {
   });
   const fd = openSync(path, "w");
   try {
-    const line = (item: unknown) => writeSync(fd, `${JSON.stringify(item)}\n`);
-    line(refs);
-    for (const value of values) {
-      const long: unknown[][] = [];
-      line(outline(value, long));
-      for (const array of long)
-        for (let at = 0; at < array.length; at += PAGE)
-          line(array.slice(at, at + PAGE));
-    }
+    const line = (text: string) => writeSync(fd, `${text}\n`);
+    /** Small parts written together, one line per budget. */
+    const batch = (tag: string) => {
+      let parts: string[] = [];
+      let size = 0;
+      const flush = () => {
+        if (parts.length) line(`[${JSON.stringify(tag)},${parts.join(",")}]`);
+        parts = [];
+        size = 0;
+      };
+      const add = (text: string) => {
+        if (size + text.length > LINE_BUDGET) flush();
+        parts.push(text);
+        size += text.length + 1;
+      };
+      return { add, flush };
+    };
+    const small = (value: unknown) =>
+      sizeUpTo(value, LINE_BUDGET) <= LINE_BUDGET;
+    const large = (value: unknown): void => {
+      // A long string cannot be split: it is its own line.
+      if (typeof value !== "object" || value === null) {
+        line(JSON.stringify(["v", value]));
+        return;
+      }
+      if (Array.isArray(value)) {
+        line(`["a"]`);
+        const items = batch("i");
+        for (const item of value) {
+          if (small(item)) items.add(JSON.stringify(item) ?? "null");
+          else {
+            items.flush();
+            large(item);
+          }
+        }
+        items.flush();
+      } else {
+        line(`["o"]`);
+        const fields = batch("f");
+        for (const [key, item] of Object.entries(value)) {
+          if (small(item)) fields.add(JSON.stringify([key, item]));
+          else {
+            fields.flush();
+            line(JSON.stringify(["k", key]));
+            large(item);
+          }
+        }
+        fields.flush();
+      }
+      line(`["e"]`);
+    };
+    line(JSON.stringify(refs));
+    for (const value of values)
+      if (small(value)) line(JSON.stringify(["v", value]));
+      else large(value);
   } finally {
     closeSync(fd);
   }
 }
 
 /** The lines of the file at `path`, read a block at a time. */
-function* lines(path: string): Generator<string> {
+function* lines(path: string): Generator<string, void, undefined> {
   const fd = openSync(path, "r");
   try {
     const block = Buffer.alloc(1 << 20);
@@ -80,76 +140,84 @@ function* lines(path: string): Generator<string> {
   }
 }
 
-const isMark = (value: object): value is { [PAGED]: number } =>
-  Object.keys(value).length === 1 &&
-  Number.isSafeInteger(Reflect.get(value, PAGED));
+/** Sets an own property, whatever its name (`__proto__` too). */
+function setField(object: object, key: string, value: unknown): void {
+  Object.defineProperty(object, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
 
 /** Reads what `writeBody` wrote; throws on anything else. */
 export function readBody(path: string): SavedEntry[] {
   const next = lines(path);
-  const take = (): unknown => {
-    const line = next.next();
-    if (line.done) throw Error("saved body ends early");
-    return JSON.parse(line.value);
-  };
-  // Puts the long arrays back, in the order `outline` left them out.
-  const restore = (value: unknown, long: unknown[][]): unknown => {
-    if (Array.isArray(value)) return value.map((item) => restore(item, long));
-    if (typeof value !== "object" || value === null) return value;
-    if (isMark(value)) {
-      const array: unknown[] = [];
-      long.push(array);
-      return array;
-    }
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, restore(item, long)]),
-    );
-  };
-  const refs = take();
-  if (
-    !Array.isArray(refs) ||
-    !refs.every(
-      (ref) =>
-        Array.isArray(ref) &&
-        ref.length === 4 &&
-        typeof ref[0] === "string" &&
-        typeof ref[1] === "string" &&
-        typeof ref[2] === "string" &&
-        Number.isSafeInteger(ref[3]),
-    )
-  )
-    throw Error("saved body entries malformed");
-  const listed = refs as [string, string, string, number][];
-  const count = Math.max(-1, ...listed.map((ref) => ref[3])) + 1;
-  const values: unknown[] = [];
-  for (let i = 0; i < count; i++) {
-    const outlined = take();
-    const long: unknown[][] = [];
-    const lengths: number[] = [];
-    // Marks are found in order; each array's length comes from its mark.
-    const collect = (value: unknown): void => {
-      if (Array.isArray(value)) value.forEach(collect);
-      else if (typeof value === "object" && value !== null) {
-        if (isMark(value)) lengths.push(value[PAGED]);
-        else Object.values(value).forEach(collect);
-      }
+  try {
+    const take = (): unknown[] => {
+      const line = next.next();
+      if (line.done) throw Error("saved body ends early");
+      const parsed: unknown = JSON.parse(line.value);
+      if (!Array.isArray(parsed)) throw Error("saved body line malformed");
+      return parsed;
     };
-    collect(outlined);
-    values.push(restore(outlined, long));
-    long.forEach((array, at) => {
-      while (array.length < lengths[at]!) {
-        const page = take();
-        if (!Array.isArray(page) || array.length + page.length > lengths[at]!)
-          throw Error("saved body page malformed");
-        for (const item of page) array.push(item);
+    /** The value that begins with `first`. */
+    const value = (first: unknown[]): unknown => {
+      if (first[0] === "v" && first.length === 2) return first[1];
+      if (first[0] === "a" && first.length === 1) {
+        const array: unknown[] = [];
+        for (let line = take(); line[0] !== "e"; line = take())
+          if (line[0] === "i")
+            for (const item of line.slice(1)) array.push(item);
+          else array.push(value(line));
+        return array;
       }
-    });
+      if (first[0] === "o" && first.length === 1) {
+        const object = {};
+        for (let line = take(); line[0] !== "e"; line = take())
+          if (line[0] === "f")
+            for (const field of line.slice(1)) {
+              if (
+                !Array.isArray(field) ||
+                field.length !== 2 ||
+                typeof field[0] !== "string"
+              )
+                throw Error("saved body field malformed");
+              setField(object, field[0], field[1]);
+            }
+          else if (line[0] === "k" && typeof line[1] === "string")
+            setField(object, line[1], value(take()));
+          else throw Error("saved body object malformed");
+        return object;
+      }
+      throw Error("saved body value malformed");
+    };
+    const refs = take();
+    if (
+      !refs.every(
+        (ref) =>
+          Array.isArray(ref) &&
+          ref.length === 4 &&
+          typeof ref[0] === "string" &&
+          typeof ref[1] === "string" &&
+          typeof ref[2] === "string" &&
+          Number.isSafeInteger(ref[3]),
+      )
+    )
+      throw Error("saved body entries malformed");
+    const listed = refs as [string, string, string, number][];
+    const count = Math.max(-1, ...listed.map((ref) => ref[3])) + 1;
+    const values: unknown[] = [];
+    for (let i = 0; i < count; i++) values.push(value(take()));
+    if (!next.next().done) throw Error("saved body has more than it lists");
+    return listed.map(([module, name, key, at]) => [
+      module,
+      name,
+      key,
+      values[at],
+    ]);
+  } finally {
+    // Closes the file on every way out, a malformed line included.
+    next.return();
   }
-  if (!next.next().done) throw Error("saved body has more than it lists");
-  return listed.map(([module, name, key, at]) => [
-    module,
-    name,
-    key,
-    values[at],
-  ]);
 }

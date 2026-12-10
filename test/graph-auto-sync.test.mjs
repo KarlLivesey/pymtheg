@@ -305,6 +305,11 @@ test("a live inventory fed change notices captures what a full walk does", async
     );
     write(mixed, "go.mod", "module example.com/m\n\ngo 1.22\n");
     write(mixed, "p/p.go", "package p\n\nfunc P() int { return 1 }\n");
+    // A type and the interface it implements, in a package the edits to p
+    // do not reach: their decision is one the saved record holds.
+    const shapes = (result) =>
+      `package q\n\ntype Shape interface{ Area() int }\n\ntype Square struct{}\n\nfunc (Square) Area() ${result} { return 1 }\n`;
+    write(mixed, "q/q.go", shapes("int"));
     write(
       mixed,
       "Cargo.toml",
@@ -355,13 +360,13 @@ test("a live inventory fed change notices captures what a full walk does", async
     let edits = 1;
     let lastCounts = {};
     /** A Go edit's sync: whether it skipped Rust. */
-    const goEdit = async (step) => {
-      write(
-        mixed,
-        "p/p.go",
-        `package p\n\nfunc P() int { return ${++edits} }\n`,
-      );
-      noticeChange(mixedTree, "p/p.go");
+    const goEdit = async (
+      step,
+      path = "p/p.go",
+      text = `package p\n\nfunc P() int { return ${++edits} }\n`,
+    ) => {
+      write(mixed, path, text);
+      noticeChange(mixedTree, path);
       const job = graphJobs.start(
         mixedJobs,
         { command: "sync" },
@@ -394,6 +399,22 @@ test("a live inventory fed change notices captures what a full walk does", async
       assert.equal(lastCounts["session.savedLoaded"], 1);
       // Go's implements decisions are made again only where the edit
       // reaches, from the saved record (checked against the whole pass).
+      assert.equal(lastCounts["go.implementsMade"], undefined);
+      // Another restart, then an edit that changes the method of a pair the
+      // saved decisions hold (its signature, so the type no longer
+      // implements the interface): that decision is made again (equal to
+      // cold).
+      await graphJobs.close(mixedJobs);
+      mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
+      assert.equal(
+        await goEdit(
+          "a saved pair's method changed",
+          "q/q.go",
+          shapes("int64"),
+        ),
+        true,
+      );
+      assert.equal(lastCounts["session.savedLoaded"], 1);
       assert.equal(lastCounts["go.implementsMade"], undefined);
       // The next session under another Cargo home (the same archive, its
       // source not extracted): what was saved names the first home's files,
