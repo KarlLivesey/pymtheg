@@ -9,6 +9,11 @@ import {
 } from "../../src/architecture/schema";
 
 type WorkPage = z.infer<typeof workPageSchema>;
+/** What a page says of all the gaps of one kind. */
+type KindSummary = Pick<
+  WorkPage["kinds"][number],
+  "count" | "kindTotal" | "message"
+>;
 type Origin = "authored" | "imported";
 /** A page asked for: a new object each time, so asking again reads again.
  * A later page carries the first page's `key`: the server refuses it when
@@ -198,7 +203,7 @@ export function ArchitectureViewWork({
   );
   // A kind's count is all of it, as the server counted it; a kind the
   // server reads a page at a time (`kindTotal`) counts all it has.
-  const countOf = (kind: WorkPage["kinds"][number]) =>
+  const countOf = (kind: KindSummary) =>
     Math.max(kind.count, kind.kindTotal ?? 0);
   const totalOf = (origin: OriginWork) =>
     origin.kinds.reduce((sum, kind) => sum + countOf(kind), 0);
@@ -209,10 +214,9 @@ export function ArchitectureViewWork({
       {kindsOf(origin.items).map(([kind, gaps]) => {
         // Counted by the page that gave them; a kind with no count (never
         // so while pages share a key) counts what is listed.
-        const about = origin.kinds.find((k) => k.kind === kind) ?? {
-          kind,
-          count: gaps.length,
-        };
+        const about: KindSummary = origin.kinds.find(
+          (k) => k.kind === kind,
+        ) ?? { count: gaps.length };
         const count = countOf(about);
         // With some of the kind not given, no advice is claimed shared.
         const shared = count === about.count ? (about.message ?? "") : "";
