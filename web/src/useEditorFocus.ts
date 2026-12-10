@@ -84,8 +84,7 @@ export function useAppliedFocusReturn({
       const content = document.querySelector<HTMLElement>(
         ".text-editor-container:not([hidden]) .cm-content",
       );
-      if (content && document.activeElement === document.body)
-        content.focus();
+      if (content && document.activeElement === document.body) content.focus();
       return !!content;
     };
     if (focus()) return;
