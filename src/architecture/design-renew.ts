@@ -8,7 +8,7 @@
  * and never keeping its process alive. */
 import { Worker } from "node:worker_threads";
 import { renewVouchWith } from "./design-vouch.js";
-import type { RenewAnswer } from "./design-renew-worker.js";
+import type { RenewAnswer, RenewFound } from "./design-renew-worker.js";
 
 interface RenewWorker {
   worker: Worker;
@@ -16,7 +16,7 @@ interface RenewWorker {
   waiting: Map<
     number,
     {
-      resolve: (found: { matched: boolean; folders: string[] }) => void;
+      resolve: (found: RenewFound) => void;
       reject: (error: Error) => void;
     }
   >;
@@ -31,10 +31,7 @@ export function renewVouch(root: string): void {
   renewVouchWith(root, (signal) => askWorker(root, signal));
 }
 
-function askWorker(
-  root: string,
-  signal: AbortSignal,
-): Promise<{ matched: boolean; folders: string[] }> {
+function askWorker(root: string, signal: AbortSignal): Promise<RenewFound> {
   if (signal.aborted) return Promise.reject(Error("The vouch was withdrawn"));
   // A worker of another vouch for this checkout (one since withdrawn or
   // replaced) is not this vouch's: it is ended, and one started.
@@ -55,7 +52,6 @@ function startWorker(root: string, signal: AbortSignal): RenewWorker {
   const worker = new Worker(
     new URL("./design-renew-worker.js", import.meta.url),
   );
-  worker.unref();
   const renew: RenewWorker = { worker, waiting: new Map(), next: 0, signal };
   workers.set(root, renew);
   const end = (error: Error) => {
@@ -73,6 +69,9 @@ function startWorker(root: string, signal: AbortSignal): RenewWorker {
     end(error instanceof Error ? error : Error(String(error))),
   );
   worker.on("exit", () => end(Error("The renewal worker ended")));
+  // Only once it is listened to: a listener added later would hold the
+  // process open again.
+  worker.unref();
   // Withdrawn: the worker is ended, and a check under way with it.
   signal.addEventListener(
     "abort",

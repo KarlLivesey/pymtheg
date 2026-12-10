@@ -2211,8 +2211,15 @@ test("a planning record shows its requirement links to code and their state afte
     restoreClock = () => {};
   await withStudio(
     async ({ app, ok, root }) => {
-      const { vouchLifetimeMs, vouchedReads, vouchedChecks, renewalEnded } =
-        await import("../dist/architecture/design-vouch.js");
+      const {
+        vouchLifetimeMs,
+        vouchedReads,
+        vouchedChecks,
+        renewalEnded,
+        renewVouchWith,
+        vouchRenewals,
+      } = await import("../dist/architecture/design-vouch.js");
+      const { written } = await import("../dist/architecture/design-marks.js");
       const { designLockWaited } = await import(
         "../dist/architecture/design-lock.js"
       );
@@ -2265,6 +2272,49 @@ test("a planning record shows its requirement links to code and their state afte
         await renewalEnded(app.service.root);
         await ok("overview");
         assert.deepEqual(counts(), [checksAt + 1, readsAt + 2]);
+        // A renewal's answer, the folder found as the store holds it, renews
+        // the vouch only when the watch counted nothing meanwhile and the
+        // digest the folder was compared with is the vouch's.
+        const heldNow = () => {
+          const db = new DatabaseSync(storagePath(root, "planning"), {
+            readOnly: true,
+          });
+          try {
+            return String(
+              db.prepare("SELECT value FROM meta WHERE key = ?").get(written)
+                .value,
+            );
+          } finally {
+            db.close();
+          }
+        };
+        const renewsWith = async (meanwhile, digest = heldNow()) => {
+          await ok("overview");
+          const before = vouchRenewals(app.service.root);
+          let answer;
+          renewVouchWith(
+            app.service.root,
+            () => new Promise((resolve) => (answer = resolve)),
+          );
+          await meanwhile();
+          answer({ matched: true, folders: [""], digest });
+          await renewalEnded(app.service.root);
+          return vouchRenewals(app.service.root) - before;
+        };
+        assert.equal(await renewsWith(async () => {}), 1);
+        const record = join(root, ".pymtheg/design/plan/records/R1.json");
+        assert.equal(
+          await renewsWith(async () => {
+            const noticed = app.design.noticed;
+            await writeFile(record, await readFile(record, "utf8"));
+            await until(() => app.design.noticed > noticed);
+          }),
+          0,
+        );
+        while (app.design.loading) await app.design.loading;
+        assert.equal(await renewsWith(async () => {}, "another folder"), 0);
+        // Not renewed: the next read checks in full, and vouches again.
+        await ok("overview");
         // The watch's events lost, as a full kernel queue loses them.
         for (const watcher of app.design.watch.watchers.values())
           watcher.close();

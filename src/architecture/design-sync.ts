@@ -88,6 +88,7 @@ import {
   verifying,
   vouchClock,
   readVouch,
+  renewalEnded,
   vouchLifetimeMs,
 } from "./design-vouch.js";
 import { renewVouch } from "./design-renew.js";
@@ -998,9 +999,16 @@ export async function loadDesignTextForRead(
   if (holdsDesignLock(root)) return loadDesignText(root, writer, false, signal);
   // The folder's watch vouches it unchanged since a full check found the
   // store holding it (design-vouch.ts): no check to wait for.
-  const vouch = readVouch(root);
+  let vouch = readVouch(root);
+  // Past twice the vouch's lifetime it is not taken without its renewal.
+  if (vouch === "wait") {
+    await (signal
+      ? untilAborted(renewalEnded(root), signal)
+      : renewalEnded(root));
+    vouch = readVouch(root);
+  }
   if (vouch === "renew") renewVouch(root);
-  if (vouch) return "current";
+  if (vouch === "fresh" || vouch === "renew") return "current";
   const checks = readChecks.get(root);
   if (checks && checks.writer !== writer)
     return outcomeOf(await fullReadCheck(root, writer, signal));

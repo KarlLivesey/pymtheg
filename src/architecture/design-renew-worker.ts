@@ -14,20 +14,26 @@ import {
   walkedFolders,
 } from "./design-folder.js";
 import { openDatabase, storagePath } from "../storage/local.js";
+import { heldDigestOf } from "./design-vouch.js";
 
 export interface RenewAsk {
   id: number;
   root: string;
 }
+export interface RenewFound {
+  matched: boolean;
+  folders: string[];
+  /** The held digest the folder was compared with, read before the
+   * manifest's first page and again after the walk; null when there is
+   * none or the two differ. */
+  digest: string | null;
+}
 export type RenewAnswer =
-  | { id: number; matched: boolean; folders: string[] }
+  | ({ id: number } & RenewFound)
   | { id: number; error: string };
 
 /** Whether `root`'s folder holds exactly its store's manifest. */
-export function folderHoldsManifest(root: string): {
-  matched: boolean;
-  folders: string[];
-} {
+export function folderHoldsManifest(root: string): RenewFound {
   const folders = new Set<string>();
   const db = openDatabase(storagePath(root, "planning"), { readOnly: true });
   try {
@@ -37,7 +43,8 @@ export function folderHoldsManifest(root: string): {
         .get() ||
       !manifestOfHeldDigest(db)
     )
-      return { matched: false, folders: [] };
+      return { matched: false, folders: [], digest: null };
+    const before = heldDigestOf(db);
     const page = db.prepare(
       "SELECT path, stat FROM design_text_files WHERE path > ? ORDER BY path LIMIT 1024",
     );
@@ -72,12 +79,14 @@ export function folderHoldsManifest(root: string): {
       );
     } catch {
       // A folder the check leaves to a walk in order: not a match.
-      return { matched: false, folders: [] };
+      return { matched: false, folders: [], digest: null };
     }
+    const after = heldDigestOf(db);
     return {
       matched:
         !!check && check.files === check.rows && check.known === check.files,
       folders: [...folders],
+      digest: before === after ? before : null,
     };
   } finally {
     db.close();
