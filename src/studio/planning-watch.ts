@@ -83,18 +83,22 @@ function lookPlanning(watch: PlanningWatch): Promise<void> {
 }
 
 /**
- * Holds the interval's looks while one of Studio's own writes runs, so the
- * commits it makes on the way are not announced one by one, each making
- * open screens read again. The returned `settle` looks once, announcing the
- * write's change, then ends the hold; calling it again waits for that look.
+ * Holds the interval's looks while one of Studio's own writes or loads
+ * runs, so the commits it makes on the way are not announced one by one,
+ * each making open screens read again. The returned `settle` ends the hold
+ * and, once no other hold is outstanding, looks once, announcing the
+ * change; calling it again waits for that. While another hold runs (a load
+ * in a child, say), its own settle announces what both changed: a look now
+ * could announce that load part way.
  */
 export function holdPlanning(watch: PlanningWatch): () => Promise<void> {
   watch.writes++;
   let settled: Promise<void> | null = null;
   return () =>
-    (settled ??= lookPlanning(watch).finally(() => {
+    (settled ??= (async () => {
       watch.writes--;
-    }));
+      if (!watch.writes) await lookPlanning(watch);
+    })());
 }
 
 export function stopPlanningWatch(watch: PlanningWatch) {

@@ -571,22 +571,27 @@ test("invalid requests, missing content and busy stores return actionable errors
       await rm(copy, { recursive: true, force: true });
     }
     // The watch's reload of the whole folder runs in a process of its own
-    // too. One killed while it holds the design lock says nothing of the
-    // folder: no refusal, no word from the watch for its notice, and the
-    // folder is loaded (by the watch's next load or the next read).
+    // too. One killed while it holds the design lock (waiting on the store
+    // held here) says nothing of the folder: no refusal, and the watch's
+    // notice stays unhandled (no word for reads); the next read loads it.
+    // The document comes in one rename: one notice, so no second load.
     const store = new DatabaseSync(storagePath(root, "planning"));
     store.exec("BEGIN IMMEDIATE");
     const handled = app.design.handled;
-    await writeFile(
-      join(root, ".pymtheg/design/documents/whole.md"),
-      "# Whole\n",
-    );
+    const staged = join(root, "whole.md.part");
+    await writeFile(staged, "# Whole\n");
+    await rename(staged, join(root, ".pymtheg/design/documents/whole.md"));
     const designLock = new DatabaseSync(
       join(dirname(storagePath(root, "planning")), "design.lock"),
     );
     designLock.exec("PRAGMA busy_timeout = 0");
-    let reload;
-    for (;;) {
+    // A hang backstop, not a time limit: polls, failing with what they saw.
+    let reload = "";
+    for (let polls = 0; ; polls++) {
+      assert.ok(
+        polls < 100000,
+        `no reload child holding the design lock (children: ${reload || "none"}; noticed ${app.design.noticed}, handled ${app.design.handled})`,
+      );
       reload = spawnSync(
         "pgrep",
         ["-P", String(process.pid), "-f", "design-load-child"],
@@ -607,12 +612,14 @@ test("invalid requests, missing content and busy stores return actionable errors
     // the store.
     store.exec("ROLLBACK");
     store.close();
-    while (app.design.loading) await app.design.loading;
-    // Not a refusal; and the watch vouches only once a load finished (a
-    // notice that came during the killed one loads again, in a child).
+    for (let loads = 0; app.design.loading; loads++) {
+      assert.ok(loads < 100, "the watch's load did not end");
+      await app.design.loading;
+    }
     assert.notEqual(app.design.outcome, "refused");
-    if (app.design.handled === handled) assert.ok(app.design.noticed > handled);
-    await loadDesignTextForRead(root);
+    assert.equal(app.design.handled, handled);
+    assert.ok(app.design.noticed > handled);
+    assert.equal(await loadDesignTextForRead(root), "rebuilt");
     const loaded = new DatabaseSync(storagePath(root, "planning"), {
       readOnly: true,
     });
