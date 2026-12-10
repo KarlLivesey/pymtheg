@@ -37,10 +37,16 @@ export interface LiveInventory {
   /** Walked files no module claims (followed context files can be these). */
   readonly unclaimed: Set<string>;
   readonly symlinks: Set<string>;
-  /** Paths noticed since the last capture. */
-  readonly pending: Set<string>;
-  /** The next capture walks the whole tree. */
+  /** Paths noticed since the last capture that finished, each with the
+   * count of its latest notice: a capture drops only what it read, so a path
+   * noticed again meanwhile, or one a cancelled capture did not reach, is
+   * read by the next. */
+  readonly pending: Map<string, number>;
+  /** The next capture walks the whole tree (`askRewalk`), and how many times
+   * that was asked: a walk that finishes clears it only when not asked again
+   * meanwhile, and a cancelled one leaves it. */
   rewalk: boolean;
+  rewalkAsked: number;
   /**
    * Counts the notices taken so far, in memory a worker can share: a run
    * compares it with its snapshot's count to check its capture.
@@ -99,8 +105,9 @@ export function liveInventory(
     files: new Map(),
     unclaimed: new Set(),
     symlinks: new Set(),
-    pending: new Set(),
+    pending: new Map(),
     rewalk: true,
+    rewalkAsked: 1,
     counter: new Int32Array(new SharedArrayBuffer(4)),
     noticesFile: undefined,
     busy: undefined,
@@ -113,8 +120,14 @@ export function noticeChange(inventory: LiveInventory, path: string): void {
   const notices = Atomics.add(inventory.counter, 0, 1) + 1;
   if (inventory.noticesFile) writeNotices(inventory.noticesFile, notices);
   // The root itself (events lost): the whole tree is read again.
-  if (path === "" || changesWalkRules(path)) inventory.rewalk = true;
-  else inventory.pending.add(path);
+  if (path === "" || changesWalkRules(path)) askRewalk(inventory);
+  else inventory.pending.set(path, notices);
+}
+
+/** Has the next capture walk the whole tree. */
+export function askRewalk(inventory: LiveInventory): void {
+  inventory.rewalk = true;
+  inventory.rewalkAsked++;
 }
 
 /** The tree as it stands: noticed paths read again, the rest as last captured. */
@@ -137,9 +150,16 @@ async function refresh(
   signal: AbortSignal,
 ): Promise<InventorySnapshot> {
   const notices = Atomics.load(inventory.counter, 0);
+  // What this capture reads: dropped only once it has read it, so a
+  // cancelled capture leaves it for the next, and a notice that comes
+  // meanwhile is kept.
+  const taken = new Map(inventory.pending);
+  const done = () => {
+    for (const [path, at] of taken)
+      if (inventory.pending.get(path) === at) inventory.pending.delete(path);
+  };
   if (inventory.rewalk) {
-    inventory.rewalk = false;
-    inventory.pending.clear();
+    const asked = inventory.rewalkAsked;
     inventory.filter = await inventory.loadFilter();
     const listing: InventoryListing = {
       discovered: 0,
@@ -168,10 +188,16 @@ async function refresh(
     for (const file of files) inventory.files.set(file.path, file);
     replace(inventory.unclaimed, listing.unclaimed);
     replace(inventory.symlinks, listing.ignoredSymlinks);
+    if (inventory.rewalkAsked === asked) inventory.rewalk = false;
+    done();
   } else {
-    const paths = [...inventory.pending].sort(compare);
-    inventory.pending.clear();
-    for (const path of paths) await recapture(inventory, path, signal);
+    const paths = [...taken.keys()].sort(compare);
+    for (const path of paths) {
+      await recapture(inventory, path, signal);
+      // Each read once recaptured: a cancel past it keeps the rest.
+      if (inventory.pending.get(path) === taken.get(path))
+        inventory.pending.delete(path);
+    }
   }
   return {
     files: [...inventory.files.values()].sort((a, b) =>

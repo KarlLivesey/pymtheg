@@ -47,6 +47,10 @@ export interface ProjectWatch {
    * began may have watched what the check could not rely on. */
   walking: number;
   walksEnded: number;
+  /** Linux: watching again after an overflow (`relookAfterOverflow`), one
+   * at a time; another asked meanwhile runs once it ends. */
+  relooking: Promise<void> | undefined;
+  relookAgain: boolean;
 }
 
 /** Filesystems whose change events are not reliable (statfs magic numbers). */
@@ -92,6 +96,8 @@ export async function watchProject(
     identities: new Map(),
     walking: 0,
     walksEnded: 0,
+    relooking: undefined,
+    relookAgain: false,
   };
   try {
     if (process.platform === "linux")
@@ -130,8 +136,7 @@ function counted(): void {
     delivered = 0;
     drainEnds = undefined;
     overflowAt ??= Math.floor(queueLimit() / 2);
-    if (read >= overflowAt)
-      for (const state of [...live]) void relookAfterOverflow(state);
+    if (read >= overflowAt) for (const state of [...live]) relook(state);
   });
 }
 /** The kernel's inotify queue limit (its default when it cannot be read). */
@@ -145,9 +150,27 @@ function queueLimit(): number {
     return 16_384;
   }
 }
+/** Watches `state` again after events were lost (`relookAfterOverflow`):
+ * one at a time, another asked meanwhile run once it ends. */
+function relook(state: ProjectWatch): void {
+  if (state.closed) return;
+  if (state.relooking) {
+    state.relookAgain = true;
+    return;
+  }
+  state.relooking = (async () => {
+    do {
+      state.relookAgain = false;
+      await relookAfterOverflow(state);
+    } while (state.relookAgain && !state.closed);
+  })().finally(() => {
+    state.relooking = undefined;
+  });
+}
 /** After events were lost: every folder watched again (one made or replaced
  * meanwhile among them), then the root noticed, so what the watch's owner
- * holds of the tree is read again whole. */
+ * holds of the tree is read again whole. A watch closed meanwhile stops:
+ * its walk opens nothing once it is closed. */
 async function relookAfterOverflow(state: ProjectWatch): Promise<void> {
   if (state.closed) return;
   for (const watcher of state.watchers.values()) watcher.close();
@@ -155,12 +178,13 @@ async function relookAfterOverflow(state: ProjectWatch): Promise<void> {
   state.identities.clear();
   try {
     await walking(state, () => watchTree(state, "", false));
-    if (!state.everything) watchSettings(state);
   } catch (error) {
     fail(state, error);
     return;
   }
-  if (!state.closed) state.changed("");
+  if (state.closed) return;
+  if (!state.everything) watchSettings(state);
+  state.changed("");
 }
 
 export function closeWatch(state: ProjectWatch): void {
@@ -413,6 +437,8 @@ function watchSettings(state: ProjectWatch): void {
     [".git/info", "exclude", ".git/info/exclude"],
   ] as const)
     try {
+      // One watch a folder: a handle already set there stays the one.
+      if (state.watchers.has(folder)) continue;
       const watcher = watch(join(state.root, folder), (_event, changed) => {
         counted();
         if (!state.closed && (changed === null || changed === name))
