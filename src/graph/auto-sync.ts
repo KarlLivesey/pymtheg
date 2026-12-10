@@ -25,6 +25,7 @@ import {
   changesWalkRules,
   keepKnownFiles,
   askRewalk,
+  captureLive,
   countNotice,
   liveInventory,
   liveSource,
@@ -36,7 +37,7 @@ import {
   type LiveInventory,
 } from "./live-inventory.js";
 import type { LanguageRegistry } from "./registry.js";
-import type { SourceFilter } from "./source-filter.js";
+import { sameFilterInputs, type SourceFilter } from "./source-filter.js";
 import {
   acquireLease,
   leaseRenewMs,
@@ -124,6 +125,8 @@ export interface AutoSync {
   /** Lease renewal (holder) or takeover attempts (reader). */
   heartbeat: ReturnType<typeof setInterval> | undefined;
   closed: boolean;
+  /** The inventory's filter last compared with the watch's (`captureWatched`). */
+  filterCompared: SourceFilter | undefined;
 }
 
 /** Whether auto-sync is opted out by the environment. */
@@ -148,7 +151,10 @@ export function startAutoSync(
     root,
     options,
     inventory,
-    source: liveSource(inventory),
+    source: {
+      ...liveSource(inventory),
+      capture: (signal) => captureWatched(sync, signal),
+    },
     lease: syncLease(options.leasePath),
     watch: undefined,
     mode: "off",
@@ -162,6 +168,7 @@ export function startAutoSync(
     firstNotice: undefined,
     heartbeat: undefined,
     closed: false,
+    filterCompared: undefined,
   };
   void claim(sync);
   sync.heartbeat = setInterval(() => beat(sync), heartbeatMs(sync));
@@ -379,6 +386,25 @@ async function run(sync: AutoSync): Promise<void> {
     if (sync.pending && !sync.timer && !sync.holds && sync.mode === "watching")
       schedule(sync, sync.options.settleMs ?? 150);
   }
+}
+
+/**
+ * A capture of the inventory. One that walked the whole tree loaded the
+ * project's filter again; a watch armed under other rules (Git's tracked
+ * files or exclude files, `graph.exclude`) misses what the new ones take,
+ * such as a file added to Git under an ignored folder, so it watches again.
+ */
+async function captureWatched(
+  sync: AutoSync,
+  signal: AbortSignal,
+): Promise<InventorySnapshot> {
+  const snapshot = await captureLive(sync.inventory, signal);
+  const { filter } = sync.inventory;
+  if (sync.watch && filter !== sync.filterCompared) {
+    sync.filterCompared = filter;
+    if (!sameFilterInputs(sync.watch.filter, filter)) void rewatch(sync);
+  }
+  return snapshot;
 }
 
 /** Watches again under rules that have changed. */
