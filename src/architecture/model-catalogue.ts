@@ -81,9 +81,9 @@ export function indexCatalogue(
     });
     build.functionSources.set(JSON.stringify([path, i]), entity);
     build.parameters.set(entity, f.args ? Object.keys(f.args) : null);
-    const named = build.functions.get(f.id) ?? [];
-    named.push(entity);
-    build.functions.set(f.id, named);
+    const named = build.functions.get(f.id);
+    if (named) named.push(entity);
+    else build.functions.set(f.id, [entity]);
   });
   for (const [name, t] of Object.entries(parsed.data.types)) {
     visit();
