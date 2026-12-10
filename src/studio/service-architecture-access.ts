@@ -139,6 +139,16 @@ export async function open(
   if (access.architectureStore) return access.architectureStore;
   // A checkout first opened here (a clone) loads its committed design.
   if (!access.architectureReader) await loadDesignText(access.root);
+  return openReader(access);
+}
+
+/** The reader (the writer while one is open), opened without loading the
+ * design folder: for a read of a named revision, which no edit of the
+ * folder changes and which a folder that does not load must not refuse.
+ * Null before any architecture exists. */
+export async function openReader(access: ArchitectureAccess) {
+  if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
+  if (access.architectureStore) return access.architectureStore;
   if (!existsSync(storagePath(access.root, "planning"))) return null;
   if (access.architectureReader) {
     const reader = await access.architectureReader;

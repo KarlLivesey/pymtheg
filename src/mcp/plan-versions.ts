@@ -12,7 +12,7 @@ import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { agentLimits } from "./limits.js";
-import { operationError } from "./operation-errors.js";
+import { refusal } from "./operation-errors.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
@@ -703,14 +703,10 @@ export function registerPlanVersionTools(
           );
         return result;
       } catch (error) {
-        const e = error as { items?: unknown; code?: unknown; jobId?: unknown };
-        const known = typeof e.code === "string" ? advice[e.code] : undefined;
+        const e = error as { items?: unknown; jobId?: unknown };
         return output(
           {
-            error: {
-              ...operationError(error, "invalid-input", workspace.root),
-              ...(known ? { action: known } : {}),
-            },
+            error: refusal(error, workspace.root, advice),
             ...(Array.isArray(e.items) && e.items.length
               ? { items: e.items }
               : {}),

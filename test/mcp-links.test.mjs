@@ -127,6 +127,13 @@ async function subdirectoryReadSeesOutsideEdit() {
     const after = await record();
     assert.equal(after.data.title, "Edited title");
     assert.notEqual(after.revision, before.revision);
+    // The subdirectory server reads the project above it, as plan_versions
+    // does.
+    assert.equal(
+      (await inSrc({ section: "record", id: "plan:S1" }, "read_architecture"))
+        .data.title,
+      "Edited title",
+    );
     for (const read of [inSrc, atRoot])
       assert.equal(
         (await read({ action: "item", item: "S1" })).title,

@@ -36,6 +36,7 @@ import { extname, isAbsolute, relative } from "node:path";
 import { identity } from "../shared/identity.js";
 import { randomUUID } from "node:crypto";
 import { StudioService } from "../studio/service.js";
+import { projectRoot } from "../architecture/code-links-store.js";
 import {
   closeSparePool,
   createSparePool,
@@ -112,6 +113,9 @@ export interface AgentWorkspace {
   readonly outputs: OutputRegistry;
   /** Settles when the last planning write started on this connection has finished. */
   planningWrites: Promise<void>;
+  /** The project above `root` and its service, for a server started in a
+   * subdirectory of a project initialised after it (`projectAccess`). */
+  above: { root: string; access: StudioService } | undefined;
 }
 export function createAgentWorkspace(
   root: string,
@@ -130,6 +134,7 @@ export function createAgentWorkspace(
     inventories: projectInventories.createProjectInventories(),
     access,
     planningWrites: Promise.resolve(),
+    above: undefined,
     shutdown: new AbortController(),
     active: null,
     activeSignal: null,
@@ -747,6 +752,26 @@ export async function startGraphSync(workspace: AgentWorkspace): Promise<void> {
   else workspace.sync = sync;
 }
 
+/**
+ * The project this connection's design reads read, and its service: the
+ * one `projectRoot` finds from the server's folder, as plan_versions and
+ * requirement_links resolve it. A server started in a subdirectory before
+ * the project above it was initialised reads that project, not the
+ * subdirectory.
+ */
+export async function projectAccess(
+  workspace: AgentWorkspace,
+): Promise<{ root: string; access: StudioService }> {
+  const root = await projectRoot(workspace.root);
+  if (root === workspace.root) return { root, access: workspace.access };
+  if (workspace.above?.root !== root) {
+    const before = workspace.above;
+    workspace.above = { root, access: studio.createStudioService(root) };
+    if (before) void studio.close(before.access);
+  }
+  return workspace.above;
+}
+
 export async function close(workspace: AgentWorkspace) {
   workspace.shutdown.abort();
   closeSparePool(workspace.spares);
@@ -759,6 +784,7 @@ export async function close(workspace: AgentWorkspace) {
     await closeOutputRegistry(workspace.outputs);
     await workspace.active?.catch(() => {});
     await studio.close(workspace.access);
+    if (workspace.above) await studio.close(workspace.above.access);
     await forgetKeptAnswers(workspace.root);
   } finally {
     closeHistory(workspace.history);
