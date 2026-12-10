@@ -5065,7 +5065,9 @@ test("drift compares planned connections by kind, and a record's parent with the
         };
         const owned = ownedSymbolsOf(graph, every);
         assert.ok(
-          every.some((s) => s.file.endsWith("nested.ts") && scanned(s).length > 2),
+          every.some(
+            (s) => s.file.endsWith("nested.ts") && scanned(s).length > 2,
+          ),
         );
         assert.deepEqual(
           every.map((s) => owned.get(s.id)),
