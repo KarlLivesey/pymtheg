@@ -70,7 +70,6 @@ import {
   codeItemStatuses,
   questionAnswers,
   statusFromCode,
-  statusKinds,
   type CodeItemStatus,
 } from "./plan-status.js";
 import {
@@ -96,6 +95,7 @@ import {
 } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
+import { readCodeStatuses, type StatusesRead } from "./plan-status-carry.js";
 import {
   nativeSql,
   pageText,
@@ -1779,7 +1779,8 @@ export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
   return withPlan(input, false, (store, snapshot, code, root) => {
     // Kept while the store and the graph are as they were read: a status
     // pass walks every record's parts, which a large plan pays per read.
-    return keptAnswer(
+    // After a save, carried with the records it can change judged again.
+    const read = keptAnswer<StatusesRead>(
       root,
       "code statuses",
       () => {
@@ -1789,20 +1790,9 @@ export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
           state && `${state}\u0000${code.graphKey}\u0000${snapshot.revision}`
         );
       },
-      () => ({
-        revision: snapshot.revision,
-        statuses: Object.freeze(
-          Object.fromEntries(
-            codeItemStatuses(
-              snapshot.records,
-              code,
-              // Only the kinds a status is given for: on rows, read by kind.
-              snapshot.records.ofKinds(statusKinds),
-            ),
-          ),
-        ),
-      }),
+      (earlier) => readCodeStatuses(store, snapshot, code, earlier),
     );
+    return { revision: read.revision, statuses: read.statuses };
   });
 }
 

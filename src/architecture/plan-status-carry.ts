@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: MIT
+/** Code statuses carried across a save: the statuses kept for the revision
+ * before it, with only the records the save can have changed judged again.
+ *
+ * A record's shown status (`codeItemStatuses`) rests on its own facts and
+ * code links and on the states of the records that satisfy it and of its
+ * parts, and on nothing else (plan-progress.ts `basis`). So a change to
+ * record X can change only X and the records X reaches through its parent
+ * and its `satisfies` targets, then theirs, and so on: on its old edges and
+ * its new ones, as a save can add or remove either. Every other record's
+ * dependencies are the same before and after, and so is its status.
+ *
+ * The statuses are carried only where that holds and is cheap to show:
+ * the same code graph and code links, the same native plan, and plan rows
+ * that recorded each save's record changes; anything else is judged in
+ * full. */
+import type { DatabaseSync as Database } from "node:sqlite";
+import { codeLinkChanges } from "./code-link-changes.js";
+import { planItemForms } from "./plan-text.js";
+import { planRowsFresh } from "./plan-rows.js";
+import type { PlanRecords } from "./plan-records-read.js";
+import {
+  codeItemStatuses,
+  statusKinds,
+  type CodeItemStatus,
+} from "./plan-status.js";
+import type { ItemLink } from "./plan-versions.js";
+import type { PlanItem } from "./schema.js";
+import { readStoreDocument, type ArchitectureStore } from "./store.js";
+
+/** Code statuses with what they were read against. */
+export interface StatusesRead {
+  revision: string;
+  statuses: Readonly<Record<string, CodeItemStatus>>;
+  graphKey: string | null;
+  /** `codeLinkChanges` as read. */
+  linkChanges: number | null;
+  /** The native plan's documents. */
+  native: string;
+  /** Read from current plan rows (the only reads carried from). */
+  rows: boolean;
+}
+
+/** Bounds past which a save is judged in full: saves since the kept answer,
+ * records a save changed, and records those reach. */
+export const carryLimits = { saves: 16, changed: 200, affected: 5000 };
+
+/** Test seam: how each status read was made. */
+export const statusCarryHooks: {
+  read?: (how: { carried: readonly string[] } | { full: string }) => void;
+} = {};
+
+type Code = {
+  linksOf: (item: string) => readonly ItemLink[];
+  linksNear?: (items: readonly string[]) => ReadonlyMap<string, ItemLink[]>;
+  graphKey: string | null;
+};
+
+/** The head's code statuses: carried from `earlier` where the saves since
+ * allow it, else read in full. */
+export function readCodeStatuses(
+  store: ArchitectureStore,
+  plan: { revision: string; records: PlanRecords },
+  code: Code,
+  earlier: StatusesRead | undefined,
+): StatusesRead {
+  const db = store.db;
+  const read: Omit<StatusesRead, "statuses"> = {
+    revision: plan.revision,
+    graphKey: code.graphKey,
+    linkChanges: codeLinkChanges(db),
+    native: JSON.stringify([...plan.records.nativeDocuments].sort()),
+    rows: planRowsFresh(db),
+  };
+  const why = carryRefused(earlier, read);
+  const affected = why ? null : affectedSince(store, earlier!, plan.revision);
+  if (!affected || typeof affected === "string") {
+    statusCarryHooks.read?.({ full: why ?? affected ?? "" });
+    return {
+      ...read,
+      statuses: Object.freeze(
+        Object.fromEntries(
+          codeItemStatuses(
+            plan.records,
+            code,
+            // Only the kinds a status is given for: on rows, read by kind.
+            plan.records.ofKinds(statusKinds),
+          ),
+        ),
+      ),
+    };
+  }
+  statusCarryHooks.read?.({ carried: [...affected].sort() });
+  const statuses: Record<string, CodeItemStatus> = { ...earlier!.statuses };
+  const judged: PlanItem[] = [];
+  for (const id of affected) {
+    delete statuses[id];
+    const record = plan.records.record(id);
+    if (record && statusKinds.has(record.kind)) judged.push(record);
+  }
+  for (const [id, status] of codeItemStatuses(plan.records, code, judged))
+    statuses[id] = status;
+  return { ...read, statuses: Object.freeze(statuses) };
+}
+
+/** Why `earlier` cannot be carried to `now` whatever the saves were. */
+function carryRefused(
+  earlier: StatusesRead | undefined,
+  now: Omit<StatusesRead, "statuses">,
+): string | null {
+  if (!earlier) return "nothing kept";
+  if (!earlier.rows || !now.rows) return "plan rows not current";
+  if (earlier.graphKey === null || earlier.graphKey !== now.graphKey)
+    return "code graph changed";
+  if (earlier.linkChanges === null || earlier.linkChanges !== now.linkChanges)
+    return "code links changed";
+  if (earlier.native !== now.native) return "native plan changed";
+  return null;
+}
+
+const json = (path: string) => path.toLowerCase().endsWith(".json");
+/** An ID SQLite stores otherwise than JavaScript holds it (a lone
+ * surrogate, stored as U+FFFD): its rows are not found by it. */
+const storedOtherwise = (id: string) => /[\p{Cs}\uFFFD]/u.test(id);
+const bare = (id: string) => id.replace(/^plan:/, "");
+
+/** The records whose status the saves from `earlier`'s revision to `head`
+ * can have changed, or why that is not known. */
+function affectedSince(
+  store: ArchitectureStore,
+  earlier: StatusesRead,
+  head: string,
+): Set<string> | string {
+  const db = store.db;
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_record_history'").get())
+    return "no record changes kept";
+  const steps = savesBetween(db, earlier.revision, head);
+  if (typeof steps === "string") return steps;
+  // Each save's record changes, recorded only where the save updated the
+  // rows document by document: every plan document it changed has some.
+  const changed = new Set<string>();
+  const history = db.prepare(
+    "SELECT document, id FROM plan_record_history WHERE checkpoint = ?",
+  );
+  for (const step of steps) {
+    const recorded = new Set<string>();
+    for (const row of history.all(step.checkpoint)) {
+      recorded.add(String(row.document));
+      changed.add(String(row.id));
+    }
+    if ([...changed].some(storedOtherwise)) return "an ID stored otherwise";
+    for (const path of changedDocuments(db, step.before, step.after))
+      if (!recorded.has(path)) return "save not recorded by record";
+    if (changed.size > carryLimits.changed) return "too many records changed";
+  }
+  if (!changed.size) return new Set();
+  // The changed records' edges before: in the documents that changed, as
+  // the earlier revision held them; elsewhere they are the rows' now.
+  const from = new Set(changed);
+  const first = steps[0]!.before,
+    last = steps[steps.length - 1]!.after;
+  for (const path of changedDocuments(db, first, last)) {
+    if (!documentIn(db, first, path)) continue;
+    const text = readStoreDocument(store, earlier.revision, path).text;
+    for (const item of planItemForms(text).items)
+      if (changed.has(item.id))
+        for (const target of edgesOf(item)) from.add(target);
+  }
+  // Then everything they reach along the rows' edges now.
+  const affected = new Set<string>();
+  let next = [...from];
+  while (next.length) {
+    if (next.some(storedOtherwise)) return "an ID stored otherwise";
+    const fresh = next.filter((id) => !affected.has(id));
+    for (const id of fresh) affected.add(id);
+    if (affected.size > carryLimits.affected) return "too many records reached";
+    next = fresh.length ? rowEdges(db, fresh) : [];
+  }
+  return affected;
+}
+
+/** A record's parent and `satisfies` targets, by bare ID. */
+function edgesOf(item: PlanItem): string[] {
+  const parent = (item as { parent?: unknown }).parent;
+  return [
+    ...(typeof parent === "string" ? [bare(parent)] : []),
+    ...item.links
+      .filter((l) => l.kind === "satisfies" && l.target.startsWith("plan:"))
+      .map((l) => bare(l.target)),
+  ];
+}
+
+/** The parents and `satisfies` targets of every row of `ids`, whichever
+ * document holds it (more than a record's own when an ID is defined twice:
+ * a larger set judged again, never a smaller one). */
+function rowEdges(db: Database, ids: readonly string[]): string[] {
+  const list = JSON.stringify(ids);
+  return [
+    ...db
+      .prepare(
+        "SELECT r.parent AS target FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.id = j.value WHERE r.parent IS NOT NULL",
+      )
+      .all(list),
+    ...db
+      .prepare(
+        "SELECT l.target AS target FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.source = 'plan:' || j.value WHERE l.kind = 'satisfies' AND l.target LIKE 'plan:%'",
+      )
+      .all(list),
+  ].map((row) => bare(String(row.target)));
+}
+
+/** The saves from checkpoint `from` to `to`, oldest first, each with the
+ * snapshots before and after it; or why they cannot be followed. */
+function savesBetween(
+  db: Database,
+  from: string,
+  to: string,
+): { checkpoint: string; before: string; after: string }[] | string {
+  const parent = db.prepare(
+    "SELECT p.parent, c.snapshot FROM checkpoint_parents AS p JOIN checkpoints AS c ON c.id = p.checkpoint WHERE p.checkpoint = ?",
+  );
+  const snapshot = db.prepare("SELECT snapshot FROM checkpoints WHERE id = ?");
+  const steps: { checkpoint: string; before: string; after: string }[] = [];
+  for (let at = to; at !== from; ) {
+    if (steps.length >= carryLimits.saves) return "too many saves";
+    const row = parent.get(at);
+    const before =
+      typeof row?.parent === "string" ? snapshot.get(row.parent) : undefined;
+    if (typeof before?.snapshot !== "string") return "saves not followed";
+    steps.unshift({
+      checkpoint: at,
+      before: before.snapshot,
+      after: String(row!.snapshot),
+    });
+    at = String(row!.parent);
+  }
+  return steps;
+}
+
+/** The plan documents (`.json`) added, removed or changed between two
+ * revision snapshots. */
+function changedDocuments(db: Database, before: string, after: string) {
+  if (before === after) return [];
+  return db
+    .prepare(
+      "SELECT path FROM (SELECT path, hash FROM documents WHERE revision = ?1 EXCEPT SELECT path, hash FROM documents WHERE revision = ?2) UNION SELECT path FROM (SELECT path, hash FROM documents WHERE revision = ?2 EXCEPT SELECT path, hash FROM documents WHERE revision = ?1)",
+    )
+    .all(before, after)
+    .map((row) => String(row.path))
+    .filter(json);
+}
+
+const documentIn = (db: Database, snapshot: string, path: string) =>
+  !!db
+    .prepare("SELECT 1 FROM documents WHERE revision = ? AND path = ?")
+    .get(snapshot, path);

@@ -18,7 +18,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { copyFileSync, existsSync, renameSync } from "node:fs";
-import { keptAnswerHooks } from "../dist/architecture/plan-status-memo.js";
+import {
+  forgetKeptAnswers,
+  keptAnswerHooks,
+} from "../dist/architecture/plan-status-memo.js";
+import { statusCarryHooks } from "../dist/architecture/plan-status-carry.js";
 import { storagePath } from "../dist/storage/local.js";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -3206,6 +3210,84 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       }
       await createCodeLink({ ...at, record: "F1", selector: "start" });
       assert.equal((await read()).F1, "built");
+      // After a save, the statuses kept for the revision before it are
+      // carried, and only the records the save can change are judged again:
+      // each changed record and what its parent and satisfies connections
+      // reach, before and after (plan-status-carry.ts). Each answer equals
+      // a full pass.
+      const plan = (items) =>
+        changePlanVersion({ ...at, action: "plan", items });
+      await plan([
+        { item: "C1", title: "Clock", kind: "component" },
+        { item: "C2", title: "Timer", kind: "component" },
+        { item: "F1", parent: "C1" },
+        { item: "F2", parent: "C1" },
+        { item: "X1", title: "tick()", kind: "function", parent: "C1" },
+        { item: "Q1", title: "Which tick?", kind: "question" },
+        { item: "Q2", title: "Which timer?", kind: "question" },
+        {
+          item: "D1",
+          title: "Tick each second",
+          kind: "decision",
+          connections: [{ kind: "satisfies", to: "Q1" }],
+        },
+      ]);
+      await read();
+      const ways = [];
+      statusCarryHooks.read = (how) => ways.push(how);
+      const judged = [];
+      const after = async (shape, save) => {
+        await save();
+        ways.length = 0;
+        const carried = await read();
+        const [how] = ways;
+        await forgetKeptAnswers(fresh);
+        assert.deepEqual(carried, await read(), shape);
+        judged.push([shape, how.carried ?? how.full]);
+      };
+      try {
+        await after("edit", () => plan([{ item: "F1", title: "begin()" }]));
+        await after("parent moved", () => plan([{ item: "F2", parent: "C2" }]));
+        await after("satisfies added", () =>
+          plan([
+            { item: "F2", connections: [{ kind: "satisfies", to: "Q2" }] },
+          ]),
+        );
+        await after("satisfies removed", () =>
+          plan([{ item: "F2", disconnect: [{ kind: "satisfies", to: "Q2" }] }]),
+        );
+        await after("made of parts", () =>
+          plan([{ item: "C2", requires: "parts" }]),
+        );
+        await after("question answered", () =>
+          plan([{ item: "D1", status: "accepted" }]),
+        );
+        // Its answer's own text changed: the question is judged again.
+        await after("answer edited", () =>
+          plan([{ item: "D1", title: "Tick each half second" }]),
+        );
+        // X1 removed and added again in one save, another kind and parent.
+        await after("removed and added", () =>
+          plan([
+            { item: "X9", renameFrom: "X1" },
+            { item: "X1", title: "Ticker", kind: "component", parent: "C2" },
+          ]),
+        );
+        await after("removed", () => removePlanRecord({ ...at, item: "X9" }));
+      } finally {
+        statusCarryHooks.read = undefined;
+      }
+      assert.deepEqual(judged, [
+        ["edit", ["C1", "F1"]],
+        ["parent moved", ["C1", "C2", "F2"]],
+        ["satisfies added", ["C2", "F2", "Q2"]],
+        ["satisfies removed", ["C2", "F2", "Q2"]],
+        ["made of parts", ["C2"]],
+        ["question answered", ["D1", "Q1"]],
+        ["answer edited", ["D1", "Q1"]],
+        ["removed and added", ["C1", "C2", "X1", "X9"]],
+        ["removed", ["C1", "X9"]],
+      ]);
       await writeFile(
         join(fresh, "ts", "app.ts"),
         tsSource.replaceAll("start", "begin"),
