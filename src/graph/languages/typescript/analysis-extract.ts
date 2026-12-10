@@ -42,10 +42,12 @@ import {
   failed,
   internalErrorMessage,
   invalidKeys,
+  isStackLimit,
   operationalFailure,
   withoutTaint,
   withoutUnknownCauses,
 } from "./analysis-results.js";
+import { isNestingFailure } from "./nesting-limit.js";
 import { askedFile, forgetAsked, type Session } from "./analysis-session.js";
 
 /** What one project's extraction reads of its project's analysis. */
@@ -234,6 +236,9 @@ export function groupExtractor(env: GroupExtraction) {
               `${failure} (a resource limit of the TypeScript compiler in this environment, not a defect in the file; it is retried on the next index)`,
             ),
           };
+        // Nested past this index's limits: failed, the same on every run.
+        if (failure && isNestingFailure(failure))
+          return { result: failed(failure) };
         // The compiler threw on it, or its project is too large: a
         // failed file with that reason.
         if (failure?.startsWith(COMPILER_FAILURE) || model.omitted.has(path))
@@ -351,6 +356,14 @@ export function groupExtractor(env: GroupExtraction) {
       if (error instanceof CheckerLimit) return { limit: error.key };
       if (isCompilerAssertion(error))
         return { drop: compilerFailure(error), blame: askedFile() };
+      // Out of stack while reading the file: the same resource limit as
+      // the parser's and binder's, not a defect of this module.
+      if (isStackLimit(error))
+        return {
+          result: operationalFailure(
+            "The TypeScript checker exhausted its stack on this file (a resource limit of the TypeScript compiler in this environment, not a defect in the file; it is retried on the next index)",
+          ),
+        };
       return { internal: internalErrorMessage(path, error) };
     }
   };

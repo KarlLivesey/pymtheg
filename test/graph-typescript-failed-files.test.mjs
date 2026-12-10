@@ -5,55 +5,44 @@ import { dirname, join } from "node:path";
 import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
 import { project, registry } from "./graph-typescript-fixture.mjs";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
-import tsCompiler from "typescript";
 import * as graphStore from "../dist/graph/store.js";
 
-test("a parser stack overflow fails only that file, as a transient resource limit", async (t) => {
-  // A nesting depth at which the parser overflows in THIS process (it
-  // depends on the stack size), found by search rather than assumed.
-  let depth = 10000;
-  const nestedAt = (n) =>
-    `export const x = ${"(".repeat(n)}1${")".repeat(n)};\n`;
-  const overflows = (n) => {
-    try {
-      tsCompiler.createSourceFile(
-        "probe.ts",
-        nestedAt(n),
-        tsCompiler.ScriptTarget.Latest,
-        true,
-      );
-      return false;
-    } catch (error) {
-      if (error instanceof RangeError) return true;
-      throw error;
-    }
+test("a file nested past the index's limits fails only that file, with the depth found, the same on every run", async () => {
+  const nested = (n) => `export const x = ${"(".repeat(n)}1${")".repeat(n)};\n`;
+  // Each `.map(...)` adds two levels to the syntax tree.
+  const chain = (n) => `export const y = [1]${".map((v) => v)".repeat(n)};\n`;
+  const files = {
+    "nested.ts": nested(201),
+    "chain.ts": chain(300),
+    "shallow.ts": chain(150),
+    "fine.ts": "export function f() {}\nf();\n",
   };
-  while (depth <= 1_280_000 && !overflows(depth)) depth *= 2;
-  if (depth > 1_280_000) {
-    t.skip("the parser never overflowed up to 1,280,000 nested parentheses");
-    return;
-  }
-  await project(
-    {
-      "nested.ts": nestedAt(depth),
-      "fine.ts": "export function f() {}\nf();\n",
-    },
-    async (graph, report) => {
+  const outcomes = [];
+  for (let run = 0; run < 2; run++)
+    await project(files, async (graph, report) => {
       assert.deepEqual(report.analysisErrors, []);
-      assert.deepEqual(report.failed, ["nested.ts"]);
-      const result = graphStore.getFile(graph.store, "nested.ts").result;
-      // An environment limit, not invalid code and not a defect.
-      assert.equal(result.failureKind, "transient");
-      assert.match(
-        result.diagnostics[0].message,
-        /^The TypeScript parser exhausted its stack on this file \(a resource limit of the TypeScript compiler in this environment, not a defect in the file; it is retried on the next index\)$/,
+      assert.deepEqual(report.failed.sort(), ["chain.ts", "nested.ts"]);
+      const failure = (path) => {
+        const result = graphStore.getFile(graph.store, path).result;
+        // A property of the text, not of the environment: not retried.
+        assert.equal(result.failureKind, undefined, path);
+        return result.diagnostics[0].message;
+      };
+      outcomes.push([failure("nested.ts"), failure("chain.ts")]);
+      assert.equal(
+        graphStore.getFile(graph.store, "shallow.ts").result.status,
+        "clean",
       );
       assert.equal(
         graph.target(graph.link("fine.ts", "f", "calls")),
         "fine.ts#f",
       );
-    },
-  );
+    });
+  assert.deepEqual(outcomes[0], [
+    "This file nests brackets 201 deep, past this index's nesting limit of 200, so that its outcome is the same on every run",
+    "This file nests its syntax 606 deep, past this index's nesting limit of 500, so that its outcome is the same on every run",
+  ]);
+  assert.deepEqual(outcomes[1], outcomes[0]);
 });
 
 /** The single `calls` link whose text is `name` on the line containing `marker`. */

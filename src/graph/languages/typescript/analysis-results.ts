@@ -201,6 +201,9 @@ export const failed = (message: string): ParseResult => ({
  * retries it on the next index instead of caching it (the core without that
  * field re-reads every failed file anyway).
  */
+/** The engine ran out of stack (a `RangeError` about the call stack). */
+export const isStackLimit = (error: unknown) =>
+  error instanceof RangeError && /call stack/i.test(error.message);
 export const operationalFailure = (message: string): ParseResult => {
   const result: ParseResult & { failureKind: "transient" } = {
     status: "failed",
