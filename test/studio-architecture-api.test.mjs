@@ -1306,10 +1306,12 @@ test("a planning record shows its requirement links to code and their state afte
       await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
     }
     // A record saved in Studio: the watch takes the save's own notices as
-    // no change, and the save carries the vouch of the check before it to
-    // the folder it wrote, from that check's start (design-vouch.ts). The
-    // read after it is vouched; a lifetime after that check a read checks
-    // in full; and the saved file then edited outside is loaded.
+    // no change; the save's own full check, under the lock and watched
+    // throughout, vouches from its start, and the save carries that to the
+    // folder it wrote (design-vouch.ts). The read after it is vouched past
+    // the lifetime of the check before the save; a lifetime after the
+    // save's check a read checks in full; and the saved file then edited
+    // outside is loaded.
     {
       const { setVouchClock, vouchLifetimeMs, vouchedChecks, vouchedReads } =
         await import("../dist/architecture/design-vouch.js");
@@ -1325,6 +1327,7 @@ test("a planning record shows its requirement links to code and their state afte
         const checks = () => vouchedChecks(app.service.root),
           reads = () => vouchedReads(app.service.root);
         const [checked, vouchedFor] = [checks(), reads()];
+        now = vouchLifetimeMs - 1;
         await ok("architecture/plan", {
           revision: head,
           label: "Retitle R1 in Studio",
@@ -1332,12 +1335,65 @@ test("a planning record shows its requirement links to code and their state afte
           item: { ...r1.data, title: "Saved in Studio" },
           answer: "saved",
         });
+        now = vouchLifetimeMs + 1;
         await ok("overview");
-        assert.deepEqual([checks(), reads() > vouchedFor], [checked, true]);
+        assert.deepEqual([checks(), reads() > vouchedFor], [checked + 1, true]);
         assert.equal(await storedTitle("R1"), "Saved in Studio");
-        now = vouchLifetimeMs;
+        now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
-        assert.equal(checks(), checked + 1);
+        assert.equal(checks(), checked + 2);
+        // A folder moved in whole is noticed before its watch is set, and no
+        // read is vouched for while a walk sets its watches: not while the
+        // walk is held at the folder, nor after a full check that ended with
+        // the walk held at a folder below it, edited unwatched since.
+        {
+          const { watchWalkHooks } = await import("../dist/graph/watch.js");
+          const documents = join(root, ".pymtheg/design/documents");
+          await mkdir(documents, { recursive: true });
+          while (app.design.loading) await app.design.loading;
+          await ok("overview");
+          const moved = join(root, "moved-notes");
+          await mkdir(join(moved, "deep"), { recursive: true });
+          await writeFile(join(moved, "a.md"), "Moved in\n");
+          await writeFile(join(moved, "deep/b.md"), "Deep\n");
+          const watched = join(app.service.root, ".pymtheg/design");
+          const gates = new Map();
+          const gate = (path) => {
+            const g = {};
+            g.held = new Promise((done) => (g.release = done));
+            g.reached = new Promise((done) => (g.reach = done));
+            gates.set(path, g);
+            return g;
+          };
+          const top = gate("documents/moved-notes"),
+            below = gate("documents/moved-notes/deep");
+          watchWalkHooks.set(watched, async (path) => {
+            const g = gates.get(path);
+            if (!g) return;
+            g.reach();
+            await g.held;
+          });
+          const spared = reads();
+          try {
+            await rename(moved, join(documents, "moved-notes"));
+            await top.reached;
+            await ok("overview");
+            assert.equal(reads(), spared);
+            top.release();
+            await below.reached;
+            now += vouchLifetimeMs;
+            await ok("overview");
+            await writeFile(
+              join(documents, "moved-notes/deep/b.md"),
+              "Edited unwatched\n",
+            );
+            await ok("overview");
+            assert.equal(reads(), spared);
+          } finally {
+            watchWalkHooks.delete(watched);
+            for (const g of gates.values()) g.release();
+          }
+        }
         // Another process's save since leaves the store holding another
         // folder: Studio's saved file is no longer its own, so a notice of
         // it counts, though the file still holds what Studio wrote.

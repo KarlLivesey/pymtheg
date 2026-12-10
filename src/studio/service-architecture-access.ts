@@ -13,6 +13,7 @@ import {
 import { withDesignLock } from "../architecture/design-lock.js";
 import {
   loadDesignText,
+  loadDesignTextForWrite,
   clearFailedWriteMark,
   markDesignWrite,
   saveDesignText,
@@ -78,7 +79,7 @@ export async function write<T>(
   const done = withDesignLock(
     access.root,
     async () => {
-      await loadDesignText(access.root);
+      await loadDesignTextForWrite(access.root);
       let result: T;
       try {
         result = await operation(abort.signal);

@@ -21,7 +21,7 @@ import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
 import { withDesignLock } from "./design-lock.js";
 import { storePrivateConflicts } from "./design-next.js";
 import {
-  loadDesignText,
+  loadDesignTextForWrite,
   loadDesignTextForRead,
   clearFailedWriteMark,
   markDesignWrite,
@@ -113,7 +113,7 @@ async function storeAccess<T>(
   if (write || !designLoaded)
     try {
       await (write
-        ? loadDesignText(root, writer)
+        ? loadDesignTextForWrite(root, writer)
         : loadDesignTextForRead(root, writer));
     } catch (error) {
       throw lockError(error);

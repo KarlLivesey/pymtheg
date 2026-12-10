@@ -288,19 +288,25 @@ export async function stopDesignWatch(design: DesignWatch): Promise<void> {
  * loading nothing, has handled every notice and its last load was not
  * refused; else null. */
 export const designWord = (design: DesignWatch) =>
+  !design.loading &&
+  design.noticed === design.handled &&
+  design.outcome !== "refused"
+    ? designSeen(design)
+    : null;
+
+/** The design watch's notices and folders while it watches, a load of its
+ * own under way or not (design-vouch.ts `unchangedSince`); null while a
+ * walk sets its watches (a folder below one watched may not be watched
+ * yet). Its count is of notices and of walks ended, so a check that a walk
+ * ended during never vouches. */
+export const designSeen = (design: DesignWatch) =>
   !design.closed &&
   design.watch &&
   !design.watch.closed &&
   !design.starting &&
-  !design.loading &&
-  design.noticed === design.handled &&
-  design.outcome !== "refused"
-    ? { notices: design.noticed, folders: design.watch.identities }
-    : null;
-
-/** The design watch's notices and folders while it watches, a load of its
- * own under way or not (design-vouch.ts `unchangedSince`). */
-export const designSeen = (design: DesignWatch) =>
-  !design.closed && design.watch && !design.watch.closed && !design.starting
-    ? { notices: design.noticed, folders: design.watch.identities }
+  design.watch.walking === 0
+    ? {
+        notices: design.noticed + design.watch.walksEnded,
+        folders: design.watch.identities,
+      }
     : null;
