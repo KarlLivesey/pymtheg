@@ -29,6 +29,17 @@ export function FileExplorer({
       {/* The view's title, where every view has its own. */}
       <div className="editor-title">
         <h1 className="view-title">Design editor</h1>
+      </div>
+      <div className="workspace-name">
+        <div>
+          {project
+            ? (project.workspace?.name ?? basename(project.root))
+            : "Your project"}
+          <span>
+            {project?.files.length ?? 0} design{" "}
+            {project?.files.length === 1 ? "file" : "files"}
+          </span>
+        </div>
         <button
           aria-label="New design file"
           title="New design file"
@@ -36,15 +47,6 @@ export function FileExplorer({
         >
           ＋
         </button>
-      </div>
-      <div className="workspace-name">
-        {project
-          ? (project.workspace?.name ?? basename(project.root))
-          : "Your project"}
-        <span>
-          {project?.files.length ?? 0} design{" "}
-          {project?.files.length === 1 ? "file" : "files"}
-        </span>
       </div>
       <div className="file-list" role="navigation" aria-label="Design files">
         <input

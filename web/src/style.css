@@ -229,16 +229,12 @@ kbd {
   border-right: 1px solid #dce4e8;
   min-height: 0;
 }
-/* The design editor's title, where every view keeps its own, with the
-   new-design button beside it. */
+/* The design editor's title, where every view keeps its own, on one line. */
 .editor-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 26px 19px 4px 34px;
+  padding: 26px 8px 4px 34px;
+  white-space: nowrap;
 }
-.editor-title button {
+.workspace-name button {
   border: 0;
   background: none;
   font-size: 18px;
@@ -246,11 +242,15 @@ kbd {
   line-height: 1;
 }
 .workspace-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
   padding: 0 19px 20px;
   font-weight: 650;
   font-size: 14px;
 }
-.workspace-name > span {
+.workspace-name span {
   display: block;
   color: #536976;
   font-size: 14px;
