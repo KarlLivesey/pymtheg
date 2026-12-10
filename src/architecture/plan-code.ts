@@ -17,7 +17,7 @@ import type {
   StoredCodeLink,
 } from "./code-links-types.js";
 import { ownedMembers } from "./plan-ownership.js";
-import { jsonReadable } from "./plan-rows.js";
+import { jsonReadable, readFresh } from "./plan-rows.js";
 import { fingerprintHash, type ItemLink } from "./plan-versions.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
@@ -124,15 +124,23 @@ export function readsCode(db: Database): boolean {
     (!!db
       .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'")
       .get() &&
-      !!db
-        .prepare(
-          // A body with a location holds its key as text: only those are
-          // parsed (a quote inside a value is escaped, so a value cannot
-          // hold `"location"` but as the whole value, which the parse then
-          // tells apart).
-          `SELECT 1 FROM plan_records WHERE instr(body, '"location"') > 0 AND json_extract(body, '$.location') IS NOT NULL LIMIT 1`,
-        )
-        .get())
+      readFresh(
+        db,
+        (fresh) =>
+          !!db
+            .prepare(
+              fresh
+                ? // The rows keep it for each record (plan-rows.ts
+                  // `located`), decided in the read that uses it.
+                  "SELECT 1 FROM plan_records WHERE located = 1 LIMIT 1"
+                : // A body with a location holds its key as text: only
+                  // those are parsed (a quote inside a value is escaped, so
+                  // a value cannot hold `"location"` but as the whole value,
+                  // which the parse then tells apart).
+                  `SELECT 1 FROM plan_records WHERE instr(body, '"location"') > 0 AND json_extract(body, '$.location') IS NOT NULL LIMIT 1`,
+            )
+            .get(),
+      ))
   );
 }
 

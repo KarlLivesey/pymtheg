@@ -60,6 +60,23 @@ function relationshipHash(item: PlanItem, content: string): string {
   );
 }
 
+/** The earlier revisions a planning record names: its evidence's (when it
+ * has evidence), the one its links were reviewed or made against, and each
+ * link's baseline. */
+export const namedRevisions = (
+  e: Pick<ArchitectureEntity, "planning">,
+): string[] => [
+  ...new Set([
+    ...(e.planning?.hasEvidence && e.planning.evidenceRevision
+      ? [e.planning.evidenceRevision]
+      : []),
+    ...(e.planning?.linkReviewRevision || e.planning?.originRevision
+      ? [e.planning.linkReviewRevision || e.planning.originRevision!]
+      : []),
+    ...Object.values(e.planning?.linkBaselines ?? {}),
+  ]),
+];
+
 /** The hash a code link records as reviewed for a record. */
 export const linkReviewHash = (record: ArchitectureEntity): string =>
   record.reviewHash ?? record.contentHash;
