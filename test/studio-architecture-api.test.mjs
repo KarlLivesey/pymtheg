@@ -1289,6 +1289,22 @@ test("a planning record shows its requirement links to code and their state afte
     // A burst of edits ends with the last one loaded.
     for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    // The design folder replaced (moved aside and copied back, as a branch
+    // switch or a restore does): the watch follows the folder now at its
+    // path, so an edit made in it is still loaded.
+    {
+      const design = join(root, ".pymtheg/design"),
+        aside = design + "-aside";
+      await rename(design, aside);
+      await cp(aside, design, { recursive: true });
+      await rm(aside, { recursive: true, force: true });
+      await retitle("Totals after the replace");
+      await storeHolds(
+        async () => (await storedTitle("R1")) === "Totals after the replace",
+      );
+      await retitle("Totals 20");
+      await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    }
     // A record saved in Studio: the watch takes the save's own notices as
     // no change, and the save carries the vouch of the check before it to
     // the folder it wrote, from that check's start (design-vouch.ts). The
