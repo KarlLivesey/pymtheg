@@ -5032,6 +5032,49 @@ test("drift compares planned connections by kind, and a record's parent with the
     );
     assert.deepEqual(drift.unplanned, []);
     assert.equal(drift.compared, 5);
+    // What each linked symbol owns, worked out a file at a time (each
+    // file's symbols read once, nested ranges by a binary search), is what
+    // reading its file's symbols for each symbol gives: here for every
+    // symbol, with a class's members and a function nested in another.
+    await writeFile(
+      join(root, "ts", "nested.ts"),
+      "export class Shelf {\n  count = 0;\n  add(n: number) {\n    const inner = () => n + 1;\n    return inner();\n  }\n}\nexport function outer() {\n  function middle() {\n    function deepest() {\n      return 1;\n    }\n    return deepest();\n  }\n  return middle();\n}\n",
+    );
+    await executeGraph({ command: "index", root });
+    {
+      const { openGraph } = await import(
+        "../dist/architecture/code-links-graph.js"
+      );
+      const graphRows = await import("../dist/graph/store.js");
+      const { ownedMembers, ownedSymbolsOf } = await import(
+        "../dist/architecture/plan-ownership.js"
+      );
+      const graph = openGraph(root);
+      try {
+        const every = graphRows.findSymbols(graph);
+        const scanned = (symbol) => {
+          const owned = new Map();
+          for (const base of [symbol, ...ownedMembers(graph, symbol)])
+            for (const s of graphRows.findSymbols(graph, { file: base.file }))
+              if (
+                s.range.start >= base.range.start &&
+                s.range.end <= base.range.end
+              )
+                owned.set(s.id, s);
+          return [...owned.values()];
+        };
+        const owned = ownedSymbolsOf(graph, every);
+        assert.ok(
+          every.some((s) => s.file.endsWith("nested.ts") && scanned(s).length > 2),
+        );
+        assert.deepEqual(
+          every.map((s) => owned.get(s.id)),
+          every.map(scanned),
+        );
+      } finally {
+        graphRows.close(graph);
+      }
+    }
     // A directional connection is unconfirmed only by an unresolved link at
     // its own end: Beta's open call toward Alpha leaves Alpha calls Beta
     // missing, not unconfirmed.
