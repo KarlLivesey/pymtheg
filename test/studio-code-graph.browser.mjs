@@ -36,13 +36,17 @@ try {
   // view's own frame, with a Retry, and the rest of Studio keeps working;
   // while the view's code loads the frame says so, and it does not move
   // when the view arrives.
-  let releaseGraph, graphRequests = 0;
+  let releaseGraph,
+    graphRequests = 0;
   const graphHeld = new Promise((resolve) => (releaseGraph = resolve));
-  await page.route(/\/assets\/CodeGraphView-[^/?]*\.js(\?.*)?$/, async (route) => {
-    if (++graphRequests === 1) return route.abort();
-    await graphHeld;
-    await route.continue();
-  });
+  await page.route(
+    /\/assets\/CodeGraphView-[^/?]*\.js(\?.*)?$/,
+    async (route) => {
+      if (++graphRequests === 1) return route.abort();
+      await graphHeld;
+      await route.continue();
+    },
+  );
   const box = async (locator) => {
     const { x, y, width, height } = await locator.boundingBox();
     return [x, y, width, height].map(Math.round);

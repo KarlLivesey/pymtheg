@@ -37,7 +37,8 @@ export function lazyView<M, P extends object>(
 ) {
   // A browser keeps a module that failed to load as failed, at its address:
   // a retry asks for that address afresh when the failure names it.
-  let failed: string | undefined, retries = 0;
+  let failed: string | undefined,
+    retries = 0;
   const loaded = (again: boolean) =>
     lazy<ComponentType<P>>(async () => {
       try {
