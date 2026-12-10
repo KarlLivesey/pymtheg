@@ -2,7 +2,6 @@
 /** The design text a store's head and design data give, as each file's
  * digest with its text made on demand: in full, or from what changed since
  * the folder was last held, reading only documents whose file differs. */
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
 import {
@@ -11,6 +10,7 @@ import {
 } from "../storage/recorded-history.js";
 import {
   fileDigest,
+  readDesignFile,
   type FolderDigests,
   type FolderState,
 } from "./design-folder.js";
@@ -606,9 +606,12 @@ function heldOrder(
     for (const item of next?.items ?? []) added.push(item.id);
     if (!added.length) return false;
   }
+  // Read as the folder's other files are (`readDesignFile`: one
+  // non-blocking open of a regular file within the size limit): anything
+  // else in its place is left to the other paths.
   let text: string;
   try {
-    text = readFileSync(join(root, designFolder, "plan/order"), "utf8");
+    text = readDesignFile(join(root, designFolder, "plan/order"));
   } catch {
     return false;
   }
