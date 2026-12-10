@@ -7,7 +7,13 @@
 // nothing. Files are read and parsed when a lookup first needs them, once
 // per phase.
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, posix } from "node:path";
 import type { ContextFile } from "../../types.js";
@@ -120,6 +126,28 @@ const MAX_SCAN = 4000;
 
 export function cargoHome(env: NodeJS.ProcessEnv): string {
   return env.CARGO_HOME || join(env.HOME || homedir(), ".cargo");
+}
+
+/**
+ * Where a run looks for dependency sources outside the checkout: the Cargo
+ * home as named and as resolved through links, and the environment Cargo
+ * and rustup read. What a run read (DependencyReads) describes the
+ * dependencies only where these are the same.
+ */
+export function sourcesPlace(env: NodeJS.ProcessEnv): string {
+  const home = cargoHome(env);
+  let resolved: string | null;
+  try {
+    resolved = realpathSync(home);
+  } catch {
+    resolved = null;
+  }
+  const read = Object.entries(env)
+    .filter(([name]) => /^(CARGO|RUSTUP)_|^RUSTC|^HOME$/.test(name))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return createHash("sha256")
+    .update(JSON.stringify([home, resolved, read]))
+    .digest("hex");
 }
 
 type LockRow = TomlTable & { name: string; version: string };

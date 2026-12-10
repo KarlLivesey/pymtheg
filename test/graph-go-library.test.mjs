@@ -719,7 +719,7 @@ test("a member of a dependency type is its declaring owner, read from the module
           entry.name !== ".used",
       );
       assert.equal(entries.length, before);
-      // A namespace that is a link is never pruned.
+      // A namespace that is a link is never pruned, nor used.
       const linked = join(cache, "linked-cache");
       const aside = join(cache, "aside");
       await mkdir(join(aside, "9".repeat(24)), { recursive: true });
@@ -730,7 +730,18 @@ test("a member of a dependency type is its declaring owner, read from the module
       pruneHooks.now = () => later;
       pruneHooks.forget();
       try {
-        await dependencyReadsFolder(checkout);
+        assert.equal(await dependencyReadsFolder(checkout), undefined);
+        // Nor is a build's folder that is a link (here into the checkout).
+        const keyLinked = join(cache, "key-linked");
+        await mkdir(join(keyLinked, "go-dependency-files"), {
+          recursive: true,
+        });
+        await symlink(
+          join(checkout, "inside"),
+          join(keyLinked, "go-dependency-files", current),
+        );
+        process.env.PYMTHEG_CACHE_HOME = keyLinked;
+        assert.equal(await dependencyReadsFolder(checkout), undefined);
       } finally {
         pruneHooks.now = clock;
         process.env.PYMTHEG_CACHE_HOME = previousCache;
