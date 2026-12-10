@@ -118,14 +118,18 @@ export function onDesignLockWait(
   waitListeners.add(listener);
   return () => waitListeners.delete(listener);
 }
+/** The name a checkout's lock and waiters go by (its real path), for
+ * counting another process's waits against it later. */
+export const designLockKey = (checkout: string) => realpathSync(checkout);
 /** Counts waiters of another process as this one's: one waiting on this
- * process's behalf (studio/design-load-process.ts). */
+ * process's behalf (studio/design-load-process.ts). `key` is the checkout's
+ * `designLockKey`, resolved when that wait began. */
 export function countDesignLockWait(
-  checkout: string,
+  key: string,
   phase: keyof DesignLockWaiters,
   by: number,
 ) {
-  count(realpathSync(checkout), phase, by);
+  count(key, phase, by);
 }
 function count(root: string, phase: keyof DesignLockWaiters, by: number) {
   for (const listener of waitListeners) listener(phase, by);

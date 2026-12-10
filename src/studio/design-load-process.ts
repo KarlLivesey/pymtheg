@@ -14,7 +14,10 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { DesignLockWaiters } from "../architecture/design-lock.js";
-import { countDesignLockWait } from "../architecture/design-lock.js";
+import {
+  countDesignLockWait,
+  designLockKey,
+} from "../architecture/design-lock.js";
 
 type LoadResult = "none" | "current" | "rebuilt" | "written";
 type Loaded = { result: LoadResult; folders: readonly string[] };
@@ -24,25 +27,32 @@ export type DesignLoadMessage =
   | { result: LoadResult; folders: string[] }
   | { error: string };
 
-/** What a child is told: the checkout to load, or to stop. */
-type Told = { go: string } | "stop";
-
 /** A started child: told what to load, or to stop. */
 export interface DesignLoad {
   child: ChildProcess;
-  /** The child listens for what it is told (it says when): one told
+  /** The child listens for what it is told (it says when): a "go" told
    * before is sent then, since a message sent earlier would be lost. */
   ready: boolean;
-  told: Told | null;
-  /** The checkout told; its lock waits are counted against it. */
-  root: string | null;
-  /** Its outcome: rejects unless it finished the load. */
+  /** The checkout told to load, if any. */
+  go: string | null;
+  /** Told to stop: sent if it listens, otherwise it is ended. */
+  stopped: boolean;
+  /** The lock name its waits are counted against (`designLockKey`),
+   * resolved once when it is told to load. */
+  lockKey: string | null;
+  /** SIGKILL after SIGTERM, when it was ended at once. */
+  killTimer: NodeJS.Timeout | null;
+  /** Its outcome: rejects unless it finished the load and exited cleanly. */
   ended: Promise<Loaded>;
 }
 
 /** The child's Node options: this process's own, as `fork` gives by
  * default. */
 const childExecArgv = (): string[] => [...process.execArgv];
+
+/** How long an ended child has between SIGTERM and SIGKILL, as for other
+ * child processes (backends/process.ts). */
+const killGraceMs = 100;
 
 /** Starts the child; it waits to be told what to load. */
 export function forkDesignLoad(): DesignLoad {
@@ -62,14 +72,23 @@ export function forkDesignLoad(): DesignLoad {
   const load: DesignLoad = {
     child,
     ready: false,
-    told: null,
-    root: null,
+    go: null,
+    stopped: false,
+    lockKey: null,
+    killTimer: null,
     ended: new Promise((resolve, reject) => {
-      const ended = (why: string) => {
-        for (const phase of ["queued", "polling"] as const)
-          if (waiting[phase])
-            countDesignLockWait(load.root!, phase, -waiting[phase]);
-        if (answer && "result" in answer)
+      const ended = (clean: boolean, why: string) => {
+        // Never resolves a path again (the checkout may be gone), and a
+        // failure here does not end Studio.
+        try {
+          for (const phase of ["queued", "polling"] as const)
+            if (waiting[phase] && load.lockKey)
+              countDesignLockWait(load.lockKey, phase, -waiting[phase]);
+        } catch {
+          // Counts for tests only.
+        }
+        // Only a load the child finished and then exited cleanly after.
+        if (clean && answer && "result" in answer)
           resolve({ result: answer.result, folders: answer.folders });
         else
           reject(
@@ -80,12 +99,13 @@ export function forkDesignLoad(): DesignLoad {
             ),
           );
       };
-      child.once("exit", (code, signalName) =>
-        ended(signalName ?? `exit ${code}`),
-      );
+      child.once("exit", (code, signalName) => {
+        if (load.killTimer) clearTimeout(load.killTimer);
+        ended(code === 0 && !signalName, signalName ?? `exit ${code}`);
+      });
       child.once("error", (error) => {
         child.removeAllListeners("exit");
-        ended(error.message);
+        ended(false, error.message);
       });
     }),
   };
@@ -94,53 +114,71 @@ export function forkDesignLoad(): DesignLoad {
   child.on("message", (message: DesignLoadMessage) => {
     if ("ready" in message) {
       load.ready = true;
-      send(load);
+      if (load.go !== null && !load.stopped) send(load, { go: load.go });
     } else if ("wait" in message) {
       waiting[message.wait.phase] += message.wait.by;
-      countDesignLockWait(load.root!, message.wait.phase, message.wait.by);
+      if (load.lockKey)
+        countDesignLockWait(load.lockKey, message.wait.phase, message.wait.by);
     } else answer = message;
   });
   return load;
 }
 
-function tell(load: DesignLoad, what: Told) {
-  if (load.told === "stop") return;
-  load.told = what;
-  send(load);
+/** Ends the child at once: SIGTERM, then SIGKILL after a grace. */
+function endAtOnce(load: DesignLoad) {
+  const kill = (signal: NodeJS.Signals) => {
+    try {
+      load.child.kill(signal);
+    } catch {
+      // Already gone.
+    }
+  };
+  kill("SIGTERM");
+  load.killTimer ??= setTimeout(() => kill("SIGKILL"), killGraceMs);
 }
 
-/** Sends the child what it was last told, once it listens: a "go" and a
- * "stop" told before then send the "stop" alone. */
-function send(load: DesignLoad) {
-  if (load.ready && load.told && load.child.connected)
-    load.child.send(load.told);
+function send(load: DesignLoad, message: { go: string } | "stop") {
+  if (load.child.connected) load.child.send(message);
 }
 
-/** Tells the child to load `root`; `signal` stops its wait for the design
- * lock. A child is told once. */
+/** Stops the child: told so when it listens, so it stops waiting for the
+ * lock and ends; ended at once otherwise (one that never says it listens,
+ * stopped in a debugger say, would never hear it). Its load is then not
+ * done. */
+function stopDesignLoad(load: DesignLoad) {
+  if (load.stopped) return;
+  load.stopped = true;
+  if (load.ready && load.child.connected) send(load, "stop");
+  else endAtOnce(load);
+}
+
+/** Tells the child to load `root`; `signal` stops it. A child is told
+ * once. */
 export function runDesignLoad(
   load: DesignLoad,
   root: string,
   signal: AbortSignal,
 ): Promise<Loaded> {
-  if (load.told) throw Error("A design load child is told once");
-  load.root = root;
-  const stop = () => tell(load, "stop");
+  if (load.go !== null) throw Error("A design load child is told once");
+  load.go = root;
+  try {
+    load.lockKey = designLockKey(root);
+  } catch {
+    // No such folder: its waits are not counted.
+  }
+  const stop = () => stopDesignLoad(load);
   if (signal.aborted) stop();
   else {
     signal.addEventListener("abort", stop, { once: true });
     void load.ended
       .catch(() => undefined)
       .finally(() => signal.removeEventListener("abort", stop));
-    tell(load, { go: root });
+    if (load.ready && !load.stopped) send(load, { go: root });
   }
   return load.ended;
 }
 
-/** Ends a child that was never told to load: it goes once its parent
- * does, so this process is not kept waiting for it. */
+/** Ends a child that was never told to load. */
 export function dropDesignLoad(load: DesignLoad) {
-  if (load.told) return;
-  load.told = "stop";
-  if (load.child.connected) load.child.disconnect();
+  if (load.go === null) stopDesignLoad(load);
 }
