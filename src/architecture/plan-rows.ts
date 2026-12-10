@@ -22,11 +22,7 @@ import {
   planSearchListing,
   type PlanListing,
 } from "./plan-entity.js";
-import {
-  factIssues,
-  walkedForWork,
-  type FactKind,
-} from "./work-facts.js";
+import { factIssues, walkedForWork, type FactKind } from "./work-facts.js";
 
 function hasRows(db: Database) {
   return !!db

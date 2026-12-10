@@ -195,7 +195,11 @@ export const viewFixtures = () => {
         }),
       ]),
       planDocument("architecture/plan/00002.json", [
-        planRecord("W6", { kind: "risk", title: "Risky", status: "in-progress" }),
+        planRecord("W6", {
+          kind: "risk",
+          title: "Risky",
+          status: "in-progress",
+        }),
         planRecord("W7", { title: "Another check missing" }),
       ]),
     ],
@@ -208,7 +212,9 @@ export const viewFixtures = () => {
           links: [{ kind: "depends-on", target: "plan:F2" }],
         }),
       ]),
-      planDocument("docs/copy-plan.json", [planRecord("F2", { title: "Copied" })]),
+      planDocument("docs/copy-plan.json", [
+        planRecord("F2", { title: "Copied" }),
+      ]),
       json(".pymtheg-sources.json", {
         schema: "pymtheg.sources/v1",
         sources: [

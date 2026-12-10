@@ -39,10 +39,7 @@ import {
   compareArchitecture,
   indexArchitecture,
 } from "../dist/architecture/model.js";
-import {
-  openArchitectureWork,
-  workIssues,
-} from "../dist/architecture/work.js";
+import { openArchitectureWork, workIssues } from "../dist/architecture/work.js";
 import { workPage } from "../dist/architecture/work-page.js";
 import {
   assertViewMatchesIndex,
@@ -307,8 +304,7 @@ test("saved versions keep their exact documents, names and order across reopen",
             [5, 2],
             name,
           );
-        if (name === "forked")
-          assert.ok(!items.some((i) => i.block), name);
+        if (name === "forked") assert.ok(!items.some((i) => i.block), name);
         for (const [offset, limit] of [
           [0, 2],
           [1, 3],
