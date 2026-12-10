@@ -688,9 +688,11 @@ export function recordHistory(
 /** The plan documents of the rows' revision whose facts (`factsRule`) are
  * missing or were read at another content: those the rows hold records of. */
 function documentsLackingFacts(db: Database): string[] {
+  // The revision's documents (a few, by key), each holding a row looked up
+  // by its document (`plan_records_doc_id`): no read of every row.
   return db
     .prepare(
-      `SELECT DISTINCT r.document FROM plan_records AS r JOIN documents AS d ON d.revision = ? AND d.path = r.document LEFT JOIN plan_documents AS f ON f.document = r.document WHERE f.hash IS NOT d.hash OR f.rule IS NOT ?`,
+      `SELECT d.path AS document FROM documents AS d LEFT JOIN plan_documents AS f ON f.document = d.path WHERE d.revision = ? AND EXISTS (SELECT 1 FROM plan_records AS r WHERE r.document = d.path) AND (f.hash IS NOT d.hash OR f.rule IS NOT ?)`,
     )
     .all(activeSnapshot(db) ?? "", factsRule)
     .map((r) => String(r.document));
