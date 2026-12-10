@@ -4,9 +4,12 @@
  * from their claims alone (registry.ts `discoverClaims`): no module's
  * analysis is loaded. A capture (command-snapshot.ts) takes the same files.
  */
-import { readdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { needsContext } from "./command-snapshot.js";
+import { close, openSqliteGraphStore } from "./store-connection.js";
+import { hasFilesUnder } from "./store.js";
 import { claimLanguage, type LanguageClaims } from "./registry.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
 
@@ -51,4 +54,61 @@ export async function hasSourceFiles(
     } else if (entry.isFile() && wantedPath(claims, path)) return true;
   }
   return false;
+}
+
+/**
+ * Whether the tree at or below `path` (a noticed change) now holds a file a
+ * capture takes, read as the walk would reach it: through its folders' rules,
+ * never through a link. A folder (one moved in, say) is walked.
+ */
+export async function hasSourceFilesAt(
+  root: string,
+  claims: readonly LanguageClaims[],
+  filter: SourceFilter,
+  path: string,
+): Promise<boolean> {
+  const parts = path.split("/");
+  let ignored = false;
+  for (let i = 0; i < parts.length; i++) {
+    const at = parts.slice(0, i + 1).join("/");
+    let stats;
+    try {
+      stats = await lstat(join(root, at));
+    } catch {
+      return false; // Gone: a removal adds nothing.
+    }
+    if (stats.isSymbolicLink()) return false;
+    const last = i === parts.length - 1;
+    if (!last && !stats.isDirectory()) return false;
+    const decision = walkEntry(
+      filter,
+      at,
+      parts[i]!,
+      stats.isDirectory(),
+      ignored,
+    );
+    if (decision.skip) return false;
+    ignored = decision.ignored;
+    if (last)
+      return stats.isDirectory()
+        ? hasSourceFiles(root, claims, filter, at, ignored)
+        : stats.isFile() && wantedPath(claims, at);
+  }
+  return false;
+}
+
+/** Whether the project's graph store holds indexed files; true when it
+ * cannot be read, so the caller syncs as it would with one. */
+export function storeHoldsFiles(path: string): boolean {
+  if (!existsSync(path)) return false;
+  try {
+    const store = openSqliteGraphStore(path, undefined, { readOnly: true });
+    try {
+      return hasFilesUnder(store, "");
+    } finally {
+      close(store);
+    }
+  } catch {
+    return true;
+  }
 }

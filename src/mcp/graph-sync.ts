@@ -42,7 +42,7 @@ import { discoverLanguages } from "../graph/registry.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import * as graphJobs from "./graph-jobs.js";
 import {
-  startedSync,
+  emptySnapshot,
   stopWaiting,
   waitForSource,
   type WaitingSync,
@@ -75,7 +75,9 @@ export async function startGraphSync(
   const daemon = process.env.PYMTHEG_GRAPH_DAEMON !== "0";
   const running = daemon && (await connectDaemon(root, { start: false }));
   if (running) return daemonSync(root, running);
-  const waiting = await waitForSource(root, () => syncNow(root, daemon));
+  const waiting = await waitForSource(root, storagePath(root, "graph"), () =>
+    syncNow(root, daemon),
+  );
   if (waiting) return { kind: "waiting", root, waiting };
   return syncNow(root, daemon);
 }
@@ -108,10 +110,14 @@ export async function graphSyncStatus(
   sync: GraphSync | undefined,
 ): Promise<AutoSyncStatus> {
   if (!sync) return { mode: "off", pending: false };
-  if (sync.kind === "waiting")
-    return sync.waiting.sync
-      ? graphSyncStatus(sync.waiting.sync)
-      : { mode: "watching", pending: sync.waiting.starting !== undefined };
+  if (sync.kind === "waiting") {
+    const { started, sync: running } = sync.waiting;
+    if (!started) return { mode: "watching", pending: false };
+    // While auto-sync starts, the source found is not yet indexed.
+    return running
+      ? graphSyncStatus(running)
+      : { mode: "watching", pending: true };
+  }
   if (sync.kind === "local") {
     // As the daemon answers: file events already waiting are noticed first.
     await new Promise(setImmediate);
@@ -139,7 +145,7 @@ export async function holdGraphSync(
   sync: GraphSync | undefined,
 ): Promise<() => Promise<void>> {
   if (sync?.kind === "waiting") {
-    await sync.waiting.starting;
+    await sync.waiting.started;
     return holdGraphSync(sync.waiting.sync);
   }
   if (sync?.kind !== "local") return () => Promise.resolve();
@@ -165,22 +171,6 @@ export async function autoSyncSettled(
   return status;
 }
 
-/** Waits, at most `agentLimits.autoSyncWaitMs` (a backstop), until a just
- * started auto-sync has claimed the tree and finished its first sync. */
-async function firstSyncDone(
-  sync: GraphSync | undefined,
-  signal: AbortSignal,
-): Promise<void> {
-  if (!sync) return;
-  const until = Date.now() + agentLimits.autoSyncWaitMs;
-  for (;;) {
-    const status = await graphSyncStatus(sync);
-    if ((status.mode !== "off" && !status.pending) || Date.now() >= until)
-      return;
-    await pause(100, undefined, { signal });
-  }
-}
-
 /**
  * The tree for a graph worker's request, while it is watched: the worker
  * reads it in place of walking. Undefined when it is not watched.
@@ -191,12 +181,16 @@ export async function workerInventory(
 ): Promise<WorkerInventory | undefined> {
   if (!sync) return undefined;
   if (sync.kind === "waiting") {
-    // A query needs the graph: auto-sync starts, and the query reads once
-    // its first sync is done, as in a project whose auto-sync started with
-    // the process.
-    const started = sync.waiting.sync ?? (await startedSync(sync.waiting));
-    await firstSyncDone(started, signal);
-    return workerInventory(started, signal);
+    const { started, sync: running } = sync.waiting;
+    // Nothing to index: the read takes the empty tree, and starts nothing.
+    // Once auto-sync has started, it reads as auto-sync gives the tree.
+    if (!started) {
+      const snapshot = emptySnapshot(sync.waiting);
+      const counter = new Int32Array(new SharedArrayBuffer(4));
+      Atomics.store(counter, 0, snapshot.notices);
+      return { snapshot, counter };
+    }
+    return workerInventory(running ?? (await started), signal);
   }
   if (sync.kind === "local") {
     const source = watchedSource(sync.project.autoSync);

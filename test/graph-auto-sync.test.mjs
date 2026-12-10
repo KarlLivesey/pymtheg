@@ -656,16 +656,21 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     while (!waiting.autoSync || waiting.autoSync.mode === "off")
       waiting = await status();
     assert.equal(waiting.autoSync.mode, "watching", JSON.stringify(waiting));
+    // A read answers from the empty tree, as a complete empty index, and
+    // starts nothing.
+    assert.equal(waiting.complete, true, JSON.stringify(waiting));
     assert.deepEqual(daemons(), []);
     assert.equal(existsSync(graph), false);
-    // The first file a module reads starts auto-sync as for any project.
-    write(root, "package.json", '{"name":"p","type":"module"}\n');
+    // The first files a module reads start auto-sync as for any project,
+    // here in a folder moved in whole (one notice, for the folder).
+    const staged = join(base, "staged");
     write(
-      root,
+      staged,
       "src/a.ts",
       'import { b } from "./b.js";\nexport const a = () => b();\n',
     );
-    write(root, "src/b.ts", "export function b() {\n  return 1;\n}\n");
+    write(staged, "src/b.ts", "export function b() {\n  return 1;\n}\n");
+    renameSync(join(staged, "src"), join(root, "src"));
     let connections;
     const equalToCold = async (step) => {
       const reader = openSqliteGraphStore(graph, undefined, { readOnly: true });
