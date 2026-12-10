@@ -163,6 +163,11 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     // With no code links or planned locations, status reads no code, so it
     // neither syncs the graph nor waits for one.
     assert.equal((await call("plan_versions", {})).graphUpdate, undefined);
+    // Drift with nothing compared claims no agreement.
+    assert.match(
+      (await call("plan_versions", { action: "drift" })).next,
+      /^Nothing could be compared yet/,
+    );
     // A drop, carry or replan names the entry a status row showed; a
     // changed entry is refused with advice to read it again.
     const row = version.version.items.find((i) => i.item === "R0");
@@ -529,6 +534,28 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       [located.identity, located.planned],
       ["CallerGo", "named as planned"],
     );
+    // With no record, the first 100 records with no link are ranked, in
+    // plan order; after: nextAfter ranks the next ones.
+    await call("plan_versions", {
+      action: "plan",
+      items: Array.from({ length: 120 }, (_, i) => ({
+        item: `B${i}`,
+        title: `Save value ${i}`,
+      })),
+    });
+    const first = await link("candidates");
+    assert.equal(first.total, 100);
+    const second = await link("candidates", { after: first.summary.nextAfter });
+    assert.equal(second.total, Math.min(100, first.summary.recordsLeft));
+    assert.equal(
+      second.summary.recordsLeft,
+      first.summary.recordsLeft - second.total,
+    );
+    assert.ok(!first.items.some((i) => i.id === second.items[0].id));
+    // A page cut to fit the response bound says so.
+    const cut = await call("link_result", { jobId: first.jobId, limit: 100 });
+    assert.equal(cut.limitReduced.asked, 100);
+    assert.equal(cut.items.length, cut.limitReduced.given);
     const accepted = await call("plan_versions", proposing.acceptProposals);
     assert.equal(
       accepted.version.items.find((i) => i.item === "R14").state,

@@ -106,9 +106,15 @@ export function wordsOf(text: string): string[] {
 }
 
 export interface LinkCandidatesInput extends CodeLinkOptions {
-  /** One record (ID or exact title); default every record with no link. */
+  /** One record (ID or exact title); default the first records with no
+   * link (`candidateRecordBound` of them), in plan order. */
   record?: string;
+  /** Without `record`: start after this record (an ID a page named as
+   * `nextAfter`) rather than at the first. */
+  after?: string;
 }
+/** How many records with no link one call ranks, in plan order. */
+export const candidateRecordBound = 100;
 export interface LinkCandidate extends SymbolSummary {
   score: number;
   /** The record's words found in the declaration's name, the rest of its
@@ -135,6 +141,11 @@ export interface RecordCandidates {
 export interface LinkCandidatesResult {
   schema: typeof codeLinkSchema;
   candidateRecords: RecordCandidates[];
+  /** Records with no link after those ranked, in plan order. */
+  recordsLeft: number;
+  /** The last record ranked, while records are left: `after` for the
+   * next call. */
+  nextAfter: string | null;
   graph: GraphSummary | null;
   message: string;
 }
@@ -254,6 +265,7 @@ export async function linkCandidates(
     const records = planningRecords(store);
     const links = readLinks(store);
     let chosen: ArchitectureEntity[];
+    let left = 0;
     if (input.record !== undefined) {
       const one = selectRecord(records, input.record);
       if (!one.ok)
@@ -265,10 +277,32 @@ export async function linkCandidates(
         );
       chosen = [one.record];
     } else {
+      // The first records with no link (after `after`), in plan order;
+      // the rest are counted, not ranked: a call stays bounded however
+      // large the design.
       const linked = new Set(links.map((l) => l.record));
+      const after =
+        input.after === undefined
+          ? undefined
+          : input.after.startsWith("plan:")
+            ? input.after
+            : "plan:" + input.after;
+      if (after !== undefined && !records.get(after))
+        throw new CodeLinkError(
+          "invalid-input",
+          `No planning record “${input.after}” to start after; give a record ID a candidates answer named as nextAfter.`,
+        );
+      let started = after === undefined;
       chosen = [];
-      for (const r of records.each())
-        if (!linked.has(r.id) && !r.conflictOf) chosen.push(r);
+      for (const r of records.each()) {
+        if (!started) {
+          started = r.id === after;
+          continue;
+        }
+        if (linked.has(r.id) || r.conflictOf) continue;
+        if (chosen.length < candidateRecordBound) chosen.push(r);
+        else left++;
+      }
     }
     const recordWords = (r: ArchitectureEntity) =>
       new Set(wordsOf(`${r.name}\n${r.summary}`));
@@ -357,9 +391,14 @@ export async function linkCandidates(
             : [];
         }),
       })),
+      recordsLeft: left,
+      nextAfter: left ? (chosen.at(-1)?.id ?? null) : null,
       graph,
       message:
-        "Candidates share words with each record's title and note; they are suggestions to review, never applied. Link the right one with add (record and the candidate's ref).",
+        "Candidates share words with each record's title and note; they are suggestions to review, never applied. Link the right one with add (record and the candidate's ref)." +
+        (left
+          ? ` These are the first ${chosen.length} records with no link, in plan order; ${left} more have none. Link the right ones with one add (links), then call candidates again with after: nextAfter for the next ${Math.min(left, candidateRecordBound)}.`
+          : ""),
     });
     if (!chosen.length) return result([], null, () => undefined);
     // Each record's linked symbols as the graph has them now (a moved or
