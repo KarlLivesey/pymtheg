@@ -47,6 +47,7 @@ import {
   captureLive,
   liveInventory,
   noticeChange,
+  pendingPathsKept,
   writeNotices,
   readNotices,
 } from "../dist/graph/live-inventory.js";
@@ -125,6 +126,14 @@ test("a live inventory fed change notices captures what a full walk does", async
     rmSync(join(root, "src/b.ts"));
     noticeChange(live, "");
     await same("root noticed");
+    // Paths noticed past what an inventory keeps (a process that never
+    // captures, noticing a temporary file's new name each time) are not
+    // kept one by one: the next capture reads the whole tree.
+    for (let i = 0; i <= pendingPathsKept; i++)
+      noticeChange(live, `tmp-${i}.part`);
+    assert.ok(live.pending.size <= pendingPathsKept);
+    assert.equal(live.rewalk, true);
+    await same("past the paths kept");
     // A capture cancelled before it ends leaves what it was to read (the
     // whole tree, and each path noticed) for the next capture.
     write(root, "src/g.ts", "export const g = 7;\n");
