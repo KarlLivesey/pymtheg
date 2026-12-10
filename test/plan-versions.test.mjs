@@ -53,7 +53,7 @@ import {
 } from "../dist/architecture/plan-versions-store.js";
 import { removePlanRecord } from "../dist/architecture/plan-remove.js";
 import { staleConflict } from "../dist/architecture/plan-versions.js";
-import { planDrift } from "../dist/architecture/plan-drift.js";
+import { driftHooks, planDrift } from "../dist/architecture/plan-drift.js";
 import { progressContext } from "../dist/architecture/plan-progress.js";
 import {
   changeReview,
@@ -5032,6 +5032,14 @@ test("drift compares planned connections by kind, and a record's parent with the
     );
     assert.deepEqual(drift.unplanned, []);
     assert.equal(drift.compared, 5);
+    // Read from the records with code alone, as from every planned
+    // connection: the same answer.
+    driftHooks.everyConnection = true;
+    try {
+      assert.deepEqual(await planDrift(options), drift);
+    } finally {
+      driftHooks.everyConnection = false;
+    }
     // What each linked symbol owns, worked out a file at a time (each
     // file's symbols read once, nested ranges by a binary search), is what
     // reading its file's symbols for each symbol gives: here for every

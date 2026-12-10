@@ -145,6 +145,12 @@ export const daemonSource = (client: DaemonClient): InventorySource => ({
     return client.snapshot;
   },
   notices: () => client.snapshot?.notices ?? 0,
+  // As the daemon reports it now (its notices reach this client only with
+  // a snapshot): watching, with nothing pending or syncing.
+  settled: async () => {
+    const status = await daemonStatus(client).catch(() => undefined);
+    return status?.mode === "watching" && !status.pending;
+  },
 });
 
 /** Holds the daemon's syncs (see DaemonRequest); resolves once none is
