@@ -3300,6 +3300,53 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ]),
         );
         await after("removed", () => removePlanRecord({ ...at, item: "X9" }));
+        // Shapes judged in full: a record whose own ID starts with plan:,
+        // a save whose earlier text cannot be read, and an ID defined twice.
+        const folder = join(fresh, ".pymtheg/design/plan");
+        const listed = async (name) =>
+          writeFile(
+            join(folder, "order"),
+            (await readFile(join(folder, "order"), "utf8")) + name + "\n",
+          );
+        await after("own ID starts with plan:", async () => {
+          const f2 = JSON.parse(
+            await readFile(join(folder, "records/F2.json"), "utf8"),
+          );
+          await writeFile(
+            join(folder, "records/plan%3AZ1.json"),
+            JSON.stringify({ ...f2, id: "plan:Z1", title: "z()", links: [] }),
+          );
+          await listed("plan%3AZ1");
+        });
+        await after("earlier text unreadable", async () => {
+          await plan([{ item: "F1", title: "start()" }]);
+          const db = new Sqlite(storagePath(fresh, "planning"));
+          try {
+            const snapshot = (checkpoint) =>
+              db
+                .prepare("SELECT snapshot FROM checkpoints WHERE id = ?")
+                .get(checkpoint).snapshot;
+            const head = db
+              .prepare("SELECT value FROM meta WHERE key = 'active'")
+              .get().value;
+            const { parent } = db
+              .prepare(
+                "SELECT parent FROM checkpoint_parents WHERE checkpoint = ?",
+              )
+              .get(head);
+            const gone = db
+              .prepare(
+                "SELECT hash FROM documents WHERE revision = ?1 AND path LIKE '%.json' EXCEPT SELECT hash FROM documents WHERE revision = ?2",
+              )
+              .all(snapshot(parent), snapshot(head));
+            assert.ok(gone.length);
+            for (const { hash } of gone)
+              db.prepare("DELETE FROM blobs WHERE hash = ?").run(hash);
+          } finally {
+            db.close();
+          }
+        });
+        await after("defined twice", () => listed("F1"));
       } finally {
         statusCarryHooks.read = undefined;
       }
@@ -3313,6 +3360,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["answer edited", ["D1", "Q1"]],
         ["removed and added", ["C1", "C2", "X1", "X9"]],
         ["removed", ["C1", "X9"]],
+        ["own ID starts with plan:", "an ID not followed"],
+        ["earlier text unreadable", "saves not readable"],
+        ["defined twice", "an ID defined more than once"],
       ]);
       await writeFile(
         join(fresh, "ts", "app.ts"),

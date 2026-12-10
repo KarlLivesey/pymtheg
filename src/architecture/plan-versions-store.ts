@@ -96,6 +96,7 @@ import {
 import { readWhileCurrent } from "./native-rows.js";
 import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import { readCodeStatuses, type StatusesRead } from "./plan-status-carry.js";
+import { codeLinkMark } from "./code-link-changes.js";
 import {
   nativeSql,
   pageText,
@@ -1787,7 +1788,8 @@ export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
         if (code.graphKey === null) return null;
         const state = storeStateKey(root, store);
         return (
-          state && `${state}\u0000${code.graphKey}\u0000${snapshot.revision}`
+          state &&
+          `${state}\u0000${code.graphKey}\u0000${snapshot.revision}\u0000${codeLinkMark(store.db)}`
         );
       },
       (earlier) => readCodeStatuses(store, snapshot, code, earlier),

@@ -15,7 +15,7 @@
  * that recorded each save's record changes; anything else is judged in
  * full. */
 import type { DatabaseSync as Database } from "node:sqlite";
-import { codeLinkChanges } from "./code-link-changes.js";
+import { codeLinkMark } from "./code-link-changes.js";
 import { planItemForms } from "./plan-text.js";
 import { planRowsFresh } from "./plan-rows.js";
 import type { PlanRecords } from "./plan-records-read.js";
@@ -33,8 +33,8 @@ export interface StatusesRead {
   revision: string;
   statuses: Readonly<Record<string, CodeItemStatus>>;
   graphKey: string | null;
-  /** `codeLinkChanges` as read. */
-  linkChanges: number | null;
+  /** `codeLinkMark` as read. */
+  linkMark: string | null;
   /** The native plan's documents. */
   native: string;
   /** Read from current plan rows (the only reads carried from). */
@@ -68,12 +68,20 @@ export function readCodeStatuses(
   const read: Omit<StatusesRead, "statuses"> = {
     revision: plan.revision,
     graphKey: code.graphKey,
-    linkChanges: codeLinkChanges(db),
+    linkMark: codeLinkMark(db),
     native: JSON.stringify([...plan.records.nativeDocuments].sort()),
     rows: planRowsFresh(db),
   };
   const why = carryRefused(earlier, read);
-  const affected = why ? null : affectedSince(store, earlier!, plan.revision);
+  let affected: Set<string> | string | null = null;
+  if (!why)
+    try {
+      affected = affectedSince(store, earlier!, plan.revision);
+    } catch {
+      // What the saves changed cannot be read (an earlier document's text
+      // unreadable): judged in full.
+      affected = "saves not readable";
+    }
   if (!affected || typeof affected === "string") {
     statusCarryHooks.read?.({ full: why ?? affected ?? "" });
     return {
@@ -91,16 +99,18 @@ export function readCodeStatuses(
     };
   }
   statusCarryHooks.read?.({ carried: [...affected].sort() });
-  const statuses: Record<string, CodeItemStatus> = { ...earlier!.statuses };
+  // By ID in a map, made an object as the full pass makes it: any ID
+  // (`__proto__` too) is an own property.
+  const statuses = new Map(Object.entries(earlier!.statuses));
   const judged: PlanItem[] = [];
   for (const id of affected) {
-    delete statuses[id];
+    statuses.delete(id);
     const record = plan.records.record(id);
     if (record && statusKinds.has(record.kind)) judged.push(record);
   }
   for (const [id, status] of codeItemStatuses(plan.records, code, judged))
-    statuses[id] = status;
-  return { ...read, statuses: Object.freeze(statuses) };
+    statuses.set(id, status);
+  return { ...read, statuses: Object.freeze(Object.fromEntries(statuses)) };
 }
 
 /** Why `earlier` cannot be carried to `now` whatever the saves were. */
@@ -112,7 +122,7 @@ function carryRefused(
   if (!earlier.rows || !now.rows) return "plan rows not current";
   if (earlier.graphKey === null || earlier.graphKey !== now.graphKey)
     return "code graph changed";
-  if (earlier.linkChanges === null || earlier.linkChanges !== now.linkChanges)
+  if (earlier.linkMark === null || earlier.linkMark !== now.linkMark)
     return "code links changed";
   if (earlier.native !== now.native) return "native plan changed";
   return null;
@@ -122,6 +132,10 @@ const json = (path: string) => path.toLowerCase().endsWith(".json");
 /** An ID SQLite stores otherwise than JavaScript holds it (a lone
  * surrogate, stored as U+FFFD): its rows are not found by it. */
 const storedOtherwise = (id: string) => /[\p{Cs}\uFFFD]/u.test(id);
+/** An ID this carry does not follow: one SQLite stores otherwise, or one
+ * that itself starts with `plan:` (read as a reference's prefix). */
+const unfollowed = (id: string) =>
+  storedOtherwise(id) || id.startsWith("plan:");
 const bare = (id: string) => id.replace(/^plan:/, "");
 
 /** The records whose status the saves from `earlier`'s revision to `head`
@@ -152,7 +166,7 @@ function affectedSince(
       recorded.add(String(row.document));
       changed.add(String(row.id));
     }
-    if ([...changed].some(storedOtherwise)) return "an ID stored otherwise";
+    if ([...changed].some(unfollowed)) return "an ID not followed";
     for (const path of changedDocuments(db, step.before, step.after))
       if (!recorded.has(path)) return "save not recorded by record";
     if (changed.size > carryLimits.changed) return "too many records changed";
@@ -174,12 +188,15 @@ function affectedSince(
   const affected = new Set<string>();
   let next = [...from];
   while (next.length) {
-    if (next.some(storedOtherwise)) return "an ID stored otherwise";
+    if (next.some(unfollowed)) return "an ID not followed";
     const fresh = next.filter((id) => !affected.has(id));
     for (const id of fresh) affected.add(id);
     if (affected.size > carryLimits.affected) return "too many records reached";
     next = fresh.length ? rowEdges(db, fresh) : [];
   }
+  // A record defined more than once is judged by whichever definition a
+  // pass reads last: judged in full.
+  if (definedTwice(db, [...affected])) return "an ID defined more than once";
   return affected;
 }
 
@@ -258,3 +275,11 @@ const documentIn = (db: Database, snapshot: string, path: string) =>
   !!db
     .prepare("SELECT 1 FROM documents WHERE revision = ? AND path = ?")
     .get(snapshot, path);
+
+/** Whether any of `ids` has more than one row, in any plan document. */
+const definedTwice = (db: Database, ids: readonly string[]) =>
+  !!db
+    .prepare(
+      "SELECT 1 FROM json_each(?) AS j JOIN plan_records AS r ON r.id = j.value GROUP BY j.value HAVING count(*) > 1 LIMIT 1",
+    )
+    .get(JSON.stringify(ids));
