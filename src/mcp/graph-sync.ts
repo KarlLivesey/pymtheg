@@ -6,8 +6,7 @@
  * service (graph/auto-sync.ts) with a graph worker of its own for its
  * syncs, so a sync never holds up the process's queries.
  */
-import { executeGraph, type GraphProgress } from "../graph/commands.js";
-import { indexSession, type IndexSession } from "../graph/session.js";
+import type { GraphProgress } from "../graph/commands.js";
 import { appendFileSync, rmSync } from "node:fs";
 import { ownedFile, sweepOwnedFiles } from "./sync-owned-files.js";
 import { setTimeout as pause } from "node:timers/promises";
@@ -24,10 +23,8 @@ import {
   type AutoSyncStatus,
 } from "../graph/auto-sync.js";
 import {
-  fixedSource,
   registerSource,
   unregisterSource,
-  type InventorySnapshot,
   type InventorySource,
   writeNotices,
 } from "../graph/live-inventory.js";
@@ -180,8 +177,6 @@ export async function startProjectSync(
   // ended after the jobs' idle time with no sync, or when the machine is
   // short of memory, and its memory then goes back to the system (a
   // worker thread's would stay in this process); the next sync rebuilds it.
-  // The session of syncs run here (`syncHere`), made at the first.
-  let here: IndexSession | undefined;
   const jobs = graphJobs.createGraphJobs(root, {
     separateProcess: true,
     retireAfter: (memory) =>
@@ -202,15 +197,6 @@ export async function startProjectSync(
           "The project folder was deleted and made again at its path: this process no longer syncs it. Start a new session.",
         );
       }
-      // No file any module claims or follows: the sync analyses nothing and
-      // only records the index of no files, so it runs here rather than in a
-      // sync process started for it. One already running (an earlier
-      // sync's) takes it as any other.
-      if (!snapshot.files.length && !jobs.worker && !jobs.resting) {
-        here ??= indexSession({ registry });
-        await syncHere(root, here, snapshot, counter);
-        return;
-      }
       const job = graphJobs.start(
         jobs,
         { command: "sync" },
@@ -221,6 +207,11 @@ export async function startProjectSync(
             ? { noticesFile: autoSync.inventory.noticesFile }
             : {}),
         },
+        // With no file any module claims or needs (a design-only project)
+        // there is nothing for the process to keep between syncs: it ends
+        // once this one has finished, and its memory goes back to the
+        // system. The first file a module wants starts a new one.
+        !snapshot.files.length,
       );
       // A query waiting for this sync reports where it is (graph.ts).
       const report = (progress: GraphProgress) => {
@@ -267,25 +258,6 @@ export async function startProjectSync(
     Atomics.load(autoSync.inventory.counter, 0),
   );
   return { autoSync, jobs };
-}
-
-/** A sync run in this process, as the sync process runs one: the tree as
- * `snapshot` holds it, checked against the notices since (this process's
- * own count). */
-async function syncHere(
-  root: string,
-  session: IndexSession,
-  snapshot: InventorySnapshot,
-  counter: Int32Array,
-): Promise<void> {
-  await executeGraph(
-    { command: "sync", root, rustSourceFirst: true },
-    {
-      inventory: fixedSource(snapshot, counter),
-      session,
-      signal: new AbortController().signal,
-    },
-  );
 }
 
 export async function stopProjectSync(sync: ProjectSync): Promise<void> {

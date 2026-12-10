@@ -64,6 +64,8 @@ export interface GraphJob {
   answer?: "result" | "cancelled" | "error";
   /** For a cancelled answer: the checkpoint (1-based, since the worker started) that acted on the cancel. */
   abortedAt?: number;
+  /** Its worker is ended once it has answered and reported (`start`). */
+  endWorker?: boolean;
 }
 export interface GraphJobsOptions {
   /**
@@ -281,6 +283,9 @@ export function start(
   request: Omit<GraphRequest, "root">,
   /** Auto-sync: the tree as the live inventory holds it, in place of a walk. */
   inventory?: WorkerInventory,
+  /** End the worker once this job has answered and reported, whatever it
+   * keeps: the next job starts a new one. */
+  endWorker = false,
 ) {
   if (findProjectRoot(jobs.root) !== jobs.root)
     throw Error(
@@ -318,6 +323,7 @@ export function start(
       rested = r;
     }),
     listeners: new Set(),
+    ...(endWorker ? { endWorker } : {}),
   };
   jobs.settlers.set(job, settle);
   jobs.resters.set(job, rested);
@@ -412,9 +418,10 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
         // lost. No job has been sent to it since (`resting`).
         if (
           jobs.worker === worker &&
-          (jobs.retireAfter
-            ? jobs.retireAfter(m.memory)
-            : m.memory.liveBytes > jobs.restingBytes)
+          (answered.endWorker ||
+            (jobs.retireAfter
+              ? jobs.retireAfter(m.memory)
+              : m.memory.liveBytes > jobs.restingBytes))
         ) {
           answered.workerEnded = true;
           void retire(jobs);
