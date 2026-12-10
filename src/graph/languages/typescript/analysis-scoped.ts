@@ -26,7 +26,7 @@ import {
   syntacticSurface,
   receiverSurface,
   wholeFileSurface,
-  withinNestingLimit,
+  surfaceSource,
 } from "./scoped.js";
 import { parsedWithinLimit } from "./nesting-limit.js";
 import { reproducesJavaScriptFailure } from "./syntax-retry.js";
@@ -284,22 +284,22 @@ export function scopedCandidate(attempt: ScopedAttempt):
   )
     return declined("a loading program reached a taint limit");
   const current = files.find((file) => file.path === path)!;
-  // Past the nesting limit before or after: the full analysis, where it
-  // fails at the limit (nesting-limit.ts); no surface below reads it.
-  if (
-    !withinNestingLimit(path, previous.text) ||
-    !withinNestingLimit(path, current.text)
-  )
+  // Each text parsed once for every surface below; past the nesting limit
+  // before or after, the full analysis, where it fails at the limit.
+  const previousSource = surfaceSource(path, previous.text);
+  const currentSource = surfaceSource(path, current.text);
+  if (!previousSource || !currentSource)
     return declined("past the nesting limit");
   let equalSyntax: boolean | undefined;
   const sameSyntax = () =>
     (equalSyntax ??=
-      wholeFileSurface(path, previous.text) ===
-      wholeFileSurface(path, current.text));
-  const before = syntacticSurface(path, previous.text);
+      wholeFileSurface(path, previous.text, previousSource) ===
+      wholeFileSurface(path, current.text, currentSource));
+  const before = syntacticSurface(path, previous.text, previousSource);
   if (
     !hooks.trustSurface &&
-    (before === undefined || before !== syntacticSurface(path, current.text))
+    (before === undefined ||
+      before !== syntacticSurface(path, current.text, currentSource))
   )
     return declined("syntactic surface");
   // C-52's walk charges syntax even for a quiet failure, so a body edit
@@ -331,7 +331,8 @@ export function scopedCandidate(attempt: ScopedAttempt):
   // with it (`walkers`), as a full analysis would.
   const walkers =
     readers.size &&
-    receiverSurface(path, previous.text) !== receiverSurface(path, current.text)
+    receiverSurface(path, previous.text, previousSource) !==
+      receiverSurface(path, current.text, currentSource)
       ? readers
       : undefined;
   // A walker whose extraction read the program's object producers or a

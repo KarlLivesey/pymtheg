@@ -40,9 +40,30 @@ test("a file nested past the index's limit fails only that file, the same way on
       );
     });
   const limit =
-    "This file nests its syntax past this index's nesting limit of 500, so its outcome is the same on every run";
+    "This file nests its syntax past this index's nesting limit of 600, so its outcome is the same on every run";
   assert.deepEqual(outcomes[0], [limit, limit]);
   assert.deepEqual(outcomes[1], outcomes[0]);
+  // A config the compiler runs out of stack reading is unreadable, as a
+  // broken one is, and the index goes on.
+  const configs = [];
+  for (let run = 0; run < 2; run++)
+    await project(
+      {
+        "tsconfig.json": `{ "x": ${"[".repeat(5000)}${"]".repeat(5000)} }\n`,
+        "a.ts": "export const a = 1;\n",
+      },
+      async (graph) => {
+        configs.push(
+          graphStore.getFile(graph.store, "a.ts").result.diagnostics[0]
+            ?.message,
+        );
+      },
+    );
+  assert.match(
+    configs[0],
+    /^Unreadable TypeScript config tsconfig\.json: nested too deeply to read/,
+  );
+  assert.equal(configs[1], configs[0]);
 });
 
 /** The single `calls` link whose text is `name` on the line containing `marker`. */

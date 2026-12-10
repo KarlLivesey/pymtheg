@@ -16,12 +16,19 @@
  * The limit leaves a margin under the capacity measured on the smallest
  * stack this index runs the compiler on (a process's main thread, default
  * size), in the interpreter and with optimized code alike: the binder and
- * checker read trees 806 deep and ran out of stack at 1,206.
+ * checker read trees 806 deep and ran out of stack at 1,206 (a margin of
+ * about 1.34 times under 806). It stays above
+ * real bundled libraries (d3 and three.js builds nest 555 to 569 deep);
+ * what passes it are stress tests of compilers.
  */
-import ts from "typescript";
+import type ts from "typescript";
+import { compiler } from "./compiler.js";
 
-/** Depth of the syntax tree past which a file fails (see above). */
-export const TREE_LIMIT = 500;
+/**
+ * Depth of the syntax tree past which a file fails (see above). A parse
+ * out of stack meets the limit only on the default stack or a larger one.
+ */
+export const TREE_LIMIT = 600;
 
 /** The reason a file nested past the limit fails. */
 export const NESTING_FAILURE = `This file nests its syntax past this index's nesting limit of ${TREE_LIMIT}, so its outcome is the same on every run`;
@@ -61,7 +68,7 @@ export function treeDepth(source: ts.SourceFile): number {
     }
     for (const doc of (node as { jsDoc?: readonly ts.Node[] }).jsDoc ?? [])
       add(doc, depth + 1);
-    ts.forEachChild(node, (child) => add(child, depth + 1));
+    compiler().forEachChild(node, (child) => add(child, depth + 1));
   }
   return deepest;
 }
@@ -76,7 +83,7 @@ export function parseWithinLimit(
 ): { source: ts.SourceFile } | { failure: string } {
   let source: ts.SourceFile;
   try {
-    source = ts.createSourceFile(...args);
+    source = compiler().createSourceFile(...args);
   } catch (error) {
     if (isStackLimit(error)) return { failure: NESTING_FAILURE };
     throw error;
