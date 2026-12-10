@@ -1893,10 +1893,12 @@ test("a planning record shows its requirement links to code and their state afte
       const status = autoSyncStatus(local.autoSync);
       return status.mode === "watching" && !status.pending;
     };
-    // A hang backstop, not a time limit: a wait that can never end fails
-    // with what it saw last.
+    // A hang backstop, counted in polls rather than timed: a wait that can
+    // never end fails with what it saw last.
     const awaited = async (condition, what) => {
-      if (!(await until(condition, AbortSignal.timeout(300_000))))
+      let polls = 0;
+      await until(() => condition() || ++polls > 30_000);
+      if (!condition())
         assert.fail(
           `${what} never held: ${JSON.stringify(autoSyncStatus(local.autoSync))}`,
         );
