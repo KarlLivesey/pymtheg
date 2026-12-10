@@ -940,10 +940,21 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       const repaired = JSON.parse(r1Text);
       if (split) repaired.title = "Repaired";
       else repaired.items.find((i) => i.id === "R1").title = "Repaired";
+      const beforeRepair = await studio.architectureHead(app.service);
       await writeFile(r1File, JSON.stringify(repaired, null, 2) + "\n");
-      const beforeLoad = await ok("architecture?summary=1");
+      // Loaded by Load again, or by the folder's watch first (a load it
+      // waits for under the design lock): either way, what Load again shows
+      // holds the repaired folder.
       const loaded = await ok("architecture?summary=1&load=1");
-      assert.notEqual(loaded.activeRevision, beforeLoad.activeRevision);
+      assert.notEqual(loaded.activeRevision, beforeRepair);
+      assert.equal(
+        (
+          await ok(
+            `architecture/record?revision=${loaded.activeRevision}&id=plan%3AR1`,
+          )
+        ).data.title,
+        "Repaired",
+      );
       await ok(`architecture/work?revision=${loaded.activeRevision}`);
       // The design graph's pages keep two properties, checked on every page
       // of every level against a model of the stored rows: each edge ends at
@@ -1336,6 +1347,22 @@ test("a planning record shows its requirement links to code and their state afte
     // A burst of edits ends with the last one loaded.
     for (let i = 1; i <= 20; i++) await retitle(`Totals ${i}`);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    // The design folder replaced (moved aside and copied back, as a branch
+    // switch or a restore does): the watch follows the folder now at its
+    // path, so an edit made in it is still loaded.
+    {
+      const design = join(root, ".pymtheg/design"),
+        aside = design + "-aside";
+      await rename(design, aside);
+      await cp(aside, design, { recursive: true });
+      await rm(aside, { recursive: true, force: true });
+      await retitle("Totals after the replace");
+      await storeHolds(
+        async () => (await storedTitle("R1")) === "Totals after the replace",
+      );
+      await retitle("Totals 20");
+      await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
+    }
     // A record saved in Studio: the watch takes the save's own notices as
     // no change, and the save carries the vouch of the check before it to
     // the folder it wrote, from that check's start (design-vouch.ts). The

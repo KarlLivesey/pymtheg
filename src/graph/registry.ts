@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { basename, extname } from "node:path";
@@ -79,11 +80,24 @@ export function languageRegistry(
   }
   return { modules: [...modules].sort((a, b) => compare(a.id, b.id)) };
 }
+/** What decides which files a language module claims or reads as context
+ * (`claimLanguage`, `needsContext`): its claims, stated apart from its
+ * analysis in its `claims.js` (`discoverClaims`). */
+export type LanguageClaims = Pick<
+  LanguageModule,
+  | "id"
+  | "testOnly"
+  | "extensions"
+  | "filenames"
+  | "patterns"
+  | "accepts"
+  | "contextFiles"
+>;
 /** The module that claims `path`, if any; an ambiguous claim throws. */
-export function claimLanguage(
-  registry: LanguageRegistry,
+export function claimLanguage<M extends LanguageClaims = LanguageModule>(
+  registry: { readonly modules: readonly M[] },
   path: string,
-): LanguageModule | undefined {
+): M | undefined {
   const scored = registry.modules
     .map((module) => {
       const matches = [{ tier: -1, literals: 0 }];
@@ -115,6 +129,30 @@ export function claimLanguage(
       `Ambiguous language claims for ${path}: ${matches.map((item) => item.module.id).join(", ")}`,
     );
   return matches[0]?.module;
+}
+/** Every language module's claims, found as `discoverLanguages` finds the
+ * modules: each directory's `claims.js` where it has one (a few lines, none
+ * of its analysis), else its module. */
+export async function discoverClaims(
+  directory = new URL("./languages/", import.meta.url),
+  options: { includeTestOnly?: boolean } = {},
+): Promise<LanguageClaims[]> {
+  const entries = await readdir(fileURLToPath(directory), {
+    withFileTypes: true,
+  });
+  const found: LanguageClaims[] = [];
+  for (const entry of entries.sort((a, b) => compare(a.name, b.name)))
+    if (entry.isDirectory()) {
+      const name = encodeURIComponent(entry.name);
+      const own = new URL(`${name}/claims.js`, directory);
+      const { default: claims } = (await import(
+        existsSync(fileURLToPath(own))
+          ? own.href
+          : new URL(`${name}/index.js`, directory).href
+      )) as { default: LanguageClaims };
+      if (!claims.testOnly || options.includeTestOnly) found.push(claims);
+    }
+  return found.sort((a, b) => compare(a.id, b.id));
 }
 export async function discoverLanguages(
   directory = new URL("./languages/", import.meta.url),

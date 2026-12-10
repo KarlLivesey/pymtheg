@@ -9,6 +9,7 @@ import { count, stage } from "./work.js";
 import {
   claimLanguage,
   matchesPattern,
+  type LanguageClaims,
   type LanguageRegistry,
 } from "./registry.js";
 import type { CommandMetadata } from "./command-checkpoint.js";
@@ -53,7 +54,10 @@ export interface InventoryListing {
   unclaimed: string[];
   ignoredSymlinks: string[];
 }
-export const needsContext = (registry: LanguageRegistry, path: string) =>
+export const needsContext = (
+  registry: { readonly modules: readonly LanguageClaims[] },
+  path: string,
+) =>
   registry.modules.some((m) =>
     m.contextFiles?.some((pattern) => matchesPattern(path, pattern)),
   );

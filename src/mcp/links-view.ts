@@ -62,6 +62,10 @@ export interface LinkSummary {
   publicRule: string | null;
   /** A write's paths the shared design and a private source both hold. */
   privateConflicts?: string[];
+  /** candidates: records with no link after those ranked, and the `after`
+   * that ranks the next ones (null when none are left). */
+  recordsLeft?: number;
+  nextAfter?: string | null;
   textClipped: boolean;
   totals: Record<string, number>;
 }
@@ -118,6 +122,8 @@ interface LinkResult {
   reason?: string;
   difference?: CodeLinkDifferenceResult["difference"];
   candidateRecords?: LinkCandidatesResult["candidateRecords"];
+  recordsLeft?: number;
+  nextAfter?: string | null;
   results?: CreateCodeLinksResult["results"];
 }
 interface RecordRef {
@@ -259,6 +265,9 @@ export function makeLinkView(
           : ""),
     ),
     publicRule: result.publicRule ?? null,
+    ...(result.recordsLeft !== undefined
+      ? { recordsLeft: result.recordsLeft, nextAfter: result.nextAfter ?? null }
+      : {}),
   };
   const selectedInputs = [input.file, input.selector, input.symbol].filter(
     (v): v is string => typeof v === "string",

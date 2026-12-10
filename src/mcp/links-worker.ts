@@ -2,6 +2,7 @@
 import "../shared/quiet-warnings.js";
 import { operationError } from "./operation-errors.js";
 import { agentLimits } from "./limits.js";
+import { linkActionInputs, linkWriteActions } from "./links-actions.js";
 import { parentPort, workerData } from "node:worker_threads";
 import * as library from "../architecture/code-links.js";
 import { makeLinkView } from "./links-view.js";
@@ -54,7 +55,7 @@ const functions = {
   history: library.codeLinkHistory,
   difference: library.codeLinkDifference,
 } as const;
-const writes = new Set(["requirement", "add", "remove", "refresh"]);
+const writes = linkWriteActions;
 async function run({ action, input, inventory }: LinkWorkerJob) {
   // The job's graph requests take the tree from the server's inventory, as
   // a graph job's do, rather than walking it once per request.
@@ -76,11 +77,16 @@ async function run({ action, input, inventory }: LinkWorkerJob) {
       const conflicts = await privateConflictsAt(String(input.root));
       if (conflicts.length) view.summary.privateConflicts = conflicts;
     }
-    // A mutation may already have committed: size errors must never claim rollback.
-    if (Buffer.byteLength(JSON.stringify(view)) > agentLimits.linkResultBytes)
+    // A write has committed by now: a size error must never claim it did
+    // not. A read changed nothing; it names what narrows it.
+    if (Buffer.byteLength(JSON.stringify(view)) > agentLimits.linkResultBytes) {
+      const takes = linkActionInputs[action] ?? [];
       throw Error(
-        "Result exceeds retained 8 MiB bound; narrow list by requirement/file/symbol. A mutation may have committed; inspect list/history before retrying it.",
+        writes.has(action)
+          ? "Result exceeds the retained 8 MiB bound. The change may have committed; inspect list/history before retrying it."
+          : `Result exceeds the retained 8 MiB bound; nothing was changed. Ask for less${takes.length ? `: ${action} takes ${takes.join(", ")}` : ""}.`,
       );
+    }
     parentPort!.postMessage({ kind: "result", view });
   } catch (error) {
     parentPort!.postMessage({
