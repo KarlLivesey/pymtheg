@@ -159,7 +159,9 @@ export function overlayView(
     const has = existing(planned.flat().map((e) => e.to));
     return records.map((r, i): ArchitectureEdge[] => {
       const from = idOf(r);
-      return planned[i]!.map((e) => ({ ...e, from, unresolved: !has(e.to) }));
+      // In the schema's key order, as a stored index is read: an answer
+      // sending an edge is the same text from either view.
+      return planned[i]!.map((e) => ({ from, ...e, unresolved: !has(e.to) }));
     });
   };
   const edgesOf = (r: NativeRecord) => edgesOfAll([r])[0]!;
