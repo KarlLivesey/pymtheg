@@ -101,6 +101,8 @@ test("seeded edits through one production session each equal a cold index", asyn
     "std-macro-facts.memo",
     "index.current",
     "resident-process.kept",
+    "resident-process.cacheSizes",
+    "resident-process.cacheDropped",
     "toolchain-route.controls",
     "owned-caches.registered",
     "owned-caches.tables",
