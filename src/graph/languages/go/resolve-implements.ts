@@ -493,6 +493,7 @@ function makeDecisions(
   count("go.typeInterfacePairs", types.length * interfaces.length);
   count("go.typeInterfacePairsSkipped", skipped);
   count("go.typeInterfacePairsReused", reused);
+  count("go.implementsHiddenKeys", hidden.answers.size);
   return { decisions, hidden: [...hidden.answers] };
 }
 

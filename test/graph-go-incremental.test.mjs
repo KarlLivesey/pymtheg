@@ -215,6 +215,17 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
           (graphWork.counts["go.implementsHandedOver"] ?? 0),
         name,
       );
+      // A signature change in one package: the session's last decisions
+      // stand for every pair no package of which can read it (C-56c).
+      if (name === "a signature changes")
+        assert.deepEqual(
+          [
+            graphWork.counts["go.implementsUpdated"] > 0,
+            graphWork.counts["go.typeInterfacePairsReused"] > 0,
+          ],
+          [true, true],
+          JSON.stringify(graphWork.counts),
+        );
       const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));
       const path = join(base, `cold-${step}.sqlite`);
       const cold = openSqliteGraphStore(path, rows.project[0]);
