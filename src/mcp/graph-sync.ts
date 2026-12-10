@@ -41,13 +41,19 @@ import { projectSourceFilter } from "../graph/commands-settings.js";
 import { discoverLanguages } from "../graph/registry.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import * as graphJobs from "./graph-jobs.js";
+import {
+  stopWaiting,
+  waitForSource,
+  type WaitingSync,
+} from "./graph-sync-waiting.js";
 
 export interface ProjectSync {
   readonly autoSync: AutoSync;
   readonly jobs: graphJobs.GraphJobs;
 }
 
-/** A process's auto-sync: through the shared daemon, or its own. */
+/** A process's auto-sync: through the shared daemon, or its own; or, for a
+ * project with nothing to index, waiting for something (graph-sync-waiting.ts). */
 export type GraphSync =
   | {
       kind: "daemon";
@@ -55,26 +61,43 @@ export type GraphSync =
       client: DaemonClient;
       source: InventorySource;
     }
-  | { kind: "local"; root: string; project: ProjectSync };
+  | { kind: "local"; root: string; project: ProjectSync }
+  | { kind: "waiting"; root: string; waiting: WaitingSync<GraphSync> };
 
-/** Starts auto-sync at a project root; none elsewhere or when opted out. */
+/** Starts auto-sync at a project root; none elsewhere or when opted out. A
+ * daemon already running for the project is used; with none, a project with
+ * nothing to index waits for something (`waitForSource`). */
 export async function startGraphSync(
   root: string,
 ): Promise<GraphSync | undefined> {
   if (autoSyncDisabled() || findProjectRoot(root) !== root) return undefined;
-  if (process.env.PYMTHEG_GRAPH_DAEMON !== "0") {
-    const client = await connectDaemon(root);
-    if (client) {
-      const source = daemonSource(client);
-      registerSource(root, source);
-      return { kind: "daemon", root, client, source };
-    }
-  }
+  const daemon = process.env.PYMTHEG_GRAPH_DAEMON !== "0";
+  const running = daemon && (await connectDaemon(root, { start: false }));
+  if (running) return daemonSync(root, running);
+  const waiting = await waitForSource(root, () => syncNow(root, daemon));
+  if (waiting) return { kind: "waiting", root, waiting };
+  return syncNow(root, daemon);
+}
+async function syncNow(
+  root: string,
+  daemon: boolean,
+): Promise<GraphSync | undefined> {
+  const client = daemon ? await connectDaemon(root) : undefined;
+  if (client) return daemonSync(root, client);
   const project = await startProjectSync(root);
   return project && { kind: "local", root, project };
 }
+function daemonSync(root: string, client: DaemonClient): GraphSync {
+  const source = daemonSource(client);
+  registerSource(root, source);
+  return { kind: "daemon", root, client, source };
+}
 
 export async function stopGraphSync(sync: GraphSync): Promise<void> {
+  if (sync.kind === "waiting") {
+    const started = await stopWaiting(sync.waiting);
+    return started && stopGraphSync(started);
+  }
   if (sync.kind === "local") return stopProjectSync(sync.project);
   unregisterSource(sync.root, sync.source);
   await closeDaemonClient(sync.client);
@@ -84,6 +107,10 @@ export async function graphSyncStatus(
   sync: GraphSync | undefined,
 ): Promise<AutoSyncStatus> {
   if (!sync) return { mode: "off", pending: false };
+  if (sync.kind === "waiting")
+    return sync.waiting.sync
+      ? graphSyncStatus(sync.waiting.sync)
+      : { mode: "watching", pending: sync.waiting.starting !== undefined };
   if (sync.kind === "local") {
     // As the daemon answers: file events already waiting are noticed first.
     await new Promise(setImmediate);
@@ -110,6 +137,10 @@ export async function graphSyncStatus(
 export async function holdGraphSync(
   sync: GraphSync | undefined,
 ): Promise<() => Promise<void>> {
+  if (sync?.kind === "waiting") {
+    await sync.waiting.starting;
+    return holdGraphSync(sync.waiting.sync);
+  }
   if (sync?.kind !== "local") return () => Promise.resolve();
   const release = await holdAutoSync(sync.project.autoSync);
   return () => Promise.resolve(release());
@@ -142,6 +173,8 @@ export async function workerInventory(
   signal: AbortSignal,
 ): Promise<WorkerInventory | undefined> {
   if (!sync) return undefined;
+  if (sync.kind === "waiting")
+    return workerInventory(sync.waiting.sync, signal);
   if (sync.kind === "local") {
     const source = watchedSource(sync.project.autoSync);
     if (!source) return undefined;
