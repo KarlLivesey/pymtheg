@@ -1808,11 +1808,16 @@ test("a planning record shows its requirement links to code and their state afte
     assert.ok(
       change.rows.some((r) => r.kind === "added" && /n \+ 2/.test(r.text)),
     );
-    // The code checks are kept between reads while the store and the code
-    // index are as they were; a link edit makes them again.
+    // The code checks are kept between reads only while a watch of the tree
+    // has every change it noticed in the index, and the store and the index
+    // are as they were: with nothing watching, each read makes them.
     const { codeAttentionHooks } = await import(
       "../dist/studio/code-attention.js"
     );
+    const { startProjectSync, stopProjectSync } = await import(
+      "../dist/mcp/graph-sync.js"
+    );
+    const { autoSyncStatus } = await import("../dist/graph/auto-sync.js");
     const workPage = async () =>
       (
         await ok(
@@ -1820,17 +1825,43 @@ test("a planning record shows its requirement links to code and their state afte
             (await ok("architecture")).index.id,
         )
       ).items;
-    const madeBefore = codeAttentionHooks.made;
+    let made = codeAttentionHooks.made;
     assert.deepEqual(await workPage(), attention);
-    assert.equal(codeAttentionHooks.made, madeBefore);
-    // Accepting the change after review is the CLI/MCP refresh.
-    await ok("architecture/code-links/refresh", { link: after.links[0].id });
-    assert.ok(
-      !(await workPage()).some(
-        (i) => i.kind === "linked-code" && i.id === "plan:R1",
-      ),
-    );
-    assert.equal(codeAttentionHooks.made, madeBefore + 1);
+    assert.equal(codeAttentionHooks.made, made + 1);
+    process.env.PYMTHEG_AUTO_SYNC = "1";
+    const watching = await startProjectSync(root);
+    process.env.PYMTHEG_AUTO_SYNC = "0";
+    const settled = () => {
+      const status = autoSyncStatus(watching.autoSync);
+      return status.mode === "watching" && !status.pending;
+    };
+    try {
+      await until(settled);
+      await workPage();
+      made = codeAttentionHooks.made;
+      assert.deepEqual(await workPage(), attention);
+      assert.equal(codeAttentionHooks.made, made);
+      // A source edit the watch notices, indexed or not yet: made again.
+      const noticed = watching.autoSync.source.notices();
+      await writeFile(join(root, "other.ts"), "export const other = 1;\n");
+      await until(() => watching.autoSync.source.notices() > noticed);
+      await workPage();
+      assert.equal(codeAttentionHooks.made, made + 1);
+      // Accepting the change after review (the CLI/MCP refresh), a link
+      // edit: made again, without the linked-code issue.
+      await until(settled);
+      await workPage();
+      made = codeAttentionHooks.made;
+      await ok("architecture/code-links/refresh", { link: after.links[0].id });
+      assert.ok(
+        !(await workPage()).some(
+          (i) => i.kind === "linked-code" && i.id === "plan:R1",
+        ),
+      );
+      assert.equal(codeAttentionHooks.made, made + 1);
+    } finally {
+      await stopProjectSync(watching);
+    }
     const accepted = (await ok("architecture/code-links?record=plan:R1"))
       .links[0];
     assert.deepEqual([accepted.state, accepted.recordChanged], ["ok", false]);

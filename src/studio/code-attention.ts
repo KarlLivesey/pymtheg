@@ -13,6 +13,8 @@ import {
 } from "../architecture/plan-status-memo.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import * as graphStore from "../graph/store.js";
+import { registeredSource } from "../graph/live-inventory.js";
+import { createHash } from "node:crypto";
 import type { z } from "zod";
 import type { workIssueSchema } from "../architecture/schema.js";
 
@@ -28,9 +30,15 @@ const stateWords: Record<string, string> = {
 /** Test seam: how many times the code checks were made (not kept). */
 export const codeAttentionHooks = { made: 0 };
 
+/** Answers of more issues than this are made again on each read rather
+ * than kept: memory stays flat however much the checks find. */
+export const keptIssueLimit = 5000;
+
 /** `codeAttention`, kept between reads while what it reads is as it was:
  * the planning store (`storeStateKey`, its code links among it, and their
- * mark) and the code index's published state. */
+ * mark), the code index's published state, and the source tree, which only
+ * a watch that has every change it noticed in the index (`settled`)
+ * answers for. With nothing watching the tree, nothing is kept. */
 export function keptCodeAttention(
   root: string,
   store: ArchitectureStore,
@@ -39,17 +47,23 @@ export function keptCodeAttention(
   return keptAnswerAsync(
     root,
     "code attention",
-    () => {
+    async () => {
+      const source = registeredSource(root);
+      if (!source?.settled || !(await source.settled())) return null;
       const state = storeStateKey(root, store);
       const graph = publishedGraph(root);
       return state && graph
-        ? `${state}\u0000${graph}\u0000${codeLinkMark(store.db)}`
+        ? [state, graph, codeLinkMark(store.db), source.notices()].join(
+            "\u0000",
+          )
         : null;
     },
     () => codeAttention(root, designLoaded),
+    (issues) => issues.length <= keptIssueLimit,
   );
 }
-/** The code index's published state; null when it has none to key by. */
+/** A digest of the code index's published state; null when it has none to
+ * key by. */
 function publishedGraph(root: string): string | null {
   const graph = openGraph(root);
   if (!graph) return "no index";
@@ -57,7 +71,9 @@ function publishedGraph(root: string): string | null {
     const published = graphStore.readCommandSnapshot(graph, () =>
       graphStore.publishedCompletion(graph),
     );
-    return published === null ? null : String(published);
+    return published === null
+      ? null
+      : createHash("sha256").update(JSON.stringify(published)).digest("hex");
   } finally {
     graphStore.close(graph);
   }

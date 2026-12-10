@@ -147,7 +147,15 @@ export function startAutoSync(
     root,
     options,
     inventory,
-    source: liveSource(inventory),
+    source: {
+      ...liveSource(inventory),
+      settled: () =>
+        !sync.closed &&
+        !!sync.watch &&
+        sync.mode === "watching" &&
+        !sync.pending &&
+        !sync.syncing,
+    },
     lease: syncLease(options.leasePath),
     watch: undefined,
     mode: "off",

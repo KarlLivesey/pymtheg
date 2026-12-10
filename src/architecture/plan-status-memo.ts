@@ -93,17 +93,19 @@ export function keptAnswer<T>(
   return value;
 }
 
-/** `keptAnswer` of an answer made asynchronously: the key is taken before
- * and after `make` settles, and an answer is kept only when it held
- * throughout. A failed `make` keeps nothing. */
+/** `keptAnswer` of an answer made asynchronously, under a key that may be
+ * read asynchronously: the key is taken before and after `make` settles,
+ * and an answer is kept only when it held throughout and `keep` takes it. A
+ * failed `make` keeps nothing. */
 export async function keptAnswerAsync<T>(
   root: string,
   name: string,
-  key: () => string | null,
+  key: () => string | null | Promise<string | null>,
   make: () => Promise<T>,
+  keep: (value: T) => boolean = () => true,
 ): Promise<T> {
   keptAnswerHooks.beforeKey?.();
-  const before = key();
+  const before = await key();
   const answers = kept.get(root);
   const found = answers?.get(name);
   if (before !== null && found?.key === before) {
@@ -113,7 +115,7 @@ export async function keptAnswerAsync<T>(
   }
   const value = await make();
   const held = kept.get(root);
-  if (before === null || key() !== before) {
+  if (before === null || !keep(value) || (await key()) !== before) {
     held?.delete(name);
     if (held?.size === 0) kept.delete(root);
     return value;
