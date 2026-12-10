@@ -33,6 +33,7 @@ import {
   cargoHome,
   dependencySources,
   readsHold,
+  sourcesPlace,
   type DependencySources,
 } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
@@ -186,8 +187,17 @@ const resolutionDigest = (
  * after a full analysis that also made the resolution, which read all the
  * stored analysis rests on. Kept, not stored: a scoped run reads less than
  * a cold index, and rows must not differ with what a run happened to read.
+ * Saved for the next session on the store with the completion it belongs
+ * to (session-saved.ts), and checked here like a kept one.
  */
 const CARGO_SOURCES = "cargo-sources";
+/**
+ * The key the reads are kept under: this module's version and where it
+ * found dependency sources (`sourcesPlace`). A list read under another
+ * Cargo home names that home's files, so another session started with
+ * another environment does not take it.
+ */
+const readsKey = () => `${VERSION}\u0000${sourcesPlace(process.env)}`;
 
 /**
  * `derivedInputsCurrent`: whether the Cargo resolution a sync's analysis
@@ -209,8 +219,10 @@ async function cargoResolutionHolds({
     return false;
   const resolutionStamp = derived[0]!.dependency!.stamp;
   // What the last full run read from Cargo's cache reads the same now
-  // (unknown after a scoped run or outside a session: it runs).
-  const reads = kept?.get(CARGO_SOURCES, VERSION) as
+  // (unknown after a scoped run or outside a session: it runs). A list an
+  // earlier session saved arrives as a kept one and passes the same check:
+  // nothing is skipped unless every file it names reads the same.
+  const reads = kept?.get(CARGO_SOURCES, readsKey()) as
     | [string, string][]
     | undefined;
   if (!reads || !readsHold(reads)) return false;
@@ -234,7 +246,7 @@ async function cargoResolutionHolds({
       }),
     );
   // Kept for the next sync: the stored analysis still rests on these reads.
-  if (holds) kept!.set(CARGO_SOURCES, VERSION, reads);
+  if (holds) kept!.set(CARGO_SOURCES, readsKey(), reads, { save: true });
   return holds;
 }
 
@@ -548,7 +560,9 @@ const rust: LanguageModule = {
       : rustPhases.analyze(context);
     count("analyze.rust.lookupCuts", output.cuts);
     if (kept && output.resolution && output.dependencyReads) {
-      kept.set(CARGO_SOURCES, VERSION, output.dependencyReads);
+      kept.set(CARGO_SOURCES, readsKey(), output.dependencyReads, {
+        save: true,
+      });
       count("analyze.rust.dependencyReads", output.dependencyReads.length);
     }
     if (toolchain && output.toolchain)

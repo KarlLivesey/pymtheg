@@ -92,33 +92,36 @@ async function touch(path: string): Promise<void> {
 /**
  * Stamps `<cache>/<namespace>/<key>` as used (at most once an hour per
  * process), and prunes the namespace when it is due (see above). Every
- * failure is ignored.
+ * failure is ignored. True when each folder on the way is a plain folder,
+ * so the cache may be used there.
  */
 export async function useAndPrune(
   cache: string,
   namespace: string,
   key: string,
-): Promise<void> {
+): Promise<boolean> {
   const root = join(cache, namespace);
   const current = join(root, key);
+  let usable = false;
   try {
     // Only plain folders, from the cache folder down, each made (one level)
     // below a checked one when missing.
-    if (!(await entry(cache))?.folder) return;
+    if (!(await entry(cache))?.folder) return false;
     for (const folder of [root, current]) {
       const found = await entry(folder);
       if (!found) await mkdir(folder, { mode: 0o700 });
-      else if (!found.folder) return;
+      else if (!found.folder) return false;
     }
+    usable = true;
     const last = stamped.get(current);
     if (last === undefined || pruneHooks.now() - last >= STAMP_AGE_MS) {
       stamped.set(current, pruneHooks.now());
       await touch(join(current, USED));
     }
-    if (pruned.has(root)) return;
+    if (pruned.has(root)) return true;
     pruned.add(root);
     const marker = await entry(join(root, MARKER));
-    if (marker && (!marker.file || marker.age <= PRUNE_AGE_MS)) return;
+    if (marker && (!marker.file || marker.age <= PRUNE_AGE_MS)) return true;
     await touch(join(root, MARKER));
     for (const name of await readdir(root)) {
       const folder = join(root, name);
@@ -140,13 +143,15 @@ export async function useAndPrune(
   } catch {
     // Pruning is housekeeping: the cache works without it.
   }
+  return usable;
 }
 
 /**
  * `<user cache>/<namespace>/<key>`, once used and pruned (`useAndPrune`);
  * undefined, so nothing is kept, read back or removed, when the project
- * root is unknown, when the cache folder resolves inside the checkout, or
- * when a test run has no cache folder of its own.
+ * root is unknown, when the cache folder resolves inside the checkout, when
+ * a folder on the way is not a plain folder, or when a test run has no
+ * cache folder of its own.
  */
 export async function usedCacheFolder(
   root: string | undefined,
@@ -158,7 +163,9 @@ export async function usedCacheFolder(
   if (root === undefined) return undefined;
   const cache = userCacheDirectory();
   if (await insideCheckout(cache, root)) return undefined;
-  await useAndPrune(cache, namespace, key);
+  // A folder on the way that is not a plain folder (a link, say, which
+  // could lead into the checkout) is not used.
+  if (!(await useAndPrune(cache, namespace, key))) return undefined;
   return join(cache, namespace, key);
 }
 

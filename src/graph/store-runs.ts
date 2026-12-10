@@ -296,6 +296,27 @@ export function baselineCommandState(store: SqliteGraphStore): unknown {
     ? undefined
     : store.indexRun.commandState;
 }
+/**
+ * The sequence value of the completion the current run's baseline saw, in
+ * the same snapshot as `baselineCommandState`; null for none. Undefined
+ * outside a run.
+ */
+export function baselineCompletionSequence(
+  store: SqliteGraphStore,
+): string | null | undefined {
+  return store.indexRun.state === "idle"
+    ? undefined
+    : store.indexRun.observedCompletion;
+}
+/**
+ * The sequence value of the completion the last `completeGraphCommandState`
+ * published or found standing, read in the same statement or transaction.
+ */
+export function publishedCompletionSequence(
+  store: SqliteGraphStore,
+): string | undefined {
+  return store.publishedSequence;
+}
 export function baselineRustToolchainState(store: SqliteGraphStore) {
   return store.indexRun.state === "idle"
     ? undefined
@@ -402,13 +423,14 @@ export function completeGraphCommandStateUnhooked(
   // C-62 (manager's ruling): a run whose capture no longer matched the
   // disk wrote rows for files that have changed since: it publishes no
   // completion, and the next index repairs those files.
+  store.publishedSequence = undefined;
   if (store.finishedStale) return false;
   // An index that changed nothing writes nothing (C-6): the same record,
   // over the same data and with no run unfinished, is left as it is.
   const body = JSON.stringify(state);
   const same = store.db
     .prepare(
-      "SELECT 1 FROM graph_meta WHERE key='command-complete' AND value=? AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
+      "SELECT (SELECT value FROM graph_meta WHERE key='completion-sequence') AS sequence FROM graph_meta WHERE key='command-complete' AND value=? AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
     )
     .get(body);
   if (
@@ -416,8 +438,10 @@ export function completeGraphCommandStateUnhooked(
     finishedRunCurrent(store) &&
     (expectedVersion === undefined ||
       storeHooks.commandDataVersion(store) === expectedVersion)
-  )
+  ) {
+    if (same.sequence != null) store.publishedSequence = String(same.sequence);
     return true;
+  }
   beforeWrite(store);
   let written = false;
   // The completion record is durable when this returns: its commit is
@@ -506,6 +530,10 @@ export function completeGraphCommandStateUnhooked(
           "INSERT INTO graph_meta VALUES ('completion-sequence',(SELECT value FROM graph_meta WHERE key='index-sequence')) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
         )
         .run();
+      const published = store.db
+        .prepare("SELECT value FROM graph_meta WHERE key='completion-sequence'")
+        .get()?.value;
+      if (published != null) store.publishedSequence = String(published);
       written = true;
     });
   } finally {

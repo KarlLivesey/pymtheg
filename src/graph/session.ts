@@ -38,6 +38,8 @@
  *   over keeps nothing it set, and the session drops what it had.
  * - Each module keeps at most `maxValuesPerModule` names; setting another
  *   drops the oldest.
+ * - A value set with `save` is also saved for the next session on the
+ *   store, which takes it only for the same completion (session-saved.ts).
  * - A value that holds a resource (a worker, say) gives `Symbol.dispose`:
  *   the session calls it once the value is no longer kept, whether it was
  *   dropped, replaced, evicted, not set again by a completed run, or held
@@ -55,8 +57,18 @@ import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 export interface KeptState {
   /** The value kept under `name` by the last completed run, if it was kept with `key`. */
   get(name: string, key: string): unknown;
-  /** Keeps `value` under `name` and `key` from the end of this run, if the run completes. */
-  set(name: string, key: string, value: unknown): void;
+  /**
+   * Keeps `value` under `name` and `key` from the end of this run, if the
+   * run completes. `save`: the next session on the store may start from it
+   * too (session-saved.ts); the value must be plain JSON, and the module
+   * must check it as it checks a kept one, never trust it more.
+   */
+  set(
+    name: string,
+    key: string,
+    value: unknown,
+    options?: { save?: boolean },
+  ): void;
   /**
    * As `get`, and neither the session nor this run holds the value after:
    * it lives only as long as the module keeps it (or sets it again).
@@ -79,6 +91,8 @@ export interface KeptState {
 export interface Kept {
   key: string;
   value: unknown;
+  /** Saved for the next session on the store (`KeptState.set`). */
+  save?: true;
 }
 type KeptMaps = Iterable<ReadonlyMap<string, Kept>>;
 const valuesOf = (maps: KeptMaps): unknown[] =>
@@ -124,7 +138,25 @@ export interface IndexSession {
   readonly counts: { loads: number; runs: number; dropped: number };
   /** A full garbage collection of the session's thread, if it has one. */
   readonly collect?: () => void;
+  /** Where the session saves what it keeps for the next (session-saved.ts). */
+  saved?: SavedPlace | undefined;
 }
+/** A session's saved state file, and the body it last wrote or read. */
+export interface SavedPlace {
+  /** The store it is for (its path and project id). */
+  readonly store: string;
+  readonly folder: string;
+  /** The file's name stem, from the store's path and project id. */
+  readonly stem: string;
+  last?: { name: string; entries: SavedEntry[] } | undefined;
+}
+/** A saved value: the module (id and version), name, key and value. */
+export type SavedEntry = [
+  module: string,
+  name: string,
+  key: string,
+  value: unknown,
+];
 
 export function indexSession(
   options: {
@@ -274,10 +306,10 @@ export function runKept(
       return entry && entry.key === key ? entry.value : undefined;
     },
     release: () => run.session.collect?.(),
-    set: (name, key, value) => {
+    set: (name, key, value, options) => {
       if (run.settled) return;
       const map = run.pending.get(module) ?? new Map<string, Kept>();
-      map.set(name, { key, value });
+      map.set(name, { key, value, ...(options?.save ? { save: true } : {}) });
       run.pending.set(module, map);
     },
     ...(run.session.programBytes !== undefined
