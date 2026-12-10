@@ -64,6 +64,13 @@ const designWord = (design: DesignWatch) =>
     ? { notices: design.noticed, folders: design.watch.identities }
     : null;
 
+/** The design watch's notices and folders while it watches, a load of its
+ * own under way or not (design-vouch.ts `unchangedSince`). */
+const designSeen = (design: DesignWatch) =>
+  !design.closed && design.watch && !design.watch.closed && !design.starting
+    ? { notices: design.noticed, folders: design.watch.identities }
+    : null;
+
 export async function startStudio(options: {
   path: string;
   port?: number;
@@ -286,7 +293,11 @@ export async function startStudio(options: {
     designWatched.watch = design;
     // Reads in this process take the watch's word that the folder has not
     // changed, while it can give one (design-vouch.ts).
-    designWatched.withdraw = vouchForReads(root, () => designWord(design));
+    designWatched.withdraw = vouchForReads(
+      root,
+      () => designWord(design),
+      () => designSeen(design),
+    );
     // The design is loaded now, by the check the first read would make, so
     // the first screen does not wait for all of it: a read arriving while
     // it runs shares it (design-sync.ts). Whatever it finds is reported to

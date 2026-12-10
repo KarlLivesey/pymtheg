@@ -54,6 +54,10 @@ export type FolderWord = () => {
 
 interface Vouch {
   word: FolderWord;
+  /** The watch's notices and folders while it watches, whether or not it
+   * could vouch now (a load of its own under way, say); null when it does
+   * not watch. */
+  seen: FolderWord;
   verified: {
     notices: number;
     at: number;
@@ -94,9 +98,14 @@ export function setVouchClock(now: () => number): () => void {
 
 /** Lets `word` vouch for reads of `root` in this process; returns the
  * function that withdraws it. */
-export function vouchForReads(root: string, word: FolderWord): () => void {
+export function vouchForReads(
+  root: string,
+  word: FolderWord,
+  seen: FolderWord = word,
+): () => void {
   const vouch: Vouch = {
     word,
+    seen,
     verified: null,
     skipped: 0,
     checks: 0,
@@ -215,6 +224,45 @@ const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>
     (value) => ({ status: "fulfilled", value }),
     (reason: unknown) => ({ status: "rejected", reason }),
   );
+
+/** Where the watch of `root` stood when a check began: its count of notices
+ * and the clock; null when nothing watches it. */
+export interface WatchMark {
+  notices: number;
+  at: number;
+  /** The watch counted: a count is that watch's alone. */
+  watch: object;
+}
+export function watchMark(root: string): WatchMark | null {
+  const vouch = vouches.get(root);
+  if (!vouch) return null;
+  const notices = watched(root, vouch.seen, new Set());
+  return notices === null ? null : { notices, at: clock(), watch: vouch };
+}
+
+/**
+ * Whether the folder is as a check that began at `mark` and read `folders`
+ * found it: the watch, watching throughout, noticed nothing since, every
+ * folder the check read is still one it watches, and the check began less
+ * than `vouchLifetimeMs` ago (a notice lost meanwhile is found as a vouch's
+ * would be). A read's check made without the design lock then need not be
+ * made again under it.
+ */
+export function unchangedSince(
+  root: string,
+  mark: WatchMark & { folders: ReadonlySet<string> },
+): boolean {
+  const vouch = vouches.get(root);
+  return (
+    !!vouch &&
+    // Another watch of the folder since (a second Studio in this process)
+    // counts from zero: its count says nothing of this one's.
+    vouch === mark.watch &&
+    mark.folders.size > 0 &&
+    clock() - mark.at < vouchLifetimeMs &&
+    watched(root, vouch.seen, mark.folders) === mark.notices
+  );
+}
 
 /** The most files registered as a save's own at once: a larger save's
  * notices are counted, and older entries go to make room. Entries are also
