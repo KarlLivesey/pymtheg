@@ -131,7 +131,10 @@ export function ArchitectureViewDocumentEditor({
       </p>
       <label>
         Document path
+        {/* Opened from the header, wherever the page is scrolled: the form
+            takes focus, which brings it into view. */}
         <input
+          autoFocus
           className="text-input"
           value={path}
           readOnly={!createOnly}

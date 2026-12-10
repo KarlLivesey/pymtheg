@@ -3,6 +3,7 @@ import type {
   ArchitectureIndex,
   PlanItem,
 } from "../../src/architecture/schema";
+import { useEffect, useRef } from "react";
 import { api } from "./api";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
@@ -25,6 +26,7 @@ export function ArchitectureViewHeader({
   setVersionName,
   setError,
   moreButton,
+  detailShown = false,
 }: {
   index: ArchitectureIndex | null;
   activeRevision: string;
@@ -50,7 +52,29 @@ export function ArchitectureViewHeader({
   setError: (message: string) => void;
   /** The More menu's button: where focus returns when naming ends. */
   moreButton?: React.MutableRefObject<HTMLButtonElement | null>;
+  /** A record's detail is shown: its action is the view's main one. */
+  detailShown?: boolean;
 }) {
+  // Wide layouts keep this header at the top as the records scroll (see
+  // .architecture-heading): what scrolls beneath it, the selected record's
+  // detail and a focused row, stops below it, at its height.
+  const header = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const element = header.current;
+    const scroller = element?.closest<HTMLElement>(".main-workspace");
+    if (!element || !scroller) return;
+    const observer = new ResizeObserver(() =>
+      scroller.style.setProperty(
+        "--architecture-heading-height",
+        `${element.offsetHeight}px`,
+      ),
+    );
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      scroller.style.removeProperty("--architecture-heading-height");
+    };
+  }, []);
   async function exportHistory() {
     try {
       const archive = await api("architecture/history"),
@@ -88,13 +112,13 @@ export function ArchitectureViewHeader({
     }
   }
   return (
-    <header className="architecture-heading">
+    <header className="architecture-heading" ref={header}>
       <div>
         <h1>Architecture workspace</h1>
       </div>
       <div className="architecture-actions">
         <button
-          className="button primary"
+          className={`button ${detailShown ? "secondary" : "primary"}`}
           disabled={
             !draft.ready || !!draft.restored || planning || editing || naming
           }
