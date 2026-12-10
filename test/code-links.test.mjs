@@ -672,7 +672,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       join(root, "ts", "bulk.ts"),
       Array.from(
         { length: 1001 },
-        (_, i) => `export class Bulk${i} {\n  go() {\n    return ${i};\n  }\n}\n`,
+        (_, i) =>
+          `export class Bulk${i} {\n  go() {\n    return ${i};\n  }\n}\n`,
       ).join(""),
     );
     // Indexed first, so every add below reads the same index.
