@@ -395,6 +395,22 @@ test("a live inventory fed change notices captures what a full walk does", async
       // Go's implements decisions are made again only where the edit
       // reaches, from the saved record (checked against the whole pass).
       assert.equal(lastCounts["go.implementsMade"], undefined);
+      // The next session under another Cargo home (the same archive, its
+      // source not extracted): what was saved names the first home's files,
+      // so Rust runs, and the rows equal a cold index under the new home.
+      await graphJobs.close(mixedJobs);
+      const otherHome = join(root, "other-cargo-home");
+      cpSync(home, otherHome, { recursive: true });
+      rmSync(join(otherHome, "registry/src/index/ext-1.0.0/src/lib.rs"));
+      process.env.CARGO_HOME = otherHome;
+      try {
+        mixedJobs = graphJobs.createGraphJobs(mixed, {
+          separateProcess: true,
+        });
+        assert.equal(await goEdit("another Cargo home"), false);
+      } finally {
+        process.env.CARGO_HOME = home;
+      }
       // A graph write between sessions (which removes the completion
       // record) and an index that publishes the same tree's completion
       // again, at a newer sequence: what was saved is not taken, and Rust
