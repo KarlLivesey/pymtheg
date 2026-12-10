@@ -115,6 +115,39 @@ export function loadSourceFilter(
 }
 
 /**
+ * Whether two filters were loaded from the same inputs: Git's tracked files,
+ * its exclude files and the `.gitignore` files above the project, and
+ * `graph.exclude`. The project's own `.gitignore` files are read on use, so
+ * they are not compared; a change to one is a change in the watched tree.
+ */
+export function sameFilterInputs(
+  a: SourceFilter | undefined,
+  b: SourceFilter | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.prefix !== b.prefix || a.gitRoot !== b.gitRoot) return false;
+  if (a.exclude.join("\n") !== b.exclude.join("\n")) return false;
+  if (a.base.length !== b.base.length) return false;
+  for (let i = 0; i < a.base.length; i++) {
+    const x = a.base[i]!;
+    const y = b.base[i]!;
+    if (
+      x.base !== y.base ||
+      x.negate !== y.negate ||
+      x.directoryOnly !== y.directoryOnly ||
+      x.anchored !== y.anchored ||
+      x.pattern.source !== y.pattern.source ||
+      x.pattern.flags !== y.pattern.flags
+    )
+      return false;
+  }
+  if (a.tracked.size !== b.tracked.size) return false;
+  for (const path of a.tracked) if (!b.tracked.has(path)) return false;
+  return true;
+}
+
+/**
  * Whether a walk takes `path` (project-relative, under `parent`) and, for a
  * folder, whether everything below it is ignored. `parentIgnored` is the
  * parent folder's `ignored`. A tracked file is never skipped; an ignored
