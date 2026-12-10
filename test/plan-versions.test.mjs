@@ -1551,7 +1551,17 @@ test("plan versions: built comes from code links; finish needs every item built,
       // next read loads the folder as a store holding none would, checks it
       // as that load does, and never writes the folder. A valid plan
       // document added since loads; an invalid one is refused by name.
-      await writeFile(r2, JSON.stringify(JSON.parse(await readFile(r2))));
+      // Its fields in another order too: the store holds what it would
+      // from the file in its own form.
+      const r2Own = await readFile(r2, "utf8");
+      await writeFile(
+        r2,
+        JSON.stringify(
+          Object.fromEntries(
+            Object.entries(JSON.parse(await readFile(r2))).reverse(),
+          ),
+        ),
+      );
       await planItemDetail({ ...cloned, item: "R2" });
       // Held so, the minified file is not a write of the store's: a later
       // change to the folder loads, never a conflict.
@@ -1568,6 +1578,43 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await planItemDetail({ ...cloned, item: "R1" })).title,
         "Pulled one",
       );
+      // A save writes only what it changes: an edit of R1 leaves the
+      // minified R2 as the folder holds it, byte for byte, and the next
+      // check finds the folder held (nothing to load). A later edit of R1
+      // made outside still loads.
+      const minified = await readFile(r2, "utf8");
+      await changePlanVersion({
+        ...cloned,
+        action: "plan",
+        items: [{ item: "R1", title: "Saved beside" }],
+      });
+      assert.equal(await readFile(r2, "utf8"), minified);
+      assert.equal(await loadDesignText(clone), "current");
+      await writeFile(
+        r1,
+        JSON.stringify(
+          { ...JSON.parse(await readFile(r1, "utf8")), title: "Pulled two" },
+          null,
+          2,
+        ) + "\n",
+      );
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R1" })).title,
+        "Pulled two",
+      );
+      assert.equal(await readFile(r2, "utf8"), minified);
+      // What the reload stored of R2 is its own form, not its file's.
+      {
+        const held = await openArchitectureStore(clone, { readOnly: true });
+        try {
+          assert.equal(
+            designText(storeDesignContent(held)).get("plan/records/R2.json"),
+            r2Own,
+          );
+        } finally {
+          closeArchitectureStore(held);
+        }
+      }
       const ruleMark = async () => {
         const s = await openArchitectureStore(clone, { readOnly: true });
         try {
