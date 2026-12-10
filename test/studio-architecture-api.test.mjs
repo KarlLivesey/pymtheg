@@ -882,10 +882,21 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       const repaired = JSON.parse(r1Text);
       if (split) repaired.title = "Repaired";
       else repaired.items.find((i) => i.id === "R1").title = "Repaired";
+      const beforeRepair = await studio.architectureHead(app.service);
       await writeFile(r1File, JSON.stringify(repaired, null, 2) + "\n");
-      const beforeLoad = await ok("architecture?summary=1");
+      // Loaded by Load again, or by the folder's watch first (a load it
+      // waits for under the design lock): either way, what Load again shows
+      // holds the repaired folder.
       const loaded = await ok("architecture?summary=1&load=1");
-      assert.notEqual(loaded.activeRevision, beforeLoad.activeRevision);
+      assert.notEqual(loaded.activeRevision, beforeRepair);
+      assert.equal(
+        (
+          await ok(
+            `architecture/record?revision=${loaded.activeRevision}&id=plan%3AR1`,
+          )
+        ).data.title,
+        "Repaired",
+      );
       await ok(`architecture/work?revision=${loaded.activeRevision}`);
       // The design graph's pages keep two properties, checked on every page
       // of every level against a model of the stored rows: each edge ends at
