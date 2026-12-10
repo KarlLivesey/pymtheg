@@ -86,6 +86,8 @@ interface Vouch {
   checks: number;
   /** Renewals that found it still good, counted (for tests). */
   renewals: number;
+  /** Notices taken as a save's own, counted (for tests). */
+  ownTaken: number;
   /** Aborted when the vouch is withdrawn (its watch stopped, its host
    * closing): a renewal under way is stopped. */
   ended: AbortController;
@@ -127,6 +129,7 @@ export function vouchForReads(
     skipped: 0,
     checks: 0,
     renewals: 0,
+    ownTaken: 0,
     own: new Map(),
     ownFolder: null,
     saving: null,
@@ -290,6 +293,11 @@ export const vouchRenewals = (root: string) => vouches.get(root)?.renewals ?? 0;
 /** How many full read checks of `root` ran under its vouch (for tests). */
 export const vouchedChecks = (root: string) => vouches.get(root)?.checks ?? 0;
 
+/** How many of the watch's notices for `root` were taken as a save's own
+ * (for tests). */
+export const ownNoticesTaken = (root: string) =>
+  vouches.get(root)?.ownTaken ?? 0;
+
 /** A full read check's outcome, and whether the watch vouched for the
  * whole time it ran. */
 export interface Verified<T> {
@@ -414,7 +422,10 @@ export function ownNotice(
     vouch.own.clear();
     return false;
   }
-  if (holdsWritten(root, path, vouch.own.get(path)!)) return true;
+  if (holdsWritten(root, path, vouch.own.get(path)!)) {
+    vouch.ownTaken++;
+    return true;
+  }
   vouch.own.delete(path);
   return false;
 }
@@ -460,7 +471,11 @@ export function savingOwnFiles(
   writes: ReadonlyMap<string, string | null>,
 ): ((saved: { from: string; to: string } | null) => void) | null {
   const vouch = vouches.get(root);
-  if (!vouch || vouch.saving || writes.size > ownLimit) return null;
+  if (writes.size > ownLimit) return null;
+  // A thread with no watch of its own saves for one that watches (the MCP
+  // server's links worker): that thread's vouch registers them.
+  if (!vouch) return ownRelay?.(root, writes) ?? null;
+  if (vouch.saving) return null;
   vouch.saving = new Set(writes.keys());
   for (const path of writes.keys()) vouch.own.delete(path);
   return (saved) => {
@@ -480,6 +495,14 @@ export function savingOwnFiles(
     for (const [path, count] of held)
       if (!saved || !ownNotice(root, path, count)) count();
   };
+}
+
+/** Where this thread's saves register their own files when it holds no
+ * vouch of its own: a worker whose server watches the folder sets it
+ * (`relayOwnFiles`), and it answers as `savingOwnFiles` does there. */
+let ownRelay: typeof savingOwnFiles | null = null;
+export function relayOwnFiles(relay: typeof savingOwnFiles | null): void {
+  ownRelay = relay;
 }
 
 /** A vouch for the folder digest `from` made one for `to`: the folder a
