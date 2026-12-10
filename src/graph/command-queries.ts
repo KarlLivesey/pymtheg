@@ -145,7 +145,10 @@ export function queryGraph(
     };
   });
   if (command === "symbol" && eachInput)
-    return result({ inputs }, inputs.some((item) => item.truncated));
+    return result(
+      { inputs },
+      inputs.some((item) => item.truncated),
+    );
   // explore takes every symbol its selectors name, within its own bounds.
   if (command === "explore")
     return exploreQuery(store, view, inputs, depth, limit);
