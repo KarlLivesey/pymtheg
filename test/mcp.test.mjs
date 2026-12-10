@@ -517,28 +517,36 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     // A links add saves in its worker, which watches nothing: the save's
     // files are registered with this server's watch through it, so their
     // notices are taken as its own and the read after the add is vouched
-    // for rather than checked in full.
+    // for rather than checked in full. (The first link makes the links
+    // folder, which no check has read yet: the read after it checks.)
     const { setVouchClock, vouchedChecks, vouchedReads, ownNoticesTaken } =
       await import("../dist/architecture/design-vouch.js");
     const { until } = await import("./until.mjs");
-    await writeFile(join(root, "f1.ts"), "export function after() {}\n");
+    await writeFile(
+      join(root, "f1.ts"),
+      "export function after() {}\nexport function later() {}\n",
+    );
     await agentWorkspace.watchDesignFolder(workspace);
     // A stopped clock: the vouch is never too old to take.
     const restoreClock = setVouchClock(() => 0);
+    const add = async (selector) => {
+      const added = await call(client, "requirement_links", {
+        action: "add",
+        record: "plan:F1",
+        selector,
+        wait: true,
+      });
+      assert.equal(added.state, "complete", JSON.stringify(added));
+    };
     try {
+      await add("after");
       await call(client, "read_architecture", { section: "summary" });
       const [checks, reads, taken] = [
         vouchedChecks(hooked),
         vouchedReads(hooked),
         ownNoticesTaken(hooked),
       ];
-      const added = await call(client, "requirement_links", {
-        action: "add",
-        record: "plan:F1",
-        selector: "after",
-        wait: true,
-      });
-      assert.equal(added.state, "complete", JSON.stringify(added));
+      await add("later");
       // A hang backstop, counted in polls: the save's notices arrive.
       let polls = 0;
       await until(() => ownNoticesTaken(hooked) > taken || ++polls > 30_000);
