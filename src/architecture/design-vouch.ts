@@ -53,6 +53,10 @@ export type FolderWord = () => {
 
 interface Vouch {
   word: FolderWord;
+  /** The watch's notices and folders while it watches, whether or not it
+   * could vouch now (a load of its own under way, say); null when it does
+   * not watch. */
+  seen: FolderWord;
   verified: {
     notices: number;
     at: number;
@@ -80,8 +84,12 @@ export function setVouchClock(now: () => number): () => void {
 
 /** Lets `word` vouch for reads of `root` in this process; returns the
  * function that withdraws it. */
-export function vouchForReads(root: string, word: FolderWord): () => void {
-  const vouch: Vouch = { word, verified: null, skipped: 0, checks: 0 };
+export function vouchForReads(
+  root: string,
+  word: FolderWord,
+  seen: FolderWord = word,
+): () => void {
+  const vouch: Vouch = { word, seen, verified: null, skipped: 0, checks: 0 };
   vouches.set(root, vouch);
   return () => {
     if (vouches.get(root) === vouch) vouches.delete(root);
@@ -191,3 +199,37 @@ const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>
     (value) => ({ status: "fulfilled", value }),
     (reason: unknown) => ({ status: "rejected", reason }),
   );
+
+/** Where the watch of `root` stood when a check began: its count of notices
+ * and the clock; null when nothing watches it. */
+export interface WatchMark {
+  notices: number;
+  at: number;
+}
+export function watchMark(root: string): WatchMark | null {
+  const vouch = vouches.get(root);
+  if (!vouch) return null;
+  const notices = watched(root, vouch.seen, new Set());
+  return notices === null ? null : { notices, at: clock() };
+}
+
+/**
+ * Whether the folder is as a check that began at `mark` and read `folders`
+ * found it: the watch, watching throughout, noticed nothing since, every
+ * folder the check read is still one it watches, and the check began less
+ * than `vouchLifetimeMs` ago (a notice lost meanwhile is found as a vouch's
+ * would be). A read's check made without the design lock then need not be
+ * made again under it.
+ */
+export function unchangedSince(
+  root: string,
+  mark: WatchMark & { folders: ReadonlySet<string> },
+): boolean {
+  const vouch = vouches.get(root);
+  return (
+    !!vouch &&
+    mark.folders.size > 0 &&
+    clock() - mark.at < vouchLifetimeMs &&
+    watched(root, vouch.seen, mark.folders) === mark.notices
+  );
+}

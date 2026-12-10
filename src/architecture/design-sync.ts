@@ -54,6 +54,7 @@ import {
   type FolderFile,
   type FolderState,
   type Manifest,
+  walkedFolders,
 } from "./design-folder.js";
 import { settledKey } from "../shared/file-stat.js";
 import {
@@ -81,6 +82,9 @@ import {
 import { heldSave } from "./design-held-save.js";
 import {
   type Verified,
+  type WatchMark,
+  unchangedSince,
+  watchMark,
   verifying,
   vouchClock,
   vouched,
@@ -415,6 +419,9 @@ async function readCheck(
   manifestHeld: boolean;
   held: string | undefined;
   keys: Map<string, { digest: string; stat: string }>;
+  /** What of the store the check read (its marks, rule and manifest's
+   * form), to tell whether a writer changed it since (`storeKeyOf`). */
+  store: string | null;
 }> {
   const keys = new Map<string, { digest: string; stat: string }>();
   let db: ReturnType<typeof openDatabase> | undefined;
@@ -449,8 +456,11 @@ async function readCheck(
   const changes = new Map<string, FolderFile>();
   let changesKnown = false,
     tooMany = false;
+  const store =
+    marks === undefined ? null : storeKey(marks, rule, manifestHeld);
   const answer = (result: "none" | "current" | undefined) => ({
     result,
+    store,
     changes: changesKnown ? changes : null,
     manifestHeld,
     held: marks?.size === 1 ? marks.get(written) : undefined,
@@ -597,6 +607,25 @@ async function readCheck(
   }
 }
 const manifestCount = "SELECT count(*) AS files FROM design_text_files";
+const storeKey = (
+  marks: Map<string, string>,
+  rule: string | undefined,
+  manifestHeld: boolean,
+) => JSON.stringify([[...marks].sort(), rule ?? null, manifestHeld]);
+/** `readCheck`'s `store` of the store as it is now; null with none. */
+async function storeKeyOf(root: string) {
+  if (!(await storeExists(root))) return null;
+  try {
+    const db = openDatabase(storagePath(root, "planning"), { readOnly: true });
+    try {
+      return storeKey(storeMarks(db), ruleOf(db), manifestOfHeldDigest(db));
+    } finally {
+      db.close();
+    }
+  } catch {
+    return null;
+  }
+}
 /** The most changed files a check keeps for a contained edit. */
 const containedChanges = 1000;
 /** The rule the store holds its folder under (`heldRule`). */
@@ -813,9 +842,21 @@ export async function loadDesignText(
   // or load is under way. Otherwise look again under the lock. A read's
   // keeps nothing per file (`readCheck`); a write's keeps the stat keys it
   // had to read files for.
+  // The read's check without the lock, and what proves it still holds
+  // when the lock is taken (`sameAsFirst`).
+  let first:
+    | { check: Awaited<ReturnType<typeof readCheck>>; mark: (WatchMark & { folders: ReadonlySet<string> }) | null;
+      }
+    | undefined;
   if (!keepKeys) {
-    const quick = (await readCheck(root)).result;
-    if (quick) return quick;
+    const mark = watchMark(root);
+    const folders = new Set<string>();
+    const check = await walkedFolders.run(folders, () => readCheck(root));
+    // The folders it read count for a check this one is part of.
+    const outer = walkedFolders.getStore();
+    for (const folder of folders) outer?.add(folder);
+    if (check.result) return check.result;
+    first = { check, mark: mark && { ...mark, folders } };
   } else {
     const started = BigInt(Date.now()) * 1_000_000n;
     const quick = await readCheck(root, started);
@@ -845,7 +886,17 @@ export async function loadDesignText(
       // a read the write's own folder changes start does: the write has
       // ended now, and the store most often holds the folder it wrote.
       if (!keepKeys) {
-        const again = await readCheck(root);
+        // The check made without the lock holds still when the folder's
+        // watch saw no change since it began, less than the vouch's
+        // lifetime ago, and no writer changed what it read of the store:
+        // it is not made again (design-vouch.ts `unchangedSince`).
+        const again =
+          first?.mark &&
+          unchangedSince(root, first.mark) &&
+          first.check.store !== null &&
+          first.check.store === (await storeKeyOf(root))
+            ? first.check
+            : await readCheck(root);
         if (again.result) return again.result;
         // A folder that differs from the store's only in a few record
         // files is loaded from them (design-contained-edit.ts).
