@@ -47,6 +47,7 @@ import {
   captureLive,
   liveInventory,
   noticeChange,
+  pendingPathsKept,
   writeNotices,
   readNotices,
 } from "../dist/graph/live-inventory.js";
@@ -125,6 +126,14 @@ test("a live inventory fed change notices captures what a full walk does", async
     rmSync(join(root, "src/b.ts"));
     noticeChange(live, "");
     await same("root noticed");
+    // Paths noticed past what an inventory keeps (a process that never
+    // captures, noticing a temporary file's new name each time) are not
+    // kept one by one: the next capture reads the whole tree.
+    for (let i = 0; i <= pendingPathsKept; i++)
+      noticeChange(live, `tmp-${i}.part`);
+    assert.ok(live.pending.size <= pendingPathsKept);
+    assert.equal(live.rewalk, true);
+    await same("past the paths kept");
     // A capture cancelled before it ends leaves what it was to read (the
     // whole tree, and each path noticed) for the next capture.
     write(root, "src/g.ts", "export const g = 7;\n");
@@ -296,6 +305,32 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
         filterHeld.resolve();
         await until(() => runs >= 3 && !autoSyncStatus(rewatched).pending);
         assert.ok(synced.files.some((file) => file.path === "src/gap.ts"));
+        // Git now tracks a file under the ignored folder. A capture that
+        // walks the whole tree (past the paths kept) takes it, and the watch,
+        // armed under the old rules, watches again: its edit is noticed.
+        write(root, "out/forced.ts", "export const forced = 1;\n");
+        execFileSync("git", ["-C", root, "add", "-f", "out/forced.ts"]);
+        for (let i = 0; i <= pendingPathsKept; i++)
+          noticeChange(rewatched.inventory, `tmp-${i}.part`);
+        const walkRuns = runs;
+        write(root, "src/walk.ts", "export const walk = 1;\n");
+        const settled = () =>
+          rewatched.watch &&
+          !rewatched.syncing &&
+          !autoSyncStatus(rewatched).pending;
+        await until(() => runs > walkRuns && settled());
+        const forced = () =>
+          synced.files.find((file) => file.path === "out/forced.ts")?.hash;
+        const added = forced();
+        assert.ok(added);
+        write(root, "out/forced.ts", "export const forced = 22;\n");
+        write(root, "src/after.ts", "export const after = 1;\n");
+        await until(
+          () =>
+            synced.files.some((file) => file.path === "src/after.ts") &&
+            settled(),
+        );
+        assert.notEqual(forced(), added, "forced file's edit noticed");
       }
     } finally {
       stopAutoSync(rewatched);
