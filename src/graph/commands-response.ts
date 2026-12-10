@@ -62,10 +62,14 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     ? input.verified
     : stageSync("command.checkpointRead", () => keptCheckpoint(store));
   const metadata = finalState ?? readMetadata(store);
+  // A tree with nothing to index needs no index: with no store either, the
+  // answer is that of a complete, empty one.
+  const emptyTree = !store && inventory.length === 0;
   const trusted =
-    finalState?.fingerprint ===
+    emptyTree ||
+    (finalState?.fingerprint ===
       input.fingerprintOf(store?.projectId, inventory, metadata) &&
-    input.rustSettingsCurrent();
+      input.rustSettingsCurrent());
   const files = metadata.files;
   if (verifiedNoEdit && trusted) {
     report = reusedReport(input.listing, metadata, inventory, registry);
@@ -248,6 +252,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   // No index has completed: the answer reads the files stored so far.
   const noneCompleted =
     !["index", "status", "sync"].includes(request.command) &&
+    !emptyTree &&
     (!store || !finalState);
   if (noneCompleted) {
     const staleNow = new Set(stale.map((file) => file.path));
@@ -270,7 +275,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "No matching completed command index is recorded for current inputs; sync is required before trusting stored answers.",
       files: [],
     });
-  if (!store)
+  if (!store && !emptyTree)
     response.warnings.push({
       code: "index-missing",
       incomplete: true,
@@ -286,26 +291,33 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   else if (
     request.command !== "index" &&
     request.command !== "sync" &&
-    store &&
+    (store || emptyTree) &&
     !withholdRust
   ) {
     const command = request.command;
+    // An empty tree's query runs on an empty index, so it answers as one.
+    const queried = store ?? graphStore.openSqliteGraphStore(":memory:");
     // C-48 review: every store read of a query is a checkpoint, so a cancel
     // during query evaluation is acted on at the next read.
-    const query = graphStore.withReadCheckpoint(
-      store,
-      () => input.signal.throwIfAborted(),
-      () =>
-        queryGraph(
-          store,
-          command,
-          request.args ?? [],
-          input.depth,
-          input.limit,
-          request.caseSensitive ?? false,
-          request.includePossible ?? false,
-        ),
-    );
+    let query;
+    try {
+      query = graphStore.withReadCheckpoint(
+        queried,
+        () => input.signal.throwIfAborted(),
+        () =>
+          queryGraph(
+            queried,
+            command,
+            request.args ?? [],
+            input.depth,
+            input.limit,
+            request.caseSensitive ?? false,
+            request.includePossible ?? false,
+          ),
+      );
+    } finally {
+      if (!store) graphStore.close(queried);
+    }
     response.data = query.data;
     response.truncated = query.truncated;
     response.status = query.status;
@@ -346,7 +358,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     !!report?.resolutionErrors.length ||
     (withholdRust && request.command !== "status") ||
     (request.command === "index" && !trusted) ||
-    (request.command !== "status" && (!store || !finalState));
+    (request.command !== "status" && !emptyTree && (!store || !finalState));
   if (executionFailure) {
     // Nothing found in a partial index is not proof of absence.
     if (

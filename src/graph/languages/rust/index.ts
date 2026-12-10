@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import claims from "./claims.js";
 import type {
   AnalyzedFile,
   ContextFile,
@@ -277,15 +278,8 @@ async function sourcesFor(
 }
 
 const rust: LanguageModule = {
-  id: "rust",
+  ...claims,
   version: VERSION,
-  extensions: [".rs"],
-  contextFiles: [
-    "Cargo.toml",
-    "Cargo.lock",
-    "**/.cargo/config.toml",
-    "**/.cargo/config",
-  ],
   incrementalAnalysis: true,
   // Its unscoped resolution input is read a page of files at a time and
   // sent on to the resolve worker, never held whole by this thread.
