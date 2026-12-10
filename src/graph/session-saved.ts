@@ -22,7 +22,8 @@
  *   (`usedCacheFolder`): a repository cannot supply it. Without such a
  *   folder nothing is saved or read.
  * - Each write goes to a temporary file renamed into place. A body (the
- *   values) is written only when a saved value changed; the small header
+ *   values, a page at a time: session-saved-body.ts) is written only when
+ *   a saved value changed; the small header
  *   naming it is written at every completion. Files of any store untouched
  *   for `UNUSED_AGE_MS` are removed when a body is written.
  * - Saving and reading are an optimisation: any failure, or anything not
@@ -42,6 +43,7 @@ import {
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UNUSED_AGE_MS, usedCacheFolder } from "./cache-prune.js";
+import { readBody, writeBody } from "./session-saved-body.js";
 import { count } from "./work.js";
 import {
   dropSession,
@@ -52,7 +54,7 @@ import {
 } from "./session.js";
 
 /** The saved files' layout; another layout is not read. */
-const FORMAT = 1;
+const FORMAT = 2;
 const NAMESPACE = "index-sessions";
 
 let digest: string | undefined;
@@ -117,29 +119,15 @@ const headerPath = (folder: string, stem: string) =>
 const bodyPath = (folder: string, stem: string, name: string) =>
   join(folder, `${stem}.${name}.body.json`);
 
-function writeAtomic(path: string, text: string): void {
+function writeAtomic(path: string, write: (path: string) => void): void {
   const temporary = `${path}.${randomUUID()}.tmp`;
-  writeFileSync(temporary, text);
+  write(temporary);
   try {
     renameSync(temporary, path);
   } catch (error) {
     rmSync(temporary, { force: true });
     throw error;
   }
-}
-
-function validEntries(value: unknown): value is SavedEntry[] {
-  return (
-    Array.isArray(value) &&
-    value.every(
-      (entry) =>
-        Array.isArray(entry) &&
-        entry.length === 4 &&
-        typeof entry[0] === "string" &&
-        typeof entry[1] === "string" &&
-        typeof entry[2] === "string",
-    )
-  );
 }
 
 /**
@@ -180,10 +168,7 @@ export function loadSaved(
       return;
     const name: unknown = Reflect.get(header, "body");
     if (typeof name !== "string" || !/^[0-9a-f-]{36}$/.test(name)) return;
-    const entries: unknown = JSON.parse(
-      readFileSync(bodyPath(place.folder, place.stem, name), "utf8"),
-    );
-    if (!validEntries(entries)) return;
+    const entries = readBody(bodyPath(place.folder, place.stem, name));
     dropSession(session);
     for (const [module, valueName, key, value] of entries) {
       const map = session.kept.get(module) ?? new Map<string, Kept>();
@@ -239,9 +224,8 @@ export function saveKept(
     let last = place.last;
     if (!last || !sameEntries(last.entries, entries)) {
       const name = randomUUID();
-      writeAtomic(
-        bodyPath(place.folder, place.stem, name),
-        JSON.stringify(entries),
+      writeAtomic(bodyPath(place.folder, place.stem, name), (path) =>
+        writeBody(path, entries),
       );
       last = { name, entries };
       place.last = last;
@@ -252,16 +236,14 @@ export function saveKept(
       const now = new Date();
       utimesSync(bodyPath(place.folder, place.stem, last.name), now, now);
     }
-    writeAtomic(
-      header,
-      JSON.stringify({
-        format: FORMAT,
-        scope: session.scopeKey,
-        completion: session.completion,
-        sequence,
-        body: last.name,
-      }),
-    );
+    const text = JSON.stringify({
+      format: FORMAT,
+      scope: session.scopeKey,
+      completion: session.completion,
+      sequence,
+      body: last.name,
+    });
+    writeAtomic(header, (path) => writeFileSync(path, text));
   } catch {
     // Not saved: the next session starts without it.
     place.last = undefined;
