@@ -160,6 +160,8 @@ export async function runResolve(
   /** Where an emitting module's decisions go (`emitsResolutions`). */
   emitDecisions?: ResolutionContext["emitDecisions"],
   root?: string,
+  /** The module's values for this run (`runState`). */
+  runState?: Map<string, unknown>,
 ): Promise<readonly LinkResolution[] | ResolutionResult> {
   if (!module.resolve) return [];
   // Only a store that declares independent reads is trusted not to share
@@ -187,6 +189,7 @@ export async function runResolve(
           ...(root ? { root } : {}),
           ...(signal ? { signal } : {}),
           ...(kept ? { kept } : {}),
+          ...(runState ? { runState } : {}),
           files: [],
           contextFiles: structuredClone(contexts),
           symbols: [],
@@ -300,6 +303,7 @@ export async function runResolve(
         ...(root ? { root } : {}),
         ...(signal ? { signal } : {}),
         ...(kept ? { kept } : {}),
+        ...(runState ? { runState } : {}),
         ...(resolutionFiles
           ? { resolutionFiles: new Set(resolutionFiles) }
           : {}),

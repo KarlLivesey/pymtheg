@@ -436,6 +436,8 @@ async function indexStaged(
     }
   const resolutionScopes = new Map<string, ReadonlySet<string>>();
   const handedResolutions = new Map<string, ResolutionResult>();
+  // Each module's values for this run alone (ProjectAnalysisContext.runState).
+  const runStates = new Map<string, Map<string, unknown>>();
   const analysis = {
     root,
     store,
@@ -457,6 +459,7 @@ async function indexStaged(
     cacheableFailures,
     resolutionScopes,
     handedResolutions,
+    runStates,
     writeParsed,
     batched,
   };
@@ -479,6 +482,7 @@ async function indexStaged(
     dependencies,
     resolutionScopes,
     handedResolutions,
+    runStates,
     modules,
     batched,
     staging,
