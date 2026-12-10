@@ -17,8 +17,11 @@
  *    release's load rule, with no write or load under way.
  * A read may lag an edit outside until the watch's notice of it arrives;
  * when a notice is lost (a full kernel event queue, which Node does not
- * report), by at most `vouchLifetimeMs`, or the length of a full check it
- * shared.
+ * report), by at most twice `vouchLifetimeMs`: a vouch past its lifetime
+ * that still holds exactly answers at once while a read-only check off the
+ * main thread renews it (`renewVouchWith`), withdrawing it unless the
+ * folder is still the store's; past twice its lifetime a read waits for
+ * that renewal, or checks in full when none runs (`readVouch`).
  *
  * A read arriving while a full read check runs may take that check's
  * outcome, result or error, when the watch vouched for the whole time the
@@ -58,13 +61,12 @@ interface Vouch {
    * could vouch now (a load of its own under way, say); null when it does
    * not watch. */
   seen: FolderWord;
-  verified: {
-    notices: number;
-    at: number;
-    digest: string;
-    /** The folders the check read: each must be watched. */
-    folders: ReadonlySet<string>;
-  } | null;
+  verified: Verification | null;
+  /** The vouch a renewal under way replaces: reads it holds for exactly are
+   * answered while the renewal runs. */
+  renewing: Verification | null;
+  /** The renewal under way, one at a time. */
+  renewal: Promise<void> | null;
   /** Reads vouched for, counted (for tests). */
   skipped: number;
   /** Files a held save of this process wrote (path in the design folder →
@@ -82,6 +84,19 @@ interface Vouch {
   held: [path: string, count: () => void][];
   /** Full read checks run, counted (for tests). */
   checks: number;
+  /** Renewals that found it still good, counted (for tests). */
+  renewals: number;
+  /** Aborted when the vouch is withdrawn (its watch stopped, its host
+   * closing): a renewal under way is stopped. */
+  ended: AbortController;
+}
+/** What a full read check found, and when it began. */
+interface Verification {
+  notices: number;
+  at: number;
+  digest: string;
+  /** The folders the check read: each must be watched. */
+  folders: ReadonlySet<string>;
 }
 const vouches = new Map<string, Vouch>();
 
@@ -107,15 +122,20 @@ export function vouchForReads(
     word,
     seen,
     verified: null,
+    renewing: null,
+    renewal: null,
     skipped: 0,
     checks: 0,
+    renewals: 0,
     own: new Map(),
     ownFolder: null,
     saving: null,
     held: [],
+    ended: new AbortController(),
   };
   vouches.set(root, vouch);
   return () => {
+    vouch.ended.abort();
     if (vouches.get(root) === vouch) vouches.delete(root);
   };
 }
@@ -143,15 +163,7 @@ function heldDigest(root: string): string | null {
   try {
     const db = openDatabase(storagePath(root, "planning"), { readOnly: true });
     try {
-      const marks = new Map(
-        db
-          .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?,?,?)")
-          .all(written, dirty, loading, writing, heldRule)
-          .map((r) => [String(r.key), String(r.value)]),
-      );
-      return marks.size === 2 && marks.get(heldRule) === loadRule
-        ? (marks.get(written) ?? null)
-        : null;
+      return heldDigestOf(db);
     } finally {
       db.close();
     }
@@ -159,25 +171,121 @@ function heldDigest(root: string): string | null {
     return null;
   }
 }
+/** `heldDigest` of an open store. */
+export function heldDigestOf(db: ReturnType<typeof openDatabase>) {
+  const marks = new Map(
+    db
+      .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?,?,?)")
+      .all(written, dirty, loading, writing, heldRule)
+      .map((r) => [String(r.key), String(r.value)]),
+  );
+  return marks.size === 2 && marks.get(heldRule) === loadRule
+    ? (marks.get(written) ?? null)
+    : null;
+}
 
 /** Now, on the clock vouches are aged by. */
 export const vouchClock = () => clock();
 
-/** Whether a read of `root` is vouched for: no check needed. */
-export function vouched(root: string): boolean {
+/**
+ * Whether a read of `root` is vouched for, with no check to wait for: the
+ * watch still counts what a full check began with, every folder that check
+ * read is watched as when the vouch was made, and the store holds the
+ * digest it found. "fresh" within `vouchLifetimeMs` of that check's start;
+ * "renew" past it but within twice it, also while the renewal that replaces
+ * it runs: the read is answered, and the caller starts a renewal (one runs
+ * at a time). Past twice it, "wait" while a renewal runs (the read waits
+ * for it: `renewalEnded`), else null. Null otherwise: the read waits for a
+ * full check.
+ */
+export function readVouch(root: string): "fresh" | "renew" | "wait" | null {
   const vouch = vouches.get(root);
-  const verified = vouch?.verified;
-  if (!vouch || !verified) return false;
-  const yes =
-    clock() - verified.at < vouchLifetimeMs &&
+  const verified = vouch?.verified ?? vouch?.renewing;
+  if (!vouch || !verified) return null;
+  const holds =
     watched(root, vouch.word, verified.folders) === verified.notices &&
     heldDigest(root) === verified.digest;
-  if (yes) vouch.skipped++;
-  return yes;
+  if (!holds) return null;
+  const age = clock() - verified.at;
+  if (age >= 2 * vouchLifetimeMs) return vouch.renewal ? "wait" : null;
+  vouch.skipped++;
+  return vouch.verified && age < vouchLifetimeMs ? "fresh" : "renew";
+}
+
+/**
+ * Renews the vouch for reads of `root` past its lifetime, unless a renewal
+ * runs: `check` (read-only, off the main thread: design-renew.ts) says
+ * whether the folder holds exactly the store's manifest, and the folders it
+ * read. Reads the old vouch holds for exactly are answered meanwhile. It is
+ * renewed, from the renewal's start, only when the folder matched, the
+ * watch vouched the same count throughout with every folder the check read
+ * watched, and the store holds the same digest at the end; otherwise it is
+ * withdrawn, and the next read checks in full (and loads what changed).
+ * `check` is stopped by the signal it is given when the vouch is withdrawn.
+ */
+export function renewVouchWith(
+  root: string,
+  check: (signal: AbortSignal) => Promise<{
+    matched: boolean;
+    folders: readonly string[];
+    /** The held digest the folder was compared with (null: none, or it
+     * changed while the check ran). */
+    digest: string | null;
+  }>,
+): void {
+  const vouch = vouches.get(root);
+  const previous = vouch?.verified;
+  if (!vouch || vouch.renewal || !previous) return;
+  const notices = watched(root, vouch.word, previous.folders);
+  if (notices !== previous.notices) return;
+  vouch.checks++;
+  vouch.renewing = previous;
+  vouch.verified = null;
+  const at = clock();
+  let ended!: () => void;
+  // Set before the check starts, so one that fails as it starts still ends
+  // it (below): a renewal never outlives its own end.
+  const renewal = new Promise<void>((resolve) => (ended = resolve));
+  vouch.renewal = renewal;
+  const run = async () => {
+    let renewed: Verification | null = null;
+    try {
+      const found = await check(vouch.ended.signal);
+      const folders = new Set(found.folders);
+      if (
+        found.matched &&
+        found.digest === previous.digest &&
+        folders.size > 0 &&
+        vouches.get(root) === vouch &&
+        watched(root, vouch.word, folders) === notices &&
+        heldDigest(root) === previous.digest
+      )
+        renewed = { notices, at, digest: previous.digest, folders };
+    } catch {
+      // Withdrawn (below): the next read checks in full.
+    } finally {
+      vouch.renewing = null;
+      if (vouch.renewal === renewal) vouch.renewal = null;
+      if (renewed) vouch.renewals++;
+      // A full check that ended meanwhile keeps the vouch it made.
+      if (renewed && !vouch.verified) vouch.verified = renewed;
+      ended();
+    }
+  };
+  void run();
+}
+
+/** The end of the renewal under way for `root`, if any. */
+export async function renewalEnded(root: string): Promise<void> {
+  await vouches.get(root)?.renewal;
 }
 
 /** How many reads of `root` its vouch has spared a check (for tests). */
 export const vouchedReads = (root: string) => vouches.get(root)?.skipped ?? 0;
+
+/** How many renewals found the vouch for reads of `root` still good (for
+ * tests). */
+export const vouchRenewals = (root: string) => vouches.get(root)?.renewals ?? 0;
 
 /** How many full read checks of `root` ran under its vouch (for tests). */
 export const vouchedChecks = (root: string) => vouches.get(root)?.checks ?? 0;
