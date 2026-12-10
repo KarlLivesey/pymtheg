@@ -22,10 +22,12 @@ import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import {
   designText,
+  designTextFiles,
   designTextHash,
   parseDesignText,
   parseDesignWithPlan,
   planFileProblems,
+  splitNativePlan,
   writeDesignText,
   type DesignContent,
   type DesignText,
@@ -114,28 +116,40 @@ const holdsPrivate = (documents: Parameters<typeof sourceRegistry>[0]) =>
  * the parse joined: the folder's digest when that text is the folder's,
  * file by file, and only otherwise its own digest. A plan the parse did
  * not join (one kept whole in a document) is found as the render always
- * finds it. Made apart from the load, so that text is not held while the
- * load saves. */
+ * finds it. Its files are made one at a time (`designTextFiles`), each
+ * compared and dropped, so the text is not held whole when it is the
+ * folder's: their paths are distinct (each from its own document or
+ * record), so the two are the same files when every one matches and there
+ * are as many. */
 function loadedRender(
   content: DesignContent,
   plan: JoinedPlan | null,
   text: DesignText,
   digest: string,
 ) {
-  const own = plan ? designText(content, plan) : designText(content);
-  return sameText(own, text) ? digest : designTextHash(own);
+  const split = plan ?? splitNativePlan(content.documents);
+  let count = 0,
+    same = true;
+  for (const [path, own] of designTextFiles(content, split)) {
+    if (text.get(path) !== own) {
+      same = false;
+      break;
+    }
+    count++;
+  }
+  return same && count === text.size
+    ? digest
+    : designTextHash(designText(content, split));
 }
 
 /** Lets go of a load's folder texts once they are parsed: the state keeps
- * each file's digest and stat key, which is all the load still reads. */
+ * each file's digest and stat key, which is all the load still reads. Each
+ * text is set undefined, not deleted, so a file keeps its object's shape
+ * (a deleted property would make each a dictionary, larger than its text). */
 function releaseTexts(state: FolderState, text: DesignText) {
   text.clear();
-  for (const file of state.values()) delete file.text;
+  for (const file of state.values()) file.text = undefined;
 }
-
-/** Whether two texts of a folder hold the same files with the same text. */
-const sameText = (a: DesignText, b: DesignText) =>
-  a.size === b.size && [...a].every(([path, text]) => b.get(path) === text);
 
 /** The folder's digest as stores before per-file digests kept it: written
  * by such a store, it is this store's own text. */

@@ -40,7 +40,7 @@ export interface FolderFile {
   digest: string;
   stat: string;
   modifiedNs: bigint;
-  text?: string;
+  text?: string | undefined;
 }
 /** Relative path in the design folder → file. */
 export type FolderState = Map<string, FolderFile>;
