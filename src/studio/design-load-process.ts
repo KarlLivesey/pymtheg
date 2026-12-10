@@ -77,7 +77,10 @@ export function forkDesignLoad(): DesignLoad {
     lockKey: null,
     killTimer: null,
     ended: new Promise((resolve, reject) => {
+      let done = false;
       const ended = (clean: boolean, why: string) => {
+        if (done) return;
+        done = true;
         // Never resolves a path again (the checkout may be gone), and a
         // failure here does not end Studio.
         try {
@@ -99,13 +102,17 @@ export function forkDesignLoad(): DesignLoad {
             ),
           );
       };
-      child.once("exit", (code, signalName) => {
+      // Ended once its channel is closed too, not at its exit: every
+      // message it sent (its last waits, its result) has been received by
+      // then, so none is counted or taken after it ends.
+      child.once("close", (code, signalName) => {
         if (load.killTimer) clearTimeout(load.killTimer);
         ended(code === 0 && !signalName, signalName ?? `exit ${code}`);
       });
-      child.once("error", (error) => {
-        child.removeAllListeners("exit");
-        ended(false, error.message);
+      // A child that never started has no close of its own; a send that
+      // failed as it ended changes nothing (its close ends it).
+      child.on("error", (error) => {
+        if (child.pid === undefined) ended(false, error.message);
       });
     }),
   };
