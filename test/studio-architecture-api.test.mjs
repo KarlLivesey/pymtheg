@@ -1829,11 +1829,11 @@ test("a planning record shows its requirement links to code and their state afte
     assert.deepEqual(await workPage(), attention);
     assert.equal(codeAttentionHooks.made, made + 1);
     process.env.PYMTHEG_AUTO_SYNC = "1";
-    const watching = await startProjectSync(root);
+    const local = await startProjectSync(root);
     process.env.PYMTHEG_AUTO_SYNC = "0";
     const settled = () => {
-      const status = autoSyncStatus(watching.autoSync);
-      return status.mode === "watching" && !status.pending;
+      const status = autoSyncStatus(local.autoSync);
+      return status.mode === "local" && !status.pending;
     };
     try {
       await until(settled);
@@ -1842,9 +1842,9 @@ test("a planning record shows its requirement links to code and their state afte
       assert.deepEqual(await workPage(), attention);
       assert.equal(codeAttentionHooks.made, made);
       // A source edit the watch notices, indexed or not yet: made again.
-      const noticed = watching.autoSync.source.notices();
+      const noticed = local.autoSync.source.notices();
       await writeFile(join(root, "other.ts"), "export const other = 1;\n");
-      await until(() => watching.autoSync.source.notices() > noticed);
+      await until(() => local.autoSync.source.notices() > noticed);
       await workPage();
       assert.equal(codeAttentionHooks.made, made + 1);
       // Accepting the change after review (the CLI/MCP refresh), a link
@@ -1860,7 +1860,7 @@ test("a planning record shows its requirement links to code and their state afte
       );
       assert.equal(codeAttentionHooks.made, made + 1);
     } finally {
-      await stopProjectSync(watching);
+      await stopProjectSync(local);
     }
     const accepted = (await ok("architecture/code-links?record=plan:R1"))
       .links[0];
