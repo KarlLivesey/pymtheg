@@ -186,13 +186,14 @@ export function* workIssues(
    * for the current revision. Without them (an older revision, where code
    * is not read) a satisfier counts by a settling status only. */
   answers?: ReadonlyMap<string, readonly string[]>,
-  origin?: WorkIssue["origin"],
+  only?: WorkIssue["origin"],
 ): Generator<WorkIssue> {
-  if (!origin) {
+  if (!only) {
     for (const one of ["authored", "imported"] as const)
       yield* workIssues(source, history, documents, records, answers, one);
     return;
   }
+  const origin: WorkIssue["origin"] = only;
   const view = asView(source);
   const authored = authoredDocuments(view, documents, records);
   const originOf = (document: string) =>

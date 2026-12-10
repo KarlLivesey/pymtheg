@@ -364,7 +364,7 @@ export async function architectureWorkPage(
   service: StudioService,
   revision: string,
   page: {
-    origin?: "authored" | "imported";
+    origin?: "authored" | "imported" | undefined;
     offset: number;
     limit: number;
   },
