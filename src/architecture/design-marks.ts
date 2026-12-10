@@ -43,7 +43,12 @@ export const written = heldDigestMark,
    * minified record file, say): the digest of the store's own text of what
    * it loaded, which a later look compares the store with. A folder a write
    * leaves is that text, so a hold clears it. */
-  heldRender = "design-text-render";
+  heldRender = "design-text-render",
+  /** The folder digest a load read the store's head from. While it is
+   * `written` still, no write has changed the folder or the store since,
+   * and the head's documents are what parsing that folder gives
+   * (design-contained-edit.ts). */
+  loadedFolder = "design-text-loaded";
 /** How a folder is loaded: a store holding a folder under another rule
  * (an earlier release's) loads it again once, so what that rule read
  * wrongly is read again. Only a load sets it: a folder a write left is

@@ -22,6 +22,7 @@ import {
   createRecordedHistory,
   digestFormCurrent,
   exportRecordedHistory,
+  holdsRecordsOf,
   type RecordedHistory,
   type HistoryWriter,
 } from "../storage/recorded-history.js";
@@ -38,7 +39,7 @@ import {
   type historySchema,
 } from "./history.js";
 import { indexInWorker } from "./runner.js";
-import type { PreparedSave } from "./prepared-save.js";
+import { prepareSave, type PreparedSave } from "./prepared-save.js";
 import { indexView, type ArchitectureView } from "./view.js";
 import { overlayView } from "./overlay-view.js";
 import type { RecordSide } from "./record-changes.js";
@@ -301,7 +302,58 @@ export async function saveStoreCheckpoint(
 export async function keepStoreCheckpoint(
   ...args: Parameters<typeof keptStoreCheckpoint>
 ): Promise<void> {
-  await keptStoreCheckpoint(...args);
+  const [store, label, source, documents, given, expected, options, signal] =
+    args;
+  const delta = given ? null : loadDelta(store, documents);
+  if (!delta) return void (await keptStoreCheckpoint(...args));
+  loadSaveHooks.prepared++;
+  // Saved as an edit is (prepared-save.ts), reading and recording only the
+  // records the documents that changed can touch. A load saves what the
+  // folder holds: the planning rules and record names `prepareSave` checks
+  // (`regression`, `nameProblem`) refuse an edit, never a load, as the
+  // whole save below refuses neither.
+  await saveStorePreparedCheckpoint(
+    store,
+    label,
+    source,
+    documents,
+    delta,
+    expected,
+    options,
+    signal,
+  );
+}
+/** Saves `keepStoreCheckpoint` made as an edit makes them (tests count them). */
+export const loadSaveHooks = { prepared: 0 };
+/** The save of `documents` over the store's head as an edit makes it
+ * (`prepareSave`), when the store holds the head's index records and its
+ * planning rows are the head's, and `documents` are in path order (the
+ * order an edit's save indexes them in): only then is a save that reads the
+ * head from them and records only what changed as quick as it is sure. Null
+ * otherwise, and when preparing fails: preparing writes nothing, and the
+ * whole save then runs (and refuses what it refuses). */
+function loadDelta(
+  store: ArchitectureStore,
+  documents: ArchitectureDocument[],
+): PreparedSave | null {
+  const head = activeRevisionId(store.db);
+  const record = head ? indexRecord(store.db, version(store), head) : null;
+  // An edit's save indexes the documents in path order; the whole save, in
+  // the order given (a load gives the store's private documents after the
+  // folder's): the two are the same save only when those orders are.
+  if (
+    !head ||
+    !record ||
+    !inPathOrder(documents) ||
+    !rowsAt(store, record.snapshot) ||
+    !holdsRecordsOf(store.db, record.snapshot)
+  )
+    return null;
+  try {
+    return prepareSave(store, head, documents);
+  } catch {
+    return null;
+  }
 }
 /** Saves a checkpoint; returns its index as kept for later reads, which
  * the caller must not change or hand on. */
