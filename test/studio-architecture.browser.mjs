@@ -81,10 +81,10 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "Restart and read the same value.",
   );
-  // Editing is the record's main action: the panel's one primary button.
-  await expect(page.locator(".architecture-detail .button.primary")).toHaveText(
-    ["Edit planning record"],
-  );
+  // Editing is the record's main action: the view's one primary button.
+  await expect(
+    page.locator(".architecture-workspace .button.primary:visible"),
+  ).toHaveText(["Edit planning record"]);
   await expect(page.locator(".architecture-detail")).toContainText(
     "No supporting evidence recorded.",
   );

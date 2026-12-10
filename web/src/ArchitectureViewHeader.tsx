@@ -26,6 +26,7 @@ export function ArchitectureViewHeader({
   setVersionName,
   setError,
   moreButton,
+  detailShown = false,
 }: {
   index: ArchitectureIndex | null;
   activeRevision: string;
@@ -51,6 +52,8 @@ export function ArchitectureViewHeader({
   setError: (message: string) => void;
   /** The More menu's button: where focus returns when naming ends. */
   moreButton?: React.MutableRefObject<HTMLButtonElement | null>;
+  /** A record's detail is shown: its action is the view's main one. */
+  detailShown?: boolean;
 }) {
   // Wide layouts keep this header at the top as the records scroll (see
   // .architecture-heading): what scrolls beneath it, the selected record's
@@ -115,7 +118,7 @@ export function ArchitectureViewHeader({
       </div>
       <div className="architecture-actions">
         <button
-          className="button primary"
+          className={`button ${detailShown ? "secondary" : "primary"}`}
           disabled={
             !draft.ready || !!draft.restored || planning || editing || naming
           }
