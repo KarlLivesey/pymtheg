@@ -896,11 +896,15 @@ export async function loadDesignText(
         // watch saw no change since it began, less than the vouch's
         // lifetime ago, and no writer changed what it read of the store:
         // it is not made again (design-vouch.ts `unchangedSince`).
+        // The store first; the watch last, with nothing awaited between
+        // its word and the decision, so a notice that has arrived by then
+        // stops the reuse.
+        const storeNow = first?.mark ? await storeKeyOf(root) : null;
         const reuse =
-          first?.mark &&
-          unchangedSince(root, first.mark) &&
+          !!first?.mark &&
           first.check.store !== null &&
-          first.check.store === (await storeKeyOf(root));
+          first.check.store === storeNow &&
+          unchangedSince(root, first.mark);
         if (reuse) reused++;
         const again = reuse ? first!.check : await readCheck(root);
         if (again.result) return again.result;

@@ -230,12 +230,14 @@ const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>
 export interface WatchMark {
   notices: number;
   at: number;
+  /** The watch counted: a count is that watch's alone. */
+  watch: object;
 }
 export function watchMark(root: string): WatchMark | null {
   const vouch = vouches.get(root);
   if (!vouch) return null;
   const notices = watched(root, vouch.seen, new Set());
-  return notices === null ? null : { notices, at: clock() };
+  return notices === null ? null : { notices, at: clock(), watch: vouch };
 }
 
 /**
@@ -253,6 +255,9 @@ export function unchangedSince(
   const vouch = vouches.get(root);
   return (
     !!vouch &&
+    // Another watch of the folder since (a second Studio in this process)
+    // counts from zero: its count says nothing of this one's.
+    vouch === mark.watch &&
     mark.folders.size > 0 &&
     clock() - mark.at < vouchLifetimeMs &&
     watched(root, vouch.seen, mark.folders) === mark.notices
