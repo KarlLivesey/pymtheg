@@ -71,9 +71,19 @@ import { hashPartsOf } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { ArchitectureConflict, sourceRegistry } from "./import-merge.js";
 import { designFolder } from "../storage/layout.js";
-import { holdsDesignLock, withDesignLock } from "./design-lock.js";
+import {
+  holdsDesignLock,
+  untilAborted,
+  withDesignLock,
+} from "./design-lock.js";
 import { heldSave } from "./design-held-save.js";
-import { verifying, vouched } from "./design-vouch.js";
+import {
+  type Verified,
+  verifying,
+  vouchClock,
+  vouched,
+  vouchLifetimeMs,
+} from "./design-vouch.js";
 import {
   dirty,
   heldPlan,
@@ -811,58 +821,117 @@ export async function loadDesignText(
 }
 
 type LoadResult = Awaited<ReturnType<typeof loadDesignText>>;
-/** Per checkout, the read checks shared by reads arriving together: the
- * one running and the one queued to start after it. */
+/** A full read check under way, and how it was started. */
+interface RunningCheck {
+  verified: Promise<Verified<LoadResult>>;
+  /** When it started, on the vouches' clock. */
+  startedAt: number;
+  /** Its starter's: an outcome this stopped is that starter's alone. */
+  signal: AbortSignal | undefined;
+}
+/** Per checkout, the read check running for reads arriving together. */
 interface ReadChecks {
   writer: HistoryWriter | undefined;
-  running: Promise<LoadResult> | null;
-  queued: Promise<LoadResult> | null;
+  running: RunningCheck | null;
 }
 const readChecks = new Map<string, ReadChecks>();
 
+/** A check's outcome, as the read's own. */
+const outcomeOf = ({ outcome }: Verified<LoadResult>) =>
+  outcome.status === "fulfilled"
+    ? outcome.value
+    : Promise.reject(outcome.reason as Error);
+
+/** Whether a check's outcome is one another read may take: not ended by
+ * its starter stopping. */
+const notStopped = (running: RunningCheck, check: Verified<LoadResult>) =>
+  check.outcome.status === "fulfilled" || !running.signal?.aborted;
+
+/** A running check's end, or `signal`'s abort, whichever comes first. */
+const ended = async (running: RunningCheck, signal?: AbortSignal) =>
+  signal ? untilAborted(running.verified, signal) : running.verified;
+
 /**
  * `loadDesignText` before a read. Reads arriving together share a check:
- * one that arrives while a check runs waits for it and shares the next one,
- * which starts after it arrived. So every read is preceded by a check that
- * began after it, and a burst of reads costs two checks rather than one
- * each. A call chain holding the design lock checks on its own (a shared
- * check could be waiting for that lock), as does another writer's read.
+ * one that arrives while a check runs waits for it, and takes its outcome
+ * when the folder's watch vouched for the whole time it ran (no change
+ * noticed: design-vouch.ts) and it began less than `vouchLifetimeMs` before
+ * the outcome is taken; otherwise it shares the next check, which starts
+ * after that one ends. So every read is preceded by a check that began after it
+ * or that the watch vouches for, and a burst of reads costs at most two
+ * checks rather than one each. A call chain holding the design lock checks
+ * on its own (a shared check could be waiting for that lock), as does
+ * another writer's read. `signal` stops this read's wait: for the design
+ * lock in a check it starts, or for a check it shares.
  */
-export function loadDesignTextForRead(
+export async function loadDesignTextForRead(
   root: string,
   writer?: HistoryWriter,
+  signal?: AbortSignal,
 ): Promise<LoadResult> {
-  if (holdsDesignLock(root)) return loadDesignText(root, writer, false);
+  if (holdsDesignLock(root)) return loadDesignText(root, writer, false, signal);
   // The folder's watch vouches it unchanged since a full check found the
   // store holding it (design-vouch.ts): no check.
-  if (vouched(root)) return Promise.resolve("current");
-  const full = () => verifying(root, () => loadDesignText(root, writer, false));
-  let checks = readChecks.get(root);
-  if (!checks)
-    readChecks.set(root, (checks = { writer, running: null, queued: null }));
-  else if (checks.writer !== writer) return full();
-  const state = checks;
-  const run = () => {
-    const check = full();
-    state.running = check;
-    const ended = () => {
-      if (state.running === check) state.running = null;
-      if (!state.running && !state.queued && readChecks.get(root) === state)
-        readChecks.delete(root);
-    };
-    check.then(ended, ended);
-    return check;
+  if (vouched(root)) return "current";
+  const checks = readChecks.get(root);
+  if (checks && checks.writer !== writer)
+    return outcomeOf(await fullReadCheck(root, writer, signal));
+  const running = checks?.running;
+  if (!running) return startReadCheck(root, writer, signal);
+  const check = await ended(running, signal);
+  const recent = vouchClock() - running.startedAt < vouchLifetimeMs;
+  return recent && check.watchedThroughout && notStopped(running, check)
+    ? outcomeOf(check)
+    : nextReadCheck(root, writer, signal);
+}
+
+const fullReadCheck = (
+  root: string,
+  writer: HistoryWriter | undefined,
+  signal?: AbortSignal,
+) => verifying(root, () => loadDesignText(root, writer, false, signal));
+
+async function startReadCheck(
+  root: string,
+  writer: HistoryWriter | undefined,
+  signal?: AbortSignal,
+): Promise<LoadResult> {
+  let state = readChecks.get(root);
+  if (!state) readChecks.set(root, (state = { writer, running: null }));
+  const running: RunningCheck = {
+    verified: fullReadCheck(root, writer, signal),
+    startedAt: vouchClock(),
+    signal,
   };
-  if (!state.running) return run();
-  return (state.queued ??= state.running
-    .then(
-      () => undefined,
-      () => undefined,
-    )
-    .then(() => {
-      state.queued = null;
-      return run();
-    }));
+  state.running = running;
+  const checks = state;
+  // Settles first of all that wait for it: a read that waited and needs
+  // the next check finds this one ended.
+  void running.verified.then(() => {
+    if (checks.running === running) checks.running = null;
+    if (!checks.running && readChecks.get(root) === checks)
+      readChecks.delete(root);
+  });
+  return outcomeOf(await running.verified);
+}
+
+/** For a read that waited for a check it may not take: the check running
+ * now, which started after that one ended, or a new one, with the read's
+ * `signal`. */
+async function nextReadCheck(
+  root: string,
+  writer: HistoryWriter | undefined,
+  signal?: AbortSignal,
+): Promise<LoadResult> {
+  const checks = readChecks.get(root);
+  if (checks && checks.writer !== writer)
+    return outcomeOf(await fullReadCheck(root, writer, signal));
+  const running = checks?.running;
+  if (!running) return startReadCheck(root, writer, signal);
+  const check = await ended(running, signal);
+  return notStopped(running, check)
+    ? outcomeOf(check)
+    : nextReadCheck(root, writer, signal);
 }
 
 async function loadUnderLock(
