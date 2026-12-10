@@ -671,12 +671,6 @@ function App() {
         )}
         {!overviewOpen && !architectureOpen && !graphOpen && (
           <>
-            {/* The open file names the view (the toolbar's heading); until
-                there is one (the project loading, or not loaded), the view
-                is still named. First use has a heading of its own. */}
-            {!file && !(project && project.files.length === 0) && (
-              <h1 className="sr-only">Design editor</h1>
-            )}
             {(!!file || !project || project.files.length > 0) && (
               <AnalysisTabs selection={selection} />
             )}
