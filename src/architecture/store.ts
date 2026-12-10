@@ -788,8 +788,10 @@ function rowsSide(
 /** The side of the revision a prepared save just made, kept as `rowsSide`
  * would make it (the native records read from the rows) from the index the
  * save prepared: not indexed again. Only while that revision holds exactly
- * the prepared snapshot and the rows reflect it; otherwise its side is
- * made when it is read, as any other. */
+ * the prepared snapshot, the rows reflect it, and its native plan's
+ * documents are those the prepared index held records of (a plan page that
+ * does not parse is an ordinary document to the save's index, a native one
+ * to the rows'); otherwise its side is made when it is read, as any other. */
 function keepPreparedSide(
   store: ArchitectureStore,
   id: string,
@@ -803,11 +805,13 @@ function keepPreparedSide(
     store.views.has(record.chosen)
   )
     return;
-  const native = storeNativeRecords(
-    store,
-    record.chosen,
-    prepared.nativePaths,
-  );
+  const paths = nativeDocumentsOf(storedSnapshotDocuments(store, record));
+  if (
+    paths.length !== prepared.nativePaths.length ||
+    paths.some((path, i) => path !== prepared.nativePaths[i])
+  )
+    return;
+  const native = storeNativeRecords(store, record.chosen, paths);
   store.views.set(record.chosen, {
     view: overlayView(prepared.resident, native, {
       id: record.chosen,
