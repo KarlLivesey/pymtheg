@@ -35,7 +35,8 @@ import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
-import { loadDesignTextForRead } from "../architecture/design-sync.js";
+import { shareReadCheck } from "../architecture/design-sync.js";
+import { loadInChild } from "./design-load-process.js";
 import {
   holdPlanning,
   stopPlanningWatch,
@@ -289,12 +290,14 @@ export async function startStudio(options: {
     designWatched.withdraw = vouchForReads(root, () => designWord(design));
     // The design is loaded now, by the check the first read would make, so
     // the first screen does not wait for all of it: a read arriving while
-    // it runs shares it (design-sync.ts). Whatever it finds is reported to
-    // that read, as its own check would report it; start-up does not wait.
-    designLoaded = designWatched.load = loadDesignTextForRead(
-      root,
-      undefined,
-      design.abort.signal,
+    // it runs shares it (design-sync.ts). It runs in a process of its own
+    // (design-load-process.ts), so the page and every other request are
+    // answered meanwhile. What it finished with is that read's; one that
+    // did not finish leaves the read to check on its own. Start-up does not
+    // wait.
+    const stopLoad = design.abort.signal;
+    designLoaded = designWatched.load = shareReadCheck(root, () =>
+      loadInChild(root, stopLoad),
     ).then(
       () => undefined,
       () => undefined,

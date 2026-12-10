@@ -164,6 +164,9 @@ export interface Verified<T> {
 export async function verifying<T>(
   root: string,
   check: () => Promise<T>,
+  /** The folders a check run elsewhere read, from its outcome (one run in
+   * this process records its own as it reads them). */
+  walked?: (value: T) => Iterable<string>,
 ): Promise<Verified<T>> {
   const vouch = vouches.get(root);
   if (!vouch)
@@ -174,6 +177,8 @@ export async function verifying<T>(
     folders = new Set<string>();
   vouch.verified = null;
   const outcome = await settled(walkedFolders.run(folders, check));
+  if (walked && outcome.status === "fulfilled")
+    for (const folder of walked(outcome.value)) folders.add(folder);
   const watchedThroughout =
     notices !== null &&
     folders.size > 0 &&
