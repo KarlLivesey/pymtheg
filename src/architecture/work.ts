@@ -18,7 +18,7 @@ import type {
 } from "./schema.js";
 import type { z } from "zod";
 import {
-  listingInIndexOrder,
+  workInIndexOrder,
   planningRecordsFor,
   type PlanningRecords,
 } from "./plan-entities.js";
@@ -221,7 +221,7 @@ export function openArchitectureWork(
     // document and planning fields; the linked targets' hashes are read
     // with them (`read.records`).
     for (const chunk of chunks(
-      listingInIndexOrder(view, records),
+      workInIndexOrder(view, records),
       (e) => !!e.planning,
     )) {
       read.next();

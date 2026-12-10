@@ -11,7 +11,7 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import { nativePlanPath } from "./import-merge.js";
 import { nativeSql } from "./plan-pages.js";
-import { jsonReadable, planRowsFresh } from "./plan-rows.js";
+import { jsonReadable, planRowsFresh, readFresh } from "./plan-rows.js";
 import { statusSettled } from "./plan-progress.js";
 import { planPathKey, type PlanItem } from "./schema.js";
 
@@ -159,15 +159,8 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     columns
       ? `${r}.kind AS kind, ${r}.status AS status, ${r}.requires AS requires`
       : `json_extract(${r}.body, '$.kind') AS kind, json_extract(${r}.body, '$.status') AS status, json_extract(${r}.body, '$.requires') AS requires`;
-  const factsRead = <T>(read: (columns: boolean) => T): T => {
-    if (db.isTransaction) return read(planRowsFresh(db));
-    db.exec("BEGIN");
-    try {
-      return read(planRowsFresh(db));
-    } finally {
-      db.exec("COMMIT");
-    }
-  };
+  const factsRead = <T>(read: (columns: boolean) => T): T =>
+    readFresh(db, read);
   const byColumns = <T>(make: (columns: boolean) => T) => {
     const [columns, bodies] = [make(true), make(false)];
     return (use: boolean) => (use ? columns : bodies);

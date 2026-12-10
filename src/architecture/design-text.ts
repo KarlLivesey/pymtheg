@@ -108,20 +108,27 @@ const line = (value: unknown) => JSON.stringify(value) + "\n";
 const parseJson = (value: string | null) =>
   value === null ? undefined : (JSON.parse(value) as unknown);
 
-export function designText(
-  { documents, design }: DesignContent,
+export const designText = (
+  content: DesignContent,
   /** The native plan already split from `documents` (a load's, as
    * `parseDesignText` made it), so it is not split again. */
-  plan = splitNativePlan(documents),
-): DesignText {
-  const files: DesignText = new Map(Object.entries(designFolderFiles));
+  plan = splitNativePlan(content.documents),
+): DesignText => new Map(designTextFiles(content, plan));
+
+/** `designText`'s files one at a time, in its order: the plan's record
+ * files are made as they are read, so a reader that needs each only once
+ * (a comparison, a digest) holds none of them. */
+export function* designTextFiles(
+  { documents, design }: DesignContent,
+  plan: (SplitPlan & { paths: string[] }) | null,
+): Generator<[string, string]> {
+  yield* Object.entries(designFolderFiles);
   const split = new Set(plan?.paths);
   for (const document of documents)
     if (!split.has(document.path))
-      files.set("documents/" + document.path, document.text);
-  if (plan) for (const [path, text] of planFiles(plan)) files.set(path, text);
-  for (const [path, text] of designDataText(design)) files.set(path, text);
-  return files;
+      yield ["documents/" + document.path, document.text];
+  if (plan) yield* planFileEntries(plan);
+  yield* designDataText(design);
 }
 
 /** The files of one head document: the native plan in one document
@@ -143,16 +150,17 @@ export interface SplitPlan {
 }
 
 /** The plan files of a split plan. */
-export function planFiles(plan: SplitPlan): DesignText {
-  const files: DesignText = new Map();
-  files.set("plan/document.json", pretty(plan.document));
-  files.set("plan/order", planOrder(plan.items));
+export const planFiles = (plan: SplitPlan): DesignText =>
+  new Map(planFileEntries(plan));
+/** `planFiles` one at a time. */
+function* planFileEntries(plan: SplitPlan): Generator<[string, string]> {
+  yield ["plan/document.json", pretty(plan.document)];
+  yield ["plan/order", planOrder(plan.items)];
   for (const item of plan.items)
-    files.set(
+    yield [
       `plan/records/${fileName(item.id)}.json`,
       pretty(canonicalPlanItem(item)),
-    );
-  return files;
+    ];
 }
 /** The `plan/order` text of records in plan order. */
 export const planOrder = (items: readonly { id: string }[]) =>
@@ -644,9 +652,9 @@ export function parseDesignWithPlan(
 }
 
 /** One digest of the whole text form: each file's path and digest. */
-export const designTextHash = (files: DesignText) =>
+export const designTextHash = (files: Iterable<readonly [string, string]>) =>
   folderDigest(
-    [...files].map(([path, text]) => [path, fileDigest(text)] as const),
+    Array.from(files, ([path, text]) => [path, fileDigest(text)] as const),
   );
 
 /** The design folder's files, or null when there is none. Symbolic links are refused. */

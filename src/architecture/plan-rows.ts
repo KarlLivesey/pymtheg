@@ -15,7 +15,11 @@ import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database, SQLInputValue } from "node:sqlite";
 import { planPathKey, type PlanItem } from "./schema.js";
 import { planItemForms, planItemsOf } from "./plan-text.js";
-import { planSearchListing } from "./plan-entity.js";
+import {
+  namedRevisions,
+  planSearchListing,
+  type PlanListing,
+} from "./plan-entity.js";
 
 function hasRows(db: Database) {
   return !!db
@@ -41,6 +45,13 @@ const rowIndexes: [name: string, on: string][] = [
     "plan_record_links (document, target, kind, position, ordinal)",
   ],
   ["plan_records_title", "plan_records (title)"],
+  // The few records that name a revision or hold a location, found
+  // without reading every row (their columns follow the body).
+  [
+    "plan_records_naming",
+    "plan_records (names_revision) WHERE names_revision = 1",
+  ],
+  ["plan_records_located", "plan_records (located) WHERE located = 1"],
 ];
 const createRowIndexes = () =>
   rowIndexes
@@ -50,7 +61,6 @@ function ensureTables(db: Database) {
   db.exec(
     "CREATE TABLE IF NOT EXISTS plan_records (document TEXT NOT NULL, position INTEGER NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, parent TEXT, location TEXT, body TEXT NOT NULL, PRIMARY KEY (document, position));" +
       "CREATE TABLE IF NOT EXISTS plan_record_links (document TEXT NOT NULL, position INTEGER NOT NULL, ordinal INTEGER NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (document, position, ordinal));" +
-      createRowIndexes() +
       // Each record's changes, one row per added, changed or removed record
       // in a checkpoint save (the body as saved; none when removed).
       "CREATE TABLE IF NOT EXISTS plan_record_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, checkpoint TEXT NOT NULL, document TEXT NOT NULL, id TEXT NOT NULL, change TEXT NOT NULL, body TEXT);" +
@@ -68,7 +78,31 @@ function ensureTables(db: Database) {
     db.exec(
       "ALTER TABLE plan_records ADD COLUMN status; ALTER TABLE plan_records ADD COLUMN requires; ALTER TABLE plan_records ADD COLUMN owner",
     );
+  if (!hasWorkColumns(db))
+    db.exec(
+      "ALTER TABLE plan_records ADD COLUMN work_facts TEXT; ALTER TABLE plan_records ADD COLUMN names_revision INTEGER; ALTER TABLE plan_records ADD COLUMN located INTEGER",
+    );
+  // After the columns: some indexes are on them.
+  db.exec(createRowIndexes());
 }
+/** What reads of every record take from each without its body, written
+ * from the record as the index reads it: `work_facts`, its ID, kind,
+ * status and planning fields as its listing has them (`WorkFacts`, which
+ * the open-work walk reads); `names_revision`, whether it names an earlier revision
+ * (`namedRevisions`); `located`, whether its body holds a location
+ * (`json_extract(body, '$.location') IS NOT NULL`). Rows of rule 8 or
+ * later have them. */
+const hasWorkColumns = (db: Database) =>
+  db
+    .prepare("SELECT 1 FROM pragma_table_info('plan_records') WHERE name = ?")
+    .get("located") !== undefined;
+/** A record's `work_facts`: its ID, and its listing's kind, status and
+ * planning fields. Kept as JSON, which holds any ID as it is (a column
+ * would store a lone surrogate otherwise). */
+export type WorkFacts = { id: string } & Pick<
+  PlanListing,
+  "kind" | "status" | "planning"
+>;
 /** Each record's `status`, `requires` and `owner` as `json_extract` reads
  * them from the body the index reads, written so a reader of a record's
  * facts need not extract them from its body. Rows of rule 7 or later have
@@ -142,6 +176,7 @@ export function planRowIndexesCurrent(db: Database): boolean {
     hasExactColumn(db) &&
     hasSearchColumns(db) &&
     hasFactColumns(db) &&
+    hasWorkColumns(db) &&
     hasPlanFacts(db)
   );
 }
@@ -169,13 +204,29 @@ export function planRowsFresh(db: Database): boolean {
   );
 }
 
+/** `read` given whether the rows are fresh (`planRowsFresh`), decided in
+ * the same read transaction as its queries (the caller's, when one is
+ * open): a writer of another rule cannot commit between the decision and
+ * the read, so columns this rule keeps are read only while they hold. */
+export function readFresh<T>(db: Database, read: (fresh: boolean) => T): T {
+  if (db.isTransaction) return read(planRowsFresh(db));
+  db.exec("BEGIN");
+  try {
+    return read(planRowsFresh(db));
+  } finally {
+    db.exec("COMMIT");
+  }
+}
+
 /** The projection rule the rows were written with; rows written under
  * another are rebuilt in full once. */
 // "5": a plan whose schema value is spelled with an escape has rows.
 // "6": a record without `links` takes its default, so its plan has rows.
 // "7": each record keeps its search text (`searchColumns`), its status, what
 // it requires and its owner (`hasFactColumns`).
-const rowsRule = "7";
+// "8": each record keeps what reads of every record take from it
+// (`hasWorkColumns`).
+const rowsRule = "8";
 
 /** Beside the rows, what reading each plan document gave: the content hash
  * it was read at and how many numbers the index keeps as literals
@@ -229,7 +280,7 @@ function applyPlanRows(
     ? documentHashes(db, meta("plan_rows"))
     : new Map<string, string>();
   const record = db.prepare(
-    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact, search_pre, search_post, status, requires, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body, exact, search_pre, search_post, status, requires, owner, work_facts, names_revision, located) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   // A record's `status`, `requires` and `owner` as SQLite's `json_extract`
   // reads them from `text`, the body the index reads (`exactBody`), so a
@@ -316,6 +367,13 @@ function applyPlanRows(
       // The record as the index reads it: its exact body where that differs.
       const read =
         exactBody === null ? item : (JSON.parse(exactBody) as PlanItem);
+      const listing = planSearchListing(read, path, position);
+      const work: WorkFacts = {
+        id: read.id,
+        kind: listing.kind,
+        status: listing.status,
+        planning: listing.planning,
+      };
       record.run(
         path,
         position,
@@ -327,8 +385,11 @@ function applyPlanRows(
         body,
         exactBody,
         // As a reader lists the record: from the body the index reads.
-        ...searchColumns(planSearchListing(read, path, position)),
+        ...searchColumns(listing),
         ...factsOf(read, exactText),
+        JSON.stringify(work),
+        namedRevisions(listing).length ? 1 : 0,
+        extra.location !== undefined && extra.location !== null ? 1 : 0,
       );
       item.links.forEach((l, ordinal) =>
         link.run(path, position, ordinal, "plan:" + item.id, l.kind, l.target),
