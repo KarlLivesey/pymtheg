@@ -327,12 +327,20 @@ function resolveForeignLinks(
   /** Records named `key` that the build does not hold (native-records.ts). */
   heldElsewhere: (key: string) => ArchitectureEntity[] = () => [],
 ): void {
-  const namedEntities = new Map<string, ArchitectureEntity[]>();
-  for (const entity of build.entities) {
-    const group = namedEntities.get(entity.key) ?? [];
-    group.push(entity);
-    namedEntities.set(entity.key, group);
-  }
+  // Every entity by its key, made at the first link that asks for any kind:
+  // a design of planning records alone has none to resolve.
+  let byKey: Map<string, ArchitectureEntity[]> | undefined;
+  const named = (key: string) => {
+    if (!byKey) {
+      byKey = new Map();
+      for (const entity of build.entities) {
+        const group = byKey.get(entity.key) ?? [];
+        group.push(entity);
+        byKey.set(entity.key, group);
+      }
+    }
+    return byKey.get(key) ?? [];
+  };
   for (const link of build.foreignLinks) {
     const candidates = (
       link.needs === "function"
@@ -343,7 +351,7 @@ function resolveForeignLinks(
             // a same-named profile are an ambiguity, not the function.
             [
               ...(build.functions.get(link.target) ?? []),
-              ...(namedEntities.get(link.target) ?? []),
+              ...named(link.target),
               ...heldElsewhere(link.target),
             ]
     )?.filter((entity) => entity !== link.owner);
