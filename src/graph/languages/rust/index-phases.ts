@@ -72,6 +72,8 @@ function scopedAnalysis(request: ScopedRequest):
       isomorphic: boolean;
       /** The kept process's setup stood for its analysis (keptSetup). */
       keptSetupReused?: true;
+      /** It stood for the check of the scope's old facts. */
+      checkSetupReused?: true;
     } {
   const {
     projectId,
@@ -127,6 +129,28 @@ function scopedAnalysis(request: ScopedRequest):
   // resolution phase would read back from the store.
   const cut = (pass: { decisionCuts: number; resolveDecisionCuts?: number }) =>
     pass.decisionCuts > 0 || (pass.resolveDecisionCuts ?? 0) > 0;
+  // The scope decided with its old facts: whether those lookups met a cut.
+  // Run first, while the kept setup is the one made from these records (the
+  // last run's): it stands for this pass's, so an edit that changes a
+  // surface makes one setup, not two. It gets a copy of the kept setup's
+  // record, so what it keeps is never kept; the snapshot it restores from
+  // is refilled from its own copies on each use (resolve-twice.ts), so a
+  // pass that throws leaves it as it was.
+  let checkSetupReused = false;
+  if (!isomorphic) {
+    const check = rustPhases.analyze({
+      projectId,
+      files: restored,
+      contextFiles,
+      ...sources,
+      scope,
+      handOverScope: true,
+      ...(perFile ? { perFile } : {}),
+      ...(keptSetup ? { keptSetup: { ...keptSetup } } : {}),
+    });
+    checkSetupReused = !!check.keptSetupReused;
+    if (cut(check)) return { reason: "lookup-cut" };
+  }
   const analysis = rustPhases.analyze({
     projectId,
     files,
@@ -155,24 +179,6 @@ function scopedAnalysis(request: ScopedRequest):
         .data as { decisions?: Json } | undefined;
       return typeof stored === "string" && now?.decisions === stored;
     });
-  if (
-    !isomorphic &&
-    cut(
-      rustPhases.analyze({
-        projectId,
-        files: restored,
-        contextFiles,
-        ...sources,
-        scope,
-        handOverScope: true,
-        ...(perFile ? { perFile } : {}),
-        // The restored records may use the kept setup but do not replace
-        // it: the next edit starts from this one's files, not the old ones.
-        ...(keptSetup ? { keptSetup: { ...keptSetup } } : {}),
-      }),
-    )
-  )
-    return { reason: "lookup-cut" };
   const analyzed = new Map(analysis.files.map((file) => [file.path, file]));
   for (const path of edited) {
     const now = analyzed.get(path)!.result,
@@ -192,6 +198,7 @@ function scopedAnalysis(request: ScopedRequest):
     cuts: analysis.cuts,
     isomorphic,
     ...(analysis.keptSetupReused ? { keptSetupReused: true as const } : {}),
+    ...(checkSetupReused ? { checkSetupReused: true as const } : {}),
   };
 }
 
