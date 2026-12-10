@@ -267,7 +267,13 @@ export async function withPlan<T>(
         store.db,
         (record) => !!plan.records.record(record),
         input,
-        (code) => use(store, plan, code, root),
+        // A read runs in one read transaction, the head plan read at its
+        // start (`readPlanAt`): a save cannot land between its queries, and
+        // the revision labels what it read. A write reads in its own.
+        (code) =>
+          write
+            ? use(store, plan, code, root)
+            : readPlanAt(store, (now) => use(store, now, code, root)),
         write ? () => takeWriteLock(store.db, input.signal) : undefined,
       );
     } finally {

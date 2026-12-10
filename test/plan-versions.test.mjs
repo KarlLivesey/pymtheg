@@ -2958,6 +2958,28 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       }
       assert.ok(late.items.some((i) => i.item === "N9"));
       assert.equal(late.revision, (await planBuildOrder(at)).revision);
+      // So is every other plan read (the version status here).
+      planReadHooks.set(hooked, async () => {
+        planReadHooks.delete(hooked);
+        await changePlanVersion({
+          ...at,
+          action: "plan",
+          items: [{ item: "N8", title: "Later still" }],
+        });
+      });
+      let status;
+      try {
+        status = await planVersionStatus(at);
+      } finally {
+        planReadHooks.delete(hooked);
+      }
+      const settled = await planVersionStatus(at);
+      assert.equal(
+        status.version.progress.total,
+        settled.version.progress.total,
+      );
+      assert.notEqual(status.revision, late.revision);
+      assert.equal(status.revision, settled.revision);
     } finally {
       await rm(twice, { recursive: true, force: true });
     }
