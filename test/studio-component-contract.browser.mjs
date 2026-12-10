@@ -66,10 +66,20 @@ try {
   await dialog.getByLabel("Bound maximum 1", { exact: true }).fill("40");
   await dialog.getByLabel("Budget maximum 1", { exact: true }).fill("40");
   await dialog.getByLabel("Work 1 count", { exact: true }).fill("2");
+  // Every field filled is acknowledged before the reload: each edit is its
+  // own recovery save, and one still queued is lost with the page.
   await waitForRecovery(
     app,
-    (v) => v.context?.operationDraft?.edit?.bounds?.[0]?.maximum,
-    "40",
+    (v) => {
+      const edit = v.context?.operationDraft?.edit;
+      return [
+        edit?.requires?.[1],
+        edit?.bounds?.[0]?.maximum,
+        edit?.budgets?.[0]?.expression,
+        edit?.costs?.[0]?.expression,
+      ];
+    },
+    ["count <= 40", "40", "40", "2"],
   );
   console.log("Contract draft acknowledged");
   await page.reload();
