@@ -93,7 +93,8 @@ export function ownedSymbolsOf(
   const nested = new Map<string, GraphSymbol[]>();
   for (const [file, bases] of byFile) {
     const read = fileSymbols(graphStore.findSymbols(graph, { file }));
-    for (const base of bases.values()) nested.set(base.id, nestedIn(read, base));
+    for (const base of bases.values())
+      nested.set(base.id, nestedIn(read, base));
   }
   const owned = new Map<string, GraphSymbol[]>();
   for (const [id, list] of ranges) {
