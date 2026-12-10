@@ -652,7 +652,7 @@ async function storeKeyOf(root: string) {
   }
 }
 /** The most changed files a check keeps for a contained edit. */
-const containedChanges = 1000;
+export const containedChanges = 1000;
 /** The rule the store holds its folder under (`heldRule`). */
 const ruleOf = (db: ReturnType<typeof openDatabase>) => {
   const value = db
