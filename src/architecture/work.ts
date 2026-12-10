@@ -188,7 +188,7 @@ export interface WorkBlock {
 /** One gap, or a document's gaps counted together. */
 export type WorkItem = WorkIssue | WorkBlock;
 /** Every gap of `items`, a block's walked. */
-export function* everyIssue(items: Iterable<WorkItem>): Generator<WorkItem> {
+export function* everyIssue(items: Iterable<WorkItem>): Generator<WorkIssue> {
   for (const item of items)
     if ("block" in item) yield* item.issues();
     else yield item;
@@ -212,7 +212,7 @@ export function* workIssues(
    * is not read) a satisfier counts by a settling status only. */
   answers?: ReadonlyMap<string, readonly string[]>,
   only?: WorkIssue["origin"],
-): Generator<WorkIssue> {
+): Generator<WorkItem> {
   if (!only) {
     for (const one of ["authored", "imported"] as const)
       yield* workIssues(source, history, documents, records, answers, one);
