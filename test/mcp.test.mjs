@@ -536,12 +536,24 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
       });
       assert.equal(added.state, "complete", JSON.stringify(added));
     };
+    // A links read's worker checks the design folder itself unless this
+    // server's watch vouches for it.
+    const listChecks = async () => {
+      const listed = await call(client, "requirement_links", {
+        action: "list",
+        wait: true,
+      });
+      assert.equal(listed.state, "complete", JSON.stringify(listed));
+      return [...workspace.links.jobs.values()].at(-1).designChecks;
+    };
     await add("after");
+    assert.ok((await listChecks()) > 0);
     await agentWorkspace.watchDesignFolder(workspace);
     // A stopped clock: the vouch is never too old to take.
     const restoreClock = setVouchClock(() => 0);
     try {
       await call(client, "read_architecture", { section: "summary" });
+      assert.equal(await listChecks(), 0);
       const [checks, reads, taken] = [
         vouchedChecks(hooked),
         vouchedReads(hooked),

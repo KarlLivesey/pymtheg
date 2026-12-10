@@ -29,11 +29,13 @@ export interface LinkJob {
   listeners: Set<(value: unknown) => void>;
   /** The process groups the job's worker started (C-54), owned by this server. */
   childGroups: SharedArrayBuffer;
+  /** How many checks of the design folder its worker made (tests). */
+  designChecks?: number;
 }
 /** The messages links-worker.ts posts to this server. */
 type LinkWorkerMessage =
   | { kind: "progress"; phase: string; action: string }
-  | { kind: "result"; view: LinkView }
+  | { kind: "result"; view: LinkView; designChecks: number }
   | { kind: "error"; error: NonNullable<LinkJob["error"]> }
   | OwnFilesMessage;
 /** A link worker kept between jobs, with the registry of the processes it starts. */
@@ -105,6 +107,11 @@ export function start(
   /** Auto-sync: the tree as the live inventory holds it, which the job's
    * graph requests read in place of walking it (as graph jobs do). */
   inventory?: WorkerInventory,
+  /** A read's: whether this server's watch vouches for the design folder,
+   * asked once the job passes its checks, as it is dispatched. Vouched, the
+   * job reads the store without checking the folder (`designLoaded`);
+   * otherwise its worker checks it, as without a watch. */
+  designVouched?: (root: string) => boolean,
 ) {
   if (jobs.closed)
     throw Object.assign(Error("Link session closed; reconnect."), {
@@ -158,6 +165,7 @@ export function start(
       for (const f of job.listeners) f(m);
     } else if (m.kind === "result") {
       job.view = m.view;
+      job.designChecks = m.designChecks;
       job.state = "complete";
       // The last progress was the worker's "starting"; say the job finished.
       job.progress = { kind: "progress", phase: "complete", action };
@@ -197,7 +205,11 @@ export function start(
   void linkWorker.exit.then(onExit);
   worker.postMessage({
     action,
-    input: { ...input, root: jobs.root },
+    input: {
+      ...input,
+      root: jobs.root,
+      ...(designVouched?.(jobs.root) ? { designLoaded: true } : {}),
+    },
     ...(inventory ? { inventory } : {}),
   });
   jobs.jobs.set(job.id, job);
