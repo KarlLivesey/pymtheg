@@ -61,12 +61,13 @@ export const keptAnswerHooks: { beforeKey?: () => void } = {};
 /** `make()`, or the answer it gave last for this project and `name` while
  * `key()` is the same. The key is taken before and after `make()`: an
  * answer is kept only when nothing changed while it was read, and a null
- * key keeps nothing. */
+ * key keeps nothing. `make` is given the answer kept under another key, if
+ * any, which it may carry forward only after checking what changed since. */
 export function keptAnswer<T>(
   root: string,
   name: string,
   key: () => string | null,
-  make: () => T,
+  make: (earlier: T | undefined) => T,
 ): T {
   keptAnswerHooks.beforeKey?.();
   const before = key();
@@ -77,7 +78,7 @@ export function keptAnswer<T>(
     kept.set(root, answers!);
     return found.value as T;
   }
-  const value = make();
+  const value = make(found?.value as T | undefined);
   if (before === null || key() !== before) {
     answers?.delete(name);
     if (answers?.size === 0) kept.delete(root);
