@@ -301,7 +301,7 @@ test("storage compaction keeps original bytes, checkpoint IDs, rebuilt records a
       assert.equal(readStoreDocument(store, first.id, d.path).text, d.text);
     assert.equal(readStoreDraft(store).draft.document.text, "unsaved text");
     db = new DatabaseSync(path, { readOnly: true });
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 8);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 9);
     const marker = JSON.parse(
       db.prepare("SELECT index_json FROM revisions").get().index_json,
     );

@@ -80,3 +80,13 @@ export async function parsedLinks(store: GraphStorage, module: string) {
     )
   );
 }
+
+/** A module's values for this run (`runState`), made when first asked. */
+export function runStateOf(
+  states: Map<string, Map<string, unknown>>,
+  id: string,
+): Map<string, unknown> {
+  let state = states.get(id);
+  if (!state) states.set(id, (state = new Map<string, unknown>()));
+  return state;
+}

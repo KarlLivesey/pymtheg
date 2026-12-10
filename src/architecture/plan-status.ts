@@ -83,9 +83,10 @@ export function questionAnswers(
  * time: each list of IDs it is given (a chunk of items, or the satisfiers
  * or parts of one) is read together, the records' progress facts,
  * satisfiers, parts and code links in a few queries (`near`, `linksNear`)
- * rather than a few per record. Only the latest batches are kept, so memory
- * stays bounded by them; a record whose batch was let go is read by itself,
- * with the same answer. */
+ * rather than a few per record. The batches of the IDs the pass judges now
+ * (its last `read`) are kept until its next; of the others, only the latest
+ * are kept, so memory stays bounded by them. A record whose batch was let
+ * go is read by itself, with the same answer. */
 export function batchedReads(
   records: PlanRecords,
   code: {
@@ -100,25 +101,41 @@ export function batchedReads(
   };
   const kept: Batch[] = [];
   const holder = new Map<string, Batch>();
-  /** `ids` read together, the satisfiers and parts of `related` (by
-   * default all of them) with them (`near`). */
+  /** The batches of the IDs the pass judges now. */
+  let judged = new Map<string, Batch>();
+  const batchOf = (id: string) => holder.get(id) ?? judged.get(id);
+  const batch = (ids: readonly string[], related?: readonly string[]) => ({
+    ids,
+    records: records.near(ids, related),
+    links: code.linksNear?.(ids) ?? new Map(),
+  });
+  /** The IDs the pass judges next read together, the satisfiers and parts
+   * of `related` (by default all of them) with them (`near`): kept until
+   * the next `read`, however many other batches the pass reads meanwhile
+   * (a component's parts, each its own batch). */
   const read = (ids: readonly string[], related?: readonly string[]) => {
-    for (const chunk of chunks(new Set(ids), (id) => !holder.has(id))) {
-      const batch: Batch = {
-        ids: chunk,
-        records: records.near(chunk, related),
-        links: code.linksNear?.(chunk) ?? new Map(),
-      };
-      kept.push(batch);
-      for (const id of chunk) holder.set(id, batch);
-      if (kept.length > 16)
-        for (const id of kept.shift()!.ids) holder.delete(id);
+    const next = new Map<string, Batch>();
+    for (const id of ids) {
+      const held = batchOf(id);
+      if (held) next.set(id, held);
     }
+    for (const chunk of chunks(new Set(ids), (id) => !next.has(id))) {
+      const made = batch(chunk, related);
+      for (const id of chunk) next.set(id, made);
+    }
+    judged = next;
   };
-  const of = (id: string) => holder.get(id)?.records ?? records;
+  const of = (id: string) => batchOf(id)?.records ?? records;
   /** A list of IDs the pass will judge next, read together. */
   const listed = (ids: string[]) => {
-    if (ids.length) read(ids);
+    if (ids.length)
+      for (const chunk of chunks(new Set(ids), (id) => !batchOf(id))) {
+        const made = batch(chunk);
+        kept.push(made);
+        for (const id of chunk) holder.set(id, made);
+        if (kept.length > 16)
+          for (const id of kept.shift()!.ids) holder.delete(id);
+      }
     return ids;
   };
   return {
@@ -128,7 +145,7 @@ export function batchedReads(
       satisfiersOf: (id: string) => listed(of(id).satisfiersOf(id)),
       partsOf: (id: string) => listed(of(id).partsOf(id)),
     },
-    linksOf: (id: string) => holder.get(id)?.links.get(id) ?? code.linksOf(id),
+    linksOf: (id: string) => batchOf(id)?.links.get(id) ?? code.linksOf(id),
   };
 }
 
