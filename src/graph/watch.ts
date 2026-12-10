@@ -143,7 +143,7 @@ async function watchTree(
       { code: "EWATCHCAP" },
     );
   const before = folderIdentity(join(state.root, folder));
-  const watcher = watch(join(state.root, folder), (_event, name) => {
+  const watcher = watch(join(state.root, folder), (event, name) => {
     if (state.closed) return;
     if (name === null) {
       // The folder's events were dropped: read all of it again.
@@ -151,15 +151,21 @@ async function watchTree(
       return;
     }
     const path = folder ? `${folder}/${name}` : name;
-    state.changed(path);
-    void enter(state, path, String(name), ignored);
+    // A folder there now (never a link: the walk enters none) is noticed
+    // once it is watched, so nothing written in it after its notice is
+    // missed; anything else is noticed at once.
+    if (folderIdentity(join(state.root, path)) === null) state.changed(path);
+    else void enter(state, path, String(name), ignored, event === "rename");
   });
   watcher.on("error", (error) => {
     // A deleted folder's watch ends: its parent reported the deletion.
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       watcher.close();
-      state.watchers.delete(folder);
-      state.identities.delete(folder);
+      // Unless a folder made again at its path is watched by now.
+      if (state.watchers.get(folder) === watcher) {
+        state.watchers.delete(folder);
+        state.identities.delete(folder);
+      }
     } else fail(state, error);
   });
   state.watchers.set(folder, watcher);
@@ -176,24 +182,49 @@ async function watchTree(
   }
 }
 
-/** A folder that has just appeared is watched as the walk would enter it. */
+/**
+ * A folder that has just appeared, or changed, is watched as the walk would
+ * enter it, then noticed. A folder made again at its path is another one,
+ * which the old watches (following the old folder) never report, so they
+ * are replaced: on any notice naming the folder itself (`named`: made,
+ * removed or renamed), since a folder made again at once can take the
+ * inode just freed; otherwise when its identity is not the one watched.
+ */
 async function enter(
   state: ProjectWatch,
   path: string,
   name: string,
   parentIgnored: boolean,
+  named: boolean,
 ): Promise<void> {
-  const entries = await readdir(join(state.root, path)).catch(() => undefined);
-  if (!entries || state.watchers.has(path)) return;
-  const decision = entered(state, path, name, parentIgnored);
-  if (decision.skip) return;
-  try {
-    await watchTree(state, path, decision.ignored);
-  } catch (error) {
-    fail(state, error);
+  if (state.watchers.has(path)) {
+    if (
+      !named &&
+      state.identities.get(path) === folderIdentity(join(state.root, path))
+    )
+      return state.changed(path);
+    unwatchFolder(state, path);
   }
+  const decision = entered(state, path, name, parentIgnored);
+  if (!decision.skip)
+    try {
+      await watchTree(state, path, decision.ignored);
+    } catch (error) {
+      fail(state, error);
+    }
   // Files written before the watch was set are noticed with the folder.
   state.changed(path);
+}
+
+/** Ends the watches on `path` and every folder below it. */
+function unwatchFolder(state: ProjectWatch, path: string): void {
+  const below = `${path}/`;
+  for (const [folder, watcher] of [...state.watchers])
+    if (folder === path || folder.startsWith(below)) {
+      watcher.close();
+      state.watchers.delete(folder);
+      state.identities.delete(folder);
+    }
 }
 
 /** Elsewhere: one recursive watch, dropping paths the walk would not take. */
