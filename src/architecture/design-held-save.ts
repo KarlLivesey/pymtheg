@@ -16,7 +16,7 @@ import {
 } from "./design-folder.js";
 import { createHash } from "node:crypto";
 import { hashPairsOf } from "../shared/identity.js";
-import { ownDescribes } from "./design-own.js";
+import { keepsAuthorForm } from "./design-own.js";
 import { compareText } from "../shared/order.js";
 import {
   heldPlan,
@@ -100,7 +100,7 @@ async function fromManifest(
   // Files kept in their author's form (design-own.ts): read with the
   // manifest in the same walk, so the next folder as the store would write
   // it is hashed beside the folder itself.
-  const withOwn = ownDescribes(store.db, heldDigest);
+  const withOwn = keepsAuthorForm(store.db, heldDigest);
   const authorForm = {
     render: createHash("sha256"),
     kept: 0,
@@ -136,7 +136,14 @@ async function fromManifest(
         rendered(...made[i]!);
         yield made[i]!;
       }
-      if (i < made.length && made[i]![0] === path) {
+      if (i < made.length && made[i]![0] === path && made[i]![1] === kept) {
+        // Made again as the folder already holds it, in its author's form:
+        // the same content, so the file stays as it is.
+        authorForm.kept++;
+        rendered(path, kept);
+        i++;
+        yield [path, digest];
+      } else if (i < made.length && made[i]![0] === path) {
         if (made[i]![1] !== digest) touched?.set(path, made[i]![1]);
         if (kept !== null) authorForm.drop.push(path);
         rendered(...made[i]!);

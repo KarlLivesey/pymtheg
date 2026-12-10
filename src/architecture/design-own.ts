@@ -96,6 +96,15 @@ export function ownDescribes(db: Database, held: string | undefined) {
   );
 }
 
+/** Whether some file of the folder the store holds (`held`) is kept in its
+ * author's form: the entries describe it and there is one. */
+export function keepsAuthorForm(db: Database, held: string | undefined) {
+  return (
+    ownDescribes(db, held) &&
+    !!db.prepare("SELECT 1 FROM design_text_own LIMIT 1").get()
+  );
+}
+
 /** The folder as the store would write it (`heldRender`): each file's
  * digest, or its own text's where it is kept in its author's form. */
 export function renderWithOwn(
