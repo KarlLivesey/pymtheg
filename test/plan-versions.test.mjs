@@ -1233,6 +1233,34 @@ test("plan versions: built comes from code links; finish needs every item built,
           ).text,
         ).items.find((i) => i.id === "R2").title;
       assert.equal(await titleOf(), "Pulled title");
+      // A loaded record holding a number JavaScript cannot keep exactly is
+      // read with that number's literal, as any plan document is.
+      const pulled = await readFile(r2, "utf8");
+      await writeFile(
+        r2,
+        JSON.stringify({ ...JSON.parse(pulled), budget: 0 }, null, 2).replace(
+          '"budget": 0',
+          '"budget": 12345678901234567890',
+        ),
+      );
+      await codeLinkHistory(cloned);
+      const exactAt = await openArchitectureStore(clone, { readOnly: true });
+      try {
+        const row = exactAt.db
+          .prepare(
+            "SELECT r.exact, d.exact_numbers FROM plan_records r JOIN plan_documents d ON d.document = r.document WHERE r.id = 'R2'",
+          )
+          .get();
+        assert.equal(row.exact_numbers, 1);
+        assert.equal(
+          JSON.parse(row.exact).budget.$exactNumber,
+          "12345678901234567000",
+        );
+      } finally {
+        closeArchitectureStore(exactAt);
+      }
+      await writeFile(r2, pulled);
+      await codeLinkHistory(cloned);
       // A read that meets a write under way waits for it: a file edited
       // outside before that write ends is loaded, not taken as the write's.
       const during = await openArchitectureStore(clone, { writer });
