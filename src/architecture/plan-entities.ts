@@ -373,8 +373,12 @@ export function entitiesInIndexOrder(
 export function workInIndexOrder(
   source: ArchitectureIndex | ArchitectureView,
   records: PlanningRecords,
+  /** The planning documents read (by default all); the others are skipped. */
+  wanted: (path: string) => boolean = () => true,
 ): Generator<WorkListing | ArchitectureEntity> {
-  return inIndexOrder(source, records, (path) => records.workOfDocument(path));
+  return inIndexOrder(source, records, (path) =>
+    wanted(path) ? records.workOfDocument(path) : [],
+  );
 }
 
 /** `entitiesInIndexOrder`, each planning record as its search listing

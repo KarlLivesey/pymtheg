@@ -21,6 +21,7 @@ import {
   workInIndexOrder,
   planningRecordsFor,
   type PlanningRecords,
+  type WorkListing,
 } from "./plan-entities.js";
 import { asView, chunks, type ArchitectureView } from "./view.js";
 export interface EvidenceSnapshot {
@@ -166,8 +167,16 @@ function chunkLookups(view: ArchitectureView, records: PlanningRecords) {
     edgesFrom: (id: string) => edges.get(id) ?? view.edgesFrom(id),
   };
 }
-/** Findings about stored plans; never upgrades a recorded status into verification. */
-export function openArchitectureWork(
+export type WorkIssue = z.infer<typeof workIssueSchema>;
+/**
+ * Findings about stored plans, one at a time; never upgrades a recorded
+ * status into verification. Those of native (authored) documents come
+ * first, then imported ones: native work cannot be buried by imported
+ * volume. With `origin`, only that origin's, and only its documents are
+ * walked. None is kept once given, so a caller may count or page them
+ * without holding them all.
+ */
+export function* workIssues(
   source: ArchitectureIndex | ArchitectureView,
   history: ReadonlyMap<string, EvidenceSnapshot>,
   documents: readonly ArchitectureDocument[] = [],
@@ -177,11 +186,19 @@ export function openArchitectureWork(
    * for the current revision. Without them (an older revision, where code
    * is not read) a satisfier counts by a settling status only. */
   answers?: ReadonlyMap<string, readonly string[]>,
-) {
+  only?: WorkIssue["origin"],
+): Generator<WorkIssue> {
+  if (!only) {
+    for (const one of ["authored", "imported"] as const)
+      yield* workIssues(source, history, documents, records, answers, one);
+    return;
+  }
+  const origin: WorkIssue["origin"] = only;
   const view = asView(source);
   const authored = authoredDocuments(view, documents, records);
+  const originOf = (document: string) =>
+    authored.has(document) ? "authored" : "imported";
   const forkTargets = forkReviewTargets(view, documents);
-  const issues: z.infer<typeof workIssueSchema>[] = [];
   // Records and the edges from them, a chunk of the walk read together.
   const read = chunkLookups(view, records);
   const current = { get: read.record },
@@ -221,7 +238,7 @@ export function openArchitectureWork(
     // document and planning fields; the linked targets' hashes are read
     // with them (`read.records`).
     for (const chunk of chunks(
-      workInIndexOrder(view, records),
+      workInIndexOrder(view, records, (path) => originOf(path) === origin),
       (e) => !!e.planning,
     )) {
       read.next();
@@ -245,9 +262,14 @@ export function openArchitectureWork(
       yield* chunk;
     }
   }
-  for (const entity of prefetched()) {
-    const plan = entity.planning;
-    if (!plan) continue;
+  for (const entity of prefetched())
+    if (entity.planning) yield* issuesOf(entity, entity.planning);
+  /** One planning record's gaps, in the order they are listed. */
+  function issuesOf(
+    entity: WorkListing | ArchitectureEntity,
+    plan: NonNullable<PlanListing["planning"]>,
+  ): WorkIssue[] {
+    const issues: WorkIssue[] = [];
     const add = (
       kind: z.infer<typeof workIssueSchema>["kind"],
       message: string,
@@ -256,7 +278,7 @@ export function openArchitectureWork(
       issues.push({
         id: entity.id,
         kind,
-        origin: authored.has(entity.document) ? "authored" : "imported",
+        origin,
         message,
         ...(target ? { target } : {}),
       });
@@ -315,7 +337,7 @@ export function openArchitectureWork(
       issues.push({
         id: entity.id,
         kind,
-        origin: authored.has(entity.document) ? "authored" : "imported",
+        origin,
         message,
         target,
         linkReview,
@@ -363,7 +385,7 @@ export function openArchitectureWork(
           issues.push({
             id: entity.id,
             kind: "unknown-link-review",
-            origin: authored.has(entity.document) ? "authored" : "imported",
+            origin,
             message:
               linkReview === "reviewed"
                 ? "The revision used to review these links is unavailable; review their current targets."
@@ -412,18 +434,18 @@ export function openArchitectureWork(
           linkReview,
         );
     }
-    if (!plan.hasEvidence) continue;
+    if (!plan.hasEvidence) return issues;
     const previous = history.get(plan.evidenceRevision);
     if (!plan.evidenceRevision || !previous) {
       add("unknown-evidence", "Choose a retained revision for this evidence.");
-      continue;
+      return issues;
     }
     if (!links.length) {
       add(
         "unscoped-evidence",
         "Link the evidence to the contract or plan it reviewed.",
       );
-      continue;
+      return issues;
     }
     const before = previousEntities.get(previous.id)!;
     const changed = (target: string) => {
@@ -440,6 +462,7 @@ export function openArchitectureWork(
           `Linked target “${current.get(target)?.name ?? target}” changed or disappeared since the evidence revision. Review its evidence again.`,
           target,
         );
+    return issues;
   }
   for (const chunk of chunks(
     view.unresolvedEdges?.() ?? view.edges(),
@@ -448,24 +471,25 @@ export function openArchitectureWork(
     read.next();
     read.records(chunk.map((e) => e.from));
     for (const edge of chunk)
-      issues.push({
-        id: edge.from,
-        kind:
-          edge.kind === "uses-type" && !edge.from.startsWith("plan:")
-            ? "unresolved-type"
-            : "broken-link",
-        origin: authored.has(current.get(edge.from)?.document ?? "")
-          ? "authored"
-          : "imported",
-        message: `The target ${edge.targetName} is missing or ambiguous.`,
-        target: edge.to,
-      });
+      if (originOf(current.get(edge.from)?.document ?? "") === origin)
+        yield {
+          id: edge.from,
+          kind:
+            edge.kind === "uses-type" && !edge.from.startsWith("plan:")
+              ? "unresolved-type"
+              : "broken-link",
+          origin,
+          message: `The target ${edge.targetName} is missing or ambiguous.`,
+          target: edge.to,
+        };
   }
-  // Stable linear partition: native work cannot be buried by imported volume.
-  return [
-    ...issues.filter((i) => i.origin === "authored"),
-    ...issues.filter((i) => i.origin === "imported"),
-  ];
+}
+
+/** Findings about stored plans, every one in a list: `workIssues`. */
+export function openArchitectureWork(
+  ...args: Parameters<typeof workIssues>
+): WorkIssue[] {
+  return [...workIssues(...args)];
 }
 
 export function authoredDocuments(
