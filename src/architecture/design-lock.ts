@@ -107,7 +107,32 @@ function entryOf(root: string) {
     waiters.set(root, (entry = { queued: 0, polling: 0, watchers: new Set() }));
   return entry;
 }
+/** Told of every change to this process's waiters (a process loading on
+ * another's behalf reports them to it: studio/design-load-child.ts). */
+const waitListeners = new Set<
+  (phase: keyof DesignLockWaiters, by: number) => void
+>();
+export function onDesignLockWait(
+  listener: (phase: keyof DesignLockWaiters, by: number) => void,
+): () => void {
+  waitListeners.add(listener);
+  return () => waitListeners.delete(listener);
+}
+/** The name a checkout's lock and waiters go by (its real path), for
+ * counting another process's waits against it later. */
+export const designLockKey = (checkout: string) => realpathSync(checkout);
+/** Counts waiters of another process as this one's: one waiting on this
+ * process's behalf (studio/design-load-process.ts). `key` is the checkout's
+ * `designLockKey`, resolved when that wait began. */
+export function countDesignLockWait(
+  key: string,
+  phase: keyof DesignLockWaiters,
+  by: number,
+) {
+  count(key, phase, by);
+}
 function count(root: string, phase: keyof DesignLockWaiters, by: number) {
+  for (const listener of waitListeners) listener(phase, by);
   const entry = entryOf(root);
   entry[phase] += by;
   for (const watcher of [...entry.watchers]) watcher();

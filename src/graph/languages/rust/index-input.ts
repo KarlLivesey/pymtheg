@@ -81,6 +81,11 @@ export type PerFileResults = WeakMap<
     labels?: Labels | null;
     /** Its labelled surface, as text (index-phases.ts surfaceText). */
     surface?: string;
+    /**
+     * Each of its links' data as the resolve phase reads the stored record
+     * (index-phases.ts `resolvedData`), for a scope it is outside.
+     */
+    stored?: readonly (Json | undefined)[];
   }
 >;
 
