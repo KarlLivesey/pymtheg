@@ -65,13 +65,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # The changelog entry (summary, What's new, Fixes), then how to
-          # upgrade and the full list of changes since the previous release.
+          # upgrade and the full list of changes: since the previous release,
+          # and since the series began (X.Y.0 for a patch release; the
+          # previous X.Y.0 for an X.Y.0 release).
           previous="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          series=""
+          case "$VERSION" in
+            *-*) ;;
+            *.0) series="$(gh release list --exclude-drafts --limit 200 --json tagName --jq '[.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.0$"))][0] // empty')" ;;
+            *) series="v${VERSION%.*}.0" ;;
+          esac
+          compare() {
+            printf -- '- Since %s: https://github.com/%s/compare/%s...%s\n' "${1#v}" "$GITHUB_REPOSITORY" "$1" "$GITHUB_REF_NAME"
+          }
           {
             awk -v v="$VERSION" '$0 ~ "^## " v "( |$)" {on=1; next} /^## / && on {exit} on' CHANGELOG.md
             printf '\n### Upgrade\n\n```sh\ncurl -fsSL https://raw.githubusercontent.com/%s/main/install.sh | sh\npymtheg install --refresh\n```\n\nOr with npm: `npm install --global pymtheg@%s`\n' "$GITHUB_REPOSITORY" "$VERSION"
             if [ -n "$previous" ]; then
-              printf '\n**Full changes:** https://github.com/%s/compare/%s...%s\n' "$GITHUB_REPOSITORY" "$previous" "$GITHUB_REF_NAME"
+              printf '\n**Full changes:**\n\n'
+              compare "$previous"
+              if [ -n "$series" ] && [ "$series" != "$previous" ] && gh release view "$series" > /dev/null 2>&1; then
+                compare "$series"
+              fi
             fi
           } > "$RUNNER_TEMP/notes.md"
           prerelease=""
