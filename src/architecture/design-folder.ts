@@ -238,6 +238,25 @@ const readFlags =
   constants.O_RDONLY |
   (constants.O_NOFOLLOW ?? 0) |
   (constants.O_NONBLOCK ?? 0);
+/** A design file's text, read as the scan reads it: one no-follow,
+ * non-blocking open of a regular file within the size limit; anything else
+ * is refused. */
+export function readDesignFile(path: string): string {
+  const notRegular = () => Error(`${path} must be a regular file`);
+  return readOpened(
+    path,
+    (file) => {
+      if (
+        !file.isFile() ||
+        file.size > BigInt(architectureLimits.documentBytes)
+      )
+        throw notRegular();
+      return file;
+    },
+    notRegular,
+  ).text;
+}
+
 /** A file's stat (`checked` before it is read) and text, from one open. */
 function readOpened(
   path: string,
