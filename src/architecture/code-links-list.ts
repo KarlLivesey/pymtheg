@@ -13,6 +13,7 @@ import {
   readLinks,
   selectRecord,
   withStore,
+  withReadStore,
 } from "./code-links-store.js";
 import {
   CodeLinkError,
@@ -230,7 +231,7 @@ export async function requirementsFor(
       "Give exactly one of a symbol selector or a file path",
     );
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, async (store) => {
+  return withReadStore(root, input, async (store) => {
     const records = planningRecords(store);
     const titles = { get: (id: string) => records.get(id)?.name };
     const { resolved, graph } = await resolveAll(
@@ -395,7 +396,7 @@ export async function codeLinkHistory(
   input: CodeLinkOptions = {},
 ): Promise<CodeLinkHistoryResult> {
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, (store) => {
+  return withReadStore(root, input, (store) => {
     if (!store) return { schema: codeLinkSchema, entries: [] };
     const exported = exportStoreRecordedHistory(store);
     const linkRecords = new Map(
@@ -483,7 +484,7 @@ export async function codeLinkDifference(
   input: CodeLinkDifferenceInput,
 ): Promise<CodeLinkDifferenceResult> {
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, async (store) => {
+  return withReadStore(root, input, async (store) => {
     const link = findLink(readLinks(store), input.link);
     const { resolved, graph } = await resolveAll(
       root,

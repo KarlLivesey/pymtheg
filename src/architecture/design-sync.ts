@@ -15,9 +15,13 @@
  *    text was written): the text is written;
  *  - both changed: refused, nothing is changed.
  * After a write, `saveDesignText` writes the changed files and the digest. */
-import { lstat } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { localPaths, withLocalDesign } from "./design-local.js";
-import { storagePath, openDatabase } from "../storage/local.js";
+import {
+  findProjectRoot,
+  storagePath,
+  openDatabase,
+} from "../storage/local.js";
 import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import {
@@ -327,10 +331,16 @@ export interface DesignFilesState {
   filesRevision: string | null;
   message?: string;
 }
+/** Test seam: how many times the design files' state walked the folder. */
+export const designFilesHooks = { scans: 0 };
+
 export function designFilesState(
   store: ArchitectureStore,
   /** The project's root (a read-only store does not know it). */
   root: string,
+  /** The folder's watch vouches for it as the folder the store last wrote
+   * (`designFilesReport`): it is not read. */
+  folderHeld = false,
 ): DesignFilesState {
   const storeRevision = storeActiveRevisionId(store) ?? null;
   // A folder write that stopped part way: the next write or read check
@@ -342,15 +352,21 @@ export function designFilesState(
       filesRevision: meta(store, writtenRevision) ?? null,
       message: `A design write stopped before all the shared design files under ${designFolder} were written; the store is at revision ${storeRevision}. The next design command finishes writing them.`,
     };
-  const manifest = readManifest(store.db),
-    folder = scanDesignFolder(root, manifest, false);
-  const outside =
-    !!folder &&
-    !holdsFolder(
-      meta(store, written),
-      manifestOfHeldDigest(store.db) ? manifest : null,
-      folder,
-    );
+  let folder = true,
+    outside = false;
+  if (!folderHeld) {
+    designFilesHooks.scans++;
+    const manifest = readManifest(store.db),
+      scanned = scanDesignFolder(root, manifest, false);
+    folder = !!scanned;
+    outside =
+      !!scanned &&
+      !holdsFolder(
+        meta(store, written),
+        manifestOfHeldDigest(store.db) ? manifest : null,
+        scanned,
+      );
+  }
   // A store from before the revision was recorded holds the folder it last
   // wrote unless a write is under way.
   const filesRevision =
@@ -377,9 +393,21 @@ export async function designFilesReport(
   root: string,
 ): Promise<{ designFiles?: DesignFilesState }> {
   if (!(await storeExists(root))) return {};
+  const watched = findProjectRoot(await realpath(root));
   const store = await openArchitectureStore(root, { readOnly: true });
   try {
-    const state = designFilesState(store, root);
+    // While the folder's watch vouches it unchanged since a full check found
+    // the store holding it (design-vouch.ts), as a read takes that word, it
+    // is the folder the store last wrote: it is not walked. Otherwise it is.
+    // The word is taken after the last wait, where it is used: a notice the
+    // watch received meanwhile withdraws it.
+    const vouch = readVouch(watched);
+    if (vouch === "renew") renewVouch(watched);
+    const state = designFilesState(
+      store,
+      root,
+      vouch === "fresh" || vouch === "renew",
+    );
     return state.inSync ? {} : { designFiles: state };
   } finally {
     closeArchitectureStore(store);
@@ -887,6 +915,10 @@ export function loadDesignTextUnlessFull(
   return loadDesign(root, undefined, false, signal, false);
 }
 
+/** Test seam: how many checks of the design folder against the store
+ * this thread made (`loadDesign`, a read's or a write's). */
+export const designCheckHooks = { checks: 0 };
+
 async function loadDesign(
   root: string,
   writer: HistoryWriter | undefined,
@@ -895,6 +927,7 @@ async function loadDesign(
   /** Whether a reconcile of the whole folder runs here. */
   fullHere: boolean,
 ): Promise<"none" | "current" | "rebuilt" | "written" | "full"> {
+  designCheckHooks.checks++;
   // The quick check needs no lock and reads only the files changed since
   // the store's manifest: the store says it holds this folder and no write
   // or load is under way. Otherwise look again under the lock. A read's
