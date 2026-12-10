@@ -11,7 +11,7 @@
 import type { GraphSymbol } from "../../types.js";
 import { TYPE_KINDS } from "./model.js";
 import type { ImplementsDecisions } from "./resolve-implements.js";
-import { directoryOf } from "./gomod.js";
+import { directoryOf, directoryOfImport } from "./gomod.js";
 import { hiddenCarrier } from "./resolve-reach.js";
 import { memoSet } from "./resolve-memo.js";
 import { pkgOf } from "./resolve-scope.js";
@@ -23,13 +23,14 @@ export interface ImplementsReuse {
   global: string;
   /** Each Go file's key part and directory. */
   files: [path: string, part: string, directory: string][];
-  /** Each package's directory, whether it is lossy, and the packages its
-   * files import (`importGraph`). */
+  /** Each package's directory, whether it is lossy, the packages its files
+   * import, and every directory an import may name (`importGraph`). */
   packages: [
     key: string,
     directory: string,
     lossy: boolean,
     imports: string[],
+    directories: string[],
   ][];
   /** Each hidden-method key asked (package, name): its carrier, null for
    * none, or `CUT` when a lookup was cut on the way. */
@@ -54,22 +55,36 @@ export const pairKey = (type: string, iface: string) => `${type}\u0000${iface}`;
 export const hiddenKey = (pkgKey: string, name: string) =>
   `${pkgKey}\u0000${name}`;
 
-/** Each package's directory, lossiness and directly imported packages. */
+/**
+ * Each package's directory, lossiness, directly imported packages, and the
+ * directories its imports may name as written (`directoryOfImport`),
+ * whether a package was found there or not: an import of a directory with
+ * no file, or only failed files, gains a package when one is written.
+ */
 export function importGraph(r: GoResolver): ImplementsReuse["packages"] {
   const graph: ImplementsReuse["packages"] = [];
   for (const pkg of [...r.pkgs.values(), ...r.failedOnly.values()]) {
     const imports = new Set<string>();
+    const directories = new Set<string>();
     for (const path of pkg.files) {
       const info = r.files.get(path);
       if (!info) continue;
-      for (const entry of [...info.imports.values(), ...info.dots])
+      for (const entry of [...info.imports.values(), ...info.dots]) {
         for (const target of entry.reach) imports.add(target.key);
+        for (const named of directoryOfImport(
+          r.layout,
+          info.directory,
+          entry.path,
+        ).directories)
+          directories.add(named);
+      }
     }
     graph.push([
       pkg.key,
       pkg.directory,
       r.lossyPackages.has(pkg.key),
       [...imports].sort(),
+      [...directories].sort(),
     ]);
   }
   return graph;
@@ -107,8 +122,16 @@ export function previousFor(
   }
   for (const [path, { directory }] of before)
     if (!now.has(path)) editedDirectories.add(directory);
-  // Both graphs, reversed: who imports each package.
+  // Both graphs, reversed: who imports each package, and who imports a
+  // path naming each directory.
   const importers = new Map<string, Set<string>>();
+  const directoryImporters = new Map<string, Set<string>>();
+  const packageDirectory = new Map<string, string>();
+  const add = (map: Map<string, Set<string>>, at: string, key: string) => {
+    let set = map.get(at);
+    if (!set) map.set(at, (set = new Set()));
+    set.add(key);
+  };
   const dirtyPackages = new Set<string>();
   const queue: string[] = [];
   const mark = (key: string) => {
@@ -116,23 +139,29 @@ export function previousFor(
     dirtyPackages.add(key);
     queue.push(key);
   };
-  for (const [key, directory, lossy, imports] of [
-    ...reuse.packages,
-    ...importGraph(r),
-  ]) {
-    for (const target of imports) {
-      let set = importers.get(target);
-      if (!set) importers.set(target, (set = new Set()));
-      set.add(key);
-    }
+  const graphs = [...reuse.packages, ...importGraph(r)];
+  for (const [key, directory, , imports, named] of graphs) {
+    packageDirectory.set(key, directory);
+    for (const target of imports) add(importers, target, key);
+    for (const at of named ?? []) add(directoryImporters, at, key);
+  }
+  for (const [key, directory, lossy] of graphs)
     if (
       editedDirectories.has(directory) ||
       (lossy && editedDirectories.size > 0)
     )
       mark(key);
-  }
-  for (let key = queue.pop(); key !== undefined; key = queue.pop())
+  // An edited directory reaches its importers even with no package there.
+  for (const directory of editedDirectories)
+    for (const importer of directoryImporters.get(directory) ?? [])
+      mark(importer);
+  for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
     for (const importer of importers.get(key) ?? []) mark(importer);
+    const directory = packageDirectory.get(key);
+    if (directory !== undefined)
+      for (const importer of directoryImporters.get(directory) ?? [])
+        mark(importer);
+  }
   const dirty = (symbol: GraphSymbol) => {
     const pkg = pkgOf(r, symbol);
     return !pkg || dirtyPackages.has(pkg.key);
