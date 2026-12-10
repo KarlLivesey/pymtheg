@@ -103,6 +103,12 @@ export interface GraphRequest {
   rememberDependencies?: boolean;
   /** status: also report packages that are not downloaded (the CLI asks before it indexes). */
   dependencyCheck?: boolean;
+  /**
+   * Internal (link batches, code-links-select.ts): `symbol` answers each
+   * input's matches (`inputs`), one or not, as it does for a selector that
+   * names none or several; never set by the CLI or MCP.
+   */
+  eachInput?: boolean;
 }
 export interface GraphResponse {
   schema: "pymtheg.graph/v1";

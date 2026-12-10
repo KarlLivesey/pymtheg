@@ -43,6 +43,8 @@ export function queryGraph(
   limit: number,
   caseSensitive = false,
   includePossible = false,
+  /** `symbol`: each input's matches, whatever their number. */
+  eachInput = false,
 ): QueryResult {
   const view = queryView(store, limit);
   const { located, links, displayPossible } = view;
@@ -142,6 +144,8 @@ export function queryGraph(
       ...(found.length ? {} : { nearMatches: nearMatches(store, view, input) }),
     };
   });
+  if (command === "symbol" && eachInput)
+    return result({ inputs }, inputs.some((item) => item.truncated));
   // explore takes every symbol its selectors name, within its own bounds.
   if (command === "explore")
     return exploreQuery(store, view, inputs, depth, limit);

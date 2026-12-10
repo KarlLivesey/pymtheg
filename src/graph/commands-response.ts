@@ -313,6 +313,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
             input.limit,
             request.caseSensitive ?? false,
             request.includePossible ?? false,
+            request.eachInput ?? false,
           ),
       );
     } finally {

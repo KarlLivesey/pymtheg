@@ -47,12 +47,24 @@ export async function chooseSymbol(
   selector: string,
   options: CodeLinkOptions,
 ): Promise<SymbolChoice> {
+  return (await chooseSymbols(root, [selector], options))[0]!;
+}
+
+/** `chooseSymbol` of each of `selectors`, answered by one graph command:
+ * each chosen, or not, exactly as it is alone. */
+export async function chooseSymbols(
+  root: string,
+  selectors: readonly string[],
+  options: CodeLinkOptions,
+): Promise<SymbolChoice[]> {
+  if (!selectors.length) return [];
   const response = await runGraph(
     {
       command: "symbol",
-      args: [selector],
+      args: selectors,
       root,
       noSync: options.noSync ?? false,
+      eachInput: true,
     },
     options.signal,
   );
@@ -65,31 +77,39 @@ export async function chooseSymbol(
     warningsIncomplete: response.warnings.some((w) => w.incomplete),
   };
   const data = (response.data ?? {}) as {
-    symbol?: LocatedSymbol;
-    inputs?: { matches: LocatedSymbol[]; nearMatches?: LocatedSymbol[] }[];
+    inputs?: {
+      matches: LocatedSymbol[];
+      truncated: boolean;
+      nearMatches?: LocatedSymbol[];
+    }[];
   };
-  if (data.symbol)
-    return {
-      graph,
-      failedFiles: response.failedFiles,
-      symbol: data.symbol,
-      matches: [],
-      message: "",
-    };
-  const matches = (data.inputs?.[0]?.matches ?? []).map(summarizeLocated);
-  const near = data.inputs?.[0]?.nearMatches ?? [];
   const failedNote = response.failedFiles.length
     ? ` Failed files may hide it: ${response.failedFiles.map((f) => f.path).join(", ")}.`
     : "";
-  return {
-    graph,
-    failedFiles: response.failedFiles,
-    symbol: null,
-    matches,
-    message: matches.length
-      ? `Selector “${selector}” matches ${matches.length} symbols; choose one (a symbol: ID or path:line).`
-      : `No symbol matches “${selector}”.${failedNote}${near.length ? ` Near matches (not selected): ${near.map((s) => `“${s.identity}” at ${s.file}${typeof s.line === "number" ? ":" + s.line : ""}`).join("; ")}.` : ""}`,
-  };
+  return selectors.map((selector, i) => {
+    const input = data.inputs?.[i];
+    // One match, all of them read: the symbol a single selector's command
+    // gives (`symbol`).
+    if (input && input.matches.length === 1 && !input.truncated)
+      return {
+        graph,
+        failedFiles: response.failedFiles,
+        symbol: input.matches[0]!,
+        matches: [],
+        message: "",
+      };
+    const matches = (input?.matches ?? []).map(summarizeLocated);
+    const near = input?.nearMatches ?? [];
+    return {
+      graph,
+      failedFiles: response.failedFiles,
+      symbol: null,
+      matches,
+      message: matches.length
+        ? `Selector “${selector}” matches ${matches.length} symbols; choose one (a symbol: ID or path:line).`
+        : `No symbol matches “${selector}”.${failedNote}${near.length ? ` Near matches (not selected): ${near.map((s) => `“${s.identity}” at ${s.file}${typeof s.line === "number" ? ":" + s.line : ""}`).join("; ")}.` : ""}`,
+    };
+  });
 }
 
 export interface CapturedSymbol {
@@ -110,25 +130,40 @@ export function captureSymbol(
   failedFiles: GraphSummary["failedFiles"],
   verb: string,
 ): CapturedSymbol {
+  return captureSymbols(root, [symbol], failedFiles, verb)[0]!;
+}
+
+/** `captureSymbol` of each of `symbols`, read from one graph snapshot with
+ * one view. A symbol gone from the graph since it was chosen fails them
+ * all, as it fails a single capture. */
+export function captureSymbols(
+  root: string,
+  symbols: readonly LocatedSymbol[],
+  failedFiles: GraphSummary["failedFiles"],
+  verb: string,
+): CapturedSymbol[] {
+  if (!symbols.length) return [];
   const codeGraph = openGraph(root)!;
   try {
     return graphStore.readCommandSnapshot(codeGraph, () => {
       const view = graphView(codeGraph, failedFiles);
-      const current = graphStore.getSymbol(codeGraph, symbol.id);
-      if (!current)
-        throw new CodeLinkError(
-          "graph-changed",
-          `Graph changed while ${verb}; retry.`,
-        );
-      const state = view.fileStatus(symbol.file);
-      return {
-        fingerprint: view.fingerprint(current),
-        text: view.text(current),
-        ref: symbolReference(view, current),
-        twins: recordTwins(view, current),
-        fileState: state?.status ?? "missing",
-        reason: state?.reason ?? "",
-      };
+      return symbols.map((symbol) => {
+        const current = graphStore.getSymbol(codeGraph, symbol.id);
+        if (!current)
+          throw new CodeLinkError(
+            "graph-changed",
+            `Graph changed while ${verb}; retry.`,
+          );
+        const state = view.fileStatus(symbol.file);
+        return {
+          fingerprint: view.fingerprint(current),
+          text: view.text(current),
+          ref: symbolReference(view, current),
+          twins: recordTwins(view, current),
+          fileState: state?.status ?? "missing",
+          reason: state?.reason ?? "",
+        };
+      });
     });
   } finally {
     graphStore.close(codeGraph);
