@@ -675,6 +675,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
         (_, i) => `export class Bulk${i} {\n  go() {\n    return ${i};\n  }\n}\n`,
       ).join(""),
     );
+    // Indexed first, so every add below reads the same index.
+    await checkCodeLinks(options);
     const pairs = [
       { record: "B1", selector: "Index" },
       { record: "B9", selector: "Save" },
