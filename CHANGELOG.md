@@ -1,5 +1,34 @@
 # Changes
 
+## 0.6.11
+
+Saving a large design is much faster and no longer rewrites files you did not change, Studio's screens after a save answer in a fraction of the time, and Rust and Go projects re-index faster after an edit.
+
+### New
+
+- A save writes only the files whose content changes: a design written by hand or by another tool keeps its own formatting, and the first save of a 100,000-record design takes about 4 s instead of 38 s and changes one file instead of every file (#1370)
+- Adding a record or saving an edit at 100,000 records is about 0.5–1 s faster (#1364, #1365, #1366, #1368)
+- Reading the design right after a save or an MCP `plan` change takes about 45 ms instead of 1 s at 100,000 records (#1367)
+- After a save, Studio's records list answers in about 0.3 s instead of 1.1 s, and its summary in 0.1 s instead of 0.6 s, at 100,000 records (#1369, #1371)
+- Needs attention loads a page at a time: 16 KB instead of 15 MB at 100,000 records, with imported gaps read only when you open them (#1373)
+- The MCP server keeps watching the design folder, so its answers come from one revision and status reads take about 12 ms instead of 100 ms at 10,000 records (#1361)
+- MCP `read_architecture` checks the design folder first, so hand edits are seen at once (#1359)
+- MCP record listings page about twice as fast (#1362), and finishing a plan version writes its entries faster (#1363)
+- Link candidates for a record answer on large projects where they used to fail (#1357)
+- The first Go code edit after a restart reuses the last session's work: about 20 s instead of 59 s on a large project (#1349)
+- A Rust edit that changes a file's names is about 4–7 s faster on large projects (#1358)
+- Large rewrites of files outside Pymtheg cost the file watch about a third as much (#1374)
+
+### Fixes
+
+- Plan version answers are read in one consistent state, so a save landing mid-read can no longer mix two revisions (#1354)
+- The design folder watch keeps working when a folder is replaced, moved out or made again, and never follows a link (#1356)
+- A test of the component contract journey no longer fails at random (#1355)
+
+### Stored data
+
+- Each project re-reads its plan documents once after the upgrade (#1369)
+
 ## 0.6.10
 
 Editing designs outside Studio shows up much sooner, Studio saves and opens large designs faster with less memory, projects without code no longer run the code index, and the first code edit after a restart is much faster in mixed Go and Rust projects.
