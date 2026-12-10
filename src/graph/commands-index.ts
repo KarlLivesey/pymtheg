@@ -29,6 +29,7 @@ import {
   runKept,
   type SessionRun,
 } from "./session.js";
+import { loadSaved, placeSaved, saveKept } from "./session-saved.js";
 import type { SourceFilter } from "./source-filter.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
@@ -150,7 +151,16 @@ export async function runCommandIndex(
           // The settings the run's baseline completion was recorded under.
           baselineSettings =
             baseline === null ? undefined : JSON.stringify(baseline.settings);
-          if (sessionRun) confirmRun(sessionRun, baseline?.fingerprint ?? null);
+          if (sessionRun) {
+            // A session that holds nothing for this completion may start
+            // from what the last session on the store saved for it.
+            loadSaved(
+              sessionRun,
+              baseline?.fingerprint ?? null,
+              graphStore.baselineCompletionSequence(currentStore),
+            );
+            confirmRun(sessionRun, baseline?.fingerprint ?? null);
+          }
           const rust = baseline?.toolchain?.rust;
           const state =
             rust?.state ?? graphStore.baselineRustToolchainState(currentStore);
@@ -176,6 +186,8 @@ export async function runCommandIndex(
   // C-45: what a session kept is used only if the store is as its last
   // completed run left it (the completion record, checked at the run's
   // baseline by `confirmRun`), for this project, store and configuration.
+  if (options.session)
+    await placeSaved(options.session, root, input.path, currentStore.projectId);
   const sessionRun: SessionRun | undefined = options.session
     ? beginSessionRun(options.session, {
         root,
@@ -301,7 +313,13 @@ export async function runCommandIndex(
           },
           dataVersion,
         );
-        if (written && sessionRun) completeRun(sessionRun, fingerprint());
+        if (written && sessionRun) {
+          completeRun(sessionRun, fingerprint());
+          saveKept(
+            sessionRun.session,
+            graphStore.publishedCompletionSequence(currentStore),
+          );
+        }
         return written;
       });
     else graphStore.invalidateGraphCommandState(currentStore);

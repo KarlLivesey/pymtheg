@@ -325,7 +325,7 @@ test("a live inventory fed change notices captures what a full walk does", async
     );
     mixedTree.noticesFile = join(mixed, ".pymtheg/rebuildable/notices");
     writeNotices(mixedTree.noticesFile, 0);
-    const mixedJobs = graphJobs.createGraphJobs(mixed, {
+    let mixedJobs = graphJobs.createGraphJobs(mixed, {
       separateProcess: true,
     });
     const mixedGraph = join(mixed, ".pymtheg/rebuildable/graph.sqlite");
@@ -353,6 +353,7 @@ test("a live inventory fed change notices captures what a full walk does", async
     // As the project's remembered answer says (settings.json).
     let fetching = false;
     let edits = 1;
+    let lastCounts = {};
     /** A Go edit's sync: whether it skipped Rust. */
     const goEdit = async (step) => {
       write(
@@ -374,6 +375,7 @@ test("a live inventory fed change notices captures what a full walk does", async
       assert.equal(job.view?.summary?.sync?.complete, true, step);
       if (!step.startsWith("restore")) await equalsCold(step);
       const counts = job.work?.counts ?? {};
+      lastCounts = counts;
       return (
         counts["analyze.rust.derivedInputsHold"] === 1 &&
         counts["analyze.rust.unchanged"] === 1
@@ -384,6 +386,45 @@ test("a live inventory fed change notices captures what a full walk does", async
     try {
       await goEdit("restore: first sync");
       assert.equal(await goEdit("nothing else changed"), true);
+      // A new session (the sync process started again) takes what the last
+      // saved for the completion it left, so its first Go edit skips Rust.
+      await graphJobs.close(mixedJobs);
+      mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
+      assert.equal(await goEdit("a restarted session"), true);
+      assert.equal(lastCounts["session.savedLoaded"], 1);
+      // The next session under another Cargo home (the same archive, its
+      // source not extracted): what was saved names the first home's files,
+      // so Rust runs, and the rows equal a cold index under the new home.
+      await graphJobs.close(mixedJobs);
+      const otherHome = join(root, "other-cargo-home");
+      cpSync(home, otherHome, { recursive: true });
+      rmSync(join(otherHome, "registry/src/index/ext-1.0.0/src/lib.rs"));
+      process.env.CARGO_HOME = otherHome;
+      try {
+        mixedJobs = graphJobs.createGraphJobs(mixed, {
+          separateProcess: true,
+        });
+        assert.equal(await goEdit("another Cargo home"), false);
+      } finally {
+        process.env.CARGO_HOME = home;
+      }
+      // A graph write between sessions (which removes the completion
+      // record) and an index that publishes the same tree's completion
+      // again, at a newer sequence: what was saved is not taken, and Rust
+      // runs.
+      await graphJobs.close(mixedJobs);
+      const writer = new DatabaseSync(mixedGraph);
+      writer.exec("DELETE FROM graph_meta WHERE key='command-complete'");
+      writer.close();
+      const between = spawnSync(
+        process.execPath,
+        [resolve("dist/cli/main.js"), "graph", "index", "--root", mixed],
+        { encoding: "utf8" },
+      );
+      assert.equal(between.status, 0, between.stderr);
+      mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
+      assert.equal(await goEdit("an index between sessions"), false);
+      assert.equal(lastCounts["session.savedLoaded"], undefined);
       rmSync(extracted);
       assert.equal(await goEdit("an extracted source removed"), false);
       write(

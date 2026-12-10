@@ -125,6 +125,11 @@ export interface SqliteGraphStore {
   finishedObserved: string | null | undefined;
   /** C-62: the `index-sequence` value that run's claim set, if it claimed. */
   finishedClaimSequence: number | undefined;
+  /**
+   * The sequence value of the completion this connection's last
+   * `completeGraphCommandState` published or found standing, read with it.
+   */
+  publishedSequence: string | undefined;
   /** Decoded context records by stored body (see `contexts`). */
   readonly decodedContexts: Map<string, ContextFile>;
   /**
@@ -236,6 +241,7 @@ export function openSqliteGraphStore(
     finishedClaimed: false,
     finishedObserved: undefined,
     finishedClaimSequence: undefined,
+    publishedSequence: undefined,
     decodedContexts: new Map(),
     pathWrites: [],
     readCheckpoint: undefined,
