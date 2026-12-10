@@ -3302,12 +3302,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         await after("removed", () => removePlanRecord({ ...at, item: "X9" }));
         // Shapes judged in full: a record whose own ID starts with plan:,
         // a save whose earlier text cannot be read, and an ID defined twice.
+        // A load of the folder (the first and last here) writes every code
+        // link again, so it is judged in full for that before anything else.
         const folder = join(fresh, ".pymtheg/design/plan");
-        const listed = async (name) =>
-          writeFile(
-            join(folder, "order"),
-            (await readFile(join(folder, "order"), "utf8")) + name + "\n",
-          );
         await after("own ID starts with plan:", async () => {
           const f2 = JSON.parse(
             await readFile(join(folder, "records/F2.json"), "utf8"),
@@ -3316,7 +3313,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             join(folder, "records/plan%3AZ1.json"),
             JSON.stringify({ ...f2, id: "plan:Z1", title: "z()", links: [] }),
           );
-          await listed("plan%3AZ1");
+          await writeFile(
+            join(folder, "order"),
+            (await readFile(join(folder, "order"), "utf8")) + "plan%3AZ1\n",
+          );
         });
         await after("earlier text unreadable", async () => {
           await plan([{ item: "F1", title: "start()" }]);
@@ -3346,7 +3346,26 @@ test("plan versions: a decision or risk is done when settled; a requirement when
             db.close();
           }
         });
-        await after("defined twice", () => listed("F1"));
+        // The folder refuses a native ID listed twice; a plan document
+        // beside it defining a native record's ID again is accepted.
+        await after("defined twice", async () => {
+          const f1 = JSON.parse(
+            await readFile(join(folder, "records/F1.json"), "utf8"),
+          );
+          await mkdir(join(fresh, ".pymtheg/design/documents"), {
+            recursive: true,
+          });
+          await writeFile(
+            join(fresh, ".pymtheg/design/documents/merged.json"),
+            JSON.stringify({
+              schema: "pymtheg.plan/v1",
+              items: [{ ...f1, kind: "component", title: "Merged" }],
+            }),
+          );
+        });
+        await after("defined twice, then edited", () =>
+          plan([{ item: "F1", title: "start again()" }]),
+        );
       } finally {
         statusCarryHooks.read = undefined;
       }
@@ -3360,9 +3379,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ["answer edited", ["D1", "Q1"]],
         ["removed and added", ["C1", "C2", "X1", "X9"]],
         ["removed", ["C1", "X9"]],
-        ["own ID starts with plan:", "an ID not followed"],
+        ["own ID starts with plan:", "code links changed"],
         ["earlier text unreadable", "saves not readable"],
-        ["defined twice", "an ID defined more than once"],
+        ["defined twice", "code links changed"],
+        ["defined twice, then edited", "an ID defined more than once"],
       ]);
       await writeFile(
         join(fresh, "ts", "app.ts"),
