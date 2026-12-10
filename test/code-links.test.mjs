@@ -695,7 +695,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ],
     );
     const bound = (result) =>
-      result.graph.warnings.some((w) => w.startsWith("query-bound:"));
+      !!result.graph?.warnings.some((w) => w.startsWith("query-bound:"));
     assert.deepEqual(singles.map(bound), [false, false, false, true]);
     const without = (value, keys) =>
       Object.fromEntries(
