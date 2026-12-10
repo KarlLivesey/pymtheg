@@ -990,6 +990,26 @@ export async function loadDesignTextForRead(
     : nextReadCheck(root, writer, signal);
 }
 
+/**
+ * `loadDesignText` for a write, under the design lock: the full check every
+ * write makes, never the watch's word. When the watch vouched for the whole
+ * time it ran (`verifying`, as a read's full check), it vouches for later
+ * reads as that check would, from its start: the save that follows carries
+ * it to the folder it leaves (`savingOwnFiles`), so the read after a write
+ * need not check the folder again within `vouchLifetimeMs` of this check.
+ */
+export async function loadDesignTextForWrite(
+  root: string,
+  writer?: HistoryWriter,
+  signal?: AbortSignal,
+): Promise<LoadResult> {
+  const checked = await verifying(root, () =>
+    loadDesignText(root, writer, true, signal),
+  );
+  if (checked.outcome.status === "rejected") throw checked.outcome.reason;
+  return checked.outcome.value;
+}
+
 const fullReadCheck = (
   root: string,
   writer: HistoryWriter | undefined,
