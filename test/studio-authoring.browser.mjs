@@ -61,12 +61,28 @@ try {
   await expect(editorFrame.getByRole("status")).toHaveText(
     "Loading the text editor…",
   );
+  // The first check's results settle the panes around the editor first.
+  await expect(page.locator(".statusbar")).toContainText("completed");
+  await expect(page.locator(".current-file")).toContainText("main.pym");
   const editorBefore = await box(editorFrame);
+  // Blocks chosen while it loads all go in, in the order chosen.
+  for (const block of ["Describe a component", "Declare work done elsewhere"]) {
+    await page.getByText("Add a block").click();
+    await page.getByRole("button", { name: new RegExp(block) }).click();
+  }
   releaseEditor();
   await expect(editorFrame.locator(".cm-editor")).toBeVisible();
   assert.deepEqual(await box(editorFrame), editorBefore);
-  await expect(page.locator(".statusbar")).toContainText("completed");
-  await expect(page.locator(".current-file")).toContainText("main.pym");
+  await expect(page.locator(".cm-content")).toContainText(
+    'unknown "What should this component do?"',
+  );
+  await expect(page.locator(".cm-content")).toContainText("op name(");
+  // Inserted together, they are one step to undo.
+  await page.locator(".cm-content").press("ControlOrMeta+z");
+  await expect(page.locator(".cm-content")).not.toContainText("op name(");
+  await expect(page.locator(".cm-content")).not.toContainText(
+    "What should this component do?",
+  );
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.press("ArrowDown");

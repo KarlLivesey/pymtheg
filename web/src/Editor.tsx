@@ -95,8 +95,10 @@ const historyCache = new Map<string, SavedEditor>();
 export function Editor(props: {
   documentId: string;
   initialCursor?: number;
-  insertion?: { serial: number; template: string; documentId: string } | null;
-  onInsertionHandled?: (serial: number) => void;
+  /** Blocks to insert, in order; each is inserted once, by its serial. */
+  insertions?: { serial: number; template: string; documentId: string }[];
+  /** All insertions up to `serial` are done (or dropped). */
+  onInsertionsHandled?: (serial: number) => void;
   value: string;
   readonly: boolean;
   range: { start: number; end: number } | null;
@@ -361,22 +363,27 @@ export function Editor(props: {
       ]),
     });
   }, [props.readonly]);
-  const insertionHandled = useEffectEvent((serial: number) =>
-    props.onInsertionHandled?.(serial),
+  const insertionsHandled = useEffectEvent((serial: number) =>
+    props.onInsertionsHandled?.(serial),
   );
+  const insertedThrough = useRef(0);
   useEffect(() => {
     const editor = view.current;
-    if (editor && props.insertion) {
-      if (props.readonly || props.insertion.documentId !== props.documentId) {
-        insertionHandled(props.insertion.serial);
-        return;
-      }
+    const waiting = (props.insertions ?? []).filter(
+      (insertion) => insertion.serial > insertedThrough.current,
+    );
+    if (!editor || !waiting.length) return;
+    // In the order chosen, each at the selection the one before left, as
+    // they would have gone in one by one.
+    for (const insertion of waiting) {
+      insertedThrough.current = insertion.serial;
+      if (props.readonly || insertion.documentId !== props.documentId) continue;
       const { from, to } = editor.state.selection.main;
-      snippet(props.insertion.template)(editor, null, from, to);
+      snippet(insertion.template)(editor, null, from, to);
       editor.focus();
-      insertionHandled(props.insertion.serial);
     }
-  }, [props.insertion, props.readonly, props.documentId]);
+    insertionsHandled(insertedThrough.current);
+  }, [props.insertions, props.readonly, props.documentId]);
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;

@@ -93,6 +93,22 @@ export const injectedSignatures = [
     ),
   },
   {
+    origin: "vite",
+    what: "dynamic import dependency map",
+    pattern: new RegExp(
+      `const __vite__mapDeps=\\(${id},${id}=__vite__mapDeps,${id}=\\(${id}\\.f\\|\\|\\(${id}\\.f=\\[[^\\]]*\\]\\)\\)\\)=>${id}\\.map\\(${id}=>${id}\\[${id}\\]\\);`,
+      "g",
+    ),
+  },
+  {
+    origin: "vite",
+    what: "dynamic import preload helper",
+    pattern: new RegExp(
+      `const ${id}="modulepreload",${id}=function\\(${id}\\)\\{return"/"\\+${id}\\},${id}=\\{\\},${id}=function\\([\\s\\S]*?"vite:preloadError"[\\s\\S]*?\\.catch\\(${id}\\)\\}\\)\\};`,
+      "g",
+    ),
+  },
+  {
     origin: "@rollup/plugin-commonjs",
     what: "getDefaultExportFromCjs helper",
     pattern: new RegExp(

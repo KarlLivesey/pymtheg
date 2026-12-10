@@ -2,7 +2,7 @@
 // The source pane: one design edited as text or as blocks, with the text
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type {
   ProjectView,
   StudioRun,
@@ -14,10 +14,15 @@ import { blocks } from "./blocks";
 import type { Editor as TextEditor } from "./Editor";
 import { InterfaceHint } from "./InterfaceHint";
 
+import { lazyView } from "./LazyView";
+
 // The text editor (CodeMirror) is loaded when a design file is first
 // shown, not with the first screen.
-const Editor = lazy(() =>
-  import("./Editor").then((module) => ({ default: module.Editor })),
+const Editor = lazyView("text editor", () =>
+  import("./Editor").then((module) => module.Editor),
+);
+const editorFrame = (content: React.ReactNode) => (
+  <div className="editor-loading">{content}</div>
 );
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
@@ -120,11 +125,12 @@ export function SourcePane({
   const editorActions = useRef<{ undo: () => void; redo: () => void } | null>(
     null,
   );
-  const [blockInsertion, setBlockInsertion] = useState<{
-    serial: number;
-    template: string;
-    documentId: string;
-  } | null>(null);
+  // Blocks chosen and not yet inserted, in order (the editor may still be
+  // loading).
+  const [blockInsertions, setBlockInsertions] = useState<
+    { serial: number; template: string; documentId: string }[]
+  >([]);
+  const insertionSerial = useRef(0);
   return (
     <section className="source-pane">
       <div className="source-mode-bar">
@@ -173,38 +179,33 @@ export function SourcePane({
           </div>
         )}
       <div className="text-editor-container" hidden={editorMode !== "text"}>
-        <Suspense
-          fallback={
-            <div className="editor-loading" role="status" aria-busy="true">
-              Loading the text editor…
-            </div>
+        <Editor
+          frame={editorFrame}
+          key={documentId}
+          initialCursor={cursor}
+          insertions={blockInsertions}
+          onInsertionsHandled={(serial) =>
+            setBlockInsertions((queued) =>
+              queued.filter((insertion) => insertion.serial > serial),
+            )
           }
-        >
-          <Editor
-            key={documentId}
-            initialCursor={cursor}
-            insertion={blockInsertion}
-            onInsertionHandled={(serial) =>
-              setBlockInsertion((old) => (old?.serial === serial ? null : old))
-            }
-            documentId={documentId}
-            value={value}
-            readonly={frozen}
-            range={range}
-            checkedText={snapshot?.text}
-            completionSymbols={completionSymbols}
-            completionPath={completionPath}
-            onChange={onChange}
-            onCheck={onCheck}
-            onSave={onSave}
-            onNavigate={onNavigate}
-            onCursor={setCursor}
-            hover={hover}
-            onActions={(actions) => {
-              editorActions.current = actions;
-            }}
-          />
-        </Suspense>
+          documentId={documentId}
+          value={value}
+          readonly={frozen}
+          range={range}
+          checkedText={snapshot?.text}
+          completionSymbols={completionSymbols}
+          completionPath={completionPath}
+          onChange={onChange}
+          onCheck={onCheck}
+          onSave={onSave}
+          onNavigate={onNavigate}
+          onCursor={setCursor}
+          hover={hover}
+          onActions={(actions) => {
+            editorActions.current = actions;
+          }}
+        />
       </div>
       {editorMode === "text" && (
         <div className="pane-heading">
@@ -219,11 +220,11 @@ export function SourcePane({
                     className="block-option"
                     disabled={frozen}
                     onClick={(e) => {
-                      setBlockInsertion((previous) => ({
-                        serial: (previous?.serial ?? 0) + 1,
-                        template: block.template,
-                        documentId,
-                      }));
+                      const serial = ++insertionSerial.current;
+                      setBlockInsertions((queued) => [
+                        ...queued,
+                        { serial, template: block.template, documentId },
+                      ]);
                       e.currentTarget
                         .closest("details")
                         ?.removeAttribute("open");

@@ -103,7 +103,7 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 |---|---|---|---|---|
 | @rollup/plugin-commonjs | 28.0.6 | MIT | CommonJS interop helpers and module wrappers: <package file>?commonjs-es-import, <package file>?commonjs-exports, <package file>?commonjs-module, commonjsHelpers.js | vite/LICENSE.md (section "@rollup/plugin-alias, @rollup/plugin-commonjs, @rollup/plugin-dynamic-import-vars, @rollup/pluginutils") |
 | rollup | 4.68.0 | MIT | import/export statements linking the bundle's chunks | LICENSE.md |
-| vite | 7.2.2 | MIT | module preload code: vite/modulepreload-polyfill.js | LICENSE.md |
+| vite | 7.2.2 | MIT | module preload code: vite/modulepreload-polyfill.js, vite/preload-helper.js | LICENSE.md |
 
 ## Vendored code
 

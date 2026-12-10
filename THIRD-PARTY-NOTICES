@@ -3516,7 +3516,7 @@ vite 7.2.2
 Shipped as: build-tool code in dist-web
 Licence: MIT
 Source: https://github.com/vitejs/vite
-Note: module preload code: vite/modulepreload-polyfill.js
+Note: module preload code: vite/modulepreload-polyfill.js, vite/preload-helper.js
 
 --- LICENSE.md ---
 # Vite core license
