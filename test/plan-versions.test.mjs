@@ -1560,6 +1560,31 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await planItemDetail({ ...cloned, item: "R1" })).title,
         "Pulled one",
       );
+      // A save writes only what it changes: an edit of R1 leaves the
+      // minified R2 as the folder holds it, byte for byte, and the next
+      // check finds the folder held (nothing to load). A later edit of R1
+      // made outside still loads.
+      const minified = await readFile(r2, "utf8");
+      await changePlanVersion({
+        ...cloned,
+        action: "plan",
+        items: [{ item: "R1", title: "Saved beside" }],
+      });
+      assert.equal(await readFile(r2, "utf8"), minified);
+      assert.equal(await loadDesignText(clone), "current");
+      await writeFile(
+        r1,
+        JSON.stringify(
+          { ...JSON.parse(await readFile(r1, "utf8")), title: "Pulled two" },
+          null,
+          2,
+        ) + "\n",
+      );
+      assert.equal(
+        (await planItemDetail({ ...cloned, item: "R1" })).title,
+        "Pulled two",
+      );
+      assert.equal(await readFile(r2, "utf8"), minified);
       const ruleMark = async () => {
         const s = await openArchitectureStore(clone, { readOnly: true });
         try {

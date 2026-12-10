@@ -14,6 +14,7 @@ import {
   type FolderState,
   type Manifest,
 } from "./design-folder.js";
+import { ownRenderMark, readOwn, writeOwn } from "./design-own.js";
 import {
   forgetDesignChanges,
   trackedChanges,
@@ -133,16 +134,27 @@ export async function clearFailedWriteMark(
 }
 
 /** Records the folder's state as this store's: its digest and manifest,
- * and the tracked changes it now holds (`seen`). */
+ * and the tracked changes it now holds (`seen`). A file kept in its
+ * author's form that the folder holds as before stays so (design-own.ts);
+ * with `ownForm` false the folder is the store's own text throughout. */
 export function holdFolder(
   store: ArchitectureStore,
   previous: Manifest,
   state: FolderState,
   seen: readonly string[],
   also: Record<string, string | null> = {},
+  ownForm = true,
 ) {
   const digest = stateDigest(state);
-  return hold(store, digest, seen, also, () =>
+  const own = carryOwn(
+    store,
+    (path) => {
+      const file = state.get(path);
+      return !!file && previous.get(path)?.digest === file.digest;
+    },
+    ownForm,
+  );
+  return hold(store, digest, seen, also, own, () =>
     writeManifest(store.db, previous, manifestOf(state), digest),
   );
 }
@@ -167,9 +179,33 @@ export function holdFolderChanges(
       },
     ]),
   );
-  return hold(store, digest, seen, also, () =>
+  const own = carryOwn(store, (path) => !changes.has(path));
+  return hold(store, digest, seen, also, own, () =>
     writeManifestChanges(store.db, entries, digest),
   );
+}
+
+/** What a hold keeps of the files held in their author's form
+ * (design-own.ts): the entries of those it leaves as they were, and how
+ * the entries change. None when they do not describe the folder held now
+ * (or `ownForm` is false): the folder left is the store's own text. */
+interface OwnCarry {
+  kept: number;
+  change: { all?: boolean; drop?: string[] };
+}
+function carryOwn(
+  store: ArchitectureStore,
+  unchanged: (path: string) => boolean,
+  ownForm = true,
+): OwnCarry {
+  const previous = ownForm ? readOwn(store.db, meta(store, written)) : null;
+  if (!previous) return { kept: 0, change: { all: true } };
+  const drop: string[] = [];
+  let kept = 0;
+  for (const path of previous.keys())
+    if (unchanged(path)) kept++;
+    else drop.push(path);
+  return { kept, change: { drop } };
 }
 
 function hold(
@@ -177,6 +213,7 @@ function hold(
   digest: string,
   seen: readonly string[],
   also: Record<string, string | null>,
+  own: OwnCarry,
   manifest: () => void,
 ) {
   return setMeta(
@@ -186,13 +223,16 @@ function hold(
       [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
-      [heldRender]: null,
+      // The folder as the store would write it: the folder itself, unless
+      // some files are kept in their author's form (made when read).
+      [heldRender]: own.kept ? ownRenderMark : null,
       // The first folder a store holds is this release's own text.
       ...(meta(store, written) === undefined ? { [heldRule]: loadRule } : {}),
       ...also,
     },
     () => {
       manifest();
+      writeOwn(store.db, digest, own.change);
       forgetDesignChanges(store.db, seen);
     },
   );

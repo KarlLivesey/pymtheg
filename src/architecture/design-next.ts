@@ -25,6 +25,7 @@ import {
   planFiles,
   planOrder,
   planTextChanges,
+  sameRecordFile,
   splitPlan,
   type SplitPlan,
   type DesignContent,
@@ -481,21 +482,27 @@ function pageChanges(
     items: [...after.values()].flatMap((s) => s!.items),
   });
   // Unchanged pages keep the fields the folder holds: new fields are
-  // written only when every page changed with them.
+  // written only when every page changed with them. Fields the same as
+  // those the folder was held with keep its file, whatever its form.
+  const heldDocument = before.find((split) => split)?.document;
   if (
     fileDigest(made.get("plan/document.json")!) ===
-    folder.get("plan/document.json")
+      folder.get("plan/document.json") ||
+    (heldDocument !== undefined &&
+      JSON.stringify(heldDocument) === JSON.stringify(first.document))
   )
     made.delete("plan/document.json");
   else if (changed.length !== pages.length) return null;
-  const was = new Map<string, string>();
-  for (const s of before)
-    for (const i of s!.items) was.set(i.id, JSON.stringify(i));
+  const was = new Map<string, { id: string }>();
+  for (const s of before) for (const i of s!.items) was.set(i.id, i);
   const now = new Set<string>();
   for (const s of after.values())
     for (const item of s!.items) {
       now.add(item.id);
-      if (was.get(item.id) === JSON.stringify(item))
+      // The same record but for its fields' order keeps its file as the
+      // folder holds it (design-own.ts).
+      const held = was.get(item.id);
+      if (held && sameRecordFile(held, item))
         made.delete(`plan/records/${fileName(item.id)}.json`);
     }
   // The pages the folder was held with, in the same order, and each

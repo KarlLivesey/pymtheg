@@ -107,6 +107,7 @@ import {
   written,
   writtenRevision,
 } from "./design-marks.js";
+import { ownRender, ownRenderMark, writeOwn } from "./design-own.js";
 import { withKnownJson } from "./json.js";
 import {
   conflictMarked,
@@ -131,6 +132,17 @@ function texts(state: FolderState): DesignText {
   const text: DesignText = new Map();
   for (const [path, file] of state) text.set(path, file.text!);
   return text;
+}
+
+/** The folder the store holds as the store would write it (`heldRender`):
+ * made from the kept files' own digests while some are kept in their
+ * author's form (design-own.ts); undefined when the folder is the store's
+ * own text, or when those entries no longer describe it. */
+function heldRenderOf(store: ArchitectureStore): string | undefined {
+  const value = meta(store, heldRender);
+  return value === ownRenderMark
+    ? ownRender(store.db, meta(store, written))
+    : value;
 }
 
 /** Whether a store's head holds a private source's documents, which the
@@ -159,23 +171,40 @@ function loadedRender(
 ) {
   const split = plan ?? splitNativePlan(content.documents);
   // Each file's digest, as the whole text's digest takes them: the scan's
-  // where the text is the folder's, else made here.
+  // where the text is the folder's, else made here; and where the folder
+  // holds a file the store would write otherwise, that file's own digest
+  // (design-own.ts).
   const digests: [string, string][] = [];
-  let same = true;
-  for (const [path, own] of designTextFiles(content, split, !records)) {
+  const own = new Map<string, string>();
+  let same = true,
+    layout = true;
+  for (const [path, text] of designTextFiles(content, split, !records)) {
     const file = state.get(path);
-    const kept = file !== undefined && file.text === own;
+    const kept = file !== undefined && file.text === text;
     if (!kept) same = false;
-    digests.push([path, kept ? file.digest : fileDigest(own)]);
+    if (!file) layout = false;
+    const made = kept ? file.digest : fileDigest(text);
+    if (file && !kept) own.set(path, made);
+    digests.push([path, made]);
   }
   if (plan && records)
     plan.items.forEach((item, i) => {
       const path = recordFile(item);
       const made = records[i]!;
-      if (made !== null) same = false;
+      if (made !== null) {
+        same = false;
+        own.set(path, made);
+      }
       digests.push([path, made ?? state.get(path)!.digest]);
     });
-  return same && digests.length === state.size ? digest : folderDigest(digests);
+  // The folder holds the files the store would write, no more and no fewer.
+  layout &&= digests.length === state.size;
+  return {
+    render:
+      same && digests.length === state.size ? digest : folderDigest(digests),
+    own,
+    layout,
+  };
 }
 
 /** Lets go of a load's folder texts once they are parsed: the state keeps
@@ -1111,20 +1140,27 @@ async function reconcile(
     const held = storeDesignContent(store),
       heldDigest = designTextHash(designText(held));
     if (heldDigest === digest && meta(store, heldRule) === loadRule) {
-      await holdFolder(store, manifest, state, seen, {
-        [loading]: null,
-        // The folder is the store's own text, with no private sources'
-        // documents beside it: the next save makes only what changes from
-        // its plan.
-        [heldPlan]: holdsPrivate(storeHeadDocuments(store))
-          ? null
-          : headPlanKey(store),
-      });
+      await holdFolder(
+        store,
+        manifest,
+        state,
+        seen,
+        {
+          [loading]: null,
+          // The folder is the store's own text, with no private sources'
+          // documents beside it: the next save makes only what changes
+          // from its plan.
+          [heldPlan]: holdsPrivate(storeHeadDocuments(store))
+            ? null
+            : headPlanKey(store),
+        },
+        false,
+      );
       return "current" as const;
     }
     // Changed since it was held: compared with its own text of the folder
     // it loaded when that differs from the folder's bytes (`heldRender`).
-    const heldAs = meta(store, heldRender) ?? last;
+    const heldAs = heldRenderOf(store) ?? last;
     const storeChanged =
       last === undefined
         ? !empty(held)
@@ -1152,7 +1188,7 @@ async function reconcile(
   const local = storeHeadDocuments(store);
   // With the store's own text's digest of what it parsed (`loadedRender`),
   // made here so the record files' digests the parse made go with it.
-  const { content, plan, render } = refusedAsConflict(() => {
+  const { content, plan, render, own, layout } = refusedAsConflict(() => {
     const parsed = parseDesignWithPlan(
       text,
       localPaths(
@@ -1164,7 +1200,7 @@ async function reconcile(
     return {
       content: parsed.content,
       plan: parsed.plan,
-      render: loadedRender(
+      ...loadedRender(
         parsed.content,
         parsed.plan,
         parsed.recordDigests,
@@ -1200,6 +1236,13 @@ async function reconcile(
         { skipUnchanged: true },
       ),
     );
+  // The folder holds the files the store would write of the plan just
+  // loaded from it, and nothing else: the next save makes only what
+  // changes, and leaves the files it does not change as they are, whatever
+  // their form (each kept file's own digest recorded, design-own.ts). Any
+  // other (another layout, or private sources' documents loaded beside it)
+  // is made whole once, so a save leaves the folder as the store's text.
+  const ownForm = layout && !holdsPrivate(local);
   await setMeta(
     store,
     {
@@ -1207,21 +1250,19 @@ async function reconcile(
       [writtenRevision]: storeActiveRevisionId(store) ?? null,
       [dirty]: null,
       [loading]: null,
-      // A folder that is the store's own text of the plan just loaded from
-      // it, and nothing else: the next save makes only what changes. Any
-      // other (another layout, or private sources' documents loaded beside
-      // it) is made whole once, so a save leaves the folder as the store's
-      // text.
-      [heldPlan]:
-        render === digest && !holdsPrivate(local) ? headPlanKey(store) : null,
+      [heldPlan]: ownForm ? headPlanKey(store) : null,
       [tracked]: tracksDesignChanges(store.db) ? trackedForm : null,
       [heldRule]: loadRule,
-      [heldRender]: render === digest ? null : render,
+      [heldRender]: render === digest ? null : ownForm ? ownRenderMark : render,
       [loadedFolder]: digest,
     },
     () => {
       replaceDesignData(store.db, content.design);
       writeManifest(store.db, manifest, manifestOf(state), digest);
+      writeOwn(store.db, digest, {
+        all: true,
+        put: ownForm ? own : new Map(),
+      });
       // Loaded in this transaction: the folder holds every change.
       forgetDesignChanges(store.db, "all");
     },
