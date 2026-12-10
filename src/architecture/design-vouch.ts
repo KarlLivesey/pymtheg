@@ -17,8 +17,9 @@
  *    release's load rule, with no write or load under way.
  * A read may lag an edit outside until the watch's notice of it arrives;
  * when a notice is lost (a full kernel event queue, which Node does not
- * report), by at most `vouchLifetimeMs`, or the length of a full check it
- * shared.
+ * report), by at most `vouchLifetimeMs` and the length of one full check: a
+ * vouch past its lifetime that still holds exactly answers at once and is
+ * renewed by a full check in the background (`readVouch`).
  *
  * A read arriving while a full read check runs may take that check's
  * outcome, result or error, when the watch vouched for the whole time the
@@ -58,13 +59,10 @@ interface Vouch {
    * could vouch now (a load of its own under way, say); null when it does
    * not watch. */
   seen: FolderWord;
-  verified: {
-    notices: number;
-    at: number;
-    digest: string;
-    /** The folders the check read: each must be watched. */
-    folders: ReadonlySet<string>;
-  } | null;
+  verified: Verification | null;
+  /** The vouch a renewal under way replaces (`verifying` with `renew`):
+   * reads it holds for exactly are answered while it runs. */
+  renewing: Verification | null;
   /** Reads vouched for, counted (for tests). */
   skipped: number;
   /** Files a held save of this process wrote (path in the design folder →
@@ -82,6 +80,14 @@ interface Vouch {
   held: [path: string, count: () => void][];
   /** Full read checks run, counted (for tests). */
   checks: number;
+}
+/** What a full read check found, and when it began. */
+interface Verification {
+  notices: number;
+  at: number;
+  digest: string;
+  /** The folders the check read: each must be watched. */
+  folders: ReadonlySet<string>;
 }
 const vouches = new Map<string, Vouch>();
 
@@ -107,6 +113,7 @@ export function vouchForReads(
     word,
     seen,
     verified: null,
+    renewing: null,
     skipped: 0,
     checks: 0,
     own: new Map(),
@@ -163,17 +170,27 @@ function heldDigest(root: string): string | null {
 /** Now, on the clock vouches are aged by. */
 export const vouchClock = () => clock();
 
-/** Whether a read of `root` is vouched for: no check needed. */
-export function vouched(root: string): boolean {
+/**
+ * Whether a read of `root` is vouched for, with no check to wait for: the
+ * watch still counts what a full check began with, every folder that check
+ * read is watched as when the vouch was made, and the store holds the
+ * digest it found. "fresh" within `vouchLifetimeMs` of that check's start;
+ * "renew" past it, or while the renewal that replaces it runs: the read is
+ * answered, and a renewal is started unless one runs. Null otherwise: the
+ * read waits for a full check.
+ */
+export function readVouch(root: string): "fresh" | "renew" | null {
   const vouch = vouches.get(root);
-  const verified = vouch?.verified;
-  if (!vouch || !verified) return false;
-  const yes =
-    clock() - verified.at < vouchLifetimeMs &&
+  const verified = vouch?.verified ?? vouch?.renewing;
+  if (!vouch || !verified) return null;
+  const holds =
     watched(root, vouch.word, verified.folders) === verified.notices &&
     heldDigest(root) === verified.digest;
-  if (yes) vouch.skipped++;
-  return yes;
+  if (!holds) return null;
+  vouch.skipped++;
+  return vouch.verified && clock() - verified.at < vouchLifetimeMs
+    ? "fresh"
+    : "renew";
 }
 
 /** How many reads of `root` its vouch has spared a check (for tests). */
@@ -199,6 +216,10 @@ export async function verifying<T>(
   /** The folders a check run elsewhere read, from its outcome (one run in
    * this process records its own as it reads them). */
   walked?: (value: T) => Iterable<string>,
+  /** A renewal of the vouch (`readVouch`): it holds for reads while this
+   * runs, and is renewed only by an outcome `renew` accepts, one that found
+   * nothing to change; any other ends it, and the next read checks in full. */
+  renew?: (value: T) => boolean,
 ): Promise<Verified<T>> {
   const vouch = vouches.get(root);
   if (!vouch)
@@ -208,8 +229,14 @@ export async function verifying<T>(
   const notices = watched(root, vouch.word, new Set()),
     at = clock(),
     folders = new Set<string>();
+  vouch.renewing = renew ? (vouch.verified ?? vouch.renewing) : null;
   vouch.verified = null;
-  const outcome = await settled(walkedFolders.run(folders, check));
+  let outcome: PromiseSettledResult<T>;
+  try {
+    outcome = await settled(walkedFolders.run(folders, check));
+  } finally {
+    vouch.renewing = null;
+  }
   if (walked && outcome.status === "fulfilled")
     for (const folder of walked(outcome.value)) folders.add(folder);
   const watchedThroughout =
@@ -217,7 +244,11 @@ export async function verifying<T>(
     folders.size > 0 &&
     watched(root, vouch.word, folders) === notices &&
     vouches.get(root) === vouch;
-  if (watchedThroughout && outcome.status === "fulfilled") {
+  if (
+    watchedThroughout &&
+    outcome.status === "fulfilled" &&
+    (!renew || renew(outcome.value))
+  ) {
     const digest = heldDigest(root);
     if (digest !== null) vouch.verified = { notices, at, digest, folders };
   }

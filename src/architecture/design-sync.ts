@@ -87,7 +87,7 @@ import {
   watchMark,
   verifying,
   vouchClock,
-  vouched,
+  readVouch,
   vouchLifetimeMs,
 } from "./design-vouch.js";
 import {
@@ -985,7 +985,9 @@ const ended = async (running: RunningCheck, signal?: AbortSignal) =>
  * checks rather than one each. A call chain holding the design lock checks
  * on its own (a shared check could be waiting for that lock), as does
  * another writer's read. `signal` stops this read's wait: for the design
- * lock in a check it starts, or for a check it shares.
+ * lock in a check it starts, or for a check it shares. A read the watch's
+ * vouch holds for exactly waits for no check; past the vouch's lifetime it
+ * starts the one renewal (`renewVouch`) unless one runs.
  */
 export async function loadDesignTextForRead(
   root: string,
@@ -994,8 +996,10 @@ export async function loadDesignTextForRead(
 ): Promise<LoadResult> {
   if (holdsDesignLock(root)) return loadDesignText(root, writer, false, signal);
   // The folder's watch vouches it unchanged since a full check found the
-  // store holding it (design-vouch.ts): no check.
-  if (vouched(root)) return "current";
+  // store holding it (design-vouch.ts): no check to wait for.
+  const vouch = readVouch(root);
+  if (vouch === "renew" && !readChecks.get(root)) renewVouch(root, writer);
+  if (vouch) return "current";
   const checks = readChecks.get(root);
   if (checks && checks.writer !== writer)
     return outcomeOf(await fullReadCheck(root, writer, signal));
@@ -1026,6 +1030,27 @@ export async function loadDesignTextForWrite(
   );
   if (checked.outcome.status === "rejected") throw checked.outcome.reason;
   return checked.outcome.value;
+}
+
+/** Renews the watch's vouch past its lifetime: a full read check run in the
+ * background, which reads that cannot be vouched for meanwhile share. Only
+ * one that found nothing to load renews it (design-vouch.ts `verifying`);
+ * a change, failure or refusal ends it, so the next read checks in full. */
+function renewVouch(root: string, writer: HistoryWriter | undefined) {
+  const verified = verifying(
+    root,
+    () => loadDesignText(root, writer, false),
+    undefined,
+    (result) => result === "current",
+  );
+  startReadCheck(root, writer, undefined, verified).catch(() => {
+    // Ended the vouch (above): the next read checks in full.
+  });
+}
+
+/** The end of the read check running for `root`, if any (for tests). */
+export async function readCheckEnded(root: string): Promise<void> {
+  await readChecks.get(root)?.running?.verified;
 }
 
 const fullReadCheck = (
