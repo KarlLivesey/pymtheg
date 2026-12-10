@@ -36,6 +36,7 @@ import {
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import { captureInventory } from "../dist/graph/command-snapshot.js";
+import { closeWatch, watchProject } from "../dist/graph/watch.js";
 import { graphWork } from "../dist/graph/work.js";
 import { projectSourceFilter } from "../dist/graph/commands-settings.js";
 import {
@@ -114,6 +115,50 @@ test("a live inventory fed change notices captures what a full walk does", async
     write(root, ".gitignore", "");
     noticeChange(live, ".gitignore");
     await same("ignore rules changed");
+    // A notice of the root itself (events lost) reads the whole tree again:
+    // a file made and one removed with no notice of their own are found.
+    write(root, "src/f.ts", "export const f = 6;\n");
+    rmSync(join(root, "src/b.ts"));
+    noticeChange(live, "");
+    await same("root noticed");
+    // An overflow of the kernel's inotify queue is reported by no event
+    // (libuv drops it): a read of the queue delivering half its limit or more
+    // sets the watch again and notices its root. This thread is held
+    // (spawnSync) while a child fills a watched folder past the limit and
+    // then makes a new folder, whose creation is so lost: the new folder is
+    // watched afterwards, and a write in it is noticed.
+    if (process.platform === "linux") {
+      const limit = Number(
+        readFileSync("/proc/sys/fs/inotify/max_queued_events", "utf8"),
+      );
+      const flood = mkdtempSync(join(tmpdir(), "pym-flood-"));
+      mkdirSync(join(flood, "bulk"));
+      const seen = new Set();
+      const watch = await watchProject(
+        flood,
+        undefined,
+        (path) => seen.add(path),
+        () => {},
+        { everything: true },
+      );
+      try {
+        spawnSync(process.execPath, [
+          "-e",
+          `const fs = require("fs"), p = require("path");
+for (let i = 0; i < ${limit}; i++) fs.writeFileSync(p.join(process.argv[1], "bulk", "f" + i), "x");
+fs.mkdirSync(p.join(process.argv[1], "fresh"));`,
+          flood,
+        ]);
+        // Without the overflow noticed, these never hold: a hang the test
+        // runner reports.
+        await until(() => seen.has(""));
+        write(flood, "fresh/late.txt", "late\n");
+        await until(() => seen.has("fresh/late.txt"));
+      } finally {
+        closeWatch(watch);
+        rmSync(flood, { recursive: true, force: true });
+      }
+    }
     // A warm start takes a file read before unread while its stat key is
     // the same; one edited meanwhile is read. Times set in the past keep
     // the keys out of the same-tick window.

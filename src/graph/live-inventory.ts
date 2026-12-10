@@ -112,7 +112,8 @@ export function liveInventory(
 export function noticeChange(inventory: LiveInventory, path: string): void {
   const notices = Atomics.add(inventory.counter, 0, 1) + 1;
   if (inventory.noticesFile) writeNotices(inventory.noticesFile, notices);
-  if (changesWalkRules(path)) inventory.rewalk = true;
+  // The root itself (events lost): the whole tree is read again.
+  if (path === "" || changesWalkRules(path)) inventory.rewalk = true;
   else inventory.pending.add(path);
 }
 
