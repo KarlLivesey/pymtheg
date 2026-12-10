@@ -181,14 +181,12 @@ const resolutionDigest = (
     ]),
   );
 /**
- * The derived input of what a run read from Cargo's cache (DependencyReads):
- * complete only after a full analysis that also made the resolution, which
- * read everything the stored analysis rests on; otherwise partial.
+ * What a run read from Cargo's cache (DependencyReads), kept by the session
+ * after a full analysis that also made the resolution, which read all the
+ * stored analysis rests on. Kept, not stored: a scoped run reads less than
+ * a cold index, and rows must not differ with what a run happened to read.
  */
-const CARGO_SOURCES = "#cargo-sources";
-const PARTIAL = "partial";
-const readsRecord = (reads: readonly (readonly [string, string])[]) =>
-  `sources:${JSON.stringify([...reads].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)))}`;
+const CARGO_SOURCES = "cargo-sources";
 
 /**
  * `derivedInputsCurrent`: whether the Cargo resolution a sync's analysis
@@ -201,25 +199,20 @@ async function cargoResolutionHolds({
   contextFiles,
   recorded,
   fetchDependencies,
+  kept,
 }: DerivedInputCheck): Promise<boolean> {
-  const derived = new Map(
-    recorded
-      .filter((entry) => entry.dependency?.stamp.startsWith(derivedStamp("")))
-      .map((entry) => [entry.path, entry.dependency!.stamp]),
+  const derived = recorded.filter((entry) =>
+    entry.dependency?.stamp.startsWith(derivedStamp("")),
   );
-  const resolutionStamp = derived.get(CARGO_RESOLUTION);
-  const sourcesStamp = derived.get(CARGO_SOURCES);
-  if (derived.size !== 2 || !resolutionStamp || !sourcesStamp) return false;
-  // What the last run read from Cargo's cache reads the same now (a
-  // partial record means it may not have read all of it).
-  const complete = derivedStamp("sources:");
-  if (
-    !sourcesStamp.startsWith(complete) ||
-    !readsHold(
-      JSON.parse(sourcesStamp.slice(complete.length)) as [string, string][],
-    )
-  )
+  if (derived.length !== 1 || derived[0]!.path !== CARGO_RESOLUTION)
     return false;
+  const resolutionStamp = derived[0]!.dependency!.stamp;
+  // What the last full run read from Cargo's cache reads the same now
+  // (unknown after a scoped run or outside a session: it runs).
+  const reads = kept?.get(CARGO_SOURCES, VERSION) as
+    | [string, string][]
+    | undefined;
+  if (!reads || !readsHold(reads)) return false;
   const home = cargoHome(process.env);
   const contexts = await knownDerivedLocks(
     cargoInputs(contextFiles),
@@ -231,15 +224,17 @@ async function cargoResolutionHolds({
   const resolution = JSON.stringify(
     contexts.map((c) => [c.path, c.status, c.text]),
   );
-  return (
+  const holds =
     resolutionStamp ===
     derivedStamp(
       resolutionDigest(resolution, dependencySources(contexts, home), {
         fetch: fetchDependencies,
         trusted: false,
       }),
-    )
-  );
+    );
+  // Kept for the next sync: the stored analysis still rests on these reads.
+  if (holds) kept!.set(CARGO_SOURCES, VERSION, reads);
+  return holds;
 }
 
 let current:
@@ -353,10 +348,6 @@ const rust: LanguageModule = {
             trusted: toolchain !== undefined,
           },
     );
-    // What this run reads from Cargo's cache is recorded once a full pass
-    // has read all of it (below); until then the record says it is partial.
-    if (dependencyInputs)
-      derivedInput(dependencyInputs, CARGO_SOURCES, PARTIAL);
     // A changed manifest, lock or Cargo configuration, or a different Cargo
     // resolution of the same files (a lock derived from a changed registry
     // cache), leaves no stored analysis standing.
@@ -562,12 +553,8 @@ const rust: LanguageModule = {
         )
       : rustPhases.analyze(context);
     count("analyze.rust.lookupCuts", output.cuts);
-    if (dependencyInputs && output.resolution && output.dependencyReads) {
-      derivedInput(
-        dependencyInputs,
-        CARGO_SOURCES,
-        readsRecord(output.dependencyReads),
-      );
+    if (kept && output.resolution && output.dependencyReads) {
+      kept.set(CARGO_SOURCES, VERSION, output.dependencyReads);
       count("analyze.rust.dependencyReads", output.dependencyReads.length);
     }
     if (toolchain && output.toolchain)

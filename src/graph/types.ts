@@ -607,6 +607,12 @@ export interface DerivedInputCheck {
   }[];
   /** False when the user chose not to download missing dependencies. */
   fetchDependencies: boolean;
+  /**
+   * The module's state kept from the session's last completed run, when
+   * the sync runs in a session. A value the check uses is kept only if it
+   * sets it again.
+   */
+  kept?: import("./session.js").KeptState;
 }
 export interface SymbolQuery {
   name?: string;

@@ -162,6 +162,7 @@ async function derivedInputsHold(
 ): Promise<boolean> {
   if (run.options.refreshDependencies !== false || !module.derivedInputsCurrent)
     return false;
+  const kept = run.keptAccess.kept(module);
   try {
     const holds =
       (await module.derivedInputsCurrent({
@@ -169,6 +170,7 @@ async function derivedInputsHold(
         contextFiles: run.contexts.filter((file) => ownsContext(module, file)),
         recorded,
         fetchDependencies: run.options.fetchDependencies !== false,
+        ...(kept ? { kept } : {}),
       })) === true;
     if (holds) count(`analyze.${module.id}.derivedInputsHold`);
     return holds;
