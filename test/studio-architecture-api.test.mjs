@@ -1306,10 +1306,12 @@ test("a planning record shows its requirement links to code and their state afte
       await storeHolds(async () => (await storedTitle("R1")) === "Totals 20");
     }
     // A record saved in Studio: the watch takes the save's own notices as
-    // no change, and the save carries the vouch of the check before it to
-    // the folder it wrote, from that check's start (design-vouch.ts). The
-    // read after it is vouched; a lifetime after that check a read checks
-    // in full; and the saved file then edited outside is loaded.
+    // no change; the save's own full check, under the lock and watched
+    // throughout, vouches from its start, and the save carries that to the
+    // folder it wrote (design-vouch.ts). The read after it is vouched past
+    // the lifetime of the check before the save; a lifetime after the
+    // save's check a read checks in full; and the saved file then edited
+    // outside is loaded.
     {
       const { setVouchClock, vouchLifetimeMs, vouchedChecks, vouchedReads } =
         await import("../dist/architecture/design-vouch.js");
@@ -1325,6 +1327,7 @@ test("a planning record shows its requirement links to code and their state afte
         const checks = () => vouchedChecks(app.service.root),
           reads = () => vouchedReads(app.service.root);
         const [checked, vouchedFor] = [checks(), reads()];
+        now = vouchLifetimeMs - 1;
         await ok("architecture/plan", {
           revision: head,
           label: "Retitle R1 in Studio",
@@ -1332,12 +1335,13 @@ test("a planning record shows its requirement links to code and their state afte
           item: { ...r1.data, title: "Saved in Studio" },
           answer: "saved",
         });
+        now = vouchLifetimeMs + 1;
         await ok("overview");
-        assert.deepEqual([checks(), reads() > vouchedFor], [checked, true]);
+        assert.deepEqual([checks(), reads() > vouchedFor], [checked + 1, true]);
         assert.equal(await storedTitle("R1"), "Saved in Studio");
-        now = vouchLifetimeMs;
+        now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
-        assert.equal(checks(), checked + 1);
+        assert.equal(checks(), checked + 2);
         // Another process's save since leaves the store holding another
         // folder: Studio's saved file is no longer its own, so a notice of
         // it counts, though the file still holds what Studio wrote.
