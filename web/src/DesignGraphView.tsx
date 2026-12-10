@@ -129,7 +129,11 @@ export function DesignGraphView({
     null,
   );
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  // The node a user chose, with the level and page it was chosen on.
+  const [selected, setSelected] = useState<{
+    at: string;
+    id: string;
+  } | null>(null);
   const key = `${level.group}\u0000${level.offset}\u0000${planningChanges}`;
   const declared = useMemo(
     () => symbols.filter((s) => s.kind !== "type"),
@@ -231,7 +235,15 @@ export function DesignGraphView({
       setLevel({ ...level, offset: data.nextOffset });
     else if (level.offset > 0) setLevel({ ...level, offset: 0 });
   };
-  const chosen = selected ? byId.get(selected) : undefined;
+  // The node the panel shows: the one chosen on this level and page, else
+  // the page's first, so the panel always offers its node's next step.
+  const page = `${level.group}\u0000${level.offset}`;
+  const choice =
+    selected?.at === page && byId.has(selected.id) ? selected.id : null;
+  const choose = (id: string | null) =>
+    setSelected(id === null ? null : { at: page, id });
+  const shownId = choice ?? data?.nodes[0]?.id ?? null;
+  const chosen = shownId === null ? undefined : byId.get(shownId);
   return (
     <section className="code-graph-view" aria-label="Design graph">
       <header className="code-graph-header">
@@ -277,10 +289,11 @@ export function DesignGraphView({
           <CodeGraphCanvas
             nodes={drawn.nodes}
             edges={drawn.edges}
-            selected={selected}
+            selected={choice}
+            shown={shownId}
             showOpen={false}
             planOnly={false}
-            onSelect={setSelected}
+            onSelect={choose}
             onOpen={open}
           />
         ) : (
@@ -308,7 +321,10 @@ export function DesignGraphView({
                   </button>
                 </p>
               )}
-              <button className="text-link" onClick={() => open(chosen.id)}>
+              <button
+                className="button primary"
+                onClick={() => open(chosen.id)}
+              >
                 {chosen.type === "group"
                   ? "Show its records"
                   : chosen.type === "record"
@@ -323,8 +339,8 @@ export function DesignGraphView({
             {(data?.nodes ?? []).map((n) => (
               <li key={n.id}>
                 <button
-                  aria-pressed={selected === n.id}
-                  onClick={() => setSelected(n.id)}
+                  aria-pressed={shownId === n.id}
+                  onClick={() => choose(n.id)}
                   onDoubleClick={() => open(n.id)}
                 >
                   <strong>{n.label}</strong>{" "}

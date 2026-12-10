@@ -590,10 +590,16 @@ export type PlanItem = z.infer<typeof planItemSchema>;
  * files alike), so its text changes only when the record does, however a
  * change added its fields. A record the schema would change keeps its own
  * order. */
-export function canonicalPlanItem<T extends { id: string }>(item: T): T {
-  const parsed = planItemSchema.safeParse(item);
+export const canonicalPlanItem = <T extends { id: string }>(item: T): T =>
+  canonicalFrom(item, planItemSchema.safeParse(item));
+/** `canonicalPlanItem` of `item` from the plan-item schema's result for it
+ * (`planItemSchema.safeParse(item)`), already made. */
+export function canonicalFrom<T>(
+  item: T,
+  parsed: { success: boolean; data?: unknown },
+): T {
   return parsed.success && sameSortedJson(parsed.data, item)
-    ? (parsed.data as unknown as T)
+    ? (parsed.data as T)
     : item;
 }
 /** Which earlier revision a document link is compared with, and what it truthfully is. */

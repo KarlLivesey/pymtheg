@@ -49,6 +49,7 @@ export function CodeGraphCanvas({
   nodes,
   edges,
   selected,
+  shown = null,
   showOpen,
   planOnly,
   onSelect,
@@ -57,6 +58,9 @@ export function CodeGraphCanvas({
   nodes: DrawnNode[];
   edges: DrawnEdge[];
   selected: string | null;
+  /** With no node selected, the node a panel beside shows: marked as the
+   * chosen one, without dimming the rest as a selection does. */
+  shown?: string | null;
   showOpen: boolean;
   /** Dim the nodes that hold no planned item. */
   planOnly: boolean;
@@ -238,13 +242,15 @@ export function CodeGraphCanvas({
               if (!p) return null;
               const dim =
                 selected && node.id !== selected && !near.has(node.id);
+              const chosen = node.id === (selected ?? shown);
               return (
                 <g
                   key={node.id}
-                  className={`code-graph-node type-${node.type} ${node.plan ? "in-plan" : ""} ${node.id === selected ? "selected" : ""} ${dim || (planOnly && !node.plan && node.type !== "planned") ? "dim" : ""}`}
+                  className={`code-graph-node type-${node.type} ${node.plan ? "in-plan" : ""} ${chosen ? "selected" : ""} ${dim || (planOnly && !node.plan && node.type !== "planned") ? "dim" : ""}`}
                   transform={`translate(${p.x} ${p.y})`}
                   role="button"
                   tabIndex={0}
+                  aria-pressed={chosen}
                   aria-label={`${node.label}, ${node.detail}`}
                   data-node={node.id}
                   onClick={() => onSelect(node.id)}

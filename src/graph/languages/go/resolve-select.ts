@@ -265,7 +265,8 @@ export function selectName(
   let result: Selection | undefined;
   while (pending.length) {
     if (++runs > MAX_VARIANT_RUNS) {
-      result = { kind: "unknown" };
+      // A limit, not an answer: never kept as one (a cut).
+      result = cut(r, { kind: "unknown" as const });
       break;
     }
     const choice = pending.pop()!;
@@ -350,11 +351,12 @@ export function selectIn(
     level.length || library.some((item) => item.at >= depth);
     depth++
   ) {
-    if (
-      depth > MAX_EMBED_DEPTH ||
-      level.length > MAX_EMBED_PATHS ||
-      (externalAt !== undefined && externalAt <= depth)
-    ) {
+    if (depth > MAX_EMBED_DEPTH || level.length > MAX_EMBED_PATHS) {
+      // A limit, not an answer: never kept as one (a cut).
+      result = cut(r, { kind: "unknown" as const });
+      break;
+    }
+    if (externalAt !== undefined && externalAt <= depth) {
       result = { kind: "unknown" };
       break;
     }
