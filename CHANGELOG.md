@@ -1,5 +1,32 @@
 # Changes
 
+## 0.6.12
+
+Studio stays responsive while a large design loads or reloads, uses far less memory afterwards, and record search, link adds and the first screen are faster on large designs.
+
+### New
+
+- Studio's start-up design load runs in a process of its own, so the page and every other request answer while it loads (#1360)
+- A full reload after a large outside edit also runs in that process: at 100,000 records Studio keeps about 200 MB instead of 1.2 GB and keeps answering, where it used to block for about 23 s; the MCP server gets the same (#1389, #1391)
+- Record search at 100,000 records answers in about 0.85 s instead of 1.9 s, and other record pages about twice as fast, because the design folder check renews in the background (#1385)
+- Studio's first screen at 10,000 records paints in under 2 s: a project with no code links skips the code checks (#1388), and code checks are kept between reads while the code is watched (#1379)
+- Adding a batch of 50 code links takes about 0.4 s instead of 1.1 s at 10,000 records and 1.7 s instead of 2.4 s at 100,000 (#1387)
+- The start-up load is about 0.8 s faster at 100,000 records (#1386) and uses less memory at its peak (#1382)
+- The record detail keeps the page's heading and actions at the top as the records list scrolls (#1384)
+- Open work is counted from each plan document's summary, so work answers stay quick after a save (#1376)
+- Plan drift on large projects no longer takes tens of seconds (#1378)
+- A Rust edit re-indexes faster on large projects by reusing each record's stored link data (#1372)
+
+### Fixes
+
+- A TypeScript file nested too deeply to analyse now fails the same way on every run, and a deeply nested tsconfig no longer stops the whole index (#1383, #1390)
+- The file watch recovers when the system's event queue overflows, so no change is silently missed (#1377)
+- Auto-sync no longer stalls after a change to ignore rules (#1380), and a burst of many changed files can no longer grow its pending list without bound (#1381)
+
+### Stored data
+
+- Each project re-reads its plan documents once after the upgrade (#1376)
+
 ## 0.6.11
 
 Saving a large design is much faster and no longer rewrites files you did not change, Studio's screens after a save answer in a fraction of the time, and Rust and Go projects re-index faster after an edit.

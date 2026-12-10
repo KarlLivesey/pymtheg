@@ -514,6 +514,62 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
       (await call(client, "read_architecture", { section: "summary" }))
         .revision,
     );
+    // A links add saves in its worker, which watches nothing: the save's
+    // files are registered with this server's watch through it, so their
+    // notices are taken as its own and the read after the add is vouched
+    // for rather than checked in full. The first link, which makes the
+    // links folder, is added before the watch starts, so the check the
+    // watch vouches from has read that folder.
+    const { setVouchClock, vouchedChecks, vouchedReads, ownNoticesTaken } =
+      await import("../dist/architecture/design-vouch.js");
+    const { until } = await import("./until.mjs");
+    await writeFile(
+      join(root, "f1.ts"),
+      "export function after() {}\nexport function later() {}\n",
+    );
+    const add = async (selector) => {
+      const added = await call(client, "requirement_links", {
+        action: "add",
+        record: "plan:F1",
+        selector,
+        wait: true,
+      });
+      assert.equal(added.state, "complete", JSON.stringify(added));
+    };
+    // A links read's worker checks the design folder itself unless this
+    // server's watch vouches for it.
+    const listChecks = async () => {
+      const listed = await call(client, "requirement_links", {
+        action: "list",
+        wait: true,
+      });
+      assert.equal(listed.state, "complete", JSON.stringify(listed));
+      return [...workspace.links.jobs.values()].at(-1).designChecks;
+    };
+    await add("after");
+    assert.ok((await listChecks()) > 0);
+    await agentWorkspace.watchDesignFolder(workspace);
+    // A stopped clock: the vouch is never too old to take.
+    const restoreClock = setVouchClock(() => 0);
+    try {
+      await call(client, "read_architecture", { section: "summary" });
+      assert.equal(await listChecks(), 0);
+      const [checks, reads, taken] = [
+        vouchedChecks(hooked),
+        vouchedReads(hooked),
+        ownNoticesTaken(hooked),
+      ];
+      await add("later");
+      // A hang backstop, counted in polls: the save's notices arrive.
+      let polls = 0;
+      await until(() => ownNoticesTaken(hooked) > taken || ++polls > 30_000);
+      assert.ok(ownNoticesTaken(hooked) > taken, "no notice taken as own");
+      await call(client, "read_architecture", { section: "summary" });
+      assert.equal(vouchedChecks(hooked), checks);
+      assert.ok(vouchedReads(hooked) > reads);
+    } finally {
+      restoreClock();
+    }
   } finally {
     await agentWorkspace.close(workspace);
     await client.close();
