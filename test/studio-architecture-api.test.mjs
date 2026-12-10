@@ -2309,9 +2309,15 @@ test("a planning record shows its requirement links to code and their state afte
     restoreClock = () => {};
   await withStudio(
     async ({ app, ok, root }) => {
-      const { vouchLifetimeMs, vouchedReads, vouchedChecks } = await import(
-        "../dist/architecture/design-vouch.js"
-      );
+      const {
+        vouchLifetimeMs,
+        vouchedReads,
+        vouchedChecks,
+        renewalEnded,
+        renewVouchWith,
+        vouchRenewals,
+      } = await import("../dist/architecture/design-vouch.js");
+      const { written } = await import("../dist/architecture/design-marks.js");
       const { designLockWaited } = await import(
         "../dist/architecture/design-lock.js"
       );
@@ -2350,6 +2356,63 @@ test("a planning record shows its requirement links to code and their state afte
           }
         };
         await ok("overview");
+        // Past the lifetime with nothing changed, a read is answered at once
+        // (vouched for) and starts the vouch's renewal, a read-only check off
+        // the main thread: the read after it is vouched for, with no check.
+        const counts = () => [
+          vouchedChecks(app.service.root),
+          vouchedReads(app.service.root),
+        ];
+        now = vouchLifetimeMs;
+        const [checksAt, readsAt] = counts();
+        await ok("overview");
+        assert.deepEqual(counts(), [checksAt + 1, readsAt + 1]);
+        await renewalEnded(app.service.root);
+        await ok("overview");
+        assert.deepEqual(counts(), [checksAt + 1, readsAt + 2]);
+        // A renewal's answer, the folder found as the store holds it, renews
+        // the vouch only when the watch counted nothing meanwhile and the
+        // digest the folder was compared with is the vouch's.
+        const heldNow = () => {
+          const db = new DatabaseSync(storagePath(root, "planning"), {
+            readOnly: true,
+          });
+          try {
+            return String(
+              db.prepare("SELECT value FROM meta WHERE key = ?").get(written)
+                .value,
+            );
+          } finally {
+            db.close();
+          }
+        };
+        const renewsWith = async (meanwhile, digest = heldNow()) => {
+          await ok("overview");
+          const before = vouchRenewals(app.service.root);
+          let answer;
+          renewVouchWith(
+            app.service.root,
+            () => new Promise((resolve) => (answer = resolve)),
+          );
+          await meanwhile();
+          answer({ matched: true, folders: [""], digest });
+          await renewalEnded(app.service.root);
+          return vouchRenewals(app.service.root) - before;
+        };
+        assert.equal(await renewsWith(async () => {}), 1);
+        const record = join(root, ".pymtheg/design/plan/records/R1.json");
+        assert.equal(
+          await renewsWith(async () => {
+            const noticed = app.design.noticed;
+            await writeFile(record, await readFile(record, "utf8"));
+            await until(() => app.design.noticed > noticed);
+          }),
+          0,
+        );
+        while (app.design.loading) await app.design.loading;
+        assert.equal(await renewsWith(async () => {}, "another folder"), 0);
+        // Not renewed: the next read checks in full, and vouches again.
+        await ok("overview");
         // The watch's events lost, as a full kernel queue loses them.
         for (const watcher of app.design.watch.watchers.values())
           watcher.close();
@@ -2364,31 +2427,22 @@ test("a planning record shows its requirement links to code and their state afte
         );
         await ok("overview");
         assert.equal(await titleOf(), "Kept");
-        // Past the vouch's lifetime a read checks in full. A read joining
-        // that check just within the lifetime does not take its outcome when
-        // it ends past it: it checks on its own after it.
-        const holder = new DatabaseSync(
-          join(dirname(storagePath(root, "planning")), "design.lock"),
-        );
-        holder.exec("BEGIN IMMEDIATE");
-        now = vouchLifetimeMs;
-        const { reusedReadChecks } = await import(
-          "../dist/architecture/design-sync.js"
-        );
-        const checksBefore = vouchedChecks(app.service.root),
-          reusedBefore = reusedReadChecks();
-        const older = loadDesignTextForRead(app.service.root);
-        await designLockWaited(root, (w) => w.queued + w.polling === 1);
-        now = 2 * vouchLifetimeMs - 1;
-        const later = loadDesignTextForRead(app.service.root);
-        now = 2 * vouchLifetimeMs + 2000;
-        holder.exec("ROLLBACK");
-        holder.close();
-        await Promise.all([older, later]);
+        // Past the vouch's lifetime, a read it still holds for exactly is
+        // answered at once and starts one renewal, which a read meanwhile
+        // does not start again. The renewal never loads: the edit whose
+        // notice was lost makes it withdraw the vouch, and the next read
+        // checks in full and loads it.
+        now = 2 * vouchLifetimeMs;
+        const [checksBefore, readsBefore] = counts();
+        assert.equal(await loadDesignTextForRead(app.service.root), "current");
+        now = 3 * vouchLifetimeMs - 1;
+        assert.equal(await loadDesignTextForRead(app.service.root), "current");
+        assert.deepEqual(counts(), [checksBefore + 1, readsBefore + 2]);
+        await renewalEnded(app.service.root);
+        assert.equal(await titleOf(), "Kept");
+        now = 3 * vouchLifetimeMs + 2000;
+        await ok("overview");
         assert.equal(vouchedChecks(app.service.root), checksBefore + 2);
-        // Each check made before the lock was taken began more than the
-        // lifetime before it: the folder is checked again under the lock.
-        assert.equal(reusedReadChecks(), reusedBefore);
         assert.equal(await titleOf(), "Unnoticed");
         // A folder made with its notice lost is read by the next full
         // check, but not watched: no read is vouched for while it is there.
@@ -2409,7 +2463,9 @@ test("a planning record shows its requirement links to code and their state afte
         };
         await mkdir(notes);
         await writeFile(join(notes, "a.md"), "First\n");
-        now = 4 * vouchLifetimeMs;
+        now = 5 * vouchLifetimeMs;
+        await ok("overview");
+        await renewalEnded(app.service.root);
         await ok("overview");
         assert.equal(await noteText(), "First\n");
         await writeFile(join(notes, "a.md"), "Second\n");
