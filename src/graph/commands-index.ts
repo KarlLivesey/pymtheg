@@ -21,6 +21,7 @@ import {
   trackedRegistry,
   type ModuleCall,
 } from "./commands-tracking.js";
+import { indexResultOptions } from "./index-options.js";
 import { indexProject, type IndexReport } from "./indexer.js";
 import type { LanguageRegistry } from "./registry.js";
 import {
@@ -93,13 +94,7 @@ export async function runCommandIndex(
   input: CommandIndexInput,
 ): Promise<CommandIndexResult> {
   const { request, options, signal, root, registry, settings } = input;
-  const {
-    toolchains,
-    rustManifest,
-    rustAllFeatures,
-    rustInputs,
-    rustSettingsHash,
-  } = settings;
+  const { toolchains, rustSettingsHash } = settings;
   const toolchainOn = Object.keys(toolchains).length > 0;
   const currentStore = input.store;
   let { inventory, metadata, invalidatedRustKey } = input;
@@ -222,13 +217,12 @@ export async function runCommandIndex(
           }
         : {}),
       sourceFilter: input.sourceFilter,
-      fetchDependencies:
-        (request.dependencyAnswers?.rust ?? settings.dependencies?.rust) !==
-        "no",
-      // Only an explicit index asks the package managers online again.
-      ...(request.command !== "index" && {
-        refreshDependencies: false,
-        retryFailures: false,
+      ...indexResultOptions({
+        explicitIndex: request.command === "index",
+        rustAnswer: request.dependencyAnswers?.rust,
+        settings,
+        toolchainDirectory: input.toolchainDirectory,
+        toolsDirectory: input.toolsDirectory,
       }),
       ...(run
         ? {
@@ -249,18 +243,6 @@ export async function runCommandIndex(
         });
       },
       ...(options.signal || toolchainOn ? { signal } : {}),
-      ...(toolchainOn
-        ? {
-            toolchains,
-            toolchainDirectory: input.toolchainDirectory,
-            toolsDirectory: input.toolsDirectory,
-            ...(rustManifest === undefined ? {} : { rustManifest }),
-            ...(rustAllFeatures ? { rustAllFeatures } : {}),
-            ...(rustInputs && toolchains.rust !== undefined
-              ? { rustInputs }
-              : {}),
-          }
-        : {}),
     });
     const report = indexed;
     signal.throwIfAborted();
