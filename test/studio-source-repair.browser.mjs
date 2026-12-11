@@ -52,9 +52,6 @@ try {
     .locator(".architecture-row")
     .filter({ hasText: "Charge once" })
     .click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
   const form = page.getByRole("region", { name: "Planning record" }),
     old = form.getByRole("region", {
       name: "Source link source:old.pym#charge",

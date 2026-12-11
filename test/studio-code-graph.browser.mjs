@@ -239,7 +239,6 @@ try {
     .getByRole("button", { name: /^Compute the total/ })
     .first()
     .click();
-  await page.getByRole("button", { name: "Edit planning record" }).click();
   const editForm = page.getByRole("region", { name: "Planning record" });
   await expect(editForm.getByLabel("Shown status")).toContainText(
     "Shown as built",

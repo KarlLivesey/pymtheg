@@ -83,10 +83,14 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "Restart and read the same value.",
   );
-  // Editing is the record's main action: the view's one primary button.
+  // A record opens in its form, idle until edited: saving is the view's
+  // one primary action, and Edit is not a separate step.
   await expect(
     page.locator(".architecture-workspace .button.primary:visible"),
-  ).toHaveText(["Edit planning record"]);
+  ).toHaveText(["Save planning record"]);
+  await expect(
+    form.getByRole("button", { name: "Save planning record", exact: true }),
+  ).toBeDisabled();
   await expect(page.locator(".architecture-detail")).toContainText(
     "No supporting evidence recorded.",
   );
@@ -95,9 +99,6 @@ try {
     path: browserEvidence("product-audit/planning-overview.png"),
     fullPage: true,
   });
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
   // A record saved without an ID got the first readable one.
   await expect(form.getByLabel("Record ID")).toHaveValue("R1");
   // Save and Cancel are with the title, in view when the form opens at
@@ -220,10 +221,7 @@ try {
   await expect(placed).toContainText("Part of: Keep accepted writes");
   await expect(placed).toContainText("src/cart.ts");
   await expect(page.locator(".architecture-detail")).toContainText("calls");
-  // Saved and read back: the form shows it still requires its parts.
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
+  // Saved, then opened again: its form still requires its parts.
   await expect(
     form.getByLabel("Built only when all its parts are"),
   ).toBeChecked();

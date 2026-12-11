@@ -89,9 +89,6 @@ try {
     .locator(".architecture-row")
     .filter({ hasText: "Charge every order once" })
     .click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
-    .click();
   await expect(link).toContainText(
     "This component or a current dependency changed since this plan was saved:",
   );
@@ -149,9 +146,6 @@ try {
   await page
     .locator(".architecture-row")
     .filter({ hasText: "Charge every order once" })
-    .click();
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
     .click();
   await link
     .getByRole("button", { name: "Open pay.pym in source editor", exact: true })

@@ -143,8 +143,8 @@ export function ArchitectureView({
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>();
   // A session adopted from the form shown with a record stays in the
-  // record's pane under that form's key; a cancelled shown form stays
-  // closed for that record until another is shown.
+  // record's pane under that form's key. A record whose edit was saved or
+  // cancelled is shown read-only until a record is opened again.
   const [planInDetail, setPlanInDetail] = useState(false),
     [planKey, setPlanKey] = useState(""),
     [dismissedForm, setDismissedForm] = useState("");
@@ -248,7 +248,18 @@ export function ArchitectureView({
     !draft.restored &&
     view === "records" &&
     detail.revision === activeRevision &&
-    dismissedForm !== shownFormKey;
+    dismissedForm !== detail.entity.id;
+  // The record a save opens is shown read-only, as after Cancel.
+  const [dismissSaved, setDismissSaved] = useState(false);
+  if (useChanged([detail]) && detail) {
+    if (dismissSaved) {
+      setDismissSaved(false);
+      setDismissedForm(detail.entity.id);
+    } else if (dismissedForm) setDismissedForm("");
+  }
+  function dismissShown() {
+    if (detail) setDismissedForm(detail.entity.id);
+  }
   function adoptShownForm(base: string) {
     if (planning || !shownPlan) return;
     setDraftBase(base);
@@ -311,6 +322,7 @@ export function ArchitectureView({
       if (id) {
         clearFilters();
         setView("records");
+        setDismissSaved(true);
         await inspect(id, loaded.index);
       }
       if (warning) setRecoveryWarning(warning);
@@ -591,6 +603,7 @@ export function ArchitectureView({
           onCancel={() => {
             draft.keep();
             setPlanning(false);
+            dismissShown();
           }}
           onDraft={(item) =>
             draft.persist({
@@ -622,7 +635,7 @@ export function ArchitectureView({
               onCancel={() => {
                 draft.keep();
                 setPlanning(false);
-                setDismissedForm(planKey);
+                dismissShown();
               }}
               onDraft={(item) =>
                 draft.persist({
@@ -649,7 +662,7 @@ export function ArchitectureView({
                 initial={shownPlan.item}
                 targetRecord={shownPlan.target}
                 onBaseChanged={adoptShownForm}
-                onCancel={() => setDismissedForm(shownFormKey)}
+                onCancel={dismissShown}
                 onDraft={(item) => {
                   adoptShownForm(detail.revision);
                   draft.persist({
