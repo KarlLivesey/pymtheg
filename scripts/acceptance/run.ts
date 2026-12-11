@@ -9,7 +9,7 @@
 //   --scenarios a-node-only,b-node-git,...   subset (default: all; an unknown name is an error)
 //   --tarball PATH                           reuse a packed tarball (skip build)
 //   --pack-only                              build the tarball, print `TARBALL=<path>`, stop
-//   --out DIR                                result directory (default $PYM_SCRATCH/pymtheg-acceptance, or a temporary folder)
+//   --out DIR                                result directory; the report goes to its own run-<id> folder inside (default $PYM_SCRATCH/pymtheg-acceptance, or a temporary folder)
 //   --commit SHA                             recorded in the result (the mirror has no .git)
 //   --restic DIR                             restic checkout (default ~/pymtheg-dev/corpora/restic)
 //   --keep-images                            do not remove images this harness pulled
@@ -22,11 +22,16 @@
 //   pymtheg-dev --name X -- sh -c 'node scripts/acceptance/run.ts --list-images | xargs -n1 docker pull -q'
 // and remove them afterwards with the same list and `docker image rm`.
 //
-// It builds the tarball as a release would (npm ci, npm run build, npm pack)
-// in a throwaway node:24 container, then runs each scenario in a fresh
-// container started from an official node image with nothing else installed,
-// as the unprivileged `node` user. Only the install step has network; the
-// container is disconnected from every network before the remaining steps.
+// It pulls every missing image while it builds the tarball as a release would
+// (npm ci, npm run build, npm pack) in a throwaway node:24 container, then
+// runs all selected scenarios at once, each in a fresh container started from
+// an official node image with nothing else installed, as the unprivileged
+// `node` user. Only the install step has network; the container is
+// disconnected from every network before the remaining steps.
+//
+// The report goes to a folder of its own, <out>/run-<run id>/latest.{json,md},
+// printed as `REPORT=<folder>` at the end, so runs sharing --out never read
+// each other's verdicts.
 //
 // Exit status: 0 every required step passes; 2 no failures but known gaps
 // remain (named chunks still in flight); 1 a required step fails; 3 harness
@@ -38,16 +43,13 @@
 // this harness, its owner and the run's pid; a container's own process is a
 // bounded `sleep`, so even a lost container removes itself (--rm). At start-up
 // the harness removes only its OWN owner's containers whose run has died.
-// The harness pulls an image only when it is absent, and records every image
-// it pulls; images it did not pull are never removed. A recorded image is
-// removed by the last run to finish, once no container (of any run) uses it.
-// The list is shared in ~/.cache/pymtheg-acceptance.
+// Images are shared between overlapping runs as images.ts describes: a run's
+// clean-up never removes an image another live run has registered.
 import "../isolated-home.mjs";
 import { spawnSync, spawn } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
   writeFileSync,
   existsSync,
@@ -62,6 +64,13 @@ import type {
   ChildProcess,
   SpawnSyncOptionsWithStringEncoding,
 } from "node:child_process";
+import {
+  acquireImage,
+  exec,
+  harnessAlive,
+  releaseImages,
+  running,
+} from "./images.ts";
 
 /** One clean-machine scenario: the image it starts from and what it proves. */
 type Scenario = {
@@ -117,6 +126,8 @@ const RESTIC = resolve(
   opt("--restic", join(homedir(), "pymtheg-dev/corpora/restic")),
 );
 const RUN_ID = randomBytes(4).toString("hex");
+/** This run's own report folder: runs sharing --out never read each other's verdicts. */
+const RUN_OUT = join(OUT, `run-${RUN_ID}`);
 const OWNER = `${userInfo().username}@${hostname()}`;
 const LABELS = [
   "--label",
@@ -132,7 +143,7 @@ const LABELS = [
 const LIFETIME = ["sleep", "14400"];
 const BASE = "node:24-bookworm-slim";
 const BUILD_IMAGE = "node:24.21.0-bookworm-slim";
-/** Official images the Go and Rust toolchains are copied from (scenario c). */
+/** Official images the Go and Rust toolchains are mounted from, read-only (scenario c). */
 const TOOLCHAIN_SOURCES: [string, string[]][] = [
   ["golang:1-bookworm", ["/usr/local/go"]],
   ["rust:1-slim-bookworm", ["/usr/local/cargo", "/usr/local/rustup"]],
@@ -157,7 +168,7 @@ const SCENARIOS: Scenario[] = [
     image: BASE,
     setup: "toolchains",
     proves:
-      "Same as (a) with Go and Rust toolchains (copied from the official golang and rust images) on PATH: the source-only graph is identical and nothing runs them by default; on a separately trusted Go checkout, `go` runs and upgrades links until the route is turned off.",
+      "Same as (a) with Go and Rust toolchains (mounted read-only from the official golang and rust images) on PATH: the source-only graph is identical and nothing runs them by default; on a separately trusted Go checkout, `go` runs and upgrades links until the route is turned off.",
   },
   {
     id: "d-global",
@@ -279,9 +290,19 @@ function add(scenario: string, step: string, fields: Partial<Row>) {
 
 // ------------------------------------------------------------------ containers and images
 
-function run(image: string, name: string, extra: string[] = []) {
-  // --pull never: the image was pulled (and recorded) by ensureImage; never re-pull here.
-  const r = docker(
+/** A docker command that does not block the other scenarios; a failure is logged. */
+async function dockerAsync(...args: string[]) {
+  const r = await exec("docker", args);
+  if (r.status !== 0)
+    log(
+      `docker ${args.slice(0, 4).join(" ")} → ${r.status}\n${r.stderr.slice(-2000)}`,
+    );
+  return r;
+}
+
+async function run(image: string, name: string, extra: string[] = []) {
+  // --pull never: the image was pulled (and registered) by acquireImage; never re-pull here.
+  const r = await dockerAsync(
     "run",
     "-d",
     "--rm",
@@ -319,101 +340,25 @@ function reapOrphans() {
     .filter(Boolean);
   for (const row of rows) {
     const [name, pid] = row.split(" ");
-    let alive = false;
-    try {
-      // A run of an older checkout (run.mjs) on the same server is alive too.
-      alive = /scripts\/acceptance\/run\.(?:ts|mjs)/.test(
-        readFileSync(`/proc/${pid}/cmdline`, "utf8"),
-      );
-    } catch {
-      // No such process: the recorded run is dead.
-    }
-    if (!alive) {
+    if (!harnessAlive(pid!)) {
       log(`removing leftover ${name} (its run, pid ${pid}, has ended)`);
       dockerQuiet("rm", "-f", name!);
     }
   }
 }
 
-/**
- * Images pulled by any run of this harness (this owner), shared between
- * overlapping runs in a small locked file, so whichever run finishes last
- * removes an image once no container uses it.
- */
-const STATE = join(homedir(), ".cache/pymtheg-acceptance");
-const PULLED_FILE = join(STATE, "pulled-images");
-function withLock<T>(fn: () => T): T {
-  mkdirSync(STATE, { recursive: true });
-  const lock = join(STATE, "lock");
-  for (let i = 0; i < 300; i++) {
-    try {
-      mkdirSync(lock);
-      try {
-        return fn();
-      } finally {
-        rmSync(lock, { recursive: true, force: true });
-      }
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-      // A lock older than ten minutes belongs to a dead run.
-      try {
-        if (Date.now() - statSync(lock).mtimeMs > 600_000)
-          rmSync(lock, { recursive: true, force: true });
-      } catch {
-        // Another run removed or replaced the lock; retry.
-      }
-      spawnSync("sleep", ["0.1"]);
-    }
-  }
-  throw Error("could not take " + lock);
-}
-const readPulled = () =>
-  existsSync(PULLED_FILE)
-    ? readFileSync(PULLED_FILE, "utf8").split("\n").filter(Boolean)
-    : [];
-function ensureImage(image: string) {
-  if (dockerQuiet("image", "inspect", image).status === 0) return true;
-  const r = docker("pull", "-q", image);
-  // This run pulled it, so it was absent a moment ago: it is ours to clean
-  // up, whatever was on the server when the run started (another run may
-  // have removed an image that was present then).
-  if (r.status === 0)
-    withLock(() => {
-      if (!readPulled().includes(image))
-        writeFileSync(PULLED_FILE, [...readPulled(), image].join("\n") + "\n");
-    });
-  return r.status === 0;
-}
-function removeUnusedPulledImages() {
-  withLock(() => {
-    const keep: string[] = [];
-    for (const image of readPulled()) {
-      if (
-        dockerQuiet(
-          "ps",
-          "-a",
-          "-q",
-          "--filter",
-          `ancestor=${image}`,
-        ).stdout.trim()
-      ) {
-        log(`keeping ${image}: still used by a container`);
-        keep.push(image);
-      } else if (
-        dockerQuiet("image", "inspect", image).status === 0 &&
-        dockerQuiet("image", "rm", image).status !== 0
-      )
-        keep.push(image);
-    }
-    writeFileSync(PULLED_FILE, keep.length ? keep.join("\n") + "\n" : "");
-  });
+/** Every image this run needs, each pulled (if absent) once, all at the same time, while the tarball builds. */
+const images = new Map<string, ReturnType<typeof acquireImage>>();
+function image(name: string) {
+  if (!images.has(name)) images.set(name, acquireImage(name));
+  return images.get(name)!;
 }
 
 let cleaned = false;
 function cleanup() {
   if (cleaned) return;
   cleaned = true;
-  for (const child of children) {
+  for (const child of [...children, ...running]) {
     try {
       child.kill("SIGKILL");
     } catch {
@@ -421,12 +366,11 @@ function cleanup() {
     }
   }
   for (const c of [...containers]) removeContainer(c);
-  if (!flag("--keep-images"))
-    try {
-      removeUnusedPulledImages();
-    } catch (e) {
-      log("image cleanup: " + (e as Error).message);
-    }
+  try {
+    releaseImages(!flag("--keep-images"), log);
+  } catch (e) {
+    log("image cleanup: " + (e as Error).message);
+  }
   rmSync(SCRATCH, { recursive: true, force: true });
 }
 for (const [signal, code] of [
@@ -454,9 +398,10 @@ for (const stream of [process.stdout, process.stderr])
 async function buildTarball() {
   const given = opt("--tarball", null);
   if (given) return resolve(given);
-  if (!ensureImage(BUILD_IMAGE)) throw Error("cannot pull " + BUILD_IMAGE);
+  const pulled = await image(BUILD_IMAGE);
+  if (!pulled.ok) throw Error(`cannot pull ${BUILD_IMAGE}: ${pulled.note}`);
   const name = `pymtheg-acc-build-${RUN_ID}`;
-  if (run(BUILD_IMAGE, name).status !== 0)
+  if ((await run(BUILD_IMAGE, name)).status !== 0)
     throw Error("cannot start the build container");
   docker("exec", name, "mkdir", "-p", "/build");
   // Copy the source tree only: no node_modules, build output, evidence or research.
@@ -645,10 +590,20 @@ const TOOLCHAIN_ENV = [
   "-e",
   "CARGO_HOME=/usr/local/cargo",
 ];
-/** Root-only preparation with network, before the scenario's own install step. */
-function setup(s: Scenario, name: string) {
+/**
+ * The Go and Rust toolchains, mounted read-only straight from their official
+ * images: nothing is copied, so scenario c starts as fast as the others.
+ */
+const TOOLCHAIN_MOUNTS = TOOLCHAIN_SOURCES.flatMap(([source, paths]) =>
+  paths.flatMap((path) => [
+    "--mount",
+    `type=image,source=${source},target=${path},image-subpath=${path.slice(1)}`,
+  ]),
+);
+/** Root-only preparation before the scenario's own install step. */
+async function setup(s: Scenario, name: string) {
   if (s.setup === "git") {
-    const r = docker(
+    const r = await dockerAsync(
       "exec",
       "-u",
       "root",
@@ -665,28 +620,7 @@ function setup(s: Scenario, name: string) {
         };
   }
   if (s.setup === "toolchains") {
-    const copied: string[] = [];
-    for (const [image, paths] of TOOLCHAIN_SOURCES) {
-      if (!ensureImage(image))
-        return { ok: false, note: `cannot pull ${image}` };
-      const source = `pymtheg-acc-src-${image.split(":")[0]}-${RUN_ID}`;
-      if (
-        docker("create", "--pull", "never", "--name", source, ...LABELS, image)
-          .status !== 0
-      )
-        return { ok: false, note: `cannot create ${source}` };
-      containers.add(source);
-      for (const path of paths) {
-        const r = sh("sh", [
-          "-c",
-          `docker cp ${source}:${path} - | docker cp - ${name}:/usr/local`,
-        ]);
-        if (r.status !== 0) return { ok: false, note: `copy ${path} failed` };
-      }
-      removeContainer(source);
-      copied.push(image);
-    }
-    const v = docker(
+    const v = await dockerAsync(
       "exec",
       ...TOOLCHAIN_ENV,
       name,
@@ -697,30 +631,42 @@ function setup(s: Scenario, name: string) {
     return v.status === 0
       ? {
           ok: true,
-          note: `${copied.join(", ")}: ${v.stdout.trim().split("\n").join("; ")}`,
+          note: `${TOOLCHAIN_SOURCES.map(([source]) => source).join(", ")}: ${v.stdout.trim().split("\n").join("; ")}`,
         }
       : { ok: false, note: "toolchain check failed: " + v.stderr.slice(-300) };
   }
   return { ok: true, note: "" };
 }
 
+/** The images a scenario's container needs. */
+const scenarioImages = (s: Scenario) => [
+  s.image,
+  ...(s.setup === "toolchains"
+    ? TOOLCHAIN_SOURCES.map(([toolchain]) => toolchain)
+    : []),
+];
+
 async function runScenario(s: Scenario, tgz: string) {
   log(`scenario ${s.id} (${s.image})`);
-  if (!ensureImage(s.image)) {
-    add(s.id, "image", {
-      command: `docker pull ${s.image}`,
-      reason: `image ${s.image} is not available`,
-    });
-    return;
+  for (const needed of scenarioImages(s)) {
+    const pulled = await image(needed);
+    if (!pulled.ok) {
+      add(s.id, "image", {
+        command: `docker pull ${needed}`,
+        reason: `image ${needed} is not available: ${pulled.note}`,
+      });
+      return;
+    }
   }
   const name = `pymtheg-acc-${s.id.replace(/[^a-z0-9-]/g, "")}-${RUN_ID}`;
-  const started = run(s.image, name, [
+  const started = await run(s.image, name, [
     // npm's own folder (cache, npx store) in memory: npm's installs write
     // thousands of small files, and on the server's shared disk overlapping
     // runs made each install about four times slower. The scenario's writes
     // there are still checked (writes-outside-project searches it too).
     "--tmpfs",
     "/home/node/.npm:exec,size=4g",
+    ...(s.setup === "toolchains" ? TOOLCHAIN_MOUNTS : []),
     "--user",
     "node",
     "--memory",
@@ -736,9 +682,9 @@ async function runScenario(s: Scenario, tgz: string) {
   }
   try {
     const root = (...cmd: string[]) =>
-      docker("exec", "-u", "root", name, ...cmd);
-    root("mkdir", "-p", "/acc/pkg", "/acc/shims", "/acc/out");
-    docker("cp", tgz, `${name}:/acc/pkg/`);
+      dockerAsync("exec", "-u", "root", name, ...cmd);
+    await root("mkdir", "-p", "/acc/pkg", "/acc/shims", "/acc/out");
+    await dockerAsync("cp", tgz, `${name}:/acc/pkg/`);
     const driverModules = readdirSync(HERE).filter((f) =>
       /^driver(-[a-z]+)?\.ts$/.test(f),
     );
@@ -748,13 +694,13 @@ async function runScenario(s: Scenario, tgz: string) {
       "spawn-trace.cjs",
       "shim.sh",
     ])
-      docker("cp", join(HERE, f), `${name}:/acc/${f}`);
-    root(
+      await dockerAsync("cp", join(HERE, f), `${name}:/acc/${f}`);
+    await root(
       "sh",
       "-c",
       "for n in java javac quint tlc go cargo rustc rustup; do cp /acc/shim.sh /acc/shims/$n; done; chmod 755 /acc/shims/*",
     );
-    docker(
+    await dockerAsync(
       "cp",
       join(REPO, "test/fixtures/acceptance/sample"),
       `${name}:/home/node/project`,
@@ -764,23 +710,25 @@ async function runScenario(s: Scenario, tgz: string) {
         add(s.id, "restic-copy", { reason: `no restic checkout at ${RESTIC}` });
         return;
       }
-      docker("cp", RESTIC, `${name}:/home/node/restic`);
+      await dockerAsync("cp", RESTIC, `${name}:/home/node/restic`);
     }
     // The pinned corpora are read-only on the server and docker cp keeps modes.
-    root(
+    await root(
       "sh",
       "-c",
       "chown -R node:node /home/node /acc/out && chmod -R u+w /home/node",
     );
-    const nodeVersion = docker("exec", name, "node", "--version").stdout.trim();
+    const nodeVersion = (
+      await dockerAsync("exec", name, "node", "--version")
+    ).stdout.trim();
     if (s.setup) {
-      const { ok, note } = setup(s, name);
+      const { ok, note } = await setup(s, name);
       add(s.id, "setup-" + s.setup, {
         command:
           s.setup === "git"
             ? "apt-get install git (root, network)"
-            : "copy Go and Rust toolchains from official images",
-        network: true,
+            : "mount Go and Rust toolchains read-only from official images",
+        network: s.setup === "git",
         status: ok ? "pass" : "fail",
         reason: note,
       });
@@ -805,11 +753,17 @@ async function runScenario(s: Scenario, tgz: string) {
     );
     // Cut every network before any step after the install.
     const networks = JSON.parse(
-      docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", name)
-        .stdout || "{}",
+      (
+        await dockerAsync(
+          "inspect",
+          "-f",
+          "{{json .NetworkSettings.Networks}}",
+          name,
+        )
+      ).stdout || "{}",
     ) as Record<string, unknown>;
     for (const net of Object.keys(networks))
-      docker("network", "disconnect", "-f", net, name);
+      await dockerAsync("network", "disconnect", "-f", net, name);
     const runPhase = await dockerStream(
       [
         "exec",
@@ -826,7 +780,12 @@ async function runScenario(s: Scenario, tgz: string) {
       ],
       `${s.id}|`,
     );
-    const got = docker("exec", name, "cat", "/acc/out/results.jsonl");
+    const got = await dockerAsync(
+      "exec",
+      name,
+      "cat",
+      "/acc/out/results.jsonl",
+    );
     const rows = got.stdout
       .trim()
       .split("\n")
@@ -839,7 +798,8 @@ async function runScenario(s: Scenario, tgz: string) {
         reason: `driver exited ${install.code}/${runPhase.code} with ${rows.length} results: ${runPhase.out.slice(-300)}`,
       });
   } finally {
-    removeContainer(name);
+    await exec("docker", ["rm", "-f", name]);
+    containers.delete(name);
   }
 }
 
@@ -875,6 +835,10 @@ function compareGraphs() {
 // ------------------------------------------------------------------ report
 
 function report(tarball: TarballSummary, selected: Scenario[]) {
+  // Scenarios run at once and finish in any order; the report lists them in
+  // the fixed scenario order (a stable sort keeps each one's step order).
+  const order = ["0-build", ...SCENARIOS.map((s) => s.id)];
+  results.sort((a, b) => order.indexOf(a.scenario) - order.indexOf(b.scenario));
   const counts: Record<string, number> = {};
   for (const r of results) counts[r.status] = (counts[r.status] ?? 0) + 1;
   const requiredFails = results.filter(
@@ -900,8 +864,11 @@ function report(tarball: TarballSummary, selected: Scenario[]) {
       return row;
     }),
   };
-  mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, "latest.json"), JSON.stringify(doc, null, 2) + "\n");
+  mkdirSync(RUN_OUT, { recursive: true });
+  writeFileSync(
+    join(RUN_OUT, "latest.json"),
+    JSON.stringify(doc, null, 2) + "\n",
+  );
   const cell = (t: string | undefined) =>
     String(t ?? "")
       .replace(/\|/g, "\\|")
@@ -955,10 +922,11 @@ function report(tarball: TarballSummary, selected: Scenario[]) {
       );
     lines.push("");
   }
-  writeFileSync(join(OUT, "latest.md"), lines.join("\n"));
+  writeFileSync(join(RUN_OUT, "latest.md"), lines.join("\n"));
   log(
-    `verdict ${verdict}; ${JSON.stringify(counts)}; wrote ${OUT}/latest.{json,md}`,
+    `verdict ${verdict}; ${JSON.stringify(counts)}; wrote ${RUN_OUT}/latest.{json,md}`,
   );
+  if (!outputBroken) console.log(`REPORT=${RUN_OUT}`);
   return verdict;
 }
 
@@ -982,26 +950,27 @@ try {
       usage: true,
     });
   const selected = SCENARIOS.filter((s) => !wanted || wanted.includes(s.id));
+  const packOnly = flag("--pack-only");
+  const needed = new Set([
+    ...(opt("--tarball", null) ? [] : [BUILD_IMAGE]),
+    ...(packOnly ? [] : selected.flatMap(scenarioImages)),
+  ]);
   if (flag("--list-images")) {
-    const images = new Set([
-      ...(opt("--tarball", null) ? [] : [BUILD_IMAGE]),
-      ...selected.map((s) => s.image),
-      ...selected
-        .filter((s) => s.setup === "toolchains")
-        .flatMap(() => TOOLCHAIN_SOURCES.map(([image]) => image)),
-    ]);
-    console.log([...images].join("\n"));
+    console.log([...needed].join("\n"));
     rmSync(SCRATCH, { recursive: true, force: true });
     process.exit(0);
   }
   reapOrphans();
+  // Every missing image is pulled now, alongside the tarball build.
+  for (const name of needed) void image(name);
   const tgz = await buildTarball();
-  if (flag("--pack-only")) {
+  if (packOnly) {
     console.log(`TARBALL=${tgz}`);
     code = 0;
   } else {
     const tarball = inspectTarball(tgz);
-    for (const s of selected) await runScenario(s, tgz);
+    // Each scenario has its own container, so they all run at once.
+    await Promise.all(selected.map((s) => runScenario(s, tgz)));
     compareGraphs();
     const verdict = report(tarball, selected);
     code = verdict === "pass" ? 0 : verdict === "known-gaps" ? 2 : 1;
