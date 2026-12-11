@@ -92,15 +92,16 @@ export function writeFileRows(
   const insert = sql(
     "INSERT INTO graph_symbols VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,body=excluded.body",
   );
+  // Only the body of a symbol whose name and kind are unchanged: setting
+  // them as well rewrites every name and kind index entry of the row.
+  const updateBody = sql("UPDATE graph_symbols SET body=? WHERE id=?");
   for (const symbol of facts.symbols) {
     const body = JSON.stringify(symbol);
     const row = stored.get(symbol.id);
-    if (
-      row?.name === symbol.name &&
-      row.kind === symbol.kind &&
-      row.body === body
-    )
+    if (row?.name === symbol.name && row.kind === symbol.kind) {
+      if (row.body !== body) updateBody.run(body, symbol.id);
       continue;
+    }
     insert.run(symbol.id, file.path, symbol.name, symbol.kind, body);
   }
   const retained = new Set(facts.symbols.map((symbol) => symbol.id));
