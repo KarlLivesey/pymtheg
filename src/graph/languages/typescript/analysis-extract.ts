@@ -9,7 +9,6 @@ import type { Diagnostic, GraphFile, Json, ParseResult } from "../../types.js";
 import {
   CheckerInstantiationLimit,
   type CheckerStopSite,
-  flowLimit,
 } from "./checker-bound.js";
 import { CheckerLimit, extractFile, type RenameContext } from "./extract.js";
 import type { libraryReader } from "./library.js";
@@ -48,6 +47,7 @@ import {
   withoutUnknownCauses,
 } from "./analysis-results.js";
 import { isNestingFailure, isStackLimit } from "./nesting-limit.js";
+import type { SourceOrderCheck } from "./analysis-source-order.js";
 import { askedFile, forgetAsked, type Session } from "./analysis-session.js";
 
 /** The key of a stack overflow met outside a guarded checker lookup. */
@@ -55,6 +55,7 @@ const UNATTRIBUTED_LIMIT = "\u0000stack";
 
 /** What one project's extraction reads of its project's analysis. */
 export interface GroupExtraction {
+  readonly checkInOrder: SourceOrderCheck;
   readonly model: ProjectModel;
   readonly group: ProjectGroup;
   readonly captured: ReadonlySet<string>;
@@ -205,52 +206,6 @@ export function groupExtractor(env: GroupExtraction) {
     return "script";
   };
   /**
-   * Set by the first renewal (`checkInOrder`): this project's later files,
-   * in every session, are extracted without the source-order check, so a
-   * project builds its program at most once more for it.
-   */
-  let checksOff = false;
-  /**
-   * The checker's own check of a JavaScript file, in source order, before
-   * extraction asks about it. A JavaScript file's declared types come from
-   * flow analysis (untyped `var`s, IIFE parameters, assignments), and the
-   * checker keeps those answers when it meets them in source order, as tsc
-   * does; extraction's lookups, out of that order, repeat long flow walks
-   * (swc's 11 MB checked-in bundle: over 25 minutes against seconds for
-   * tsc). Only the order the checker computes its answers in changes.
-   *
-   * The check may leave the checker in a state extraction would not have
-   * produced: it threw, or it turned the checker's flow analysis off for
-   * every later question (TS2563, `flowLimit`). Then the session is renewed
-   * (not charged as an overflow rebuild), false is returned, and this file
-   * and the project's later files are extracted without the check, as
-   * before. Without a way to see that report, no file is checked.
-   */
-  const checkInOrder = (session: Session, source: ts.SourceFile): boolean => {
-    if (
-      !flowLimit.watched ||
-      checksOff ||
-      !(source.flags & ts.NodeFlags.JavaScriptFile)
-    )
-      return true;
-    const reports = flowLimit.reports;
-    let threw = false;
-    try {
-      (
-        session.checker as ts.TypeChecker & {
-          getDiagnostics(file: ts.SourceFile): readonly ts.Diagnostic[];
-        }
-      ).getDiagnostics(source);
-    } catch {
-      threw = true;
-    }
-    if (!threw && flowLimit.reports === reports) return true;
-    checksOff = true;
-    statistics.renewals++;
-    session.renew();
-    return false;
-  };
-  /**
    * One extraction attempt. An exception becomes plain data: it holds
    * the compiler's stack frames and through them the checker, which a
    * rebuild must be free to release.
@@ -298,8 +253,10 @@ export function groupExtractor(env: GroupExtraction) {
         throw Error(failure ?? "The compiler did not load this source");
       }
       // The rebuilt program has its own source file: start again.
-      if (!checkInOrder(session, source))
+      if (!env.checkInOrder(session.checker, source, "extract")) {
+        session.renew();
         return extractOnce(session, path, data, diagnostics, renamed, skip);
+      }
       if (!provenance.has(session.program))
         provenance.set(
           session.program,

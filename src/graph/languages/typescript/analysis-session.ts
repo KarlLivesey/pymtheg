@@ -5,6 +5,7 @@
 import { isStackLimit } from "./nesting-limit.js";
 import ts from "typescript";
 import { boundedPhase, checkerCall, setCallBound } from "./checker-bound.js";
+import type { SourceOrderCheck } from "./analysis-source-order.js";
 import { nonReturningFlow } from "./flow.js";
 import {
   setGraphBudgets,
@@ -111,8 +112,8 @@ export interface Session {
    * produced; not an overflow, so not counted in `rebuilds`.
    */
   renew(): void;
-  /** Times `renew` ran. */
-  renewals: number;
+  /** Fresh checkers needed after optional source-order checks. */
+  readonly renewals: number;
   /**
    * The compiler threw on this file: it fails with `message`, and the
    * program is rebuilt without it, resuming the warm-up.
@@ -153,6 +154,7 @@ export function openSession(
       ) => boolean)
     | undefined,
   hooks: TypeScriptModuleOptions,
+  checkInOrder: SourceOrderCheck,
   /**
    * Files this program loads from other projects that the compiler failed
    * on there: they count toward this program's cap too.
@@ -255,13 +257,17 @@ export function openSession(
       return thrown(error);
     }
   };
-  /** The file whose warm-up threw, with what was thrown. */
+  let renewals = 0;
+  /** A failed optional check needs a fresh checker, not a failed file. */
   const warmProgram = (
     program: ts.Program,
     checker: ts.TypeChecker,
-  ): ({ path: string; blame: string | undefined } & Thrown) | undefined => {
+  ):
+    | ({ path: string; blame: string | undefined } & Thrown)
+    | "renew"
+    | undefined => {
     // program-reader: warm-up (scoped-readers.ts PROGRAM_READERS)
-    const owned = fullWarmup ? undefined : new Set(program.getRootFileNames());
+    const owned = new Set(program.getRootFileNames());
     for (const source of program.getSourceFiles()) {
       const path = fromVirtual(source.fileName);
       if (
@@ -269,9 +275,11 @@ export function openSession(
         !captured.has(path) ||
         warmSkip.has(path) ||
         warmed.has(path) ||
-        (owned && !owned.has(source.fileName))
+        (!fullWarmup && !owned.has(source.fileName))
       )
         continue;
+      if (owned.has(source.fileName) && !checkInOrder(checker, source, "warm"))
+        return "renew";
       const warm = (node: ts.Node): void => {
         if (ts.isVariableDeclaration(node) || ts.isBindingElement(node))
           checker.getTypeAtLocation(node.name);
@@ -445,6 +453,11 @@ export function openSession(
     if (failNonReturning(compiled.program)) return undefined;
     const failedWarm = warmProgram(compiled.program, compiled.checker);
     if (failedWarm === undefined) return compiled;
+    if (failedWarm === "renew") {
+      renewals++;
+      warmed.clear();
+      return undefined;
+    }
     // The compiler threw while checking this file: the checker is
     // untrustworthy; the file fails and the program is built without it.
     if (!failedWarm.limit) {
@@ -489,9 +502,11 @@ export function openSession(
       current = build();
       return broadened;
     },
-    renewals: 0,
+    get renewals() {
+      return renewals;
+    },
     renew() {
-      session.renewals++;
+      renewals++;
       warmed.clear();
       current = undefined;
       current = build();
