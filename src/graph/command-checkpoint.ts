@@ -177,9 +177,7 @@ export function fingerprint(
     metadata.contexts,
     metadata.counts,
   ];
-  if (
-    lastFingerprint?.inputs.every((input, index) => input === inputs[index])
-  )
+  if (lastFingerprint?.inputs.every((input, index) => input === inputs[index]))
     return lastFingerprint.value;
   const value = computeFingerprint(
     projectId,
