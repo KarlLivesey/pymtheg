@@ -90,7 +90,7 @@ try {
     .first()
     .click();
   await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+    .getByRole("button", { name: "All fields", exact: true })
     .click();
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(

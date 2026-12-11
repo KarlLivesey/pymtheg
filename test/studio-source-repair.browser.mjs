@@ -53,7 +53,7 @@ try {
     .filter({ hasText: "Charge once" })
     .click();
   await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+    .getByRole("button", { name: "All fields", exact: true })
     .click();
   const form = page.getByRole("region", { name: "Planning record" }),
     old = form.getByRole("region", {
@@ -81,7 +81,7 @@ try {
   assert.equal(historical.status, "superseded");
   assert.equal(historical.links[0].target, "source:old.pym#charge");
   await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+    .getByRole("button", { name: "All fields", exact: true })
     .click();
   await expect(old).toContainText("This component is unavailable");
   await expect(review).toBeDisabled();

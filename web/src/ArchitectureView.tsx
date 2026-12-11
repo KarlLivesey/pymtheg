@@ -747,6 +747,9 @@ export function ArchitectureView({
                 editBlocked={planBlocked || naming}
                 startPlanning={startPlanning}
                 editDocument={editDocument}
+                onRecordSaved={(id) =>
+                  finishSavedEdit("Planning record saved in a new revision.", id)
+                }
                 onRecordRemoved={(id) => {
                   setDetail(null);
                   setError("");

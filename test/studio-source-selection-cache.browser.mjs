@@ -55,7 +55,7 @@ try {
     .click();
   await expect(form).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Edit planning record", exact: true }),
+    page.getByRole("button", { name: "All fields", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/source-selection-survives-cache.png"),

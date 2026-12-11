@@ -4836,3 +4836,27 @@ div.overview-skeleton.overview-headline {
 .overview-line .overview-warn {
   color: #8a5a00;
 }
+/* A planning record's title and note, edited where the record is shown. */
+.record-quick-edit label {
+  display: block;
+  margin: 12px 0;
+}
+.record-quick-edit .text-input,
+.record-quick-edit textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+}
+.record-quick-edit textarea {
+  padding: 8px 10px;
+  border: 1px solid #bbced6;
+  border-radius: 5px;
+  color: #304d5c;
+  font: inherit;
+}
+.record-quick-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

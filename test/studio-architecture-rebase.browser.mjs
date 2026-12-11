@@ -45,7 +45,7 @@ try {
     .filter({ hasText: "Original decision" })
     .click();
   await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+    .getByRole("button", { name: "All fields", exact: true })
     .click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("My recovered decision");
@@ -143,7 +143,7 @@ try {
       ).toContainText(`“${otherDraft}” is kept for another tab`);
     await tab.locator(".architecture-row").filter({ hasText: row }).click();
     await tab
-      .getByRole("button", { name: "Edit planning record", exact: true })
+      .getByRole("button", { name: "All fields", exact: true })
       .click();
     const editor = tab.getByRole("region", { name: "Planning record" });
     // The edit is stored as this tab's draft before the next tab opens.

@@ -83,10 +83,22 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "Restart and read the same value.",
   );
-  // Editing is the record's main action: the view's one primary button.
+  // A record is edited where it is shown: the full form is the view's one
+  // primary button until a field changes, then saving is.
+  const primary = page.locator(
+      ".architecture-workspace .button.primary:visible",
+    ),
+    note = page.locator(".architecture-detail").getByLabel("What and why");
+  await expect(primary).toHaveText(["All fields"]);
+  await note.fill(
+    "A power failure must not discard an acknowledged write, even mid-flush.",
+  );
+  await expect(primary).toHaveText(["Save planning record"]);
+  await primary.click();
   await expect(
-    page.locator(".architecture-workspace .button.primary:visible"),
-  ).toHaveText(["Edit planning record"]);
+    page.getByText("Planning record saved in a new revision."),
+  ).toBeVisible();
+  await expect(note).toHaveValue(/even mid-flush\.$/);
   await expect(page.locator(".architecture-detail")).toContainText(
     "No supporting evidence recorded.",
   );
@@ -96,7 +108,7 @@ try {
     fullPage: true,
   });
   await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+    .getByRole("button", { name: "All fields", exact: true })
     .click();
   // A record saved without an ID got the first readable one.
   await expect(form.getByLabel("Record ID")).toHaveValue("R1");
@@ -127,7 +139,7 @@ try {
     await page.setViewportSize({ width, height });
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
     await page
-      .getByRole("button", { name: "Edit planning record", exact: true })
+      .getByRole("button", { name: "All fields", exact: true })
       .click();
     if (width !== 320) await expect(save).toBeInViewport({ ratio: 1 });
     if (width <= 390) expect(await sideways()).toBeLessThanOrEqual(0);
@@ -222,7 +234,7 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText("calls");
   // Saved and read back: the form shows it still requires its parts.
   await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+    .getByRole("button", { name: "All fields", exact: true })
     .click();
   await expect(
     form.getByLabel("Built only when all its parts are"),

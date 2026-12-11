@@ -11,6 +11,7 @@ import { CatalogueCompare } from "./CatalogueCompare";
 import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
 import { RecordCodeLinks } from "./RecordCodeLinks";
+import { RecordQuickEdit } from "./RecordQuickEdit";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { proseSummary, TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
@@ -44,6 +45,7 @@ export function ArchitectureViewDetail({
   editBlocked,
   startPlanning,
   editDocument,
+  onRecordSaved,
   onRecordRemoved,
 }: {
   index: ArchitectureIndex;
@@ -64,6 +66,8 @@ export function ArchitectureViewDetail({
   planBlocked: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
+  /** A planning record was saved in place (in a new revision). */
+  onRecordSaved: (id: string) => Promise<void>;
   /** A planning record was deleted (in a new revision). */
   onRecordRemoved: (id: string) => void;
   startPlanning: (
@@ -80,6 +84,22 @@ export function ArchitectureViewDetail({
   const shown = useCodeStatus(index.id);
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail?.edges ?? [];
+  // A planning record, edited in place (`RecordQuickEdit`).
+  const parsed = detail?.entity.id.startsWith("plan:")
+    ? planItemSchema.safeParse(detail.data)
+    : undefined;
+  const planned = parsed?.success ? parsed.data : undefined;
+  const planTarget: PlanTarget | undefined =
+    detail && planned
+      ? {
+          document: detail.entity.document,
+          originalId: planned.id,
+          itemIndex:
+            typeof detail.entity.pointer[1] === "number"
+              ? detail.entity.pointer[1]
+              : undefined,
+        }
+      : undefined;
   useEffect(() => {
     if (!detail) return;
     const parent = object(detail.data) ? detail.data.parent : undefined;
@@ -111,7 +131,18 @@ export function ArchitectureViewDetail({
               separately visible.
             </p>
           )}
-          {proseSummary(detail.entity) ? (
+          {planned && planTarget ? (
+            // Edited where it is shown; the record's main action is here.
+            <RecordQuickEdit
+              key={detail.entity.id + ":" + detail.entity.contentHash}
+              record={planned}
+              target={planTarget}
+              revision={index.id}
+              blocked={planBlocked}
+              openForm={(item) => startPlanning(item, planTarget)}
+              onSaved={onRecordSaved}
+            />
+          ) : proseSummary(detail.entity) ? (
             <TextBody text={detail.entity.summary} />
           ) : (
             <p className="record-summary">{detail.entity.summary}</p>
@@ -146,23 +177,6 @@ export function ArchitectureViewDetail({
               <p>
                 <strong>Owner:</strong> {detail.entity.owner}
               </p>
-              {/* The record's main action, first; removal stays last. */}
-              <button
-                className="button primary"
-                disabled={planBlocked}
-                onClick={() =>
-                  startPlanning(planItemSchema.parse(detail.data), {
-                    document: detail.entity.document,
-                    originalId: planItemSchema.parse(detail.data).id,
-                    itemIndex:
-                      typeof detail.entity.pointer[1] === "number"
-                        ? detail.entity.pointer[1]
-                        : undefined,
-                  })
-                }
-              >
-                Edit planning record
-              </button>
               {typeof data.originRevision === "string" && (
                 <p>
                   Based on stored revision{" "}
