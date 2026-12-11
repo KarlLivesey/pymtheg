@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Locating, opening and migrating the planning database file. */
 import { beginImmediate } from "../storage/write-lock.js";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -16,7 +16,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { openDatabase, storageDirectory } from "../storage/local.js";
+import {
+  leaveLogWaitMs,
+  openDatabase,
+  storageDirectory,
+} from "../storage/local.js";
 import { initializeRecordedHistory } from "../storage/recorded-history.js";
 import { legacyAcknowledgement } from "./store-reviews.js";
 
@@ -261,8 +265,11 @@ const busy = 5;
  * directly (an exclusive lock would be granted there and the log created).
  * Elsewhere each attempt asks SQLite without waiting for a lock: a busy
  * answer says nothing of the format, and is asked again after a timer, so
- * the connection of this process that holds the lock can run and let it go
- * (the store's own open waits for a busy store just as long).
+ * the connection of this process that holds the lock can run and let it go.
+ * A connection that keeps its lock as long as it stays open (another
+ * process's, in exclusive locking mode) is waited for as long as the graph
+ * waits for connections to leave its write-ahead log; then the open fails
+ * with SQLite's own "database is locked".
  */
 async function walFormat(file: string): Promise<boolean> {
   if (process.platform === "win32") {
@@ -275,9 +282,11 @@ async function walFormat(file: string): Promise<boolean> {
     }
     return header[18] === 2;
   }
+  const deadline = performance.now() + leaveLogWaitMs;
   for (let wait = 1; ; wait = Math.min(wait * 2, 100)) {
     const answer = askWalFormat(file);
-    if (answer !== "busy") return answer;
+    if (typeof answer === "boolean") return answer;
+    if (performance.now() >= deadline) throw answer;
     await sleep(wait);
   }
 }
@@ -292,27 +301,37 @@ async function walFormat(file: string): Promise<boolean> {
  * in normal locking mode reads the header too, through the live index and
  * log, which it creates neither of.
  */
-function askWalFormat(file: string): boolean | "busy" {
+function askWalFormat(file: string): boolean | Error {
   const exclusive = probeWalFormat(file, true);
-  if (exclusive !== "busy" || !existsSync(file + "-shm")) return exclusive;
+  if (typeof exclusive === "boolean" || !existsSync(file + "-shm"))
+    return exclusive;
   return probeWalFormat(file, false);
 }
 
-/** True or false once SQLite has read the header; any failure other than
- * busy or the refused lock (a hot journal, a damaged file) is left for the
- * store's own open to report, as a file not in WAL format. */
-function probeWalFormat(file: string, exclusive: boolean): boolean | "busy" {
+/**
+ * True or false once SQLite has read the header, or SQLite's busy error.
+ * A refused lock means WAL format only without a rollback journal: a lock
+ * the file system refuses (an I/O error) on a file with a hot journal is
+ * left, like any other failure (a damaged file), for the journal's recovery
+ * and the store's own open to report, as a file not in WAL format.
+ */
+function probeWalFormat(file: string, exclusive: boolean): boolean | Error {
   const db = openDatabase(file, { readOnly: true, timeout: 0 });
   try {
     if (exclusive) db.exec("PRAGMA locking_mode=EXCLUSIVE");
     return db.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal";
   } catch (error) {
     const code = (error as { errcode?: number }).errcode ?? 0;
-    if ((code & 0xff) === busy) return "busy";
-    return exclusive && code === lockRefused;
+    if ((code & 0xff) === busy) return error as Error;
+    return exclusive && code === lockRefused && !journalPresent(file);
   } finally {
     db.close();
   }
+}
+
+/** Whether a non-empty rollback journal lies beside the database file. */
+function journalPresent(file: string) {
+  return (statSync(file + "-journal", { throwIfNoEntry: false })?.size ?? 0) > 0;
 }
 
 /** Copies a closed database through an immutable SQLite connection. */
