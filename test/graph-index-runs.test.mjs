@@ -276,6 +276,20 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
     // A new snapshot's fingerprint reuses the record's chunk hashes; under
     // the test suite each reuse is checked against a full computation.
     assert.ok(graphWork.counts["record.chunks.reused"] > reused);
+    // That record is shared with every reader, which cannot change it: a
+    // row changed through it would keep its old hash in the next
+    // fingerprint.
+    const reader = graphStore.openSqliteGraphStore(
+      join(root, ".pymtheg/rebuildable/graph.sqlite"),
+    );
+    try {
+      const record = graphStore.graphCommandState(reader);
+      assert.throws(() => {
+        record.inventory[0].hash = "changed";
+      }, TypeError);
+    } finally {
+      graphStore.close(reader);
+    }
     writeFileSync(join(root, "src/a.ts"), "// moved\n" + a);
     const held = gate();
     const run = executeGraph(
