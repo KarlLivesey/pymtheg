@@ -198,39 +198,60 @@ export interface SetupSnapshot {
  */
 export function setupBytes(snapshot: SetupSnapshot): number {
   const seen = new Set<object>();
-  const stack: unknown[] = [];
-  for (const [key, { ref, copy }] of snapshot.fields)
-    stack.push(key, ref, copy);
-  for (const [key, held] of snapshot.weak) stack.push(key, held);
+  const stack: object[] = [];
   let bytes = 0;
-  while (stack.length) {
-    const value = stack.pop();
+  // A value's own bytes; an object's members are added once it is taken
+  // from the stack. Without the iterators' entry arrays or Object.entries'
+  // pairs: the walk meets about a million objects on a large workspace.
+  const add = (value: unknown) => {
     if (typeof value === "string") bytes += value.length + 2;
-    else if (typeof value === "number" || typeof value === "bigint")
-      bytes += String(value).length;
+    else if (typeof value === "number") bytes += numberLength(value);
+    else if (typeof value === "bigint") bytes += String(value).length;
     else if (typeof value === "boolean") bytes += 5;
     else if (value === null) bytes += 4;
     else if (typeof value === "object" && !seen.has(value)) {
       seen.add(value);
       bytes += 2;
-      if (value instanceof Map)
-        for (const [k, v] of value as Map<unknown, unknown>) {
-          bytes += 2;
-          stack.push(k, v);
-        }
-      else if (value instanceof Set || Array.isArray(value))
-        for (const v of value as Iterable<unknown>) {
-          bytes += 1;
-          stack.push(v);
-        }
-      else if (!(value instanceof WeakMap || value instanceof WeakSet))
-        for (const [k, v] of Object.entries(value)) {
-          bytes += k.length + 4;
-          stack.push(v);
-        }
+      stack.push(value);
     }
+  };
+  const entry = (v: unknown, k: unknown) => {
+    bytes += 2;
+    add(k);
+    add(v);
+  };
+  const item = (v: unknown) => {
+    bytes += 1;
+    add(v);
+  };
+  for (const [key, { ref, copy }] of snapshot.fields) {
+    add(key);
+    add(ref);
+    add(copy);
   }
+  for (const [key, held] of snapshot.weak) {
+    add(key);
+    add(held);
+  }
+  for (let value = stack.pop(); value; value = stack.pop())
+    if (value instanceof Map) value.forEach(entry);
+    else if (value instanceof Set) value.forEach(item);
+    else if (Array.isArray(value))
+      for (let i = 0; i < value.length; i++) item(value[i]);
+    else if (!(value instanceof WeakMap || value instanceof WeakSet))
+      for (const key in value) {
+        bytes += key.length + 4;
+        add((value as Record<string, unknown>)[key]);
+      }
   return bytes;
+}
+
+/** A number's length as JSON-like text: its digits, without making it. */
+function numberLength(n: number): number {
+  if (!(n >= 0 && n < 1e9 && n % 1 === 0)) return String(n).length;
+  let length = 1;
+  for (let at = 10; n >= at; at *= 10) length++;
+  return length;
 }
 
 function saveSetup(st: RustResolver): SetupSnapshot {
@@ -285,16 +306,20 @@ const RUN_INPUTS = new Set([
 ]);
 
 /**
- * A kept setup's containers emptied once a run that used them ends: the
- * next use puts its copies back into them (restoreState).
+ * A kept setup's containers emptied once a run that used them ends, and a
+ * lookup memo's counters set back to its copy's: the next use puts its
+ * copies back into them (restoreState). So after every run the setup holds
+ * the same, and its size counted once stays exact.
  */
 function releaseSetup(snapshot: SetupSnapshot) {
-  for (const { ref } of snapshot.fields.values())
+  for (const { ref, copy } of snapshot.fields.values())
     if (ref instanceof Map || ref instanceof Set) ref.clear();
     else if (Array.isArray(ref)) ref.length = 0;
     else if (isMemo(ref)) {
       ref.entries.clear();
       ref.order.length = 0;
+      ref.head = (copy as LookupMemoLike).head;
+      ref.stored = (copy as LookupMemoLike).stored;
     }
 }
 
@@ -395,7 +420,9 @@ function restoreState(st: RustResolver, saved: Saved) {
       ref.length = 0;
       for (const v of copy as unknown[]) ref.push(v);
     } else if (isMemo(ref)) {
-      const from = copy as LookupMemoLike;
+      // Its own variant lists, which its lookups append to: the saved ones
+      // stay as saved (a kept setup puts them back on each use).
+      const from = copyMemo(copy as LookupMemoLike);
       ref.entries.clear();
       for (const [k, v] of from.entries) ref.entries.set(k, v);
       ref.order.length = 0;

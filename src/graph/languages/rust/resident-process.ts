@@ -33,7 +33,13 @@ const cacheSizes = new WeakMap<object, number>();
 // ones it reads, as a run without a kept process does.
 let cacheDropped = false;
 const ready = prepareDependencyParser();
-const send = (message: ResidentMessage) => process.send!(message);
+/** Settles once the message is written; rejects when it cannot be sent. */
+const send = (message: ResidentMessage) =>
+  new Promise<void>((resolve, reject) => {
+    process.send!(message, (error: Error | null) =>
+      error ? reject(error) : resolve(),
+    );
+  });
 // Its parent gone (ended in any way), it has nothing more to do.
 process.on("disconnect", () => process.exit(0));
 
@@ -116,12 +122,18 @@ process.on("message", (message: { kind: "run"; request: ResidentRequest }) => {
   void ready
     .then(() => {
       const result = run(message.request);
-      send({ kind: "done", result, ...keepCache(message.request.cacheRoom) });
+      return send({
+        kind: "done",
+        result,
+        ...keepCache(message.request.cacheRoom),
+      });
     })
+    // An answer that cannot be sent is reported as an error; when that
+    // cannot be sent either, the process ends: the parent sees its exit.
     .catch((error: unknown) =>
       send({
         kind: "error",
         message: error instanceof Error ? error.message : String(error),
-      }),
+      }).catch(() => process.exit(1)),
     );
 });
