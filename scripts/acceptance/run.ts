@@ -40,7 +40,7 @@
 //
 // Docker hygiene (the server is shared, and several runs may overlap):
 // every container is named pymtheg-acc-<scenario>-<run id> and labelled with
-// this harness, its owner and the run's pid; a container's own process is a
+// this harness, its owner and the run's pid and process start time; a container's own process is a
 // bounded `sleep`, so even a lost container removes itself (--rm). At start-up
 // the harness removes only its OWN owner's containers whose run has died.
 // Images are shared between overlapping runs as images.ts describes: a run's
@@ -52,6 +52,7 @@ import {
   mkdtempSync,
   readdirSync,
   writeFileSync,
+  writeSync,
   existsSync,
   copyFileSync,
   rmSync,
@@ -67,7 +68,8 @@ import type {
 import {
   acquireImage,
   exec,
-  harnessAlive,
+  processAlive,
+  processStart,
   releaseImages,
   running,
 } from "./images.ts";
@@ -138,6 +140,8 @@ const LABELS = [
   `pymtheg-acc.run=${RUN_ID}`,
   "--label",
   `pymtheg-acc.pid=${process.pid}`,
+  "--label",
+  `pymtheg-acc.start=${processStart(process.pid)}`,
 ];
 /** A container's main process: a bounded life, never `sleep infinity`. */
 const LIFETIME = ["sleep", "14400"];
@@ -221,6 +225,23 @@ const log = (...a: unknown[]) => {
     // Output is closed; logging is best effort.
   }
 };
+/**
+ * A line a caller parses (TARBALL=, REPORT=), written straight to stdout so
+ * the process.exit() that follows cannot drop it from a full pipe's queue.
+ */
+function printLine(line: string) {
+  if (outputBroken) return;
+  const data = Buffer.from(line + "\n");
+  for (let done = 0; done < data.length; ) {
+    try {
+      done += writeSync(1, data, done);
+    } catch (e) {
+      // A non-blocking pipe that is full: wait for the reader, then retry.
+      if ((e as NodeJS.ErrnoException).code !== "EAGAIN") return;
+      spawnSync("sleep", ["0.05"]);
+    }
+  }
+}
 
 function sh(
   cmd: string,
@@ -333,14 +354,19 @@ function reapOrphans() {
     "--filter",
     `label=pymtheg-acc.owner=${OWNER}`,
     "--format",
-    '{{.Names}} {{.Label "pymtheg-acc.pid"}}',
+    '{{.Names}} {{.Label "pymtheg-acc.pid"}} {{.Label "pymtheg-acc.start"}}',
   )
     .stdout.trim()
     .split("\n")
     .filter(Boolean);
   for (const row of rows) {
-    const [name, pid] = row.split(" ");
-    if (!harnessAlive(pid!)) {
+    const [name, pid, start] = row.split(" ");
+    // The run is the process with that pid and start time. A container from
+    // an older harness has no start label: kept while its pid exists at all.
+    const alive = start
+      ? processAlive(pid!, start)
+      : processStart(pid!) !== null;
+    if (!alive) {
       log(`removing leftover ${name} (its run, pid ${pid}, has ended)`);
       dockerQuiet("rm", "-f", name!);
     }
@@ -935,7 +961,7 @@ function report(tarball: TarballSummary, selected: Scenario[]) {
   log(
     `verdict ${verdict}; ${JSON.stringify(counts)}; wrote ${RUN_OUT}/latest.{json,md}`,
   );
-  if (!outputBroken) console.log(`REPORT=${RUN_OUT}`);
+  printLine(`REPORT=${RUN_OUT}`);
   return verdict;
 }
 
@@ -974,7 +1000,7 @@ try {
   for (const name of needed) void image(name);
   const tgz = await buildTarball();
   if (packOnly) {
-    console.log(`TARBALL=${tgz}`);
+    printLine(`TARBALL=${tgz}`);
     code = 0;
   } else {
     const tarball = inspectTarball(tgz);

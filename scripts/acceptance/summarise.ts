@@ -1,16 +1,23 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 // Writes the result section of an acceptance note from the run.ts and
-// selftest.ts results in DIR (default as their --out),
+// selftest.ts results in DIR (default as their --out): the newest run-<id>/
+// and selftest-<id>/ folders there, or the folders --run and --selftest name,
 // so no count in the note is restated by hand:
 //
-//   node scripts/acceptance/summarise.ts [--evidence DIR] (--note NOTE.md | --print)
+//   node scripts/acceptance/summarise.ts [--evidence DIR] [--run DIR] [--selftest DIR] (--note NOTE.md | --print)
 //
 // It replaces everything between `<!-- acceptance-results:start -->` and
 // `<!-- acceptance-results:end -->` with tables built from latest.json and
 // selftest.json. With --print it writes the block to stdout instead (for a
 // PR description).
-import { readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -49,7 +56,25 @@ const EVIDENCE = resolve(
   ),
 );
 const NOTE = opt("--note") && resolve(opt("--note")!);
-const run = JSON.parse(readFileSync(join(EVIDENCE, "latest.json"), "utf8")) as {
+/**
+ * The report folder to read: the one named by `flag`, else the newest
+ * `<prefix><id>/` in DIR holding `file`. Each run writes its own folder, so
+ * a file directly in DIR (from an older harness) is never read.
+ */
+function folder(flag: string, prefix: string, file: string) {
+  const given = opt(flag);
+  if (given) return resolve(given);
+  const newest = readdirSync(EVIDENCE)
+    .filter((n) => n.startsWith(prefix) && existsSync(join(EVIDENCE, n, file)))
+    .map((n) => ({ n, t: statSync(join(EVIDENCE, n, file)).mtimeMs }))
+    .sort((a, b) => b.t - a.t)[0];
+  if (!newest)
+    throw Error(`no ${prefix}<id>/${file} in ${EVIDENCE}; give ${flag} DIR`);
+  return join(EVIDENCE, newest.n);
+}
+const RUN = folder("--run", "run-", "latest.json");
+const SELFTEST = folder("--selftest", "selftest-", "selftest.json");
+const run = JSON.parse(readFileSync(join(RUN, "latest.json"), "utf8")) as {
   commit: string | null;
   generatedAt: string;
   verdict: string;
@@ -57,7 +82,7 @@ const run = JSON.parse(readFileSync(join(EVIDENCE, "latest.json"), "utf8")) as {
   results: Row[];
 };
 const self = JSON.parse(
-  readFileSync(join(EVIDENCE, "selftest.json"), "utf8"),
+  readFileSync(join(SELFTEST, "selftest.json"), "utf8"),
 ) as {
   commit: string | null;
   generatedAt: string;
