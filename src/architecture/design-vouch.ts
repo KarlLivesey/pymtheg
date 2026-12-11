@@ -8,7 +8,9 @@
  * check, as without a watch:
  *  - the watch watches, has handled every notice it had and its last load
  *    was not refused (its `word`), with the count of notices a full read
- *    check started and ended with, no more than `vouchLifetimeMs` ago;
+ *    check started and ended with, no more than `vouchLifetimeMs` after
+ *    that check began (after it ended, for Studio's start-up load, run in
+ *    a process of its own: `verifying`);
  *  - every folder it watches is still the folder its watch was set on (its
  *    device and inode), and every folder that check read is one of them: a
  *    folder replaced at a path, or made with its notice lost, is not
@@ -17,7 +19,8 @@
  *    release's load rule, with no write or load under way.
  * A read may lag an edit outside until the watch's notice of it arrives;
  * when a notice is lost (a full kernel event queue, which Node does not
- * report), by at most twice `vouchLifetimeMs`: a vouch past its lifetime
+ * report), by at most twice `vouchLifetimeMs` (plus the start-up load's
+ * time, for an edit made while it ran): a vouch past its lifetime
  * that still holds exactly answers at once while a read-only check off the
  * main thread renews it (`renewVouchWith`), withdrawing it unless the
  * folder is still the store's; past twice its lifetime a read waits for
@@ -298,17 +301,29 @@ export const vouchedChecks = (root: string) => vouches.get(root)?.checks ?? 0;
 export const ownNoticesTaken = (root: string) =>
   vouches.get(root)?.ownTaken ?? 0;
 
-/** A full read check's outcome, and whether the watch vouched for the
- * whole time it ran. */
+/** A full read check's outcome, whether the watch vouched for the whole
+ * time it ran, and when the vouch it makes is dated from (on the vouches'
+ * clock). */
 export interface Verified<T> {
   outcome: PromiseSettledResult<T>;
   watchedThroughout: boolean;
+  at: number;
 }
 
 /** Runs a full read check of `root`: whether it ends well or not, says
  * whether the watch vouched the same count from its start to its end with
  * every folder the check read watched; when it ends well so, and the store
- * holds the digest it checked, records that for later reads. */
+ * holds the digest it checked, records that for later reads, dated from the
+ * check's start.
+ *
+ * A check run elsewhere (`walked`: Studio's start-up load, in a process of
+ * its own, told to load only once the watch is set) is dated from its end,
+ * as this process sees it: it takes most of the start-up (about 14 s at
+ * 100k records), so dated from its start the first read after it would
+ * check the folder again. The watch saw no notice and every folder kept its
+ * identity from its start to its end, and the store holds what it found; a
+ * notice lost while it ran is found within twice `vouchLifetimeMs` of its
+ * end. */
 export async function verifying<T>(
   root: string,
   check: () => Promise<T>,
@@ -317,15 +332,20 @@ export async function verifying<T>(
   walked?: (value: T) => Iterable<string>,
 ): Promise<Verified<T>> {
   const vouch = vouches.get(root);
+  const began = clock();
   if (!vouch)
-    return { outcome: await settled(check()), watchedThroughout: false };
+    return {
+      outcome: await settled(check()),
+      watchedThroughout: false,
+      at: began,
+    };
   vouch.checks++;
   vouch.own.clear();
   const notices = watched(root, vouch.word, new Set()),
-    at = clock(),
     folders = new Set<string>();
   vouch.verified = null;
   const outcome = await settled(walkedFolders.run(folders, check));
+  const at = walked ? clock() : began;
   if (walked && outcome.status === "fulfilled")
     for (const folder of walked(outcome.value)) folders.add(folder);
   const watchedThroughout =
@@ -337,7 +357,7 @@ export async function verifying<T>(
     const digest = heldDigest(root);
     if (digest !== null) vouch.verified = { notices, at, digest, folders };
   }
-  return { outcome, watchedThroughout };
+  return { outcome, watchedThroughout, at };
 }
 
 const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>

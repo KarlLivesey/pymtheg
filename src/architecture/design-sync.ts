@@ -1017,8 +1017,6 @@ type LoadResult = Awaited<ReturnType<typeof loadDesignText>>;
 /** A full read check under way, and how it was started. */
 interface RunningCheck {
   verified: Promise<Verified<LoadResult>>;
-  /** When it started, on the vouches' clock. */
-  startedAt: number;
   /** Its starter's: an outcome this stopped is that starter's alone. */
   signal: AbortSignal | undefined;
 }
@@ -1048,10 +1046,11 @@ const ended = async (running: RunningCheck, signal?: AbortSignal) =>
  * `loadDesignText` before a read. Reads arriving together share a check:
  * one that arrives while a check runs waits for it, and takes its outcome
  * when the folder's watch vouched for the whole time it ran (no change
- * noticed: design-vouch.ts) and it began less than `vouchLifetimeMs` before
- * the outcome is taken; otherwise it shares the next check, which starts
- * after that one ends. So every read is preceded by a check that began after it
- * or that the watch vouches for, and a burst of reads costs at most two
+ * noticed: design-vouch.ts) and the vouch it made is less than
+ * `vouchLifetimeMs` old when the outcome is taken (`verifying` dates it);
+ * otherwise it shares the next check, which starts after that one ends. So
+ * every read is preceded by a check that began after it or that the watch
+ * vouches for, and a burst of reads costs at most two
  * checks rather than one each. A call chain holding the design lock checks
  * on its own (a shared check could be waiting for that lock), as does
  * another writer's read. `signal` stops this read's wait: for the design
@@ -1083,7 +1082,7 @@ export async function loadDesignTextForRead(
   const running = checks?.running;
   if (!running) return startReadCheck(root, writer, signal);
   const check = await ended(running, signal);
-  const recent = vouchClock() - running.startedAt < vouchLifetimeMs;
+  const recent = vouchClock() - check.at < vouchLifetimeMs;
   return recent && check.watchedThroughout && notStopped(running, check)
     ? outcomeOf(check)
     : nextReadCheck(root, writer, signal);
@@ -1143,12 +1142,13 @@ export function shareReadCheck(
       }),
     (done) => done.folders,
   ).then(
-    ({ outcome, watchedThroughout }): Verified<LoadResult> => ({
+    ({ outcome, watchedThroughout, at }): Verified<LoadResult> => ({
       outcome:
         outcome.status === "fulfilled"
           ? { status: "fulfilled", value: outcome.value.result }
           : outcome,
       watchedThroughout,
+      at,
     }),
   );
   return startReadCheck(root, undefined, unfinished.signal, verified);
@@ -1164,7 +1164,6 @@ async function startReadCheck(
   if (!state) readChecks.set(root, (state = { writer, running: null }));
   const running: RunningCheck = {
     verified,
-    startedAt: vouchClock(),
     signal,
   };
   state.running = running;

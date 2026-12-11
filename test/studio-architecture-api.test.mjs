@@ -1458,8 +1458,8 @@ test("a planning record shows its requirement links to code and their state afte
         await planningAfter(count);
       }
     };
-    const storedTitle = async (id) => {
-      const reading = await openArchitectureStore(root, { readOnly: true });
+    const storedTitle = async (id, at = root) => {
+      const reading = await openArchitectureStore(at, { readOnly: true });
       try {
         return planRecordsReader(
           reading.db,
@@ -1769,13 +1769,14 @@ test("a planning record shows its requirement links to code and their state afte
     // held: the second stops waiting for the shared load, and the first's
     // load stops waiting for the lock. In another Studio, a read arriving
     // while its start-up load waits takes that load's outcome, and no second
-    // check runs.
+    // check runs, though the load took longer than twice the vouch's
+    // lifetime: the watch's word is dated from the load's end, so the read
+    // after it is vouched for too.
     const { loadDesignTextForRead } = await import(
       "../dist/architecture/design-sync.js"
     );
-    const { vouchedChecks, setVouchClock } = await import(
-      "../dist/architecture/design-vouch.js"
-    );
+    const { vouchedChecks, vouchedReads, vouchLifetimeMs, setVouchClock } =
+      await import("../dist/architecture/design-vouch.js");
     const startLock = new DatabaseSync(
       join(dirname(storagePath(root, "planning")), "design.lock"),
     );
@@ -1791,21 +1792,79 @@ test("a planning record shows its requirement links to code and their state afte
     await firstAtStart.designLoaded;
     const waiters = designLockWaiters(root);
     assert.equal(waiters.queued + waiters.polling, 1);
-    // On a stopped clock, so the shared load is never too old to take.
-    const restoreClock = setVouchClock(() => 0);
+    let now = 0;
+    const restoreClock = setVouchClock(() => now);
     const warm = await startStudio({ path: root });
     try {
       await designLockWaited(root, (w) => w.queued + w.polling === 2);
       const read = loadDesignTextForRead(warm.service.root);
+      now = 3 * vouchLifetimeMs;
       startLock.exec("ROLLBACK");
       await read;
       await warm.designLoaded;
       assert.equal(vouchedChecks(warm.service.root), 1);
       assert.equal(await storedTitle("R1"), "At start");
+      const spared = vouchedReads(warm.service.root);
+      assert.equal(await loadDesignTextForRead(warm.service.root), "current");
+      assert.deepEqual(
+        [vouchedChecks(warm.service.root), vouchedReads(warm.service.root)],
+        [1, spared + 1],
+      );
     } finally {
       await warm.close();
       startLock.close();
+    }
+    // An edit made while the start-up load runs, after it took the design
+    // lock (it then waits for the store held here), is noticed: the load
+    // vouches for nothing, and the first read checks and loads the edit.
+    // On a copy no other Studio watches.
+    const during = await mkdtemp(join(tmpdir(), "pym-arch-during-"));
+    const duringRecord = join(during, ".pymtheg/design/plan/records/R1.json");
+    const duringTitle = async (title) =>
+      writeFile(
+        duringRecord,
+        JSON.stringify({ ...JSON.parse(original), title }, null, 2) + "\n",
+      );
+    await cp(root, during, { recursive: true });
+    await duringTitle("Read by the load");
+    const duringStore = new DatabaseSync(storagePath(during, "planning"));
+    duringStore.exec("BEGIN IMMEDIATE");
+    now = 0;
+    const loading = await startStudio({ path: during });
+    try {
+      const duringLock = new DatabaseSync(
+        join(dirname(storagePath(during, "planning")), "design.lock"),
+      );
+      duringLock.exec("PRAGMA busy_timeout = 0");
+      // A hang backstop, not a time limit: polls until the load holds it.
+      for (let polls = 0; ; polls++) {
+        assert.ok(polls < 1_000_000, "the start-up load never held the lock");
+        try {
+          duringLock.exec("BEGIN IMMEDIATE");
+          duringLock.exec("ROLLBACK");
+        } catch {
+          break;
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      duringLock.close();
+      const noticed = loading.design.noticed;
+      await duringTitle("Edited during the load");
+      for (let polls = 0; loading.design.noticed === noticed; polls++) {
+        assert.ok(polls < 1_000_000, "the edit was not noticed");
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      now = 3 * vouchLifetimeMs;
+      duringStore.exec("ROLLBACK");
+      await loading.designLoaded;
+      await loadDesignTextForRead(loading.service.root);
+      assert.equal(vouchedChecks(loading.service.root), 2);
+      assert.equal(await storedTitle("R1", during), "Edited during the load");
+    } finally {
+      duringStore.close();
+      await loading.close();
       restoreClock();
+      await rm(during, { recursive: true, force: true });
     }
     await writeFile(recordFile("R1"), original);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals");
