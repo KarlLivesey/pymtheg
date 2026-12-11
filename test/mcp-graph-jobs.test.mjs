@@ -30,7 +30,7 @@ import {
 import { registerGraphTools } from "../dist/mcp/graph.js";
 import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";

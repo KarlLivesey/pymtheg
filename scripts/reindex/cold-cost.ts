@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // C-22 cold-index cost, one run at a time, alternating builds: each run is a
-// fresh process (cold-once.mjs) under GNU time, its store a new file in
+// fresh process (cold-once.ts) under GNU time, its store a new file in
 // <store dir> (removed after the run), the source the pristine pin.
-//   node scripts/reindex/cold-cost.mjs <store dir> <out.json> <rounds> <label[@cache-pages]=dist>... [--exact] [--ignore-versions] -- <pin dir>...
+//   node scripts/reindex/cold-cost.ts <store dir> <out.json> <rounds> <label[@cache-pages]=dist>... [--exact] [--ignore-versions] -- <pin dir>...
 import "../isolated-home.mjs";
 import { spawnSync } from "node:child_process";
 import {
@@ -17,10 +17,11 @@ import {
   compareRows,
   setPageCache,
   storeRows,
+  type StoreRows,
   withoutGoSurface,
   withoutVersions,
   withRustVersion,
-} from "./dump.mjs";
+} from "./dump.ts";
 
 const args = process.argv.slice(2);
 const compareGo = args.includes("--go-surface");
@@ -30,7 +31,7 @@ if (exact) args.splice(args.indexOf("--exact"), 1);
 // Module version strings differ across builds of a changed module.
 const anyVersion = args.includes("--ignore-versions");
 if (anyVersion) args.splice(args.indexOf("--ignore-versions"), 1);
-const option = (name) => {
+const option = (name: string) => {
   const at = args.indexOf(name);
   return at < 0 ? undefined : args.splice(at, 2)[1];
 };
@@ -43,14 +44,14 @@ const split = args.indexOf("--");
 const [storeDir, out, rounds, ...builds] = args.slice(0, split);
 const pins = args.slice(split + 1);
 const here = new URL(".", import.meta.url).pathname;
-const runs = [];
+const runs: unknown[] = [];
 for (const pin of pins) {
-  let baseline;
+  let baseline: StoreRows | undefined;
   for (let round = 0; round < Number(rounds); round++)
     for (const build of builds) {
       const [runLabel, dist] = build.split("=");
-      const [label, cachePages = cache] = runLabel.split("@");
-      const store = join(storeDir, `cold-cost-${process.pid}.sqlite`);
+      const [label, cachePages = cache] = runLabel!.split("@");
+      const store = join(storeDir!, `cold-cost-${process.pid}.sqlite`);
       if (cachePages !== undefined) setPageCache(store, Number(cachePages));
       const child = spawnSync(
         "/usr/bin/time",
@@ -58,8 +59,8 @@ for (const pin of pins) {
           "-f",
           "C22TIME %e %U %S %M",
           process.execPath,
-          join(here, "cold-once.mjs"),
-          dist,
+          join(here, "cold-once.ts"),
+          dist!,
           pin,
           store,
           "c22-cold-cost",
@@ -72,14 +73,19 @@ for (const pin of pins) {
         copyFileSync(store, saved);
         if (cachePages !== undefined) setPageCache(saved, 0);
       }
-      let equality;
+      let equality:
+        | {
+            rows: Record<string, number>;
+            differences: ReturnType<typeof compareRows>;
+          }
+        | undefined;
       if (child.status === 0 && (compareGo || exact)) {
         const rawRows = storeRows(store);
         const goRows = compareGo ? withoutGoSurface(rawRows) : rawRows;
         const rows = anyVersion
           ? withoutVersions(goRows)
           : rustVersion
-            ? withRustVersion(goRows, rustVersion[0], rustVersion[1])
+            ? withRustVersion(goRows, rustVersion[0]!, rustVersion[1]!)
             : goRows;
         baseline ??= rows;
         equality = {
@@ -105,14 +111,14 @@ for (const pin of pins) {
         build: label,
         ...(cachePages === undefined ? {} : { cachePages: Number(cachePages) }),
         wallS: time[0],
-        cpuS: Math.round((time[1] + time[2]) * 10) / 10,
-        peakMiB: Math.round(time[3] / 1024),
+        cpuS: Math.round((time[1]! + time[2]!) * 10) / 10,
+        peakMiB: Math.round(time[3]! / 1024),
         ...(equality ? { equality } : {}),
       };
       runs.push(run);
       console.log(JSON.stringify(run));
-      writeFileSync(out, JSON.stringify(runs, null, 1));
-      if (exact && equality.differences.length)
+      writeFileSync(out!, JSON.stringify(runs, null, 1));
+      if (exact && equality!.differences.length)
         throw Error(
           `${basename(pin)} ${label} differs from the first cold run`,
         );

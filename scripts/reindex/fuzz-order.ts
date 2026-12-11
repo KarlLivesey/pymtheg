@@ -19,7 +19,7 @@
 // The run is bounded by the edit count, never by time. Everything follows
 // from the seed: the same seed gives the same workspaces, edits and orders.
 //
-//   node scripts/reindex/fuzz-order.mjs <dist> <seed> <edits> [out.json] [--session]
+//   node scripts/reindex/fuzz-order.ts <dist> <seed> <edits> [out.json] [--session]
 //
 // --session: each workspace's incremental indexes run in one index session
 // that may keep a program (C-45, as the sync child process's), so the Rust
@@ -31,10 +31,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { compareRows, storeRows } from "./dump.mjs";
+import { compareRows, storeRows } from "./dump.ts";
 
 /** A small seeded generator (mulberry32). */
-export function rng(seed) {
+export function rng(seed: number) {
   let a = seed >>> 0;
   const next = () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -43,22 +43,54 @@ export function rng(seed) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const int = (n) => Math.floor(next() * n);
+  const int = (n: number) => Math.floor(next() * n);
   return {
     next,
     int,
-    pick: (xs) => xs[int(xs.length)],
-    chance: (p) => next() < p,
-    shuffle: (xs) => {
+    pick: <T>(xs: T[]): T => xs[int(xs.length)]!,
+    chance: (p: number) => next() < p,
+    shuffle: <T>(xs: T[]): T[] => {
       const out = [...xs];
       for (let i = out.length - 1; i > 0; i--) {
         const j = int(i + 1);
-        [out[i], out[j]] = [out[j], out[i]];
+        [out[i], out[j]] = [out[j]!, out[i]!];
       }
       return out;
     },
   };
 }
+
+/** The run's seeded generator. */
+type Rng = ReturnType<typeof rng>;
+/** One generated module of the `app` library. */
+type ModuleModel = {
+  name: string;
+  uses: string[];
+  macros: string[];
+  derives: string[];
+  fns: { name: string; calls: string[]; pad: string }[];
+  structs: string[];
+  lead: string;
+  trail: string;
+};
+/** A generated workspace. */
+type Model = {
+  modules: ModuleModel[];
+  shapes: string[];
+  macroUse: boolean;
+  cfgSiblings: boolean;
+  serdeAlias: boolean;
+  utilMacros: string[];
+  next: number;
+  cfgVariant: boolean;
+  chain: {
+    others: number;
+    widgetCall: boolean;
+    widgetDoc: boolean;
+    traitInScope: boolean;
+  } | null;
+  choice: { leadA: string; leadB: string } | null;
+};
 
 export const SHAPES = [
   "glob-cycle",
@@ -77,11 +109,11 @@ export const SHAPES = [
  * A workspace model: an `app` library with modules m0..m(n-1) and a `util`
  * library exporting textual macros. Rendering is a pure function of it.
  */
-export function generate(r) {
+export function generate(r: Rng): Model {
   const n = 3 + r.int(4);
   const shapes = SHAPES.filter(() => r.chance(0.6));
   if (!shapes.length) shapes.push(r.pick(SHAPES));
-  const modules = Array.from({ length: n }, (_, i) => ({
+  const modules: ModuleModel[] = Array.from({ length: n }, (_, i) => ({
     name: `m${i}`,
     uses: [],
     macros: [],
@@ -91,8 +123,8 @@ export function generate(r) {
     lead: "",
     trail: "",
   }));
-  const other = (i) => (i + 1 + r.int(n - 1)) % n;
-  const model = {
+  const other = (i: number) => (i + 1 + r.int(n - 1)) % n;
+  const model: Model = {
     modules,
     shapes,
     macroUse: false,
@@ -112,31 +144,31 @@ export function generate(r) {
     const a = r.int(n);
     const b = other(a);
     if (shape === "glob-cycle") {
-      modules[a].uses.push(`pub use super::m${b}::*;`);
-      modules[b].uses.push(`pub use super::m${a}::*;`);
+      modules[a]!.uses.push(`pub use super::m${b}::*;`);
+      modules[b]!.uses.push(`pub use super::m${a}::*;`);
     } else if (shape === "mutual-pub-use") {
-      modules[a].uses.push(`pub use super::m${b}::X${b};`);
-      modules[b].uses.push(`pub use super::m${a}::X${b};`);
-      modules[a].uses.push(`pub use super::m${b}::S${b} as A${a};`);
+      modules[a]!.uses.push(`pub use super::m${b}::X${b};`);
+      modules[b]!.uses.push(`pub use super::m${a}::X${b};`);
+      modules[a]!.uses.push(`pub use super::m${b}::S${b} as A${a};`);
     } else if (shape === "macro-shadowed-glob") {
-      modules[a].uses.push(`use super::m${b}::*;`);
-      modules[a].macros.push(`f${b}`);
-      modules[a].fns[0].calls.push(`f${b}!()`, `f${b}()`);
+      modules[a]!.uses.push(`use super::m${b}::*;`);
+      modules[a]!.macros.push(`f${b}`);
+      modules[a]!.fns[0]!.calls.push(`f${b}!()`, `f${b}()`);
     } else if (shape === "macro-use-extern-crate") {
       model.macroUse = true;
-      modules[a].fns[0].calls.push("um0!()");
+      modules[a]!.fns[0]!.calls.push("um0!()");
     } else if (shape === "serde-helper-alias") {
       model.serdeAlias = true;
-      modules[a].uses.push(
+      modules[a]!.uses.push(
         r.chance(0.5)
           ? "use serde::Deserialize as De;"
           : "use crate::sd::Deserialize as De;",
       );
-      modules[a].derives.push(`W${a}`);
+      modules[a]!.derives.push(`W${a}`);
     } else if (shape === "cfg-siblings") {
       model.cfgSiblings = true;
       model.cfgVariant = r.chance(0.5);
-      modules[a].fns[0].calls.push("crate::imp::run()");
+      modules[a]!.fns[0]!.calls.push("crate::imp::run()");
     } else if (shape === "cfg-attr-path-macro") {
       model.choice = { leadA: "", leadB: "" };
     } else if (shape === "glob-chain-method") {
@@ -152,7 +184,7 @@ export function generate(r) {
   for (const m of modules)
     for (let k = r.int(3); k > 0; k--) {
       const j = r.int(n);
-      m.fns[0].calls.push(
+      m.fns[0]!.calls.push(
         r.pick([
           `crate::m${j}::f${j}()`,
           `super::m${j}::S${j}::new()`,
@@ -163,8 +195,8 @@ export function generate(r) {
   return model;
 }
 
-export function render(model) {
-  const files = {
+export function render(model: Model) {
+  const files: Record<string, string> = {
     "Cargo.toml": '[workspace]\nmembers = ["app", "util"]\nresolver = "2"\n',
     "util/Cargo.toml":
       '[package]\nname = "util"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -256,7 +288,7 @@ export function render(model) {
 }
 
 /** One seeded edit of the model; returns its kind. */
-export function edit(model, r) {
+export function edit(model: Model, r: Rng) {
   const m = r.pick(model.modules);
   const n = model.modules.length;
   const kinds = [
@@ -342,16 +374,16 @@ export function edit(model, r) {
       model.macroUse = !model.macroUse;
       break;
     case "chain-doc":
-      model.chain.widgetDoc = !model.chain.widgetDoc;
+      model.chain!.widgetDoc = !model.chain!.widgetDoc;
       break;
     case "chain-call":
-      model.chain.widgetCall = !model.chain.widgetCall;
+      model.chain!.widgetCall = !model.chain!.widgetCall;
       break;
     case "chain-other":
-      model.chain.others = (model.chain.others + 1 + r.int(4)) % 8;
+      model.chain!.others = (model.chain!.others + 1 + r.int(4)) % 8;
       break;
     case "chain-trait":
-      model.chain.traitInScope = !model.chain.traitInScope;
+      model.chain!.traitInScope = !model.chain!.traitInScope;
       break;
     case "cfg-variant":
       model.cfgVariant = !model.cfgVariant;
@@ -359,12 +391,12 @@ export function edit(model, r) {
     // C-57: a comment long enough to move one file's macro past the
     // other's offset, or back.
     case "choice-lead-a":
-      model.choice.leadA = model.choice.leadA
+      model.choice!.leadA = model.choice!.leadA
         ? ""
         : `// ${"moved ".repeat(20 + r.int(40))}\n`;
       break;
     case "choice-lead-b":
-      model.choice.leadB = model.choice.leadB
+      model.choice!.leadB = model.choice!.leadB
         ? ""
         : `// ${"moved ".repeat(20 + r.int(40))}\n`;
       break;
@@ -374,7 +406,7 @@ export function edit(model, r) {
 
 const ORDERS = ["forward", "reversed", "shuffled"];
 /** Pairs (incremental, cold) of distinct orders, then equal ones. */
-const PAIRS = [
+const PAIRS: [string, string][] = [
   ["reversed", "forward"],
   ["shuffled", "forward"],
   ["forward", "reversed"],
@@ -395,28 +427,84 @@ export async function fuzz({
   editsPerCase = 20,
   base: baseArg,
   session: inSession = false,
+}: {
+  dist: string;
+  seed: number;
+  edits: number;
+  editsPerCase?: number;
+  base?: string | undefined;
+  session?: boolean;
 }) {
-  const url = (path) => pathToFileURL(resolve(dist, path)).href;
-  const graphStore = await import(url("graph/store.js"));
+  type Store = { projectId: string };
+  const url = (path: string) => pathToFileURL(resolve(dist, path)).href;
+  const graphStore = (await import(url("graph/store.js"))) as {
+    graphStorage: (store: Store) => unknown;
+    close: (store: Store) => void;
+  };
   const { discoverLanguages, indexProject, openSqliteGraphStore } =
-    await import(url("graph/index.js"));
+    (await import(url("graph/index.js"))) as {
+      discoverLanguages: () => Promise<unknown>;
+      indexProject: (
+        root: string,
+        registry: unknown,
+        storage: unknown,
+        options: {
+          excludeDirectories: string[];
+          kept?: (module: { id: string; version: string }) => unknown;
+        },
+      ) => Promise<{ analysisErrors: { message: string }[] }>;
+      openSqliteGraphStore: (path: string, projectId?: string) => Store;
+    };
   // A build without the hook (before C-36 round 4) is still compared,
   // incremental against cold, in forward order only (permutedLoops stays 0).
   const rustDecisionOrder =
-    (await import(url("graph/languages/rust/resolve.js"))).rustDecisionOrder ??
-    {};
-  const { graphWork, resetGraphWork } = await import(url("graph/work.js"));
-  const sessions = await import(url("graph/session.js"));
+    (
+      (await import(url("graph/languages/rust/resolve.js"))) as {
+        rustDecisionOrder?: {
+          permute?: ((count: number) => number[]) | undefined;
+        };
+      }
+    ).rustDecisionOrder ?? {};
+  const { graphWork, resetGraphWork } = (await import(
+    url("graph/work.js")
+  )) as {
+    graphWork: { counts: Record<string, number> };
+    resetGraphWork: () => void;
+  };
+  const sessions = (await import(url("graph/session.js"))) as {
+    indexSession: (options: { programBytes: number }) => object;
+    beginSessionRun: (
+      session: object | undefined,
+      options: {
+        root: string;
+        store: string;
+        projectId: string;
+        configuration: null;
+        settings: null;
+      },
+    ) => object;
+    confirmRun: (run: object, completed: string | null) => void;
+    runKept: (run: object, id: string, version: string) => unknown;
+    completeRun: (run: object, id: string) => void;
+    abandonRun: (run: object) => void;
+    dropSession: (session: object) => void;
+  };
   // Positions as labels (positions.ts) are the same however far a file's
   // text moves: each Rust file is also checked moved by a few spaces.
-  const { labelPositions } = await import(
+  const { labelPositions } = (await import(
     url("graph/languages/rust/positions.js")
-  );
-  const { parseRust } = await import(url("graph/languages/rust/parse.js"));
+  )) as {
+    labelPositions: (parsed: unknown) => { result?: unknown } | undefined;
+  };
+  const { parseRust } = (await import(
+    url("graph/languages/rust/parse.js")
+  )) as {
+    parseRust: (input: { path: string; text: string }) => Promise<unknown>;
+  };
   // Both parses must give labels: two raw-offset fallbacks (an overflow)
   // would compare equal without labelling anything.
-  const shifted = async (path, text) => {
-    const label = async (source) =>
+  const shifted = async (path: string, text: string) => {
+    const label = async (source: string) =>
       labelPositions(await parseRust({ path, text: source }))?.result;
     const [a, b] = [await label(text), await label(`   ${text}`)];
     return !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
@@ -435,7 +523,7 @@ export async function fuzz({
     comparisons: 0,
     scopedEdits: 0,
     cutEdits: 0,
-    kinds: {},
+    kinds: {} as Record<string, number>,
     shapes: Object.fromEntries(SHAPES.map((s) => [s, 0])),
     orders: Object.fromEntries(ORDERS.map((o) => [o, 0])),
     // Decision loops the order hook permuted (0 would mean it never ran).
@@ -447,26 +535,33 @@ export async function fuzz({
     // With --session: runs whose kept resolver setup stood for theirs.
     keptSetupReused: 0,
   };
-  const mismatches = [];
-  const setOrder = (order) => {
-    counts.orders[order]++;
+  const mismatches: Record<string, unknown>[] = [];
+  const setOrder = (order: string) => {
+    counts.orders[order]!++;
     const permute =
       order === "forward"
         ? undefined
         : order === "reversed"
-          ? (count) => Array.from({ length: count }, (_, i) => count - 1 - i)
-          : (count) => r.shuffle(Array.from({ length: count }, (_, i) => i));
+          ? (count: number) =>
+              Array.from({ length: count }, (_, i) => count - 1 - i)
+          : (count: number) =>
+              r.shuffle(Array.from({ length: count }, (_, i) => i));
     rustDecisionOrder.permute =
       permute &&
-      ((count) => {
+      ((count: number) => {
         counts.permutedLoops++;
         return permute(count);
       });
   };
   // A session's runs on the incremental store, which only this fuzzer
   // writes: each completed run's record is its own count.
-  let session, completed;
-  const index = async (root, store, order, kept) => {
+  let session: object | undefined, completed: string | undefined;
+  const index = async (
+    root: string,
+    store: Store,
+    order: string,
+    kept?: boolean,
+  ) => {
     setOrder(order);
     const run =
       kept &&
@@ -480,12 +575,20 @@ export async function fuzz({
     try {
       resetGraphWork();
       if (run) sessions.confirmRun(run, completed ?? null);
-      const report = await indexProject(root, registry, graphStore.graphStorage(store), {
-        excludeDirectories: [".pymtheg"],
-        ...(run
-          ? { kept: (module) => sessions.runKept(run, module.id, module.version) }
-          : {}),
-      });
+      const report = await indexProject(
+        root,
+        registry,
+        graphStore.graphStorage(store),
+        {
+          excludeDirectories: [".pymtheg"],
+          ...(run
+            ? {
+                kept: (module: { id: string; version: string }) =>
+                  sessions.runKept(run, module.id, module.version),
+              }
+            : {}),
+        },
+      );
       // An analysis error is a mismatch: among them the setup guard's
       // (setup-surface.ts), which every index here runs.
       for (const error of report.analysisErrors)
@@ -503,7 +606,12 @@ export async function fuzz({
       rustDecisionOrder.permute = undefined;
     }
   };
-  const coldRows = async (root, projectId, order, name) => {
+  const coldRows = async (
+    root: string,
+    projectId: string,
+    order: string,
+    name: string,
+  ) => {
     const path = join(base, `${name}.sqlite`);
     const store = openSqliteGraphStore(path, projectId);
     try {
@@ -521,9 +629,9 @@ export async function fuzz({
     for (let c = 0; counts.edits < edits; c++) {
       counts.cases++;
       const model = generate(r);
-      for (const s of model.shapes) counts.shapes[s]++;
+      for (const s of model.shapes) counts.shapes[s]!++;
       const root = join(base, `case-${c}`);
-      let written = {};
+      let written: Record<string, string> = {};
       const sync = async () => {
         const files = render(model);
         for (const [path, text] of Object.entries(files))
@@ -578,7 +686,7 @@ export async function fuzz({
           counts.kinds[kind] = (counts.kinds[kind] ?? 0) + 1;
           await sync();
           const [incOrder, coldOrder] =
-            PAIRS[(counts.edits - 1) % PAIRS.length];
+            PAIRS[(counts.edits - 1) % PAIRS.length]!;
           const work = await index(root, incremental, incOrder, inSession);
           if (work["analyze.rust.scopedFiles"]) counts.scopedEdits++;
           if (work["analyze.rust.lookupCuts"]) counts.cutEdits++;
@@ -619,7 +727,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     (arg) => arg !== "--session",
   );
   if (!dist || !seedArg || !editsArg)
-    throw Error("usage: fuzz-order.mjs <dist> <seed> <edits> [out.json]");
+    throw Error("usage: fuzz-order.ts <dist> <seed> <edits> [out.json]");
   const result = await fuzz({
     dist,
     seed: Number(seedArg),

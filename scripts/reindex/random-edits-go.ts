@@ -8,7 +8,25 @@ import { dirname, join } from "node:path";
  * `sourceOf` and `sourceByFile` its current sources; the edit keeps its own
  * declaration targets, created files and go.mod turn.
  */
-export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signatureTargets, sourceOf, sourceByFile }) {
+export function goEditor({
+  random,
+  pick,
+  moreGo,
+  goModMeaning,
+  nameDelta,
+  signatureTargets,
+  sourceOf,
+  sourceByFile,
+}: {
+  random: () => number;
+  pick: <T>(items: T[]) => T;
+  moreGo: boolean;
+  goModMeaning: boolean;
+  nameDelta: boolean;
+  signatureTargets: { file: string; name: string }[];
+  sourceOf: (file: string) => string;
+  sourceByFile: Map<string, string>;
+}) {
   const goKinds = [
     "body",
     "comment",
@@ -29,18 +47,19 @@ export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signat
     // went unresolved resolve again (a new name other files already call).
     ...(nameDelta ? ["restore", "restore", "restore", "method", "method"] : []),
   ];
-  const renamed = [];
-  const goTargets = new Map();
+  const renamed: { file: string; from: string; to: string }[] = [];
+  const goTargets = new Map<string, string>();
   let gomodTurn = 0;
-  const created = [];
+  const created: string[] = [];
 
-  function goEdit(step, file, source) {
+  function goEdit(step: number, file: string, source: string) {
     const header = /^package ([\p{L}_][\p{L}\p{N}_]*)[^\S\n]*$/mu.exec(source);
     if (!header)
       return { file, kind: "comment", text: source + "\n// Random edit.\n" };
     const kind = pick(goKinds);
     const anchor = header.index + header[0].length;
-    const insert = (at, text) => source.slice(0, at) + text + source.slice(at);
+    const insert = (at: number, text: string) =>
+      source.slice(0, at) + text + source.slice(at);
     const suffix = file.endsWith("_test.go") ? "_test.go" : ".go";
     const added = join(dirname(file), `c27_random_${step}${suffix}`);
     const name = `C27Random${step}`;
@@ -85,17 +104,31 @@ export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signat
         const types = [...source.matchAll(/^type (\w+) struct \{/gm)];
         if (types.length) {
           const type = pick(types)[1];
-          return { file, kind, text: source + `\nfunc (*${type}) ${name}() int { return 1 }\n` };
+          return {
+            file,
+            kind,
+            text: source + `\nfunc (*${type}) ${name}() int { return 1 }\n`,
+          };
         }
         break;
       }
       case "restore": {
         while (renamed.length) {
-          const back = renamed.splice(Math.floor(random() * renamed.length), 1)[0];
+          const back = renamed.splice(
+            Math.floor(random() * renamed.length),
+            1,
+          )[0]!;
           const text = sourceOf(back.file);
-          const header = new RegExp(`^(func\\s+)${back.from}(?=\\s*[\\[(])`, "mu");
+          const header = new RegExp(
+            `^(func\\s+)${back.from}(?=\\s*[\\[(])`,
+            "mu",
+          );
           if (header.test(text))
-            return { file: back.file, kind, text: text.replace(header, `$1${back.to}`) };
+            return {
+              file: back.file,
+              kind,
+              text: text.replace(header, `$1${back.to}`),
+            };
         }
         break;
       }
@@ -143,7 +176,7 @@ export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signat
       case "file-delete": {
         if (created.length) {
           const index = Math.floor(random() * created.length);
-          return { file: created.splice(index, 1)[0], kind };
+          return { file: created.splice(index, 1)[0]!, kind };
         }
         created.push(added);
         return {
@@ -162,8 +195,8 @@ export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signat
           if (gomodTurn % 2 === 1) {
             const module = /^module\s+(\S+)\s*$/m.exec(text);
             if (module) {
-              const path = module[1].endsWith("/c55renamed")
-                ? module[1].slice(0, -"/c55renamed".length)
+              const path = module[1]!.endsWith("/c55renamed")
+                ? module[1]!.slice(0, -"/c55renamed".length)
                 : `${module[1]}/c55renamed`;
               return {
                 file: "go.mod",
@@ -173,7 +206,9 @@ export function goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signat
             }
           }
           const require =
-            /^(require\s+|\t)(\S+)\s+(v\S+?)(-c55)?(\s*(?:\/\/.*)?)$/m.exec(text);
+            /^(require\s+|\t)(\S+)\s+(v\S+?)(-c55)?(\s*(?:\/\/.*)?)$/m.exec(
+              text,
+            );
           if (require) {
             const [line, lead, path, version, marked, rest] = require;
             return {

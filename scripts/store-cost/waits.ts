@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: MIT
 // C-37: the longest second-writer waits of contend.sh runs, in seconds and in
 // the index's commits that fell inside each wait, and any errors.
-//   node scripts/store-cost/waits.mjs <out dir> <label>...
+//   node scripts/store-cost/waits.ts <out dir> <label>...
 import "../isolated-home.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [dir, ...labels] = process.argv.slice(2);
 for (const label of labels) {
-  const run = JSON.parse(readFileSync(join(dir, `${label}.json`), "utf8"));
+  const run = JSON.parse(readFileSync(join(dir!, `${label}.json`), "utf8")) as {
+    commitTimes: number[];
+    wallMs: number;
+    maxWalBytes: number;
+  };
   const { waits } = JSON.parse(
-    readFileSync(join(dir, `${label}.waits.json`), "utf8"),
-  );
+    readFileSync(join(dir!, `${label}.waits.json`), "utf8"),
+  ) as { waits: { started: number; ended: number; error?: string }[] };
   const spans = waits
     .map((wait) => ({
       ...wait,

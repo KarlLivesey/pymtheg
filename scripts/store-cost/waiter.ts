@@ -6,8 +6,8 @@
 // busy wait, then leaves the turnstile; then it rolls back, so the index's
 // rows and run are not changed. It records how long it waited for the lock
 // and any error ("database is locked"). The waits are observations; with
-// measure.mjs's commit times they give the number of batches each spanned.
-//   node scripts/store-cost/waiter.mjs <graph.sqlite> <pid> <out.json> [--turnstile]
+// measure.ts's commit times they give the number of batches each spanned.
+//   node scripts/store-cost/waiter.ts <graph.sqlite> <pid> <out.json> [--turnstile]
 import "../isolated-home.mjs";
 import { existsSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -24,19 +24,19 @@ const alive = () => {
     return false;
   }
 };
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-const waits = [];
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const waits: { started: number; ended: number; error?: string }[] = [];
 while (alive()) {
-  if (!existsSync(graph)) {
+  if (!existsSync(graph!)) {
     await pause(200);
     continue;
   }
   const started = Date.now();
-  let error;
+  let error: string | undefined;
   const gate = turnstile
     ? new DatabaseSync(`${graph}-turnstile`, { timeout: wait })
     : undefined;
-  const db = new DatabaseSync(graph, { timeout: wait });
+  const db = new DatabaseSync(graph!, { timeout: wait });
   try {
     gate?.exec("BEGIN IMMEDIATE");
     try {
@@ -53,7 +53,7 @@ while (alive()) {
   }
   const ended = Date.now();
   waits.push({ started, ended, ...(error ? { error } : {}) });
-  writeFileSync(out, JSON.stringify({ waits }));
+  writeFileSync(out!, JSON.stringify({ waits }));
   await pause(1000);
 }
-writeFileSync(out, JSON.stringify({ waits }));
+writeFileSync(out!, JSON.stringify({ waits }));

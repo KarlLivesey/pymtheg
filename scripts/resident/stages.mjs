@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// C-45: where a one-file edit's time goes, from scripts/reindex/measure.mjs
-// results (index-once.mjs per step). CPU seconds by stage group; the groups
+// C-45: where a one-file edit's time goes, from scripts/reindex/measure.ts
+// results (index-once.ts per step). CPU seconds by stage group; the groups
 // are disjoint (nested stages are counted once, in their outer group), and
 // "other" is the rest of the process's CPU. Also the deterministic work
 // counters that say how much of each group the edit needed.

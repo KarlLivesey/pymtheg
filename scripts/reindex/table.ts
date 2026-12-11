@@ -1,23 +1,41 @@
 // SPDX-License-Identifier: MIT
-// Prints the C-22 tables from measure.mjs output directories.
-//   node scripts/reindex/table.mjs <out dir> [stages <pin> <step>] [compare <after dir>] [fixed <after dir>]
+// Prints the C-22 tables from measure.ts output directories.
+//   node scripts/reindex/table.ts <out dir> [stages <pin> <step>] [compare <after dir>] [fixed <after dir>]
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [dir, mode, ...rest] = process.argv.slice(2);
 const steps = ["cold", "warm", "comment", "body", "export"];
-const load = (base, name) =>
-  JSON.parse(readFileSync(join(base, `${name}.summary.json`), "utf8"));
-const pins = readdirSync(dir)
+type Stage = { wallMs: number; cpuMs: number; calls: number };
+type IndexResult = {
+  wallMs: number;
+  cpuMs: number;
+  maxRssKiB: number;
+  startupCpuMs?: number;
+  moduleLoadCpuMs?: number;
+  counts?: Record<string, number> | null;
+  typescript?: { extracted?: number; programs?: number };
+  stages: Record<string, Stage>;
+};
+const load = (base: string, name: string) =>
+  JSON.parse(readFileSync(join(base, `${name}.summary.json`), "utf8")) as {
+    results: Record<string, IndexResult>;
+    equality: Record<string, unknown[]>;
+  };
+const pins = readdirSync(dir!)
   .filter((file) => file.endsWith(".summary.json"))
   .map((file) => file.replace(/\.summary\.json$/, ""))
   .sort();
-const sum = (counts, prefix, suffix) =>
+const sum = (
+  counts: Record<string, number> | null | undefined,
+  prefix: string,
+  suffix: string,
+) =>
   Object.entries(counts ?? {})
     .filter(([key]) => key.startsWith(prefix) && key.endsWith(suffix))
     .reduce((total, [, value]) => total + value, 0);
 /** The deterministic work of one index, in a fixed set of columns. */
-export const work = (r) => ({
+export const work = (r: IndexResult) => ({
   hashed:
     (r.counts?.["inventory.filesHashed"] ?? 0) +
     (r.counts?.["index.filesRead"] ?? 0),
@@ -35,7 +53,7 @@ export const work = (r) => ({
   decoded: r.counts?.["store.fileRecordsDecoded"] ?? 0,
   sql: r.counts?.["store.sqlStatements"] ?? 0,
 });
-const groups = [
+const groups: [string, (name: string) => boolean][] = [
   [
     "hash every source (inventory ×2, capture)",
     (n) => n === "command.inventory" || /^index\.(walk|read|hash)$/.test(n),
@@ -59,8 +77,8 @@ const groups = [
 ];
 if (mode === "fixed") {
   const [after] = rest;
-  function fixed(r) {
-    const ms = (pattern) =>
+  function fixed(r: IndexResult) {
+    const ms = (pattern: RegExp) =>
       Object.entries(r.stages)
         .filter(([name]) => pattern.test(name))
         .reduce((total, [, t]) => total + t.cpuMs, 0);
@@ -83,21 +101,21 @@ if (mode === "fixed") {
     "| Pin | Edit | Start | Load modules | Inventory | Stored inputs | Go global | Validate | Journal and receipts | Other | Total |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
   );
   for (const pin of pins) {
-    const a = load(dir, pin).results;
-    const b = load(after, pin).results;
+    const a = load(dir!, pin).results;
+    const b = load(after!, pin).results;
     for (const step of ["warm", "body"]) {
-      const x = fixed(a[step]);
-      const y = fixed(b[step]);
+      const x = fixed(a[step]!);
+      const y = fixed(b[step]!);
       const pairs = x.map(
         (value, i) =>
-          `${(value / 1000).toFixed(2)} → ${(y[i] / 1000).toFixed(2)}`,
+          `${(value / 1000).toFixed(2)} → ${(y[i]! / 1000).toFixed(2)}`,
       );
       console.log(`| ${pin} | ${step} | ${pairs.join(" | ")} |`);
     }
   }
 } else if (mode === "groups") {
   const [step, after] = rest;
-  const cell = (r) => {
+  const cell = (r: IndexResult) => {
     const values = groups.map(([, test]) =>
       Object.entries(r.stages)
         .filter(([name]) => test(name))
@@ -109,7 +127,7 @@ if (mode === "fixed") {
     );
     for (const name of Object.keys(r.stages))
       if (name.endsWith(".withInput"))
-        values[resolution] -=
+        values[resolution]! -=
           r.stages[name.replace(/\.withInput$/, ".input")]?.cpuMs ?? 0;
     return [...values, r.cpuMs - values.reduce((t, v) => t + v, 0), r.cpuMs];
   };
@@ -117,11 +135,11 @@ if (mode === "fixed") {
     `| stage (CPU s, ${step} edit${after ? ", before → after" : ""}) | ${pins.join(" | ")} |\n|---|${pins.map(() => "--:").join("|")}|`,
   );
   const columns = pins.map((pin) => {
-    const x = cell(load(dir, pin).results[step]);
-    const y = after ? cell(load(after, pin).results[step]) : undefined;
+    const x = cell(load(dir!, pin).results[step!]!);
+    const y = after ? cell(load(after, pin).results[step!]!) : undefined;
     return x.map((v, i) =>
       y
-        ? `${(v / 1000).toFixed(1)} → ${(y[i] / 1000).toFixed(1)}`
+        ? `${(v / 1000).toFixed(1)} → ${(y[i]! / 1000).toFixed(1)}`
         : (v / 1000).toFixed(1),
     );
   });
@@ -134,7 +152,7 @@ if (mode === "fixed") {
   );
 } else if (mode === "stages") {
   const [pin, step] = rest;
-  const r = load(dir, pin).results[step];
+  const r = load(dir!, pin!).results[step!]!;
   const rows = Object.entries(r.stages).sort((a, b) => b[1].cpuMs - a[1].cpuMs);
   console.log(`| stage | wall ms | CPU ms | calls |\n|---|--:|--:|--:|`);
   for (const [name, t] of rows)
@@ -147,15 +165,15 @@ if (mode === "fixed") {
     "| pin | edit | wall s before → after | CPU s before → after | peak MiB before → after | links to resolve | links compared | link rows written | target rows | records decoded | SQL statements |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
   );
   for (const pin of pins) {
-    const a = load(dir, pin).results;
-    const b = load(after, pin).results;
+    const a = load(dir!, pin).results;
+    const b = load(after!, pin).results;
     for (const step of steps) {
       const x = a[step],
         y = b[step];
       if (!x || !y) continue;
       const wx = work(x),
         wy = work(y);
-      const pair = (p, q) => (p === q ? `${p}` : `${p} → ${q}`);
+      const pair = (p: number, q: number) => (p === q ? `${p}` : `${p} → ${q}`);
       console.log(
         `| ${pin} | ${step} | ${(x.wallMs / 1000).toFixed(1)} → ${(y.wallMs / 1000).toFixed(1)} | ${(x.cpuMs / 1000).toFixed(1)} → ${(y.cpuMs / 1000).toFixed(1)} | ${Math.round(x.maxRssKiB / 1024)} → ${Math.round(y.maxRssKiB / 1024)} | ${pair(wx.resolveLinks, wy.resolveLinks)} | ${pair(wx.linksCompared, wy.linksCompared)} | ${pair(wx.linkRows, wy.linkRows)} | ${pair(wx.targetsRewritten, wy.targetsRewritten)} | ${pair(wx.decoded, wy.decoded)} | ${pair(wx.sql, wy.sql)} |`,
       );
@@ -166,14 +184,14 @@ if (mode === "fixed") {
     "| pin | step | wall s | CPU s | peak MiB | files hashed | parsed | analysis input files | TS programs | TS files extracted | links to resolve | links compared | files written | link rows deleted+inserted | target rows rewritten | records decoded | SQL statements | equal to cold after revert |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|",
   );
   for (const pin of pins) {
-    const summary = load(dir, pin);
+    const summary = load(dir!, pin);
     for (const step of steps) {
       const r = summary.results[step];
       if (!r) continue;
       const w = work(r);
       const equal =
         step in summary.equality
-          ? summary.equality[step].length
+          ? summary.equality[step]!.length
             ? "NO"
             : "yes"
           : "";

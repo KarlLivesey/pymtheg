@@ -5,17 +5,28 @@
 import ts from "typescript";
 
 /** The TypeScript sibling edit of one seeded run, drawing from its PRNG. */
-export function siblingEditor({ random, pick }) {
+export function siblingEditor({
+  random,
+  pick,
+}: {
+  random: () => number;
+  pick: <T>(items: T[]) => T;
+}) {
   /** A sibling edit of one statement, member or property list, or undefined. */
-  function siblingEdit(kind, file, source) {
+  function siblingEdit(kind: string, file: string, source: string) {
     const syntax = ts.createSourceFile(
       file,
       source,
       ts.ScriptTarget.Latest,
       true,
     );
-    const lists = [];
-    const walk = (node) => {
+    const lists: {
+      list: ts.NodeArray<ts.Node>;
+      statements: boolean;
+      block: boolean;
+      comma: boolean;
+    }[] = [];
+    const walk = (node: ts.Node): void => {
       const statements =
         ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node);
       const list = statements
@@ -49,8 +60,11 @@ export function siblingEditor({ random, pick }) {
     if (!usable.length) return undefined;
     const { list, comma } = pick(usable);
     const at = Math.floor(random() * list.length);
-    const span = (node) => [node.getStart(syntax), node.end];
-    const [start, end] = span(list[at]);
+    const span = (node: ts.Node): [number, number] => [
+      node.getStart(syntax),
+      node.end,
+    ];
+    const [start, end] = span(list[at]!);
     const separator = comma ? ", " : "\n";
     if (kind === "copy")
       return (
@@ -70,8 +84,8 @@ export function siblingEditor({ random, pick }) {
         source.slice(start)
       );
     const first = Math.min(at, list.length - 2);
-    const [aStart, aEnd] = span(list[first]);
-    const [bStart, bEnd] = span(list[first + 1]);
+    const [aStart, aEnd] = span(list[first]!);
+    const [bStart, bEnd] = span(list[first + 1]!);
     return (
       source.slice(0, aStart) +
       source.slice(bStart, bEnd) +

@@ -1,17 +1,31 @@
 // SPDX-License-Identifier: MIT
-// C-35: a compact copy of measure.mjs results for the evidence folder:
+// C-35: a compact copy of measure.ts results for the evidence folder:
 // totals, the 15 costliest statements, every table and index size, the
 // stages above 0.5 s and the row digests. Prints one JSON document.
-//   node scripts/store-cost/compact.mjs <label>=<result.json>...
+//   node scripts/store-cost/compact.ts <label>=<result.json>...
 import "../isolated-home.mjs";
 import { existsSync, readFileSync } from "node:fs";
 
-const out = {};
+const out: Record<string, unknown> = {};
 for (const argument of process.argv.slice(2)) {
   const at = argument.indexOf("=");
   const label = argument.slice(0, at);
   const path = argument.slice(at + 1);
-  const r = JSON.parse(readFileSync(path, "utf8"));
+  const r = JSON.parse(readFileSync(path, "utf8")) as Record<
+    string,
+    unknown
+  > & {
+    statements: {
+      sql: string;
+      calls: number;
+      wallMs: number;
+      changes: number;
+      bytes: number;
+    }[];
+    commitTimes?: unknown[];
+    objects: Record<string, unknown>[];
+    stages: Record<string, { cpuMs: number }>;
+  };
   const rows = path.replace(/\.json$/, ".rows");
   out[label] = {
     variant: r.variant,
@@ -49,7 +63,9 @@ for (const argument of process.argv.slice(2)) {
     stages: Object.fromEntries(
       Object.entries(r.stages).filter(([, t]) => t.cpuMs > 500),
     ),
-    rows: existsSync(rows) ? JSON.parse(readFileSync(rows, "utf8")) : null,
+    rows: existsSync(rows)
+      ? (JSON.parse(readFileSync(rows, "utf8")) as unknown)
+      : null,
   };
 }
 console.log(JSON.stringify(out, null, 1));

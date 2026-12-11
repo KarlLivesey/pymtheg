@@ -30,7 +30,7 @@ const { discoverLanguages, indexProject, openSqliteGraphStore } =
   await load("graph/index.js");
 const here = new URL(".", import.meta.url).pathname;
 const { compareRows, storeRows } = await import(
-  join(here, "../reindex/dump.mjs")
+  join(here, "../reindex/dump.ts")
 );
 const cases = JSON.parse(
   readFileSync(join(here, "../reindex/cases.json"), "utf8"),

@@ -2,7 +2,7 @@
 // One `graph index` in a fresh process, exactly as the CLI runs it (same
 // entry point, an abort signal, progress on), recording the C-22 work
 // counters, per-stage times, CPU time and peak memory.
-//   node scripts/reindex/index-once.mjs <dist dir> <project root> <out.json>
+//   node scripts/reindex/index-once.ts <dist dir> <project root> <out.json>
 import "../isolated-home.mjs";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -10,11 +10,40 @@ import { pathToFileURL } from "node:url";
 
 const [dist, root, out] = process.argv.slice(2);
 if (!dist || !root || !out)
-  throw Error("usage: index-once.mjs <dist> <root> <out.json>");
-const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
+  throw Error("usage: index-once.ts <dist> <root> <out.json>");
+type Stage = { wallMs: number; cpuMs: number; calls: number };
+type IndexReport = {
+  discovered: number;
+  claimed: number;
+  indexed: number;
+  unchanged: number;
+  removed: number;
+  symbols: number;
+  links: number;
+  unresolved: number;
+  ambiguous: number;
+  library: number;
+  failedCount: number;
+  errors: unknown[];
+  analysisErrors: unknown;
+  resolutionErrors: unknown;
+};
+const load = <T>(path: string) =>
+  import(pathToFileURL(resolve(dist, path)).href) as Promise<T>;
 const totalCpu = process.cpuUsage();
-const { executeGraph } = await load("graph/commands.js");
-const work = await load("graph/work.js").catch(() => undefined);
+const { executeGraph } = await load<{
+  executeGraph: (
+    request: { command: string; root: string },
+    options: { signal: AbortSignal; progress: () => void },
+  ) => Promise<{ sync: { complete: boolean; report?: IndexReport } }>;
+}>("graph/commands.js");
+const work = await load<{
+  resetGraphWork: () => void;
+  graphWork: {
+    counts: Record<string, number>;
+    stages: Record<string, Stage>;
+  };
+}>("graph/work.js").catch(() => undefined);
 work?.resetGraphWork();
 const cpu = process.cpuUsage();
 const wall = performance.now();
@@ -56,7 +85,11 @@ writeFileSync(
       },
       counts: work ? { ...work.graphWork.counts } : null,
       typescript: {
-        ...(await load("graph/languages/typescript/index.js")).statistics,
+        ...(
+          await load<{ statistics: Record<string, unknown> }>(
+            "graph/languages/typescript/index.js",
+          )
+        ).statistics,
       },
       stages: work
         ? Object.fromEntries(

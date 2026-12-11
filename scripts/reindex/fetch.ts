@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Fetches pinned sweep repositories (sweep/repos.json) into <scratch>/pins/<name>
 // as clean detached checkouts, for the C-22 re-index measurements.
-//   node scripts/reindex/fetch.mjs <scratch> <repo id>...
+//   node scripts/reindex/fetch.ts <scratch> <repo id>...
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -9,10 +9,13 @@ import { join } from "node:path";
 
 const [scratch, ...ids] = process.argv.slice(2);
 if (!scratch || !ids.length)
-  throw Error("usage: fetch.mjs <scratch> <repo id>...");
-const manifest = JSON.parse(readFileSync("sweep/repos.json", "utf8"));
-const repos = manifest.repos ?? manifest;
-export const pinName = (id) => id.replace(/[^A-Za-z0-9._-]/g, "_");
+  throw Error("usage: fetch.ts <scratch> <repo id>...");
+type Repo = { id: string; url: string; commit: string };
+const manifest = JSON.parse(readFileSync("sweep/repos.json", "utf8")) as {
+  repos?: Repo[];
+};
+const repos = manifest.repos ?? (manifest as unknown as Repo[]);
+export const pinName = (id: string) => id.replace(/[^A-Za-z0-9._-]/g, "_");
 for (const id of ids) {
   const repo = repos.find((item) => item.id === id);
   if (!repo) throw Error(`not in sweep/repos.json: ${id}`);
@@ -22,7 +25,7 @@ for (const id of ids) {
     continue;
   }
   mkdirSync(dir, { recursive: true });
-  const git = (...args) =>
+  const git = (...args: string[]) =>
     execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
       cwd: dir,
       stdio: ["ignore", "ignore", "inherit"],

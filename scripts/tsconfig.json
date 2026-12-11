@@ -11,5 +11,12 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["test/*.ts", "licences/*.ts", "keys/*.ts", "release/*.ts"]
+  "include": [
+    "test/*.ts",
+    "licences/*.ts",
+    "keys/*.ts",
+    "release/*.ts",
+    "reindex/*.ts",
+    "store-cost/*.ts"
+  ]
 }

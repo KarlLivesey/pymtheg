@@ -11,7 +11,7 @@
 //   temp-memory-at-begin  MEMORY only while each write transaction begins
 //   at-begin-savepoint  the same, with each file's writes in a savepoint
 // Prints microseconds per row. Timings are observations.
-//   node scripts/store-cost/micro.mjs <dist> <dir> [files] [per]
+//   node scripts/store-cost/micro.ts <dist> <dir> [files] [per]
 import "../isolated-home.mjs";
 import { existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -21,9 +21,12 @@ import sqlite from "node:sqlite";
 const [dist, dir, filesArg, perArg] = process.argv.slice(2);
 const files = Number(filesArg ?? 200);
 const per = Number(perArg ?? 50);
-const { openSqliteGraphStore, close } = await import(
-  pathToFileURL(resolve(dist, "graph/index.js")).href
-);
+const { openSqliteGraphStore, close } = (await import(
+  pathToFileURL(resolve(dist!, "graph/index.js")).href
+)) as {
+  openSqliteGraphStore: (path: string, projectId: string) => unknown;
+  close: (store: unknown) => void;
+};
 const pad = "x".repeat(600);
 for (const variant of [
   "production",
@@ -35,7 +38,7 @@ for (const variant of [
   "at-begin-savepoint",
   "production",
 ]) {
-  const path = join(dir, `micro-${variant}.sqlite`);
+  const path = join(dir!, `micro-${variant}.sqlite`);
   for (const suffix of ["", "-wal", "-shm"])
     if (existsSync(path + suffix)) rmSync(path + suffix);
   close(openSqliteGraphStore(path, "micro"));
@@ -50,14 +53,14 @@ for (const variant of [
       .prepare(
         "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'graph_index_dirty_%'",
       )
-      .all())
+      .all() as { name: string }[])
       db.exec(`DROP TRIGGER ${name}`);
   if (variant === "no-secondary")
     for (const { name } of db
       .prepare(
         "SELECT name FROM sqlite_master WHERE type='index' AND sql IS NOT NULL",
       )
-      .all())
+      .all() as { name: string }[])
       db.exec(`DROP INDEX ${name}`);
   const file = db.prepare("INSERT INTO graph_files VALUES (?,?,?)");
   const symbol = db.prepare("INSERT INTO graph_symbols VALUES (?,?,?,?,?)");

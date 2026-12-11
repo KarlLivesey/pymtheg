@@ -17,7 +17,7 @@ import typescript, {
   statistics,
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphStore from "../dist/graph/store.js";
 import type { IndexReport } from "../dist/graph/indexer.js";
 import type { LanguageModule } from "../dist/graph/types.js";

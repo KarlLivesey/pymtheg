@@ -20,7 +20,7 @@ import {
   indexProject,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphStore from "../dist/graph/store.js";
 import type { SqliteGraphStore } from "../dist/graph/store-connection.js";
 

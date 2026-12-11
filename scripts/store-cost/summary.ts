@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// C-35: a readable summary of one or more measure.mjs results: totals, the
+// C-35: a readable summary of one or more measure.ts results: totals, the
 // largest tables and indexes, the costliest statements, the store stages,
 // and main-thread CPU profile self time by source file (V8 samples).
-//   node scripts/store-cost/summary.mjs <result.json>... [--top N]
+//   node scripts/store-cost/summary.ts <result.json>... [--top N]
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
 
@@ -10,9 +10,45 @@ const args = process.argv.slice(2);
 const topAt = args.indexOf("--top");
 const top = topAt < 0 ? 12 : Number(args[topAt + 1]);
 const files = args.filter((arg, i) => arg.endsWith(".json") && i !== topAt + 1);
-const mib = (n) => (Number(n) / 1048576).toFixed(1);
+type ProfileNode = {
+  id: number;
+  callFrame: { url: string; functionName: string };
+};
+const mib = (n: number) => (Number(n) / 1048576).toFixed(1);
 for (const file of files) {
-  const r = JSON.parse(readFileSync(file, "utf8"));
+  const r = JSON.parse(readFileSync(file, "utf8")) as {
+    variant: string;
+    wallMs: number;
+    cpuMs: number;
+    lateIndexMs: number;
+    maxRssKiB: number;
+    databaseBytes: number;
+    report: { claimed: number; symbols: number; links: number };
+    statements: {
+      sql: string;
+      wallMs: number;
+      calls: number;
+      changes: number;
+      bytes: number;
+      prepareMs?: number;
+      prepares?: number;
+    }[];
+    fileBody: {
+      body: number;
+      text: number;
+      result: number;
+      symbols: number;
+      links: number;
+    };
+    objects: {
+      name: string;
+      type?: string | null;
+      bytes: number;
+      payload: number;
+    }[];
+    tables: Record<string, number>;
+    stages: Record<string, { cpuMs: number; calls: number }>;
+  };
   console.log(`\n## ${basename(file)} (${r.variant})`);
   console.log(
     `wall ${(r.wallMs / 1000).toFixed(1)} s, cpu ${(r.cpuMs / 1000).toFixed(1)} s, late indexes ${(r.lateIndexMs / 1000).toFixed(1)} s, peak ${mib(r.maxRssKiB * 1024)} MiB, database ${mib(r.databaseBytes)} MiB, files ${r.report.claimed}, symbols ${r.report.symbols}, links ${r.report.links}`,
@@ -46,19 +82,25 @@ for (const file of files) {
     .sort((a, b) => b[1].cpuMs - a[1].cpuMs))
     console.log(`  ${name} ${(t.cpuMs / 1000).toFixed(1)} (${t.calls})`);
   const dir = join(dirname(file), `profiles-${basename(file, ".json")}`);
-  let profiles = [];
+  let profiles: string[] = [];
   try {
     profiles = readdirSync(dir).filter((name) => name.endsWith(".cpuprofile"));
   } catch {
     // No profile.
   }
   for (const name of profiles) {
-    const profile = JSON.parse(readFileSync(join(dir, name), "utf8"));
-    const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
-    const byFile = new Map();
+    const profile = JSON.parse(readFileSync(join(dir, name), "utf8")) as {
+      nodes: ProfileNode[];
+      samples: number[];
+      timeDeltas: number[];
+    };
+    const nodes = new Map<number, ProfileNode>(
+      profile.nodes.map((node) => [node.id, node]),
+    );
+    const byFile = new Map<string, number>();
     let total = 0;
     for (let i = 0; i < profile.samples.length; i++) {
-      const node = nodes.get(profile.samples[i]);
+      const node = nodes.get(profile.samples[i]!)!;
       const url = node.callFrame.url;
       const label = url
         ? url

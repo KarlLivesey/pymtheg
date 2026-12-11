@@ -22,9 +22,9 @@ const rustKinds = [
   "derive",
 ];
 const rustScopedKinds = [
-  ...Array(6).fill("body"),
-  ...Array(6).fill("call"),
-  ...Array(4).fill("comment"),
+  ...Array<string>(6).fill("body"),
+  ...Array<string>(6).fill("call"),
+  ...Array<string>(4).fill("comment"),
   // Each other kind once.
   ...new Set(rustKinds.filter((kind) => !["body", "comment"].includes(kind))),
 ];
@@ -33,18 +33,41 @@ const rustScopedKinds = [
  * `sourceOf` and `sourceByFile` its current sources; the edit keeps its own
  * created files.
  */
-export function rustEditor({ random, pick, scopedMix, nameDelta, signatureTargets, sourceOf, sourceByFile }) {
-  const rustCreated = [];
+export function rustEditor({
+  random,
+  pick,
+  scopedMix,
+  nameDelta,
+  signatureTargets,
+  sourceOf,
+  sourceByFile,
+}: {
+  random: () => number;
+  pick: <T>(items: T[]) => T;
+  scopedMix: boolean;
+  nameDelta: boolean;
+  signatureTargets: { file: string; name: string }[];
+  sourceOf: (file: string) => string;
+  sourceByFile: Map<string, string>;
+}) {
+  const rustCreated: { added: string; parent: string }[] = [];
   // Name delta: renamed functions get their old names back, methods are
   // added to impl blocks, and added functions are removed again.
-  const renamed = [];
-  const exported = [];
-  const nameKinds = nameDelta ? ["restore", "restore", "restore", "method", "method", "unexport"] : [];
-  function rustEdit(step, file, source) {
-    const kind = pick([...(scopedMix ? rustScopedKinds : rustKinds), ...nameKinds]);
-    const insert = (at, text) => source.slice(0, at) + text + source.slice(at);
+  const renamed: { file: string; from: string; to: string }[] = [];
+  const exported: { file: string; added: string }[] = [];
+  const nameKinds = nameDelta
+    ? ["restore", "restore", "restore", "method", "method", "unexport"]
+    : [];
+  function rustEdit(step: number, file: string, source: string) {
+    const kind = pick([
+      ...(scopedMix ? rustScopedKinds : rustKinds),
+      ...nameKinds,
+    ]);
+    const insert = (at: number, text: string) =>
+      source.slice(0, at) + text + source.slice(at);
     // After any inner attributes, doc comments and blank lines at the top.
-    const head = /^(?:\s*(?:#!\[[^\n]*\]|\/\/[^\n]*)\n)*/.exec(source)[0].length;
+    const head = /^(?:\s*(?:#!\[[^\n]*\]|\/\/[^\n]*)\n)*/.exec(source)![0]
+      .length;
     const name = `c36_random_${step}`;
     switch (kind) {
       case "body": {
@@ -86,10 +109,17 @@ export function rustEditor({ random, pick, scopedMix, nameDelta, signatureTarget
       }
       case "unexport": {
         while (exported.length) {
-          const back = exported.splice(Math.floor(random() * exported.length), 1)[0];
+          const back = exported.splice(
+            Math.floor(random() * exported.length),
+            1,
+          )[0]!;
           const text = sourceOf(back.file);
           if (text.includes(back.added))
-            return { file: back.file, kind, text: text.replace(back.added, "") };
+            return {
+              file: back.file,
+              kind,
+              text: text.replace(back.added, ""),
+            };
         }
         break;
       }
@@ -100,18 +130,28 @@ export function rustEditor({ random, pick, scopedMix, nameDelta, signatureTarget
           return {
             file,
             kind,
-            text: insert(match.index + match[0].length, `\n    pub fn ${name}(&self) -> u32 {\n        1\n    }`),
+            text: insert(
+              match.index + match[0].length,
+              `\n    pub fn ${name}(&self) -> u32 {\n        1\n    }`,
+            ),
           };
         }
         break;
       }
       case "restore": {
         while (renamed.length) {
-          const back = renamed.splice(Math.floor(random() * renamed.length), 1)[0];
+          const back = renamed.splice(
+            Math.floor(random() * renamed.length),
+            1,
+          )[0]!;
           const text = sourceOf(back.file);
           const header = new RegExp(`(\\bfn\\s+)${back.from}(?=\\s*[<(])`, "u");
           if (header.test(text))
-            return { file: back.file, kind, text: text.replace(header, `$1${back.to}`) };
+            return {
+              file: back.file,
+              kind,
+              text: text.replace(header, `$1${back.to}`),
+            };
         }
         break;
       }
@@ -122,7 +162,10 @@ export function rustEditor({ random, pick, scopedMix, nameDelta, signatureTarget
           ...signatureTargets.slice(0, start),
         ]) {
           const text = sourceOf(targetFile);
-          const header = new RegExp(`(\\bfn\\s+)${targetName}(?=\\s*[<(])`, "u");
+          const header = new RegExp(
+            `(\\bfn\\s+)${targetName}(?=\\s*[<(])`,
+            "u",
+          );
           if (header.test(text)) {
             renamed.push({ file: targetFile, from: name, to: targetName });
             return {
@@ -162,7 +205,10 @@ export function rustEditor({ random, pick, scopedMix, nameDelta, signatureTarget
           return {
             file,
             kind: "change-macro",
-            text: insert(match.index + match[0].length, `\n    (${name}) => {};`),
+            text: insert(
+              match.index + match[0].length,
+              `\n    (${name}) => {};`,
+            ),
           };
         }
         return {
@@ -175,9 +221,9 @@ export function rustEditor({ random, pick, scopedMix, nameDelta, signatureTarget
         // A module file's children sit beside mod.rs, lib.rs and main.rs, and
         // in a directory named after any other file.
         const owner = file.split("/").pop();
-        const added = ["mod.rs", "lib.rs", "main.rs"].includes(owner)
+        const added = ["mod.rs", "lib.rs", "main.rs"].includes(owner!)
           ? join(dirname(file), `${name}.rs`)
-          : join(dirname(file), owner.slice(0, -3), `${name}.rs`);
+          : join(dirname(file), owner!.slice(0, -3), `${name}.rs`);
         rustCreated.push({ added, parent: file });
         sourceByFile.set(added, `pub fn ${name}() -> u32 {\n    1\n}\n`);
         return {
@@ -192,7 +238,7 @@ export function rustEditor({ random, pick, scopedMix, nameDelta, signatureTarget
           const { added } = rustCreated.splice(
             Math.floor(random() * rustCreated.length),
             1,
-          )[0];
+          )[0]!;
           return { file: added, kind };
         }
         break;

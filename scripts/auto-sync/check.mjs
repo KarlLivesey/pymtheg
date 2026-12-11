@@ -4,7 +4,7 @@
 // branches are switched. After each change the client polls `code_graph
 // status` until the reply shows a newer revision with nothing pending
 // (latency from save to visible), then the server's store is compared row
-// for row with a cold index of the same tree (dump.mjs). Then idle CPU over
+// for row with a cold index of the same tree (dump.ts). Then idle CPU over
 // a quiet minute, and resident memory through an edit loop.
 //   node scripts/auto-sync/check.mjs <dist> <root> <work dir> <ts|go|rs> [soak minutes]
 import "../isolated-home.mjs";
@@ -20,7 +20,7 @@ import {
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { compareRows, storeRows } from "../reindex/dump.mjs";
+import { compareRows, storeRows } from "../reindex/dump.ts";
 
 const [distArg, rootArg, workArg, language, soakArg] = process.argv.slice(2);
 if (!language)
@@ -127,7 +127,7 @@ const equal = () => {
   const cold = join(work, `cold-${coldRuns++}.sqlite`);
   execFileSync(
     process.execPath,
-    [join(here, "../reindex/cold-once.mjs"), dist, root, cold, projectId],
+    [join(here, "../reindex/cold-once.ts"), dist, root, cold, projectId],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
   const differences = compareRows(storeRows(graphPath), storeRows(cold));

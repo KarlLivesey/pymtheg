@@ -7,7 +7,7 @@
 //   node scripts/keys/meaning.ts <a.sqlite> <b.sqlite>     (compare meaning)
 //   node scripts/keys/meaning.ts --forms <graph.sqlite>    (key form counts)
 import { DatabaseSync } from "node:sqlite";
-import { storeRows } from "../reindex/dump.mjs";
+import { storeRows } from "../reindex/dump.ts";
 
 /** Table name → canonical row strings, as storeRows gives them. */
 export type Rows = Record<string, string[]>;
