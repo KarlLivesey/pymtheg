@@ -6,10 +6,19 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 
-const s = (ms) => (ms / 1000).toFixed(1);
-const gib = (bytes) => (bytes / 1073741824).toFixed(2);
+const s = (ms: number) => (ms / 1000).toFixed(1);
+const gib = (bytes: number) => (bytes / 1073741824).toFixed(2);
 for (const path of process.argv.slice(2)) {
-  const r = JSON.parse(readFileSync(path, "utf8"));
+  const r = JSON.parse(readFileSync(path, "utf8")) as {
+    statements: { sql: string; wallMs: number; calls: number }[];
+    wallMs: number;
+    cpuMs: number;
+    closeMs?: number;
+    longestHoldMs?: number;
+    writeBatchRows?: number;
+    io: { write_bytes: number; wchar: number };
+    maxRssKiB: number;
+  };
   const sql = r.statements.reduce((sum, x) => sum + x.wallMs, 0);
   const commit = r.statements
     .filter((x) => x.sql === "COMMIT")

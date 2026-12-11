@@ -7,8 +7,8 @@ import "../isolated-home.mjs";
 import { createHash } from "node:crypto";
 import { storeRows } from "../reindex/dump.ts";
 
-const rows = storeRows(process.argv[2]);
-const digest = {};
+const rows = storeRows(process.argv[2]!);
+const digest: Record<string, { rows: number; sha256: string }> = {};
 for (const [table, list] of Object.entries(rows)) {
   const hash = createHash("sha256");
   for (const row of list) hash.update(row + "\n");

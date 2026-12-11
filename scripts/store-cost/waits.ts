@@ -8,10 +8,14 @@ import { join } from "node:path";
 
 const [dir, ...labels] = process.argv.slice(2);
 for (const label of labels) {
-  const run = JSON.parse(readFileSync(join(dir, `${label}.json`), "utf8"));
+  const run = JSON.parse(readFileSync(join(dir!, `${label}.json`), "utf8")) as {
+    commitTimes: number[];
+    wallMs: number;
+    maxWalBytes: number;
+  };
   const { waits } = JSON.parse(
-    readFileSync(join(dir, `${label}.waits.json`), "utf8"),
-  );
+    readFileSync(join(dir!, `${label}.waits.json`), "utf8"),
+  ) as { waits: { started: number; ended: number; error?: string }[] };
   const spans = waits
     .map((wait) => ({
       ...wait,

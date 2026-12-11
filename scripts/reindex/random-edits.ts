@@ -392,7 +392,7 @@ function report() {
       1,
     ),
   );
-  renameSync(`${outArg}.tmp`, outArg);
+  renameSync(`${outArg}.tmp`, outArg!);
 }
 
 // Replay the seed from pristine source when resuming so no PRNG state or

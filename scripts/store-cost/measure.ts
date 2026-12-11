@@ -26,7 +26,7 @@ if (!out)
   );
 const variantAt = flags.indexOf("--variant");
 // Variants combine with "+", for example temp-memory+late-indexes.
-const variant = variantAt < 0 ? "production" : flags[variantAt + 1];
+const variant = variantAt < 0 ? "production" : flags[variantAt + 1]!;
 const parts = new Set(variant.split("+"));
 for (const part of parts)
   if (
@@ -42,9 +42,21 @@ for (const part of parts)
   )
     throw Error(`unknown variant ${part}`);
 
-const statements = new Map();
-const key = (sql) => sql.replace(/\s+/g, " ").trim().slice(0, 160);
-const entry = (sql) => {
+/** What one SQL statement text cost over the run. */
+type Entry = {
+  calls: number;
+  wallMs: number;
+  changes: number;
+  bytes: number;
+  prepares: number;
+  prepareMs: number;
+  temporary?: unknown[] | null;
+};
+/** A statement method as it is wrapped below. */
+type StatementMethod = (this: unknown, ...args: unknown[]) => unknown;
+const statements = new Map<string, Entry>();
+const key = (sql: string) => sql.replace(/\s+/g, " ").trim().slice(0, 160);
+const entry = (sql: string) => {
   const k = key(sql);
   let e = statements.get(k);
   if (!e)
@@ -61,15 +73,22 @@ const entry = (sql) => {
     );
   return e;
 };
-const bound = (args) => {
+const bound = (args: unknown[]) => {
   let bytes = 0;
   for (const arg of args)
     if (typeof arg === "string") bytes += Buffer.byteLength(arg);
   return bytes;
 };
 const proto = sqlite.DatabaseSync.prototype;
-const prepare = proto.prepare;
-const exec = proto.exec;
+// Each original is called with the connection it was called on (.call).
+// eslint-disable-next-line @typescript-eslint/unbound-method
+const prepare = proto.prepare as (
+  this: sqlite.DatabaseSync,
+  sql: string,
+  ...rest: unknown[]
+) => sqlite.StatementSync;
+// eslint-disable-next-line @typescript-eslint/unbound-method
+const exec = proto.exec as (this: sqlite.DatabaseSync, sql: string) => void;
 let inStatement = false;
 // batch=N (measurement only): the store's write transactions are merged,
 // N to one commit, by holding the transaction open across N of them. It
@@ -86,19 +105,23 @@ const checkpoint = [...parts]
 let held = 0;
 // C-37: wall-clock time of every write commit, to count the batches a
 // waiter's wait spans, and the largest size the log reached.
-const commitTimes = [];
+const commitTimes: number[] = [];
 let maxWalBytes = 0;
 // The write lock's longest hold: BEGIN IMMEDIATE to COMMIT or ROLLBACK.
-let lockedAt;
+let lockedAt: number | undefined;
 let longestHoldMs = 0;
 let holds = 0;
 // Holds over a second, with the first writing statement and the count of
 // statements in them, to say what held the lock.
-const longHolds = [];
-let holdFirst;
+const longHolds: {
+  ms: number;
+  first: string | undefined;
+  statements: number;
+}[] = [];
+let holdFirst: string | undefined;
 let holdStatements = 0;
 let heldDeferred = 0;
-proto.exec = function (sql) {
+proto.exec = function (this: sqlite.DatabaseSync, sql: string) {
   // The store's own connection only: not the turnstile beside it (C-37).
   const store_ = !String(this.location?.() ?? "").endsWith("-turnstile");
   if (store_ && sql === "COMMIT" && lockedAt !== undefined) {
@@ -169,7 +192,11 @@ proto.exec = function (sql) {
     e.wallMs += performance.now() - started;
   }
 };
-proto.prepare = function (sql, ...rest) {
+proto.prepare = function (
+  this: sqlite.DatabaseSync,
+  sql: string,
+  ...rest: unknown[]
+) {
   const e = entry(sql);
   const preparing = performance.now();
   const statement = prepare.call(this, sql, ...rest);
@@ -185,14 +212,18 @@ proto.prepare = function (sql, ...rest) {
       e.temporary = prepare
         .call(this, `EXPLAIN QUERY PLAN ${sql}`)
         .all()
-        .map((row) => row.detail)
+        .map((row) => row.detail as string)
         .filter((detail) => /TEMP|AUTOMATIC/.test(detail));
     } catch {
       e.temporary = null;
     }
-  for (const method of ["run", "get", "all", "iterate"]) {
-    const original = statement[method];
-    statement[method] = function (...args) {
+  const methods = statement as unknown as Record<
+    "run" | "get" | "all" | "iterate",
+    StatementMethod
+  >;
+  for (const method of ["run", "get", "all", "iterate"] as const) {
+    const original = methods[method];
+    methods[method] = function (this: unknown, ...args: unknown[]) {
       if (inStatement) return original.apply(this, args);
       if (lockedAt !== undefined) {
         holdStatements++;
@@ -203,7 +234,8 @@ proto.prepare = function (sql, ...rest) {
       const started = performance.now();
       try {
         const result = original.apply(this, args);
-        if (method === "run") e.changes += Number(result.changes);
+        if (method === "run")
+          e.changes += Number((result as { changes: number | bigint }).changes);
         return result;
       } finally {
         inStatement = false;
@@ -216,30 +248,58 @@ proto.prepare = function (sql, ...rest) {
   return statement;
 };
 
-const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
-const graphStore = await load("graph/store.js");
+type Report = {
+  claimed: number;
+  failedCount: number;
+  symbols: number;
+  links: number;
+  analysisErrors: unknown[];
+  resolutionErrors: unknown[];
+};
+const load = <T>(path: string) =>
+  import(pathToFileURL(resolve(dist!, path)).href) as Promise<T>;
+const graphStore = await load<{
+  graphStorage: (store: unknown) => unknown;
+  close: (store: unknown) => void;
+}>("graph/store.js");
 const { discoverLanguages, indexProject, openSqliteGraphStore, storeSettings } =
-  await load("graph/index.js");
-const { graphWork, resetGraphWork } = await load("graph/work.js");
+  await load<{
+    discoverLanguages: () => Promise<unknown>;
+    indexProject: (
+      root: string,
+      registry: unknown,
+      storage: unknown,
+      options: { excludeDirectories: string[]; signal: AbortSignal },
+    ) => Promise<Report>;
+    openSqliteGraphStore: (path: string, projectId: string) => unknown;
+    storeSettings: { writeBatchRows: number };
+  }>("graph/index.js");
+const { graphWork, resetGraphWork } = await load<{
+  graphWork: {
+    counts: Record<string, number>;
+    stages: Record<string, { wallMs: number; cpuMs: number; calls: number }>;
+  };
+  resetGraphWork: () => void;
+}>("graph/work.js");
 const registry = await discoverLanguages();
 // rows=N: the store's write batch budget instead of its default.
 const rows = [...parts].find((part) => part.startsWith("rows="))?.slice(5);
 if (rows !== undefined) storeSettings.writeBatchRows = Number(rows);
-const store = openSqliteGraphStore(graph, "c35-measure");
+const store = openSqliteGraphStore(graph!, "c35-measure");
 // The schema changes of a variant go through their own connection, before
 // the run: the store's connection sees them as another writer's commit.
-const side = new sqlite.DatabaseSync(graph);
+const side = new sqlite.DatabaseSync(graph!);
 const indexes = side
   .prepare(
     "SELECT name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL ORDER BY name",
   )
-  .all();
+  .all() as { name: string; sql: string }[];
 if (parts.has("no-dirty-triggers"))
   for (const row of side
     .prepare(
       "SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'graph_index_dirty_%'",
     )
-    .all())
+    .all() as { name: string }[])
     side.exec(`DROP TRIGGER ${row.name}`);
 if (parts.has("late-indexes"))
   for (const row of indexes)
@@ -253,16 +313,16 @@ const io = () =>
       .trim()
       .split("\n")
       .map((line) => line.split(": "))
-      .map(([name, value]) => [name, Number(value)]),
+      .map(([name, value]): [string, number] => [name!, Number(value)]),
   );
 const ioBefore = io();
 const cpu = process.cpuUsage();
 const wall = performance.now();
-let report;
+let report: Report;
 let lateIndexMs = 0;
-let closeMs;
+let closeMs: number;
 try {
-  report = await indexProject(root, registry, graphStore.graphStorage(store), {
+  report = await indexProject(root!, registry, graphStore.graphStorage(store), {
     excludeDirectories: [".pymtheg"],
     signal: new AbortController().signal,
   });
@@ -272,7 +332,7 @@ try {
   closeMs = performance.now() - closing;
 }
 if (parts.has("late-indexes")) {
-  const db = new sqlite.DatabaseSync(graph);
+  const db = new sqlite.DatabaseSync(graph!);
   const started = performance.now();
   for (const row of indexes)
     if (row.name !== "graph_file_status") db.exec(row.sql);
@@ -282,7 +342,7 @@ if (parts.has("late-indexes")) {
 const used = process.cpuUsage(cpu);
 const wallMs = performance.now() - wall;
 
-const db = new sqlite.DatabaseSync(graph, { readOnly: true, timeout: 30_000 });
+const db = new sqlite.DatabaseSync(graph!, { readOnly: true, timeout: 30_000 });
 const objects = db
   .prepare(
     `SELECT s.name, m.type, m.tbl_name AS tbl, count(*) AS pages,
@@ -296,9 +356,9 @@ const tables = Object.fromEntries(
   db
     .prepare("SELECT name FROM sqlite_master WHERE type='table'")
     .all()
-    .map(({ name }) => [
-      name,
-      Number(db.prepare(`SELECT count(*) AS n FROM ${name}`).get().n),
+    .map(({ name }): [string, number] => [
+      name as string,
+      Number(db.prepare(`SELECT count(*) AS n FROM ${name as string}`).get()!.n),
     ]),
 );
 // Where the bytes of graph_files.body go: the source text, the parse result
@@ -312,8 +372,8 @@ const fileBody = db
     FROM graph_files`,
   )
   .get();
-const pageSize = Number(db.prepare("PRAGMA page_size").get().page_size);
-const pageCount = Number(db.prepare("PRAGMA page_count").get().page_count);
+const pageSize = Number(db.prepare("PRAGMA page_size").get()!.page_size);
+const pageCount = Number(db.prepare("PRAGMA page_count").get()!.page_count);
 db.close();
 
 writeFileSync(
@@ -337,7 +397,7 @@ writeFileSync(
       io: Object.fromEntries(
         Object.entries(io()).map(([name, value]) => [
           name,
-          value - ioBefore[name],
+          value - ioBefore[name]!,
         ]),
       ),
       report: {
