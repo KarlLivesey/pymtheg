@@ -331,7 +331,9 @@ function probeWalFormat(file: string, exclusive: boolean): boolean | Error {
 
 /** Whether a non-empty rollback journal lies beside the database file. */
 function journalPresent(file: string) {
-  return (statSync(file + "-journal", { throwIfNoEntry: false })?.size ?? 0) > 0;
+  return (
+    (statSync(file + "-journal", { throwIfNoEntry: false })?.size ?? 0) > 0
+  );
 }
 
 /** Copies a closed database through an immutable SQLite connection. */
