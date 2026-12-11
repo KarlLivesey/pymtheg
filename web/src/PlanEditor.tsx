@@ -16,11 +16,34 @@ import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
+  newLinkSourceFields,
   planItemSchema,
   planKinds,
   planConnectionKinds,
   type PlanItem,
 } from "../../src/architecture/schema";
+
+/** A record's value as a save would store it, for whether it differs from
+ * the stored one. Key order is no difference, and the fields a save reads
+ * only for newly added links (a new link is itself a difference) are left
+ * out, as the save drops them. Lists keep their order: links and previous
+ * IDs are written in order, and previous IDs are oldest first. */
+function planValue(item: object) {
+  const dropped = new Set<string>(newLinkSourceFields);
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(item).filter(([key]) => !dropped.has(key)),
+    ),
+    (_key, value: unknown) =>
+      !value || typeof value !== "object" || Array.isArray(value)
+        ? value
+        : Object.fromEntries(
+            Object.entries(value).sort(([a], [b]) =>
+              a < b ? -1 : a > b ? 1 : 0,
+            ),
+          ),
+  );
+}
 
 export function PlanEditor({
   revision,
@@ -28,6 +51,7 @@ export function PlanEditor({
   revisions,
   lookup,
   initial,
+  recovered = false,
   targetRecord,
   onSaved,
   onCancel,
@@ -41,12 +65,17 @@ export function PlanEditor({
   /** Records looked up by ID: the overview carries no records. */
   lookup: EntityLookup;
   initial?: PlanItem | undefined;
+  /** Restored from a recovery draft: it differs from the saved record, which
+   * the form does not hold, even before an edit. */
+  recovered?: boolean;
   targetRecord?:
     | { document: string; originalId: string; itemIndex?: number | undefined }
     | undefined;
   onSaved: (id: string) => Promise<void>;
   onCancel: () => void;
-  onDraft: (item: PlanItem) => void;
+  /** The record while it differs from the one opened; null once it is
+   * changed back. */
+  onDraft: (item: PlanItem | null) => void;
   onBaseChanged: (revision: string) => void;
   onOpenSource?: ((file: string) => void) | undefined;
 }) {
@@ -55,7 +84,13 @@ export function PlanEditor({
     // one is typed.
     initial ?? newPlanItem(""),
   );
-  const initialItem = useRef(JSON.stringify(item));
+  // The stored record's value, which the session compares with: the one it
+  // opened, or the stored version a resolved conflict continues from. None
+  // is known for a recovered draft, or once the stored record was removed.
+  const [storedValue, setStoredValue] = useState(() =>
+    recovered ? null : planValue(item),
+  );
+  const changed = storedValue === null || planValue(item) !== storedValue;
   // A code item's (or built component's) status comes from its code links:
   // show it read-only beside the design status this form records.
   const shownStatus = useCodeStatus(entitiesRevision)({
@@ -66,7 +101,7 @@ export function PlanEditor({
     initial && statusFromCode(item.kind) && shownStatus !== item.status
       ? shownStatus
       : "";
-  const hasEdited = useRef(false);
+  const draftStored = useRef(false);
   const [conflict, setConflict] = useState(false);
   const [sourceBusy, setSourceBusy] = useState(false);
   const [replacementTargets, setReplacementTargets] = useState<
@@ -98,10 +133,14 @@ export function PlanEditor({
     [busy, setBusy] = useState(false);
   const reportDraft = useEffectEvent(onDraft);
   useEffect(() => {
-    if (JSON.stringify(item) !== initialItem.current) hasEdited.current = true;
-    if (!hasEdited.current) return;
-    reportDraft(item);
-  }, [item, revision, targetRecord]);
+    if (changed) {
+      draftStored.current = true;
+      reportDraft(item);
+    } else if (draftStored.current) {
+      draftStored.current = false;
+      reportDraft(null);
+    }
+  }, [changed, item, revision, targetRecord]);
   const editing = !!targetRecord;
   const { byId, need } = lookup;
   useEffect(() => {
@@ -151,6 +190,9 @@ export function PlanEditor({
           <button
             className="button primary"
             disabled={
+              // An unchanged record has nothing to save, unless a link is
+              // being added (Save then says to finish it).
+              (editing && !changed && !target.trim()) ||
               busy ||
               sourceBusy ||
               idConflict ||
@@ -222,6 +264,11 @@ export function PlanEditor({
           local={item}
           onChoose={(revision, current, useCurrent) => {
             onBaseChanged(revision);
+            setStoredValue(
+              current && typeof current === "object"
+                ? planValue(current)
+                : null,
+            );
             if (useCurrent && current && typeof current !== "string")
               setItem(current);
             setError("");

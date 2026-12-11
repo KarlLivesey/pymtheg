@@ -5,13 +5,20 @@ import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { startStudio } from "../dist/studio/server.js";
-import { mkdtemp, rm, mkdir } from "node:fs/promises";
+import * as studio from "../dist/studio/service.js";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-architecture-ui-"));
 let app, browser;
 try {
+  // One checked component, for a source link added and removed again.
+  await writeFile(
+    join(root, "pay.pym"),
+    "type Order = { amount: Nat };\nflow charge(order: Order) -> Bool { return order.amount > 0; }\n",
+  );
   app = await startStudio({ path: root });
   browser = await browserType().launch({
     headless: true,
@@ -211,29 +218,138 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  await page.getByLabel("Search architecture").fill("Cart store");
-  await page
-    .locator(".architecture-row")
-    .filter({ hasText: "Cart store" })
-    .click();
+  const openCartStore = async () => {
+    await page.getByLabel("Search architecture").fill("Cart store");
+    await page
+      .locator(".architecture-row")
+      .filter({ hasText: "Cart store" })
+      .click();
+  };
+  await openCartStore();
   const placed = page.getByRole("region", { name: "Place in the design" });
   await expect(placed).toContainText("Part of: Keep accepted writes");
   await expect(placed).toContainText("src/cart.ts");
   await expect(page.locator(".architecture-detail")).toContainText("calls");
   // Saved and read back: the form shows it still requires its parts.
-  await page
-    .getByRole("button", { name: "Edit planning record", exact: true })
+  const editRecord = () =>
+      page
+        .getByRole("button", { name: "Edit planning record", exact: true })
+        .click(),
+    requiresParts = form.getByLabel("Built only when all its parts are"),
+    addRecord = page.getByRole("button", {
+      name: "Add planning record",
+      exact: true,
+    }),
+    restore = page.getByRole("button", {
+      name: "Restore architecture draft",
+      exact: true,
+    });
+  await editRecord();
+  await expect(requiresParts).toBeChecked();
+  // A change that leaves the record as saved is no edit: a refresh with no
+  // source links leaves nothing to save and no draft after a reload, and
+  // nothing blocks starting another record or naming a version.
+  await expect(save).toBeDisabled();
+  await form
+    .getByRole("button", { name: "Refresh checked components", exact: true })
     .click();
-  await expect(
-    form.getByLabel("Built only when all its parts are"),
-  ).toBeChecked();
+  await expect(form.getByText("Checking saved source…")).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await page.reload();
+  await expect(addRecord).toBeEnabled();
+  await expect(restore).toHaveCount(0);
+  // A real change (a field cleared) is saved for recovery across a reload,
+  // and the recovered record saves.
+  await openCartStore();
+  await editRecord();
+  await requiresParts.uncheck();
+  await expect(save).toBeEnabled();
+  await expect(page.getByText("Draft saved for recovery")).toBeVisible();
+  await page.reload();
+  await restore.click();
+  await expect(requiresParts).not.toBeChecked();
+  await save.click();
+  await expect(form).toHaveCount(0);
+  // Changed and changed back is clean again: no draft is kept on Cancel.
+  await editRecord();
+  await expect(requiresParts).not.toBeChecked();
+  await form.getByLabel("Short title").fill("Cart stores");
+  await expect(save).toBeEnabled();
+  await form.getByLabel("Short title").fill("Cart store");
+  await expect(save).toBeDisabled();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(restore).toHaveCount(0);
+  await expect(addRecord).toBeEnabled();
+  // A checked component linked and its link removed again is no change:
+  // what the link was chosen from goes with it, as a save drops it.
+  await editRecord();
+  await form.getByRole("button", { name: "Link charge", exact: true }).click();
+  await expect(form).toContainText("depends-on · charge · pay.pym");
+  await expect(save).toBeEnabled();
+  await form
+    .getByRole("button", { name: "Remove link 2", exact: true })
+    .click();
+  await expect(save).toBeDisabled();
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(restore).toHaveCount(0);
+  // A resolved conflict compares with the stored version it continues from:
+  // back to the starting title is a change against another editor's title,
+  // and taking the stored version is none.
+  await editRecord();
+  const recordId = await form.getByLabel("Record ID").inputValue(),
+    signal = new AbortController().signal,
+    title = form.getByLabel("Short title"),
+    stored = async () => {
+      const head = await studio.architectureHead(app.service),
+        { entity, data } = await studio.architectureRecord(
+          app.service,
+          head,
+          "plan:" + recordId,
+        );
+      return { head, document: entity.document, data };
+    },
+    otherEditor = async (change) => {
+      const { head, document, data } = await stored();
+      await studio.savePlanItem(
+        app.service,
+        head,
+        { ...data, ...change },
+        "Other editor",
+        signal,
+        { document, originalId: recordId },
+      );
+    },
+    resolveConflict = async (choice) => {
+      await save.click();
+      await form
+        .getByRole("button", { name: "Review current version", exact: true })
+        .click();
+      await form.getByRole("button", { name: choice, exact: true }).click();
+    };
+  await title.fill("Cart B");
+  await otherEditor({ title: "Cart C" });
+  await resolveConflict("Continue with my draft");
+  await title.fill("Cart store");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(form).toHaveCount(0);
+  assert.equal((await stored()).data.title, "Cart store");
+  await editRecord();
+  await title.fill("Cart E");
+  await otherEditor({ detail: "Changed by another editor." });
+  await resolveConflict("Continue with stored version");
+  await expect(form.getByLabel("What and why")).toHaveValue(
+    "Changed by another editor.",
+  );
+  await expect(save).toBeDisabled();
+  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(restore).toHaveCount(0);
   await placed.getByRole("button", { name: "Keep accepted writes" }).click();
   await expect(
     page.getByRole("region", { name: "Place in the design" }),
   ).toContainText("Cart store");
   console.log(
-    "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; accessibility passed.",
+    "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; a value-equal change is no edit; accessibility passed.",
   );
 } finally {
   await browser?.close();

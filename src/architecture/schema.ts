@@ -621,6 +621,13 @@ export const planItemSchema = z
   })
   .passthrough();
 export type PlanItem = z.infer<typeof planItemSchema>;
+/** Save-request fields that show which source a newly added link was chosen
+ * from. A save checks them for links new to the stored record only, then
+ * drops them: the stored record never keeps them. */
+export const newLinkSourceFields = [
+  "sourceSelections",
+  "sourceSelectionSnapshot",
+] as const;
 
 /** A record in the plan-item schema's key order, the order every writer of
  * a plan gives it (the store's plan text and the design folder's record
