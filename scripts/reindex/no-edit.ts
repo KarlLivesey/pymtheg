@@ -17,11 +17,11 @@ if (!out)
   throw Error(
     "usage: no-edit.ts <dist> <root> <work dir> <out.json> [warm runs]",
   );
-const dist = resolve(distArg);
+const dist = resolve(distArg!);
 const here = new URL(".", import.meta.url).pathname;
-mkdirSync(work, { recursive: true });
-const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
-if (!existsSync(join(root, ".pymtheg")))
+mkdirSync(work!, { recursive: true });
+const graph = join(root!, ".pymtheg/rebuildable/graph.sqlite");
+if (!existsSync(join(root!, ".pymtheg")))
   execFileSync(
     process.execPath,
     [
@@ -36,18 +36,22 @@ if (!existsSync(join(root, ".pymtheg")))
     { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
   );
 if (existsSync(graph)) throw Error(`${graph} exists: start from no graph`);
-const index = (name) => {
+const index = (name: string) => {
   execFileSync(
     process.execPath,
-    [join(here, "index-once.ts"), dist, root, join(work, `${name}.json`)],
+    [join(here, "index-once.ts"), dist, root!, join(work!, `${name}.json`)],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
 };
 index("cold");
-const cold = join(work, "cold.sqlite");
+const cold = join(work!, "cold.sqlite");
 copyFileSync(graph, cold);
 const coldRows = storeRows(cold);
-const result = { root, warm: [], coldAgain: null };
+const result: {
+  root: string | undefined;
+  warm: unknown[];
+  coldAgain: unknown;
+} = { root, warm: [], coldAgain: null };
 for (let run = 1; run <= Number(runsArg ?? 1); run++) {
   index(`warm-${run}`);
   const differences = compareRows(storeRows(graph), coldRows, 20);
@@ -56,10 +60,10 @@ for (let run = 1; run <= Number(runsArg ?? 1); run++) {
     `warm ${run}: ${differences.length ? "DIFFERENT " + JSON.stringify(differences.map((d) => [d.table, d.onlyIncremental, d.onlyCold])) : "equal to cold"}`,
   );
 }
-const again = join(work, "cold-again.sqlite");
+const again = join(work!, "cold-again.sqlite");
 execFileSync(
   process.execPath,
-  [join(here, "cold-once.ts"), dist, root, again, coldRows.project[0]],
+  [join(here, "cold-once.ts"), dist, root!, again, coldRows.project[0]!],
   { stdio: ["ignore", "ignore", "inherit"] },
 );
 const differences = compareRows(storeRows(again), coldRows, 20);

@@ -17,8 +17,20 @@ const TABLES = {
   graph_library_targets: "link,id,role",
 };
 
+/** Table name (and `project`) → canonical row strings, sorted. */
+export type StoreRows = Record<keyof typeof TABLES | "project", string[]>;
+
+/** A row as `JSON.parse` gives it back from a canonical row string. */
+type Row = Record<string, unknown>;
+/** A stored file's parsed body. */
+type FileBody = {
+  module?: string;
+  version?: string;
+  result: { data?: { surface?: unknown } };
+};
+
 /** Set a temporary store's SQLite page cache without changing its graph schema or indexing path. */
-export function setPageCache(path, pages) {
+export function setPageCache(path: string, pages: number) {
   if (!Number.isSafeInteger(pages) || pages < 0 || pages > 262144)
     throw Error("Cache size must be 0 to 262144 pages");
   const db = new DatabaseSync(path);
@@ -30,15 +42,15 @@ export function setPageCache(path, pages) {
 }
 
 /** Table name → canonical row strings, sorted. */
-export function storeRows(path) {
+export function storeRows(path: string): StoreRows {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const rows = {};
+    const rows = {} as StoreRows;
     for (const [table, order] of Object.entries(TABLES)) {
       const exists = db
         .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
         .get(table);
-      rows[table] = exists
+      rows[table as keyof typeof TABLES] = exists
         ? db
             .prepare(`SELECT * FROM ${table} ORDER BY ${order}`)
             .all()
@@ -48,7 +60,7 @@ export function storeRows(path) {
     rows.project = [
       String(
         db.prepare("SELECT value FROM graph_meta WHERE key='project'").get()
-          ?.value,
+          ?.value as string | undefined,
       ),
     ];
     return rows;
@@ -61,12 +73,21 @@ export function storeRows(path) {
  * Differences between two dumps: per table, rows only in `a` and only in `b`
  * (at most `limit` of each shown), and the counts. Empty when identical.
  */
-export function compareRows(a, b, limit = 5) {
-  const differences = [];
+export function compareRows(
+  a: Record<string, string[]>,
+  b: Record<string, string[]>,
+  limit = 5,
+) {
+  const differences: {
+    table: string;
+    onlyIncremental: number;
+    onlyCold: number;
+    examples: { incremental: string[]; cold: string[] };
+  }[] = [];
   for (const table of Object.keys(a)) {
     const left = new Set(a[table]);
     const right = new Set(b[table] ?? []);
-    const onlyA = a[table].filter((row) => !right.has(row));
+    const onlyA = a[table]!.filter((row) => !right.has(row));
     const onlyB = (b[table] ?? []).filter((row) => !left.has(row));
     if (onlyA.length || onlyB.length)
       differences.push({
@@ -83,24 +104,24 @@ export function compareRows(a, b, limit = 5) {
 }
 
 /** C-27 cold comparisons across versions allow only the new cache metadata. */
-export function withoutGoSurface(rows) {
+export function withoutGoSurface(rows: StoreRows): StoreRows {
   return {
     ...rows,
     graph_files: rows.graph_files.map((line) => {
-      const row = JSON.parse(line);
-      const file = JSON.parse(row.body);
+      const row = JSON.parse(line) as Row & { body: string };
+      const file = JSON.parse(row.body) as FileBody;
       if (file.module !== "go" || file.version !== "32") return line;
       file.version = "31";
       if (file.result.data) delete file.result.data.surface;
       return JSON.stringify({ ...row, body: JSON.stringify(file) });
     }),
     graph_parse_failures: rows.graph_parse_failures.map((line) => {
-      const row = JSON.parse(line);
+      const row = JSON.parse(line) as Row;
       if (row.module === "go" && row.version === "32") row.version = "31";
       return JSON.stringify(row);
     }),
     graph_contexts: rows.graph_contexts.filter(
-      (line) => !/(?:^|\/)vendor\/modules\.txt$/.test(JSON.parse(line).path),
+      (line) => !/(?:^|\/)vendor\/modules\.txt$/.test((JSON.parse(line) as { path: string }).path),
     ),
   };
 }
@@ -110,17 +131,17 @@ export function withoutGoSurface(rows) {
  * module's source, so a changed module's version string differs (a record
  * can repeat it, as its analyzer); everything else is compared.
  */
-export function withoutVersions(rows) {
+export function withoutVersions(rows: StoreRows): StoreRows {
   return {
     ...rows,
     graph_files: rows.graph_files.map((line) => {
-      const row = JSON.parse(line);
-      const { version } = JSON.parse(row.body);
+      const row = JSON.parse(line) as Row & { body: string };
+      const { version } = JSON.parse(row.body) as FileBody;
       const body = version ? row.body.split(version).join("*") : row.body;
       return JSON.stringify({ ...row, body });
     }),
     graph_parse_failures: rows.graph_parse_failures.map((line) => {
-      const row = JSON.parse(line);
+      const row = JSON.parse(line) as Row;
       row.version = "*";
       return JSON.stringify(row);
     }),
@@ -128,18 +149,22 @@ export function withoutVersions(rows) {
 }
 
 /** C-36 cold comparisons across a Rust module version change compare everything else. */
-export function withRustVersion(rows, from, to) {
+export function withRustVersion(
+  rows: StoreRows,
+  from: string,
+  to: string,
+): StoreRows {
   return {
     ...rows,
     graph_files: rows.graph_files.map((line) => {
-      const row = JSON.parse(line);
-      const file = JSON.parse(row.body);
+      const row = JSON.parse(line) as Row & { body: string };
+      const file = JSON.parse(row.body) as FileBody;
       if (file.module !== "rust" || file.version !== from) return line;
       file.version = to;
       return JSON.stringify({ ...row, body: JSON.stringify(file) });
     }),
     graph_parse_failures: rows.graph_parse_failures.map((line) => {
-      const row = JSON.parse(line);
+      const row = JSON.parse(line) as Row;
       if (row.module === "rust" && row.version === from) row.version = to;
       return JSON.stringify(row);
     }),
@@ -148,7 +173,7 @@ export function withRustVersion(rows, from, to) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [left, right] = process.argv.slice(2);
-  const differences = compareRows(storeRows(left), storeRows(right));
+  const differences = compareRows(storeRows(left!), storeRows(right!));
   console.log(JSON.stringify(differences, null, 1));
   process.exitCode = differences.length ? 1 : 0;
 }

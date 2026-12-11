@@ -18,25 +18,35 @@ import { join, resolve } from "node:path";
 import { compareRows, storeRows } from "./dump.ts";
 
 const [distArg, scratch, id, edit, label] = process.argv.slice(2);
-if (!label || !["comment", "body", "export"].includes(edit))
+if (!label || !["comment", "body", "export"].includes(edit!))
   throw Error(
     "usage: edit-equals-cold.ts <dist> <scratch> <repo id> <edit> <work label>",
   );
-const dist = resolve(distArg);
+const dist = resolve(distArg!);
 const here = new URL(".", import.meta.url).pathname;
-const cases = JSON.parse(readFileSync(join(here, "cases.json"), "utf8"));
+type Pin = {
+  id: string;
+  file: string;
+  anchor: string;
+  comment: string;
+  body: string;
+  export: string;
+};
+const cases = JSON.parse(readFileSync(join(here, "cases.json"), "utf8")) as {
+  pins: Pin[];
+};
 const pin = cases.pins.find((item) => item.id === id);
 if (!pin) throw Error(`Unknown re-index pin: ${id}`);
-const name = id.replace(/[^A-Za-z0-9._-]/g, "_");
-const base = join(scratch, "edit-check", label, name);
+const name = id!.replace(/[^A-Za-z0-9._-]/g, "_");
+const base = join(scratch!, "edit-check", label, name);
 const root = join(base, "tree");
 if (existsSync(base)) throw Error(`exists: ${base}`);
 mkdirSync(base, { recursive: true });
-cpSync(join(scratch, "pins", name), root, {
+cpSync(join(scratch!, "pins", name), root, {
   recursive: true,
   verbatimSymlinks: true,
 });
-const node = (script, ...rest) =>
+const node = (script: string, ...rest: string[]) =>
   execFileSync(process.execPath, [join(here, script), dist, ...rest], {
     stdio: ["ignore", "ignore", "inherit"],
   });
@@ -56,7 +66,7 @@ const text = {
   comment: original + pin.comment,
   body: original.slice(0, at) + pin.body + original.slice(at),
   export: original + pin.export,
-}[edit];
+}[edit as "comment" | "body" | "export"];
 writeFileSync(path, text);
 // --profile: a CPU profile of the edited re-index, in the work directory.
 if (process.argv.includes("--profile"))
@@ -78,9 +88,13 @@ if (process.argv.includes("--profile"))
 else node("index-once.ts", root, join(base, "edited.json"));
 const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
 const cold = join(base, "cold.sqlite");
-node("cold-once.ts", root, cold, storeRows(graph).project[0]);
+node("cold-once.ts", root, cold, storeRows(graph).project[0]!);
 const differences = compareRows(storeRows(graph), storeRows(cold));
-const edited = JSON.parse(readFileSync(join(base, "edited.json"), "utf8"));
+const edited = JSON.parse(readFileSync(join(base, "edited.json"), "utf8")) as {
+  typescript: unknown;
+  counts?: Record<string, number>;
+  cpuMs: number;
+};
 console.log(
   JSON.stringify({
     id,

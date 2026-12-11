@@ -22,15 +22,15 @@ import { compareRows, storeRows } from "./dump.ts";
 
 const args = process.argv.slice(2);
 const profileAt = args.indexOf("--profile");
-const profile = profileAt >= 0 ? args.splice(profileAt, 2)[1].split(",") : [];
+const profile = profileAt >= 0 ? args.splice(profileAt, 2)[1]!.split(",") : [];
 const coldAt = args.indexOf("--cold-store");
-const coldStore = coldAt < 0 ? undefined : resolve(args.splice(coldAt, 2)[1]);
+const coldStore = coldAt < 0 ? undefined : resolve(args.splice(coldAt, 2)[1]!);
 const storeAt = args.indexOf("--store-dir");
-const storeDir = storeAt < 0 ? undefined : resolve(args.splice(storeAt, 2)[1]);
+const storeDir = storeAt < 0 ? undefined : resolve(args.splice(storeAt, 2)[1]!);
 if (storeDir && coldStore) throw Error("Choose one cold store option");
 const editsAt = args.indexOf("--edits");
 const selectedEdits =
-  editsAt < 0 ? null : args.splice(editsAt, 2)[1].split(",");
+  editsAt < 0 ? null : args.splice(editsAt, 2)[1]!.split(",");
 const seedCheckpoint = args.includes("--seed-checkpoint");
 if (seedCheckpoint) args.splice(args.indexOf("--seed-checkpoint"), 1);
 const [distArg, scratch, id, outArg] = args;
@@ -39,26 +39,45 @@ if (!distArg || !scratch || !id || !outArg)
 const dist = resolve(distArg);
 const out = resolve(outArg);
 const here = new URL(".", import.meta.url).pathname;
-const cases = JSON.parse(readFileSync(join(here, "cases.json"), "utf8"));
+type Pin = {
+  id: string;
+  file: string;
+  anchor: string;
+  comment: string;
+  body: string;
+  export: string;
+  signature?: { from: string; to: string };
+  import?: string;
+};
+type IndexResult = {
+  wallMs: number;
+  cpuMs: number;
+  maxRssKiB: number;
+  complete: boolean;
+  counts?: Record<string, number> | null;
+};
+const cases = JSON.parse(readFileSync(join(here, "cases.json"), "utf8")) as {
+  pins: Pin[];
+};
 const pin = cases.pins.find((item) => item.id === id);
 if (!pin) throw Error(`no case for ${id}`);
 const name = id.replace(/[^A-Za-z0-9._-]/g, "_");
 const label = out.split("/").pop();
-const root = join(scratch, "work", label, name);
+const root = join(scratch, "work", label!, name);
 mkdirSync(out, { recursive: true });
 if (profile.length) mkdirSync(join(out, "profiles"), { recursive: true });
 if (existsSync(root)) throw Error(`work copy exists: ${root}`);
-mkdirSync(join(scratch, "work", label), { recursive: true });
+mkdirSync(join(scratch, "work", label!), { recursive: true });
 cpSync(join(scratch, "pins", name), root, { recursive: true });
-const cli = (...rest) =>
+const cli = (...rest: string[]) =>
   execFileSync(process.execPath, [join(dist, "cli/main.js"), ...rest], {
     cwd: root,
     stdio: ["ignore", "ignore", "inherit"],
   });
 cli("init", ".", "--name", name, "--format", "json");
 const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
-const results = {};
-function index(step) {
+const results: Record<string, IndexResult> = {};
+function index(step: string) {
   const file = join(out, `${name}.${step}.json`);
   const flags = profile.includes(step)
     ? [
@@ -74,8 +93,8 @@ function index(step) {
     [...flags, join(here, "index-once.ts"), dist, root, file],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
-  results[step] = JSON.parse(readFileSync(file, "utf8"));
-  const r = results[step];
+  results[step] = JSON.parse(readFileSync(file, "utf8")) as IndexResult;
+  const r = results[step]!;
   console.log(
     `${id} ${step}: wall ${r.wallMs} ms, cpu ${r.cpuMs} ms, rss ${Math.round(r.maxRssKiB / 1024)} MiB, parsed ${
       Object.entries(r.counts ?? {})
@@ -141,7 +160,7 @@ const edits = {
       }
     : {}),
 };
-const equality = {};
+const equality: Record<string, unknown> = {};
 for (const [edit, text] of Object.entries(edits)) {
   if (selectedEdits && !selectedEdits.includes(edit)) continue;
   writeFileSync(path, text);
