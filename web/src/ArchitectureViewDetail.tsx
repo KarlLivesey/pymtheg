@@ -11,7 +11,7 @@ import { CatalogueCompare } from "./CatalogueCompare";
 import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
 import { RecordCodeLinks } from "./RecordCodeLinks";
-import { RecordQuickEdit, type UnsavedRecords } from "./RecordQuickEdit";
+import { RecordQuickEdit } from "./RecordQuickEdit";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { proseSummary, TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
@@ -22,6 +22,7 @@ import {
   type Detail,
   type OpenedDocument,
   type PlanTarget,
+  recordIdentity,
 } from "./ArchitectureViewData";
 
 /**
@@ -45,8 +46,10 @@ export function ArchitectureViewDetail({
   editBlocked,
   startPlanning,
   editDocument,
-  unsaved,
-  onRecordSaved,
+  current,
+  inlineBlocked,
+  onInlineDirty,
+  beginInlineSave,
   onRecordRemoved,
 }: {
   index: ArchitectureIndex;
@@ -67,10 +70,16 @@ export function ArchitectureViewDetail({
   planBlocked: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
-  /** The tab's unsaved in-place edits, by record ID. */
-  unsaved: UnsavedRecords;
-  /** The shown record (`entity`) was saved in place as record `id`. */
-  onRecordSaved: (entity: string, id: string) => Promise<void>;
+  /** Whether the shown record was read at the current revision: only then
+   * is it edited in place. */
+  current: boolean;
+  /** Whether a form or draft recovery prevents editing in place. */
+  inlineBlocked: boolean;
+  /** Whether the record has unsaved changes made in place. */
+  onInlineDirty: (dirty: boolean) => void;
+  /** An in-place save of the record shown as `identity` (`recordIdentity`,
+   * entity ID `entity`) begins: its completion is returned. */
+  beginInlineSave: (identity: string, entity: string) => () => void;
   /** A planning record was deleted (in a new revision). */
   onRecordRemoved: (id: string) => void;
   startPlanning: (
@@ -135,17 +144,19 @@ export function ArchitectureViewDetail({
               separately visible.
             </p>
           )}
-          {planned && planTarget ? (
+          {planned && planTarget && current ? (
             // Edited where it is shown; the record's main action is here.
             <RecordQuickEdit
-              key={detail.entity.id + ":" + detail.entity.contentHash}
+              key={recordIdentity(detail)}
               record={planned}
               target={planTarget}
               revision={detail.revision}
-              blocked={planBlocked}
-              unsaved={unsaved}
+              blocked={inlineBlocked}
+              onDirty={onInlineDirty}
               openForm={(base, item) => startPlanning(item, planTarget, base)}
-              onSaved={(id) => onRecordSaved(detail.entity.id, id)}
+              beginSave={() =>
+                beginInlineSave(recordIdentity(detail), detail.entity.id)
+              }
             />
           ) : proseSummary(detail.entity) ? (
             <TextBody text={detail.entity.summary} />

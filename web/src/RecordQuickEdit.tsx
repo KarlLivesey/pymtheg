@@ -1,19 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { planItemSchema, type PlanItem } from "../../src/architecture/schema";
 import { api } from "./api";
 import type { PlanTarget } from "./ArchitectureViewData";
-
-/** A record's unsaved title and note, kept while another record is shown,
- * with the revision and record the edit began from. */
-export interface UnsavedRecord {
-  revision: string;
-  record: PlanItem;
-  title: string;
-  note: string;
-}
-/** The tab's unsaved edits by record ID. */
-export type UnsavedRecords = Map<string, UnsavedRecord>;
 
 const fieldNames: Record<string, string> = {
   title: "Short title",
@@ -25,18 +14,20 @@ const fieldNames: Record<string, string> = {
  * saving is the next action after typing. Every other field is in the full
  * form ("All fields"), which opens with what was typed here.
  *
- * Like the full form, an edit keeps the revision and record it began from: a
- * save is refused when the record changed since. An unsaved edit is kept in
- * `unsaved` while another record is shown, and back when this one is.
+ * Shown for one record (keyed by its document, ID and place) read at the
+ * current revision. Like the full form, a save sends the record's place and
+ * the revision it was read at, so a record changed since is refused. An
+ * unsaved edit is reported (`onDirty`) so that leaving the record asks first;
+ * it lives only while the record is shown.
  */
 export function RecordQuickEdit({
   record,
   target,
   revision,
   blocked,
-  unsaved,
+  onDirty,
   openForm,
-  onSaved,
+  beginSave,
 }: {
   record: PlanItem;
   target: PlanTarget;
@@ -44,38 +35,38 @@ export function RecordQuickEdit({
   revision: string;
   /** Another edit or draft recovery prevents planning. */
   blocked: boolean;
-  unsaved: UnsavedRecords;
+  onDirty: (dirty: boolean) => void;
   openForm: (revision: string, item: PlanItem) => void;
-  onSaved: (id: string) => Promise<void>;
+  /** A save begins; its completion is returned, called once it is saved. */
+  beginSave: () => () => void;
 }) {
-  const id = target.originalId;
-  // The record as last read or saved here, and the one this edit began
-  // from: older only for an edit kept while the record changed elsewhere.
-  const [shown, setShown] = useState({ revision, record });
-  const [kept] = useState(() => unsaved.get(id));
-  const [base, setBase] = useState(() => kept ?? shown);
-  const [title, setTitle] = useState(kept?.title ?? record.title);
-  const [note, setNote] = useState(kept?.note ?? record.detail);
+  // The record this edit began from, and the record as last read: a newer
+  // read replaces the first while nothing is changed (`seen`).
+  const [base, setBase] = useState({ revision, record });
+  const [seen, setSeen] = useState({ revision, record });
+  const [title, setTitle] = useState(record.title);
+  const [note, setNote] = useState(record.detail);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const changed = title !== base.record.title || note !== base.record.detail;
-  // Changed elsewhere since this edit began: a save is refused.
-  const stale =
-    changed && JSON.stringify(base.record) !== JSON.stringify(shown.record);
+  if (
+    seen.revision !== revision ||
+    JSON.stringify(seen.record) !== JSON.stringify(record)
+  ) {
+    setSeen({ revision, record });
+    if (!changed && !busy) {
+      setBase({ revision, record });
+      setTitle(record.title);
+      setNote(record.detail);
+    }
+  }
+  useEffect(() => onDirty(changed), [changed, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const edited = { ...base.record, title, detail: note };
   function edit(nextTitle: string, nextNote: string) {
     setError("");
     setTitle(nextTitle);
     setNote(nextNote);
-    if (nextTitle === base.record.title && nextNote === base.record.detail)
-      unsaved.delete(id);
-    else
-      unsaved.set(id, {
-        revision: base.revision,
-        record: base.record,
-        title: nextTitle,
-        note: nextNote,
-      });
   }
   function save() {
     const parsed = planItemSchema.safeParse(edited);
@@ -87,6 +78,7 @@ export function RecordQuickEdit({
     }
     setBusy(true);
     setError("");
+    const saved = beginSave();
     api("architecture/plan", {
       revision: base.revision,
       target,
@@ -95,16 +87,17 @@ export function RecordQuickEdit({
       answer: "saved",
     })
       .then((raw) => {
-        const saved = raw as { id: string; record: string };
-        // This edit is saved: what it began from is now its own write.
-        unsaved.delete(id);
-        const now = { revision: saved.id, record: parsed.data };
-        setShown(now);
-        setBase(now);
-        return onSaved(saved.record);
+        // Saved: what a further edit begins from is this save.
+        setBase({ revision: (raw as { id: string }).id, record: parsed.data });
+        saved();
       })
       .catch((e) => setError(String(e)))
       .finally(() => setBusy(false));
+  }
+  function reset() {
+    setTitle(base.record.title);
+    setNote(base.record.detail);
+    setError("");
   }
   // One primary action: Save once something changed, else the full form.
   return (
@@ -134,12 +127,6 @@ export function RecordQuickEdit({
           onChange={(e) => edit(title, e.target.value)}
         />
       </label>
-      {stale && (
-        <p className="message error-message">
-          This record changed since your edit began. Open All fields to compare,
-          or discard your changes.
-        </p>
-      )}
       <div className="record-quick-edit-actions">
         <button
           type="submit"
@@ -152,7 +139,11 @@ export function RecordQuickEdit({
           type="button"
           className={"button " + (changed ? "secondary" : "primary")}
           disabled={blocked || busy}
-          onClick={() => openForm(base.revision, edited)}
+          onClick={() => {
+            // The form holds what was typed here from now on.
+            openForm(base.revision, edited);
+            reset();
+          }}
         >
           All fields
         </button>
@@ -161,13 +152,7 @@ export function RecordQuickEdit({
             type="button"
             className="button secondary"
             disabled={busy}
-            onClick={() => {
-              unsaved.delete(id);
-              setBase(shown);
-              setTitle(shown.record.title);
-              setNote(shown.record.detail);
-              setError("");
-            }}
+            onClick={reset}
           >
             Discard changes
           </button>

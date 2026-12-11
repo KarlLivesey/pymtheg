@@ -35,6 +35,15 @@ export interface Detail {
   /** A question's answers: the satisfiers that make it answered. */
   answeredBy?: string[];
 }
+/** A shown record's identity: its document, ID and place in the document
+ * (two definitions may share an ID). */
+export const recordIdentity = (detail: Detail) =>
+  [
+    detail.entity.document,
+    detail.entity.id,
+    String(detail.entity.pointer[1] ?? ""),
+  ].join("\n");
+
 /** The stored planning record an edit replaces. */
 export type PlanTarget = {
   document: string;

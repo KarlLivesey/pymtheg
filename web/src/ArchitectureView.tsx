@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
@@ -9,6 +15,7 @@ import { api, ApiError } from "./api";
 import { shownRecordId } from "./display";
 import { PlanEditor } from "./PlanEditor";
 import {
+  recordIdentity,
   useArchitectureOverview,
   type PlanTarget,
 } from "./ArchitectureViewData";
@@ -39,7 +46,6 @@ import {
   useDocumentSearch,
 } from "./ArchitectureViewBrowser";
 import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
-import type { UnsavedRecords } from "./RecordQuickEdit";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -135,18 +141,36 @@ export function ArchitectureView({
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>();
-  // In-place record edits not yet saved, kept while other records are
-  // shown; leaving the page with one asks first.
-  const [unsaved] = useState<UnsavedRecords>(() => new Map());
+  // An unsaved in-place edit of the shown record is an open edit: leaving
+  // the record or the page asks first (`mayLeave`). Each selection a user
+  // makes, and each form opened, is counted (`selections`), so an in-place
+  // save's completion knows whether anything happened since it began.
+  const [inlineDirty, setInlineDirty] = useState(false);
+  const dirty = useRef(false);
+  const onInlineDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+    setInlineDirty(value);
+  }, []);
   useEffect(() => {
+    if (!inlineDirty) return;
     const guard = (event: BeforeUnloadEvent) => {
-      if (!unsaved.size) return;
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
-  }, [unsaved]);
+  }, [inlineDirty]);
+  const selections = useRef(0);
+  function mayLeave() {
+    if (
+      dirty.current &&
+      !window.confirm("Discard your unsaved changes to this record?")
+    )
+      return false;
+    dirty.current = false;
+    selections.current++;
+    return true;
+  }
   const persistDraft = useEffectEvent(draft.persist);
   useEffect(() => {
     if (editing && draft.ready)
@@ -299,7 +323,7 @@ export function ArchitectureView({
     ? "Loading draft recovery before starting another record."
     : draft.restored
       ? "Restore or discard the recovered draft below before adding another planning record."
-      : planning || editing || naming
+      : planning || editing || naming || inlineDirty
         ? "Finish or close the current edit before adding another planning record."
         : "";
   // The planning store moved past the shown head revision (a CLI, MCP or
@@ -309,22 +333,32 @@ export function ArchitectureView({
     !!planningChange.revision &&
     planningChange.revision !== activeRevision &&
     (!index || index.id === activeRevision);
-  const editOpen = planning || editing || naming || importing;
-  // A record saved in place is read again only while it is still the one
-  // shown and no form is open: a form or record opened since stays as it
-  // is (the store's change reloads it once the form closes).
-  const shownNow = useRef({ record: "", editOpen: false });
+  const formOpen = planning || editing || naming || importing;
+  const editOpen = formOpen || inlineDirty;
   useEffect(() => {
-    shownNow.current = { record: detail?.entity.id ?? "", editOpen };
+    if (formOpen) selections.current++;
+  }, [formOpen]);
+  // A record saved in place is read again only while it is still the one
+  // shown and nothing was selected or opened since the save began: then a
+  // completion only says it saved (the store's change reloads the rest).
+  const shown = useRef("");
+  useEffect(() => {
+    shown.current = detail ? recordIdentity(detail) : "";
   });
-  async function showSavedRecord(entity: string, id: string) {
-    setNotice("Planning record saved in a new revision.");
-    setError("");
-    if (shownNow.current.editOpen || shownNow.current.record !== entity) return;
+  function beginInlineSave(identity: string, entity: string) {
+    const began = selections.current;
+    return () => {
+      setNotice("Planning record saved in a new revision.");
+      setError("");
+      if (began === selections.current && shown.current === identity)
+        void showSavedRecord(entity);
+    };
+  }
+  async function showSavedRecord(entity: string) {
     setBusy(true);
     try {
       const loaded = await load();
-      await inspect(id, loaded.index);
+      await inspect(entity, loaded.index);
     } catch (error) {
       setError(
         "The record was saved, but this view could not refresh. Reload to view it. " +
@@ -334,6 +368,39 @@ export function ArchitectureView({
       setBusy(false);
     }
   }
+  // The record a user is opening, until it is shown: a reload meanwhile
+  // restores it rather than the record it replaces.
+  const opening = useRef<string | null>(null);
+  useEffect(() => {
+    if (detail?.entity.id === opening.current) opening.current = null;
+  }, [detail]);
+  // What a user selects, through `mayLeave`.
+  const user = {
+    inspect: (id: string) => {
+      if (detail?.entity.id !== id && !mayLeave()) return Promise.resolve();
+      opening.current = id;
+      return inspect(id);
+    },
+    openDocument: (path: string, fragment?: string) => {
+      if (!mayLeave()) return Promise.resolve();
+      opening.current = null;
+      return openDocument(path, fragment);
+    },
+    setDetail: (value: typeof detail) => {
+      if (!mayLeave()) return;
+      opening.current = null;
+      setDetail(value);
+    },
+    clearFilters: () => {
+      if (mayLeave()) clearFilters();
+    },
+    // Records and documents keep the shown record beside them.
+    setView: (next: string) => {
+      if (next === "records" || next === "documents" || mayLeave())
+        setView(next);
+    },
+  };
+
   // Each reload restores the record or document open when it starts; a
   // newer reload supersedes one still restoring, which then does nothing.
   // One that starts with nothing open while an older one is restoring (the
@@ -349,7 +416,10 @@ export function ArchitectureView({
   const reloadFromStore = useEffectEvent(() => {
     const generation = ++reloads.current,
       current = () => generation === reloads.current;
-    const open = { record: detail?.entity.id, document: openedDocument };
+    const open = {
+      record: opening.current ?? detail?.entity.id,
+      document: openedDocument,
+    };
     const { record, document } =
       !open.record && !open.document && restoring.current
         ? restoring.current
@@ -423,7 +493,8 @@ export function ArchitectureView({
     setDetail(null);
     setView(openView.view);
   }
-  const planBlocked = !draft.ready || !!draft.restored || planning || editing;
+  const formBlocked = !draft.ready || !!draft.restored || planning || editing;
+  const planBlocked = formBlocked || inlineDirty;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>
       <ArchitectureViewHeader
@@ -433,6 +504,7 @@ export function ArchitectureView({
         planning={planning}
         editing={editing}
         naming={naming}
+        recordEdited={inlineDirty}
         busy={busy}
         planningActionHelp={planningActionHelp}
         startPlanning={startPlanning}
@@ -526,6 +598,7 @@ export function ArchitectureView({
           shown; references to those identities are unresolved.{" "}
           <button
             onClick={() => {
+              if (!mayLeave()) return;
               clearFilters();
               setConflictsOnly(true);
               setView("records");
@@ -575,14 +648,9 @@ export function ArchitectureView({
               ...(planTarget ? { target: planTarget } : {}),
             })
           }
-          onSaved={(id) => {
-            // The form holds any in-place edit it was opened with.
-            if (planTarget) unsaved.delete(planTarget.originalId);
-            return finishSavedEdit(
-              "Planning record saved in a new revision.",
-              id,
-            );
-          }}
+          onSaved={(id) =>
+            finishSavedEdit("Planning record saved in a new revision.", id)
+          }
         />
       )}
       {naming && index && (
@@ -665,7 +733,7 @@ export function ArchitectureView({
                 key={id}
                 aria-pressed={view === id}
                 onClick={() => {
-                  setView(id!);
+                  user.setView(id!);
                 }}
               >
                 {title}
@@ -677,9 +745,9 @@ export function ArchitectureView({
                 summary={summary}
                 kind={kind}
                 view={view}
-                clearFilters={clearFilters}
+                clearFilters={user.clearFilters}
                 setKind={setKind}
-                setView={setView}
+                setView={user.setView}
               />
             )}
           </nav>
@@ -691,10 +759,10 @@ export function ArchitectureView({
               index={index}
               summary={summary}
               designDocumentCount={designDocumentCount}
-              clearFilters={clearFilters}
+              clearFilters={user.clearFilters}
               setKind={setKind}
-              setView={setView}
-              inspect={inspect}
+              setView={user.setView}
+              inspect={user.inspect}
             />
           )}
           {view !== "versions" && (
@@ -716,6 +784,7 @@ export function ArchitectureView({
               setBranchAudit={setBranchAudit}
               load={load}
               setError={setError}
+              mayLeave={mayLeave}
               setDetail={setDetail}
               setDocument={setDocument}
             />
@@ -733,9 +802,9 @@ export function ArchitectureView({
               work={work}
               byId={byId}
               need={lookup.need}
-              setView={setView}
-              inspect={inspect}
-              openDocument={openDocument}
+              setView={user.setView}
+              inspect={user.inspect}
+              openDocument={user.openDocument}
             />
           ) : view === "changes" ? (
             <ArchitectureViewChanges
@@ -761,8 +830,8 @@ export function ArchitectureView({
               stateFilter={stateFilter}
               setStateFilter={setStateFilter}
               conflictsOnly={conflictsOnly}
-              clearFilters={clearFilters}
-              setDetail={setDetail}
+              clearFilters={user.clearFilters}
+              setDetail={user.setDetail}
               visibleCount={visibleCount}
               setVisibleCount={setVisibleCount}
               search={search}
@@ -771,8 +840,8 @@ export function ArchitectureView({
               planningChanges={planningChange.count}
               workspaceFileLimit={workspaceFileLimit}
               setWorkspaceFileLimit={setWorkspaceFileLimit}
-              inspect={inspect}
-              openDocument={openDocument}
+              inspect={user.inspect}
+              openDocument={user.openDocument}
             >
               <ArchitectureViewDetail
                 index={index}
@@ -783,18 +852,19 @@ export function ArchitectureView({
                 need={lookup.need}
                 impactCount={impactCount}
                 setImpactCount={setImpactCount}
-                inspect={inspect}
-                openDocument={openDocument}
+                inspect={user.inspect}
+                openDocument={user.openDocument}
                 onOpenSource={onOpenSource}
                 planningChanges={planningChange.count}
                 planBlocked={planBlocked}
                 editBlocked={planBlocked || naming}
                 startPlanning={startPlanning}
                 editDocument={editDocument}
-                unsaved={unsaved}
-                onRecordSaved={showSavedRecord}
+                current={!!detail && detail.revision === activeRevision}
+                inlineBlocked={formBlocked}
+                onInlineDirty={onInlineDirty}
+                beginInlineSave={beginInlineSave}
                 onRecordRemoved={(id) => {
-                  unsaved.delete(id);
                   setDetail(null);
                   setError("");
                   setNotice(

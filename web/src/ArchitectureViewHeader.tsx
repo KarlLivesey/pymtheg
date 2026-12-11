@@ -17,6 +17,7 @@ export function ArchitectureViewHeader({
   planning,
   editing,
   naming,
+  recordEdited,
   busy,
   planningActionHelp,
   startPlanning,
@@ -34,6 +35,8 @@ export function ArchitectureViewHeader({
   planning: boolean;
   editing: boolean;
   naming: boolean;
+  /** The shown record has unsaved changes made in place. */
+  recordEdited: boolean;
   busy: boolean;
   planningActionHelp: string;
   startPlanning: (
@@ -120,7 +123,12 @@ export function ArchitectureViewHeader({
         <button
           className={`button ${detailShown ? "secondary" : "primary"}`}
           disabled={
-            !draft.ready || !!draft.restored || planning || editing || naming
+            !draft.ready ||
+            !!draft.restored ||
+            planning ||
+            editing ||
+            naming ||
+            recordEdited
           }
           aria-describedby={
             planningActionHelp ? "planning-action-help" : undefined
@@ -132,7 +140,14 @@ export function ArchitectureViewHeader({
         </button>
         <button
           className="button secondary"
-          disabled={planning || editing || naming || busy || !!draft.restored}
+          disabled={
+            planning ||
+            editing ||
+            naming ||
+            recordEdited ||
+            busy ||
+            !!draft.restored
+          }
           onClick={() => setImporting((v) => !v)}
         >
           Import documents
@@ -140,7 +155,12 @@ export function ArchitectureViewHeader({
         <button
           className="button secondary"
           disabled={
-            !draft.ready || !!draft.restored || planning || editing || naming
+            !draft.ready ||
+            !!draft.restored ||
+            planning ||
+            editing ||
+            naming ||
+            recordEdited
           }
           onClick={() => {
             let number = 1,

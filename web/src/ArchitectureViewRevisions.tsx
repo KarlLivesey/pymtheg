@@ -75,6 +75,7 @@ export function ArchitectureViewRevisions({
   setBranchAudit,
   load,
   setError,
+  mayLeave,
   setDetail,
   setDocument,
 }: {
@@ -95,6 +96,8 @@ export function ArchitectureViewRevisions({
   setBranchAudit: (page: ReviewPage | null) => void;
   load: (revision?: string) => Promise<unknown>;
   setError: (message: string) => void;
+  /** Asks before an unsaved in-place edit is left. */
+  mayLeave: () => boolean;
   setDetail: (detail: Detail | null) => void;
   setDocument: (document: OpenedDocument | null) => void;
 }) {
@@ -107,6 +110,7 @@ export function ArchitectureViewRevisions({
             aria-label="Stored revision"
             value={index.id}
             onChange={(e) => {
+              if (!mayLeave()) return;
               setDetail(null);
               setDocument(null);
               void load(e.target.value).catch((e: unknown) => {

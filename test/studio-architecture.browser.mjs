@@ -238,36 +238,61 @@ try {
   await expect(
     page.getByRole("region", { name: "Place in the design" }),
   ).toContainText("Cart store");
-  // In place, a record is as safe to edit as in the full form. A note over
-  // the limit is refused with its reason, and the fields stay usable.
+  // In place, a record is as safe to edit as in the full form.
   const inPlace = page.locator(".record-quick-edit"),
     inPlaceSave = inPlace.getByRole("button", {
       name: "Save planning record",
       exact: true,
     }),
-    isRecord = (path) => (url) => url.pathname.endsWith(path);
+    heading = page.locator(".architecture-detail h2").first(),
+    toCart = placed.getByRole("button", { name: /Cart store/ }),
+    toFirst = placed.getByRole("button", { name: "Keep accepted writes" }),
+    ends = (end) => (url) => new URL(url).pathname.endsWith(end),
+    answered = (url) => (response) => ends(url)(response.url()),
+    // Leaving a record with unsaved changes asks first.
+    leaving = (accept) =>
+      page
+        .waitForEvent("dialog")
+        .then((dialog) => (accept ? dialog.accept() : dialog.dismiss())),
+    // Holds the page's requests to `end` until released.
+    hold = async (end) => {
+      let reached, release;
+      const seen = new Promise((resolve) => (reached = resolve)),
+        held = new Promise((resolve) => (release = resolve)),
+        matches = (url) => ends(end)(url.href),
+        handler = async (route) => {
+          reached();
+          await held;
+          // The page may have dropped it meanwhile (a newer read).
+          await route.continue().catch(() => {});
+        };
+      await page.route(matches, handler);
+      return {
+        seen,
+        release: async () => {
+          release();
+          await page.unroute(matches, handler);
+        },
+      };
+    };
+  // A note over the limit is refused with its reason; the fields stay usable.
   await note.fill("x".repeat(100001));
   await inPlaceSave.click();
   await expect(inPlace.getByRole("alert")).toContainText("What and why:");
-  // An unsaved edit is kept while another record is shown.
-  await note.fill("Kept while away.");
-  await placed.getByRole("button", { name: /Cart store/ }).click();
-  await expect(page.locator(".architecture-detail h2")).toHaveText(
-    "Cart store",
-  );
-  await placed.getByRole("button", { name: "Keep accepted writes" }).click();
-  await expect(note).toHaveValue("Kept while away.");
-  // Another tab changes the record. This tab's revision moves on while the
-  // record is still being read again: the save keeps the revision the
-  // record was read at, so it is refused rather than undoing that change.
-  let reading, release;
-  const read = new Promise((resolve) => (reading = resolve)),
-    held = new Promise((resolve) => (release = resolve));
-  await page.route(isRecord("/architecture/record"), async (route) => {
-    reading();
-    await held;
-    await route.continue();
-  });
+  // Another record: kept on this one when the user stays, discarded when
+  // the user leaves (nothing is restored later).
+  await note.fill("Unsaved note.");
+  await Promise.all([leaving(false), toCart.click()]);
+  await expect(note).toHaveValue("Unsaved note.");
+  await Promise.all([leaving(true), toCart.click()]);
+  await expect(heading).toHaveText("Cart store");
+  await toFirst.click();
+  await expect(note).toHaveValue(/even mid-flush\.$/);
+  // Another tab changes the record while this edit is open: the save keeps
+  // the revision the record was read at, so it is refused rather than
+  // undoing that change.
+  const reread = await hold("/architecture/record");
+  await note.fill("Edited while another tab saves.");
   const other = await context.newPage();
   await other.goto(app.url + "&view=editor");
   await other
@@ -288,48 +313,131 @@ try {
     .click();
   await expect(otherForm).toHaveCount(0);
   await other.close();
-  await read;
+  await Promise.race([
+    reread.seen,
+    page.getByText("Planning records changed elsewhere").waitFor(),
+  ]);
   await inPlaceSave.click();
   await expect(inPlace.getByRole("alert")).toContainText(
     "changed since your edit began",
   );
-  release();
-  await page.unroute(isRecord("/architecture/record"));
-  // Read again, the record keeps the unsaved edit and says why it cannot
-  // be saved; discarding shows the stored record.
-  await expect(inPlace).toContainText("This record changed since");
-  await expect(note).toHaveValue("Kept while away.");
+  await reread.release();
   await inPlace
     .getByRole("button", { name: "Discard changes", exact: true })
     .click();
-  await expect(note).toHaveValue(/even mid-flush\.$/);
-  // A save that ends after a new record was begun leaves that form open.
-  let sending, allow;
-  const sent = new Promise((resolve) => (sending = resolve)),
-    allowed = new Promise((resolve) => (allow = resolve));
-  await page.route(isRecord("/architecture/plan"), async (route) => {
-    sending();
-    await allowed;
-    await route.continue();
-  });
-  await note.fill("Saved while a new record is begun.");
-  await inPlaceSave.click();
-  await sent;
+  // Read again once nothing is changed: the other tab's status shows.
+  await expect(page.locator(".architecture-detail")).toContainText("reviewed");
+  // A revision before the current one is shown as it was, not edited.
+  const revisionPicker = page.getByLabel("Stored revision"),
+    currentRevision = await revisionPicker.inputValue();
+  await page.getByLabel("Search architecture").fill("");
+  await revisionPicker.selectOption({ index: 1 });
   await page
-    .getByRole("button", { name: "Add planning record", exact: true })
+    .locator(".architecture-row")
+    .filter({ hasText: "Keep accepted writes" })
+    .first()
     .click();
-  await form.getByLabel("Short title").fill("Second draft");
-  const saved = page.waitForResponse(
-    (r) => isRecord("/architecture/plan")(new URL(r.url())) && r.ok(),
-  );
-  allow();
-  await saved;
+  await expect(heading).toHaveText("Keep accepted writes");
+  await expect(inPlace).toHaveCount(0);
+  await revisionPicker.selectOption(currentRevision);
+  await page
+    .locator(".architecture-row")
+    .filter({ hasText: "Keep accepted writes" })
+    .first()
+    .click();
+  await expect(note).toBeVisible();
+  // While a save runs, no other planning record can be begun; leaving and
+  // coming back to edit again never loses the newer text to the first save.
+  const firstSave = await hold("/architecture/plan");
+  await note.fill("First save.");
+  await inPlaceSave.click();
+  await firstSave.seen;
   await expect(
-    inPlace.getByRole("button", { name: "Saving record…" }),
-  ).toHaveCount(0);
-  await expect(form.getByLabel("Short title")).toHaveValue("Second draft");
-  await expect(note).toHaveValue("Saved while a new record is begun.");
-  await page.unroute(isRecord("/architecture/plan"));
+    page.getByRole("button", { name: "Add planning record", exact: true }),
+  ).toBeDisabled();
+  await Promise.all([leaving(true), toCart.click()]);
+  await expect(heading).toHaveText("Cart store");
+  await toFirst.click();
+  await note.fill("Newer text.");
+  const firstSaved = page.waitForResponse(answered("/architecture/plan"));
+  await firstSave.release();
+  await firstSaved;
+  // The newer edit began before that save: saving it is refused, its text kept.
+  await inPlaceSave.click();
+  await expect(inPlace.getByRole("alert")).toContainText(
+    "changed since your edit began",
+  );
+  await expect(note).toHaveValue("Newer text.");
+  await inPlace
+    .getByRole("button", { name: "Discard changes", exact: true })
+    .click();
+  await expect(note).toHaveValue("First save.");
+  // Another record opened while a save runs stays open when the save ends.
+  const secondSave = await hold("/architecture/plan");
+  await note.fill("Saved while another record opens.");
+  await inPlaceSave.click();
+  await secondSave.seen;
+  const cartRead = await hold("/architecture/record");
+  await Promise.all([leaving(true), toCart.click()]);
+  await cartRead.seen;
+  const secondSaved = page.waitForResponse(answered("/architecture/plan"));
+  await secondSave.release();
+  await secondSaved;
+  await cartRead.release();
+  await expect(heading).toHaveText("Cart store");
+  await expect(inPlace.getByLabel("Short title")).toHaveValue("Cart store");
+  // Two imported definitions may share an ID in different documents: each
+  // is edited as itself.
+  const twin = (title, detail) =>
+    JSON.stringify({
+      schema: "pymtheg.plan/v1",
+      items: [
+        {
+          id: "R9",
+          kind: "requirement",
+          title,
+          owner: "storage",
+          status: "proposed",
+          detail,
+          acceptance: "",
+          evidence: "",
+          evidenceRevision: "",
+          links: [],
+        },
+      ],
+    });
+  await page
+    .getByRole("button", { name: "Import documents", exact: true })
+    .click();
+  await page.getByLabel("Architecture files", { exact: true }).setInputFiles([
+    {
+      name: "alpha.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(twin("Alpha twin", "Alpha note.")),
+    },
+    {
+      name: "beta.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(twin("Beta twin", "Beta note.")),
+    },
+  ]);
+  await page
+    .getByRole("button", { name: "Preview import", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Save reviewed import", exact: true })
+    .click();
+  const search = page.getByLabel("Search architecture"),
+    row = (title) =>
+      page.locator(".architecture-row").filter({ hasText: title }).first();
+  await search.fill("twin");
+  await row("Alpha twin").click();
+  await expect(heading).toHaveText("Alpha twin");
+  await note.fill("Edited alpha.");
+  await Promise.all([leaving(true), row("Beta twin").click()]);
+  await expect(heading).toHaveText("Beta twin");
+  await expect(note).toHaveValue("Beta note.");
+  await expect(inPlaceSave).toBeDisabled();
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; accessibility passed.",
   );
