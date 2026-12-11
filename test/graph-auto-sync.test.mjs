@@ -471,6 +471,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       ),
     );
     write(mixed, "src/lib.rs", "pub fn a() -> u32 {\n    ext::thing()\n}\n");
+    write(mixed, "w/a.ts", "export const a = 1;\n");
     const mixedTree = liveInventory(mixed, registry, () =>
       projectSourceFilter(mixed),
     );
@@ -505,7 +506,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
     let fetching = false;
     let edits = 1;
     let lastCounts = {};
-    /** A Go edit's sync: whether it skipped Rust. */
+    /** An edit's sync (of a Go file unless given): whether it skipped Rust. */
     const goEdit = async (
       step,
       path = "p/p.go",
@@ -562,6 +563,33 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       );
       assert.equal(lastCounts["session.savedLoaded"], 1);
       assert.equal(lastCounts["go.implementsMade"], undefined);
+      // The next session under another trust answer that turns no route
+      // on: what was saved is checked as before, and Rust is skipped.
+      await graphJobs.close(mixedJobs);
+      write(
+        mixed,
+        ".pymtheg/settings.json",
+        JSON.stringify({
+          version: 1,
+          scenarios: {},
+          graph: { trust: "source-only", dependencies: { rust: "no" } },
+        }),
+      );
+      mixedJobs = graphJobs.createGraphJobs(mixed, { separateProcess: true });
+      assert.equal(await goEdit("a trust change"), true);
+      assert.equal(lastCounts["session.savedLoaded"], 1);
+      // A Rust edit's scoped run keeps what the stored analysis read from
+      // Cargo's cache, with its own reads: a TypeScript edit after it skips
+      // Rust. A manifest edit runs it.
+      const rustEdit =
+        "pub fn a() -> u32 {\n    ext::thing() + ext::thing()\n}\n";
+      assert.equal(await goEdit("a Rust edit", "src/lib.rs", rustEdit), false);
+      assert.ok(lastCounts["analyze.rust.scopedFiles"]);
+      const tsEdit = "export const a = 2;\n";
+      assert.equal(await goEdit("then a TS edit", "w/a.ts", tsEdit), true);
+      const manifest = readFileSync(join(mixed, "Cargo.toml"), "utf8");
+      const described = manifest.replace("\n\n", '\ndescription = "d"\n\n');
+      assert.equal(await goEdit("Cargo.toml", "Cargo.toml", described), false);
       // The next session under another Cargo home (the same archive, its
       // source not extracted): what was saved names the first home's files,
       // so Rust runs, and the rows equal a cold index under the new home.
