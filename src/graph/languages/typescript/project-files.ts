@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
-import { compare } from "../../index.js";
+import { compare } from "../../identity.js";
 import {
   type DependencyInputs,
   dependencyDirectoryExists,

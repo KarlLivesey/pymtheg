@@ -18,7 +18,7 @@
 import { compare } from "./identity.js";
 import type { GraphFile, GraphSymbol, ResolutionFile } from "./types.js";
 import { count } from "./work.js";
-import { storedSize } from "./store.js";
+import { storedSize } from "./stored-size.js";
 
 /** What is kept stops being kept above this many UTF-8 bytes of stored JSON. */
 export const keptInputBytes = 128 * 1024 * 1024;

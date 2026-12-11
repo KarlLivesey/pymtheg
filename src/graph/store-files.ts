@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { compare, validateResult } from "./identity.js";
 import { count } from "./work.js";
 import { fileSummaryIndex } from "./store-schema.js";
+import { recordStoredSize } from "./stored-size.js";
 import type {
   ContextFile,
   FactsText,
@@ -14,15 +15,6 @@ import type {
 } from "./types.js";
 
 /**
- * C-55: the UTF-8 bytes of the stored JSON each decoded value came from (records,
- * a file's symbols, projection rows), so a reader that keeps them can count
- * their size without encoding them again.
- */
-const storedSizes = new WeakMap<object, number>();
-export const storedSize = (value: object): number | undefined =>
-  storedSizes.get(value);
-
-/**
  * Every read decodes a fresh, independent record. Decoded files are never
  * kept: a whole-graph cache held every source text and parse result for
  * the life of the store (C-2).
@@ -32,7 +24,7 @@ export function decodeFile(body: string): GraphFile {
   const bytes = Buffer.byteLength(body);
   count("store.fileRecordBytesDecoded", bytes);
   const file = JSON.parse(body) as GraphFile;
-  storedSizes.set(file, bytes);
+  recordStoredSize(file, bytes);
   return file;
 }
 
@@ -153,7 +145,7 @@ export function resolutionFiles(
               }),
         },
       };
-      storedSizes.set(projected, bytes);
+      recordStoredSize(projected, bytes);
       return projected;
     });
 }
@@ -231,7 +223,7 @@ export function symbolsOfFiles(
         bytes += Buffer.byteLength(row.body as string);
         return JSON.parse(row.body as string) as GraphSymbol;
       });
-      storedSizes.set(symbols, bytes);
+      recordStoredSize(symbols, bytes);
       return [path, symbols];
     }),
   );

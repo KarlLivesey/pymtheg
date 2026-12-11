@@ -2,7 +2,7 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import { isStackLimit } from "./nesting-limit.js";
-import { compare } from "../../index.js";
+import { compare } from "../../identity.js";
 import type { ContextFile, GraphFile } from "../../types.js";
 import type { ProjectGroup } from "./project.js";
 import {

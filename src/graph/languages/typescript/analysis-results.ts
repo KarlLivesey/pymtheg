@@ -2,7 +2,7 @@
 // The analysis's result shapes and link rewrites: failures, assumptions,
 // taint-budget limits, the neutral-program comparison and the failed-file
 // digest.
-import { contentHash } from "../../index.js";
+import { contentHash } from "../../identity.js";
 import type {
   Diagnostic,
   Json,

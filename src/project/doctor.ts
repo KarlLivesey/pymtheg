@@ -357,7 +357,9 @@ async function rustDependencySource(): Promise<Check | undefined> {
   const { checkDependencySources } = await import(
     "../graph/languages/rust/dependency-check.js"
   );
-  const result = await checkDependencySources(findProjectRoot(process.cwd()));
+  const { walkedFiles } = await import("./dependencies.js");
+  const root = findProjectRoot(process.cwd());
+  const result = await checkDependencySources(root, await walkedFiles(root));
   return result && { name: "Rust dependency source", ...result };
 }
 export async function doctor(
