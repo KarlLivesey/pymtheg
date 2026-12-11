@@ -47,6 +47,7 @@ export function ArchitectureViewRecovery({
     base: string,
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
+    recovered: boolean,
   ) => void;
 }) {
   if (!draft.restored) {
@@ -152,7 +153,7 @@ export function ArchitectureViewRecovery({
         onClick={() => {
           const saved = draft.restored!;
           if (saved.kind === "plan")
-            openPlanEditor(saved.baseRevision, saved.item, saved.target);
+            openPlanEditor(saved.baseRevision, saved.item, saved.target, true);
           else
             openDocumentEditor(
               saved.document.path,
