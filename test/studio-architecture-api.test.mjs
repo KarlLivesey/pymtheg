@@ -1541,40 +1541,42 @@ test("a planning record shows its requirement links to code and their state afte
         await ok("overview");
         assert.equal(checks(), checked + 2);
         // A start-up load running many times the vouch's lifetime (100k
-        // records): the folder is checked alongside it, off this thread, and
-        // its vouch is dated from the start of the newest such check. On
-        // this clock only a check after the first is recent: the first read
-        // the folder's files, the second found every path and stat key as
-        // then (the files are older than the racy window: the first check
-        // starts half a lifetime in). The read that waited for the load
-        // checks nothing more, until twice a lifetime after that check.
+        // records) tells what it read of the folder as soon as it has: the
+        // folder's stat keys are checked against that alongside it, and its
+        // vouch is dated from that check's start. The read that waited for
+        // the load checks nothing more, until twice a lifetime after that
+        // check began. (Told only when no file was modified within the
+        // racy window as it was read.)
         {
           const { shareReadCheck, loadDesignTextForRead } = await import(
             "../dist/architecture/design-sync.js"
           );
+          const { folderStats, noManifest, scanDesignFolder, stateDigest } =
+            await import("../dist/architecture/design-folder.js");
           const { vouchChecksAlongside } = await import(
             "../dist/architecture/design-vouch.js"
           );
-          const ran = vouchChecksAlongside(app.service.root);
-          const alongside = () => vouchChecksAlongside(app.service.root) - ran;
-          const base = now;
-          const outer = setVouchClock(
-            () => now + 3 * vouchLifetimeMs * Math.min(1, alongside()),
-          );
+          const at = app.service.root;
+          await until(() => folderStats(at) !== null);
+          const folder = {
+            digest: stateDigest(scanDesignFolder(at, noManifest(), false)),
+            stats: folderStats(at),
+          };
+          const ran = vouchChecksAlongside(at);
           let finish;
-          const shared = shareReadCheck(
-            app.service.root,
-            () => new Promise((done) => (finish = done)),
-          );
-          const waited = loadDesignTextForRead(app.service.root);
-          await until(() => alongside() >= 2);
+          const shared = shareReadCheck(at, (read) => {
+            read(folder);
+            return new Promise((done) => (finish = done));
+          });
+          now += 3 * vouchLifetimeMs;
+          const waited = loadDesignTextForRead(at);
+          await until(() => vouchChecksAlongside(at) > ran);
           finish({ result: "current", folders: [""] });
           assert.deepEqual(
             [await shared, await waited, checks()],
             ["current", "current", checked + 3],
           );
-          outer();
-          now = base + 5 * vouchLifetimeMs;
+          now += 2 * vouchLifetimeMs;
           await ok("overview");
           assert.equal(checks(), checked + 4);
         }

@@ -21,6 +21,7 @@ import {
   type Dirent,
 } from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sameStatKey, settledKey, statKey } from "../shared/file-stat.js";
@@ -31,7 +32,7 @@ import {
   designFolderFiles,
   designStagingName,
 } from "../storage/layout.js";
-import { ArchitectureConflict } from "./conflict.js";
+import { ArchitectureConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 
 /** One file of the folder: its digest, its stat key ("" when it must be
@@ -128,14 +129,12 @@ export function scanDesignFolder(
  * (`compareText`, as `folderDigest` orders them), or null when there is no
  * folder. `known` gives the manifest's entry for a path. Only one
  * directory's names are held at a time, so a check of a large folder keeps
- * no entry per file (`streamedDigest`). With `statsOnly` no file is read:
- * each comes with its stat key, and no digest ("").
+ * no entry per file (`streamedDigest`).
  */
 export function designFiles(
   root: string,
   known: (path: string) => { digest: string; stat: string } | undefined,
   withText: boolean,
-  statsOnly = false,
 ): Iterable<[string, FolderFile]> | null {
   const top = join(root, designFolder);
   try {
@@ -144,14 +143,13 @@ export function designFiles(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
-  return walkFolder(root, top, known, withText, statsOnly);
+  return walkFolder(root, top, known, withText);
 }
 function* walkFolder(
   root: string,
   top: string,
   known: (path: string) => { digest: string; stat: string } | undefined,
   withText: boolean,
-  statsOnly: boolean,
 ): Generator<[string, FolderFile]> {
   let total = 0;
   // Synchronous calls: a walk of thousands of files costs a few
@@ -218,7 +216,7 @@ function* walkFolder(
         }
         const file = checked(lstatSync(path, { bigint: true }));
         const stat = statKey(file);
-        const held = statsOnly ? { digest: "", stat } : known(name);
+        const held = known(name);
         if (held?.stat && held.stat === stat)
           yield [name, { digest: held.digest, stat, modifiedNs: file.mtimeNs }];
         else {
@@ -383,28 +381,16 @@ export function heldFolderCheck(
     if (batch.length && !listed(batch)) throw inOrder();
     batch.length = 0;
   };
-  const count = (directory: string, prefix: string) => {
-    const info = lstatSync(directory);
-    if (!info.isDirectory() || info.isSymbolicLink()) throw inOrder();
-    walkedFolders.getStore()?.add(prefix.slice(0, -1));
-    const entries = opendirSync(directory);
-    try {
-      for (let entry; (entry = entries.readSync()); ) {
-        const name = prefix + entry.name;
-        if (entry.isDirectory())
-          count(directory + sep + entry.name, name + "/");
-        else if (!entry.isFile()) throw inOrder();
-        else if (!designStagingName.test(entry.name) && designPath(name)) {
-          batch.push(name);
-          if (batch.length >= 1024) asked();
-          files++;
-        }
-      }
-    } finally {
-      entries.closeSync();
-    }
-  };
-  count(top, "");
+  designFileNames(
+    top,
+    "",
+    (name) => {
+      batch.push(name);
+      if (batch.length >= 1024) asked();
+      files++;
+    },
+    inOrder,
+  );
   asked();
   let total = 0,
     blank = true,
@@ -447,6 +433,93 @@ export function heldFolderCheck(
     );
   }
   return { blank: blank && known === files, files, rows: manifestRows, known };
+}
+
+/** Each design file under `directory` (`prefix`: its path in the folder,
+ * "" or ending in "/"), by its path in the folder, as the directory lists
+ * it: one entry at a time, with no directory's names held or sorted.
+ * Throws `odd()` at an entry a walk in path order decides on
+ * (`designFiles`): a directory that is a link, or anything but a directory
+ * or a regular file. */
+function designFileNames(
+  directory: string,
+  prefix: string,
+  file: (path: string) => void,
+  odd: () => Error,
+): void {
+  const info = lstatSync(directory);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw odd();
+  walkedFolders.getStore()?.add(prefix.slice(0, -1));
+  const entries = opendirSync(directory);
+  try {
+    for (let entry; (entry = entries.readSync()); ) {
+      const name = prefix + entry.name;
+      if (entry.isDirectory())
+        designFileNames(directory + sep + entry.name, name + "/", file, odd);
+      else if (!entry.isFile()) throw odd();
+      else if (!designStagingName.test(entry.name) && designPath(name))
+        file(name);
+    }
+  } finally {
+    entries.closeSync();
+  }
+}
+
+/** Adds a file's path and stat key to `sum`: a digest of a folder's files
+ * that is the same however a walk meets them (each pair's digest combined
+ * by exclusive or; paths are unique). */
+function addStats(sum: Buffer, path: string, stat: string) {
+  const one = createHash("sha256")
+    .update(path)
+    .update("\u0000")
+    .update(stat)
+    .digest();
+  for (let i = 0; i < one.length; i++) sum[i]! ^= one[i]!;
+}
+
+/** The digest of the paths and stat keys (`addStats`) of a folder as read
+ * (`designFiles`), the read having begun at `readAt`; null when a file was
+ * modified within `racyNs` before it, or after: its key does not prove it
+ * unchanged since (`settledKey`). */
+export function stateStats(state: FolderState, readAt: bigint): string | null {
+  const sum = Buffer.alloc(32);
+  for (const [path, file] of state) {
+    if (settledKey(file.stat, file.modifiedNs, readAt) === "") return null;
+    addStats(sum, path, file.stat);
+  }
+  return sum.toString("hex");
+}
+
+/** `stateStats` of `root`'s design folder as it is now, from a stat of each
+ * file and no read, one directory entry at a time (`designFileNames`).
+ * Null with no folder too. Throws at a folder a walk in path order decides
+ * on. */
+export function folderStats(root: string): string | null {
+  const now = BigInt(Date.now()) * 1_000_000n;
+  const top = join(root, designFolder);
+  try {
+    lstatSync(top);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  const odd = () => Error("Left to a walk in path order");
+  const base = top + sep,
+    sum = Buffer.alloc(32);
+  let racy = false;
+  designFileNames(
+    top,
+    "",
+    (path) => {
+      const file = lstatSync(base + path, { bigint: true });
+      if (!file.isFile()) throw odd();
+      const stat = statKey(file);
+      racy ||= settledKey(stat, file.mtimeNs, now) === "";
+      addStats(sum, path, stat);
+    },
+    odd,
+  );
+  return racy ? null : sum.toString("hex");
 }
 
 /** Only files init makes, as init makes them (or some of them, when init

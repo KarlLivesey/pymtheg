@@ -85,6 +85,7 @@ import {
 } from "./design-lock.js";
 import { heldSave } from "./design-held-save.js";
 import {
+  type FolderRead,
   type Verified,
   type WatchMark,
   unchangedSince,
@@ -95,7 +96,7 @@ import {
   renewalEnded,
   vouchLifetimeMs,
 } from "./design-vouch.js";
-import { checkAlongside, forgetAlongside, renewVouch } from "./design-renew.js";
+import { renewVouch } from "./design-renew.js";
 import {
   dirty,
   heldPlan,
@@ -879,6 +880,17 @@ export function checkDesignText(root: string): number {
   return text.size;
 }
 
+/** Told of the folder a full load (`loadDesign`) has read and is about to
+ * load, with when its read began (a process loading on another's behalf
+ * tells it: studio/design-load-child.ts). */
+const readListeners = new Set<(state: FolderState, readAt: bigint) => void>();
+export function onDesignFolderRead(
+  listener: (state: FolderState, readAt: bigint) => void,
+): () => void {
+  readListeners.add(listener);
+  return () => readListeners.delete(listener);
+}
+
 /** Brings this checkout's store up to the committed design text before a
  * command uses it. Returns what it did. */
 export function loadDesignText(
@@ -1003,10 +1015,12 @@ async function loadDesign(
         }
       }
       if (!fullHere) return "full" as const;
+      const readAt = BigInt(Date.now()) * 1_000_000n;
       const state = scanDesignFolder(root, noManifest(), true);
       // No folder, or the folder as init leaves it: nothing to load (a
       // store with design data fills the folder at its next write).
       if (nothingToLoad(state, await storeView(root))) return "none";
+      for (const listener of readListeners) listener(state!, readAt);
       return loadUnderLock(root, state!, writer);
     },
     signal,
@@ -1125,13 +1139,17 @@ const fullReadCheck = (
  * Starts `check`, a full read check of `root` run elsewhere (Studio's
  * start-up load, in a process of its own), as the check reads arriving now
  * share, under the same rules as one this process runs. It reports the
- * folders it read with its outcome. Only an outcome it finished with is
- * shared: one that failed or stopped leaves the reads waiting for it to
- * check on their own. `check` is not run when a check runs here already.
+ * folders it read with its outcome, and may tell `read` what the folder it
+ * is loading was (`FolderRead`) as soon as it has read it. Only an outcome
+ * it finished with is shared: one that failed or stopped leaves the reads
+ * waiting for it to check on their own. `check` is not run when a check
+ * runs here already.
  */
 export function shareReadCheck(
   root: string,
-  check: () => Promise<{ result: LoadResult; folders: readonly string[] }>,
+  check: (
+    read: (folder: FolderRead) => void,
+  ) => Promise<{ result: LoadResult; folders: readonly string[] }>,
   /** Stops the wait for a check this process runs already. */
   signal?: AbortSignal,
 ): Promise<LoadResult> {
@@ -1140,21 +1158,20 @@ export function shareReadCheck(
   if (readChecks.get(root)?.running)
     return loadDesignTextForRead(root, undefined, signal);
   const unfinished = new AbortController();
+  let told!: (folder: FolderRead) => void;
+  const read = new Promise<FolderRead>((resolve) => (told = resolve));
   const verified = verifying(
     root,
     () =>
-      check().catch((error: unknown) => {
+      check(told).catch((error: unknown) => {
         unfinished.abort();
         throw error;
       }),
     (done) => done.folders,
     // It runs for many times the vouch's lifetime at 100k records: the
-    // folder is checked alongside it, off this thread, so the vouch it
-    // leaves is recent.
-    {
-      check: (signal) => checkAlongside(root, signal),
-      end: (signal) => forgetAlongside(root, signal),
-    },
+    // folder is checked alongside it against the folder it read, so the
+    // vouch it leaves is recent (design-vouch.ts `verifying`).
+    read,
   ).then(
     ({ outcome, watchedThroughout }): Verified<LoadResult> => ({
       outcome:

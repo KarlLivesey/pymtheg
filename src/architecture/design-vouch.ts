@@ -33,7 +33,12 @@ import { basename, join } from "node:path";
 import { folderIdentity } from "../shared/file-stat.js";
 import { openDatabase, storagePath } from "../storage/local.js";
 import { designFolder, designStagingName } from "../storage/layout.js";
-import { fileDigest, readDesignFile, walkedFolders } from "./design-folder.js";
+import {
+  fileDigest,
+  folderStats,
+  readDesignFile,
+  walkedFolders,
+} from "./design-folder.js";
 import {
   dirty,
   heldRule,
@@ -41,7 +46,7 @@ import {
   loading,
   writing,
   written,
-} from "./design-mark-names.js";
+} from "./design-marks.js";
 
 /** How long a full read check vouches for reads at most. */
 export const vouchLifetimeMs = 5000;
@@ -314,31 +319,28 @@ export interface Verified<T> {
   watchedThroughout: boolean;
 }
 
-/** Full checks of the folder run alongside a long full read check
- * (`verifying`), each comparing the folder with nothing the store holds:
- * the folder's digest it found (null: no folder) and the folders it read.
- * `end` is called once no more are asked for. */
-export interface Alongside {
-  check: (signal: AbortSignal) => Promise<{
-    digest: string | null;
-    folders: readonly string[];
-  }>;
-  end: (signal: AbortSignal) => void;
+/** What a full check running elsewhere (Studio's start-up load) read of
+ * the folder it is loading: its digest (`stateDigest`) and the digest of
+ * its files' paths and stat keys (`stateStats`). */
+export interface FolderRead {
+  digest: string;
+  stats: string;
 }
 
 /** Runs a full read check of `root`: whether it ends well or not, says
  * whether the watch vouched the same count from its start to its end with
  * every folder the check read watched; when it ends well so, and the store
  * holds the digest it checked, records that for later reads, dated from
- * its start, or from the start of the newest check `alongside` it that
- * ended and found that digest (`checkAlongside`). */
+ * its start, or from the start of the newest check alongside it that found
+ * the folder it `read` (`checkAlongside`). */
 export async function verifying<T>(
   root: string,
   check: () => Promise<T>,
   /** The folders a check run elsewhere read, from its outcome (one run in
    * this process records its own as it reads them). */
   walked?: (value: T) => Iterable<string>,
-  alongside?: Alongside,
+  /** What the check read of the folder, once it has (`checkAlongside`). */
+  read?: Promise<FolderRead>,
 ): Promise<Verified<T>> {
   const vouch = vouches.get(root);
   if (!vouch)
@@ -349,7 +351,7 @@ export async function verifying<T>(
     at = clock(),
     folders = new Set<string>();
   vouch.verified = null;
-  const newest = alongside && checkAlongside(root, vouch, alongside);
+  const newest = read && checkAlongside(root, vouch, read);
   const outcome = await settled(walkedFolders.run(folders, check));
   const later = newest?.();
   if (walked && outcome.status === "fulfilled")
@@ -373,67 +375,59 @@ export async function verifying<T>(
 }
 
 /**
- * Checks `root`'s folder with `alongside` while a long full read check
- * runs (Studio's start-up load at 100k records takes many times the
- * vouch's lifetime), so that the vouch it leaves is dated from a recent
- * check, not from its own start: the read after it need not check in full
- * again. Each check begins half a lifetime after the one before began
- * (the first, half a lifetime after now), or once that one ended; its
- * mark, the watch's count and the clock, is taken before it is asked for,
- * so it is dated no later than its start. Returns the function that stops
- * the checks and gives the newest that ended with a folder found.
+ * Checks `root`'s folder while a long full read check runs (Studio's
+ * start-up load at 100k records takes many times the vouch's lifetime),
+ * so that the vouch it leaves is dated from a recent check rather than its
+ * own start, and the read after it need not check in full again. Once the
+ * long check has told what it `read`, every file's path and stat key is
+ * compared with that (`folderStats`): the same, the folder is the one it
+ * read, as a manifest's stat keys tell a read. The first check begins half
+ * a lifetime after now, each later one a lifetime after the one before.
+ * Each runs on this thread, holding one directory entry at a time, so it
+ * adds nothing to this process's memory while the load's own peaks; its
+ * mark, the watch's count and the clock, is taken before it starts.
+ * Returns the function that stops the checks and gives the newest that
+ * found the folder read.
  */
 function checkAlongside(
   root: string,
   vouch: Vouch,
-  alongside: Alongside,
+  read: Promise<FolderRead>,
 ): () => Verification | null {
-  const signal = vouch.ended.signal,
-    period = vouchLifetimeMs / 2;
   let newest: Verification | null = null,
     stopped = false,
     timer: ReturnType<typeof setTimeout> | undefined;
-  const next = (delay: number) => {
-    timer = setTimeout(() => void run(), delay);
+  const begun = performance.now();
+  const run = (folder: FolderRead) => {
+    if (stopped) return;
+    const notices = watched(root, vouch.word, new Set()),
+      at = clock(),
+      folders = new Set<string>();
+    if (notices !== null) {
+      try {
+        const stats = walkedFolders.run(folders, () => folderStats(root));
+        if (stats === folder.stats && folders.size)
+          newest = { notices, at, digest: folder.digest, folders };
+      } catch {
+        // None from this one: a folder a walk in order decides on.
+      }
+      vouch.alongside++;
+    }
+    timer = setTimeout(() => run(folder), vouchLifetimeMs);
     timer.unref();
   };
-  const run = async () => {
+  void read.then((folder) => {
     if (stopped) return;
-    const began = performance.now();
-    const notices = watched(root, vouch.word, new Set()),
-      at = clock();
-    if (notices !== null)
-      try {
-        const found = await alongside.check(signal);
-        vouch.alongside++;
-        if (found.digest !== null && found.folders.length && !stopped)
-          newest = {
-            notices,
-            at,
-            digest: found.digest,
-            folders: new Set(found.folders),
-          };
-      } catch {
-        // None from this one: the vouch was withdrawn, or the folder is one
-        // a check refuses.
-      }
-    if (!stopped && !signal.aborted)
-      next(Math.max(0, period - (performance.now() - began)));
-  };
-  next(period);
+    const delay = vouchLifetimeMs / 2 - (performance.now() - begun);
+    timer = setTimeout(() => run(folder), Math.max(0, delay));
+    timer.unref();
+  });
   return () => {
     stopped = true;
     clearTimeout(timer);
-    alongside.end(signal);
     return newest;
   };
 }
-
-const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>
-  running.then(
-    (value) => ({ status: "fulfilled", value }),
-    (reason: unknown) => ({ status: "rejected", reason }),
-  );
 
 /** Where the watch of `root` stood when a check began: its count of notices
  * and the clock; null when nothing watches it. */
