@@ -290,11 +290,17 @@ function surfaceParts(
     // (extract.ts): an unbound `process`, `__dirname`, `__filename` or
     // CommonJS `require` anywhere adds Node's library targets to every
     // file of the program.
+    // With its role and enclosing kinds: whether it is a free reference
+    // depends on the declarations in scope, not on its spelling alone.
     if (
       ts.isIdentifier(node) &&
       ["process", "__dirname", "__filename", "require"].includes(node.text)
-    )
-      add("node-name", node.text);
+    ) {
+      const kinds: number[] = [];
+      for (let at = node.parent; at; at = at.parent) kinds.push(at.kind);
+      const named = (node.parent as ts.NamedDeclaration).name === node;
+      add("node-name", `${node.text} ${named} ${kinds.join(",")}`);
+    }
     ts.forEachChild(node, visit);
   };
   visit(source);

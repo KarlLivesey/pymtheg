@@ -44,7 +44,10 @@ import {
 } from "./analysis-common.js";
 import { failed } from "./analysis-results.js";
 import { PROGRAM_REFUSAL } from "./project-host.js";
-import { dependentFiles } from "./analysis-workspace.js";
+import {
+  declaresGlobalsOtherwise,
+  dependentFiles,
+} from "./analysis-workspace.js";
 import { count } from "../../work.js";
 import type { Scope } from "./analysis-session.js";
 
@@ -320,6 +323,13 @@ export function scopedCandidate(attempt: ScopedAttempt):
       outside !== outsideDependentsSurface(path, current.text, currentSource)
     )
       return declined("syntactic surface");
+    // A global it declares, before or after, reaches files that do not
+    // import it (the program walk checks the files that can see it).
+    if (
+      declaresGlobalsOtherwise(previousSource) ||
+      declaresGlobalsOtherwise(currentSource)
+    )
+      return declined("a dependent declares beyond itself");
     dependents = true;
   }
   // C-52's walk charges syntax even for a quiet failure, so a body edit

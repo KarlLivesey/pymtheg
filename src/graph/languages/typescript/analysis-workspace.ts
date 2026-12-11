@@ -89,6 +89,8 @@ export function dependentFiles(
     const file = queue.pop()!;
     const source = program.getSourceFile(file);
     const next = [...(importers.get(file) ?? [])];
+    if (augmentations && source && declaresGlobalsOtherwise(source))
+      return undefined;
     if (source && declaresBeyondItself(source)) {
       const augmented = augmentations
         ? augmentedModules(source, moduleSource)
@@ -120,6 +122,38 @@ function declaresBeyondItself(source: ts.SourceFile): boolean {
           !!(statement.flags & ts.NodeFlags.GlobalAugmentation)),
     )
   );
+}
+
+/** JavaScript's global property assignments as `declaresGlobalsOtherwise` reads them. */
+const GLOBAL_OBJECTS = new Set(["globalThis", "window", "self", "global"]);
+
+/**
+ * A module whose declarations reach files that do not import it other than
+ * by `declaresBeyondItself`: a UMD global (`export as namespace`), seen
+ * without an import, or an assignment to a property of the global object
+ * (`globalThis.x = …`), which declares a global in JavaScript.
+ */
+export function declaresGlobalsOtherwise(source: ts.SourceFile): boolean {
+  if (source.statements.some(ts.isNamespaceExportDeclaration)) return true;
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      (ts.isPropertyAccessExpression(node.left) ||
+        ts.isElementAccessExpression(node.left)) &&
+      ts.isIdentifier(node.left.expression) &&
+      GLOBAL_OBJECTS.has(node.left.expression.text)
+    ) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
 }
 
 /**
