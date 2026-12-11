@@ -563,8 +563,7 @@ export function scopedAnalysis(
     !complete(item.result)
   )
     return declined("edited file's own analysis");
-  if (analysed.length !== 1 + also.size)
-    return declined("a walker's analysis");
+  if (analysed.length !== 1 + also.size) return declined("a walker's analysis");
   // The files whose walks read the edited file, and its dependents,
   // extracted again: each complete, in the programs that own it as before
   // (the loading programs' files are the same, checked below).
