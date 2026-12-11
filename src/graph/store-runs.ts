@@ -134,7 +134,7 @@ export function graphCommandState(store: SqliteGraphStore): unknown {
       if (!row) return null;
       const text = row.value as string;
       // Rows pair only with the header they were written with: one another
-      // build published over them (a v1 header) is no record here.
+      // build published over them (another schema's header) is no record here.
       if (store.db.prepare(rowsQuery).get()?.value !== text) return null;
       if (decodedState?.text !== text)
         decodedState = { text, state: readRecord(store.db, text) };
