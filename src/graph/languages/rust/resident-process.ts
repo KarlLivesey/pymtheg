@@ -126,7 +126,7 @@ let keptTotal: number | undefined;
 
 function measure(room: number): KeptSizes {
   const sizes = keepCache(room);
-  keptTotal = sizes.setupBytes + (cacheDropped ? 0 : sizes.cacheBytes);
+  keptTotal = sizes.setupBytes + sizes.cacheBytes;
   return sizes;
 }
 
@@ -140,9 +140,10 @@ const reply = (message: ResidentMessage) =>
 
 /**
  * Runs a request and sends its answer. What it keeps is measured after the
- * answer only when what was kept last fits this run's room; otherwise
- * first, so what does not fit is dropped before the parent goes on to
- * write this run's results.
+ * answer only while it keeps everything and what it kept last fits this
+ * run's room; otherwise first, so what does not fit is dropped before the
+ * parent goes on to write this run's results (once dropped, measuring is
+ * only letting go).
  */
 async function answer(request: ResidentRequest) {
   const kept: KeptSizes[] = [];
@@ -150,7 +151,11 @@ async function answer(request: ResidentRequest) {
   measured = Promise.resolve(undefined);
   if (last) kept.push(last);
   const result = run(request);
-  const after = keptTotal !== undefined && keptTotal <= request.cacheRoom;
+  const after =
+    keptSetup !== undefined &&
+    !cacheDropped &&
+    keptTotal !== undefined &&
+    keptTotal <= request.cacheRoom;
   if (!after) kept.push(measure(request.cacheRoom));
   const sent = reply({ kind: "done", result, kept });
   if (after) {
