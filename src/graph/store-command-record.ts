@@ -13,6 +13,20 @@ import { prepared } from "./store-schema.js";
 // last written with; neither the claim nor the trigger removes it, so a
 // writer that still holds that record writes only the rows that changed.
 
+/**
+ * The record layout this build writes. The stored header is this id on a
+ * line of its own, then the header's JSON: a build that decodes the whole
+ * text as JSON (v1) finds no record in it, as when there is none.
+ */
+export const recordSchema = "pymtheg.graph-complete/v2";
+const headerPrefix = `${recordSchema}\n`;
+
+/** The header's fields from its stored text; throws unless it is v2. */
+function headerFields(text: string): Record<string, unknown> {
+  if (!text.startsWith(headerPrefix)) throw Error("Not a v2 record header");
+  return JSON.parse(text.slice(headerPrefix.length)) as Record<string, unknown>;
+}
+
 /** The record's lists stored as rows, each keyed by its records' paths. */
 const rowKinds = ["inventory", "files", "contexts"] as const;
 type RowKind = (typeof rowKinds)[number];
@@ -33,7 +47,7 @@ export function encodeRecord(state: unknown): EncodedRecord {
       path: record.path,
       text: JSON.stringify(record),
     }));
-  return { header: JSON.stringify(header), rows };
+  return { header: headerPrefix + JSON.stringify(header), rows };
 }
 
 /**
@@ -42,7 +56,7 @@ export function encodeRecord(state: unknown): EncodedRecord {
  * (`readRecord`), which is the order its writer made it in.
  */
 export function decodeRecord(encoded: EncodedRecord): unknown {
-  const state = JSON.parse(encoded.header) as Record<string, unknown>;
+  const state = headerFields(encoded.header);
   // One parse per list: each row text is one JSON value.
   for (const kind of rowKinds)
     state[kind] = JSON.parse(
@@ -102,7 +116,7 @@ export function writeRows(
  * walk), and each is rebuilt in that order.
  */
 export function readRecord(db: DatabaseSync, header: string): unknown {
-  const state = JSON.parse(header) as Record<string, unknown>;
+  const state = headerFields(header);
   for (const kind of rowKinds) state[kind] = [];
   for (const row of prepared(
     db,

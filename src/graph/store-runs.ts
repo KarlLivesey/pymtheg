@@ -120,6 +120,7 @@ export function completionSequence(store: SqliteGraphStore): string | null {
 let decodedState:
   | { text: string; state: unknown; encoded?: EncodedRecord }
   | undefined;
+const rowsQuery = "SELECT value FROM graph_meta WHERE key='command-rows'";
 const headerQuery =
   "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')";
 export function graphCommandState(store: SqliteGraphStore): unknown {
@@ -132,6 +133,9 @@ export function graphCommandState(store: SqliteGraphStore): unknown {
       const row = store.db.prepare(headerQuery).get();
       if (!row) return null;
       const text = row.value as string;
+      // Rows pair only with the header they were written with: one another
+      // build published over them (a v1 header) is no record here.
+      if (store.db.prepare(rowsQuery).get()?.value !== text) return null;
       if (decodedState?.text !== text)
         decodedState = { text, state: readRecord(store.db, text) };
       return decodedState.state;
@@ -587,9 +591,7 @@ export function completeGraphCommandStateUnhooked(
  * by JSON.stringify, which encodes its own decode to the same text.
  */
 function storedRows(store: SqliteGraphStore): EncodedRecord | undefined {
-  const rowsOf = store.db
-    .prepare("SELECT value FROM graph_meta WHERE key='command-rows'")
-    .get()?.value;
+  const rowsOf = store.db.prepare(rowsQuery).get()?.value;
   if (rowsOf === undefined || rowsOf !== decodedState?.text) return undefined;
   try {
     return decodedState.encoded ?? encodeRecord(decodedState.state);
