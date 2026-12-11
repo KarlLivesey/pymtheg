@@ -19,8 +19,11 @@ export interface FileTimes {
 
 export const racyNs = 2_000_000_000n;
 
+/** Joined, not concatenated: a key is kept per file (a folder's state, a
+ * manifest), and concatenation leaves it a tree of pieces several times the
+ * size of the one flat string `join` makes. */
 export const statKey = (file: FileTimes): string =>
-  `${file.size}:${file.mtimeNs}:${file.ctimeNs}:${file.ino}`;
+  [file.size, file.mtimeNs, file.ctimeNs, file.ino].join(":");
 
 /** The key to keep for a file modified at `modifiedNs`, recorded now; "" when racy. */
 export const settledKey = (
