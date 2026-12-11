@@ -5,7 +5,9 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   architectureIndexVersion,
   indexSchema,
-  type ArchitectureIndex,
+  type FrozenEdge,
+  type FrozenEntity,
+  type FrozenIndex,
 } from "../architecture/schema.js";
 import { packageVersion } from "../shared/package-version.js";
 export interface Origin {
@@ -348,7 +350,7 @@ export function recordChange(
 }
 export function captureIndex(
   history: RecordedHistory,
-  index: ArchitectureIndex,
+  index: FrozenIndex,
   checkpoint: string,
   time: string,
 ) {
@@ -379,15 +381,13 @@ export function* triples(records: IndexRecords): Generator<IndexRecord> {
  * form, the index schema's: an index as indexing made it (a design folder
  * loaded by a command) and one read back or prepared (Studio) give an
  * unchanged entity the same digest. */
-export function indexRecords(made: ArchitectureIndex): IndexRecords {
+export function indexRecords(made: FrozenIndex): IndexRecords {
   const records: IndexRecords = [];
   for (const record of eachIndexRecord(made)) records.push(...record);
   return records;
 }
 /** `indexRecords` a record at a time: none of them held. */
-export function* eachIndexRecord(
-  made: ArchitectureIndex,
-): Generator<IndexRecord> {
+export function* eachIndexRecord(made: FrozenIndex): Generator<IndexRecord> {
   const used = new Map<string, { large: string[]; digest: string }>();
   yield* eachRecord(made.documents, made.entities, made.edges, used);
   keptDigests = used;
@@ -398,9 +398,9 @@ export function* eachIndexRecord(
  * some documents' IDs (record-changes.ts), every edge a document's ID has
  * included. */
 export function recordsOf(
-  documents: ArchitectureIndex["documents"],
-  entities: readonly ArchitectureIndex["entities"][number][],
-  edges: readonly ArchitectureIndex["edges"][number][],
+  documents: FrozenIndex["documents"],
+  entities: readonly FrozenEntity[],
+  edges: readonly FrozenEdge[],
   used = new Map<string, { large: string[]; digest: string }>(),
 ): IndexRecords {
   const records: IndexRecords = [];
@@ -412,9 +412,9 @@ export function recordsOf(
 /** `recordsOf`, a record at a time: an index's entities and edges read as
  * they come (a view's, streamed), none held. */
 export function* eachRecord(
-  documents: ArchitectureIndex["documents"],
-  entities: Iterable<ArchitectureIndex["entities"][number]>,
-  edges: Iterable<ArchitectureIndex["edges"][number]>,
+  documents: FrozenIndex["documents"],
+  entities: Iterable<FrozenEntity>,
+  edges: Iterable<FrozenEdge>,
   used = new Map<string, { large: string[]; digest: string }>(),
 ): Generator<IndexRecord> {
   for (const d of documents) yield ["document", d.path, d.hash];
@@ -486,7 +486,7 @@ export function digestFormCurrent(db: DatabaseSync): boolean {
  * save tries again. */
 export function adoptDigestForm(
   db: DatabaseSync,
-  head: ArchitectureIndex | null,
+  head: FrozenIndex | null,
   headId: string | null,
   activeRevision: () => string | null,
 ): void {

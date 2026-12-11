@@ -35,7 +35,9 @@ import {
 } from "./plan-search-rows.js";
 import type {
   ArchitectureEntity,
-  ArchitectureIndex,
+  Frozen,
+  FrozenEntity,
+  FrozenIndex,
   PlanItem,
 } from "./schema.js";
 import {
@@ -64,25 +66,25 @@ export type WorkListing = Pick<
 
 export interface PlanningRecords {
   /** A record by its entity ID (`plan:R1`, or `plan:R1@…` for a conflict). */
-  get(id: string): ArchitectureEntity | undefined;
+  get(id: string): FrozenEntity | undefined;
   /** `get` of each of `ids`, read together. */
   getMany(
     ids: readonly string[],
-  ): ReadonlyMap<string, ArchitectureEntity | undefined>;
+  ): ReadonlyMap<string, FrozenEntity | undefined>;
   /** Records whose title is `title`. */
-  byTitle(title: string): ArchitectureEntity[];
+  byTitle(title: string): FrozenEntity[];
   /** Every planning record, in document and position order, optionally only
    * of these kinds. */
-  each(kinds?: ReadonlySet<string>): Iterable<ArchitectureEntity>;
+  each(kinds?: ReadonlySet<string>): Iterable<FrozenEntity>;
   /** The planning records that name a revision (`namedRevisions`), in
    * `each`'s order. */
-  naming(): Iterable<ArchitectureEntity>;
+  naming(): Iterable<FrozenEntity>;
   /** The documents that hold planning records, in path order. */
   documents(): string[];
   /** One document's planning records, in position order. */
-  ofDocument(path: string): Iterable<ArchitectureEntity>;
+  ofDocument(path: string): Iterable<FrozenEntity>;
   /** `ofDocument`, each record without its hashes (`SearchListing`). */
-  searchListingOfDocument(path: string): Iterable<SearchListing>;
+  searchListingOfDocument(path: string): Iterable<Frozen<SearchListing>>;
   /** `ofDocument`, each record as its brief (`RecordBrief`): read without
    * the rest of the record. */
   briefOfDocument(path: string): Iterable<RecordBrief>;
@@ -348,9 +350,9 @@ function fromRows(db: Database): PlanningRecords {
   };
 }
 
-function fromEntities(entities: Iterable<ArchitectureEntity>): PlanningRecords {
+function fromEntities(entities: Iterable<FrozenEntity>): PlanningRecords {
   const planning = [...entities].filter((e) => e.planning);
-  let byId: Map<string, ArchitectureEntity> | undefined;
+  let byId: Map<string, FrozenEntity> | undefined;
   const get = (id: string) => {
     if (!byId) {
       byId = new Map();
@@ -402,23 +404,23 @@ const afterDocuments = new Set([
  * taken from `records`, where the index places them. The answer is the same
  * whether or not the index still holds planning records. */
 export function entitiesInIndexOrder(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   records: PlanningRecords,
-): Generator<ArchitectureEntity> {
+): Generator<FrozenEntity> {
   return inIndexOrder(source, records, (path) => records.ofDocument(path));
 }
 
 /** `entitiesInIndexOrder`, each planning record as the open-work walk reads
  * it (`workOfDocument`). */
 export function workInIndexOrder(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   records: PlanningRecords,
   /** The planning documents read (by default all); the others are skipped. */
   wanted: (path: string) => boolean = () => true,
   /** A document's work summary, when it is to stand for its records: the
    * document is given as one `SummarizedWork` in their place. */
   summaryOf: (path: string) => WorkSummary | undefined = () => undefined,
-): Generator<WorkListing | ArchitectureEntity | SummarizedWork> {
+): Generator<WorkListing | FrozenEntity | SummarizedWork> {
   return inIndexOrder<WorkListing | SummarizedWork>(source, records, (path) => {
     if (!wanted(path)) return [];
     const summary = summaryOf(path);
@@ -437,9 +439,9 @@ export interface SummarizedWork {
  * (`searchListingOfDocument`, without its hashes): for a pass that matches
  * a query. */
 export function searchListingInIndexOrder(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   records: PlanningRecords,
-): Generator<SearchListing> {
+): Generator<Frozen<SearchListing>> {
   return inIndexOrder(source, records, (path) =>
     records.searchListingOfDocument(path),
   );
@@ -449,13 +451,13 @@ export function searchListingInIndexOrder(
  * document as one SQL answer (`RowsBlock`) where its rows give one, else
  * its records (search listings with a query, briefs without). */
 export function recordsInIndexOrder(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   records: PlanningRecords,
   ask: RecordsAsk,
-): Generator<RecordBrief | SearchListing | ArchitectureEntity | RowsBlock> {
+): Generator<RecordBrief | Frozen<SearchListing> | FrozenEntity | RowsBlock> {
   // Asked before any record is read (it fills temporary tables).
   const blocks = records.searchRows?.(ask);
-  return inIndexOrder<RecordBrief | SearchListing | RowsBlock>(
+  return inIndexOrder<RecordBrief | Frozen<SearchListing> | RowsBlock>(
     source,
     records,
     (path) => {
@@ -473,21 +475,25 @@ export function recordsInIndexOrder(
  * other entity as it is; in the index's order: a pass that counts and
  * pages without reading every record. */
 export function blocksInIndexOrder(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   records: PlanningRecords,
   blocks: (path: string) => RowsBlock | undefined,
-): Generator<RowsBlock | SearchListing | ArchitectureEntity> {
-  return inIndexOrder<RowsBlock | SearchListing>(source, records, (path) => {
-    const block = blocks(path);
-    return block ? [block] : records.searchListingOfDocument(path);
-  });
+): Generator<RowsBlock | Frozen<SearchListing> | FrozenEntity> {
+  return inIndexOrder<RowsBlock | Frozen<SearchListing>>(
+    source,
+    records,
+    (path) => {
+      const block = blocks(path);
+      return block ? [block] : records.searchListingOfDocument(path);
+    },
+  );
 }
 
 function* inIndexOrder<T>(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   records: PlanningRecords,
   ofDocument: (path: string) => Iterable<T>,
-): Generator<T | ArchitectureEntity> {
+): Generator<T | FrozenEntity> {
   const view = asView(source);
   const order = new Map(view.documents.map((d, i) => [d.path, i]));
   const at = (path: string) => order.get(path) ?? Infinity;
@@ -512,7 +518,7 @@ function* inIndexOrder<T>(
  * is the active revision and they are current. */
 export function planningRecordsFor(
   store: ArchitectureStore | null,
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
 ): PlanningRecords {
   const view = asView(source);
   const rowsCurrent = () =>

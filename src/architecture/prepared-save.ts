@@ -32,7 +32,7 @@ import {
   indexRecordChanges,
   type AffectedRecords,
 } from "./record-changes.js";
-import type { ArchitectureDocument, ArchitectureIndex } from "./schema.js";
+import type { ArchitectureDocument, FrozenIndex } from "./schema.js";
 import type { ResidentIndex } from "./model.js";
 import {
   nativeDocumentsOf,
@@ -51,7 +51,7 @@ import { storeActiveRevisionId } from "./store.js";
 export interface PreparedSave {
   /** The next snapshot's identity (its index's `snapshotHash` or ID). */
   id: string;
-  documents: ArchitectureIndex["documents"];
+  documents: FrozenIndex["documents"];
   warnings: string[];
   /** Why a native plan record cannot name its design file, or null. */
   nameProblem: string | null;

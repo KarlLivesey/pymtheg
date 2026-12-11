@@ -6,7 +6,9 @@
  * only read it. */
 import type {
   ArchitectureEntity,
-  ArchitectureIndex,
+  FrozenEdge,
+  FrozenEntity,
+  FrozenIndex,
   OverviewSummary,
 } from "../architecture/schema.js";
 import { resolveArchitectureTarget } from "../architecture/planning.js";
@@ -83,7 +85,7 @@ export async function revisionIndex(
 /** What the overview shows without the records themselves: counts, the
  * documents that hold planning records, and the first imported sections. */
 export function overviewSummary(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
 ): OverviewSummary {
   const view = asView(source);
   const kinds: Record<string, number> = {};
@@ -152,8 +154,8 @@ export async function entitiesById(
   const read = await revisionView(access, revision);
   if (!read) throw new StudioError(404, "No architecture is available");
   const wanted = new Set(ids);
-  const entities: ArchitectureEntity[] = [],
-    edges: ArchitectureIndex["edges"] = [];
+  const entities: FrozenEntity[] = [],
+    edges: FrozenEdge[] = [];
   for (const e of read.view.entities())
     if (wanted.has(e.id) || (!!e.conflictOf && wanted.has(e.conflictOf)))
       entities.push(e);

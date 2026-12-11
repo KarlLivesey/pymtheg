@@ -27,7 +27,7 @@ import {
   nonCanonicalDocumentPath,
   bundleSchema,
   type ArchitectureDocument,
-  type ArchitectureIndex,
+  type FrozenIndex,
 } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import { invalidPlanIn } from "../architecture/plan-text.js";
@@ -59,8 +59,8 @@ export interface ArchitectureImports {
  * an edit may not. Null when it removes none of them. */
 export function importRemovesRecordsInUse(
   store: ArchitectureStore,
-  head: ArchitectureIndex | null | undefined,
-  index: ArchitectureIndex,
+  head: FrozenIndex | null | undefined,
+  index: FrozenIndex,
 ): string | null {
   const used = head ? removedRecordsInUse(store, head, index) : null;
   return used && used.replace("This edit", "This import");

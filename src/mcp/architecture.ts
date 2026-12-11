@@ -5,6 +5,7 @@ import {
   planKindSchema,
   type ArchitectureEntity,
   type ArchitectureIndex,
+  type Frozen,
 } from "../architecture/schema.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import { statusFromCode } from "../architecture/plan-status.js";
@@ -436,7 +437,7 @@ export function registerArchitectureTools(
                     yield e;
                 }
               }
-              const show = (listed: SearchListing) => {
+              const show = (listed: Frozen<SearchListing>) => {
                 const e = listed.planning
                   ? {
                       ...(records.get(listed.id) ?? listed),

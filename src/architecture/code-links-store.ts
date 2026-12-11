@@ -4,7 +4,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
-import type { ArchitectureEntity } from "./schema.js";
+import type { FrozenEntity } from "./schema.js";
 import {
   planningRecordsReader,
   type PlanningRecords,
@@ -189,15 +189,13 @@ export function planningRecords(
 export function selectRecord(
   records: PlanningRecords,
   input: string,
-):
-  | { ok: true; record: ArchitectureEntity }
-  | { ok: false; matches: ArchitectureEntity[] } {
+): { ok: true; record: FrozenEntity } | { ok: false; matches: FrozenEntity[] } {
   const value = input.trim();
   const id = value.startsWith("plan:") ? value : "plan:" + value;
   let matches = [
     records.get(id),
     id === value ? undefined : records.get(value),
-  ].filter((e): e is ArchitectureEntity => !!e);
+  ].filter((e): e is FrozenEntity => !!e);
   if (!matches.length) matches = records.byTitle(value);
   return matches.length === 1
     ? { ok: true, record: matches[0]! }

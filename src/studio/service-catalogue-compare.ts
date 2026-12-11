@@ -17,7 +17,7 @@ import { edgeTargetKind, joinsRevisions } from "../architecture/model-build.js";
 import { orderedFunctionFields } from "../architecture/model-catalogue.js";
 import type {
   ArchitectureDocument,
-  ArchitectureEntity,
+  FrozenEntity,
 } from "../architecture/schema.js";
 import {
   readStoreDocument,
@@ -53,7 +53,7 @@ export interface CatalogueChange {
   edgesTruncated?: boolean;
 }
 
-const stable = (e: ArchitectureEntity) => e.conflictOf ?? e.id;
+const stable = (e: FrozenEntity) => e.conflictOf ?? e.id;
 
 /** The documents each catalogue shares a declared stable ID with,
  * transitively: the index's revision-family rule (`joinsRevisions`). */
@@ -116,7 +116,7 @@ export async function compareCatalogues(
       `${from} and ${to} are not two revisions of one catalogue: they share no stable function or type ID.`,
     );
   const definitions = (path: string) => {
-    const found = new Map<string, ArchitectureEntity>();
+    const found = new Map<string, FrozenEntity>();
     for (const e of index.entities())
       if (e.document === path && compared.has(e.kind)) found.set(stable(e), e);
     return found;
@@ -155,8 +155,8 @@ export async function compareCatalogues(
         : `${edge.kind} ${edge.targetName} (unresolved)`;
     outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), shown]);
   }
-  const edgesOf = (e: ArchitectureEntity) => new Set(outgoing.get(e.id) ?? []);
-  const sameEdges = (a: ArchitectureEntity, b: ArchitectureEntity) => {
+  const edgesOf = (e: FrozenEntity) => new Set(outgoing.get(e.id) ?? []);
+  const sameEdges = (a: FrozenEntity, b: FrozenEntity) => {
     const [was, now] = [edgesOf(a), edgesOf(b)];
     return was.size === now.size && [...was].every((x) => now.has(x));
   };
@@ -164,8 +164,8 @@ export async function compareCatalogues(
     stableId: string;
     kind: string;
     change: CatalogueChange["change"];
-    a?: ArchitectureEntity;
-    b?: ArchitectureEntity;
+    a?: FrozenEntity;
+    b?: FrozenEntity;
   }[] = [];
   for (const [id, a] of before) {
     const b = after.get(id);
@@ -182,7 +182,7 @@ export async function compareCatalogues(
       (x.stableId < y.stableId ? -1 : x.stableId > y.stableId ? 1 : 0),
   );
   const documents = new Map<string, ArchitectureDocument>();
-  const data = (e: ArchitectureEntity) => {
+  const data = (e: FrozenEntity) => {
     let document = documents.get(e.document);
     if (!document) {
       document = readStoreDocument(store, revision, e.document);
@@ -190,7 +190,7 @@ export async function compareCatalogues(
     }
     return architectureDetail(document, e.pointer);
   };
-  const side = (e: ArchitectureEntity | undefined) =>
+  const side = (e: FrozenEntity | undefined) =>
     e ? { id: e.id, name: e.key, status: e.status } : null;
   const items: CatalogueChange[] = rows
     .slice(offset, offset + limit)

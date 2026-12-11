@@ -12,7 +12,7 @@
  * Every exported function returns plain JSON-safe data and writes nothing to
  * stdout/stderr, so CLI and MCP wrappers only format. */
 import type { GraphSymbol } from "../graph/types.js";
-import type { ArchitectureEntity } from "./schema.js";
+import type { FrozenEntity } from "./schema.js";
 import { graphView, openGraph } from "./code-links-graph.js";
 import { plannedItems, type PlannedItem } from "./code-links-planned.js";
 import { resolveAll } from "./code-links-resolve.js";
@@ -145,7 +145,7 @@ type PreparedLink =
       ok: true;
       key: string;
       value: Record<string, unknown>;
-      record: ArchitectureEntity;
+      record: FrozenEntity;
       symbol: LocatedSymbol;
       ref: StoredCodeLink["symbol"];
       graph: GraphSummary | null;
@@ -185,7 +185,7 @@ async function prepareLink(
 function recordFor(
   records: ReturnType<typeof planningRecords>,
   name: string,
-): { record: ArchitectureEntity } | { refused: PreparedLink } {
+): { record: FrozenEntity } | { refused: PreparedLink } {
   const chosen = selectRecord(records, name);
   if (!chosen.ok)
     return {
@@ -201,7 +201,7 @@ function recordFor(
   // orphaned when an edit resolves the duplicate, so it is refused.
   const duplicate = chosen.record.conflictOf;
   if (duplicate) {
-    const definitions: ArchitectureEntity[] = [];
+    const definitions: FrozenEntity[] = [];
     for (const r of records.each())
       if (r.conflictOf === duplicate) definitions.push(r);
     return {
@@ -219,7 +219,7 @@ function recordFor(
 async function prepareSymbolLink(
   root: string,
   store: ArchitectureStore | null,
-  record: ArchitectureEntity,
+  record: FrozenEntity,
   input: CodeLinkOptions & { selector: string; note?: string | undefined },
 ): Promise<PreparedLink> {
   return (
@@ -240,7 +240,7 @@ async function prepareSymbolLinks(
   root: string,
   store: ArchitectureStore | null,
   pairs: readonly {
-    record: ArchitectureEntity;
+    record: FrozenEntity;
     selector: string;
     note?: string | undefined;
   }[],
@@ -368,7 +368,7 @@ export async function createCodeLink(
  * then nothing may be written. */
 export async function prepareRecordCode(
   root: string,
-  pairs: readonly { record: ArchitectureEntity; selector: string }[],
+  pairs: readonly { record: FrozenEntity; selector: string }[],
   options: CodeLinkOptions,
 ): Promise<{
   ready: { key: string; value: Record<string, unknown> }[];

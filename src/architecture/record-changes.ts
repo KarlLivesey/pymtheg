@@ -22,7 +22,7 @@
  */
 import type { ResidentIndex } from "./model.js";
 import { nativeEntity, type NativeRecords } from "./native-records.js";
-import type { ArchitectureEdge, ArchitectureEntity } from "./schema.js";
+import type { FrozenEdge, FrozenEntity } from "./schema.js";
 import type { ArchitectureView } from "./view.js";
 import {
   recordChanges,
@@ -40,8 +40,8 @@ export interface RecordSide {
 /** The entities and edges of the (document, ID)s a save can have touched,
  * on one side, in the order of those pairs and each pair's in index order. */
 export interface AffectedRecords {
-  entities: ArchitectureEntity[];
-  edges: ArchitectureEdge[];
+  entities: FrozenEntity[];
+  edges: FrozenEdge[];
 }
 
 /** `recordChanges` of `head` and `next`, whose documents differ in
@@ -114,8 +114,8 @@ export function affectedRecords(
     else byDocument.set(document, new Set([id]));
   }
   const recordsOfUnits = ({ view }: RecordSide): AffectedRecords => {
-    const entities: ArchitectureEntity[] = [];
-    const edges: ArchitectureEdge[] = [];
+    const entities: FrozenEntity[] = [];
+    const edges: FrozenEdge[] = [];
     for (const [document, ids] of byDocument) {
       const held = view.inDocument(document, ids);
       entities.push(...held.entities);

@@ -68,6 +68,7 @@ import {
   indexSchema,
   type ArchitectureDocument,
   type ArchitectureIndex,
+  type FrozenIndex,
 } from "./model.js";
 import {
   contentStorage,
@@ -150,8 +151,8 @@ export interface ArchitectureStore {
   projectRoot: string;
   closed: boolean;
   readonly readAbort: AbortController;
-  readonly readTasks: Set<Promise<ArchitectureIndex | null>>;
-  readonly cache: Map<string, ArchitectureIndex>;
+  readonly readTasks: Set<Promise<FrozenIndex | null>>;
+  readonly cache: Map<string, FrozenIndex>;
   /** Views of the active revision with its native records read from the
    * rows (`readStoreView`), by checkpoint. */
   readonly views: Map<string, RecordSide>;
@@ -177,7 +178,7 @@ function createStore(
   snapshotDirectory?: string,
   snapshotSource?: SnapshotSource,
   storageVersion = 7,
-  cache: Map<string, ArchitectureIndex> = new Map(),
+  cache: Map<string, FrozenIndex> = new Map(),
 ): ArchitectureStore {
   return {
     db,
@@ -202,7 +203,7 @@ export async function openArchitectureStore(
     /** Indexes presented by checkpoint ID, shared with the project's other
      * stores of one session: a checkpoint's index never changes, so the
      * writer reuses what the reader already built. */
-    indexCache?: Map<string, ArchitectureIndex>;
+    indexCache?: Map<string, FrozenIndex>;
   } = {},
 ) {
   const project = (await checkProjectFiles(root))?.id;
@@ -372,7 +373,7 @@ async function keptStoreCheckpoint(
   label: string,
   source: string,
   documents: ArchitectureDocument[],
-  prepared?: ArchitectureIndex,
+  prepared?: FrozenIndex,
   expectedRevision?: string | null,
   options: CheckpointOptions = {},
   signal?: AbortSignal,
@@ -393,7 +394,7 @@ async function keptStoreCheckpoint(
           keepIndex(
             inPathOrder(index.documents)
               ? store.cache
-              : new Map<string, ArchitectureIndex>(),
+              : new Map<string, FrozenIndex>(),
             chosen,
             snapshot,
             index,
@@ -688,7 +689,7 @@ export function readStoreIndex(
 export function readStoreIndexKept(
   store: ArchitectureStore,
   id?: string,
-): ArchitectureIndex | null {
+): FrozenIndex | null {
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   const cached = store.cache.get(record.chosen);
@@ -1011,7 +1012,7 @@ export async function readStoreIndexAsync(
 export async function readStoreIndexKeptAsync(
   store: ArchitectureStore,
   id?: string,
-): Promise<ArchitectureIndex | null> {
+): Promise<FrozenIndex | null> {
   const task = readInWorker(store, id);
   store.readTasks.add(task);
   try {
@@ -1023,7 +1024,7 @@ export async function readStoreIndexKeptAsync(
 async function readInWorker(
   store: ArchitectureStore,
   id?: string,
-): Promise<ArchitectureIndex | null> {
+): Promise<FrozenIndex | null> {
   if (store.closed || store.readAbort.signal.aborted)
     throw Error("Architecture reader is closed");
   const record = indexRecord(store.db, version(store), id);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ArchitectureEntity, PlanItem } from "./schema.js";
+import type { ArchitectureEntity, FrozenEntity, PlanItem } from "./schema.js";
 export function newPlanItem(id: string): PlanItem {
   return {
     id,
@@ -39,11 +39,11 @@ export function proposeContractChange(
 
 /** A typed name is usable only when it selects exactly one retained record. */
 export function resolveArchitectureTarget(
-  entities: Iterable<ArchitectureEntity>,
+  entities: Iterable<FrozenEntity>,
   input: string,
 ) {
   const value = input.trim();
-  const matches: ArchitectureEntity[] = [];
+  const matches: FrozenEntity[] = [];
   for (const e of entities) {
     if (e.id === value) return { ok: true as const, id: e.id };
     if (e.key === value || e.name === value) matches.push(e);
