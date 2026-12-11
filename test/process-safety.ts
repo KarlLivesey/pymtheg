@@ -15,13 +15,11 @@ export async function processState(
     try {
       const stat = await readFile(`/proc/${pid}/stat`, "utf8");
       const state = stat.slice(stat.lastIndexOf(")") + 2)[0];
-      if (state !== undefined && states.includes(state)) return;
+      if (states.includes(state!)) return;
     } catch (error) {
       if (
         allowGone &&
-        ["ENOENT", "ESRCH"].includes(
-          (error as NodeJS.ErrnoException).code ?? "",
-        )
+        ["ENOENT", "ESRCH"].includes((error as NodeJS.ErrnoException).code!)
       )
         return;
       throw error;

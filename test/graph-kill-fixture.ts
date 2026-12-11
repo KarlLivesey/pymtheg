@@ -15,14 +15,15 @@ export function fixtureModule(): LanguageModule {
       let offset = 0;
       let owner;
       for (const line of text.split("\n")) {
-        const [word, name = ""] = line.split(" ");
+        // A line without a name keeps it undefined, unmatched by any call.
+        const [word, name] = line.split(" ");
         const range = { start: offset, end: offset + line.length };
         if (word === "def") {
           owner = name;
           symbols.push({
-            key: name,
-            name,
-            identity: name,
+            key: name as string,
+            name: name as string,
+            identity: name as string,
             kind: "function",
             range,
           });
@@ -30,7 +31,7 @@ export function fixtureModule(): LanguageModule {
           links.push({
             sourceKey: owner,
             kind: "calls",
-            targetName: name,
+            targetName: name as string,
             range,
           });
         offset += line.length + 1;

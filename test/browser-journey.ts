@@ -6,9 +6,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { resolve, basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-const file = process.argv[2] ?? "";
+const file = process.argv[2];
 if (
-  !file.startsWith("test/") ||
+  !file?.startsWith("test/") ||
   !file.endsWith(".browser.mjs") ||
   file.includes("..")
 )
@@ -50,7 +50,7 @@ function flush() {
   if (!root) return;
   record.pendingRequests = [...pending.values()];
   mkdirSync(root, { recursive: true });
-  const target = join(root, basename(file) + ".diagnostics.json");
+  const target = join(root, basename(file!) + ".diagnostics.json");
   writeFileSync(
     target + ".tmp",
     // Studio's address carries its session token.
@@ -197,7 +197,7 @@ const timer = setInterval(() => {
     now - last - 1000,
   );
   last = now;
-  if (++ticks % 5 === 0) for (const page of record.pages) void page.capture?.();
+  if (++ticks % 5 === 0) for (const page of record.pages) void page.capture!();
   flush();
 }, 1000);
 timer.unref();
