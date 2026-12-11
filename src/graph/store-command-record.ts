@@ -96,25 +96,24 @@ export function writeRows(
 }
 
 /**
- * The stored rows with `header`, as their writer encoded them. The files
- * and contexts lists are made in SQLite's path order (fileInventory,
- * contextInventory), the inventory in `compare` order (the walk), and
- * each is rebuilt in that order.
+ * The record stored with `header`, decoded: one read and one parse per
+ * list. The files and contexts lists are made in SQLite's path order
+ * (fileInventory, contextInventory), the inventory in `compare` order (the
+ * walk), and each is rebuilt in that order.
  */
-export function readRecord(db: DatabaseSync, header: string): EncodedRecord {
-  const rows: EncodedRecord["rows"] = {
-    inventory: [],
-    files: [],
-    contexts: [],
-  };
+export function readRecord(db: DatabaseSync, header: string): unknown {
+  const state = JSON.parse(header) as Record<string, unknown>;
+  for (const kind of rowKinds) state[kind] = [];
   for (const row of prepared(
     db,
-    "SELECT kind,path,record FROM graph_command_rows ORDER BY kind,path",
+    "SELECT kind,'['||group_concat(record,',' ORDER BY path)||']' AS list FROM graph_command_rows GROUP BY kind",
   ).all()) {
     const kind = row.kind as RowKind;
     if (!rowKinds.includes(kind)) throw Error(`Unknown record row: ${kind}`);
-    rows[kind].push({ path: row.path as string, text: row.record as string });
+    state[kind] = JSON.parse(row.list as string) as unknown;
   }
-  rows.inventory.sort((a, b) => compare(a.path, b.path));
-  return { header, rows };
+  (state.inventory as { path: string }[]).sort((a, b) =>
+    compare(a.path, b.path),
+  );
+  return state;
 }

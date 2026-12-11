@@ -118,7 +118,7 @@ export function completionSequence(store: SqliteGraphStore): string | null {
  * change the decoded value.
  */
 let decodedState:
-  | { text: string; encoded: EncodedRecord; state: unknown }
+  | { text: string; state: unknown; encoded?: EncodedRecord }
   | undefined;
 const headerQuery =
   "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')";
@@ -132,8 +132,9 @@ export function graphCommandState(store: SqliteGraphStore): unknown {
       const row = store.db.prepare(headerQuery).get();
       if (!row) return null;
       const text = row.value as string;
-      if (decodedState?.text !== text) keepDecoded(readRecord(store.db, text));
-      return decodedState!.state;
+      if (decodedState?.text !== text)
+        decodedState = { text, state: readRecord(store.db, text) };
+      return decodedState.state;
     } finally {
       if (own) store.db.exec("COMMIT");
     }
@@ -539,18 +540,7 @@ export function completeGraphCommandStateUnhooked(
       // C-62 (R3): the completion carries the sequence value it was
       // published at; an invalidation removes only the one it observed.
       advanceSequence(store.db);
-      // The rows as this process last wrote or read them, when they are
-      // still what is stored.
-      const rowsOf = store.db
-        .prepare("SELECT value FROM graph_meta WHERE key='command-rows'")
-        .get()?.value;
-      writeRows(
-        store.db,
-        encoded,
-        rowsOf !== undefined && rowsOf === decodedState?.text
-          ? decodedState.encoded
-          : undefined,
-      );
+      writeRows(store.db, encoded, storedRows(store));
       store.db
         .prepare(
           "INSERT INTO graph_meta VALUES ('command-rows',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -590,7 +580,24 @@ export function completeGraphCommandStateUnhooked(
   if (written) keepDecoded(encoded);
   return written;
 }
-/** Decodes the texts this process stored or read, for the reads that follow. */
+/**
+ * The stored rows as this process last wrote or read them, when they are
+ * still what is stored (`command-rows` names their header), else
+ * undefined. A record read back is encoded again: every row text was made
+ * by JSON.stringify, which encodes its own decode to the same text.
+ */
+function storedRows(store: SqliteGraphStore): EncodedRecord | undefined {
+  const rowsOf = store.db
+    .prepare("SELECT value FROM graph_meta WHERE key='command-rows'")
+    .get()?.value;
+  if (rowsOf === undefined || rowsOf !== decodedState?.text) return undefined;
+  try {
+    return decodedState.encoded ?? encodeRecord(decodedState.state);
+  } catch {
+    return undefined;
+  }
+}
+/** Decodes the texts this process stored, for the reads that follow. */
 function keepDecoded(encoded: EncodedRecord): void {
   if (decodedState?.text !== encoded.header)
     decodedState = {
