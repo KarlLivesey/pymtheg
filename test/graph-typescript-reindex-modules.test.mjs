@@ -44,6 +44,20 @@ const SHAPES = [
       TOUCH,
   },
   {
+    // g.ts sees f.ts only through the module aug.ts augments.
+    name: "a type an augmentation of another module uses",
+    file: "src/f.ts",
+    files: {
+      "src/base.ts":
+        "export interface Box {\n  a(): void;\n}\nexport declare const box: Box;\n",
+      "src/f.ts": "export interface Extra {\n  x(): void;\n}\n" + TOUCH,
+      "src/aug.ts":
+        'import type { Extra } from "./f";\ndeclare module "./base" {\n  interface Box {\n    extra: Extra;\n  }\n}\n',
+      "src/g.ts": 'import { box } from "./base";\nbox.extra.x();\n',
+    },
+    edit: "export interface Extra {\n  y(): void;\n}\n" + TOUCH,
+  },
+  {
     name: "a default export",
     file: "src/f.ts",
     files: {
@@ -59,10 +73,13 @@ const SHAPES = [
   {
     name: "export *",
     file: "src/f.ts",
+    // Extracted again: f.ts and the files that can see it, not other.ts.
+    visibleExtracted: 3,
     files: {
       "src/f.ts": "export const one = 1;\n" + TOUCH,
       "src/m.ts": 'export * from "./f";\n',
       "src/g.ts": 'import { two } from "./m";\ntwo;\n',
+      "src/other.ts": "export const other = 1;\nother.toFixed();\n",
     },
     edit: "export const one = 1;\nexport const two = 2;\n" + TOUCH,
   },
@@ -103,6 +120,7 @@ const SHAPES = [
     name: "a workspace package with an unbuilt declared entry",
     file: "packages/lib/src/index.ts",
     include: ["src", "packages"],
+    visibleScoped: false,
     // The program assumes the entry is the compiler's emit. A body edit of
     // its source is scoped when no walk read it: the program without the
     // route sees the same declarations.
@@ -131,6 +149,7 @@ const SHAPES = [
   {
     name: "a program with a free require (the bundler assumption)",
     file: "src/f.ts",
+    visibleScoped: false,
     files: {
       "src/f.ts": 'export function f(): string {\n  return "";\n}\n' + TOUCH,
       // An ES module's free require is read as the loader only under a
@@ -290,7 +309,7 @@ test("TypeScript re-index equals cold: a file of two tied projects", async () =>
       {
         name: "its signature",
         edit: { "src/f.ts": f.replace("(): string", "(): number") },
-        scoped: false,
+        scoped: true,
       },
     ],
     typescriptModule(),
@@ -377,7 +396,7 @@ test("TypeScript re-index equals cold: a project reference reads the edited file
         edit: {
           "packages/lib/index.ts": lib.replace("(): string", "(): number"),
         },
-        scoped: false,
+        scoped: true,
       },
     ],
     typescriptModule(),

@@ -33,6 +33,7 @@ const SHAPES = [
   {
     name: "an inferred return type changed by a body edit",
     file: "src/f.ts",
+    visibleScoped: false,
     files: {
       "src/f.ts":
         "class A {\n  a() {}\n}\nclass B {\n  b() {}\n}\nexport function make(x: A | B) {\n  if (x instanceof A) return x;\n  throw 0;\n}\n" +
@@ -103,9 +104,8 @@ const SHAPES = [
     name: "a JavaScript file with JSDoc types",
     file: "src/f.js",
     // In a JavaScript file every token of a body is compared (the binder
-    // declares members from bodies there): a body edit is not scoped, a
-    // comment is.
-    bodyScoped: false,
+    // declares members from bodies there): a body edit is scoped with the
+    // files that can see it.
     files: {
       "src/f.js":
         "/** @returns {string} */\nexport function f() {\n  return globalThis.value;\n}\n" +
@@ -124,11 +124,33 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
   // Hono's shape: `export const splitPath = (path: string): string[] => {…}`.
   const f =
     'export const split = (path: string): string[] => {\n  return path.split("/");\n};\n';
+  // Edits that other files see without importing the edited file: each
+  // takes the full analysis.
+  const umd =
+    'export function first(): string {\n  return "";\n}\nexport function second(): number {\n  return 1;\n}\nexport { first as action };\n';
+  const service =
+    "export class Left {\n  mode = 1;\n}\nexport class Right {\n  mode = 2;\n}\nglobalThis.service = new Left();\n";
+  const node = "export const process = 0;\nexport const env = process;\n";
   await equalAfterEdits(
     {
-      "tsconfig.json": tsconfig(),
+      "tsconfig.json": JSON.stringify({
+        ...JSON.parse(tsconfig()),
+        compilerOptions: {
+          ...JSON.parse(tsconfig()).compilerOptions,
+          allowUmdGlobalAccess: true,
+        },
+      }),
       "src/f.ts": f,
       "src/g.ts": 'import { split } from "./f";\nsplit("a").map((x) => x);\n',
+      // A UMD global re-exports umd.ts; use.ts reads it without an import.
+      "src/umd.ts": umd,
+      "src/lib.d.ts": 'export * from "./umd";\nexport as namespace Lib;\n',
+      "src/use.ts": "export {};\nLib.action();\n",
+      // A JavaScript assignment to the global object declares a global.
+      "src/service.js": service,
+      "src/mode.ts": "export const m: typeof service.mode = service.mode;\n",
+      // Whether `process` is free decides Node's library targets.
+      "src/node.ts": node,
     },
     [
       {
@@ -140,6 +162,30 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         name: "its returned value",
         edit: {
           "src/f.ts": f.replace('path.split("/")', 'path.split("/").reverse()'),
+        },
+        scoped: true,
+      },
+      {
+        name: "what a UMD global's re-export names",
+        edit: {
+          "src/umd.ts": umd.replace("first as action", "second as action"),
+        },
+        scoped: false,
+      },
+      {
+        name: "the value a JavaScript global is assigned",
+        edit: {
+          "src/service.js": service.replace("new Left()", "new Right()"),
+        },
+        scoped: false,
+      },
+      {
+        name: "a declaration that bound a Node name",
+        edit: {
+          "src/node.ts": node.replace(
+            "export const process = 0;",
+            "export const config = { process: 0 };",
+          ),
         },
         scoped: false,
       },
