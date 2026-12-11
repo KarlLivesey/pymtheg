@@ -187,6 +187,20 @@ export function fileStatusIndex(db: DatabaseSync): string {
 }
 
 /**
+ * " INDEXED BY graph_file_summary" when that covering index exists, else "":
+ * a lookup of one file's summary then reads no file body.
+ */
+export function fileSummaryIndex(db: DatabaseSync): string {
+  return db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type='index' AND name='graph_file_summary'",
+    )
+    .get()
+    ? " INDEXED BY graph_file_summary"
+    : "";
+}
+
+/**
  * A writable open's schema work: creates what is missing and migrates an
  * older schema in place. `migrate` runs one write transaction of the store.
  */

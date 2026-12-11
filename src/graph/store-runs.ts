@@ -101,6 +101,12 @@ export function completionSequence(store: SqliteGraphStore): string | null {
     return null;
   }
 }
+/**
+ * The last completion record decoded, by its stored text: one whole-tree
+ * record, read again by the same sync (before its run, in its baseline),
+ * is decoded once. Readers never change the decoded value.
+ */
+let decodedState: { text: string; state: unknown } | undefined;
 export function graphCommandState(store: SqliteGraphStore): unknown {
   try {
     // An index run that did not finish leaves no complete graph (C-22).
@@ -109,7 +115,11 @@ export function graphCommandState(store: SqliteGraphStore): unknown {
         "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
       )
       .get();
-    return row ? JSON.parse(row.value as string) : null;
+    if (!row) return null;
+    const text = row.value as string;
+    if (decodedState?.text !== text)
+      decodedState = { text, state: JSON.parse(text) };
+    return decodedState.state;
   } catch {
     return null;
   }
