@@ -20,10 +20,7 @@
  *    unknown decision, and is listed in `unresolved`. Nothing is guessed.
  * The source names the record it came from; it is returned, never saved. */
 import { parseArchitectureJson } from "../architecture/json.js";
-import type {
-  ArchitectureEntity,
-  ArchitectureIndex,
-} from "../architecture/schema.js";
+import type { FrozenEntity, FrozenEdge } from "../architecture/schema.js";
 import {
   readStoreDocument,
   readStoreViewAsync,
@@ -193,10 +190,10 @@ export interface ModelContext {
   index: ArchitectureView;
   /** A record by ID (the last of an ID listed more than once, as a map of
    * the index keeps). */
-  entities: { get(id: string): ArchitectureEntity | undefined };
+  entities: { get(id: string): FrozenEntity | undefined };
   /** Each record's own call list (`edges` or `calls`), in step order. */
-  calls: Map<string, ArchitectureIndex["edges"]>;
-  typesByKey: Map<string, ArchitectureEntity[]>;
+  calls: Map<string, FrozenEdge[]>;
+  typesByKey: Map<string, FrozenEntity[]>;
   /** The type each signature names, as the index resolved it in the
    * document of the record that owns the signature: its `uses-type` edges,
    * by owner, field (`args` or `returns`) and name. */
@@ -205,7 +202,7 @@ export interface ModelContext {
   parsed: Map<string, unknown>;
   /** The catalogue functions with call edges, once the contracts section
    * has listed them. */
-  callers?: ArchitectureEntity[];
+  callers?: FrozenEntity[];
 }
 
 /** The last context read from each store: a revision's content never
@@ -222,8 +219,8 @@ export async function modelContext(
   const index = store ? await readStoreViewAsync(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
-  const calls = new Map<string, ArchitectureIndex["edges"]>(),
-    typesByKey = new Map<string, ArchitectureEntity[]>(),
+  const calls = new Map<string, FrozenEdge[]>(),
+    typesByKey = new Map<string, FrozenEntity[]>(),
     typeUses = new Map<string, string>();
   const add = <T>(map: Map<string, T[]>, key: string, item: T) => {
     const list = map.get(key);
@@ -292,7 +289,7 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
           : ` It is a ${entity.kind} record in ${entity.document}.`),
     );
   }
-  const data = (e: ArchitectureEntity): Record<string, unknown> => {
+  const data = (e: FrozenEntity): Record<string, unknown> => {
     let value = context.parsed.get(e.document);
     if (value === undefined) {
       const document = readStoreDocument(store, revision, e.document);
@@ -342,7 +339,7 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
   const typeOf = (
     raw: unknown,
     where: string,
-    owner: ArchitectureEntity,
+    owner: FrozenEntity,
     field: "args" | "returns",
   ): string => {
     const named =
@@ -433,7 +430,7 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
   const params = (
     fn: Record<string, unknown>,
     where: string,
-    owner: ArchitectureEntity,
+    owner: FrozenEntity,
     scope = new Set<string>(),
   ) =>
     object(fn.args)
@@ -446,7 +443,7 @@ export function recordModelIn(context: ModelContext, id: string): RecordModel {
 
   const records: RecordModel["records"] = [];
   const named = new Map<string, string>();
-  const nameFor = (e: ArchitectureEntity) => {
+  const nameFor = (e: FrozenEntity) => {
     let name = named.get(e.id);
     if (!name) {
       name = allocate(topLevel, e.key, e.id);

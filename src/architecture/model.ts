@@ -382,7 +382,7 @@ function resolveForeignLinks(
 }
 export function architectureDetail(
   doc: ArchitectureDocument,
-  pointer: (string | number)[],
+  pointer: readonly (string | number)[],
 ): unknown {
   if (!doc.path.toLowerCase().endsWith(".json")) {
     if (pointer.length === 0) return doc.text;

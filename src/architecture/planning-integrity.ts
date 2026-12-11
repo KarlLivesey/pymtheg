@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ArchitectureIndex } from "./schema.js";
+import type { FrozenEdge, FrozenIndex } from "./schema.js";
 import { asView, type ArchitectureView } from "./view.js";
 import { refusedStatus } from "./plan-status.js";
 import { readLinks } from "./code-links-store.js";
@@ -14,7 +14,7 @@ const liveEntry = new Set(["planned", "built"]);
  * link would point at nothing and the version would count a record that no
  * longer exists.
  */
-type Source = ArchitectureIndex | ArchitectureView;
+type Source = FrozenIndex | ArchitectureView;
 
 export function removedRecordsInUse(
   store: ArchitectureStore,
@@ -102,12 +102,12 @@ export function planningIntegrityRegression(
   );
   if (looped.length)
     return `The record ${looped[0]!.slice(5)} would be part of itself through its parent. Choose a parent that is not the record or one of its parts; the saved plan was preserved.`;
-  const key = (edge: ArchitectureIndex["edges"][number]) =>
+  const key = (edge: FrozenEdge) =>
     JSON.stringify([edge.from, edge.kind, edge.to]);
   // A record connected to itself (its parent is checked above): a new one
   // is refused; one already in an imported plan stays visible.
   const self = (view: ArchitectureView) => {
-    const found: ArchitectureIndex["edges"] = [];
+    const found: FrozenEdge[] = [];
     for (const e of view.edges())
       if (e.from.startsWith("plan:") && e.from === e.to && e.kind !== "part-of")
         found.push(e);
@@ -120,7 +120,7 @@ export function planningIntegrityRegression(
   const existing = new Set<string>();
   for (const e of before.edges())
     if (e.from.startsWith("plan:") && e.unresolved) existing.add(key(e));
-  const broken: ArchitectureIndex["edges"] = [];
+  const broken: FrozenEdge[] = [];
   for (const e of after.edges())
     if (e.from.startsWith("plan:") && e.unresolved && !existing.has(key(e)))
       broken.push(e);
@@ -145,7 +145,7 @@ function partOfLoops(
   view: ArchitectureView,
   whole: ArchitectureView = view,
 ): string[] {
-  const isParent = (edge: ArchitectureIndex["edges"][number]) =>
+  const isParent = (edge: FrozenEdge) =>
     edge.kind === "part-of" && edge.from.startsWith("plan:");
   const parent = new Map<string, string>();
   for (const edge of view.edges())

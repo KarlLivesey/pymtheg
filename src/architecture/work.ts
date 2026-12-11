@@ -17,9 +17,10 @@ import type { ArchitectureDocument } from "./schema.js";
 import { linkComparisonBase } from "./schema.js";
 import type { PlanListing } from "./plan-entity.js";
 import type {
-  ArchitectureEdge,
-  ArchitectureIndex,
   ArchitectureEntity,
+  FrozenEdge,
+  FrozenEntity,
+  FrozenIndex,
   workIssueSchema,
 } from "./schema.js";
 import type { z } from "zod";
@@ -45,7 +46,7 @@ export interface EvidenceSnapshot {
  * Its place (an edge to the document holding it) is not a relationship: a
  * move is reported as moved, not as changed. */
 const resolutionOf = (
-  edges: readonly ArchitectureIndex["edges"][number][],
+  edges: readonly FrozenEdge[],
   document: string | undefined,
 ) =>
   JSON.stringify(
@@ -65,7 +66,7 @@ function targetChanged(
     ArchitectureEntity,
     "contentHash" | "relationshipHash" | "document"
   >,
-  outgoingNow: readonly ArchitectureIndex["edges"][number][],
+  outgoingNow: readonly FrozenEdge[],
 ) {
   return (
     (was.relationshipHash && now.relationshipHash
@@ -77,7 +78,7 @@ function targetChanged(
 }
 /** Extra retained targets needed to review links into a local import fork. */
 export function forkReviewTargets(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   documents: readonly ArchitectureDocument[],
 ) {
   const registry = sourceRegistry(documents);
@@ -111,7 +112,7 @@ export function forkReviewTargets(
 }
 /** Retain only the old target identities/hashes required by the current evidence links. */
 export function projectEvidenceSnapshot(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   targets: ReadonlySet<string>,
 ): EvidenceSnapshot {
   const view = asView(source);
@@ -138,10 +139,10 @@ export function projectEvidenceSnapshot(
  * (`next` starts another chunk); an ID outside them is read alone. Only
  * the chunk read last is kept. */
 function chunkLookups(view: ArchitectureView, records: PlanningRecords) {
-  const other = (list: readonly ArchitectureEntity[]) =>
+  const other = (list: readonly FrozenEntity[]) =>
     list.filter((e) => !e.planning).at(-1);
-  let entities = new Map<string, ArchitectureEntity | undefined>();
-  let edges = new Map<string, readonly ArchitectureEdge[]>();
+  let entities = new Map<string, FrozenEntity | undefined>();
+  let edges = new Map<string, readonly FrozenEdge[]>();
   return {
     next: () => {
       entities = new Map();
@@ -202,7 +203,7 @@ export function* everyIssue(items: Iterable<WorkItem>): Generator<WorkIssue> {
  * without holding them all.
  */
 export function* workIssues(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   history: ReadonlyMap<string, EvidenceSnapshot>,
   documents: readonly ArchitectureDocument[] = [],
   /** The revision's planning records (default: the index's own). */
@@ -256,7 +257,7 @@ export function* workIssues(
    * those whose links are compared, then the records their compared links
    * lead to and the edges from those. Each planning record's listing: the
    * walk reads its ID, kind, status, document and planning fields. */
-  const prefetch = (chunk: readonly (WorkListing | ArchitectureEntity)[]) => {
+  const prefetch = (chunk: readonly (WorkListing | FrozenEntity)[]) => {
     read.next();
     const comparing = chunk.filter((e) => comparesLinks(e.planning!));
     read.edges(comparing.map((e) => e.id));
@@ -277,7 +278,7 @@ export function* workIssues(
     read.edges([...targets]);
   };
   /** Records a chunk at a time, read together (`prefetch`). */
-  function* walked(listing: Iterable<WorkListing | ArchitectureEntity>) {
+  function* walked(listing: Iterable<WorkListing | FrozenEntity>) {
     for (const chunk of chunks(listing, (e) => !!e.planning)) {
       prefetch(chunk);
       yield* chunk;
@@ -288,7 +289,7 @@ export function* workIssues(
   // compares every record's links.
   const summaryOf = (path: string) =>
     forkTargets.size ? undefined : records.workSummary?.(path);
-  let held: (WorkListing | ArchitectureEntity)[] = [];
+  let held: (WorkListing | FrozenEntity)[] = [];
   for (const item of workInIndexOrder(
     view,
     records,
@@ -363,7 +364,7 @@ export function* workIssues(
     };
   }
   /** One planning record's gaps, in the order they are listed. */
-  function issuesOf(entity: WorkListing | ArchitectureEntity): WorkIssue[] {
+  function issuesOf(entity: WorkListing | FrozenEntity): WorkIssue[] {
     const plan = entity.planning!;
     const issues: WorkIssue[] = [];
     const add = (
@@ -580,7 +581,7 @@ export function openArchitectureWork(
 }
 
 export function authoredDocuments(
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
   documents: readonly ArchitectureDocument[],
   records: PlanningRecords = planningRecordsFor(null, source),
 ) {
@@ -600,14 +601,13 @@ export function authoredDocuments(
   return new Set(records.documents());
 }
 export function newlyBrokenAuthoredLinks(
-  before: ArchitectureIndex | ArchitectureView | null | undefined,
-  afterSource: ArchitectureIndex | ArchitectureView,
+  before: FrozenIndex | ArchitectureView | null | undefined,
+  afterSource: FrozenIndex | ArchitectureView,
   documents: readonly ArchitectureDocument[],
 ) {
   const after = asView(afterSource);
   const authored = authoredDocuments(after, documents),
-    key = (e: ArchitectureIndex["edges"][number]) =>
-      JSON.stringify([e.from, e.kind, e.targetName]),
+    key = (e: FrozenEdge) => JSON.stringify([e.from, e.kind, e.targetName]),
     alreadyBroken = new Set<string>();
   if (before)
     for (const e of asView(before).edges())

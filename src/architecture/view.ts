@@ -8,9 +8,11 @@
  * in memory for every read; each answer stays the index's.
  */
 import type {
-  ArchitectureEdge,
-  ArchitectureEntity,
   ArchitectureIndex,
+  Frozen,
+  FrozenEdge,
+  FrozenEntity,
+  FrozenIndex,
 } from "./schema.js";
 import type { PlanContentListing, PlanListing } from "./plan-entity.js";
 
@@ -23,69 +25,70 @@ export interface NativeKinds {
   conflicts: readonly string[];
 }
 
+/** A record or edge as a view gives it: read-only, since a view of a kept
+ * index (`readStoreView`) lends the frozen records themselves. */
+type Entity = FrozenEntity;
+type Edge = FrozenEdge;
+
 export interface ArchitectureView {
   readonly id: string;
-  readonly documents: ArchitectureIndex["documents"];
+  readonly documents: Frozen<ArchitectureIndex["documents"]>;
   readonly warnings: readonly string[];
-  readonly measurements: ArchitectureIndex["measurements"];
+  readonly measurements: Frozen<ArchitectureIndex["measurements"]>;
   /** Its native plan records are read from the planning rows
    * (`readStoreView`), which answer planning lookups directly. */
   readonly nativeRows?: boolean;
   /** The record with this ID (the first, as the index lists them). */
-  entity(id: string): ArchitectureEntity | undefined;
+  entity(id: string): Entity | undefined;
   /** Every record with this ID, in index order: an ID the index lists more
    * than once (one crafted to equal a conflict's renamed ID) has several. */
-  withId(id: string): readonly ArchitectureEntity[];
+  withId(id: string): readonly Entity[];
   /** `withId` of each of `ids`, read together. */
-  withIdMany(
-    ids: readonly string[],
-  ): ReadonlyMap<string, readonly ArchitectureEntity[]>;
+  withIdMany(ids: readonly string[]): ReadonlyMap<string, readonly Entity[]>;
   /** Every record, in index order. */
-  entities(): Iterable<ArchitectureEntity>;
+  entities(): Iterable<Entity>;
   /** The records whose ID is among `ids`, in index order (`entities`
    * filtered, duplicates included): a native record outside them is not
    * made. */
-  entitiesWithIds(ids: ReadonlySet<string>): Iterable<ArchitectureEntity>;
+  entitiesWithIds(ids: ReadonlySet<string>): Iterable<Entity>;
   /** `entities`, a native planning record without the fields a listing
    * of records does not read (`PlanListing`): its hashes and search text
    * are not made. Any other record is as `entities` gives it. */
-  listing(): Iterable<PlanListing>;
+  listing(): Iterable<Frozen<PlanListing>>;
   /** `listing` with each native planning record's content hash
    * (`PlanContentListing`): what a comparison of revisions reads. */
-  contentListing(): Iterable<PlanContentListing>;
+  contentListing(): Iterable<Frozen<PlanContentListing>>;
   /** `withIdMany`, a native planning record as its content listing. */
   contentWithIdMany(
     ids: readonly string[],
-  ): ReadonlyMap<string, readonly PlanContentListing[]>;
+  ): ReadonlyMap<string, readonly Frozen<PlanContentListing>[]>;
   /** Every record but the native plan's (all planning records), in index
    * order, for a view that reads those from where they are kept: a pass
    * that skips planning records need not read them. */
-  residentEntities?(): Iterable<ArchitectureEntity>;
+  residentEntities?(): Iterable<Entity>;
   /** `listing`, each native plan document's records counted by kind where
    * they stand (`NativeKinds`) instead of made: for a pass that only
    * counts them. */
-  counted?(): Iterable<PlanListing | NativeKinds>;
+  counted?(): Iterable<Frozen<PlanListing> | NativeKinds>;
   /** `edges` but the native records' (whose edges carry no binding), in
    * index order. */
-  residentEdges?(): Iterable<ArchitectureEdge>;
+  residentEdges?(): Iterable<Edge>;
   /** Every edge, in index order. */
-  edges(): Iterable<ArchitectureEdge>;
+  edges(): Iterable<Edge>;
   /** `edges` that do not resolve (`unresolved`), in index order: made
    * without the others when it can be. */
-  unresolvedEdges?(): Iterable<ArchitectureEdge>;
+  unresolvedEdges?(): Iterable<Edge>;
   /** The edges whose target starts with `prefix`, in index order (`edges`
    * filtered): a native record's edges are made only when one does. */
-  edgesWithTargetPrefix(prefix: string): readonly ArchitectureEdge[];
+  edgesWithTargetPrefix(prefix: string): readonly Edge[];
   /** The edges from this record, in index order. */
-  edgesFrom(id: string): readonly ArchitectureEdge[];
+  edgesFrom(id: string): readonly Edge[];
   /** `edgesFrom` of each of `ids`, read together. */
-  edgesFromMany(
-    ids: readonly string[],
-  ): ReadonlyMap<string, readonly ArchitectureEdge[]>;
+  edgesFromMany(ids: readonly string[]): ReadonlyMap<string, readonly Edge[]>;
   /** The edges to this record, in index order. */
-  edgesInto(id: string): readonly ArchitectureEdge[];
+  edgesInto(id: string): readonly Edge[];
   /** The records whose key (name) is `key`, in index order. */
-  byKey(key: string): readonly ArchitectureEntity[];
+  byKey(key: string): readonly Entity[];
   /** One document's records and edges (those whose `document` it is), in
    * index order, read together: only the records with an ID among `ids`
    * and the edges from them, when given. */
@@ -93,8 +96,8 @@ export interface ArchitectureView {
     path: string,
     ids?: ReadonlySet<string>,
   ): {
-    entities: readonly ArchitectureEntity[];
-    edges: readonly ArchitectureEdge[];
+    entities: readonly Entity[];
+    edges: readonly Edge[];
   };
   /** Which of `ids` some record has (`withId` is not empty), asked
    * together. */
@@ -103,13 +106,13 @@ export interface ArchitectureView {
 
 /** A view of a whole index held in memory. Each lookup table is built on
  * its first use. */
-export function indexView(index: ArchitectureIndex): ArchitectureView {
-  let byId: Map<string, ArchitectureEntity[]> | undefined;
-  let byKey: Map<string, ArchitectureEntity[]> | undefined;
-  let from: Map<string, ArchitectureEdge[]> | undefined;
-  let into: Map<string, ArchitectureEdge[]> | undefined;
-  let entitiesIn: Map<string, ArchitectureEntity[]> | undefined;
-  let edgesIn: Map<string, ArchitectureEdge[]> | undefined;
+export function indexView(index: FrozenIndex): ArchitectureView {
+  let byId: Map<string, Entity[]> | undefined;
+  let byKey: Map<string, Entity[]> | undefined;
+  let from: Map<string, Edge[]> | undefined;
+  let into: Map<string, Edge[]> | undefined;
+  let entitiesIn: Map<string, Entity[]> | undefined;
+  let edgesIn: Map<string, Edge[]> | undefined;
   const group = <T>(items: readonly T[], keyOf: (item: T) => string) => {
     const map = new Map<string, T[]>();
     for (const item of items) {
@@ -173,11 +176,11 @@ export function indexView(index: ArchitectureIndex): ArchitectureView {
 
 /** A reader's source as a view: a view as it is, an index viewed whole. */
 export const asView = (
-  source: ArchitectureIndex | ArchitectureView,
+  source: FrozenIndex | ArchitectureView,
 ): ArchitectureView =>
   typeof (source as ArchitectureView).entity === "function"
     ? (source as ArchitectureView)
-    : indexView(source as ArchitectureIndex);
+    : indexView(source as FrozenIndex);
 
 /** The items of `items` that `keep` holds, a chunk at a time: a reader
  * asks a view about a chunk of records together (`withIdMany`,

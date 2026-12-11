@@ -12,7 +12,7 @@
  *  - linked parts and siblings: the files their code is in.
  * Each place carries why it is near, e.g. "near R2's linked code (calls)". */
 import type { DatabaseSync as Database } from "node:sqlite";
-import type { ArchitectureEntity } from "./schema.js";
+import type { FrozenEntity } from "./schema.js";
 import { childRecords, connectionsInto, planRecord } from "./plan-rows.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
@@ -63,7 +63,7 @@ function members(graph: SqliteGraphStore, id: string): string[] {
 export function nearLinkedCode(
   db: Database | null,
   graph: SqliteGraphStore,
-  records: readonly ArchitectureEntity[],
+  records: readonly FrozenEntity[],
   /** Each record's linked symbols, by their current graph IDs. */
   linkedTo: ReadonlyMap<string, ReadonlySet<string>>,
 ): NearCode[] {

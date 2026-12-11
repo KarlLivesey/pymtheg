@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ArchitectureEntity, PlanItem } from "./schema.js";
+import type { FrozenEntity, PlanItem } from "./schema.js";
 import type { SourceCatalogue } from "../shared/source-contracts.js";
 import { sourceExpectationHash } from "./source-contracts.js";
 import type { z } from "zod";
@@ -8,7 +8,7 @@ import type { workIssueSchema } from "./schema.js";
 /** Compare recorded expectations with current source without acknowledging changes. */
 export function sourcePlanningIssues(
   plans: {
-    entity: ArchitectureEntity;
+    entity: FrozenEntity;
     record: PlanItem;
     origin: "authored" | "imported";
   }[],

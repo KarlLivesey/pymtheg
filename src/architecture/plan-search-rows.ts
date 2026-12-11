@@ -16,6 +16,7 @@
  * shown status into the text either side of it (`crossesStatus`). */
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { SearchListing } from "./plan-entity.js";
+import type { Frozen } from "./schema.js";
 import { exactBody } from "./plan-rows.js";
 
 /** What the browser asks of the records. */
@@ -91,7 +92,7 @@ export interface RowsBlock {
     matched: number;
   };
   /** Matching records `offset` to `offset + limit` of the document. */
-  page(offset: number, limit: number): SearchListing[];
+  page(offset: number, limit: number): Frozen<SearchListing>[];
 }
 
 /**
@@ -275,7 +276,7 @@ export function searchRows(
  * once its rows no longer reflect it). */
 export function readBlock(
   document: string,
-  records: () => Iterable<SearchListing>,
+  records: () => Iterable<Frozen<SearchListing>>,
   ask: RecordsAsk,
 ): RowsBlock {
   const each = function* () {
@@ -299,7 +300,7 @@ export function readBlock(
       return { owners: [...owners], statuses: [...statuses], matched };
     },
     page: (offset, limit) => {
-      const page: SearchListing[] = [];
+      const page: Frozen<SearchListing>[] = [];
       let at = 0;
       for (const { e, matches } of each()) {
         if (!matches) continue;

@@ -12,7 +12,7 @@ import type { PlanningRecords } from "./plan-entities.js";
 import {
   canonicalPlanPath,
   planPathKey,
-  type ArchitectureEntity,
+  type FrozenEntity,
   type PlanLocation,
 } from "./schema.js";
 import type { ArchitectureStore } from "./store.js";
@@ -68,7 +68,7 @@ export async function plannedItems(
   options: CodeLinkOptions,
   store: ArchitectureStore | null,
 ): Promise<{ planned: PlannedItem[]; graph: GraphSummary | null }> {
-  const unlinked: ArchitectureEntity[] = [];
+  const unlinked: FrozenEntity[] = [];
   for (const r of records.each(codeKinds))
     if (!linked.has(r.id) && !r.conflictOf) unlinked.push(r);
   if (!unlinked.length) return { planned: [], graph: null };
