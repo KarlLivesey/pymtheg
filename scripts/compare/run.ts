@@ -99,7 +99,7 @@ async function main() {
   await Promise.all(
     selected.map((r) =>
       runRepo(r, o, pool).catch((e: unknown) =>
-        log(`${r.id}: harness error ${String((e as Error)?.message ?? e)}`),
+        log(`${r.id}: harness error ${(e as Error)?.message ?? (e as string)}`),
       ),
     ),
   );

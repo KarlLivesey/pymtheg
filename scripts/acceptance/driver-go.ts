@@ -13,6 +13,7 @@ import {
 } from "./driver-env.ts";
 import { all, exit, json, same } from "./driver-expect.ts";
 import { excerpt, step } from "./driver-record.ts";
+import type { Json, Pym, StepResult } from "./driver-record.ts";
 
 // ---------------------------------------------------------------- Go toolchain opt-in
 
@@ -21,10 +22,10 @@ import { excerpt, step } from "./driver-record.ts";
  * The index must run `go` and report the route `used` with upgraded links.
  * Then disable just the Go route and confirm the source-only result.
  */
-const goAddLinks = (r) =>
+const goAddLinks = (r: StepResult): string[] =>
   (r.json?.data?.links ?? [])
     .map(
-      (l) =>
+      (l: Json) =>
         `${l.source?.name}@${l.source?.file}:${l.line}->${l.target?.name ?? l.targetName}:${l.certainty}:${l.decidedBy ?? "source"}`,
     )
     .sort();
@@ -33,7 +34,7 @@ const ADD_CALLERS_ON = [10, 10, 13, 15, 17].map(
   (line) => `main@main.go:${line}->Add:definite:toolchain`,
 );
 const REAL_GO = "/usr/local/go/bin/go";
-export async function goOptIn(pym) {
+export async function goOptIn(pym: Pym) {
   // The route needs go.mod at the project root, so the opt-in runs on the
   // sample's Go module as a project of its own (the shape a Go repository has).
   // The route accepts only <GOROOT>/bin/go, so the PATH shim (rightly) cannot
@@ -63,16 +64,16 @@ export async function goOptIn(pym) {
       // helper built from golinks.go must run from the user's toolchain
       // cache (it loads and type-checks the packages): the machine-wide tools
       // folder, or this checkout's folder.
-      const goEnv = r.spawns.some(
+      const goEnv = r.spawns!.some(
         (s) => s.path.split("/").pop() === "go" && s.args[0] === "env",
       );
-      const goBuild = r.spawns.some(
+      const goBuild = r.spawns!.some(
         (s) =>
           s.path.split("/").pop() === "go" &&
           s.args[0] === "build" &&
           s.args.includes("golinks.go"),
       );
-      const helper = r.spawns.filter(
+      const helper = r.spawns!.filter(
         (s) =>
           s.path.startsWith(`${TOOLCHAIN_TOOLS}/`) ||
           s.path.startsWith(`${GO_TOOLCHAIN_CACHE}/`),
@@ -88,12 +89,12 @@ export async function goOptIn(pym) {
               : !goBuild
                 ? "reported used, but `go build … golinks.go` never ran"
                 : !helper.length
-                  ? `reported used, but the resolving helper never ran (spawns: ${r.spawns.map((s) => s.path.split("/").pop()).join(", ")})`
+                  ? `reported used, but the resolving helper never ran (spawns: ${r.spawns!.map((s) => s.path.split("/").pop()).join(", ")})`
                   : null)
       );
     },
     note: (r) =>
-      `${r.json.toolchain.go.upgradedLinks} links upgraded; processes: ${r.spawns.map((s) => [s.path.split("/").pop(), s.args[0]].join(" ")).join(", ")}`,
+      `${r.json.toolchain.go.upgradedLinks} links upgraded; processes: ${r.spawns!.map((s) => [s.path.split("/").pop(), s.args[0]].join(" ")).join(", ")}`,
   });
   await step({
     id: "go-toolchain-callers",
@@ -168,9 +169,9 @@ export async function goOptIn(pym) {
 
 // ---------------------------------------------------------------- restic
 
-export async function restic(pym) {
+export async function restic(pym: Pym) {
   const R = join(HOME, "restic");
-  const q = (id, args) =>
+  const q = (id: string, args: string[]) =>
     step({
       id,
       cmd: pym([...args, "--root", R, "--json"]),
@@ -182,14 +183,14 @@ export async function restic(pym) {
         ),
       ),
       note: (r) =>
-        `${r.json.status}; ${JSON.stringify(r.json.resultCounts)}; ${(r.durationMs / 1000).toFixed(1)} s, peak RSS ≥ ${((r.peakRssKiB ?? 0) / 1024).toFixed(0)} MiB (observations)`,
+        `${r.json.status}; ${JSON.stringify(r.json.resultCounts)}; ${(r.durationMs! / 1000).toFixed(1)} s, peak RSS ≥ ${((r.peakRssKiB ?? 0) / 1024).toFixed(0)} MiB (observations)`,
     });
   await step({
     id: "restic-init",
     cmd: pym(["init", R]),
     cwd: R,
     expect: exit(0),
-    note: (r) => `${(r.durationMs / 1000).toFixed(1)} s (observation)`,
+    note: (r) => `${(r.durationMs! / 1000).toFixed(1)} s (observation)`,
   });
   await step({
     id: "restic-graph-index",
@@ -206,7 +207,7 @@ export async function restic(pym) {
       ),
     ),
     note: (r) =>
-      `${r.json.counts.files} files, ${r.json.counts.symbols} symbols, ${r.json.counts.links} links, 0 failed; ${(r.durationMs / 1000).toFixed(1)} s, peak RSS ≥ ${((r.peakRssKiB ?? 0) / 1024).toFixed(0)} MiB (observations)`,
+      `${r.json.counts.files} files, ${r.json.counts.symbols} symbols, ${r.json.counts.links} links, 0 failed; ${(r.durationMs! / 1000).toFixed(1)} s, peak RSS ≥ ${((r.peakRssKiB ?? 0) / 1024).toFixed(0)} MiB (observations)`,
   });
   await q("restic-status", ["graph", "status"]);
   await q("restic-search", ["graph", "search", "Snapshot", "--limit", "20"]);

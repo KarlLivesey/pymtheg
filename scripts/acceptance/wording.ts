@@ -23,8 +23,8 @@ export const BACKEND_ARGUMENT =
 /** Toolchains Pymtheg may run only when a project opts in. */
 export const TOOLCHAIN_PROGRAM = /^(?:go|cargo|rustc|rustup)$/;
 
-export function wordingHits(text, limit = 3) {
-  const hits = [];
+export function wordingHits(text: string, limit = 3) {
+  const hits: string[] = [];
   for (const line of String(text).split("\n")) {
     if (WORDING.test(line)) hits.push(line.trim().slice(0, 160));
     if (hits.length >= limit) break;

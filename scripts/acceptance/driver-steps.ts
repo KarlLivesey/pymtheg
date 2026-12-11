@@ -38,12 +38,13 @@ import {
 import { mcpSteps } from "./driver-mcp.ts";
 import { killGroup, run } from "./driver-process.ts";
 import { parseJson, step } from "./driver-record.ts";
+import type { Json, Pym, StepDef } from "./driver-record.ts";
 
 // ---------------------------------------------------------------- Studio
 
-async function studioSteps(pym) {
+async function studioSteps(pym: Pym) {
   const cmd = pym(["studio", PROJECT, "--port", "0"]);
-  const child = spawn(cmd[0], cmd.slice(1), {
+  const child = spawn(cmd[0]!, cmd.slice(1), {
     cwd: PROJECT,
     env: baseEnv,
     stdio: ["ignore", "pipe", "pipe"],
@@ -52,30 +53,37 @@ async function studioSteps(pym) {
   let stdout = "",
     stderr = "";
   child.stderr.on("data", (d) => (stderr += d));
-  const exited = new Promise((resolve) =>
+  const exited = new Promise<{
+    code: number | null;
+    signal: NodeJS.Signals | null;
+  }>((resolve) =>
     child.on("close", (code, signal) => resolve({ code, signal })),
   );
-  const url = await new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), 300_000);
-    child.stdout.on("data", (d) => {
-      stdout += d;
-      const m = /(http:\/\/127\.0\.0\.1:\d+)\/#token=([0-9a-f]+)/.exec(stdout);
-      if (m) {
-        clearTimeout(timer);
-        resolve({ origin: m[1], token: m[2] });
-      }
-    });
-    exited.then(() => resolve(null));
-  });
+  const url = await new Promise<{ origin: string; token: string } | null>(
+    (resolve) => {
+      const timer = setTimeout(() => resolve(null), 300_000);
+      child.stdout.on("data", (d) => {
+        stdout += d;
+        const m = /(http:\/\/127\.0\.0\.1:\d+)\/#token=([0-9a-f]+)/.exec(
+          stdout,
+        );
+        if (m) {
+          clearTimeout(timer);
+          resolve({ origin: m[1]!, token: m[2]! });
+        }
+      });
+      void exited.then(() => resolve(null));
+    },
+  );
   const take = () => {
     const io = { stdout, stderr };
     stdout = "";
     stderr = "";
     return io;
   };
-  const get = async (path, auth) => {
-    const response = await fetch(url.origin + path, {
-      headers: auth ? { authorization: "Bearer " + url.token } : {},
+  const get = async (path: string, auth: boolean) => {
+    const response = await fetch(url!.origin + path, {
+      headers: auth ? { authorization: "Bearer " + url!.token } : {},
       signal: AbortSignal.timeout(120_000),
     });
     return {
@@ -88,7 +96,7 @@ async function studioSteps(pym) {
     id: "studio-start",
     display: "pymtheg studio PROJECT --port 0 (prints session URL)",
     expect: () => (url ? null : "no session URL printed"),
-    run: async () => ({ exitCode: null, ...take() }),
+    run: () => ({ exitCode: null, ...take() }),
   });
   await step({
     id: "studio-status",
@@ -132,8 +140,8 @@ async function studioSteps(pym) {
         ...index.body.matchAll(
           /<(?:script|link)[^>]+(?:src|href)="(\/[^"]+)"/g,
         ),
-      ].map((m) => m[1]);
-      const statuses = [];
+      ].map((m) => m[1]!);
+      const statuses: [string, number][] = [];
       for (const a of assets) statuses.push([a, (await get(a, false)).http]);
       return { exitCode: null, ...take(), http: index.http, statuses };
     },
@@ -143,8 +151,8 @@ async function studioSteps(pym) {
         : !r.statuses.length
           ? "index.html references no assets"
           : r.statuses
-              .filter(([, s]) => s !== 200)
-              .map(([a, s]) => `${a} HTTP ${s}`)
+              .filter(([, s]: [string, number]) => s !== 200)
+              .map(([a, s]: [string, number]) => `${a} HTTP ${s}`)
               .join(", ") || null,
     note: (r) => `${r.statuses.length} assets HTTP 200`,
   });
@@ -166,7 +174,10 @@ async function studioSteps(pym) {
 }
 
 /** The steps every install shape must pass. */
-export async function coreSteps(P, { afterInit = [] } = {}) {
+export async function coreSteps(
+  P: Pym,
+  { afterInit = [] }: { afterInit?: StepDef[] } = {},
+) {
   await step({
     id: "help",
     cmd: P(["--help"]),
@@ -233,8 +244,8 @@ export async function coreSteps(P, { afterInit = [] } = {}) {
       json((j) => {
         const checks = j.checks ?? [];
         const notReady = checks
-          .filter((c) => c.status !== "ready")
-          .map((c) => `${c.name}: ${c.status}`);
+          .filter((c: Json) => c.status !== "ready")
+          .map((c: Json) => `${c.name}: ${c.status}`);
         return !checks.length
           ? "no checks"
           : notReady.length
@@ -242,7 +253,7 @@ export async function coreSteps(P, { afterInit = [] } = {}) {
             : null;
       }),
     ),
-    note: (r) => r.json.checks.map((c) => c.name).join(", ") + ": ready",
+    note: (r) => r.json.checks.map((c: Json) => c.name).join(", ") + ": ready",
   });
   await step({
     id: "check-valid",
@@ -252,7 +263,7 @@ export async function coreSteps(P, { afterInit = [] } = {}) {
       json((j) => same((j.diagnostics ?? null)?.length, 0, "diagnostics")),
     ),
   });
-  const allClean = (exhaustive) => [
+  const allClean = (exhaustive: boolean) => [
     ["chargedOnce", "no_counterexample", "complete", exhaustive],
     ["shippedOnlyWhenPaid", "no_counterexample", "complete", exhaustive],
     ["state-domains", "no_counterexample", "complete", exhaustive],
@@ -338,7 +349,7 @@ export async function coreSteps(P, { afterInit = [] } = {}) {
         j.status !== "ok"
           ? `status ${j.status}`
           : j.failedFiles?.length
-            ? `failed files: ${j.failedFiles.map((f) => f.path).join(", ")}`
+            ? `failed files: ${j.failedFiles.map((f: Json) => f.path).join(", ")}`
             : same(j.counts?.files, SAMPLE_SOURCE_FILES, "indexed files"),
       ),
     ),
@@ -357,7 +368,7 @@ export async function coreSteps(P, { afterInit = [] } = {}) {
           : j.staleFiles?.length
             ? "stale files right after index"
             : same(
-                (j.modules ?? []).map((m) => m.id).sort(),
+                (j.modules ?? []).map((m: Json) => m.id).sort(),
                 ["go", "rust", "typescript"],
                 "modules",
               ),
@@ -366,7 +377,7 @@ export async function coreSteps(P, { afterInit = [] } = {}) {
   });
   // Five cross-file calls and one same-file call; each must be exactly this
   // caller, in this file, with definite certainty.
-  const q = (id, symbol, expected) =>
+  const q = (id: string, symbol: string, expected: [string, string][]) =>
     step({
       id,
       cmd: P(["graph", "callers", symbol, "--root", PROJECT, "--json"]),
@@ -420,7 +431,7 @@ export async function coreSteps(P, { afterInit = [] } = {}) {
       exit(0),
       json((j) =>
         same(
-          (j.data?.matches ?? []).map((m) => m.name).sort(),
+          (j.data?.matches ?? []).map((m: Json) => m.name).sort(),
           ["ComputeTotal", "formatTotal", "total.go"],
           "matches for Total (two symbols, one file)",
         ),
@@ -440,11 +451,11 @@ export async function coreSteps(P, { afterInit = [] } = {}) {
  * `check` exit 1; `refresh` makes it ok again. The edit is undone (and
  * refreshed) at the end so the project is unchanged for later steps.
  */
-async function linkSteps(P) {
+async function linkSteps(P: Pym) {
   const root = ["--root", PROJECT, "--json"];
   const DISCOUNT = join(PROJECT, "engine/src/discount.rs");
   const original = readFileSync(DISCOUNT, "utf8");
-  const ids = {};
+  const ids: Record<string, Json> = {};
   await step({
     id: "link-requirement",
     cmd: P([
@@ -466,7 +477,7 @@ async function linkSteps(P) {
     ["go", "ComputeTotal"],
     ["rust", "apply_discount"],
     ["ts", "formatTotal"],
-  ])
+  ] as [string, string][])
     await step({
       id: `link-add-${lang}`,
       cmd: P(["link", "add", "R2", symbol, ...root]),
@@ -482,9 +493,12 @@ async function linkSteps(P) {
         }),
       ),
     });
-  const states = (j) =>
+  const states = (j: Json) =>
     (j.links ?? [])
-      .map((l) => `${l.current?.name ?? l.link?.symbol?.identity}:${l.state}`)
+      .map(
+        (l: Json) =>
+          `${l.current?.name ?? l.link?.symbol?.identity}:${l.state}`,
+      )
       .sort();
   const allOk = ["ComputeTotal:ok", "apply_discount:ok", "formatTotal:ok"];
   await step({
@@ -499,7 +513,12 @@ async function linkSteps(P) {
       ),
     ),
   });
-  const check = (id, code, expectedStates, extra = {}) =>
+  const check = (
+    id: string,
+    code: number,
+    expectedStates: string[],
+    extra: Partial<StepDef> = {},
+  ) =>
     step({
       id,
       cmd: P(["link", "check", ...root]),
@@ -527,7 +546,7 @@ async function linkSteps(P) {
     ["ComputeTotal:ok", "apply_discount:changed", "formatTotal:ok"],
     { expectFail: true },
   );
-  const refresh = (id) =>
+  const refresh = (id: string) =>
     step({
       id,
       display: "pymtheg link refresh <apply_discount link> --json",
@@ -552,7 +571,7 @@ async function linkSteps(P) {
   await check("link-check-final", 0, allOk);
 }
 
-async function legacyInit(P) {
+async function legacyInit(P: Pym) {
   const legacy = join(HOME, "legacy");
   rmSync(legacy, { recursive: true, force: true });
   cpSync(PROJECT, legacy, {

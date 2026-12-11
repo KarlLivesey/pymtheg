@@ -14,10 +14,33 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
+/** A result row of latest.json, as far as the summary reads it. */
+type Row = {
+  scenario: string;
+  step: string;
+  status: string;
+  reason: string;
+  chunk?: string;
+  durationMs?: number | null;
+  peakRssKiB?: number;
+};
+/** One self-test case of selftest.json. */
+type Outcome = {
+  id: string;
+  what: string;
+  scenarios: string;
+  expect: string[];
+  exitCode: number | null;
+  verdict: string;
+};
+
 const argv = process.argv.slice(2);
-const opt = (name, fallback) => {
+const opt = ((name: string, fallback?: string) => {
   const i = argv.indexOf(name);
-  return i >= 0 ? argv[i + 1] : fallback;
+  return i >= 0 ? argv[i + 1]! : fallback;
+}) as {
+  (name: string): string | undefined;
+  (name: string, fallback: string): string;
 };
 const EVIDENCE = resolve(
   opt(
@@ -25,18 +48,33 @@ const EVIDENCE = resolve(
     join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance"),
   ),
 );
-const NOTE = opt("--note") && resolve(opt("--note"));
-const run = JSON.parse(readFileSync(join(EVIDENCE, "latest.json"), "utf8"));
-const self = JSON.parse(readFileSync(join(EVIDENCE, "selftest.json"), "utf8"));
+const NOTE = opt("--note") && resolve(opt("--note")!);
+const run = JSON.parse(readFileSync(join(EVIDENCE, "latest.json"), "utf8")) as {
+  commit: string | null;
+  generatedAt: string;
+  verdict: string;
+  scenarios: { id: string }[];
+  results: Row[];
+};
+const self = JSON.parse(
+  readFileSync(join(EVIDENCE, "selftest.json"), "utf8"),
+) as {
+  commit: string | null;
+  generatedAt: string;
+  passed: boolean;
+  matcher: { cases: number; failures: unknown[] };
+  outcomes: Outcome[];
+};
 const STATUSES = ["pass", "known-gap", "expected-fail", "observed", "fail"];
-const cell = (t) =>
+const cell = (t: string | undefined) =>
   String(t ?? "")
     .replace(/\|/g, "\\|")
     .replace(/\n/g, " ");
-const count = (rows, status) => rows.filter((r) => r.status === status).length;
+const count = (rows: Row[], status: string) =>
+  rows.filter((r) => r.status === status).length;
 
 const scenarios = ["0-build", ...run.scenarios.map((s) => s.id)];
-const lines = [];
+const lines: string[] = [];
 lines.push(
   `Harness run on commit ${run.commit} (${run.generatedAt.slice(0, 10)}): verdict **${run.verdict}**, ` +
     STATUSES.map((s) => `**${count(run.results, s)} ${s}**`).join(", ") +
@@ -56,7 +94,7 @@ const gaps = run.results.filter((r) => r.status === "known-gap");
 lines.push("", "Known gaps in this run:", "");
 if (!gaps.length) lines.push("None.");
 else {
-  const byChunk = new Map();
+  const byChunk = new Map<string | undefined, string[]>();
   for (const g of gaps)
     byChunk.set(g.chunk, [
       ...(byChunk.get(g.chunk) ?? []),
@@ -66,7 +104,7 @@ else {
   for (const [chunk, steps] of byChunk)
     lines.push(`| ${chunk} | ${steps.length} | ${cell(steps.join(", "))} |`);
 }
-const quote = (scenario, step) =>
+const quote = (scenario: string, step: string) =>
   run.results.find((r) => r.scenario === scenario && r.step === step)?.reason ??
   "(not in this run)";
 lines.push(

@@ -3,6 +3,7 @@
 // shim and spawn traces it leaves.
 
 import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import {
   BACKEND_ARGUMENT,
@@ -11,13 +12,37 @@ import {
 } from "./wording.ts";
 import { PROJECT, SHIM_LOG, SPAWN_LOG, baseEnv } from "./driver-env.ts";
 
+/** What running one command produced. */
+export type CommandResult = {
+  exitCode: number | null;
+  signal: NodeJS.Signals | null;
+  timedOut: boolean;
+  durationMs: number;
+  peakRssKiB: number | null;
+  stdout: string;
+  stderr: string;
+};
+/** A backend or toolchain process seen during a step. */
+export type Call = {
+  tool: string;
+  args: string[];
+  via: string;
+  pid?: string | undefined;
+  ppid?: string | undefined;
+  cwd?: string | undefined;
+  exec?: string | undefined;
+  detail: string;
+};
+/** One process start from the spawn trace. */
+export type Spawn = { path: string; args: string[] };
+
 // ---------------------------------------------------------------- running
 
-export function killGroup(child, signal) {
+export function killGroup(child: ChildProcess, signal: NodeJS.Signals) {
   // npx does not forward signals, so signal the whole process group, as a
   // terminal's Ctrl-C does.
   try {
-    process.kill(-child.pid, signal);
+    process.kill(-child.pid!, signal);
   } catch {
     try {
       child.kill(signal);
@@ -27,26 +52,32 @@ export function killGroup(child, signal) {
   }
 }
 
-export function run(cmd, { cwd = PROJECT, timeoutMs = 900_000 } = {}) {
-  return new Promise((resolve) => {
+export function run(
+  cmd: string[],
+  {
+    cwd = PROJECT,
+    timeoutMs = 900_000,
+  }: { cwd?: string | undefined; timeoutMs?: number } = {},
+) {
+  return new Promise<CommandResult>((resolve) => {
     const started = process.hrtime.bigint();
-    const child = spawn(cmd[0], cmd.slice(1), {
+    const child = spawn(cmd[0]!, cmd.slice(1), {
       cwd,
       env: baseEnv,
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     });
-    const out = [],
-      err = [];
+    const out: Buffer[] = [],
+      err: Buffer[] = [];
     let timedOut = false;
-    const peak = watchMemory(child.pid);
+    const peak = watchMemory(child.pid!);
     // A safety stop for a hung step, never a speed assertion.
     const timer = setTimeout(() => {
       timedOut = true;
       killGroup(child, "SIGKILL");
     }, timeoutMs);
-    child.stdout.on("data", (d) => out.push(d));
-    child.stderr.on("data", (d) => err.push(d));
+    child.stdout.on("data", (d: Buffer) => out.push(d));
+    child.stderr.on("data", (d: Buffer) => err.push(d));
     child.on("error", (e) => err.push(Buffer.from(String(e))));
     child.on("close", (code, signal) => {
       clearTimeout(timer);
@@ -64,10 +95,10 @@ export function run(cmd, { cwd = PROJECT, timeoutMs = 900_000 } = {}) {
 }
 
 /** Peak resident memory of a process tree, sampled from /proc (observation; a lower bound). */
-function watchMemory(rootPid) {
+function watchMemory(rootPid: number) {
   let peak = 0;
   const sample = () => {
-    const children = new Map();
+    const children = new Map<number, number[]>();
     for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
       try {
         const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
@@ -75,14 +106,14 @@ function watchMemory(rootPid) {
           stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1],
         );
         if (!children.has(ppid)) children.set(ppid, []);
-        children.get(ppid).push(Number(pid));
+        children.get(ppid)!.push(Number(pid));
       } catch {
         // The process exited while the table was read.
       }
     }
     const queue = [rootPid];
     while (queue.length) {
-      const pid = queue.pop();
+      const pid = queue.pop()!;
       try {
         const m = /VmHWM:\s+(\d+)/.exec(
           readFileSync(`/proc/${pid}/status`, "utf8"),
@@ -111,17 +142,17 @@ export function resetTraces() {
 
 /** Every backend or toolchain process started during the step, from the PATH shims and the spawn trace. */
 export function readTraces() {
-  const calls = [];
-  const spawns = [];
+  const calls: Call[] = [];
+  const spawns: Spawn[] = [];
   for (const line of readFileSync(SHIM_LOG, "utf8")
     .split("\n")
     .filter(Boolean)) {
     const [call, facts = ""] = line.split("\t");
-    const [tool, ...args] = call.split(" ");
-    const fact = (key) =>
+    const [tool, ...args] = call!.split(" ");
+    const fact = (key: string) =>
       new RegExp(`(?:^| )${key}=(.*?)(?= \\w+=|$)`).exec(facts)?.[1];
     calls.push({
-      tool,
+      tool: tool!,
       args,
       via: "shim",
       pid: fact("pid"),
@@ -134,14 +165,14 @@ export function readTraces() {
   for (const line of readFileSync(SPAWN_LOG, "utf8")
     .split("\n")
     .filter(Boolean)) {
-    let s;
+    let s: { file: string; args: string[]; cwd?: string };
     try {
-      s = JSON.parse(line);
+      s = JSON.parse(line) as typeof s;
     } catch {
       continue;
     }
     spawns.push({ path: s.file, args: s.args });
-    const file = s.file.split("/").pop();
+    const file = s.file.split("/").pop()!;
     const args = s.args.join(" ");
     const tool =
       BACKEND_PROGRAM.test(file) || TOOLCHAIN_PROGRAM.test(file)
@@ -203,13 +234,13 @@ const RUSTC_VALUE_OPTION = new Set([
  * (`-`) and nothing compiled or written (`--emit`, `-o`, `--out-dir`;
  * `--crate-type` only beside `--print`).
  */
-export function rustcMetadataQuery(args) {
-  if (args.length === 1 && ["-vV", "-V", "--version"].includes(args[0]))
+export function rustcMetadataQuery(args: string[]) {
+  if (args.length === 1 && ["-vV", "-V", "--version"].includes(args[0]!))
     return true;
   let prints = false;
   for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    const name = a.startsWith("--") ? a.split("=")[0] : a;
+    const a = args[i]!;
+    const name = a.startsWith("--") ? a.split("=")[0]! : a;
     if (["--emit", "-o", "--out-dir"].includes(name) || /^-o./.test(a))
       return false;
     if (name === "--print") prints = true;
@@ -228,14 +259,14 @@ export function rustcMetadataQuery(args) {
  * that compiles or writes, or one run in or from a checkout) stays a
  * toolchain process.
  */
-export function dependencyFetchCalls(calls, checkouts) {
-  const outside = (path) =>
+export function dependencyFetchCalls(calls: Call[], checkouts: string[]) {
+  const outside = (path: string | undefined) =>
     typeof path === "string" &&
     path.startsWith("/") &&
     !checkouts.some((c) => path === c || path.startsWith(c + "/"));
-  const isFetch = (c) =>
+  const isFetch = (c: Call) =>
     c.tool === "cargo" &&
-    ["fetch", "generate-lockfile"].includes(c.args?.[0]) &&
+    ["fetch", "generate-lockfile"].includes(c.args?.[0] as string) &&
     outside(c.cwd) &&
     (c.via !== "shim" || outside(c.exec));
   const fetches = calls.filter(isFetch);

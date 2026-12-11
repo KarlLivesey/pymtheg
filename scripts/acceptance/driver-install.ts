@@ -24,7 +24,9 @@ import {
   scenario,
 } from "./driver-env.ts";
 import { all, exit } from "./driver-expect.ts";
+import type { Check } from "./driver-expect.ts";
 import { excerpt, step } from "./driver-record.ts";
+import type { StepResult } from "./driver-record.ts";
 
 export async function networkOff() {
   await step({
@@ -33,7 +35,7 @@ export async function networkOff() {
       "fetch https://registry.npmjs.org/ and http://1.1.1.1/ must both fail",
     harnessOutput: true,
     run: async () => {
-      const reached = [];
+      const reached: string[] = [];
       for (const target of ["https://registry.npmjs.org/", "http://1.1.1.1/"]) {
         try {
           await fetch(target, { signal: AbortSignal.timeout(15_000) });
@@ -96,7 +98,7 @@ export async function writesOutside() {
     TRUST_FILE,
     join(HOME, ".config", "pymtheg", "trust.lock.sqlite"),
   ]);
-  const allowedLocation = (path) =>
+  const allowedLocation = (path: string) =>
     trustFiles.has(path)
       ? path
       : allowed.find((prefix) => path.startsWith(prefix));
@@ -124,7 +126,7 @@ export async function writesOutside() {
         : null;
     },
     note: (r) => {
-      const counts = {};
+      const counts: Record<string, number> = {};
       for (const p of r.stdout.split("\n").filter(Boolean)) {
         const a = allowedLocation(p) ?? "other";
         counts[a] = (counts[a] ?? 0) + 1;
@@ -139,11 +141,11 @@ export async function writesOutside() {
   });
 }
 
-function sizeOf(path) {
+function sizeOf(path: string) {
   let total = 0;
   const stack = [path];
   while (stack.length) {
-    const p = stack.pop();
+    const p = stack.pop()!;
     let st;
     try {
       st = lstatSync(p);
@@ -170,8 +172,8 @@ export function installTree() {
       : existsSync(join(HOME, ".npm/_npx"))
         ? join(HOME, ".npm/_npx")
         : null;
-  const files = {};
-  const walk = (d, rel) => {
+  const files: Record<string, string> = {};
+  const walk = (d: string, rel: string) => {
     for (const e of readdirSync(d)) {
       const p = join(d, e),
         r = rel ? `${rel}/${e}` : e,
@@ -187,7 +189,7 @@ export function installTree() {
   return { root, files };
 }
 
-function installedRoot(kind) {
+function installedRoot(kind: string) {
   if (kind === "global") return join(GLOBAL_PREFIX, "lib/node_modules/pymtheg");
   if (kind === "local") return join(APP, "node_modules/pymtheg");
   const base = join(HOME, ".npm/_npx");
@@ -203,7 +205,7 @@ export function installSize() {
     id: "install-size",
     observe: true,
     harnessOutput: true,
-    run: async () => {
+    run: () => {
       const roots = [
         join(HOME, ".npm/_npx"),
         join(HOME, ".npm/_cacache"),
@@ -223,7 +225,7 @@ export function installSize() {
           ? join(pkg, "node_modules")
           : join(pkg, "..")
         : null;
-      const packages = [];
+      const packages: [string, number][] = [];
       if (modules)
         for (const e of readdirSync(modules)) {
           if (e.startsWith(".")) continue;
@@ -250,7 +252,7 @@ export function installSize() {
   });
 }
 
-const npmWarnings = (r) =>
+const npmWarnings = (r: StepResult) =>
   [
     ...new Set(
       (r.stdout + "\n" + r.stderr)
@@ -260,7 +262,12 @@ const npmWarnings = (r) =>
     ),
   ].slice(0, 12);
 
-export function installStep(id, cmd, cwd, extraExpect = () => null) {
+export function installStep(
+  id: string,
+  cmd: string[],
+  cwd: string,
+  extraExpect: Check = () => null,
+) {
   return step({
     id,
     cmd,
@@ -268,7 +275,7 @@ export function installStep(id, cmd, cwd, extraExpect = () => null) {
     expect: all(exit(0), extraExpect),
     skipWarnings: true, // npm's own install output; Node warnings are checked on every later step
     note: (r) =>
-      `${(r.durationMs / 1000).toFixed(1)} s (observation); ${npmWarnings(r).length} npm warning lines`,
+      `${(r.durationMs! / 1000).toFixed(1)} s (observation); ${npmWarnings(r).length} npm warning lines`,
     observation: (r) => ({ npmWarnings: npmWarnings(r) }),
   });
 }

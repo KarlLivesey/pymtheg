@@ -53,6 +53,7 @@ import {
   writesOutside,
 } from "./driver-install.ts";
 import { step } from "./driver-record.ts";
+import type { Json, StepDef } from "./driver-record.ts";
 import { coreSteps } from "./driver-steps.ts";
 
 // npx keys its store by the spec: the documented `./name.tgz` form and the
@@ -62,7 +63,7 @@ import { coreSteps } from "./driver-steps.ts";
 const npxInstall = async () => {
   await installStep(
     "install-npx",
-    ["npx", "--yes", "./" + TGZ.split("/").pop(), "--help"],
+    ["npx", "--yes", "./" + TGZ.split("/").pop()!, "--help"],
     join(ACC, "pkg"),
     includes("graph index"),
   );
@@ -78,7 +79,13 @@ const INIT_FILES = [
   "?? .pymtheg/project.json",
   "?? .pymtheg/settings.json",
 ];
-const gitStatus = (id, { designText = false, ...extra } = {}) => ({
+const gitStatus = (
+  id: string,
+  {
+    designText = false,
+    ...extra
+  }: { designText?: boolean } & Partial<StepDef> = {},
+): StepDef => ({
   id,
   cmd: ["git", "status", "--porcelain", "--untracked-files=all"],
   harnessOutput: true,
@@ -104,7 +111,9 @@ const gitStatus = (id, { designText = false, ...extra } = {}) => ({
   ...extra,
 });
 
-const scenarios = {
+/** What one scenario does in each phase. */
+type Scenario = { install: () => Promise<unknown>; run: () => Promise<void> };
+const scenarios: Record<string, Scenario> = {
   "a-node-only": {
     install: npxInstall,
     run: async () => {
@@ -257,8 +266,8 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
           exit(0),
           json((j) => {
             const bad = (j.checks ?? [])
-              .filter((c) => c.status !== "ready")
-              .map((c) => `${c.name}: ${c.status}`);
+              .filter((c: Json) => c.status !== "ready")
+              .map((c: Json) => `${c.name}: ${c.status}`);
             return !j.checks?.length
               ? "no checks"
               : bad.length
@@ -319,15 +328,15 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
     },
   };
 
-const chosen = scenarios[scenario];
-if (!chosen || !["install", "run"].includes(phase)) {
+const chosen = scenarios[scenario as string];
+if (!chosen || !["install", "run"].includes(phase as string)) {
   console.error(
     `usage: driver.ts (${Object.keys(scenarios).join("|")}) install|run`,
   );
   process.exit(64);
 }
 mkdirSync(OUT, { recursive: true });
-await chosen[phase]();
+await chosen[phase as keyof Scenario]();
 // The installed package (and the dependencies installed with it) must be
 // byte-for-byte unchanged by everything the scenario does: a product that
 // writes into its own install folder fails on read-only or root-owned
@@ -340,10 +349,10 @@ else
     display:
       "the installed package tree (paths, sizes, SHA-256) is unchanged since the install",
     harnessOutput: true,
-    run: async () => {
-      const before = JSON.parse(readFileSync(SNAPSHOT, "utf8"));
+    run: () => {
+      const before: Json = JSON.parse(readFileSync(SNAPSHOT, "utf8"));
       const after = installTree();
-      const changed = [];
+      const changed: string[] = [];
       for (const k of new Set([
         ...Object.keys(before.files),
         ...Object.keys(after.files),
@@ -368,7 +377,7 @@ if (phase === "run") {
   const rows = readFileSync(RESULTS, "utf8")
     .split("\n")
     .filter(Boolean)
-    .map((l) => JSON.parse(l));
+    .map((l): Json => JSON.parse(l));
   // The opted-in Go steps may run `go` (and only `go`; checked per step).
   const seen = rows.filter(
     (r) => r.processes?.length && !r.step.startsWith("go-toolchain-"),

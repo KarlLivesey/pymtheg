@@ -100,6 +100,21 @@ export default defineConfig(
     },
   },
 
+  // Acceptance driver: the steps read the product's own parsed output (CLI
+  // --json, HTTP bodies, MCP answers) as `Json`, the type JSON.parse gives,
+  // because that shape is what each step checks and a wrong one must read as
+  // a failed expectation. Only the rules on using such untyped values are off.
+  {
+    files: ["scripts/acceptance/driver*.ts"],
+    rules: {
+      "@typescript-eslint/no-unsafe-argument": "off",
+      "@typescript-eslint/no-unsafe-assignment": "off",
+      "@typescript-eslint/no-unsafe-call": "off",
+      "@typescript-eslint/no-unsafe-member-access": "off",
+      "@typescript-eslint/no-unsafe-return": "off",
+    },
+  },
+
   // Test helpers: their types come from the build's declarations, which the
   // lint job does not build, so they get the rules that need no type
   // information; `tsc -p test/tsconfig.json` (npm run build) checks types.

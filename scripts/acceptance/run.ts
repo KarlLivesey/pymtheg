@@ -58,13 +58,55 @@ import {
 import { join, resolve, basename } from "node:path";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { randomBytes } from "node:crypto";
+import type {
+  ChildProcess,
+  SpawnSyncOptionsWithStringEncoding,
+} from "node:child_process";
+
+/** One clean-machine scenario: the image it starts from and what it proves. */
+type Scenario = {
+  id: string;
+  image: string;
+  proves: string;
+  setup?: string;
+  restic?: boolean;
+};
+/** One result row, written by the driver or by this harness. */
+type Row = {
+  scenario: string;
+  step: string;
+  command: string;
+  network: boolean;
+  required: boolean;
+  exitCode: number | null;
+  status: string;
+  reason: string;
+  outputBytes: number;
+  durationMs: number | null;
+  excerpt: string;
+  chunk?: string;
+  fingerprint?: unknown;
+  observation?: unknown;
+  processes?: string[];
+  image?: string;
+  node?: string;
+};
+/** A harness error; `usage` marks a mistake in the command line. */
+type HarnessError = Error & { usage?: boolean };
+/** The release tarball's facts in the report. */
+type TarballSummary = {
+  file: string | null;
+  packedBytes: number;
+  unpackedBytes: number;
+  files: number;
+};
 
 const argv = process.argv.slice(2);
-const opt = (name, fallback) => {
+const opt = <T>(name: string, fallback: T) => {
   const i = argv.indexOf(name);
-  return i >= 0 ? argv[i + 1] : fallback;
+  return i >= 0 ? argv[i + 1]! : fallback;
 };
-const flag = (name) => argv.includes(name);
+const flag = (name: string) => argv.includes(name);
 const REPO = resolve(new URL("../..", import.meta.url).pathname);
 const HERE = join(REPO, "scripts/acceptance");
 const OUT = resolve(
@@ -91,12 +133,12 @@ const LIFETIME = ["sleep", "14400"];
 const BASE = "node:24-bookworm-slim";
 const BUILD_IMAGE = "node:24.21.0-bookworm-slim";
 /** Official images the Go and Rust toolchains are copied from (scenario c). */
-const TOOLCHAIN_SOURCES = [
+const TOOLCHAIN_SOURCES: [string, string[]][] = [
   ["golang:1-bookworm", ["/usr/local/go"]],
   ["rust:1-slim-bookworm", ["/usr/local/cargo", "/usr/local/rustup"]],
 ];
 
-const SCENARIOS = [
+const SCENARIOS: Scenario[] = [
   {
     id: "a-node-only",
     image: BASE,
@@ -156,11 +198,11 @@ const SCENARIOS = [
   },
 ];
 
-const results = [];
-const containers = new Set();
-const children = new Set();
+const results: Row[] = [];
+const containers = new Set<string>();
+const children = new Set<ChildProcess>();
 let outputBroken = false;
-const log = (...a) => {
+const log = (...a: unknown[]) => {
   if (outputBroken) return;
   try {
     console.log(`[acceptance ${new Date().toISOString().slice(11, 19)}]`, ...a);
@@ -169,12 +211,24 @@ const log = (...a) => {
   }
 };
 
-function sh(cmd, args, { input, allowFail = true, quiet = false } = {}) {
+function sh(
+  cmd: string,
+  args: string[],
+  {
+    input,
+    allowFail = true,
+    quiet = false,
+  }: {
+    input?: NodeJS.ArrayBufferView;
+    allowFail?: boolean;
+    quiet?: boolean;
+  } = {},
+) {
   const r = spawnSync(cmd, args, {
     input,
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
-  });
+  } as SpawnSyncOptionsWithStringEncoding);
   if (!quiet && r.status !== 0)
     log(
       `${cmd} ${args.slice(0, 4).join(" ")} → ${r.status}\n${(r.stderr || "").slice(-2000)}`,
@@ -183,15 +237,15 @@ function sh(cmd, args, { input, allowFail = true, quiet = false } = {}) {
     throw Error(`${cmd} ${args.join(" ")} failed: ${r.stderr}`);
   return r;
 }
-const docker = (...args) => sh("docker", args);
-const dockerQuiet = (...args) => sh("docker", args, { quiet: true });
-function dockerStream(args, prefix) {
-  return new Promise((resolveExit) => {
+const docker = (...args: string[]) => sh("docker", args);
+const dockerQuiet = (...args: string[]) => sh("docker", args, { quiet: true });
+function dockerStream(args: string[], prefix: string) {
+  return new Promise<{ code: number | null; out: string }>((resolveExit) => {
     const child = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"] });
     children.add(child);
     let out = "";
-    const relay = (d) => {
-      out += d;
+    const relay = (d: Buffer) => {
+      out += String(d);
       for (const line of String(d).split("\n"))
         if (line.trim()) log(`  ${prefix} ${line}`);
     };
@@ -203,8 +257,8 @@ function dockerStream(args, prefix) {
     });
   });
 }
-function add(scenario, step, fields) {
-  const r = {
+function add(scenario: string, step: string, fields: Partial<Row>) {
+  const r: Row = {
     scenario,
     step,
     command: step,
@@ -225,7 +279,7 @@ function add(scenario, step, fields) {
 
 // ------------------------------------------------------------------ containers and images
 
-function run(image, name, extra = []) {
+function run(image: string, name: string, extra: string[] = []) {
   // --pull never: the image was pulled (and recorded) by ensureImage; never re-pull here.
   const r = docker(
     "run",
@@ -243,7 +297,7 @@ function run(image, name, extra = []) {
   if (r.status === 0) containers.add(name);
   return r;
 }
-function removeContainer(name) {
+function removeContainer(name: string) {
   dockerQuiet("rm", "-f", name);
   containers.delete(name);
 }
@@ -275,7 +329,7 @@ function reapOrphans() {
     }
     if (!alive) {
       log(`removing leftover ${name} (its run, pid ${pid}, has ended)`);
-      dockerQuiet("rm", "-f", name);
+      dockerQuiet("rm", "-f", name!);
     }
   }
 }
@@ -287,7 +341,7 @@ function reapOrphans() {
  */
 const STATE = join(homedir(), ".cache/pymtheg-acceptance");
 const PULLED_FILE = join(STATE, "pulled-images");
-function withLock(fn) {
+function withLock<T>(fn: () => T): T {
   mkdirSync(STATE, { recursive: true });
   const lock = join(STATE, "lock");
   for (let i = 0; i < 300; i++) {
@@ -299,7 +353,7 @@ function withLock(fn) {
         rmSync(lock, { recursive: true, force: true });
       }
     } catch (e) {
-      if (e.code !== "EEXIST") throw e;
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       // A lock older than ten minutes belongs to a dead run.
       try {
         if (Date.now() - statSync(lock).mtimeMs > 600_000)
@@ -316,7 +370,7 @@ const readPulled = () =>
   existsSync(PULLED_FILE)
     ? readFileSync(PULLED_FILE, "utf8").split("\n").filter(Boolean)
     : [];
-function ensureImage(image) {
+function ensureImage(image: string) {
   if (dockerQuiet("image", "inspect", image).status === 0) return true;
   const r = docker("pull", "-q", image);
   // This run pulled it, so it was absent a moment ago: it is ours to clean
@@ -331,7 +385,7 @@ function ensureImage(image) {
 }
 function removeUnusedPulledImages() {
   withLock(() => {
-    const keep = [];
+    const keep: string[] = [];
     for (const image of readPulled()) {
       if (
         dockerQuiet(
@@ -370,7 +424,7 @@ function cleanup() {
     try {
       removeUnusedPulledImages();
     } catch (e) {
-      log("image cleanup: " + e.message);
+      log("image cleanup: " + (e as Error).message);
     }
   rmSync(SCRATCH, { recursive: true, force: true });
 }
@@ -378,7 +432,7 @@ for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
   ["SIGHUP", 129],
-])
+] as [NodeJS.Signals, number][])
   process.on(signal, () => {
     log(`${signal}: removing this run's containers and pulled images`);
     cleanup();
@@ -386,7 +440,7 @@ for (const [signal, code] of [
   });
 // Through pymtheg-dev (ssh, no tty) a dropped connection shows up as a broken pipe, not a signal.
 for (const stream of [process.stdout, process.stderr])
-  stream.on("error", (e) => {
+  stream.on("error", (e: NodeJS.ErrnoException) => {
     outputBroken = true;
     if (e.code === "EPIPE") {
       cleanup();
@@ -423,7 +477,7 @@ async function buildTarball() {
     ],
     { maxBuffer: 1024 * 1024 * 1024 },
   );
-  if (tar.status !== 0) throw Error("tar failed " + tar.stderr);
+  if (tar.status !== 0) throw Error("tar failed " + String(tar.stderr));
   sh("docker", ["cp", "-", `${name}:/build`], {
     input: tar.stdout,
     allowFail: false,
@@ -432,7 +486,7 @@ async function buildTarball() {
     ["npm-ci", "npm ci --no-audit --no-fund"],
     ["npm-run-build", "npm run build"],
     ["npm-pack", "npm pack --json > /build/pack.json"],
-  ]) {
+  ] as [string, string][]) {
     const started = Date.now();
     const r = await dockerStream(
       ["exec", "-w", "/build", name, "sh", "-c", command],
@@ -462,9 +516,11 @@ async function buildTarball() {
     });
     if (r.code !== 0) throw Error(`build step ${step} failed`);
   }
-  const pack = JSON.parse(
-    docker("exec", name, "cat", "/build/pack.json").stdout,
-  )[0];
+  const pack = (
+    JSON.parse(docker("exec", name, "cat", "/build/pack.json").stdout) as {
+      filename: string;
+    }[]
+  )[0]!;
   mkdirSync(join(SCRATCH, "pkg"), { recursive: true });
   const local = join(SCRATCH, "pkg", pack.filename);
   docker("cp", `${name}:/build/${pack.filename}`, local);
@@ -480,7 +536,7 @@ async function buildTarball() {
   return join(kept, pack.filename);
 }
 
-function inspectTarball(tgz) {
+function inspectTarball(tgz: string) {
   const list = sh("tar", ["-tvzf", tgz], { allowFail: false })
     .stdout.trim()
     .split("\n");
@@ -496,9 +552,9 @@ function inspectTarball(tgz) {
   });
   const files = entries.filter((e) => !e.path.endsWith("/"));
   const unpacked = files.reduce((n, e) => n + e.size, 0);
-  const byTop = {};
+  const byTop: Record<string, number> = {};
   for (const e of files) {
-    const top = e.path.split("/")[0];
+    const top = e.path.split("/")[0]!;
     byTop[top] = (byTop[top] ?? 0) + e.size;
   }
   const needed = [
@@ -535,7 +591,11 @@ function inspectTarball(tgz) {
   };
   const pkg = JSON.parse(
     sh("tar", ["-xzOf", tgz, "package/package.json"]).stdout || "{}",
-  );
+  ) as {
+    private?: boolean;
+    engines?: { node?: string };
+    optionalDependencies?: Record<string, string>;
+  };
   add("0-build", "tarball-contents", {
     command: "tar -tvzf " + basename(tgz),
     status: missing.length || unexpected.length ? "fail" : "pass",
@@ -585,7 +645,7 @@ const TOOLCHAIN_ENV = [
   "CARGO_HOME=/usr/local/cargo",
 ];
 /** Root-only preparation with network, before the scenario's own install step. */
-function setup(s, name) {
+function setup(s: Scenario, name: string) {
   if (s.setup === "git") {
     const r = docker(
       "exec",
@@ -604,7 +664,7 @@ function setup(s, name) {
         };
   }
   if (s.setup === "toolchains") {
-    const copied = [];
+    const copied: string[] = [];
     for (const [image, paths] of TOOLCHAIN_SOURCES) {
       if (!ensureImage(image))
         return { ok: false, note: `cannot pull ${image}` };
@@ -643,7 +703,7 @@ function setup(s, name) {
   return { ok: true, note: "" };
 }
 
-async function runScenario(s, tgz) {
+async function runScenario(s: Scenario, tgz: string) {
   log(`scenario ${s.id} (${s.image})`);
   if (!ensureImage(s.image)) {
     add(s.id, "image", {
@@ -668,7 +728,8 @@ async function runScenario(s, tgz) {
     return;
   }
   try {
-    const root = (...cmd) => docker("exec", "-u", "root", name, ...cmd);
+    const root = (...cmd: string[]) =>
+      docker("exec", "-u", "root", name, ...cmd);
     root("mkdir", "-p", "/acc/pkg", "/acc/shims", "/acc/out");
     docker("cp", tgz, `${name}:/acc/pkg/`);
     const driverModules = readdirSync(HERE).filter((f) =>
@@ -739,7 +800,7 @@ async function runScenario(s, tgz) {
     const networks = JSON.parse(
       docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", name)
         .stdout || "{}",
-    );
+    ) as Record<string, unknown>;
     for (const net of Object.keys(networks))
       docker("network", "disconnect", "-f", net, name);
     const runPhase = await dockerStream(
@@ -763,7 +824,7 @@ async function runScenario(s, tgz) {
       .trim()
       .split("\n")
       .filter(Boolean)
-      .map((l) => JSON.parse(l));
+      .map((l) => JSON.parse(l) as Row);
     for (const row of rows)
       results.push({ ...row, image: s.image, node: nodeVersion });
     if (install.code !== 0 || runPhase.code !== 0 || !rows.length)
@@ -806,8 +867,8 @@ function compareGraphs() {
 
 // ------------------------------------------------------------------ report
 
-function report(tarball, selected) {
-  const counts = {};
+function report(tarball: TarballSummary, selected: Scenario[]) {
+  const counts: Record<string, number> = {};
   for (const r of results) counts[r.status] = (counts[r.status] ?? 0) + 1;
   const requiredFails = results.filter(
     (r) => r.required && r.status === "fail",
@@ -834,7 +895,7 @@ function report(tarball, selected) {
   };
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "latest.json"), JSON.stringify(doc, null, 2) + "\n");
-  const cell = (t) =>
+  const cell = (t: string | undefined) =>
     String(t ?? "")
       .replace(/\|/g, "\\|")
       .replace(/\n/g, " ")
@@ -896,7 +957,7 @@ function report(tarball, selected) {
 
 // ------------------------------------------------------------------ main
 
-let code;
+let code: number | undefined;
 try {
   const wanted = opt("--scenarios", null)?.split(",").filter(Boolean);
   const unknown = (wanted ?? []).filter(
@@ -940,10 +1001,12 @@ try {
   }
 } catch (e) {
   log(
-    (e.usage ? "usage error: " : "harness error: ") +
-      (e.usage ? e.message : (e?.stack ?? e)),
+    ((e as HarnessError).usage ? "usage error: " : "harness error: ") +
+      ((e as HarnessError).usage
+        ? (e as HarnessError).message
+        : ((e as HarnessError)?.stack ?? (e as string))),
   );
-  if (!e.usage && results.length)
+  if (!(e as HarnessError).usage && results.length)
     try {
       report(
         { file: null, packedBytes: 0, unpackedBytes: 0, files: 0 },
@@ -952,7 +1015,10 @@ try {
     } catch {
       // The harness error above is already the reported outcome.
     }
-  code = !e.usage && results.some((r) => r.status === "fail") ? 1 : 3;
+  code =
+    !(e as HarnessError).usage && results.some((r) => r.status === "fail")
+      ? 1
+      : 3;
 } finally {
   cleanup();
 }

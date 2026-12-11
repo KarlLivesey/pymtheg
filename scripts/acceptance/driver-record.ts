@@ -16,6 +16,62 @@ import {
   resetTraces,
   run,
 } from "./driver-process.ts";
+import type { Call, Spawn } from "./driver-process.ts";
+
+/**
+ * Parsed output of the product under test (CLI --json, HTTP bodies, MCP
+ * answers). Its shape is exactly what the steps check, and a wrong shape must
+ * read as a failed expectation, so it keeps the type JSON.parse gives it.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type Json = any;
+/** What a step's run gives back: a command's result or a custom run's fields. */
+export type RunOutput = {
+  exitCode?: number | null;
+  stdout?: string;
+  stderr?: string;
+  [field: string]: Json;
+};
+/** A step's run output once recorded, with the processes it started. */
+export type StepResult = RunOutput & {
+  exitCode?: number | null;
+  signal?: NodeJS.Signals | null;
+  timedOut?: boolean;
+  durationMs?: number;
+  peakRssKiB?: number | null;
+  stdout: string;
+  stderr: string;
+  extraText?: string;
+  harnessError?: string;
+  json?: Json;
+  calls?: Call[];
+  spawns?: Spawn[];
+};
+/** One acceptance step: a command or a custom run, and how to judge it. */
+export type StepDef = {
+  id: string;
+  display?: string;
+  cmd?: string[];
+  cwd?: string;
+  run?: () => RunOutput | Promise<RunOutput>;
+  expect?: (r: StepResult) => string | null | undefined;
+  note?: (r: StepResult) => string | null | undefined;
+  fingerprint?: (r: StepResult) => unknown;
+  observation?: (r: StepResult) => unknown;
+  gap?: { chunk: string; reason: string; when: (r: StepResult) => boolean };
+  expectFail?: boolean;
+  observe?: boolean;
+  required?: boolean;
+  harnessOutput?: boolean;
+  skipWording?: boolean;
+  skipWarnings?: boolean;
+  allowedErrorLines?: string[];
+  allowToolchain?: string[];
+};
+/** Builds the command that runs pymtheg with the given arguments. */
+export type Pym = (args: string[]) => string[];
+/** One reason a step did not pass. */
+type Problem = { kind: string; reason: string; gapChunk?: string | null };
 
 // ---------------------------------------------------------------- output rules
 
@@ -29,18 +85,22 @@ const TRACE_HINT =
  * the normal state: any Node warning then fails, and with no other gap the
  * harness exits 0. (R1-H's entry was deleted when PR 45 merged.)
  */
-const KNOWN_WARNING_GAPS = [];
+const KNOWN_WARNING_GAPS: {
+  chunk: string;
+  versions: RegExp;
+  warning: RegExp;
+}[] = [];
 const STACK_LINE = /^\s+at .+:\d+:\d+\)?$/;
 const ERROR_LINE = /^\s*\w*Error: /;
 const UNHANDLED = /\bunhandled\b|\buncaught\b/i;
 
-function nodeWarnings(stderr) {
+function nodeWarnings(stderr: string) {
   return stderr
     .split("\n")
     .filter((l) => NODE_WARNING.test(l) || TRACE_HINT.test(l));
 }
 /** The chunk whose known gap covers exactly these warning lines on this Node version, or null. */
-function knownWarningGap(lines) {
+function knownWarningGap(lines: string[]) {
   const gap = KNOWN_WARNING_GAPS.find(
     (g) =>
       g.versions.test(NODE_VERSION) &&
@@ -52,8 +112,8 @@ function knownWarningGap(lines) {
 
 /** Internal-error signs: stack frames, `XError: ` lines not expected by the step, unhandled/uncaught rejections. */
 /** Each stdout line that is a JSON document (e.g. every raw MCP JSON-RPC answer, with its text and structured content). */
-function stdoutJsonLines(stdout) {
-  const out = [];
+function stdoutJsonLines(stdout: string) {
+  const out: unknown[] = [];
   for (const line of stdout.split("\n")) {
     if (!/^\s*[{[]/.test(line)) continue;
     try {
@@ -66,7 +126,7 @@ function stdoutJsonLines(stdout) {
 }
 
 /** Every string value nested in a parsed JSON value; strings that are themselves JSON are expanded too. */
-function jsonStrings(value, out = [], depth = 0) {
+function jsonStrings(value: unknown, out: string[] = [], depth = 0) {
   if (depth > 40 || value === null || value === undefined) return out;
   if (typeof value === "string") {
     out.push(value);
@@ -82,8 +142,8 @@ function jsonStrings(value, out = [], depth = 0) {
   return out;
 }
 
-function internalErrors(text, allowedErrorLines = []) {
-  const found = [];
+function internalErrors(text: string, allowedErrorLines: string[] = []) {
+  const found: string[] = [];
   for (const line of text.split("\n")) {
     if (STACK_LINE.test(line))
       found.push(`stack frame: ${line.trim().slice(0, 140)}`);
@@ -96,17 +156,17 @@ function internalErrors(text, allowedErrorLines = []) {
   return found;
 }
 
-export function excerpt(text, max = 360) {
+export function excerpt(text: string, max = 360) {
   const t = String(text).replace(/\s+\n/g, "\n").trim();
   return t.length <= max ? t : t.slice(0, max / 2) + " … " + t.slice(-max / 2);
 }
 
-export function parseJson(text) {
+export function parseJson(text: string): Json {
   try {
     return JSON.parse(text);
   } catch {
     try {
-      return JSON.parse(String(text).trim().split("\n").pop());
+      return JSON.parse(String(text).trim().split("\n").pop()!);
     } catch {
       return null;
     }
@@ -116,12 +176,12 @@ export function parseJson(text) {
 // ---------------------------------------------------------------- recording
 
 /** A note or fingerprint must never crash the run; a broken one reads as such. */
-function safe(fn, r) {
+function safe<T>(fn: ((r: StepResult) => T) | undefined, r: StepResult) {
   if (!fn) return undefined;
   try {
     return fn(r);
   } catch (e) {
-    return `(note unavailable: ${e.message})`;
+    return `(note unavailable: ${(e as Error).message})`;
   }
 }
 
@@ -141,8 +201,8 @@ function safe(fn, r) {
  * `harnessOutput: true` marks steps whose output is the harness's own (git,
  * find, du): only their expectation is judged.
  */
-function record(def, r) {
-  const problems = [];
+function record(def: StepDef, r: StepResult) {
+  const problems: Problem[] = [];
   const text = [r.stdout ?? "", r.stderr ?? "", r.extraText ?? ""].join("\n");
   // JSON keeps a stack trace on one line with escaped newlines: check every
   // string value of the parsed output (CLI --json, MCP structuredContent and
@@ -193,8 +253,8 @@ function record(def, r) {
     });
   }
 
-  let status, reason, chunk;
-  const gapOf = (p) => {
+  let status: string, reason: string, chunk: string | undefined;
+  const gapOf = (p: Problem) => {
     if (p.kind === "node-warning" && p.gapChunk) return p.gapChunk;
     if (p.kind === "expect" && def.gap && safe(def.gap.when, r) === true)
       return def.gap.chunk;
@@ -251,22 +311,22 @@ function record(def, r) {
   return result;
 }
 
-export async function step(def) {
+export async function step(def: StepDef) {
   resetTraces();
-  let r;
+  let r: RunOutput;
   try {
-    r = def.run ? await def.run() : await run(def.cmd, { cwd: def.cwd });
+    r = def.run ? await def.run() : await run(def.cmd!, { cwd: def.cwd });
   } catch (e) {
     r = {
       exitCode: null,
       stdout: "",
       stderr: "",
-      harnessError: `harness error: ${e?.stack ?? e}`,
+      harnessError: `harness error: ${(e as Error)?.stack ?? (e as string)}`,
     };
   }
   r.stdout ??= "";
   r.stderr ??= "";
   ({ calls: r.calls, spawns: r.spawns } = readTraces());
   r.json = r.json ?? parseJson(r.stdout);
-  return record(def, r);
+  return record(def, r as StepResult);
 }

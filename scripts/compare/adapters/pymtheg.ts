@@ -279,6 +279,8 @@ export function normalise({
           });
       } else {
         const reason = String(
+          // A reason recorded as an object prints as such, as it always has.
+          // eslint-disable-next-line @typescript-eslint/no-base-to-string
           data.reason ??
             data.uncertainty?.reason ??
             data.uncertainty ??

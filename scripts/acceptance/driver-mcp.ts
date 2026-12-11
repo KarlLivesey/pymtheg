@@ -2,8 +2,10 @@
 // The MCP server steps and the stdio client they drive it with.
 
 import { spawn } from "node:child_process";
+import type { ChildProcessByStdio } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import {
   BROKEN_CODE,
   BROKEN_MESSAGE,
@@ -14,12 +16,22 @@ import {
 import { exit, same } from "./driver-expect.ts";
 import { killGroup } from "./driver-process.ts";
 import { excerpt, parseJson, step } from "./driver-record.ts";
+import type { Json, Pym, StepDef, StepResult } from "./driver-record.ts";
+
+/** An expectation on a step's parsed output. */
+type JsonCheck = (j: Json) => string | null | undefined;
 
 // ---------------------------------------------------------------- MCP client
 
 class Mcp {
-  constructor(cmd, cwd) {
-    this.child = spawn(cmd[0], cmd.slice(1), {
+  declare child: ChildProcessByStdio<Writable, Readable, Readable>;
+  declare stdout: string;
+  declare stderr: string;
+  declare pending: Map<number, (msg: Json) => void>;
+  declare nextId: number;
+  declare exited: Promise<number | null>;
+  constructor(cmd: string[], cwd: string) {
+    this.child = spawn(cmd[0]!, cmd.slice(1), {
       cwd,
       env: baseEnv,
       stdio: ["pipe", "pipe", "pipe"],
@@ -29,7 +41,7 @@ class Mcp {
     this.stderr = "";
     this.pending = new Map();
     this.nextId = 1;
-    this.exited = new Promise((resolve) =>
+    this.exited = new Promise<number | null>((resolve) =>
       this.child.on("close", (code) => resolve(code)),
     );
     this.child.on("error", (e) => (this.stderr += String(e)));
@@ -42,7 +54,7 @@ class Mcp {
         const line = buffer.slice(0, i).trim();
         buffer = buffer.slice(i + 1);
         if (!line) continue;
-        let msg;
+        let msg: Json;
         try {
           msg = JSON.parse(line);
         } catch {
@@ -50,19 +62,19 @@ class Mcp {
           continue;
         }
         if (msg.id !== undefined && this.pending.has(msg.id)) {
-          this.pending.get(msg.id)(msg);
+          this.pending.get(msg.id)!(msg);
           this.pending.delete(msg.id);
         }
       }
     });
     this.child.stderr.on("data", (d) => (this.stderr += d));
   }
-  request(method, params, timeoutMs = 300_000) {
+  request(method: string, params: unknown, timeoutMs = 300_000) {
     const id = this.nextId++;
     this.child.stdin.write(
       JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n",
     );
-    return new Promise((resolve) => {
+    return new Promise<Json>((resolve) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         resolve({
@@ -73,7 +85,7 @@ class Mcp {
         clearTimeout(timer);
         resolve(msg);
       });
-      this.exited.then(() => {
+      void this.exited.then(() => {
         clearTimeout(timer);
         resolve({
           error: { message: `server exited before answering ${method}` },
@@ -81,7 +93,7 @@ class Mcp {
       });
     });
   }
-  notify(method, params) {
+  notify(method: string, params: unknown) {
     this.child.stdin.write(
       JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n",
     );
@@ -102,17 +114,17 @@ class Mcp {
 }
 
 /** The JSON content of a tools/call answer: structuredContent, else the first text block parsed. */
-function toolContent(response) {
+function toolContent(response: Json): Json {
   const result = response?.result;
   if (!result) return null;
   if (result.structuredContent) return result.structuredContent;
-  const text = result.content?.find((c) => c.type === "text")?.text;
+  const text = result.content?.find((c: Json) => c.type === "text")?.text;
   return text ? parseJson(text) : null;
 }
 /** Decoded text blocks of every tools/call answer in a value, so stack traces inside JSON strings are seen. */
-function decodedTexts(value) {
-  const out = [];
-  const walk = (v) => {
+function decodedTexts(value: unknown) {
+  const out: string[] = [];
+  const walk = (v: Json) => {
     if (!v || typeof v !== "object") return;
     if (Array.isArray(v.content))
       for (const c of v.content)
@@ -123,13 +135,19 @@ function decodedTexts(value) {
   return out.join("\n");
 }
 
-export async function mcpSteps(pym) {
+export async function mcpSteps(pym: Pym) {
   const mcp = new Mcp(pym(["mcp", PROJECT]), PROJECT);
-  let tools = null; // null until tools/list succeeds
-  const called = new Set();
-  const ctx = {};
+  let tools: string[] | null = null; // null until tools/list succeeds
+  const called = new Set<string>();
+  const ctx: Record<string, Json> = {};
   // Each MCP step: needs a successful tools/list and the tool(s) it uses listed.
-  const call = (id, display, uses, fn, def = {}) =>
+  const call = (
+    id: string,
+    display: string,
+    uses: string[],
+    fn: () => Promise<Json>,
+    def: Partial<StepDef> = {},
+  ) =>
     step({
       id,
       display,
@@ -141,7 +159,7 @@ export async function mcpSteps(pym) {
             ...mcp.take(),
             json: { unavailable: "tools/list did not succeed" },
           };
-        const missing = uses.filter((u) => !tools.includes(u));
+        const missing = uses.filter((u) => !tools!.includes(u));
         if (missing.length)
           return {
             exitCode: null,
@@ -164,7 +182,7 @@ export async function mcpSteps(pym) {
             ? def.expect(r)
             : null,
     });
-  const rpc = (response) =>
+  const rpc = (response: Json) =>
     response?.error
       ? `JSON-RPC error: ${response.error.message}`
       : !response?.result
@@ -172,7 +190,7 @@ export async function mcpSteps(pym) {
         : response.result.isError
           ? `tool returned isError: ${excerpt(decodedTexts({ r: response.result }), 200)}`
           : null;
-  const tool = async (name, args) => {
+  const tool = async (name: string, args: unknown): Promise<Json> => {
     const response = await mcp.request("tools/call", { name, arguments: args });
     const problem = rpc(response);
     if (problem)
@@ -180,15 +198,19 @@ export async function mcpSteps(pym) {
     return toolContent(response);
   };
   // A thrown tool error is the step's expectation failure, not a harness error.
-  const guarded = (fn) => async () => {
+  const guarded = (fn: () => Promise<Json>) => async (): Promise<Json> => {
     try {
       return await fn();
     } catch (e) {
-      if (e.response) return { toolError: e.message, response: e.response };
+      if ((e as { response?: Json }).response)
+        return {
+          toolError: (e as Error).message,
+          response: (e as { response: Json }).response,
+        };
       throw e;
     }
   };
-  const ok = (check) => (r) =>
+  const ok = (check: JsonCheck) => (r: StepResult) =>
     r.json?.toolError ? r.json.toolError : check(r.json);
 
   await step({
@@ -216,7 +238,7 @@ export async function mcpSteps(pym) {
     run: async () => {
       const response = await mcp.request("tools/list", {});
       if (!response.error && Array.isArray(response.result?.tools))
-        tools = response.result.tools.map((t) => t.name);
+        tools = response.result.tools.map((t: Json) => t.name);
       return { exitCode: null, ...mcp.take(), json: response };
     },
     expect: (r) =>
@@ -227,7 +249,7 @@ export async function mcpSteps(pym) {
           : tools.length
             ? null
             : "tools/list is empty",
-    note: () => `${tools.length} tools: ${tools.join(", ")}`,
+    note: () => `${tools!.length} tools: ${tools!.join(", ")}`,
   });
 
   // Start with project_info, as the server's instructions say.
@@ -249,9 +271,9 @@ export async function mcpSteps(pym) {
     guarded(() => tool("design_recipe", { action: "list" })),
     {
       expect: ok((j) =>
-        j.recipes?.some((x) => x.id === "decision")
+        j.recipes?.some((x: Json) => x.id === "decision")
           ? null
-          : `recipes: ${JSON.stringify(j.recipes?.map((x) => x.id))}`,
+          : `recipes: ${JSON.stringify(j.recipes?.map((x: Json) => x.id))}`,
       ),
     },
   );
@@ -311,7 +333,7 @@ export async function mcpSteps(pym) {
         if (summary.exitStatus !== 1)
           return `exitStatus ${summary.exitStatus}, expected 1`;
         const items = findings.items ?? [];
-        const got = items.map((i) => ({
+        const got = items.map((i: Json) => ({
           code: i.code,
           message: i.message,
           file: i.location?.file,
@@ -358,7 +380,7 @@ export async function mcpSteps(pym) {
       {
         expect: ok(({ s, properties }) => {
           const behaviour = (properties.items ?? []).filter(
-            (p) =>
+            (p: Json) =>
               p.analysisKind === "behaviour" ||
               p.method === "finite_model_check" ||
               p.method === "simulation",
@@ -383,7 +405,7 @@ export async function mcpSteps(pym) {
               [
                 ...new Set(
                   behaviour.map(
-                    (p) =>
+                    (p: Json) =>
                       `${p.method}/${p.outcome}/${p.completion}/${p.exhaustive}`,
                   ),
                 ),
@@ -444,9 +466,9 @@ export async function mcpSteps(pym) {
       expect: ok(({ checked, symbols }) =>
         checked.exitStatus !== 0
           ? `flow check exitStatus ${checked.exitStatus}`
-          : symbols.symbols?.some((x) => x.name === "next")
+          : symbols.symbols?.some((x: Json) => x.name === "next")
             ? null
-            : `symbols: ${JSON.stringify(symbols.symbols?.map((x) => x.name))}`,
+            : `symbols: ${JSON.stringify(symbols.symbols?.map((x: Json) => x.name))}`,
       ),
     },
   );
@@ -523,12 +545,16 @@ export async function mcpSteps(pym) {
 
   // Code graph over MCP (R1-C): index, search and exact callers in all three languages.
   // Each result wait is bounded (about 45 s): follow a running job to its end.
-  const settle = async (name, reply, extra = {}) => {
+  const settle = async (
+    name: string,
+    reply: Json,
+    extra = {},
+  ): Promise<Json> => {
     while (reply.state === "running")
       reply = await tool(name, { jobId: reply.jobId, wait: true, ...extra });
     return reply;
   };
-  const graph = async (args) =>
+  const graph = async (args: Record<string, unknown>): Promise<Json> =>
     settle("graph_result", await tool("code_graph", args));
   await call(
     "mcp-code_graph-index",
@@ -560,11 +586,17 @@ export async function mcpSteps(pym) {
     {
       expect: ok(({ answer, symbols }) => {
         const names = new Map(
-          (symbols.items ?? []).map((s) => [s.ref, `${s.name}@${s.file}`]),
+          (symbols.items ?? []).map((s: Json) => [
+            s.ref,
+            `${s.name}@${s.file}`,
+          ]),
         );
         const got = (answer.items ?? [])
-          .filter((i) => i.type === "match")
-          .map((i) => names.get(i.ref) ?? `${i.name ?? "?"}@${i.file ?? "?"}`)
+          .filter((i: Json) => i.type === "match")
+          .map(
+            (i: Json) =>
+              names.get(i.ref) ?? `${i.name ?? "?"}@${i.file ?? "?"}`,
+          )
           .sort();
         return answer.state !== "complete"
           ? `state ${answer.state}`
@@ -580,7 +612,11 @@ export async function mcpSteps(pym) {
       }),
     },
   );
-  const mcpCallers = (id, symbol, expected) =>
+  const mcpCallers = (
+    id: string,
+    symbol: string,
+    expected: [string, string][],
+  ) =>
     call(
       id,
       `code_graph {action:"callers", query:"${symbol}", section:"links"} (+ symbols page)`,
@@ -599,10 +635,12 @@ export async function mcpSteps(pym) {
       }),
       {
         expect: ok(({ links, symbols }) => {
-          const byRef = new Map((symbols.items ?? []).map((s) => [s.ref, s]));
+          const byRef = new Map<Json, Json>(
+            (symbols.items ?? []).map((s: Json): [Json, Json] => [s.ref, s]),
+          );
           const got = (links.items ?? [])
             .map(
-              (l) =>
+              (l: Json) =>
                 `${byRef.get(l.source)?.name}@${byRef.get(l.source)?.file}->${byRef.get(l.target)?.name}:${l.certainty}`,
             )
             .sort();
@@ -629,16 +667,19 @@ export async function mcpSteps(pym) {
   // Requirement links over MCP only (R1-C2): plan:R1 linked to a Go (by a
   // code_graph symbol reference), a Rust and a TypeScript symbol; check, edit,
   // refresh, undo; requirements_for; unlinked; one link_result handle followed.
-  const links = async (action, args = {}) => {
+  const links = async (
+    action: string,
+    args: Record<string, Json> = {},
+  ): Promise<Json> => {
     const first = await tool("requirement_links", { action, ...args });
     return settle("link_result", first, { section: args.section ?? "items" });
   };
-  const linkIds = {};
+  const linkIds: Record<string, Json> = {};
   const MONEY = join(PROJECT, "web/src/money.ts");
   const moneyOriginal = readFileSync(MONEY, "utf8");
-  const row = (l) => `${l.record}/${l.symbol?.name}:${l.state}`;
+  const row = (l: Json) => `${l.record}/${l.symbol?.name}:${l.state}`;
   // All six links: plan:R2's three from the CLI steps and plan:R1's three from MCP.
-  const allLinks = (r1 = {}) =>
+  const allLinks = (r1: Record<string, string> = {}) =>
     [
       "plan:R1/percent_of",
       "plan:R1/roundCents",
@@ -649,7 +690,12 @@ export async function mcpSteps(pym) {
     ]
       .map((k) => `${k}:${r1[k] ?? "ok"}`)
       .sort();
-  const linkCall = (id, display, fn, expect) =>
+  const linkCall = (
+    id: string,
+    display: string,
+    fn: () => Promise<Json>,
+    expect: JsonCheck,
+  ) =>
     call(id, display, ["requirement_links", "link_result"], guarded(fn), {
       expect: ok(expect),
     });
@@ -663,7 +709,7 @@ export async function mcpSteps(pym) {
       }),
     (j) =>
       same(
-        [j.summary?.status, j.items?.map((i) => i.id)],
+        [j.summary?.status, j.items?.map((i: Json) => i.id)],
         ["created", ["plan:R1"]],
         "requirement",
       ),
@@ -697,7 +743,7 @@ export async function mcpSteps(pym) {
   for (const [lang, symbol, path] of [
     ["rust", "percent_of", "engine/src/discount.rs"],
     ["ts", "roundCents", "web/src/money.ts"],
-  ])
+  ] as [string, string, string][])
     await linkCall(
       `mcp-requirement_links-add-${lang}`,
       `requirement_links {action:"add", record:"R1", selector:"${symbol}"}`,
@@ -731,7 +777,12 @@ export async function mcpSteps(pym) {
         "links of plan:R1",
       ),
   );
-  const checkLinks = (id, expectedRows, passed, extra = () => null) =>
+  const checkLinks = (
+    id: string,
+    expectedRows: string[],
+    passed: boolean,
+    extra: JsonCheck = () => null,
+  ) =>
     linkCall(
       id,
       'requirement_links {action:"check"}',
@@ -758,13 +809,13 @@ export async function mcpSteps(pym) {
     (j) =>
       same(
         (j.items ?? [])
-          .filter((l) => l.state !== "ok")
-          .map((l) => [l.id, l.differs]),
+          .filter((l: Json) => l.state !== "ok")
+          .map((l: Json) => [l.id, l.differs]),
         [[linkIds.roundCents, ["body"]]],
         "the changed link",
       ),
   );
-  const refreshRound = (id) =>
+  const refreshRound = (id: string) =>
     linkCall(
       id,
       'requirement_links {action:"refresh", link:<roundCents link>}',
@@ -791,7 +842,9 @@ export async function mcpSteps(pym) {
     () => links("requirements_for", { symbol: "percent_of" }),
     (j) =>
       same(
-        (j.items ?? []).map((t) => `${t.record}:${t.via}:${t.symbol?.name}`),
+        (j.items ?? []).map(
+          (t: Json) => `${t.record}:${t.via}:${t.symbol?.name}`,
+        ),
         ["plan:R1:direct:percent_of"],
         "requirements for percent_of",
       ),
@@ -801,7 +854,7 @@ export async function mcpSteps(pym) {
     'requirement_links {action:"unlinked", symbols:true, section:"symbols"}',
     () => links("unlinked", { symbols: true, section: "symbols" }),
     (j) => {
-      const names = (j.items ?? []).map((x) => x.name);
+      const names = (j.items ?? []).map((x: Json) => x.name);
       // The complete set, on one page: nothing more, nothing less.
       return (
         same(
@@ -810,7 +863,7 @@ export async function mcpSteps(pym) {
           "unlinked page (complete)",
         ) ??
         same(
-          names.map((n, i) => `${n}@${j.items[i].path}`).sort(),
+          names.map((n: Json, i: Json) => `${n}@${j.items[i].path}`).sort(),
           UNLINKED_PUBLIC,
           "unlinked public symbols",
         )
@@ -887,7 +940,7 @@ export async function mcpSteps(pym) {
             started.version?.id,
             status.version?.id,
             status.version?.progress?.total,
-            (status.version?.items ?? []).map((i) => i.item),
+            (status.version?.items ?? []).map((i: Json) => i.item),
           ],
           ["v1", "v1", 1, ["R1"]],
           "plan version v1 with R1",
@@ -982,13 +1035,13 @@ export async function mcpSteps(pym) {
   await step({
     id: "mcp-tool-coverage",
     display: "every tool in tools/list was called with a checked result",
-    run: async () => ({
+    run: () => ({
       exitCode: null,
       json: { listed: tools, called: [...called] },
     }),
     expect: (r) => {
       if (r.json.listed === null) return "tools/list did not succeed";
-      const unexercised = r.json.listed.filter((n) => !called.has(n));
+      const unexercised = r.json.listed.filter((n: string) => !called.has(n));
       return unexercised.length
         ? `listed but not exercised by the harness: ${unexercised.join(", ")}`
         : null;

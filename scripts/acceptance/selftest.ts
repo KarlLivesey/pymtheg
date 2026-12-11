@@ -30,10 +30,23 @@ import { basename, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { WORDING, WORDING_CASES } from "./wording.ts";
 
+/** One way a release tarball is broken, and the steps that must catch it. */
+type Sabotage = {
+  id: string;
+  what: string;
+  expect: string[];
+  apply: (dir: string) => void;
+  scenarios?: string;
+  setupError?: string;
+  tgz?: string;
+};
+/** The result rows of one harness run that the checks read. */
+type Row = { step: string; status: string; reason: string; chunk?: string };
+
 const argv = process.argv.slice(2);
-const opt = (name, fallback) => {
+const opt = <T>(name: string, fallback: T) => {
   const i = argv.indexOf(name);
-  return i >= 0 ? argv[i + 1] : fallback;
+  return i >= 0 ? argv[i + 1]! : fallback;
 };
 const REPO = resolve(new URL("../..", import.meta.url).pathname);
 const OUT = resolve(
@@ -43,7 +56,7 @@ const PARALLEL = Number(opt("--parallel", "6"));
 const WORK = mkdtempSync(
   join(process.env.PYM_SCRATCH ?? tmpdir(), "acc-selftest-"),
 );
-const log = (...a) =>
+const log = (...a: unknown[]) =>
   console.log(`[selftest ${new Date().toISOString().slice(11, 19)}]`, ...a);
 
 // ---------------------------------------------------------------- 1. matcher
@@ -59,8 +72,8 @@ log(
 
 // ---------------------------------------------------------------- 2. tarball
 
-function harness(args) {
-  return new Promise((done) => {
+function harness(args: string[]) {
+  return new Promise<{ code: number | null; out: string }>((done) => {
     const child = spawn(
       process.execPath,
       [join(REPO, "scripts/acceptance/run.ts"), ...args],
@@ -87,8 +100,13 @@ spawnSync("tar", ["-xzf", tarball, "-C", pristine], { stdio: "inherit" });
 
 /** Replace exactly one match of `pattern` (string or RegExp), or refuse. */
 /** Files each sabotage changed: each must still parse, or a syntax slip would read as "caught". */
-const touched = new Set();
-function patch(dir, file, pattern, replacement) {
+const touched = new Set<string>();
+function patch(
+  dir: string,
+  file: string,
+  pattern: string | RegExp,
+  replacement: string,
+) {
   const path = join(dir, "package", file);
   touched.add(path);
   const text = readFileSync(path, "utf8");
@@ -107,16 +125,16 @@ function patch(dir, file, pattern, replacement) {
   );
 }
 /** Insert code at the top of the CLI entry point, after its shebang. */
-function prelude(dir, code) {
+function prelude(dir: string, code: string) {
   const path = join(dir, "package/dist/cli/main.js");
   touched.add(path);
   const [shebang, ...rest] = readFileSync(path, "utf8").split("\n");
-  if (!shebang.startsWith("#!"))
+  if (!shebang!.startsWith("#!"))
     throw Error("dist/cli/main.js has no shebang line");
   writeFileSync(path, [shebang, code, ...rest].join("\n"));
 }
 /** Make an MCP tool's handler throw: the first `async (…) => {` after its registration name. */
-function toolThrows(dir, name) {
+function toolThrows(dir: string, name: string) {
   const path = join(dir, "package/dist/mcp/server.js");
   touched.add(path);
   const text = readFileSync(path, "utf8");
@@ -132,12 +150,12 @@ function toolThrows(dir, name) {
   );
 }
 const GRAPH_JSON = 'JSON.stringify(response) + "\\n"';
-const callersOnly = (transform) =>
+const callersOnly = (transform: string) =>
   `JSON.stringify(positional[0] === "callers" && response.data?.links ? { ...response, data: { ...response.data, links: response.data.links.map(${transform}) } } : response) + "\\n"`;
 const DEPRECATION =
   'if (process.argv[2] === "--help") process.emitWarning("Buffer() is deprecated due to security and usability issues.", { type: "DeprecationWarning", code: "DEP0005" });';
 
-const SABOTAGES = [
+const SABOTAGES: Sabotage[] = [
   // Round 1 reviewers' breaks.
   {
     id: "check-exits-0",
@@ -461,7 +479,7 @@ const SABOTAGES = [
   },
 ];
 
-const cases = [
+const cases: Sabotage[] = [
   { id: "control", what: "unmodified tarball", expect: [], apply: () => {} },
   ...SABOTAGES,
 ];
@@ -481,7 +499,7 @@ for (const c of cases) {
         );
     }
   } catch (e) {
-    c.setupError = String(e.message ?? e);
+    c.setupError = String((e as Error).message ?? e);
     continue;
   }
   mkdirSync(join(dir, "out"), { recursive: true });
@@ -491,7 +509,7 @@ for (const c of cases) {
 
 // ---------------------------------------------------------------- 4. run
 
-async function runCase(c) {
+async function runCase(c: Sabotage) {
   if (c.setupError) {
     log(`NOT APPLIED ${c.id}: ${c.setupError}`);
     return {
@@ -508,23 +526,25 @@ async function runCase(c) {
   const out = join(WORK, c.id, "results");
   const r = await harness([
     "--tarball",
-    c.tgz,
+    c.tgz!,
     "--scenarios",
     c.scenarios ?? "a-node-only",
     "--out",
     out,
   ]);
-  let doc = null;
+  let doc: { results?: Row[] } | null = null;
   try {
-    doc = JSON.parse(readFileSync(join(out, "latest.json"), "utf8"));
+    doc = JSON.parse(readFileSync(join(out, "latest.json"), "utf8")) as {
+      results?: Row[];
+    };
   } catch {
     // No report: the checks below see an empty result list.
   }
   const rows = doc?.results ?? [];
   const fails = rows.filter((x) => x.status === "fail");
-  const statusOf = (step) =>
+  const statusOf = (step: string) =>
     rows.filter((x) => x.step === step).map((x) => x.status);
-  let ok, detail;
+  let ok: boolean, detail: string;
   if (c.id === "control") {
     // Clean: exit 0, no failed step and no known gap.
     const gaps = rows.filter((x) => x.status === "known-gap");
@@ -534,7 +554,7 @@ async function runCase(c) {
       .map((x) => `${x.step} (${x.chunk})`)
       .join(", ")}`;
   } else {
-    const named = c.expect.map((s) => [s, statusOf(s)]);
+    const named = c.expect.map((s): [string, string[]] => [s, statusOf(s)]);
     ok =
       r.code === 1 &&
       named.every(([, st]) => st.length && st.every((x) => x === "fail"));
@@ -557,10 +577,10 @@ async function runCase(c) {
 }
 
 const queue = [...cases];
-const outcomes = [];
+const outcomes: Awaited<ReturnType<typeof runCase>>[] = [];
 await Promise.all(
   Array.from({ length: PARALLEL }, async () => {
-    while (queue.length) outcomes.push(await runCase(queue.shift()));
+    while (queue.length) outcomes.push(await runCase(queue.shift()!));
   }),
 );
 outcomes.sort(
@@ -588,7 +608,7 @@ writeFileSync(
     2,
   ) + "\n",
 );
-const cell = (t) => String(t).replace(/\|/g, "\\|").slice(0, 260);
+const cell = (t: string) => String(t).replace(/\|/g, "\\|").slice(0, 260);
 writeFileSync(
   join(OUT, "selftest.md"),
   [

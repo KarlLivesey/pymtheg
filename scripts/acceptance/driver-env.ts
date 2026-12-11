@@ -25,7 +25,7 @@ export const BROKEN_DIAGNOSTIC = `${BROKEN}:7:27 error ${BROKEN_CODE}: ${BROKEN_
 export const TGZ = join(
   ACC,
   "pkg",
-  readdirSync(join(ACC, "pkg")).find((f) => f.endsWith(".tgz")),
+  readdirSync(join(ACC, "pkg")).find((f) => f.endsWith(".tgz"))!,
 );
 export const GLOBAL_PREFIX = join(HOME, ".npm-global");
 export const APP = join(HOME, "app");
@@ -87,4 +87,4 @@ export const UNLINKED_PUBLIC = [
 // `npx /abs/path.tgz` runs the path as a command (exit 126); `./name.tgz` and
 // `file:/abs/path.tgz` are package specs. The install step uses the documented
 // relative form from the tarball's folder; later steps use the same tarball.
-export const npx = (args) => ["npx", "--yes", "file:" + TGZ, ...args];
+export const npx = (args: string[]) => ["npx", "--yes", "file:" + TGZ, ...args];
