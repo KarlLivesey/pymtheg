@@ -6,8 +6,13 @@
  * start-up design load (studio-startup.ts). */
 // First: drop only the node:sqlite and glob ExperimentalWarnings (early Node 24/25).
 import "./quiet-warnings.js";
-import { startupStudio } from "./studio-startup.js";
+import { markVersionInUse } from "./version-in-use.js";
+import { cancel, listenForSignals } from "./signals.js";
+import { beginStudioStartup } from "./studio-startup.js";
+// Before anything else: the installer never prunes a version in use.
+markVersionInUse();
+listenForSignals();
 // Studio's start, up to its load being told, first; the commands' modules
 // then load while the load runs.
-await startupStudio?.catch(() => undefined);
+await beginStudioStartup(process.argv.slice(2), cancel.signal);
 await import("./main-commands.js");

@@ -20,17 +20,14 @@ import { initCommand } from "./main-init.js";
 import { importArchitectureCommand } from "./main-import.js";
 import { scaffoldCommand } from "./main-scaffold.js";
 import { sourceCommand } from "./main-source.js";
-import { markVersionInUse } from "./version-in-use.js";
-import { startupDesignLoad, startupStudio } from "./studio-startup.js";
+import { studioStartup } from "./studio-startup.js";
+import { cancel, commandFinished, stopListening } from "./signals.js";
 import { studioArguments } from "./studio-arguments.js";
 import {
   dropDesignLoad,
   forkDesignLoadOr,
 } from "../studio/design-load-process.js";
-// Before anything else: the installer never prunes a version in use.
-markVersionInUse();
 const args = process.argv.slice(2);
-const cancel = new AbortController();
 const run: CliRun = {
   args,
   wantsJson: args.some((a, i) => a === "--format" && args[i + 1] === "json"),
@@ -44,24 +41,12 @@ const run: CliRun = {
   report: emptyReport(args[0] ?? "invalid"),
 };
 const { wantsJson } = run;
-// C-50 review (Sol): once the command has finished, one signal must not cut
-// its output short, and the user can always get out. The handlers stay
-// until stdout and stderr have drained: a first signal in that time is
-// noted and the drain goes on; a second ends the CLI at once with exit code
-// 130 (the output may then be cut short). A closed reader (EPIPE, a
-// destroyed stream, or the stream closing) ends the drain for that stream,
-// raises no error and leaves the command's own exit code. Any other write
-// error (ENOSPC, EIO, ...) is a failure: said on stderr where possible, and
-// a zero exit code becomes 1 (second Sol review: it was swallowed).
-let finished = false;
-// Every signal, the stop taken while the command ran included: the second
-// ends the drain (while the command runs, a second does nothing more).
-let signals = 0;
-const onSignal = (): void => {
-  signals++;
-  if (!finished) return cancel.abort();
-  if (signals >= 2) process.exit(130);
-};
+// The signals' handlers stay until stdout and stderr have drained
+// (signals.ts). A closed reader (EPIPE, a destroyed stream, or the stream
+// closing) ends the drain for that stream, raises no error and leaves the
+// command's own exit code. Any other write error (ENOSPC, EIO, ...) is a
+// failure: said on stderr where possible, and a zero exit code becomes 1
+// (second Sol review: it was swallowed).
 let outputFailure: Error | undefined;
 const readerClosed = (error: NodeJS.ErrnoException) =>
   error.code === "EPIPE" || error.code === "ERR_STREAM_DESTROYED";
@@ -107,14 +92,6 @@ const drained = (stream: NodeJS.WriteStream) =>
     stream.once("error", done);
     stream.write("", () => done());
   });
-process.on("SIGINT", onSignal);
-process.on("SIGTERM", onSignal);
-// C-54: a closed terminal (SIGHUP) ends the command the same orderly way, so
-// the exit hooks kill the toolchain processes it started; by default Node
-// would die at once and kill nothing (the children are in their own groups).
-process.on("SIGHUP", onSignal);
-// SIGQUIT would also end Node at once, killing nothing it started.
-process.on("SIGQUIT", onSignal);
 try {
   if (args.includes("--help")) {
     // A command with its own usage shows it; the rest share the overview.
@@ -234,7 +211,7 @@ try {
     const { path, port, autoSync, launch } = studioArguments(args.slice(1));
     // The start-up design load's process and Studio's start, begun as the
     // CLI started (studio-startup.ts).
-    const designLoad = startupDesignLoad ?? forkDesignLoadOr();
+    const designLoad = studioStartup?.designLoad ?? forkDesignLoadOr();
     let app;
     try {
       const { startStudio } = await import("../studio/server.js");
@@ -249,12 +226,12 @@ try {
         outputRegistry,
         autoSync,
         designLoad,
-        ...(startupStudio ? { start: await startupStudio } : {}),
+        ...(studioStartup ? { start: await studioStartup.start } : {}),
       });
     } catch (error) {
       dropDesignLoad(designLoad);
       // A start begun for it and not taken (the plugins refused, say).
-      const start = await startupStudio?.catch(() => null);
+      const start = await studioStartup?.start.catch(() => null);
       if (start)
         await (await import("../studio/start.js")).endStudioStart(start);
       throw error;
@@ -299,15 +276,11 @@ try {
 } finally {
   // Started for a Studio that never told it to load (`studio --help`, or
   // arguments it refused): ended.
-  if (startupDesignLoad) dropDesignLoad(startupDesignLoad);
-  finished = true;
-  if (signals >= 2) process.exit(130);
+  if (studioStartup) dropDesignLoad(studioStartup.designLoad);
+  commandFinished();
   await drained(process.stdout);
   await drained(process.stderr);
-  process.removeListener("SIGINT", onSignal);
-  process.removeListener("SIGTERM", onSignal);
-  process.removeListener("SIGHUP", onSignal);
-  process.removeListener("SIGQUIT", onSignal);
+  stopListening();
   // An output that could not be written is not a success: the `exit`
   // handler above makes the code nonzero (it alone, since a write error can
   // be reported after this point).

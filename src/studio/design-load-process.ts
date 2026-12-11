@@ -242,23 +242,32 @@ export function runDesignLoad(
 }
 
 /** Settles once the child listens, and so has been told to load if it was
- * told before (or once it ends, or at once if it never started). Its
- * "ready" is handled only when this process's event loop is free. */
+ * told before; once it has ended (before this was asked, too) or never
+ * started; or once `signal` is aborted. Its "ready" is handled only when
+ * this process's event loop is free. */
 export function designLoadListening(
   load: DesignLoad | DesignLoadStopped,
+  signal?: AbortSignal,
 ): Promise<void> {
-  if (load instanceof DesignLoadStopped || load.ready) return Promise.resolve();
-  return new Promise((resolve) => {
-    const heard = (message: DesignLoadMessage) => {
-      if ("ready" in message) done();
+  if (load instanceof DesignLoadStopped || load.ready || signal?.aborted)
+    return Promise.resolve();
+  let heard!: (message: DesignLoadMessage) => void;
+  let aborted!: () => void;
+  const listening = new Promise<void>((resolve) => {
+    heard = (message) => {
+      if ("ready" in message) resolve();
     };
-    const done = () => {
-      load.child.off("message", heard);
-      load.child.off("close", done);
-      resolve();
-    };
+    aborted = resolve;
     load.child.on("message", heard);
-    load.child.once("close", done);
+    signal?.addEventListener("abort", aborted, { once: true });
+  });
+  const ended = load.ended.then(
+    () => undefined,
+    () => undefined,
+  );
+  return Promise.race([listening, ended]).finally(() => {
+    load.child.off("message", heard);
+    signal?.removeEventListener("abort", aborted);
   });
 }
 
