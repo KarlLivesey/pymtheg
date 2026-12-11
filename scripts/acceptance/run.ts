@@ -652,6 +652,7 @@ const scenarioImages = (s: Scenario) => [
 ];
 
 async function runScenario(s: Scenario, tgz: string) {
+  const begun = Date.now();
   log(`scenario ${s.id} (${s.image})`);
   for (const needed of scenarioImages(s)) {
     const pulled = await image(needed);
@@ -805,6 +806,9 @@ async function runScenario(s: Scenario, tgz: string) {
   } finally {
     await exec("docker", ["rm", "-f", name]);
     containers.delete(name);
+    log(
+      `scenario ${s.id} finished in ${Math.round((Date.now() - begun) / 1000)} s (observation)`,
+    );
   }
 }
 
