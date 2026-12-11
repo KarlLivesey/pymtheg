@@ -32,11 +32,24 @@ import {
   tail,
   writeJson,
 } from "./run-process.ts";
+import type { Normalised, Repo } from "./lib/common.ts";
+import type { Outcome } from "./lib/report.ts";
+import type { Options } from "./run-args.ts";
+import type { Pool, RunResult } from "./run-process.ts";
 
-async function fetchRepo(repo, o) {
+async function fetchRepo(
+  repo: Repo,
+  o: Options,
+): Promise<
+  | { ok: true; src: string; error?: undefined }
+  | { ok: false; error: string; src?: undefined }
+> {
   const src = join(o.work, repoDir(repo.id), "src");
   const marker = join(o.work, repoDir(repo.id), "fetched.json");
-  if (existsSync(marker) && readJson(marker).commit === repo.commit)
+  if (
+    existsSync(marker) &&
+    readJson<{ commit: string }>(marker).commit === repo.commit
+  )
     return { ok: true, src };
   rmSync(join(o.work, repoDir(repo.id)), { recursive: true, force: true });
   mkdirSync(src, { recursive: true });
@@ -47,7 +60,7 @@ async function fetchRepo(repo, o) {
     GIT_LFS_SKIP_SMUDGE: "1",
     GIT_CONFIG_NOSYSTEM: "1",
   };
-  const git = (args) =>
+  const git = (args: string[]) =>
     run(
       [
         "git",
@@ -67,7 +80,7 @@ async function fetchRepo(repo, o) {
         timeFile: join(o.work, repoDir(repo.id), "git.time"),
       },
     );
-  let last;
+  let last: RunResult | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     const steps = [
       ["init", "-q"],
@@ -99,10 +112,10 @@ async function fetchRepo(repo, o) {
   };
 }
 
-function sourceCounts(dir, exclude = []) {
+function sourceCounts(dir: string, exclude: string[] = []) {
   const counts = { go: 0, rust: 0, typescript: 0 };
   const skip = new Set(exclude.map((p) => join(dir, p)));
-  const walk = (d) => {
+  const walk = (d: string) => {
     for (const name of readdirSync(d)) {
       if (name === ".git" || name === "node_modules") continue;
       const p = join(d, name);
@@ -125,7 +138,7 @@ function sourceCounts(dir, exclude = []) {
   return counts;
 }
 
-function toolEnv(tool, o, home) {
+function toolEnv(tool: string, o: Options, home: string) {
   mkdirSync(home, { recursive: true });
   const nodeDir = dirname(process.execPath);
   const base = {
@@ -136,7 +149,10 @@ function toolEnv(tool, o, home) {
     DO_NOT_TRACK: "1",
   };
   if (tool === "graphify")
-    return { ...base, PATH: `${dirname(binFor("graphify", o))}:/usr/bin:/bin` };
+    return {
+      ...base,
+      PATH: `${dirname(binFor("graphify", o)!)}:/usr/bin:/bin`,
+    };
   const heap = o.nodeHeap
     ? { NODE_OPTIONS: `--max-old-space-size=${o.nodeHeap}` }
     : {};
@@ -155,9 +171,17 @@ function toolEnv(tool, o, home) {
   };
 }
 
-function normaliseInto(tool, copy, toolOut, dir, outcome, failed, o) {
+function normaliseInto(
+  tool: string,
+  copy: string,
+  toolOut: string,
+  dir: string,
+  outcome: Outcome,
+  failed: string | undefined,
+  o: Options,
+) {
   try {
-    let normalised;
+    let normalised: Normalised | undefined;
     if (tool === "pymtheg") {
       if (!existsSync(pymtheg.dbPath(copy)))
         throw new Error("no graph store written");
@@ -168,7 +192,20 @@ function normaliseInto(tool, copy, toolOut, dir, outcome, failed, o) {
       const idxFile = join(dir, "index.json");
       if (existsSync(idxFile)) {
         try {
-          const idx = JSON.parse(readFileSync(idxFile, "utf8"));
+          const idx = JSON.parse(readFileSync(idxFile, "utf8")) as {
+            status?: unknown;
+            counts?: unknown;
+            toolchain?: unknown;
+            sync?: {
+              complete?: unknown;
+              report?: {
+                failed?: unknown[];
+                partialCount?: unknown;
+                unclaimedCount?: unknown;
+                errors?: unknown[];
+              };
+            };
+          };
           const rep = idx.sync?.report ?? {};
           outcome.pymtheg = {
             status: idx.status,
@@ -193,21 +230,27 @@ function normaliseInto(tool, copy, toolOut, dir, outcome, failed, o) {
         throw new Error("no graphify-out/graph.json written");
       normalised = graphify.normalise({ graph: graphify.graphPath(toolOut) });
     }
-    writeNormalised(join(dir, "normalised.jsonl"), normalised);
-    outcome.counts = summarise(normalised);
+    writeNormalised(join(dir, "normalised.jsonl"), normalised!);
+    outcome.counts = summarise(normalised!);
     outcome.outcome = failed ? `partial (${failed})` : (outcome.note ?? "ok");
   } catch (e) {
     outcome.outcome = failed ?? "normalise-failed";
-    outcome.error = scrub(String(e?.message ?? e), o);
+    outcome.error = scrub(String((e as Error)?.message ?? e), o);
   }
 }
 
-async function runTool(tool, repo, src, o, pool) {
+async function runTool(
+  tool: string,
+  repo: Repo,
+  src: string,
+  o: Options,
+  pool: Pool,
+): Promise<Outcome> {
   const dir = join(o.out, "repos", repoDir(repo.id), tool);
   const outcomeFile = join(dir, "outcome.json");
   if (o.renormalise && existsSync(outcomeFile)) {
     // Re-read kept tool output (needs an earlier --keep run); no tool runs.
-    const outcome = readJson(outcomeFile);
+    const outcome = readJson<Outcome>(outcomeFile);
     const copy = join(o.work, repoDir(repo.id), tool, "repo");
     if (!existsSync(copy)) return outcome;
     const failed = /^partial \((.*)\)$/.exec(outcome.outcome ?? "")?.[1];
@@ -224,7 +267,7 @@ async function runTool(tool, repo, src, o, pool) {
     return outcome;
   }
   if (!o.force && existsSync(outcomeFile)) {
-    const kept = readJson(outcomeFile);
+    const kept = readJson<Outcome>(outcomeFile);
     if (sameIsolation(kept, o.isolate)) return kept;
     log(
       `${repo.id} ${tool}: kept result was recorded with isolated: ${kept.isolated}; running again`,
@@ -233,7 +276,7 @@ async function runTool(tool, repo, src, o, pool) {
   return pool.use(async () => {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    const adapter = ADAPTERS[tool];
+    const adapter = ADAPTERS[tool]!;
     const bin = binFor(tool, o);
     const copy = join(o.work, repoDir(repo.id), tool, "repo");
     const toolOut = join(o.work, repoDir(repo.id), tool, "out");
@@ -242,7 +285,7 @@ async function runTool(tool, repo, src, o, pool) {
       force: true,
     });
     mkdirSync(toolOut, { recursive: true });
-    const outcome = {
+    const outcome: Outcome & { steps: NonNullable<Outcome["steps"]> } = {
       tool,
       repo: repo.id,
       commit: repo.commit,
@@ -274,7 +317,7 @@ async function runTool(tool, repo, src, o, pool) {
     const env = toolEnv(tool, o, join(o.work, repoDir(repo.id), tool, "home"));
     let wallMs = 0;
     let peakKb = 0;
-    let failed;
+    let failed: string | undefined;
     for (const step of adapter.commands({
       bin,
       repoDir: copy,
@@ -300,9 +343,10 @@ async function runTool(tool, repo, src, o, pool) {
         stderrTail: scrub(tail(r.stderr, 1200), o),
       });
       const meaning =
-        adapter.exitMeaning?.[r.code] ?? (r.code === 0 ? "ok" : undefined);
+        adapter.exitMeaning?.[r.code as number] ??
+        (r.code === 0 ? "ok" : undefined);
       if (r.timedOut || !meaning) {
-        failed = r.timedOut ? "timeout" : `exit ${r.code ?? r.signal}`;
+        failed = r.timedOut ? "timeout" : `exit ${r.code ?? r.signal!}`;
         break;
       }
       if (meaning !== "ok") outcome.note = `${meaning} (exit ${r.code})`;
@@ -323,11 +367,15 @@ async function runTool(tool, repo, src, o, pool) {
   });
 }
 
-export async function runRepo(repo, o, pool) {
+export async function runRepo(repo: Repo, o: Options, pool: Pool) {
   const base = join(o.out, "repos", repoDir(repo.id));
   mkdirSync(base, { recursive: true });
   const f = await pool.use(() => fetchRepo(repo, o));
-  const meta = { ...repo, fetched: f.ok, error: f.error };
+  const meta: Repo & {
+    fetched: boolean;
+    error: string | undefined;
+    sourceFiles?: ReturnType<typeof sourceCounts>;
+  } = { ...repo, fetched: f.ok, error: f.error };
   if (f.ok) meta.sourceFiles = sourceCounts(f.src, repo.exclude);
   writeJson(join(base, "meta.json"), meta);
   if (!f.ok) {
@@ -336,14 +384,14 @@ export async function runRepo(repo, o, pool) {
   }
   const outcomes = await Promise.all(
     o.tools.map((t) =>
-      runTool(t, repo, f.src, o, pool).catch((e) => ({
+      runTool(t, repo, f.src, o, pool).catch((e: unknown) => ({
         tool: t,
         outcome: "harness-error",
-        error: String(e?.message ?? e),
+        error: String((e as Error)?.message ?? e),
       })),
     ),
   );
-  const ran = [];
+  const ran: [string, Normalised][] = [];
   for (const oc of outcomes) {
     const file = join(base, oc.tool, "normalised.jsonl");
     if (
@@ -358,6 +406,8 @@ export async function runRepo(repo, o, pool) {
       diff(ran, { seed: o.seed, sample: o.sample }),
     );
   } catch (e) {
-    writeJson(join(base, "diff.json"), { error: String(e?.stack ?? e) });
+    writeJson(join(base, "diff.json"), {
+      error: String((e as Error)?.stack ?? e),
+    });
   }
 }

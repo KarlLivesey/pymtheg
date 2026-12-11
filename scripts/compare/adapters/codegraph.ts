@@ -21,19 +21,30 @@ import {
   sortEdges,
   sortSymbols,
 } from "../lib/common.ts";
+import type { End, NormEdge, NormSymbol } from "../lib/common.ts";
+
+/** A CodeGraph node as this adapter keeps it. */
+type Node = NormSymbol & { fileLevel: boolean };
+/** CodeGraph edge metadata fields this adapter reads. */
+type EdgeMeta = {
+  resolvedBy?: string;
+  valueRef?: unknown;
+  confidence?: number;
+};
 
 export const id = "codegraph";
 
-export function commands({ bin, repoDir }) {
+export function commands({ bin, repoDir }: { bin: string; repoDir: string }) {
   return [{ args: [bin, "init", "-y", repoDir], label: "init" }];
 }
 
-export const dbPath = (repoDir) => join(repoDir, ".codegraph", "codegraph.db");
+export const dbPath = (repoDir: string) =>
+  join(repoDir, ".codegraph", "codegraph.db");
 
 const FILE_KINDS = new Set(["file", "module", "package"]);
 
 /** Container from a CodeGraph qualified name such as `Mux::Head` or `src/a.ts::Foo::bar`. */
-export function containerOf(row) {
+export function containerOf(row: { qualified_name?: string | null }) {
   const q = String(row.qualified_name ?? "");
   const parts = q.split(/::/).filter(Boolean);
   if (parts.length < 2) {
@@ -46,7 +57,7 @@ export function containerOf(row) {
       return normContainer(dot[dot.length - 2]);
     return undefined;
   }
-  const parent = parts[parts.length - 2];
+  const parent = parts[parts.length - 2]!;
   if (
     /[/\\]/.test(parent) ||
     /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|go|rs)$/.test(parent)
@@ -55,10 +66,13 @@ export function containerOf(row) {
   return normContainer(parent);
 }
 
-export function certaintyOf(row) {
-  let meta;
+export function certaintyOf(row: {
+  metadata?: string | null;
+  provenance?: string | null;
+}) {
+  let meta: EdgeMeta;
   try {
-    meta = row.metadata ? JSON.parse(row.metadata) : {};
+    meta = row.metadata ? (JSON.parse(row.metadata) as EdgeMeta) : {};
   } catch {
     meta = {};
   }
@@ -75,21 +89,28 @@ export function certaintyOf(row) {
   return parts.join("+");
 }
 
-export function normalise({ db: path }) {
+export function normalise({ db: path }: { db: string }) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const files = db
       .prepare("SELECT path, errors FROM files ORDER BY path")
-      .all();
-    const nodes = new Map();
-    const symbols = [];
+      .all() as { path: string; errors: string | null }[];
+    const nodes = new Map<unknown, Node>();
+    const symbols: NormSymbol[] = [];
     for (const r of db
       .prepare(
         "SELECT id, kind, name, qualified_name, file_path, start_line FROM nodes",
       )
-      .all()) {
+      .all() as {
+      id: unknown;
+      kind: string;
+      name: string;
+      qualified_name: string | null;
+      file_path: string;
+      start_line: number;
+    }[]) {
       const fileLevel = FILE_KINDS.has(r.kind);
-      const n = {
+      const n: Node = {
         file: r.file_path,
         line: r.start_line,
         kind: r.kind,
@@ -100,13 +121,18 @@ export function normalise({ db: path }) {
       if (container && container !== n.name) n.container = container;
       nodes.set(r.id, n);
       if (r.kind !== "import") {
-        const s = { file: n.file, line: n.line, kind: n.kind, name: n.name };
+        const s: NormSymbol = {
+          file: n.file,
+          line: n.line,
+          kind: n.kind,
+          name: n.name,
+        };
         if (n.container) s.container = n.container;
         symbols.push(s);
       }
     }
-    const endpoint = (n) => {
-      const e = {
+    const endpoint = (n: Node) => {
+      const e: End & { file: string } = {
         file: n.file,
         line: n.line,
         symbol: n.fileLevel ? "" : n.name,
@@ -115,17 +141,24 @@ export function normalise({ db: path }) {
       if (n.container) e.container = n.container;
       return e;
     };
-    const edges = [];
+    const edges: NormEdge[] = [];
     for (const r of db
       .prepare(
         "SELECT source, target, kind, metadata, line, provenance FROM edges",
       )
-      .all()) {
+      .all() as {
+      source: unknown;
+      target: unknown;
+      kind: string;
+      metadata: string | null;
+      line: number | null;
+      provenance: string | null;
+    }[]) {
       const s = nodes.get(r.source);
       const t = nodes.get(r.target);
       if (!s || !t) continue;
       const fromBase = endpoint(s);
-      const from = {
+      const from: NormEdge["from"] = {
         ...fromBase,
         line: r.line ?? fromBase.line,
         declLine: fromBase.line,
@@ -145,13 +178,19 @@ export function normalise({ db: path }) {
         certainty: certaintyOf(r),
       });
     }
-    let unresolved = [];
+    let unresolved: {
+      from_node_id: unknown;
+      reference_name: string;
+      reference_kind: string;
+      line: number | null;
+      status: string;
+    }[] = [];
     try {
       unresolved = db
         .prepare(
           "SELECT from_node_id, reference_name, reference_kind, line, status FROM unresolved_refs",
         )
-        .all();
+        .all() as typeof unresolved;
     } catch {
       unresolved = [];
     }

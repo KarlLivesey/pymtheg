@@ -25,10 +25,28 @@ import {
   sortEdges,
   sortSymbols,
 } from "../lib/common.ts";
+import type { CandidateSet, End, NormEdge, NormSymbol } from "../lib/common.ts";
+
+/** A symbol body's fields this adapter reads. */
+type Body = {
+  data?: Record<string, unknown>;
+  identity?: unknown;
+  range?: { start?: number };
+  targetName?: string;
+};
+/** Link data fields this adapter reads. */
+type LinkData = {
+  assumes?: unknown;
+  decidedBy?: string;
+  reason?: string;
+  uncertainty?: { reason?: string };
+  open?: { reason?: string };
+};
+type SymbolRecord = NormSymbol & { fileLevel: boolean };
 
 export const id = "pymtheg";
 
-export function commands({ bin, repoDir }) {
+export function commands({ bin, repoDir }: { bin: string; repoDir: string }) {
   return [
     { args: [bin, "init", repoDir, "--name", "compare"], label: "init" },
     {
@@ -40,14 +58,14 @@ export function commands({ bin, repoDir }) {
 }
 
 /** Exit 2 is Pymtheg's "incomplete": indexing finished with partial or failed files. */
-export const exitMeaning = { 0: "ok", 2: "incomplete" };
+export const exitMeaning: Record<number, string> = { 0: "ok", 2: "incomplete" };
 
 /**
  * The name a written target expression calls: bracketed groups (arguments,
  * generic arguments, indexes) removed, then the last path or member segment.
  * `parse_class("one").unwrap` is `unwrap`; `Foo::<T>::new` is `new`.
  */
-export function writtenName(raw) {
+export function writtenName(raw: string | null | undefined) {
   let s = String(raw ?? "").trim();
   for (let before = ""; before !== s; ) {
     before = s;
@@ -56,11 +74,11 @@ export function writtenName(raw) {
   return normName(s.replace(/[?!\s]+/g, ""));
 }
 
-export const dbPath = (repoDir) =>
+export const dbPath = (repoDir: string) =>
   join(repoDir, ".pymtheg", "rebuildable", "graph.sqlite");
 
 /** Container of a Pymtheg symbol from its recorded data or identity. */
-export function containerOf(body) {
+export function containerOf(body: Body) {
   const data = body.data ?? {};
   if (typeof data.receiver === "string") return normContainer(data.receiver);
   for (const key of ["container", "owner", "parent", "impl", "self", "class"]) {
@@ -71,7 +89,7 @@ export function containerOf(body) {
   return m ? normContainer(m[1]) : undefined;
 }
 
-function certaintyOf(row, data) {
+function certaintyOf(row: { resolution: string }, data: LinkData) {
   const extra = [];
   if (Array.isArray(data.assumes) && data.assumes.length)
     extra.push("unverified");
@@ -86,15 +104,21 @@ function certaintyOf(row, data) {
  * Read a Pymtheg graph store and return the normalised shape.
  * `readText(file)` returns a source file's text (the repository checkout).
  */
-export function normalise({ db: path, readText }) {
+export function normalise({
+  db: path,
+  readText,
+}: {
+  db: string;
+  readText: (file: string) => string;
+}) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const lines = new Map();
-    const lineOf = (file, offset) => {
+    const lines = new Map<string, (offset: number) => number>();
+    const lineOf = (file: string, offset: number | undefined) => {
       if (offset == null) return undefined;
       let f = lines.get(file);
       if (!f) {
-        let text;
+        let text: string;
         try {
           text = readText(file);
         } catch {
@@ -108,24 +132,30 @@ export function normalise({ db: path, readText }) {
 
     const files = db
       .prepare("SELECT path, status FROM graph_files ORDER BY path")
-      .all();
+      .all() as { path: string; status: string }[];
     const failed = db
       .prepare("SELECT path FROM graph_parse_failures ORDER BY path")
       .all()
-      .map((r) => r.path);
+      .map((r) => r.path as string);
     const symRows = db
       .prepare("SELECT id, file, name, kind, body FROM graph_symbols")
-      .all();
-    const sym = new Map();
-    const symbols = [];
+      .all() as {
+      id: string;
+      file: string;
+      name: string;
+      kind: string;
+      body: string;
+    }[];
+    const sym = new Map<string, SymbolRecord>();
+    const symbols: NormSymbol[] = [];
     for (const r of symRows) {
-      const body = JSON.parse(r.body);
+      const body = JSON.parse(r.body) as Body;
       const fileLevel =
         r.kind === "file" ||
         r.kind === "package" ||
         r.kind === "module" ||
         r.kind === "crate";
-      const s = {
+      const s: NormSymbol = {
         file: r.file,
         line: lineOf(r.file, body.range?.start) ?? 1,
         kind: r.kind,
@@ -137,19 +167,19 @@ export function normalise({ db: path, readText }) {
       symbols.push(s);
     }
 
-    const candidates = new Map();
+    const candidates = new Map<string, string[]>();
     for (const c of db
       .prepare(
         "SELECT link, symbol FROM graph_candidates ORDER BY link, symbol",
       )
-      .all()) {
+      .all() as { link: string; symbol: string }[]) {
       if (!candidates.has(c.link)) candidates.set(c.link, []);
-      candidates.get(c.link).push(c.symbol);
+      candidates.get(c.link)!.push(c.symbol);
     }
 
-    const endpoint = (s) => {
+    const endpoint = (s: SymbolRecord | undefined) => {
       if (!s) return undefined;
-      const e = {
+      const e: End & { file: string; line: number } = {
         file: s.file,
         line: s.line,
         symbol: s.fileLevel ? "" : s.name,
@@ -159,8 +189,8 @@ export function normalise({ db: path, readText }) {
       return e;
     };
 
-    const edges = [];
-    const unresolvedReasons = {};
+    const edges: NormEdge[] = [];
+    const unresolvedReasons: Record<string, number> = {};
     // Schema 3 (0.1.0) stores have no library-target table.
     const libraries = db
       .prepare(
@@ -174,9 +204,19 @@ export function normalise({ db: path, readText }) {
          FROM graph_links l LEFT JOIN graph_library_targets t ON l.resolution='library' AND t.link=l.id AND t.role='target'`
           : `SELECT id, file, source, target, kind, body, resolution, NULL AS unit, NULL AS libsym FROM graph_links`,
       )
-      .all()) {
-      const body = JSON.parse(r.body);
-      const data = body.data ?? {};
+      .all() as {
+      id: string;
+      file: string;
+      source: string;
+      target: string | null;
+      kind: string;
+      body: string;
+      resolution: string;
+      unit: string | null;
+      libsym: string | null;
+    }[]) {
+      const body = JSON.parse(r.body) as Body;
+      const data = (body.data ?? {}) as LinkData;
       const src = sym.get(r.source);
       const fromBase = endpoint(src) ?? { file: r.file, line: 1, symbol: "" };
       const from = {
@@ -194,7 +234,7 @@ export function normalise({ db: path, readText }) {
           kind,
           class: cls,
           from,
-          to: endpoint(sym.get(r.target)),
+          to: endpoint(sym.get(r.target))!,
           certainty,
         });
       } else if (r.resolution === "library") {
@@ -220,8 +260,8 @@ export function normalise({ db: path, readText }) {
           (r.resolution === "resolved" && !r.target)) &&
         candidates.has(r.id)
       ) {
-        const members = candidates.get(r.id).filter((m) => sym.has(m));
-        const set = {
+        const members = candidates.get(r.id)!.filter((m) => sym.has(m));
+        const set: CandidateSet = {
           id: r.id.slice(5, 17),
           size: members.length,
           open: Boolean(data.open),
@@ -233,7 +273,7 @@ export function normalise({ db: path, readText }) {
             kind,
             class: cls,
             from,
-            to: endpoint(sym.get(m)),
+            to: endpoint(sym.get(m))!,
             certainty,
             set,
           });
@@ -275,5 +315,5 @@ export function normalise({ db: path, readText }) {
   }
 }
 
-export const readFrom = (repoDir) => (file) =>
+export const readFrom = (repoDir: string) => (file: string) =>
   readFileSync(join(repoDir, file), "utf8");

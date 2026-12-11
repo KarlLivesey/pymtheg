@@ -5,13 +5,64 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoDir } from "./common.ts";
+import type { Repo, summarise } from "./common.ts";
+import type { diff } from "./match.ts";
 
-const readJson = (f) =>
-  existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : undefined;
+/** What one tool run recorded in its outcome.json. */
+export type Outcome = {
+  tool: string;
+  repo?: string;
+  commit?: string;
+  isolated?: boolean;
+  steps?: {
+    label: string;
+    code: number | null;
+    signal: NodeJS.Signals | null;
+    timedOut: boolean;
+    wallMs: number;
+    peakKb: number | undefined;
+    stderrTail: string;
+  }[];
+  nodeHeapMb?: number;
+  excluded?: string[];
+  outcome?: string;
+  note?: string;
+  error?: string;
+  wallMs?: number;
+  peakMb?: number | null;
+  counts?: ReturnType<typeof summarise>;
+  pymtheg?: Record<string, unknown>;
+};
+/** A repository's meta.json. */
+type Meta = Repo & {
+  fetched: boolean;
+  error?: string | undefined;
+  sourceFiles?: { go: number; rust: number; typescript: number };
+};
+type Diff = Partial<ReturnType<typeof diff>> & { error?: string };
+/** One tool's columns in the summary. */
+type ToolRow = {
+  outcome: string | undefined;
+  wallSeconds?: number | null;
+  peakMb?: number | null;
+  files?: number | null;
+  symbols?: number | null;
+  symbolsByKind?: Record<string, number>;
+  edgesByKind?: Record<string, number>;
+  edgesByClass?: Record<string, number>;
+  unresolvedByClass?: Record<string, number>;
+  comparablePairs?: number | null;
+  pymtheg?: Record<string, unknown>;
+  error?: string;
+};
+type Row = ReturnType<typeof collect>[number];
+
+const readJson = <T>(f: string) =>
+  existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as T) : undefined;
 
 const CLASSES = ["call", "reference", "heritage", "import", "structure"];
 
-function classCounts(counts) {
+function classCounts(counts: Outcome["counts"]) {
   const out = Object.fromEntries(CLASSES.map((c) => [c, 0]));
   const unresolved = Object.fromEntries(CLASSES.map((c) => [c, 0]));
   for (const [k, n] of Object.entries(counts?.edgesByCertainty ?? {})) {
@@ -20,24 +71,24 @@ function classCounts(counts) {
       k.slice(k.indexOf(":") + 1),
     ];
     if (!(cls in out)) continue;
-    if (/^(unresolved|failed)/.test(cert)) unresolved[cls] += n;
-    else out[cls] += n;
+    if (/^(unresolved|failed)/.test(cert)) unresolved[cls]! += n;
+    else out[cls]! += n;
   }
   return { out, unresolved };
 }
 
-export function collect(outDir, repos, tools) {
+export function collect(outDir: string, repos: Repo[], tools: string[]) {
   const rows = [];
   for (const repo of repos) {
     const base = join(outDir, "repos", repoDir(repo.id));
-    const meta = readJson(join(base, "meta.json")) ?? {
+    const meta = readJson<Meta>(join(base, "meta.json")) ?? {
       ...repo,
       fetched: false,
     };
-    const d = readJson(join(base, "diff.json"));
-    const perTool = {};
+    const d = readJson<Diff>(join(base, "diff.json"));
+    const perTool: Record<string, ToolRow> = {};
     for (const t of tools) {
-      const oc = readJson(join(base, t, "outcome.json"));
+      const oc = readJson<Outcome>(join(base, t, "outcome.json"));
       if (!oc) {
         perTool[t] = { outcome: "not-run" };
         continue;
@@ -95,14 +146,14 @@ export function collect(outDir, repos, tools) {
   return rows;
 }
 
-const fmt = (v) =>
+const fmt = (v: string | number | null | undefined) =>
   v == null
     ? "–"
     : typeof v === "number"
       ? String(v)
       : String(v).replace(/\|/g, "\\|");
 
-export function markdown(rows, tools) {
+export function markdown(rows: Row[], tools: string[]) {
   const lines = [
     "# Comparison results",
     "",
@@ -130,7 +181,7 @@ export function markdown(rows, tools) {
     );
     lines.push("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     for (const t of tools) {
-      const x = r.tools[t];
+      const x = r.tools[t]!;
       const ec = x.edgesByClass ?? {};
       const un = Object.values(x.unresolvedByClass ?? {}).reduce(
         (a, b) => a + b,
@@ -146,7 +197,7 @@ export function markdown(rows, tools) {
         "| Bucket | Edges | By class | By target kind |",
         "|---|---:|---|---|",
       );
-      const list = (o) =>
+      const list = (o: Record<string, number> | undefined) =>
         Object.entries(o ?? {})
           .map(([c, n]) => `${c} ${n}`)
           .join(", ");
@@ -173,9 +224,10 @@ export function markdown(rows, tools) {
 }
 
 /** One short table per repository: each tool's run, then the main diff buckets. */
-export function overview(rows, tools) {
-  const lines = [];
-  const n = (b, k) => b?.[k]?.total ?? 0;
+export function overview(rows: Row[], tools: string[]) {
+  const lines: string[] = [];
+  const n = (b: Record<string, { total: number }> | undefined, k: string) =>
+    b?.[k]?.total ?? 0;
   for (const r of rows) {
     const src = r.sourceFiles
       ? `Go ${r.sourceFiles.go}, Rust ${r.sourceFiles.rust}, TS/JS ${r.sourceFiles.typescript} source files`
@@ -189,7 +241,7 @@ export function overview(rows, tools) {
       "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     );
     for (const t of tools) {
-      const x = r.tools[t];
+      const x = r.tools[t]!;
       const un = Object.values(x.unresolvedByClass ?? {}).reduce(
         (a, b) => a + b,
         0,
@@ -199,7 +251,7 @@ export function overview(rows, tools) {
       );
     }
     const b = r.diff?.buckets;
-    if (b && r.diff.tools?.includes("pymtheg")) {
+    if (b && r.diff!.tools?.includes("pymtheg")) {
       lines.push(
         "",
         `Links: all three ${n(b, "all")}; only Pymtheg ${n(b, "only:pymtheg")} (definite ${n(b, "only:pymtheg:definite")}, candidate ${n(b, "only:pymtheg:candidate")}); only others ${n(b, "others-not-pymtheg")} (only CodeGraph ${n(b, "only:codegraph")}, only graphify ${n(b, "only:graphify")}); Pymtheg candidate where others claim one target ${n(b, "pymtheg-candidate-others-have")}.`,
@@ -215,7 +267,7 @@ export function overview(rows, tools) {
   return lines.join("\n");
 }
 
-export function writeReport(outDir, repos, tools) {
+export function writeReport(outDir: string, repos: Repo[], tools: string[]) {
   const rows = collect(outDir, repos, tools);
   writeFileSync(
     join(outDir, "summary.json"),

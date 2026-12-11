@@ -63,6 +63,7 @@ import {
   writeJson,
 } from "./run-process.ts";
 import { runRepo } from "./run-tool.ts";
+import type { UsageError } from "./run-args.ts";
 
 export { loadRepos } from "./run-args.ts";
 export {
@@ -75,7 +76,7 @@ export {
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   const { ok: repos, bad } = loadRepos(readFileSync(o.repos, "utf8"));
-  const selected = o.only ? repos.filter((r) => o.only.includes(r.id)) : repos;
+  const selected = o.only ? repos.filter((r) => o.only!.includes(r.id)) : repos;
   o.isolate = await requireIsolation(o.isolate);
   if (o.renormalise) {
     const stale = isolationMismatches(o.out, selected, o.tools, o.isolate);
@@ -97,8 +98,8 @@ async function main() {
   const pool = new Pool(o.jobs);
   await Promise.all(
     selected.map((r) =>
-      runRepo(r, o, pool).catch((e) =>
-        log(`${r.id}: harness error ${e?.message ?? e}`),
+      runRepo(r, o, pool).catch((e: unknown) =>
+        log(`${r.id}: harness error ${String((e as Error)?.message ?? e)}`),
       ),
     ),
   );
@@ -112,7 +113,7 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main().catch((e) => {
+  main().catch((e: UsageError) => {
     process.stderr.write(`${e.usage ? "usage: " : ""}${e.message}\n`);
     process.exit(e.usage ? 64 : 1);
   });

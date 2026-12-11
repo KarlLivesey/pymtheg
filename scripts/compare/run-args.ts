@@ -8,11 +8,58 @@ import * as pymtheg from "./adapters/pymtheg.ts";
 import * as codegraph from "./adapters/codegraph.ts";
 import * as graphify from "./adapters/graphify.ts";
 import { REPO_ID, repoDir } from "./lib/common.ts";
+import type { Repo } from "./lib/common.ts";
 
-export const ADAPTERS = { pymtheg, codegraph, graphify };
+/** One command an adapter runs. */
+type Step = { args: string[]; label: string; stdoutFile?: string };
+/** What the harness needs from each tool's adapter. */
+type Adapter = {
+  commands: (where: { bin: string; repoDir: string; outDir: string }) => Step[];
+  exitMeaning?: Record<number, string>;
+};
+/** The options of a comparison run. */
+export type Options = {
+  repos: string;
+  out: string;
+  work: string;
+  tools: string[];
+  toolsDir?: string;
+  only?: string[];
+  jobs: number;
+  timeout: number;
+  seed: number;
+  sample: number;
+  force?: boolean;
+  keep?: boolean;
+  renormalise?: boolean;
+  nodeHeap?: number;
+  isolate: boolean;
+  bins: Record<string, string>;
+};
+/** An error that is a usage mistake (exit 64). */
+export type UsageError = Error & { usage?: boolean };
+/** A repository list entry before it is checked. */
+type Entry = {
+  id?: unknown;
+  language?: unknown;
+  url?: unknown;
+  commit?: unknown;
+  exclude?: unknown[] | null;
+} | null;
 
-export function parseArgs(argv) {
-  const o = {
+export const ADAPTERS: Record<string, Adapter> = {
+  pymtheg,
+  codegraph,
+  graphify,
+};
+
+export function parseArgs(argv: string[]) {
+  const o: Omit<Options, "tools" | "repos" | "out" | "work"> & {
+    tools: string | string[];
+    repos?: string;
+    out?: string;
+    work?: string;
+  } = {
     tools: "pymtheg,codegraph,graphify",
     jobs: 4,
     timeout: 1800,
@@ -22,10 +69,10 @@ export function parseArgs(argv) {
     bins: {},
   };
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
+    const a = argv[i]!;
     const v = () => {
       if (i + 1 >= argv.length) throw usage(`${a} needs a value`);
-      return argv[++i];
+      return argv[++i]!;
     };
     if (a === "--repos") o.repos = v();
     else if (a === "--out") o.out = v();
@@ -62,20 +109,20 @@ export function parseArgs(argv) {
         : "compare-out"),
   );
   o.work = resolve(o.work ?? join(o.out, "work"));
-  o.tools = o.tools.split(",").filter(Boolean);
+  o.tools = (o.tools as string).split(",").filter(Boolean);
   for (const t of o.tools) if (!ADAPTERS[t]) throw usage(`unknown tool ${t}`);
-  return o;
+  return o as Options;
 }
 
-function usage(msg) {
-  const e = new Error(msg);
+function usage(msg: string) {
+  const e: UsageError = new Error(msg);
   e.usage = true;
   return e;
 }
 
 /** Validate the `sweep/repos.json` format. Bad entries are reported, not fatal. */
-export function loadRepos(text) {
-  const list = JSON.parse(text);
+export function loadRepos(text: string) {
+  const list = JSON.parse(text) as Entry[] | { repos?: Entry[] };
   const items = Array.isArray(list)
     ? list
     : Array.isArray(list.repos)
@@ -83,10 +130,10 @@ export function loadRepos(text) {
       : null;
   if (!items)
     throw usage("repository list must be an array (or { repos: [...] })");
-  const ok = [];
-  const bad = [];
-  const seen = new Set();
-  const dirs = new Map();
+  const ok: Repo[] = [];
+  const bad: { entry: unknown; problems: string[] }[] = [];
+  const seen = new Set<unknown>();
+  const dirs = new Map<string, string>();
   for (const r of items) {
     const problems = [];
     if (
@@ -96,7 +143,7 @@ export function loadRepos(text) {
       r.id.includes("__")
     )
       problems.push("id");
-    if (!["typescript", "go", "rust"].includes(r?.language))
+    if (!["typescript", "go", "rust"].includes(r?.language as string))
       problems.push("language");
     if (typeof r?.url !== "string" || !/^https:\/\/[^\s]+$/.test(r.url))
       problems.push("url");
@@ -123,9 +170,9 @@ export function loadRepos(text) {
     if (problems.length)
       bad.push({ entry: r?.id ?? JSON.stringify(r).slice(0, 80), problems });
     else {
-      seen.add(r.id);
-      dirs.set(repoDir(r.id), r.id);
-      ok.push(r);
+      seen.add((r as Repo).id);
+      dirs.set(repoDir((r as Repo).id), (r as Repo).id);
+      ok.push(r as Repo);
     }
   }
   return { ok, bad };

@@ -24,10 +24,47 @@ import {
   sortEdges,
   sortSymbols,
 } from "../lib/common.ts";
+import type { End, NormEdge, NormSymbol } from "../lib/common.ts";
+
+/** A node of graphify's graph.json, as far as this adapter reads it. */
+type GraphNode = {
+  id: string;
+  label?: string;
+  source_file?: string;
+  source_location?: string;
+  external?: boolean;
+  type?: string;
+  _callable?: boolean;
+  _callable_class?: boolean;
+};
+/** An edge of graphify's graph.json, as far as this adapter reads it. */
+type GraphEdge = {
+  source: string;
+  target: string;
+  relation: string;
+  confidence?: string;
+  confidence_score?: number;
+  source_file?: string;
+  source_location?: string;
+  context?: unknown;
+};
+type Graph = { nodes: GraphNode[]; edges?: GraphEdge[]; links?: GraphEdge[] };
+/** A node as this adapter keeps it: in the checkout, or external. */
+type Kept =
+  | (NormSymbol & { fileLevel: boolean; external?: undefined })
+  | { external: true; name: string };
 
 export const id = "graphify";
 
-export function commands({ bin, repoDir, outDir }) {
+export function commands({
+  bin,
+  repoDir,
+  outDir,
+}: {
+  bin: string;
+  repoDir: string;
+  outDir: string;
+}) {
   return [
     {
       args: [
@@ -46,33 +83,36 @@ export function commands({ bin, repoDir, outDir }) {
   ];
 }
 
-export const graphPath = (outDir) => join(outDir, "graphify-out", "graph.json");
+export const graphPath = (outDir: string) =>
+  join(outDir, "graphify-out", "graph.json");
 
 /** A graphify file node is labelled with the tail of its own path, e.g. `custom-handler/main.go`. */
-export function isFileNode(n) {
+export function isFileNode(n: GraphNode) {
   if (!n.source_file || typeof n.label !== "string") return false;
   if (!/\.[A-Za-z0-9]+$/.test(n.label)) return false;
   return n.source_file === n.label || n.source_file.endsWith(`/${n.label}`);
 }
 
-export function certaintyOf(e) {
+export function certaintyOf(e: GraphEdge) {
   const c = e.confidence ? String(e.confidence) : "-";
   return e.confidence_score != null ? `${c}@${e.confidence_score}` : c;
 }
 
-export function normalise({ graph }) {
+export function normalise({ graph }: { graph: string | Graph }) {
   const g =
-    typeof graph === "string" ? JSON.parse(readFileSync(graph, "utf8")) : graph;
+    typeof graph === "string"
+      ? (JSON.parse(readFileSync(graph, "utf8")) as Graph)
+      : graph;
   const rawEdges = g.edges ?? g.links ?? [];
-  const containerOf = new Map();
+  const containerOf = new Map<string, string>();
   for (const e of rawEdges) {
     if (e.relation === "method" && !containerOf.has(e.target))
       containerOf.set(e.target, e.source);
   }
   const byId = new Map(g.nodes.map((n) => [n.id, n]));
-  const nodes = new Map();
-  const symbols = [];
-  const files = new Set();
+  const nodes = new Map<string, Kept>();
+  const symbols: NormSymbol[] = [];
+  const files = new Set<string>();
   for (const n of g.nodes) {
     if (!n.source_file || n.external) {
       nodes.set(n.id, { external: true, name: n.label ?? n.id });
@@ -80,7 +120,7 @@ export function normalise({ graph }) {
     }
     files.add(n.source_file);
     const fileLevel = isFileNode(n);
-    const rec = {
+    const rec: NormSymbol & { fileLevel: boolean } = {
       file: n.source_file,
       line: parseLoc(n.source_location) ?? 1,
       kind: fileLevel
@@ -90,16 +130,16 @@ export function normalise({ graph }) {
           : n._callable
             ? "callable"
             : (n.type ?? "symbol"),
-      name: fileLevel ? n.label : normName(n.label),
+      name: fileLevel ? n.label! : normName(n.label),
       fileLevel,
     };
     const owner = containerOf.get(n.id);
     if (owner && byId.has(owner)) {
-      const c = normContainer(normName(byId.get(owner).label));
+      const c = normContainer(normName(byId.get(owner)!.label));
       if (c && c !== rec.name) rec.container = c;
     }
     nodes.set(n.id, rec);
-    const s = {
+    const s: NormSymbol = {
       file: rec.file,
       line: rec.line,
       kind: rec.kind,
@@ -108,10 +148,10 @@ export function normalise({ graph }) {
     if (rec.container) s.container = rec.container;
     symbols.push(s);
   }
-  const endpoint = (n) => {
+  const endpoint = (n: Kept): End => {
     if (n.external)
       return { symbol: normName(n.name), written: n.name, external: true };
-    const e = {
+    const e: End = {
       file: n.file,
       line: n.line,
       symbol: n.fileLevel ? "" : n.name,
@@ -120,20 +160,21 @@ export function normalise({ graph }) {
     if (n.container) e.container = n.container;
     return e;
   };
-  const edges = [];
+  const edges: NormEdge[] = [];
   for (const e of rawEdges) {
     const s = nodes.get(e.source);
     const t = nodes.get(e.target);
     if (!s || !t || s.external) continue;
     const fromBase = endpoint(s);
+    // A source that is not external has a file.
     const from = {
       ...fromBase,
       line: parseLoc(e.source_location) ?? fromBase.line,
       declLine: fromBase.line,
-    };
+    } as NormEdge["from"];
     if (e.source_file && e.source_file !== from.file)
       from.siteFile = e.source_file;
-    const edge = {
+    const edge: NormEdge = {
       kind: e.relation,
       class: edgeClass(e.relation),
       from,

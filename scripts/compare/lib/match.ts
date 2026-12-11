@@ -31,16 +31,76 @@
 
 import { createHash } from "node:crypto";
 import { COMPARED_CLASSES, cmp, isSourceFile } from "./common.ts";
+import type { CandidateSet, NormEdge, Normalised } from "./common.ts";
+
+/** One tool's edges between the same two symbols. */
+type Pair = {
+  key: string;
+  coarse: string;
+  from: {
+    file: string;
+    symbol: string;
+    container: string | undefined;
+    declLine: number | undefined;
+  };
+  to: {
+    file: string;
+    symbol: string;
+    container: string | undefined;
+    line: number | undefined;
+    kind: string;
+  };
+  kinds: Set<string>;
+  classes: Set<string>;
+  certainties: Set<string>;
+  sites: Set<number>;
+  sets: CandidateSet[];
+  targetKinds: Set<string>;
+};
+/** The same link as found by one or more tools. */
+type Cluster = {
+  id: number;
+  rep: Pair;
+  members: Record<string, Pair>;
+  via: Record<string, string>;
+};
+type SiteIndex = ReturnType<typeof siteIndex>;
+/** A sampled link in a diff bucket. */
+type Example = {
+  from: {
+    file: string;
+    line: number | undefined;
+    symbol: string;
+    container: string | undefined;
+  };
+  to: {
+    file: string;
+    line: number | undefined;
+    symbol: string;
+    container: string | undefined;
+  };
+  kinds: Record<string, string>;
+  presence: Record<string, string | null | undefined>;
+  absentState?: Record<string, string>;
+};
+/** One diff bucket's counts and sample. */
+type Bucket = {
+  total: number;
+  byClass: Record<string, number>;
+  byTargetKind: Record<string, number>;
+  byAbsentState?: Record<string, number>;
+  sample: Example[];
+};
 
 export const TOLERANCE = 3;
 export const SITE_TOLERANCE = 1;
 
-const coarseKey = (r) =>
+const coarseKey = (r: Pick<Pair, "from" | "to">) =>
   `${r.from.file}\u0000${r.from.symbol}\u0000${r.to.file}\u0000${r.to.symbol}`;
 
 /** Reduce one tool's edges to comparable symbol pairs. */
-export function pairsOf(result) {
-  const map = new Map();
+export function pairsOf(result: Normalised) {
+  const map = new Map<string, Pair>();
   for (const e of result.edges) {
     if (!COMPARED_CLASSES.has(e.class)) continue;
     if (!e.to || e.to.unresolved || e.to.external || !e.to.file) continue;
@@ -85,9 +145,10 @@ export function pairsOf(result) {
   return [...map.values()].sort((a, b) => cmp(a.key, b.key));
 }
 
-const lineDiff = (a, b) => (a == null || b == null ? 0 : Math.abs(a - b));
+const lineDiff = (a: number | undefined, b: number | undefined) =>
+  a == null || b == null ? 0 : Math.abs(a - b);
 
-function compatible(a, b) {
+function compatible(a: Pair, b: Pair) {
   const df = lineDiff(a.from.declLine, b.from.declLine);
   const dt = lineDiff(a.to.line, b.to.line);
   if (df > TOLERANCE || dt > TOLERANCE) return undefined;
@@ -97,7 +158,7 @@ function compatible(a, b) {
   return { score: (sameContainers ? 0 : 1000) + df + dt };
 }
 
-function targetCompatible(a, b) {
+function targetCompatible(a: Pair, b: Pair) {
   return (
     a.to.file === b.to.file &&
     a.to.symbol === b.to.symbol &&
@@ -105,7 +166,7 @@ function targetCompatible(a, b) {
   );
 }
 
-function sitesAgree(a, b) {
+function sitesAgree(a: Pair, b: Pair) {
   if (a.from.file !== b.from.file) return false;
   for (const x of a.sites)
     for (const y of b.sites) if (Math.abs(x - y) <= SITE_TOLERANCE) return true;
@@ -116,13 +177,13 @@ function sitesAgree(a, b) {
  * Cluster edges from all tools. `results` is `[[tool, normalised], ...]` in a
  * fixed tool order. Returns clusters with `members[tool] = pair record`.
  */
-export function cluster(results) {
-  const clusters = [];
-  const byCoarse = new Map();
+export function cluster(results: [string, Normalised][]) {
+  const clusters: Cluster[] = [];
+  const byCoarse = new Map<string, Cluster[]>();
   for (const [tool, result] of results) {
     for (const r of pairsOf(result)) {
       const group = byCoarse.get(r.coarse) ?? [];
-      let best;
+      let best: { c: Cluster; score: number } | undefined;
       for (const c of group) {
         if (c.members[tool]) continue;
         const rep = c.rep;
@@ -133,7 +194,7 @@ export function cluster(results) {
         best.c.members[tool] = r;
         best.c.via[tool] = "pair";
       } else {
-        const c = {
+        const c: Cluster = {
           id: clusters.length,
           rep: r,
           members: { [tool]: r },
@@ -146,19 +207,19 @@ export function cluster(results) {
     }
   }
   // Pass 2: merge clusters with disjoint tools, same target and agreeing call sites.
-  const byTarget = new Map();
+  const byTarget = new Map<string, Cluster[]>();
   for (const c of clusters) {
     const k = `${c.rep.from.file}\u0000${c.rep.to.file}\u0000${c.rep.to.symbol}`;
     if (!byTarget.has(k)) byTarget.set(k, []);
-    byTarget.get(k).push(c);
+    byTarget.get(k)!.push(c);
   }
-  const merged = new Set();
+  const merged = new Set<number>();
   for (const group of byTarget.values()) {
     for (let i = 0; i < group.length; i++) {
-      const a = group[i];
+      const a = group[i]!;
       if (merged.has(a.id)) continue;
       for (let j = i + 1; j < group.length; j++) {
-        const b = group[j];
+        const b = group[j]!;
         if (merged.has(b.id)) continue;
         const toolsA = Object.keys(a.members);
         const toolsB = Object.keys(b.members);
@@ -166,13 +227,13 @@ export function cluster(results) {
         const ok = toolsA.some((ta) =>
           toolsB.some(
             (tb) =>
-              targetCompatible(a.members[ta], b.members[tb]) &&
-              sitesAgree(a.members[ta], b.members[tb]),
+              targetCompatible(a.members[ta]!, b.members[tb]!) &&
+              sitesAgree(a.members[ta]!, b.members[tb]!),
           ),
         );
         if (!ok) continue;
         for (const t of toolsB) {
-          a.members[t] = b.members[t];
+          a.members[t] = b.members[t]!;
           a.via[t] = "site";
         }
         merged.add(b.id);
@@ -183,13 +244,13 @@ export function cluster(results) {
 }
 
 /** How a tool that lacks an edge treats that call site, for classifying misses. */
-export function siteIndex(result) {
-  const idx = new Map();
+export function siteIndex(result: Normalised) {
+  const idx = new Map<string, NormEdge[]>();
   for (const e of result.edges) {
     if (e.class === "structure" || e.class === "import") continue;
     const k = e.from.file;
     if (!idx.has(k)) idx.set(k, []);
-    idx.get(k).push(e);
+    idx.get(k)!.push(e);
   }
   return {
     files: new Set(result.files ?? []),
@@ -203,7 +264,7 @@ export function siteIndex(result) {
   };
 }
 
-export function stateAt(site, rec) {
+export function stateAt(site: SiteIndex, rec: Pair) {
   if (!site.files.has(rec.from.file)) return "file-not-indexed";
   if (site.failed.has(rec.from.file)) return "file-failed";
   const inFile = site.idx.get(rec.from.file) ?? [];
@@ -221,7 +282,7 @@ export function stateAt(site, rec) {
       );
   const same = near.filter((e) => e.to.symbol === rec.to.symbol);
   if (same.some((e) => e.to.unresolved)) {
-    const u = same.find((e) => e.to.unresolved);
+    const u = same.find((e) => e.to.unresolved)!;
     return `unresolved(${u.reason ?? u.certainty ?? "-"})`;
   }
   if (same.some((e) => e.to.external)) return "external-target";
@@ -238,10 +299,10 @@ export function stateAt(site, rec) {
   return "no-link-at-site";
 }
 
-const hash = (seed, s) =>
+const hash = (seed: number, s: string) =>
   createHash("sha256").update(`${seed}|${s}`).digest("hex");
 
-function presenceOf(tool, r) {
+function presenceOf(tool: string, r: Pair | undefined) {
   if (!r) return null;
   const c = [...r.certainties].sort();
   if (tool === "pymtheg") {
@@ -256,15 +317,20 @@ function presenceOf(tool, r) {
 }
 
 /** The cluster's representative, with every member's call-site lines when it has none of its own. */
-function siteRecord(c) {
+function siteRecord(c: Cluster): Pair {
   if (c.rep.sites.size) return c.rep;
-  const lines = new Set();
+  const lines = new Set<number>();
   for (const m of Object.values(c.members))
     for (const l of m.sites) lines.add(l);
   return { ...c.rep, sites: lines };
 }
 
-function example(c, tools, sites, absentTools) {
+function example(
+  c: Cluster,
+  tools: string[],
+  sites: Record<string, SiteIndex>,
+  absentTools: string[],
+) {
   const rep = c.rep;
   const presence = Object.fromEntries(
     tools.map((t) => [t, presenceOf(t, c.members[t])]),
@@ -272,14 +338,14 @@ function example(c, tools, sites, absentTools) {
   const kinds = Object.fromEntries(
     tools
       .filter((t) => c.members[t])
-      .map((t) => [t, [...c.members[t].kinds].sort().join("|")]),
+      .map((t) => [t, [...c.members[t]!.kinds].sort().join("|")]),
   );
   const siteLines = [
     ...new Set(
       tools.flatMap((t) => (c.members[t] ? [...c.members[t].sites] : [])),
     ),
   ].sort((a, b) => a - b);
-  const out = {
+  const out: Example = {
     from: {
       file: rep.from.file,
       line: siteLines[0] ?? rep.from.declLine,
@@ -297,7 +363,7 @@ function example(c, tools, sites, absentTools) {
   };
   if (absentTools.length)
     out.absentState = Object.fromEntries(
-      absentTools.map((t) => [t, stateAt(sites[t], siteRecord(c))]),
+      absentTools.map((t) => [t, stateAt(sites[t]!, siteRecord(c))]),
     );
   return out;
 }
@@ -306,19 +372,25 @@ function example(c, tools, sites, absentTools) {
  * Diff the tools that ran on one repository.
  * `results` is `[[tool, normalised], ...]`, Pymtheg first when present.
  */
-export function diff(results, { seed = 1, sample = 25 } = {}) {
+export function diff(
+  results: [string, Normalised][],
+  { seed = 1, sample = 25 }: { seed?: number; sample?: number } = {},
+) {
   const tools = results.map(([t]) => t);
   const clusters = cluster(results);
   const sites = Object.fromEntries(results.map(([t, r]) => [t, siteIndex(r)]));
   const comparable = Object.fromEntries(
     results.map(([t, r]) => [t, pairsOf(r).length]),
   );
-  const buckets = new Map();
-  const add = (name, c, absent) => {
+  const buckets = new Map<string, { c: Cluster; absent: string[] }[]>();
+  const add = (name: string, c: Cluster, absent: string[]) => {
     if (!buckets.has(name)) buckets.set(name, []);
-    buckets.get(name).push({ c, absent });
+    buckets.get(name)!.push({ c, absent });
   };
-  const signatures = Object.create(null);
+  const signatures: Record<string, number> = Object.create(null) as Record<
+    string,
+    number
+  >;
   const hasP = tools.includes("pymtheg");
   for (const c of clusters) {
     const present = tools.filter((t) => c.members[t]);
@@ -361,14 +433,23 @@ export function diff(results, { seed = 1, sample = 25 } = {}) {
     comparablePairs: comparable,
     clusters: clusters.length,
     signatures: sortObj(signatures),
-    buckets: {},
+    buckets: {} as Record<string, Bucket>,
   };
   for (const [name, items] of [...buckets.entries()].sort(([a], [b]) =>
     cmp(a, b),
   )) {
-    const byClass = Object.create(null);
-    const byTargetKind = Object.create(null);
-    const byAbsentState = Object.create(null);
+    const byClass: Record<string, number> = Object.create(null) as Record<
+      string,
+      number
+    >;
+    const byTargetKind: Record<string, number> = Object.create(null) as Record<
+      string,
+      number
+    >;
+    const byAbsentState: Record<string, number> = Object.create(null) as Record<
+      string,
+      number
+    >;
     for (const { c } of items) {
       const cls = [
         ...new Set(Object.values(c.members).flatMap((m) => [...m.classes])),
@@ -390,16 +471,16 @@ export function diff(results, { seed = 1, sample = 25 } = {}) {
         name === "others-not-pymtheg" ||
         name.startsWith("pymtheg-missing-vs:")
       ) {
-        const s = stateAt(sites.pymtheg, siteRecord(c));
+        const s = stateAt(sites.pymtheg!, siteRecord(c));
         byAbsentState[s] = (byAbsentState[s] ?? 0) + 1;
       } else if (name.startsWith("others-missing:")) {
         const t = name.slice("others-missing:".length);
-        const s = stateAt(sites[t], siteRecord(c));
+        const s = stateAt(sites[t]!, siteRecord(c));
         byAbsentState[s] = (byAbsentState[s] ?? 0) + 1;
       }
     }
     const picked = items
-      .map((x) => [hash(seed, `${name}|${x.c.rep.key}`), x])
+      .map((x): [string, typeof x] => [hash(seed, `${name}|${x.c.rep.key}`), x])
       .sort((a, b) => cmp(a[0], b[0]))
       .slice(0, sample)
       .map(([, x]) => example(x.c, tools, sites, x.absent));
@@ -416,7 +497,7 @@ export function diff(results, { seed = 1, sample = 25 } = {}) {
   return out;
 }
 
-function sortObj(o) {
+function sortObj(o: Record<string, number>) {
   return Object.fromEntries(
     Object.entries({ ...o }).sort(([a, x], [b, y]) => y - x || cmp(a, b)),
   );
