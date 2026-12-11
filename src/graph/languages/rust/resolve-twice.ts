@@ -171,7 +171,7 @@ export function setupBytes(snapshot: SetupSnapshot): number {
   let bytes = 0;
   while (stack.length) {
     const value = stack.pop();
-    if (typeof value === "string") bytes += Buffer.byteLength(value) + 2;
+    if (typeof value === "string") bytes += value.length + 2;
     else if (typeof value === "number" || typeof value === "bigint")
       bytes += String(value).length;
     else if (typeof value === "boolean") bytes += 5;
@@ -191,7 +191,7 @@ export function setupBytes(snapshot: SetupSnapshot): number {
         }
       else if (!(value instanceof WeakMap || value instanceof WeakSet))
         for (const [k, v] of Object.entries(value)) {
-          bytes += Buffer.byteLength(k) + 4;
+          bytes += k.length + 4;
           stack.push(v);
         }
     }
