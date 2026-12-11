@@ -3,7 +3,8 @@ import "./isolated-config.ts";
 // W3-L2: the Go toolchain opt-in through `pymtheg graph` (commands.ts).
 // Fixtures: test/fixtures/graph-go-toolchain/ (compiler-checked, see
 // test/graph-go-toolchain.test.mjs). These tests need the user's `go`; without
-// one on PATH the toolchain cases are skipped, and say so.
+// usable one on PATH (missing, or older than the route needs) the toolchain
+// cases are skipped, and say why.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import {
@@ -16,7 +17,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -24,6 +25,7 @@ import { formatGraph } from "../dist/cli/graph.js";
 import { languageRegistry } from "../dist/graph/registry.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import go from "../dist/graph/languages/go/index.js";
+import { installation } from "../dist/graph/languages/go/toolchain.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   revokeTrust,
@@ -37,10 +39,15 @@ import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 const FIXTURES = fileURLToPath(
   new URL("./fixtures/graph-go-toolchain/", import.meta.url),
 );
-const haveGo = (process.env.PATH ?? "")
-  .split(delimiter)
-  .some((dir) => dir && existsSync(join(dir, "go")));
-const needsGo = haveGo ? {} : { skip: "no go on PATH (toolchain route)" };
+// The product's own check of the go on PATH (found, and new enough): a go
+// the route cannot use skips with the product's reason, as a missing one does.
+const goCheck = await mkdtemp(join(tmpdir(), "pymtheg-go-check-"));
+const goFound = await installation(undefined, process.env, goCheck);
+await rm(goCheck, { recursive: true, force: true });
+const needsGo =
+  "unavailable" in goFound
+    ? { skip: `${goFound.unavailable} (toolchain route)` }
+    : {};
 
 /** A copy of a fixture as a project; `setting` undefined writes no settings file. */
 async function project(fixture, setting) {
