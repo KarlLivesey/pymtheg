@@ -18,7 +18,9 @@
 //    `fail`, never `pass`, `expected-fail` or `known-gap`.
 // A sabotage whose anchor is not found exactly once is reported NOT APPLIED
 // (a failure): a break that did not happen proves nothing.
-// Writes selftest.json and selftest.md to --out (default $PYM_SCRATCH/pymtheg-acceptance, or a temporary folder).
+// Writes selftest.json, selftest.md and each case's report to its own
+// selftest-<id> folder inside --out (default $PYM_SCRATCH/pymtheg-acceptance,
+// or a temporary folder), printed at the end.
 import "../isolated-home.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -54,9 +56,13 @@ const opt = <T>(name: string, fallback: T) => {
   return i >= 0 ? argv[i + 1]! : fallback;
 };
 const REPO = resolve(new URL("../..", import.meta.url).pathname);
-const OUT = resolve(
+// This selftest's own folder inside --out, so two selftests (or a selftest
+// and a gate) sharing --out never read or remove each other's results.
+const OUT_ROOT = resolve(
   opt("--out", join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance")),
 );
+mkdirSync(OUT_ROOT, { recursive: true });
+const OUT = mkdtempSync(join(OUT_ROOT, "selftest-"));
 const PARALLEL = Number(opt("--parallel", "16"));
 const WORK = mkdtempSync(
   join(process.env.PYM_SCRATCH ?? tmpdir(), "acc-selftest-"),
@@ -559,7 +565,6 @@ async function prepare(c: Sabotage) {
 
 // Each case's own harness report is kept next to the summary.
 const CASES_OUT = join(OUT, "cases");
-rmSync(CASES_OUT, { recursive: true, force: true });
 
 async function runCase(c: Sabotage) {
   const started = Date.now();
@@ -590,9 +595,11 @@ async function runCase(c: Sabotage) {
   const seconds = Math.round((Date.now() - started) / 1000);
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "harness.log"), r.out);
+  // The report folder this harness run named: never another run's.
+  const report = /^REPORT=(.+)$/m.exec(r.out)?.[1];
   let doc: { results?: Row[] } | null = null;
   try {
-    doc = JSON.parse(readFileSync(join(out, "latest.json"), "utf8")) as {
+    doc = JSON.parse(readFileSync(join(report!, "latest.json"), "utf8")) as {
       results?: Row[];
     };
   } catch {
@@ -696,6 +703,6 @@ writeFileSync(
 );
 rmSync(WORK, { recursive: true, force: true });
 log(
-  `${passed ? "self-test passed: every sabotage caught" : "self-test FAILED"} (${Math.round((Date.now() - STARTED) / 1000)} s)`,
+  `${passed ? "self-test passed: every sabotage caught" : "self-test FAILED"} (${Math.round((Date.now() - STARTED) / 1000)} s); results in ${OUT}`,
 );
 process.exit(passed ? 0 : 1);
