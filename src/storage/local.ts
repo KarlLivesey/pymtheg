@@ -102,7 +102,7 @@ const busyWaitMs = 2 ** 31 - 1;
  * as long as Studio does. In a graph worker the wait has no deadline and
  * the request's cancel ends it.
  */
-const leaveLogWaitMs = 30_000;
+export const leaveLogWaitMs = 30_000;
 /** A database in a file of its own path, not in memory or named by a URI. */
 export const isDatabaseFile = (file: string): boolean =>
   file !== ":memory:" && !file.startsWith("file:");
