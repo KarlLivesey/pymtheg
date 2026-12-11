@@ -92,7 +92,6 @@ export async function startStudio(options: {
     assets =
       options.assets ??
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
-  await studio.initializeRecovery(service);
   const codeGraph = codeGraphJobs(root);
   // Auto-sync: a failure to start it leaves the graph as the last index left it.
   const sync = options.autoSync
@@ -265,20 +264,9 @@ export async function startStudio(options: {
     // compare with, so a change made after any read a client can make is
     // announced.
     await Promise.all([planning.ready, code.ready]);
-    await new Promise<void>((yes, no) => {
-      server.once("error", no);
-      server.listen(options.port ?? 0, "127.0.0.1", () => {
-        server.removeListener("error", no);
-        yes();
-      });
-    });
-    const address = server.address();
-    if (!address || typeof address === "string")
-      throw Error("Missing server address");
-    origin = `http://127.0.0.1:${address.port}`;
     // An edit to the design files outside Studio is loaded and announced
-    // as a planning change (design-watch.ts). Watched once the server
-    // listens, before anyone has its address.
+    // as a planning change (design-watch.ts). Watched before the start-up
+    // load reads the folder, and before anyone has the server's address.
     design = await watchDesign(root, planning, (designFiles) =>
       announcePlanning({ designFiles }),
     );
@@ -316,6 +304,19 @@ export async function startStudio(options: {
       .finally(() => dropDesignLoad(designLoad));
     designWatched.load = designLoaded;
     void designLoaded.then(settle);
+    // The rest of start-up runs while the load does.
+    await studio.initializeRecovery(service);
+    await new Promise<void>((yes, no) => {
+      server.once("error", no);
+      server.listen(options.port ?? 0, "127.0.0.1", () => {
+        server.removeListener("error", no);
+        yes();
+      });
+    });
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw Error("Missing server address");
+    origin = `http://127.0.0.1:${address.port}`;
   } catch (error) {
     // A port in use, say: nothing startup made is left running.
     dropDesignLoad(designLoad);
