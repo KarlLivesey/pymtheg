@@ -36,7 +36,7 @@ failed=0
 for mode in TERM HUP PIPE; do
   rm -f "$fifo"
   mkfifo "$fifo"
-  node scripts/acceptance/run.mjs --tarball "$tgz" --scenarios a-node-only --out "$scratch/cleanup-$mode" >"$fifo" 2>&1 &
+  node scripts/acceptance/run.ts --tarball "$tgz" --scenarios a-node-only --out "$scratch/cleanup-$mode" >"$fifo" 2>&1 &
   pid=$!
   ours() { docker ps -a -q --filter "label=pymtheg-acc.pid=$pid"; }
   if [ "$mode" = PIPE ]; then
