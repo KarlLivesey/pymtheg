@@ -148,7 +148,50 @@ function checkedFrom(
     return null;
   }
 }
+/**
+ * The last fingerprint, by the identity of what it was made from. A sync
+ * fingerprints the record it publishes, then checks that same record as
+ * read back (`graphCommandState` keeps the published value) and against
+ * the same inventory: one whole-tree hash, not three. Like the decoded
+ * record, these values are never changed once a record is built from them.
+ */
+let lastFingerprint:
+  | {
+      inputs: readonly unknown[];
+      value: string;
+    }
+  | undefined;
 export function fingerprint(
+  projectId: string | undefined,
+  configuration: unknown,
+  settings: unknown,
+  inventory: CapturedPath[],
+  metadata: CommandMetadata,
+): string {
+  const inputs = [
+    projectId,
+    configuration,
+    settings,
+    inventory,
+    metadata.files,
+    metadata.contexts,
+    metadata.counts,
+  ];
+  if (
+    lastFingerprint?.inputs.every((input, index) => input === inputs[index])
+  )
+    return lastFingerprint.value;
+  const value = computeFingerprint(
+    projectId,
+    configuration,
+    settings,
+    inventory,
+    metadata,
+  );
+  lastFingerprint = { inputs, value };
+  return value;
+}
+function computeFingerprint(
   projectId: string | undefined,
   configuration: unknown,
   settings: unknown,
