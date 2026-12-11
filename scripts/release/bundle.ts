@@ -6,7 +6,7 @@
 // SHA256SUMS to --out. Publishes nothing.
 //
 //   npm pack --pack-destination /tmp/p
-//   node scripts/release/bundle.mjs --pack /tmp/p/pymtheg-<v>.tgz --out DIR
+//   node scripts/release/bundle.ts --pack /tmp/p/pymtheg-<v>.tgz --out DIR
 //     [--node 24.x.y] [--targets linux-x64,...] [--cache DIR]
 //
 // SHASUMS256.txt is fetched from nodejs.org on every run; --cache keeps only
@@ -38,7 +38,7 @@ import { parseArgs } from "node:util";
 const root = resolve(import.meta.dirname, "../..");
 /** Node 24 LTS release the bundles carry unless --node says otherwise. */
 const NODE_VERSION = "24.23.0";
-const TARGETS = {
+const TARGETS: Record<string, { node: string; ext: string }> = {
   "linux-x64": { node: "linux-x64", ext: "tar.xz" },
   "linux-arm64": { node: "linux-arm64", ext: "tar.xz" },
   "darwin-x64": { node: "darwin-x64", ext: "tar.gz" },
@@ -56,7 +56,7 @@ const { values } = parseArgs({
   },
 });
 if (!values.pack || !values.out)
-  throw Error("Use: bundle.mjs --pack PYMTHEG.tgz --out DIR [--node VERSION]");
+  throw Error("Use: bundle.ts --pack PYMTHEG.tgz --out DIR [--node VERSION]");
 const pack = resolve(values.pack);
 const out = resolve(values.out);
 const nodeVersion = values.node.replace(/^v/, "");
@@ -74,7 +74,7 @@ const windows = process.platform === "win32";
 const tar = windows
   ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
   : "tar";
-function run(command, args, cwd) {
+function run(command: string, args: string[], cwd?: string): void {
   // npm is npm.cmd on Windows, which runs only through a shell.
   const r =
     windows && command === "npm"
@@ -88,10 +88,10 @@ function run(command, args, cwd) {
   if (r.status !== 0)
     throw Error(`${command} ${args.join(" ")} exited ${r.status}`);
 }
-const sha256 = (file) =>
+const sha256 = (file: string) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
 
-async function fetchBytes(url) {
+async function fetchBytes(url: string): Promise<Buffer> {
   const response = await fetch(url);
   if (!response.ok) throw Error(`${url}: HTTP ${response.status}`);
   if (!response.url.startsWith("https://nodejs.org/"))
@@ -100,7 +100,11 @@ async function fetchBytes(url) {
 }
 
 /** `file` if its SHA-256 is `want`, else downloaded afresh and checked again. */
-async function verifiedDownload(url, file, want) {
+async function verifiedDownload(
+  url: string,
+  file: string,
+  want: string,
+): Promise<void> {
   if (existsSync(file) && sha256(file) === want) return;
   writeFileSync(`${file}.part`, await fetchBytes(url));
   renameSync(`${file}.part`, file);
@@ -114,8 +118,10 @@ try {
   mkdirSync(appSource);
   run(tar, ["-xzf", pack, "-C", appSource]);
   const app = join(appSource, "package");
-  const version = JSON.parse(
-    readFileSync(join(app, "package.json"), "utf8"),
+  const version = (
+    JSON.parse(readFileSync(join(app, "package.json"), "utf8")) as {
+      version: string;
+    }
   ).version;
   cpSync(join(root, "package-lock.json"), join(app, "package-lock.json"));
   run(
@@ -131,11 +137,11 @@ try {
       .toString("utf8")
       .split("\n")
       .filter(Boolean)
-      .map((line) => line.split(/\s+/).reverse()),
+      .map((line) => line.split(/\s+/).reverse() as [string, string]),
   );
-  const archives = [];
+  const archives: string[] = [];
   for (const target of targets) {
-    const { node, ext } = TARGETS[target];
+    const { node, ext } = TARGETS[target]!;
     const name = `node-v${nodeVersion}-${node}`;
     const archive = join(cache, `${name}.${ext}`);
     const want = expected.get(`${name}.${ext}`);

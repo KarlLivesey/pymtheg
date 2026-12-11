@@ -6,10 +6,10 @@
 // fresh process, as the CLI), compared with the store before it, then
 // redone and indexed again, which must give back the first store row for
 // row. Per commit it counts the files and rows written, and the files and
-// rows whose meaning changed (keys replaced by symbol ids, meaning.mjs).
+// rows whose meaning changed (keys replaced by symbol ids, meaning.ts).
 // The commits are chosen once into <commits.json> (with their patches) so
 // every build replays the same edits.
-//   node scripts/keys/commit-replay.mjs <dist> <scratch> <repo id> <count> <commits.json> <out.json>
+//   node scripts/keys/commit-replay.ts <dist> <scratch> <repo id> <count> <commits.json> <out.json>
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
 import {
@@ -21,18 +21,26 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { compareRows, storeRows } from "../reindex/dump.mjs";
-import { meaningRows, written } from "./meaning.mjs";
+import { meaningRows, written, type Rows } from "./meaning.ts";
 
-const [distArg, scratch, id, countArg, commitsPath, out] =
-  process.argv.slice(2);
+type Repo = { id: string; url: string; commit: string };
+type Commit = { commit: string; file: string; patch: string };
+
+const [distArg, scratch, id, countArg, commitsPath, out] = process.argv.slice(
+  2,
+) as [string, string, string, string, string, string | undefined];
 if (!out)
   throw Error(
-    "usage: commit-replay.mjs <dist> <scratch> <repo id> <count> <commits.json> <out.json>",
+    "usage: commit-replay.ts <dist> <scratch> <repo id> <count> <commits.json> <out.json>",
   );
 const dist = resolve(distArg);
 const count = Number(countArg);
-const manifest = JSON.parse(readFileSync("sweep/repos.json", "utf8"));
-const repo = (manifest.repos ?? manifest).find((item) => item.id === id);
+const manifest = JSON.parse(readFileSync("sweep/repos.json", "utf8")) as {
+  repos?: Repo[];
+};
+const repo = (manifest.repos ?? (manifest as unknown as Repo[])).find(
+  (item) => item.id === id,
+);
 const name = id.replace(/[^A-Za-z0-9._-]/g, "_");
 const pin = join(scratch, "pins", name);
 const extensions = [
@@ -45,7 +53,7 @@ const extensions = [
   ".mjs",
   ".cjs",
 ];
-const git = (cwd, ...args) =>
+const git = (cwd: string, ...args: string[]): string =>
   execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
     cwd,
     maxBuffer: 1 << 28,
@@ -64,8 +72,8 @@ if (!existsSync(commitsPath)) {
       "--depth",
       "600",
       "--no-tags",
-      repo.url,
-      repo.commit,
+      repo!.url,
+      repo!.commit,
     );
   }
   const commits = git(
@@ -74,11 +82,11 @@ if (!existsSync(commitsPath)) {
     "--first-parent",
     "-n",
     "599",
-    repo.commit,
+    repo!.commit,
   )
     .trim()
     .split("\n");
-  const chosen = [];
+  const chosen: Commit[] = [];
   for (const commit of commits) {
     if (chosen.length >= count) break;
     const files = git(history, "diff", "--name-only", `${commit}^`, commit)
@@ -86,7 +94,7 @@ if (!existsSync(commitsPath)) {
       .split("\n")
       .filter(Boolean);
     if (files.length !== 1) continue;
-    const [file] = files;
+    const [file] = files as [string];
     if (!extensions.some((extension) => file.endsWith(extension))) continue;
     if (!existsSync(join(pin, file))) continue;
     const patch = git(
@@ -109,7 +117,7 @@ if (!existsSync(commitsPath)) {
   }
   writeFileSync(commitsPath, JSON.stringify(chosen, null, 1));
 }
-const commits = JSON.parse(readFileSync(commitsPath, "utf8"));
+const commits = JSON.parse(readFileSync(commitsPath, "utf8")) as Commit[];
 
 const label = out.replace(/^.*\//, "").replace(/\.json$/, "");
 const base = join(scratch, "replay", `${name}.${label}`);
@@ -118,7 +126,7 @@ mkdirSync(base, { recursive: true });
 const root = join(base, "tree");
 cpSync(pin, root, { recursive: true, verbatimSymlinks: true });
 const here = new URL(".", import.meta.url).pathname;
-const index = (metrics) =>
+const index = (metrics: string) =>
   execFileSync(
     process.execPath,
     [join(here, "../reindex/index-once.mjs"), dist, root, metrics],
@@ -131,31 +139,32 @@ execFileSync(
 );
 const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
 index(join(base, "first.json"));
-let first = storeRows(graph);
+let first = storeRows(graph) as unknown as Rows;
 let firstMeaning = meaningRows(graph);
-const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
-const steps = [];
+const sum = (counts: Record<string, number>) =>
+  Object.values(counts).reduce((a, b) => a + b, 0);
+const steps: Record<string, unknown>[] = [];
 for (const [step, { commit, file, patch }] of commits.entries()) {
   git(root, "apply", patch);
   index(join(base, `undo-${step}.json`));
-  const after = storeRows(graph);
+  const after = storeRows(graph) as unknown as Rows;
   const afterMeaning = meaningRows(graph);
   const rows = written(first, after);
   const meaning = written(firstMeaning, afterMeaning);
-  const changedFiles = (rowsBefore, rowsAfter) => {
+  const changedFiles = (rowsBefore: Rows, rowsAfter: Rows): string[] => {
     const old = new Set(rowsBefore.graph_files);
-    return rowsAfter.graph_files
-      .filter((row) => !old.has(row))
-      .map((row) => JSON.parse(row).path);
+    return rowsAfter
+      .graph_files!.filter((row) => !old.has(row))
+      .map((row) => (JSON.parse(row) as { path: string }).path);
   };
   const files = changedFiles(first, after);
   const meaningFiles = changedFiles(firstMeaning, afterMeaning);
   const metrics = JSON.parse(
     readFileSync(join(base, `undo-${step}.json`), "utf8"),
-  );
+  ) as { wallMs: number; cpuMs: number };
   git(root, "apply", "-R", patch);
   index(join(base, `redo-${step}.json`));
-  const differences = compareRows(storeRows(graph), first);
+  const differences = compareRows(storeRows(graph), first) as unknown[];
   steps.push({
     step,
     commit,
@@ -179,7 +188,7 @@ for (const [step, { commit, file, patch }] of commits.entries()) {
   writeFileSync(out, JSON.stringify({ id, label, steps }, null, 1));
   // Later steps are measured against the store as it now is.
   if (differences.length) {
-    first = storeRows(graph);
+    first = storeRows(graph) as unknown as Rows;
     firstMeaning = meaningRows(graph);
   }
 }

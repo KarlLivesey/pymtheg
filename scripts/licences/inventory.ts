@@ -3,9 +3,9 @@
 // contains. No dependencies beyond Node and the project's own dev tools (Vite
 // is used only to read the browser bundle's real module graph).
 //
-//   node scripts/licences/inventory.mjs --write   regenerate docs/licences.md
+//   node scripts/licences/inventory.ts --write   regenerate docs/licences.md
 //                                                 and THIRD-PARTY-NOTICES
-//   node scripts/licences/inventory.mjs --check   exit 1 if either is stale or
+//   node scripts/licences/inventory.ts --check   exit 1 if either is stale or
 //                                                 a policy problem is found
 //
 // Needs `npm ci` (dev dependencies included: the bundle is computed by running
@@ -15,43 +15,40 @@ import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assets, bundled, goHelper, vendored } from "./inventory-bundled.mjs";
+import { assets, bundled, goHelper, vendored } from "./inventory-bundled.ts";
 import {
   copyrights,
   dependencies,
   noticeFile,
   root,
-} from "./inventory-packages.mjs";
+  type Assessed,
+  type Component,
+} from "./inventory-packages.ts";
 import {
   allowed,
   classify,
   explanations,
   satisfiable,
   spdxIds,
-} from "./inventory-policy.mjs";
-import { render } from "./inventory-render.mjs";
+} from "./inventory-policy.ts";
+import { render, type Inventory } from "./inventory-render.ts";
 
 export {
   embeddedNotices,
   reviewEmbedded,
   sourceNotices,
   uncoveredNotices,
-} from "./inventory-embedded.mjs";
-export { injectedOrigins, root } from "./inventory-packages.mjs";
-export {
-  allowed,
-  classify,
-  satisfiable,
-  spdxIds,
-} from "./inventory-policy.mjs";
-export { render } from "./inventory-render.mjs";
+} from "./inventory-embedded.ts";
+export { injectedOrigins, root } from "./inventory-packages.ts";
+export { allowed, classify, satisfiable, spdxIds } from "./inventory-policy.ts";
+export { render } from "./inventory-render.ts";
 
 /**
  * Problems of one component, from its declared licence and licence/notice
  * texts. The licence gate (`blocking`) and the test both use this.
  */
-export function assess(c) {
-  const grant = c.texts.filter((_, i) => !noticeFile.test(c.files[i]));
+export function assess(c: Component & Partial<Assessed>): Assessed {
+  const grant = c.texts.filter((_, i) => !noticeFile.test(c.files[i]!));
   // A notice file quotes other projects' licences; it is not the grant.
   c.found = [...new Set(grant.flatMap(classify))];
   // Every licence found anywhere in the package's licence or notice files.
@@ -91,14 +88,14 @@ export function assess(c) {
   }
   c.allowedByReview =
     reviewed && reviewed.sha256 === grantHash ? reviewed.allows : [];
-  return c;
+  return c as Assessed;
 }
 /**
  * Problems that block shipping: a licence outside the allow-list (declared, or
  * read from a licence file without a reviewed explanation), missing licence
  * text, or build-tool code with no known origin.
  */
-export function blocking(c) {
+export function blocking(c: Assessed): string[] {
   return c.problems.filter(
     (p) =>
       /no licence text|no known origin|no declared licence|^declared .* outside the allow-list/.test(
@@ -109,18 +106,19 @@ export function blocking(c) {
       ) ||
       (/^licence file reads as (.*), outside the allow-list$/.test(p) &&
         /^licence file reads as (.*), outside the allow-list$/
-          .exec(p)[1]
+          .exec(p)![1]!
           .split(", ")
           .some((id) => !(c.allowedByReview ?? []).includes(id))),
   );
 }
-export async function collect() {
+export async function collect(): Promise<Inventory> {
   const bundle = await bundled();
+  // Every component is assessed in place just below.
   const components = [
     ...(await dependencies()),
     ...bundle.components,
     ...(await vendored()),
-  ];
+  ] as Assessed[];
   for (const c of components) assess(c);
   components.sort((a, b) =>
     a.name === b.name
@@ -142,7 +140,9 @@ export async function collect() {
   };
 }
 
-export async function generate() {
+export async function generate(): Promise<
+  { data: Inventory } & Awaited<ReturnType<typeof render>>
+> {
   const data = await collect();
   return { data, ...(await render(data)) };
 }
@@ -153,7 +153,7 @@ if (
 ) {
   const mode = process.argv[2];
   const { data, markdown, notices } = await generate();
-  const targets = [
+  const targets: [string, string][] = [
     [join(root, "docs/licences.md"), markdown],
     [join(root, "THIRD-PARTY-NOTICES"), notices],
   ];
@@ -165,7 +165,7 @@ if (
     for (const [file, text] of targets)
       if (!existsSync(file) || (await readFile(file, "utf8")) !== text) {
         console.error(
-          `${relative(root, file)} is out of date; run node scripts/licences/inventory.mjs --write`,
+          `${relative(root, file)} is out of date; run node scripts/licences/inventory.ts --write`,
         );
         stale = true;
       }

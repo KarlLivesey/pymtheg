@@ -1,6 +1,39 @@
 // SPDX-License-Identifier: MIT
 // Licence and copyright notices embedded in bundled source text.
 
+import type { Component } from "./inventory-packages.ts";
+
+/** A project whose notice is embedded in a bundled file's comment. */
+type EmbeddedOrigin = {
+  name: string;
+  declared: string;
+  copyright: string;
+  source: string;
+};
+/** What a provenance comment says, as reviewed. */
+type ProvenanceReview = { match: string; from: string; licence: string };
+/** One reviewed notice comment: embedded origins or a provenance note. */
+type EmbeddedReview = {
+  split?: RegExp;
+  origins?: EmbeddedOrigin[];
+  provenance?: ProvenanceReview;
+};
+/** A notice-like comment found in a source file. */
+export type Notice = {
+  text: string;
+  holders: string[];
+  derivative: boolean;
+  line: number;
+};
+/** A provenance comment found in a bundled file, and whether its code ships. */
+export type Provenance = ProvenanceReview & {
+  component: string;
+  file: string;
+  line: number;
+  note: string;
+  ships?: string;
+};
+
 /**
  * Notices inside bundled source files that the package's own licence files do
  * not cover, reviewed. Keyed by the file's path inside node_modules; each file
@@ -13,7 +46,7 @@
  *   recorded in docs/licences.md for the owner's attention.
  * A notice that matches no review blocks until reviewed.
  */
-export const embeddedNotices = {
+export const embeddedNotices: Record<string, EmbeddedReview[]> = {
   "vfile/lib/minpath.browser.js": [
     {
       split: /^A derivative work based on:/m,
@@ -241,8 +274,8 @@ const noticeTrigger = new RegExp(
  * Comments in a source file that look like copyright, licence or provenance
  * notices, with the 1-based line of their last line.
  */
-export function sourceNotices(source) {
-  const out = [];
+export function sourceNotices(source: string): Notice[] {
+  const out: Notice[] = [];
   for (const m of source.matchAll(
     /\/\*[\s\S]*?\*\/|(?:^[ \t]*\/\/.*(?:\r?\n|$))+/gm,
   )) {
@@ -276,7 +309,7 @@ export function sourceNotices(source) {
   return out;
 }
 /** The holder named on a copyright line, normalised for comparison. */
-function holder(line) {
+function holder(line: string): string {
   return line
     .replace(/copyright|\(c\)|©|all rights reserved/gi, " ")
     .replace(/\b\d{4}(\s*-\s*(\d{4}|present))?\b/gi, " ")
@@ -288,7 +321,10 @@ function holder(line) {
  * Notices in one bundled file that its package's licence files do not cover:
  * a derivative-work notice, or a copyright holder the licence files never name.
  */
-export function uncoveredNotices(source, licenceTexts) {
+export function uncoveredNotices(
+  source: string,
+  licenceTexts: string[],
+): Notice[] {
   const known = licenceTexts
     .join("\n")
     .replace(/[^a-z0-9]+/gi, " ")
@@ -301,7 +337,15 @@ export function uncoveredNotices(source, licenceTexts) {
  * The reviewed reading of one notice comment in a bundled file: components for
  * embedded origins, a provenance record, or the reason it needs review.
  */
-export function reviewEmbedded(key, notice, host) {
+export function reviewEmbedded(
+  key: string,
+  notice: Notice,
+  host: Pick<Component, "name" | "version" | "location">,
+): {
+  problem?: string;
+  provenance?: Provenance;
+  components?: Component[];
+} {
   const reviews = embeddedNotices[key];
   if (!reviews)
     return {
@@ -322,22 +366,22 @@ export function reviewEmbedded(key, notice, host) {
       continue;
     }
     const parts = notice.text
-      .split(review.split)
+      .split(review.split!)
       .map((p) => p.trim())
       .filter(Boolean);
     if (
-      parts.length === review.origins.length &&
-      review.origins.every((o, i) => parts[i].includes(o.copyright))
+      parts.length === review.origins!.length &&
+      review.origins!.every((o, i) => parts[i]!.includes(o.copyright))
     )
       return {
-        components: review.origins.map((o, i) => ({
+        components: review.origins!.map((o, i) => ({
           name: `${o.name} (embedded in ${host.name}@${host.version})`,
           version: "-",
           shipped: "embedded in a bundled package",
           direct: false,
           declared: o.declared,
           files: [`${key} (header)`],
-          texts: [parts[i]],
+          texts: [parts[i]!],
           source: o.source,
           location: host.location,
           note: `code in ${key} derived from ${o.name}; its notice is in that file's header, which minification removes from dist-web`,

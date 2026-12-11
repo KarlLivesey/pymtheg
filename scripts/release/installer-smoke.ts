@@ -6,9 +6,15 @@
 // release, an upgrade while a process runs the old version, uninstall
 // refused while it runs and then --force, and two installs at once.
 //
-//   npm run build && node scripts/release/installer-smoke.mjs [--work DIR]
+//   npm run build && node scripts/release/installer-smoke.ts [--work DIR]
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import {
+  spawn,
+  spawnSync,
+  type ChildProcess,
+  type SpawnSyncOptions,
+  type SpawnSyncReturns,
+} from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -32,18 +38,33 @@ const { values } = parseArgs({ options: { work: { type: "string" } } });
 const work = resolve(values.work ?? mkdtempSync(join(tmpdir(), "pym-smoke-")));
 const A = "90.0.1",
   B = "90.0.2";
-const step = (name) => console.log(`\n== ${name}`);
+/** Where an install lives: the install and bin folders it is given. */
+type Dirs = { PYMTHEG_INSTALL_DIR: string; PYMTHEG_BIN_DIR: string };
+/** A command ready to run: through spawnSync (`sync`) or spawn (`started`). */
+type Command = {
+  command: string;
+  args: string[];
+  options: { env: NodeJS.ProcessEnv; shell: boolean };
+};
+const step = (name: string) => console.log(`\n== ${name}`);
 
 /** Runs a command to completion, echoing its output; `options.env`, when
  * given, is the whole environment. */
-function run(command, args, options = {}) {
-  const r = spawnSync(command, args, { encoding: "utf8", ...options });
+function run(
+  command: string,
+  args: string[],
+  options: SpawnSyncOptions = {},
+): { status: number | null; out: string } {
+  const r = spawnSync(command, args, {
+    encoding: "utf8",
+    ...options,
+  }) as SpawnSyncReturns<string>;
   if (r.error) throw r.error;
   process.stdout.write(r.stdout ?? "");
   process.stderr.write(r.stderr ?? "");
   return { status: r.status, out: (r.stdout ?? "") + (r.stderr ?? "") };
 }
-const npm = (args, cwd) =>
+const npm = (args: string[], cwd: string) =>
   windows
     ? run("npm.cmd " + args.map((a) => `"${a}"`).join(" "), [], {
         cwd,
@@ -70,7 +91,7 @@ try {
       0,
     );
     const bundled = run(process.execPath, [
-      join(root, "scripts/release/bundle.mjs"),
+      join(root, "scripts/release/bundle.ts"),
       "--pack",
       join(pack, `pymtheg-${version}.tgz`),
       "--out",
@@ -80,7 +101,7 @@ try {
       "--cache",
       join(work, "node-cache"),
     ]);
-    assert.equal(bundled.status, 0, "bundle.mjs failed");
+    assert.equal(bundled.status, 0, "bundle.ts failed");
   }
 } finally {
   writeFileSync(manifest, original);
@@ -89,7 +110,7 @@ writeFileSync(join(release, "latest"), `v${A}\n`);
 
 // 2. The installer and the installed launcher, for this platform.
 const home = join(work, "home");
-const dirs = (name) => ({
+const dirs = (name: string): Dirs => ({
   PYMTHEG_INSTALL_DIR: join(home, name, "install"),
   PYMTHEG_BIN_DIR: join(home, name, "bin"),
 });
@@ -97,11 +118,11 @@ const base = {
   PYMTHEG_DOWNLOAD_BASE: pathToFileURL(release).href,
   ...dirs("main"),
 };
-const installer = (env, ...args) =>
+const installer = (env: Record<string, string>, ...args: string[]) =>
   windows
     ? spawnArgs(
         join(
-          process.env.SystemRoot,
+          process.env.SystemRoot!,
           "System32/WindowsPowerShell/v1.0/powershell.exe",
         ),
         [
@@ -115,11 +136,16 @@ const installer = (env, ...args) =>
         env,
       )
     : spawnArgs("/bin/sh", [join(root, "install.sh"), ...args], env);
-const launcher = (env, ...args) =>
+const launcher = (env: Dirs & Record<string, string>, ...args: string[]) =>
   windows
     ? spawnArgs(join(env.PYMTHEG_BIN_DIR, "pymtheg.cmd"), args, env, true)
     : spawnArgs(join(env.PYMTHEG_BIN_DIR, "pymtheg"), args, env);
-function spawnArgs(command, args, env, shell = false) {
+function spawnArgs(
+  command: string,
+  args: string[],
+  env: Record<string, string>,
+  shell = false,
+): Command {
   const inherited = { ...process.env };
   // As `pymtheg upgrade` does: Windows PowerShell sets its own module path.
   for (const name of Object.keys(inherited))
@@ -133,12 +159,14 @@ function spawnArgs(command, args, env, shell = false) {
     options: { env: { ...inherited, HOME: home, ...env }, shell },
   };
 }
-const sync = (c) => run(c.command, c.args, c.options);
-const started = (c) =>
+const sync = (c: Command) => run(c.command, c.args, c.options);
+const started = (c: Command) =>
   spawn(c.command, c.args, { ...c.options, stdio: "pipe" });
-const ended = (child) =>
-  new Promise((done) => child.once("exit", (code) => done(code)));
-const versions = (env) =>
+const ended = (child: ChildProcess) =>
+  new Promise<number | null>((done) =>
+    child.once("exit", (code) => done(code)),
+  );
+const versions = (env: Dirs) =>
   readdirSync(join(env.PYMTHEG_INSTALL_DIR, "versions"))
     .filter((v) => !v.startsWith("."))
     .sort();

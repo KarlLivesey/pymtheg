@@ -4,18 +4,25 @@
 // be compared for meaning rather than for key spelling. Used to show that a
 // change of key form changes no stored fact, and, in an edit replay, which
 // rewritten rows changed only their keys.
-//   node scripts/keys/meaning.mjs <a.sqlite> <b.sqlite>     (compare meaning)
-//   node scripts/keys/meaning.mjs --forms <graph.sqlite>    (key form counts)
+//   node scripts/keys/meaning.ts <a.sqlite> <b.sqlite>     (compare meaning)
+//   node scripts/keys/meaning.ts --forms <graph.sqlite>    (key form counts)
 import { DatabaseSync } from "node:sqlite";
 import { storeRows } from "../reindex/dump.mjs";
 
+/** Table name → canonical row strings, as storeRows gives them. */
+export type Rows = Record<string, string[]>;
+
 /** (file, key) → symbol id, from the stored symbols. */
-function symbolIds(path) {
+function symbolIds(path: string): Map<string, string> {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const ids = new Map();
+    const ids = new Map<string, string>();
     for (const row of db.prepare("SELECT body FROM graph_symbols").all()) {
-      const symbol = JSON.parse(row.body);
+      const symbol = JSON.parse(row.body as string) as {
+        file: string;
+        key: string;
+        id: string;
+      };
       ids.set(`${symbol.file}\0${symbol.key}`, symbol.id);
     }
     return ids;
@@ -25,14 +32,21 @@ function symbolIds(path) {
 }
 
 /** Every key in a stored value replaced by its symbol's id. */
-function normalize(value, file, ids) {
+function normalize(
+  value: unknown,
+  file: string,
+  ids: Map<string, string>,
+): unknown {
   if (Array.isArray(value))
     return value.map((item) => normalize(item, file, ids));
   if (!value || typeof value !== "object") return value;
-  const out = {};
+  const out: Record<string, unknown> = {};
   for (const [name, item] of Object.entries(value)) {
     if (name === "key" && typeof item === "string") {
-      const owner = typeof value.file === "string" ? value.file : file;
+      const owner =
+        typeof (value as Record<string, unknown>).file === "string"
+          ? ((value as Record<string, unknown>).file as string)
+          : file;
       const id = ids.get(`${owner}\0${item}`);
       out[name] = id ? `=${id}` : item;
     } else if (name === "sourceKey" && typeof item === "string") {
@@ -46,23 +60,26 @@ function normalize(value, file, ids) {
     out.targets = out.targets
       .map((target) => JSON.stringify(target))
       .sort()
-      .map((target) => JSON.parse(target));
+      .map((target) => JSON.parse(target) as unknown);
   return out;
 }
 
 /** storeRows with keys normalized and the module version left out. */
-export function meaningRows(path) {
+export function meaningRows(path: string): Rows {
   const ids = symbolIds(path);
-  const rows = storeRows(path);
-  const out = {};
+  const rows = storeRows(path) as unknown as Rows;
+  const out: Rows = {};
   for (const [table, lines] of Object.entries(rows)) {
     out[table] = lines
       .map((line) => {
         if (table === "project") return line;
-        const row = JSON.parse(line);
-        const file = row.file ?? row.path;
+        const row = JSON.parse(line) as Record<string, unknown>;
+        const file = (row.file ?? row.path) as string;
         if (typeof row.body === "string") {
-          const body = JSON.parse(row.body);
+          const body = JSON.parse(row.body) as {
+            version?: unknown;
+            result?: { data?: { analyzer?: unknown } };
+          };
           if (table === "graph_files" || table === "graph_parse_failures")
             delete body.version;
           if (body.result?.data?.analyzer) delete body.result.data.analyzer;
@@ -77,33 +94,40 @@ export function meaningRows(path) {
 }
 
 /** Rows of `after` not in `before`, per table (rows written by a change). */
-export function written(before, after) {
-  const out = {};
+export function written(before: Rows, after: Rows): Record<string, number> {
+  const out: Record<string, number> = {};
   for (const table of Object.keys(after)) {
     const old = new Set(before[table] ?? []);
-    out[table] = after[table].filter((row) => !old.has(row)).length;
+    out[table] = after[table]!.filter((row) => !old.has(row)).length;
   }
   return out;
 }
 
 /** Key form counts: symbols, contains/other link targets and sources. */
-export function keyForms(path) {
+export function keyForms(path: string) {
   const db = new DatabaseSync(path, { readOnly: true });
-  const form = (key) =>
+  const form = (key: string) =>
     /@\d+$/.test(key) ? "offset" : key === "module" ? "module" : "name";
-  const count = (map, name) => map.set(name, (map.get(name) ?? 0) + 1);
+  const count = (map: Map<string, number>, name: string) =>
+    map.set(name, (map.get(name) ?? 0) + 1);
   try {
-    const symbols = new Map();
-    const groups = new Map();
+    const symbols = new Map<string, number>();
+    const groups = new Map<string, number>();
     let ordinalMismatches = 0;
     let duplicateKeys = 0;
-    const keys = new Set();
+    const keys = new Set<string>();
     for (const row of db
       .prepare(
         "SELECT body FROM graph_symbols WHERE json_extract(body,'$.module')='typescript'",
       )
       .all()) {
-      const symbol = JSON.parse(row.body);
+      const symbol = JSON.parse(row.body as string) as {
+        key: string;
+        file: string;
+        kind: string;
+        identity: string;
+        ordinal?: number;
+      };
       count(
         symbols,
         `${form(symbol.key)} ${symbol.key.replace(/[@:].*$/, "")}`,
@@ -121,25 +145,30 @@ export function keyForms(path) {
         if (symbol.key !== expected) ordinalMismatches++;
       }
     }
-    const sizes = new Map();
+    const sizes = new Map<string, number>();
     for (const size of groups.values())
       count(sizes, size > 1 ? "shared" : "alone");
     let shared = 0;
     for (const size of groups.values()) if (size > 1) shared += size;
-    const targets = new Map();
-    const sources = new Map();
+    const targets = new Map<string, number>();
+    const sources = new Map<string, number>();
     let linksWithKeys = 0;
     for (const row of db
       .prepare("SELECT body FROM graph_links WHERE module='typescript'")
       .all()) {
-      const link = JSON.parse(row.body);
+      const link = JSON.parse(row.body as string) as {
+        kind: string;
+        sourceKey?: string;
+        data?: { targets?: { key: string }[] };
+      };
       if (link.sourceKey) count(sources, form(link.sourceKey));
       const list = link.data?.targets ?? [];
       if (list.length) linksWithKeys++;
       for (const target of list)
         count(targets, `${link.kind} ${form(target.key)}`);
     }
-    const sorted = (map) => Object.fromEntries([...map].sort());
+    const sorted = (map: Map<string, number>) =>
+      Object.fromEntries([...map].sort());
     return {
       symbols: sorted(symbols),
       symbolsInSharedGroups: shared,
@@ -158,15 +187,15 @@ export function keyForms(path) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   if (args[0] === "--forms") {
-    console.log(JSON.stringify(keyForms(args[1]), null, 1));
+    console.log(JSON.stringify(keyForms(args[1]!), null, 1));
   } else {
     const [left, right] = args;
-    const a = meaningRows(left);
-    const b = meaningRows(right);
-    const differences = {};
+    const a = meaningRows(left!);
+    const b = meaningRows(right!);
+    const differences: Record<string, { onlyA: number; onlyB: number }> = {};
     for (const table of Object.keys(a)) {
-      const onlyA = written(b, a)[table];
-      const onlyB = written(a, b)[table];
+      const onlyA = written(b, a)[table]!;
+      const onlyB = written(a, b)[table]!;
       if (onlyA || onlyB) differences[table] = { onlyA, onlyB };
     }
     const rows = Object.fromEntries(
