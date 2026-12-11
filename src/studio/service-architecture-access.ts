@@ -12,7 +12,7 @@ import {
 } from "../architecture/store.js";
 import { withDesignLock } from "../architecture/design-lock.js";
 import {
-  loadDesignText,
+  loadDesignTextForRead,
   loadDesignTextForWrite,
   clearFailedWriteMark,
   markDesignWrite,
@@ -138,8 +138,10 @@ export async function open(
     return store;
   }
   if (access.architectureStore) return access.architectureStore;
-  // A checkout first opened here (a clone) loads its committed design.
-  if (!access.architectureReader) await loadDesignText(access.root);
+  // A checkout first opened here (a clone) loads its committed design, by
+  // the check a read makes: it shares one running already (Studio's
+  // start-up load, the request's own) or takes the watch's word.
+  if (!access.architectureReader) await loadDesignTextForRead(access.root);
   return openReader(access);
 }
 
