@@ -841,6 +841,8 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       'import { b } from "./b.js";\nexport const a = () => b();\n',
     );
     write(staged, "src/b.ts", "export function b() {\n  return 1;\n}\n");
+    // A file that fails to parse: each sync keeps its stored failure.
+    write(staged, "src/broken.ts", "export const = ;\n");
     renameSync(join(staged, "src"), join(root, "src"));
     let connections;
     const equalToCold = async (step) => {

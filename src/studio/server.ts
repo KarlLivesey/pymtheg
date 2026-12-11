@@ -5,14 +5,13 @@ import {
   startGraphSync,
   stopGraphSync,
 } from "../mcp/graph-sync.js";
-import { findWorkspace } from "../project/workspace.js";
 import {
   emptyOutputRegistry,
   type OutputRegistry,
 } from "../contracts/registry.js";
 import { createServer, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { readFile, realpath, stat } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { resolve, extname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { json } from "../shared/identity.js";
@@ -34,31 +33,15 @@ import {
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 import { forgetKeptAnswers } from "../architecture/plan-status-memo.js";
-import { vouchForReads } from "../architecture/design-vouch.js";
-import { shareReadCheck } from "../architecture/design-sync.js";
 import {
   type DesignLoad,
   type DesignLoadStopped,
-  dropDesignLoad,
   forkDesignLoadOr,
-  runDesignLoad,
 } from "./design-load-process.js";
-import {
-  holdPlanning,
-  holdPlanningForLoad,
-  stopPlanningWatch,
-  watchPlanning,
-} from "./planning-watch.js";
+import { holdPlanning } from "./planning-watch.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
-import {
-  designSeen,
-  designWord,
-  startDesignWatch,
-  stopDesignWatch,
-  watchDesign,
-  type DesignOutcome,
-  type DesignWatch,
-} from "./design-watch.js";
+import type { DesignOutcome, DesignWatch } from "./design-watch.js";
+import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
 export async function startStudio(options: {
   path: string;
   port?: number;
@@ -69,6 +52,10 @@ export async function startStudio(options: {
   /** The start-up design load's process, started by the caller before
    * Studio's modules loaded (the CLI); one is started here otherwise. */
   designLoad?: DesignLoad | DesignLoadStopped;
+  /** Studio's start on `path`, begun by the caller (the CLI) before
+   * Studio's modules loaded (start.ts); it is begun here otherwise. Ended
+   * when Studio closes or fails to start. */
+  start?: StudioStart;
 }): Promise<{
   url: string;
   token: string;
@@ -79,20 +66,19 @@ export async function startStudio(options: {
   designLoaded: Promise<void>;
   close: () => Promise<void>;
 }> {
-  const input = await realpath(options.path);
-  const root =
-    (await findWorkspace(input))?.root ??
-    ((await stat(input)).isDirectory() ? input : resolve(input, ".."));
+  const start =
+    options.start ??
+    (await beginStudio(options.path, options.designLoad ?? forkDesignLoadOr()));
+  const { root, planning } = start;
   const service = studio.createStudioService(
       root,
-      (await stat(input)).isFile() ? relative(root, input) : null,
+      start.file,
       options.outputRegistry ?? emptyOutputRegistry(),
     ),
     token = randomBytes(32).toString("hex"),
     assets =
       options.assets ??
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
-  await studio.initializeRecovery(service);
   const codeGraph = codeGraphJobs(root);
   // Auto-sync: a failure to start it leaves the graph as the last index left it.
   const sync = options.autoSync
@@ -115,34 +101,16 @@ export async function startStudio(options: {
     ),
   ];
   const streams = new Set<ServerResponse>();
-  // The design folder's watch, once started (below).
-  const designWatched: {
-    watch?: DesignWatch;
-    withdraw?: () => void;
-    /** The design load started with Studio, settled. */
-    load?: Promise<void>;
-  } = {};
-  // Set once Studio starts closing: nothing more is read or announced.
-  let closing = false;
   // A planning store change by any process tells open screens the head
-  // revision, so they refresh records, versions and code links; from the
-  // design folder's watch, with what its load found (`designFiles`).
-  const announcePlanning = async (
-    extra: { designFiles?: DesignOutcome } = {},
-  ) => {
-    if (closing) return;
+  // revision, so they refresh records, versions and code links (start.ts).
+  start.announce = async (extra: { designFiles?: DesignOutcome } = {}) => {
+    // Once closing, nothing more is read.
+    if (start.closing) return;
     const revision = await studio.architectureHead(service).catch(() => null);
     const line =
       JSON.stringify({ kind: "planning", revision, ...extra }) + "\n";
     for (const stream of streams) if (!stream.destroyed) stream.write(line);
   };
-  const planning = watchPlanning(root, async () => {
-    if (closing) return;
-    // The first design write makes the design folder: it is watched before
-    // the change is announced, so an edit made after is noticed.
-    if (designWatched.watch) await startDesignWatch(designWatched.watch);
-    return announcePlanning();
-  });
   // A new code index revision (auto-sync, or any index) tells open screens
   // to read code-link states and graph views again.
   const code = watchCode(root, (revision) => {
@@ -241,12 +209,7 @@ export async function startStudio(options: {
   });
   /** Ends what startup made: on close, and on a startup that fails. */
   const release = async () => {
-    closing = true;
-    designWatched.withdraw?.();
-    if (designWatched.watch) await stopDesignWatch(designWatched.watch);
-    // Stopping the watch stops the start-up load's wait for the lock.
-    await designWatched.load;
-    stopPlanningWatch(planning);
+    await endStudioStart(start);
     stopCodeWatch(code);
     await studio.close(service);
     await forgetKeptAnswers(service.root);
@@ -258,13 +221,12 @@ export async function startStudio(options: {
   };
   const stopServer = () =>
     new Promise<void>((yes, no) => server.close((e) => (e ? no(e) : yes())));
-  let design: DesignWatch, designLoaded: Promise<void>;
-  const designLoad = options.designLoad ?? forkDesignLoadOr();
   try {
     // Clients are served only once both watchers hold the state they
     // compare with, so a change made after any read a client can make is
-    // announced.
-    await Promise.all([planning.ready, code.ready]);
+    // announced. The planning watch's is held already (start.ts).
+    await code.ready;
+    await studio.initializeRecovery(service);
     await new Promise<void>((yes, no) => {
       server.once("error", no);
       server.listen(options.port ?? 0, "127.0.0.1", () => {
@@ -276,49 +238,8 @@ export async function startStudio(options: {
     if (!address || typeof address === "string")
       throw Error("Missing server address");
     origin = `http://127.0.0.1:${address.port}`;
-    // An edit to the design files outside Studio is loaded and announced
-    // as a planning change (design-watch.ts). Watched once the server
-    // listens, before anyone has its address.
-    design = await watchDesign(root, planning, (designFiles) =>
-      announcePlanning({ designFiles }),
-    );
-    designWatched.watch = design;
-    // Reads in this process take the watch's word that the folder has not
-    // changed, while it can give one (design-vouch.ts).
-    designWatched.withdraw = vouchForReads(
-      root,
-      () => designWord(design),
-      () => designSeen(design),
-    );
-    // The design is loaded now, by the check the first read would make, so
-    // the first screen does not wait for all of it: a read arriving while
-    // it runs shares it (design-sync.ts). It runs in a process of its own
-    // (design-load-process.ts), so the page and every other request are
-    // answered meanwhile. What it finished with is that read's; one that
-    // did not finish leaves the read to check on its own. Start-up does not
-    // wait. Like Studio's own writes, it holds the planning watch's looks:
-    // the child's commits are announced once, when it ends, not each by a
-    // look that would make this process load again meanwhile. Closing does
-    // not wait for that look (it may queue behind one waiting for the
-    // design lock), and a look once closing announces nothing.
-    const stopLoad = design.abort.signal,
-      settle = holdPlanningForLoad(planning);
-    designLoaded = shareReadCheck(
-      root,
-      () => runDesignLoad(designLoad, root, stopLoad),
-      stopLoad,
-    )
-      .then(
-        () => undefined,
-        () => undefined,
-      )
-      // A child that shared another's check instead was never told.
-      .finally(() => dropDesignLoad(designLoad));
-    designWatched.load = designLoaded;
-    void designLoaded.then(settle);
   } catch (error) {
     // A port in use, say: nothing startup made is left running.
-    dropDesignLoad(designLoad);
     await release();
     if (server.listening) await stopServer();
     throw error;
@@ -327,8 +248,8 @@ export async function startStudio(options: {
     url: origin + "/#token=" + token,
     token,
     service,
-    design,
-    designLoaded,
+    design: start.design,
+    designLoaded: start.loaded,
     close: async () => {
       await release();
       await stopServer();
