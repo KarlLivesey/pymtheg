@@ -30,6 +30,7 @@ import {
   type ArchitectureDocument,
   type ArchitectureIndex,
 } from "./model.js";
+import type { Frozen, FrozenIndex } from "./schema.js";
 import {
   checkpointStorageBytes,
   retainedBytes,
@@ -40,9 +41,9 @@ import {
 export type PresentIndex = (
   chosen: string,
   snapshot: string,
-  index: ArchitectureIndex,
+  index: FrozenIndex,
   expectedContentHash?: string,
-) => ArchitectureIndex;
+) => FrozenIndex;
 
 export interface CheckpointOptions {
   /** Leave an unchanged document set as it is (no new checkpoint). */
@@ -68,13 +69,13 @@ export function saveCheckpoint(
   label: string,
   source: string,
   documents: ArchitectureDocument[],
-  prepared?: ArchitectureIndex,
+  prepared?: FrozenIndex,
   expectedRevision?: string | null,
   options: CheckpointOptions = {},
 ) {
-  const supplied = prepared ?? indexArchitecture(documents);
-  const index = { ...supplied, id: supplied.snapshotHash ?? supplied.id };
-  delete index.snapshotHash;
+  const { snapshotHash, ...supplied } =
+    prepared ?? indexArchitecture(documents);
+  const index = { ...supplied, id: snapshotHash ?? supplied.id };
   const saved = writeCheckpoint(
     db,
     recorded,
@@ -304,17 +305,17 @@ export function indexRecord(db: Database, version: number, id?: string) {
 /** A copy of an index's objects and arrays, for a caller that may change
  * it. Its strings never change, so they are shared rather than copied: a
  * copy costs a visit per object, not per byte of document text. */
-export function copyIndex(index: ArchitectureIndex): ArchitectureIndex {
+export function copyIndex(index: FrozenIndex): ArchitectureIndex {
   return copyTree(index) as ArchitectureIndex;
 }
 /** Freezes `value`'s objects and arrays throughout (one visit each);
  * strings are immutable already. */
-function freezeTree<T>(value: T): T {
+function freezeTree<T>(value: T): Frozen<T> {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
     Object.freeze(value);
     for (const item of Object.values(value)) freezeTree(item);
   }
-  return value;
+  return value as Frozen<T>;
 }
 function copyTree(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(copyTree);
@@ -353,7 +354,7 @@ export function snapshotIdentityWarning(
 
 /** Checks a loaded index against its recorded identity, caches it and returns a copy. */
 export const presentIndex: (
-  cache: Map<string, ArchitectureIndex>,
+  cache: Map<string, FrozenIndex>,
   ...rest: Parameters<PresentIndex>
 ) => ArchitectureIndex = (cache, ...rest) =>
   copyIndex(keepIndex(cache, ...rest));
@@ -363,19 +364,24 @@ export const presentIndex: (
  * throughout: a reader that would change it fails there (a TypeError, as
  * modules run strict) rather than changing what later reads are given. */
 export function keepIndex(
-  cache: Map<string, ArchitectureIndex>,
+  cache: Map<string, FrozenIndex>,
   chosen: string,
   snapshot: string,
-  index: ArchitectureIndex,
+  index: FrozenIndex,
   expectedContentHash?: string,
-): ArchitectureIndex {
+): FrozenIndex {
   const warning = snapshotIdentityWarning(
     index.documents,
     snapshot,
     expectedContentHash,
   );
-  if (warning) index.warnings.push(warning);
-  const view = freezeTree({ ...index, id: chosen, snapshotHash: snapshot });
+  const view = freezeTree({
+    ...index,
+    // A list of its own: `index` may be a kept one, saved again.
+    ...(warning ? { warnings: [...index.warnings, warning] } : {}),
+    id: chosen,
+    snapshotHash: snapshot,
+  });
   cache.set(chosen, view);
   while (cache.size > 3) cache.delete(cache.keys().next().value!);
   return view;

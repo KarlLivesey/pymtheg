@@ -21,7 +21,7 @@
  * Declarations are streamed from the graph twice (once to weigh the words,
  * once to rank), so memory holds the records' words and a few candidates
  * per record, never the program. */
-import type { ArchitectureEntity } from "./schema.js";
+import type { FrozenEntity } from "./schema.js";
 import { kindFits, namesCode } from "./code-links-select.js";
 import { graphView, openGraph } from "./code-links-graph.js";
 import { resolveAll } from "./code-links-resolve.js";
@@ -282,9 +282,9 @@ export async function linkCandidates(
   return withReadStore(root, input, async (store) => {
     const records = planningRecords(store);
     const links = readLinks(store);
-    const recordWords = (r: ArchitectureEntity) =>
+    const recordWords = (r: FrozenEntity) =>
       new Set(wordsOf(`${r.name}\n${r.summary}`));
-    let chosen: ArchitectureEntity[];
+    let chosen: FrozenEntity[];
     let left = 0;
     // The last record ranked, by its place in plan order.
     let last = -1;

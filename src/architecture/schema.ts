@@ -207,6 +207,18 @@ export const indexSchema = z
   })
   .strict();
 export type ArchitectureIndex = z.infer<typeof indexSchema>;
+/** `T` read-only throughout, objects and arrays: what a frozen value
+ * (`keepIndex`) is, so a caller that would change it fails to compile. */
+export type Frozen<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly (infer U)[]
+    ? readonly Frozen<U>[]
+    : T extends object
+      ? { readonly [K in keyof T]: Frozen<T[K]> }
+      : T;
+export type FrozenIndex = Frozen<ArchitectureIndex>;
+export type FrozenEntity = Frozen<ArchitectureEntity>;
+export type FrozenEdge = Frozen<ArchitectureEdge>;
 
 export const revisionSchema = z
   .object({

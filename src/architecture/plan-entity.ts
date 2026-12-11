@@ -4,7 +4,7 @@
  * (`plan-entities.ts`) both use it, so both give the same entity. */
 import { hash } from "../shared/identity.js";
 import { recordText } from "./model-build.js";
-import type { ArchitectureEntity, PlanItem } from "./schema.js";
+import type { ArchitectureEntity, FrozenEntity, PlanItem } from "./schema.js";
 
 /** Plan fields that record reviews or baselines, not what the record says. */
 export const reviewBookkeeping = new Set([
@@ -78,7 +78,7 @@ export const namedRevisions = (
 ];
 
 /** The hash a code link records as reviewed for a record. */
-export const linkReviewHash = (record: ArchitectureEntity): string =>
+export const linkReviewHash = (record: FrozenEntity): string =>
   record.reviewHash ?? record.contentHash;
 
 /** Whether a link's reviewed hash still matches its record: the review hash,
@@ -86,7 +86,7 @@ export const linkReviewHash = (record: ArchitectureEntity): string =>
  * left out (a link is not flagged by an upgrade). */
 export const reviewStillHolds = (
   reviewed: string,
-  record: ArchitectureEntity,
+  record: FrozenEntity,
 ): boolean =>
   reviewed === linkReviewHash(record) || reviewed === record.contentHash;
 

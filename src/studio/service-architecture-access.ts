@@ -22,7 +22,7 @@ import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";
 import { StudioError } from "./errors.js";
-import type { ArchitectureIndex } from "../architecture/schema.js";
+import type { FrozenIndex } from "../architecture/schema.js";
 
 /** What architecture access borrows from the Studio service that owns it. */
 export interface ArchitectureAccessHost {
@@ -41,7 +41,7 @@ export interface ArchitectureAccess {
   readonly root: string;
   readonly host: ArchitectureAccessHost;
   /** Indexes by checkpoint ID, shared by the reader and the writer. */
-  readonly indexCache: Map<string, ArchitectureIndex>;
+  readonly indexCache: Map<string, FrozenIndex>;
 }
 export function createArchitectureAccess(
   root: string,

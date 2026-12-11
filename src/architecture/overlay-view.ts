@@ -22,6 +22,8 @@ import {
   inEdgeOrder,
   type ArchitectureEdge,
   type ArchitectureEntity,
+  type FrozenEdge,
+  type FrozenEntity,
 } from "./schema.js";
 import { indexView, type ArchitectureView } from "./view.js";
 
@@ -172,16 +174,16 @@ export function overlayView(
   };
   const edgesOf = (r: NativeRecord) => edgesOfAll([r])[0]!;
   // Resident entities and edges by their index here.
-  let entityIndex: Map<ArchitectureEntity, number> | undefined;
-  let edgeIndex: Map<ArchitectureEdge, number> | undefined;
-  const residentEntities = (list: readonly ArchitectureEntity[]) => {
+  let entityIndex: Map<FrozenEntity, number> | undefined;
+  let edgeIndex: Map<FrozenEdge, number> | undefined;
+  const residentEntities = (list: readonly FrozenEntity[]) => {
     entityIndex ??= new Map(resident.index.entities.map((e, i) => [e, i]));
     return list.map((value) => ({
       value,
       at: [entityIndex!.get(value)!, 0, 0, 0] as At,
     }));
   };
-  const residentEdges = (list: readonly ArchitectureEdge[]) => {
+  const residentEdges = (list: readonly FrozenEdge[]) => {
     edgeIndex ??= new Map(resident.index.edges.map((e, i) => [e, i]));
     return list.map((value) => ({
       value,
@@ -223,7 +225,7 @@ export function overlayView(
     return new Map(
       ids.map((id) => [
         id,
-        inOrder<T | ArchitectureEntity>([
+        inOrder<T | FrozenEntity>([
           ...residentEntities(base.withId(id)),
           ...nativeEntities(natives.get(id)!, make),
         ]),

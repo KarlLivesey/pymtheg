@@ -40,7 +40,7 @@ import {
 import {
   planSchema,
   type ArchitectureDocument,
-  type ArchitectureIndex,
+  type FrozenIndex,
 } from "../architecture/schema.js";
 import {
   entitiesInIndexOrder,
@@ -194,7 +194,7 @@ export async function architectureHead(architecture: ArchitectureAccess) {
  * await, since a changed snapshot reopens the reader. */
 export async function architecturePlanningRecords(
   architecture: ArchitectureAccess,
-  index: ArchitectureIndex | ArchitectureView,
+  index: FrozenIndex | ArchitectureView,
 ) {
   return planningRecordsFor(await architectureAccess.open(architecture), index);
 }
@@ -245,8 +245,8 @@ export async function architectureOverview(
  * revision's: its documents name the sources. */
 function overviewOf(
   store: ArchitectureStore | null,
-  head: ArchitectureIndex | null,
-  index: ArchitectureIndex | null,
+  head: FrozenIndex | null,
+  index: FrozenIndex | null,
 ) {
   return {
     index,
