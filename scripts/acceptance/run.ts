@@ -350,7 +350,12 @@ function reapOrphans() {
 /** Every image this run needs, each pulled (if absent) once, all at the same time, while the tarball builds. */
 const images = new Map<string, ReturnType<typeof acquireImage>>();
 function image(name: string) {
-  if (!images.has(name)) images.set(name, acquireImage(name));
+  // A failure (e.g. the lock) is the image's outcome, never an unhandled rejection.
+  if (!images.has(name))
+    images.set(
+      name,
+      acquireImage(name).catch((e: Error) => ({ ok: false, note: e.message })),
+    );
   return images.get(name)!;
 }
 
