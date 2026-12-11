@@ -122,6 +122,32 @@ function blockSite(block: ts.Block): unknown[] {
   return [kind];
 }
 
+// Declarations under the same callback, block or case share its syntax.
+// Cache just that part, never the owner-dependent walk or the side of a
+// conditional member. A different name restorer requires a fresh hash.
+const scopeParts = new WeakMap<
+  ts.Node,
+  { restore: ((text: string) => string) | undefined; part: string }
+>();
+
+function scopePart(node: ts.Node): string | undefined {
+  const known = scopeParts.get(node);
+  if (known && known.restore === keyNames.get(node.getSourceFile()))
+    return known.part;
+  let part: string;
+  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+    part = `[callback:${scopeKey(node, [node.name?.text, node.parameters.map((p) => p.getText()), ...callbackSite(node)])}]`;
+  } else if (ts.isBlock(node) && !ts.isFunctionLike(node.parent)) {
+    // Keep the branch or loop header in the identity. Bare blocks can
+    // share a key, so requirement links verify multiplicity separately.
+    part = `[block:${scopeKey(node, blockSite(node))}]`;
+  } else if (ts.isCaseClause(node) || ts.isDefaultClause(node)) {
+    part = `[case:${scopeKey(node, [ts.isCaseClause(node) ? node.expression.getText() : null])}]`;
+  } else return undefined;
+  scopeParts.set(node, { restore: keyNames.get(node.getSourceFile()), part });
+  return part;
+}
+
 function scopeOf(anchor: ts.Node, owner: ts.Node | undefined): string {
   const parts: string[] = [];
   for (
@@ -130,19 +156,8 @@ function scopeOf(anchor: ts.Node, owner: ts.Node | undefined): string {
     node = node.parent
   ) {
     if (ts.isFunctionLike(node) && anchorOf(node) === owner) break;
-    if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
-      parts.push(
-        `[callback:${scopeKey(node, [node.name?.text, node.parameters.map((p) => p.getText()), ...callbackSite(node)])}]`,
-      );
-    } else if (ts.isBlock(node) && !ts.isFunctionLike(node.parent)) {
-      // Keep the branch or loop header in the identity. Bare blocks can
-      // share a key, so requirement links verify multiplicity separately.
-      parts.push(`[block:${scopeKey(node, blockSite(node))}]`);
-    } else if (ts.isCaseClause(node) || ts.isDefaultClause(node)) {
-      parts.push(
-        `[case:${scopeKey(node, [ts.isCaseClause(node) ? node.expression.getText() : null])}]`,
-      );
-    }
+    const part = scopePart(node);
+    if (part) parts.push(part);
   }
   return parts.length ? parts.reverse().join(".") + "." : "";
 }
