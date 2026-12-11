@@ -537,8 +537,8 @@ export async function folderStats(
   }
   return racy ? null : statsText(sum);
 }
-/** About 7 ms of a stat walk at 100k records. */
-const filesPerTurn = 1024;
+/** About 2 ms of a stat walk at 100k records. */
+const filesPerTurn = 256;
 
 /** Only files init makes, as init makes them (or some of them, when init
  * stopped part way): a folder with no design in it. */
