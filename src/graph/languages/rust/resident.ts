@@ -7,10 +7,10 @@
 // read (AnalysisInput.since), and only their facts are read, sent and
 // decoded. Anything it cannot confirm runs as before: a process whose read
 // is not the one the indexer last confirmed is not kept, and one whose facts
-// are above the session's bound is ended after its run. Its stored-link
-// cache counts against the bound beside the facts: a cache that does not
-// fit in the room the facts leave is dropped, and the process kept without
-// it (resident-process.ts). A process, not a worker thread:
+// are above the session's bound is ended after its run. Its caches (stored
+// links, labels) count against the bound beside the facts: caches that do
+// not fit in the room the facts leave are dropped, and the process kept
+// without them (resident-process.ts). A process, not a worker thread:
 // a thread that ends leaves its heap pages in this process, where they
 // would add to the next full pass's peak; a process that exits gives its
 // memory back (as the sync process itself does, #1152).
@@ -42,9 +42,9 @@ export interface ResidentRequest {
 type Done = {
   kind: "done";
   result: Scoped;
-  /** Its kept stored-link cache's serialized bytes; 0 once dropped. */
+  /** Its kept caches' serialized bytes; 0 once dropped. */
   cacheBytes: number;
-  /** This run dropped the cache: it did not fit in `cacheRoom`. */
+  /** This run dropped the caches: they did not fit in `cacheRoom`. */
   dropped: boolean;
 };
 export type ResidentMessage = Done | { kind: "error"; message: string };
@@ -138,8 +138,8 @@ function startResident(): Resident {
 /**
  * Runs the scoped analysis in the session's kept process, reading only the
  * facts that changed since its kept read. Keeps the process for the next
- * run when its facts are within the session's bound, and its stored-link
- * cache when that fits beside them.
+ * run when its facts are within the session's bound, and its caches when
+ * they fit beside them.
  */
 export async function residentScoped(
   kept: KeptState & { programBytes: number },

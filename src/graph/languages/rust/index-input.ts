@@ -65,7 +65,7 @@ export interface KeptSetup {
   snapshot?: SetupSnapshot;
   /** The project, its context files and dependency sources. */
   key?: string;
-  /** Each file's labelled surface and the facts setup saw, by path. */
+  /** Each file's labelled surface digest and the facts setup saw, by path. */
   files?: Map<string, { surface: string; facts: ReturnType<typeof fileFacts> }>;
 }
 
@@ -79,7 +79,7 @@ export type PerFileResults = WeakMap<
     facts?: ReturnType<typeof fileFacts>;
     /** Its positions as labels (positions.ts), when they fit. */
     labels?: Labels | null;
-    /** Its labelled surface, as text (index-phases.ts surfaceText). */
+    /** Its labelled surface's digest (index-phases.ts surfaceOf). */
     surface?: string;
     /**
      * Each of its links' data as the resolve phase reads the stored record
