@@ -2,7 +2,6 @@
 // Studio's architecture store handles: the writer, a read-only reader that is
 // reopened when another process changes the snapshot, and the one import or
 // saves, queued to run one at a time, which closing Studio aborts and awaits.
-import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import {
   type ArchitectureStore,
@@ -12,6 +11,13 @@ import {
   storeSnapshotChanged,
 } from "../architecture/store.js";
 import { withDesignLock } from "../architecture/design-lock.js";
+import {
+  endRequestSnapshot,
+  keepRequestSnapshot,
+  requestScope,
+  requestSnapshot,
+  withRequestScope,
+} from "../architecture/request-scope.js";
 import {
   loadDesignTextForRead,
   loadDesignTextForWrite,
@@ -65,38 +71,25 @@ export function createArchitectureAccess(
   };
 }
 
-/** The readers one request holds, with the access each came from; ended
- * once the request has ended, after which it takes no more. */
-interface ReaderScope {
-  held: Map<ArchitectureStore, ArchitectureAccess>;
-  ended: boolean;
-}
-const requestReaders = new AsyncLocalStorage<ReaderScope>();
 /**
  * Runs one request (a Studio route, an MCP tool call) holding every reader it
  * opens until it ends: a refresh that replaces a held reader leaves it open
  * until then, so a request that started with a reader never reads a closed
- * one across an await. Within a running request, runs `run` as part of it;
- * work a request started and left running (an announcement after its
- * answer) holds its readers in a scope of its own.
+ * one across an await. The request reads every planning read through the
+ * first reader it opened (request-scope.ts) until it writes. Within a
+ * running request, runs `run` as part of it; work a request started and
+ * left running (an announcement after its answer) holds its readers in a
+ * request of its own.
  */
-export async function withReaderLeases<T>(run: () => Promise<T>): Promise<T> {
-  const current = requestReaders.getStore();
-  if (current && !current.ended) return run();
-  const scope: ReaderScope = { held: new Map(), ended: false };
-  try {
-    return await requestReaders.run(scope, run);
-  } finally {
-    scope.ended = true;
-    for (const [reader, access] of scope.held) release(access, reader);
-  }
+export function withReaderLeases<T>(run: () => Promise<T>): Promise<T> {
+  return withRequestScope(run);
 }
 /** Holds `reader` for the running request; outside one, or after it has
  * ended (nothing would release it), nothing is held. */
 function lease(access: ArchitectureAccess, reader: ArchitectureStore) {
-  const scope = requestReaders.getStore();
-  if (!scope || scope.ended || scope.held.has(reader)) return;
-  scope.held.set(reader, access);
+  const scope = requestScope();
+  if (!scope || scope.held.has(reader)) return;
+  scope.held.set(reader, () => release(access, reader));
   access.readerUsers.set(reader, (access.readerUsers.get(reader) ?? 0) + 1);
 }
 function release(access: ArchitectureAccess, reader: ArchitectureStore) {
@@ -141,6 +134,9 @@ export async function write<T>(
     access.root,
     async () => {
       await loadDesignTextForWrite(access.root);
+      // The write reads the store as it now is, and so does the request
+      // after it.
+      endRequestSnapshot(access.root);
       let result: T;
       try {
         result = await operation(abort.signal);
@@ -174,6 +170,7 @@ export async function write<T>(
   } finally {
     signal.removeEventListener("abort", cancel);
     access.architectureJobs.delete(job);
+    endRequestSnapshot(access.root);
   }
 }
 
@@ -188,6 +185,7 @@ export async function open(
 ) {
   if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
   if (create) {
+    endRequestSnapshot(access.root);
     const firstWrite = access.host.firstWrite();
     if (!access.architectureStore && firstWrite.initialize)
       await initializeBeforeWrite(access.root, firstWrite.trust);
@@ -198,6 +196,8 @@ export async function open(
     if (designWrite) await markDesignWrite(store);
     return store;
   }
+  const read = requestSnapshot(access.root);
+  if (read) return read;
   if (access.architectureStore) return access.architectureStore;
   // A checkout first opened here (a clone) loads its committed design, by
   // the check a read makes: it shares one running already (Studio's
@@ -209,12 +209,15 @@ export async function open(
 /** The reader (the writer while one is open), opened without loading the
  * design folder: for a read of a named revision, which no edit of the
  * folder changes and which a folder that does not load must not refuse.
- * Null before any architecture exists. */
+ * Null before any architecture exists. Within a request, the reader it
+ * read first, until it writes (request-scope.ts). */
 export async function openReader(
   access: ArchitectureAccess,
 ): Promise<ArchitectureStore | null> {
   for (;;) {
     if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
+    const read = requestSnapshot(access.root);
+    if (read) return read;
     if (access.architectureStore) return access.architectureStore;
     if (!existsSync(storagePath(access.root, "planning"))) return null;
     const opening = access.architectureReader;
@@ -240,6 +243,7 @@ export async function openReader(
     // Replaced and closed by another request before this one held it.
     if (reader.closed) continue;
     lease(access, reader);
+    keepRequestSnapshot(access.root, reader);
     return reader;
   }
 }
