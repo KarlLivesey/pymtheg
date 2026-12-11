@@ -95,7 +95,7 @@ import {
   renewalEnded,
   vouchLifetimeMs,
 } from "./design-vouch.js";
-import { renewVouch } from "./design-renew.js";
+import { checkAlongside, forgetAlongside, renewVouch } from "./design-renew.js";
 import {
   dirty,
   heldPlan,
@@ -1049,8 +1049,8 @@ const ended = async (running: RunningCheck, signal?: AbortSignal) =>
  * one that arrives while a check runs waits for it, and takes its outcome
  * when the folder's watch vouched for the whole time it ran (no change
  * noticed: design-vouch.ts) and it began less than `vouchLifetimeMs` before
- * the outcome is taken; otherwise it shares the next check, which starts
- * after that one ends. So every read is preceded by a check that began after it
+ * the outcome is taken; otherwise, unless the vouch holds for it then, it
+ * shares the next check, which starts after that one ends. So every read is preceded by a check that began after it
  * or that the watch vouches for, and a burst of reads costs at most two
  * checks rather than one each. A call chain holding the design lock checks
  * on its own (a shared check could be waiting for that lock), as does
@@ -1084,9 +1084,15 @@ export async function loadDesignTextForRead(
   if (!running) return startReadCheck(root, writer, signal);
   const check = await ended(running, signal);
   const recent = vouchClock() - running.startedAt < vouchLifetimeMs;
-  return recent && check.watchedThroughout && notStopped(running, check)
-    ? outcomeOf(check)
-    : nextReadCheck(root, writer, signal);
+  if (recent && check.watchedThroughout && notStopped(running, check))
+    return outcomeOf(check);
+  // A read that may not take the check it waited for is one arriving now:
+  // the vouch that check left, dated from a check alongside it
+  // (design-vouch.ts `verifying`), answers it while it holds.
+  vouch = readVouch(root);
+  if (vouch === "renew") renewVouch(root);
+  if (vouch === "fresh" || vouch === "renew") return "current";
+  return nextReadCheck(root, writer, signal);
 }
 
 /**
@@ -1142,6 +1148,13 @@ export function shareReadCheck(
         throw error;
       }),
     (done) => done.folders,
+    // It runs for many times the vouch's lifetime at 100k records: the
+    // folder is checked alongside it, off this thread, so the vouch it
+    // leaves is recent.
+    {
+      check: (signal) => checkAlongside(root, signal),
+      end: (signal) => forgetAlongside(root, signal),
+    },
   ).then(
     ({ outcome, watchedThroughout }): Verified<LoadResult> => ({
       outcome:

@@ -8,7 +8,12 @@
  * and never keeping its process alive. */
 import { Worker } from "node:worker_threads";
 import { renewVouchWith } from "./design-vouch.js";
-import type { RenewAnswer, RenewFound } from "./design-renew-worker.js";
+import type {
+  FolderRead,
+  RenewAnswer,
+  RenewAsk,
+  RenewFound,
+} from "./design-renew-worker.js";
 
 interface RenewWorker {
   worker: Worker;
@@ -16,7 +21,7 @@ interface RenewWorker {
   waiting: Map<
     number,
     {
-      resolve: (found: RenewFound) => void;
+      resolve: (found: RenewFound | FolderRead) => void;
       reject: (error: Error) => void;
     }
   >;
@@ -28,10 +33,36 @@ const workers = new Map<string, RenewWorker>();
 
 /** Starts the renewal of `root`'s vouch, unless one runs. */
 export function renewVouch(root: string): void {
-  renewVouchWith(root, (signal) => askWorker(root, signal));
+  renewVouchWith(
+    root,
+    (signal) => askWorker(root, signal) as Promise<RenewFound>,
+  );
 }
 
-function askWorker(root: string, signal: AbortSignal): Promise<RenewFound> {
+/** Checks `root`'s folder alongside a load, in the vouch's worker (whose
+ * signal is `signal`): its digest from what it read, compared with what
+ * it read last for this checkout (design-renew-worker.ts `folderAsRead`). */
+export const checkAlongside = (
+  root: string,
+  signal: AbortSignal,
+): Promise<FolderRead> => askWorker(root, signal, "check");
+
+/** Lets the vouch's worker drop what its checks alongside a load read. */
+export function forgetAlongside(root: string, signal: AbortSignal): void {
+  const kept = workers.get(root);
+  if (kept?.signal === signal)
+    kept.worker.postMessage({
+      id: -1,
+      root,
+      alongside: "forget",
+    } satisfies RenewAsk);
+}
+
+function askWorker(
+  root: string,
+  signal: AbortSignal,
+  alongside?: RenewAsk["alongside"],
+): Promise<RenewFound | FolderRead> {
   if (signal.aborted) return Promise.reject(Error("The vouch was withdrawn"));
   // A worker of another vouch for this checkout (one since withdrawn or
   // replaced) is not this vouch's: it is ended, and one started.
@@ -44,7 +75,7 @@ function askWorker(root: string, signal: AbortSignal): Promise<RenewFound> {
   const id = renew.next++;
   return new Promise((resolve, reject) => {
     renew.waiting.set(id, { resolve, reject });
-    renew.worker.postMessage({ id, root });
+    renew.worker.postMessage({ id, root, alongside } satisfies RenewAsk);
   });
 }
 

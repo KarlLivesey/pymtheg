@@ -86,6 +86,9 @@ interface Vouch {
   checks: number;
   /** Renewals that found it still good, counted (for tests). */
   renewals: number;
+  /** Checks run alongside a full read check that ended, counted (for
+   * tests). */
+  alongside: number;
   /** Notices taken as a save's own, counted (for tests). */
   ownTaken: number;
   /** Aborted when the vouch is withdrawn (its watch stopped, its host
@@ -129,6 +132,7 @@ export function vouchForReads(
     skipped: 0,
     checks: 0,
     renewals: 0,
+    alongside: 0,
     ownTaken: 0,
     own: new Map(),
     ownFolder: null,
@@ -290,6 +294,11 @@ export const vouchedReads = (root: string) => vouches.get(root)?.skipped ?? 0;
  * tests). */
 export const vouchRenewals = (root: string) => vouches.get(root)?.renewals ?? 0;
 
+/** How many checks ran alongside a full read check of `root` (for
+ * tests). */
+export const vouchChecksAlongside = (root: string) =>
+  vouches.get(root)?.alongside ?? 0;
+
 /** How many full read checks of `root` ran under its vouch (for tests). */
 export const vouchedChecks = (root: string) => vouches.get(root)?.checks ?? 0;
 
@@ -305,16 +314,31 @@ export interface Verified<T> {
   watchedThroughout: boolean;
 }
 
+/** Full checks of the folder run alongside a long full read check
+ * (`verifying`), each comparing the folder with nothing the store holds:
+ * the folder's digest it found (null: no folder) and the folders it read.
+ * `end` is called once no more are asked for. */
+export interface Alongside {
+  check: (signal: AbortSignal) => Promise<{
+    digest: string | null;
+    folders: readonly string[];
+  }>;
+  end: (signal: AbortSignal) => void;
+}
+
 /** Runs a full read check of `root`: whether it ends well or not, says
  * whether the watch vouched the same count from its start to its end with
  * every folder the check read watched; when it ends well so, and the store
- * holds the digest it checked, records that for later reads. */
+ * holds the digest it checked, records that for later reads, dated from
+ * its start, or from the start of the newest check `alongside` it that
+ * ended and found that digest (`checkAlongside`). */
 export async function verifying<T>(
   root: string,
   check: () => Promise<T>,
   /** The folders a check run elsewhere read, from its outcome (one run in
    * this process records its own as it reads them). */
   walked?: (value: T) => Iterable<string>,
+  alongside?: Alongside,
 ): Promise<Verified<T>> {
   const vouch = vouches.get(root);
   if (!vouch)
@@ -325,7 +349,9 @@ export async function verifying<T>(
     at = clock(),
     folders = new Set<string>();
   vouch.verified = null;
+  const newest = alongside && checkAlongside(root, vouch, alongside);
   const outcome = await settled(walkedFolders.run(folders, check));
+  const later = newest?.();
   if (walked && outcome.status === "fulfilled")
     for (const folder of walked(outcome.value)) folders.add(folder);
   const watchedThroughout =
@@ -335,9 +361,72 @@ export async function verifying<T>(
     vouches.get(root) === vouch;
   if (watchedThroughout && outcome.status === "fulfilled") {
     const digest = heldDigest(root);
-    if (digest !== null) vouch.verified = { notices, at, digest, folders };
+    if (digest !== null)
+      vouch.verified =
+        later &&
+        later.digest === digest &&
+        watched(root, vouch.word, later.folders) === later.notices
+          ? later
+          : { notices, at, digest, folders };
   }
   return { outcome, watchedThroughout };
+}
+
+/**
+ * Checks `root`'s folder with `alongside` while a long full read check
+ * runs (Studio's start-up load at 100k records takes many times the
+ * vouch's lifetime), so that the vouch it leaves is dated from a recent
+ * check, not from its own start: the read after it need not check in full
+ * again. Each check begins half a lifetime after the one before began
+ * (the first, half a lifetime after now), or once that one ended; its
+ * mark, the watch's count and the clock, is taken before it is asked for,
+ * so it is dated no later than its start. Returns the function that stops
+ * the checks and gives the newest that ended with a folder found.
+ */
+function checkAlongside(
+  root: string,
+  vouch: Vouch,
+  alongside: Alongside,
+): () => Verification | null {
+  const signal = vouch.ended.signal,
+    period = vouchLifetimeMs / 2;
+  let newest: Verification | null = null,
+    stopped = false,
+    timer: ReturnType<typeof setTimeout> | undefined;
+  const next = (delay: number) => {
+    timer = setTimeout(() => void run(), delay);
+    timer.unref();
+  };
+  const run = async () => {
+    if (stopped) return;
+    const began = performance.now();
+    const notices = watched(root, vouch.word, new Set()),
+      at = clock();
+    if (notices !== null)
+      try {
+        const found = await alongside.check(signal);
+        vouch.alongside++;
+        if (found.digest !== null && found.folders.length && !stopped)
+          newest = {
+            notices,
+            at,
+            digest: found.digest,
+            folders: new Set(found.folders),
+          };
+      } catch {
+        // None from this one: the vouch was withdrawn, or the folder is one
+        // a check refuses.
+      }
+    if (!stopped && !signal.aborted)
+      next(Math.max(0, period - (performance.now() - began)));
+  };
+  next(period);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    alongside.end(signal);
+    return newest;
+  };
 }
 
 const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>

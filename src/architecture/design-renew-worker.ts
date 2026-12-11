@@ -5,12 +5,19 @@
  * the folders it read. Read-only: it opens the store read-only, reads the
  * manifest a page at a time (no read lock held while it walks), and never
  * loads, reconciles or writes. Asked a checkout, it answers; it waits for
- * the next until it is ended. */
+ * the next until it is ended. Asked to check a checkout alongside a load
+ * (`folderAsRead`), it compares the folder with what it read last instead,
+ * as the load will leave the store holding nothing yet. */
 import "../shared/quiet-warnings.js";
 import { parentPort } from "node:worker_threads";
 import {
   heldFolderCheck,
+  type Manifest,
+  manifestOf,
   manifestOfHeldDigest,
+  noManifest,
+  scanDesignFolder,
+  stateDigest,
   walkedFolders,
 } from "./design-folder.js";
 import { openDatabase, storagePath } from "../storage/local.js";
@@ -19,6 +26,9 @@ import { heldDigestOf } from "./design-vouch.js";
 export interface RenewAsk {
   id: number;
   root: string;
+  /** "check": the folder's digest as `folderAsRead` finds it; "forget":
+   * drop what it read (no answer). Otherwise: `folderHoldsManifest`. */
+  alongside?: "check" | "forget" | undefined;
 }
 export interface RenewFound {
   matched: boolean;
@@ -28,9 +38,36 @@ export interface RenewFound {
    * none or the two differ. */
   digest: string | null;
 }
+/** The folder's digest (null when there is no folder) and the folders the
+ * check read. */
+export interface FolderRead {
+  digest: string | null;
+  folders: string[];
+}
 export type RenewAnswer =
-  | ({ id: number } & RenewFound)
+  | ({ id: number } & (RenewFound | FolderRead))
   | { id: number; error: string };
+
+/** Per checkout, the manifest of the folder as `folderAsRead` read it last:
+ * a file whose stat key is still its entry's is not read again. */
+const read = new Map<string, Manifest>();
+
+/** The digest of `root`'s folder, from each file's text: read in full the
+ * first time, and after that only the files whose stat key changed since
+ * (an entry modified within the racy window keeps none: `manifestOf`). */
+export function folderAsRead(root: string): FolderRead {
+  const folders = new Set<string>();
+  const started = BigInt(Date.now()) * 1_000_000n;
+  const state = walkedFolders.run(folders, () =>
+    scanDesignFolder(root, read.get(root) ?? noManifest(), false),
+  );
+  if (!state) {
+    read.delete(root);
+    return { digest: null, folders: [] };
+  }
+  read.set(root, manifestOf(state, started));
+  return { digest: stateDigest(state), folders: [...folders] };
+}
 
 /** Whether `root`'s folder holds exactly its store's manifest. */
 export function folderHoldsManifest(root: string): RenewFound {
@@ -93,10 +130,17 @@ export function folderHoldsManifest(root: string): RenewFound {
   }
 }
 
-parentPort?.on("message", ({ id, root }: RenewAsk) => {
+parentPort?.on("message", ({ id, root, alongside }: RenewAsk) => {
+  if (alongside === "forget") {
+    read.delete(root);
+    return;
+  }
   let answer: RenewAnswer;
   try {
-    answer = { id, ...folderHoldsManifest(root) };
+    answer = {
+      id,
+      ...(alongside ? folderAsRead(root) : folderHoldsManifest(root)),
+    };
   } catch (error) {
     answer = { id, error: String(error) };
   }
