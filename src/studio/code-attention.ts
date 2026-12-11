@@ -32,12 +32,13 @@ const stateWords: Record<string, string> = {
 
 /** Test seams: how many times the code checks were made (not kept), how
  * many times their kept answer's key was taken (it opens the code index),
- * a hook run before drift is read (a test makes it fail once), and one run
- * after the key read the code index's sequence. */
+ * a hook run before drift is read (a test makes it fail once), and ones run
+ * before the key opens the code index and after it read its sequence. */
 export const codeAttentionHooks: {
   made: number;
   keyed: number;
   beforeDrift?: () => void;
+  beforeGraphOpen?: () => void;
   afterGraphSequence?: () => void;
 } = {
   made: 0,
@@ -96,8 +97,15 @@ export function keptCodeAttention(
 function publishedGraph(root: string): string | null {
   const path = storagePath(root, "graph");
   const before = fileStatKey(path);
-  const graph = openGraph(root);
-  if (!graph) return "no index";
+  codeAttentionHooks.beforeGraphOpen?.();
+  let graph;
+  try {
+    graph = openGraph(root);
+  } catch {
+    // Replaced or removed while it was opened: no key, as for a change.
+    return null;
+  }
+  if (!graph) return before === undefined ? "no index" : null;
   try {
     const sequence = graphStore.readCommandSnapshot(graph, () =>
       graphStore.completionSequence(graph),

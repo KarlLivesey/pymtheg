@@ -3,7 +3,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  writeFileSync,
+} from "node:fs";
 import {
   chmod,
   cp,
@@ -2153,6 +2160,23 @@ test("a planning record shows its requirement links to code and their state afte
         assert.notEqual(second, held);
         resume();
         assert.equal(await first, storeActiveRevisionId(second));
+        // Work a request left running when it answered reads in a scope of
+        // its own, released when that work ends: the next refresh closes
+        // the reader it read.
+        let later, answered;
+        const after = new Promise((resolve) => (answered = resolve));
+        await readers.withReaderLeases(async () => {
+          await readers.openReader(access);
+          later = after.then(() =>
+            readers.withReaderLeases(() => readers.openReader(access)),
+          );
+        });
+        write("CREATE TABLE changed_again(x)");
+        answered();
+        const left = await later;
+        write("CREATE TABLE changed_last(x)");
+        await readers.withReaderLeases(() => readers.openReader(access));
+        assert.equal(left.closed, true);
       } finally {
         await readers.close(access);
         await rm(copy, { recursive: true, force: true });
@@ -2278,6 +2302,18 @@ test("a planning record shows its requirement links to code and their state afte
       };
       await workPage();
       assert.equal(codeAttentionHooks.made, made + 3);
+      // Or replaced by something that cannot be opened as the key opens it.
+      codeAttentionHooks.beforeGraphOpen = () => {
+        codeAttentionHooks.beforeGraphOpen = undefined;
+        renameSync(graphFile, graphFile + ".aside");
+        mkdirSync(graphFile);
+        queueMicrotask(() => {
+          rmdirSync(graphFile);
+          renameSync(graphFile + ".aside", graphFile);
+        });
+      };
+      await workPage();
+      assert.equal(codeAttentionHooks.made, made + 4);
       // The link refreshed above (accepting the change after review, a link
       // edit) took the linked-code issue away.
       assert.ok(

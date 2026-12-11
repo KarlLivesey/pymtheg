@@ -65,29 +65,38 @@ export function createArchitectureAccess(
   };
 }
 
-/** The readers the running request holds, with the access each came from. */
-const requestReaders = new AsyncLocalStorage<
-  Map<ArchitectureStore, ArchitectureAccess>
->();
+/** The readers one request holds, with the access each came from; ended
+ * once the request has ended, after which it takes no more. */
+interface ReaderScope {
+  held: Map<ArchitectureStore, ArchitectureAccess>;
+  ended: boolean;
+}
+const requestReaders = new AsyncLocalStorage<ReaderScope>();
 /**
  * Runs one request (a Studio route, an MCP tool call) holding every reader it
  * opens until it ends: a refresh that replaces a held reader leaves it open
  * until then, so a request that started with a reader never reads a closed
- * one across an await. Within a request, runs `run` as part of it.
+ * one across an await. Within a running request, runs `run` as part of it;
+ * work a request started and left running (an announcement after its
+ * answer) holds its readers in a scope of its own.
  */
 export async function withReaderLeases<T>(run: () => Promise<T>): Promise<T> {
-  if (requestReaders.getStore()) return run();
-  const held = new Map<ArchitectureStore, ArchitectureAccess>();
+  const current = requestReaders.getStore();
+  if (current && !current.ended) return run();
+  const scope: ReaderScope = { held: new Map(), ended: false };
   try {
-    return await requestReaders.run(held, run);
+    return await requestReaders.run(scope, run);
   } finally {
-    for (const [reader, access] of held) release(access, reader);
+    scope.ended = true;
+    for (const [reader, access] of scope.held) release(access, reader);
   }
 }
+/** Holds `reader` for the running request; outside one, or after it has
+ * ended (nothing would release it), nothing is held. */
 function lease(access: ArchitectureAccess, reader: ArchitectureStore) {
-  const held = requestReaders.getStore();
-  if (!held || held.has(reader)) return;
-  held.set(reader, access);
+  const scope = requestReaders.getStore();
+  if (!scope || scope.ended || scope.held.has(reader)) return;
+  scope.held.set(reader, access);
   access.readerUsers.set(reader, (access.readerUsers.get(reader) ?? 0) + 1);
 }
 function release(access: ArchitectureAccess, reader: ArchitectureStore) {
