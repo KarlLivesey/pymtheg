@@ -43,7 +43,7 @@ export interface ResidentRequest {
    */
   cacheRoom: number;
 }
-/** What a run left kept, measured once its answer was sent. */
+/** What a run left kept, as the process measured it. */
 export type KeptSizes = {
   /** Its kept resolver setup's serialized bytes; 0 once dropped. */
   setupBytes: number;
@@ -57,8 +57,11 @@ export type KeptSizes = {
 type Done = {
   kind: "done";
   result: Scoped;
-  /** The process's previous run's, if it had one. */
-  lastKept: KeptSizes | undefined;
+  /**
+   * Its measures since its last answer: the previous run's when that was
+   * taken after its answer, and this run's when taken before this answer.
+   */
+  kept: KeptSizes[];
 };
 export type ResidentMessage = Done | { kind: "error"; message: string };
 
@@ -196,7 +199,7 @@ export async function residentScoped(
     let total = 0;
     for (const size of bytes.values()) total += size;
     count("analyze.rust.residentFactBytes", total);
-    const { result, lastKept } = await runResident(
+    const { result, kept: measures } = await runResident(
       current,
       {
         context: { ...request, facts },
@@ -206,13 +209,12 @@ export async function residentScoped(
       },
       signal,
     );
-    // What the process's previous run kept: it measures that after sending
-    // the run's answer, so it is counted with the next run's.
-    if (lastKept) {
-      count("analyze.rust.residentSetupBytes", lastKept.setupBytes);
-      if (lastKept.setupDropped) count("analyze.rust.residentSetupDropped");
-      count("analyze.rust.residentCacheBytes", lastKept.cacheBytes);
-      if (lastKept.dropped) count("analyze.rust.residentCacheDropped");
+    // A measure taken after a run's answer is counted with the next run's.
+    for (const sizes of measures) {
+      count("analyze.rust.residentSetupBytes", sizes.setupBytes);
+      if (sizes.setupDropped) count("analyze.rust.residentSetupDropped");
+      count("analyze.rust.residentCacheBytes", sizes.cacheBytes);
+      if (sizes.dropped) count("analyze.rust.residentCacheDropped");
     }
     // After a full pass (the scoped analysis fell back) every file's record
     // is written again, so no kept fact would stand, and the process holds

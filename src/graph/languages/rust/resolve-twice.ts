@@ -420,7 +420,9 @@ function restoreState(st: RustResolver, saved: Saved) {
       ref.length = 0;
       for (const v of copy as unknown[]) ref.push(v);
     } else if (isMemo(ref)) {
-      const from = copy as LookupMemoLike;
+      // Its own variant lists, which its lookups append to: the saved ones
+      // stay as saved (a kept setup puts them back on each use).
+      const from = copyMemo(copy as LookupMemoLike);
       ref.entries.clear();
       for (const [k, v] of from.entries) ref.entries.set(k, v);
       ref.order.length = 0;
