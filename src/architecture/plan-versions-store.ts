@@ -1785,11 +1785,13 @@ export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
       root,
       "code statuses",
       () => {
-        if (code.graphKey === null) return null;
+        // Without the code links' mark, a link written since would not show.
+        const mark = codeLinkMark(store.db);
+        if (code.graphKey === null || mark === null) return null;
         const state = storeStateKey(root, store);
         return (
           state &&
-          `${state}\u0000${code.graphKey}\u0000${snapshot.revision}\u0000${codeLinkMark(store.db)}`
+          `${state}\u0000${code.graphKey}\u0000${snapshot.revision}\u0000${mark}`
         );
       },
       (earlier) => readCodeStatuses(store, snapshot, code, earlier),
