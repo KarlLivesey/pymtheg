@@ -3,7 +3,9 @@
 // Node.js runtime (verified against nodejs.org's SHASUMS256.txt), the packed
 // app with its production dependencies, and a bin/pymtheg launcher that runs
 // the bundled Node. Writes pymtheg-<target>.tar.gz (pymtheg-win-x64.zip) and
-// SHA256SUMS to --out. Publishes nothing.
+// SHA256SUMS to --out. Publishes nothing. The archives are reproducible
+// (scripts/release/archive.ts): every member is dated SOURCE_DATE_EPOCH, or
+// the commit time when that is unset.
 //
 //   npm pack --pack-destination /tmp/p
 //   node scripts/release/bundle.ts --pack /tmp/p/pymtheg-<v>.tgz --out DIR
@@ -12,9 +14,9 @@
 // SHASUMS256.txt is fetched from nodejs.org on every run; --cache keeps only
 // Node archives, and each is checked against those sums before it is used.
 //
-// Needs tar, and for the Windows target unzip and zip, on PATH. On Windows
-// itself it uses the system's tar.exe (bsdtar), which also reads and writes
-// zip archives, and npm.cmd. The app is
+// Needs git and tar, and for the Windows target unzip, on PATH. On Windows
+// itself it uses the system's tar.exe (bsdtar), which also reads zip
+// archives, and npm.cmd. The app is
 // pure JavaScript (plus wasm grammars), so its dependencies are installed
 // once, from the lockfile, and copied into every bundle.
 import { spawnSync } from "node:child_process";
@@ -34,6 +36,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { archiveTime, writeTarGz, writeZip } from "./archive.ts";
 
 const root = resolve(import.meta.dirname, "../..");
 /** Node 24 LTS release the bundles carry unless --node says otherwise. */
@@ -140,6 +143,18 @@ try {
       .map((line) => line.split(/\s+/).reverse() as [string, string]),
   );
   const archives: string[] = [];
+  // Every archive member carries this time: the commit's unless
+  // SOURCE_DATE_EPOCH says otherwise.
+  const mtime = archiveTime(() => {
+    const r = spawnSync("git", ["log", "-1", "--format=%ct"], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    const seconds = Number(r.stdout?.trim());
+    if (r.status !== 0 || !Number.isInteger(seconds) || seconds <= 0)
+      throw Error("No commit time from git; set SOURCE_DATE_EPOCH");
+    return seconds;
+  });
   for (const target of targets) {
     const { node, ext } = TARGETS[target]!;
     const name = `node-v${nodeVersion}-${node}`;
@@ -167,7 +182,9 @@ try {
       cpSync(join(nodeDir, "bin/node"), join(dir, "node/bin/node"));
     }
     cpSync(join(nodeDir, "LICENSE"), join(dir, "node/LICENSE"));
-    cpSync(app, join(dir, "app"), { recursive: true });
+    // Links as written (npm's are relative), not rewritten to this build's
+    // temporary folder.
+    cpSync(app, join(dir, "app"), { recursive: true, verbatimSymlinks: true });
 
     // Launcher, installer copy (for `pymtheg upgrade`) and notices.
     if (ext === "zip") {
@@ -197,16 +214,12 @@ try {
     writeFileSync(join(dir, "VERSION"), `${version}\n`);
 
     const file = `pymtheg-${target}.${ext === "zip" ? "zip" : "tar.gz"}`;
-    rmSync(join(out, file), { force: true });
-    if (ext === "zip")
-      run(
-        windows ? tar : "zip",
-        windows
-          ? ["-a", "-cf", join(out, file), `pymtheg-${target}`]
-          : ["-qr", join(out, file), `pymtheg-${target}`],
-        stage,
-      );
-    else run(tar, ["-czf", join(out, file), "-C", stage, `pymtheg-${target}`]);
+    await (ext === "zip" ? writeZip : writeTarGz)(
+      dir,
+      `pymtheg-${target}`,
+      join(out, file),
+      mtime,
+    );
     archives.push(file);
     console.log(`${file}: Pymtheg ${version}, Node.js ${nodeVersion}`);
   }
