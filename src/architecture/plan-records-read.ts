@@ -205,12 +205,17 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   // first visible part another document defines. Each walks the parent
   // index in document and position order up to the first match (`+` keeps
   // the document list from probing the index once per document).
-  const firstPartSql = (parent: string) =>
-    `COALESCE((SELECT r.id FROM plan_records AS r WHERE r.parent = ${parent} AND ${nativeSql(native, "+r.document")} ORDER BY r.document, r.position LIMIT 1), ` +
-    `(SELECT r.id FROM plan_records AS r WHERE r.parent = ${parent} AND NOT ${nativeSql(native, "+r.document")} AND ${recordVisible(native, "r")} ORDER BY r.document, r.position LIMIT 1))`;
-  const firstPart = db.prepare(`SELECT ${firstPartSql("?1")} AS id`);
+  const firstPart = db.prepare(
+    `SELECT COALESCE((SELECT r.id FROM plan_records AS r WHERE r.parent = ?1 AND ${nativeSql(native, "+r.document")} ORDER BY r.document, r.position LIMIT 1), ` +
+      `(SELECT r.id FROM plan_records AS r WHERE r.parent = ?1 AND NOT ${nativeSql(native, "+r.document")} AND ${recordVisible(native, "r")} ORDER BY r.document, r.position LIMIT 1)) AS id`,
+  );
+  // For a set of records, the first part in document and position order
+  // and its document: plan order's first when that document is native
+  // (native rows are always visible), else read by `firstPart`.
+  const indexFirst = (column: string) =>
+    `(SELECT r.${column} FROM plan_records AS r WHERE r.parent = 'plan:' || j.value ORDER BY r.document, r.position LIMIT 1)`;
   const nearFirstParts = db.prepare(
-    `SELECT j.value, ${firstPartSql("'plan:' || j.value")} FROM json_each(?) AS j`,
+    `SELECT j.value, ${indexFirst("id")}, ${indexFirst("document")} FROM json_each(?) AS j`,
   );
   const nearParts = db.prepare(
     `SELECT r.parent, r.document, r.position, 0, r.id FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible(native, "r")}`,
@@ -394,9 +399,17 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
         const firstRows = nearFirstParts.all(json) as unknown as [
           string,
           string | null,
+          string | null,
         ][];
-        for (const [lead, first] of firstRows)
-          if (first !== null) firsts.set(lead, String(first));
+        for (const [lead, first, document] of firstRows) {
+          const found =
+            first === null
+              ? undefined
+              : nativeSet.has(String(document))
+                ? String(first)
+                : reader.firstPartOf(lead);
+          if (found !== undefined) firsts.set(lead, found);
+        }
       }
       let made: Map<string, string[]> | undefined;
       const partsMade = () => {
