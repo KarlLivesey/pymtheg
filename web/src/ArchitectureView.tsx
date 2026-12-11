@@ -39,6 +39,7 @@ import {
   useDocumentSearch,
 } from "./ArchitectureViewBrowser";
 import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
+import type { UnsavedRecords } from "./RecordQuickEdit";
 
 /**
  * The architecture workspace. This component owns the edit, filter and view
@@ -134,6 +135,18 @@ export function ArchitectureView({
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>();
+  // In-place record edits not yet saved, kept while other records are
+  // shown; leaving the page with one asks first.
+  const [unsaved] = useState<UnsavedRecords>(() => new Map());
+  useEffect(() => {
+    const guard = (event: BeforeUnloadEvent) => {
+      if (!unsaved.size) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [unsaved]);
   const persistDraft = useEffectEvent(draft.persist);
   useEffect(() => {
     if (editing && draft.ready)
@@ -213,12 +226,14 @@ export function ArchitectureView({
     setPlanTarget(target);
     setPlanning(true);
   }
-  // Starts a planning record based on the shown revision.
+  // Starts a planning record based on the shown revision, or on the one
+  // an edit of a shown record began from.
   function startPlanning(
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
+    base = index?.id ?? "",
   ) {
-    openPlanEditor(index?.id ?? "", initial, target);
+    openPlanEditor(base, initial, target);
   }
   async function finishSavedEdit(message: string, id?: string) {
     // Busy until the saved revision is shown: a reload for a planning change
@@ -295,6 +310,30 @@ export function ArchitectureView({
     planningChange.revision !== activeRevision &&
     (!index || index.id === activeRevision);
   const editOpen = planning || editing || naming || importing;
+  // A record saved in place is read again only while it is still the one
+  // shown and no form is open: a form or record opened since stays as it
+  // is (the store's change reloads it once the form closes).
+  const shownNow = useRef({ record: "", editOpen: false });
+  useEffect(() => {
+    shownNow.current = { record: detail?.entity.id ?? "", editOpen };
+  });
+  async function showSavedRecord(entity: string, id: string) {
+    setNotice("Planning record saved in a new revision.");
+    setError("");
+    if (shownNow.current.editOpen || shownNow.current.record !== entity) return;
+    setBusy(true);
+    try {
+      const loaded = await load();
+      await inspect(id, loaded.index);
+    } catch (error) {
+      setError(
+        "The record was saved, but this view could not refresh. Reload to view it. " +
+          String(error),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   // Each reload restores the record or document open when it starts; a
   // newer reload supersedes one still restoring, which then does nothing.
   // One that starts with nothing open while an older one is restoring (the
@@ -536,9 +575,14 @@ export function ArchitectureView({
               ...(planTarget ? { target: planTarget } : {}),
             })
           }
-          onSaved={(id) =>
-            finishSavedEdit("Planning record saved in a new revision.", id)
-          }
+          onSaved={(id) => {
+            // The form holds any in-place edit it was opened with.
+            if (planTarget) unsaved.delete(planTarget.originalId);
+            return finishSavedEdit(
+              "Planning record saved in a new revision.",
+              id,
+            );
+          }}
         />
       )}
       {naming && index && (
@@ -747,13 +791,10 @@ export function ArchitectureView({
                 editBlocked={planBlocked || naming}
                 startPlanning={startPlanning}
                 editDocument={editDocument}
-                onRecordSaved={(id) =>
-                  finishSavedEdit(
-                    "Planning record saved in a new revision.",
-                    id,
-                  )
-                }
+                unsaved={unsaved}
+                onRecordSaved={showSavedRecord}
                 onRecordRemoved={(id) => {
+                  unsaved.delete(id);
                   setDetail(null);
                   setError("");
                   setNotice(

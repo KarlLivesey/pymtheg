@@ -22,6 +22,8 @@ export const object = (v: unknown): v is Record<string, unknown> =>
 export const status = (s: string) =>
   s.replaceAll("_", " ").replaceAll("-", " ");
 export interface Detail {
+  /** The revision the record was read at (the shown one may be newer). */
+  revision: string;
   entity: ArchitectureEntity;
   data: unknown;
   dependents: string[];
@@ -233,6 +235,7 @@ export function useArchitectureOverview({
       if (request.signal.aborted) return;
       setImpactCount(30);
       setDetail({
+        revision: selectedIndex.id,
         entity: entitySchema.parse(raw.entity),
         data: raw.data,
         dependents: raw.dependents,

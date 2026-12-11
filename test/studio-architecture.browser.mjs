@@ -238,6 +238,98 @@ try {
   await expect(
     page.getByRole("region", { name: "Place in the design" }),
   ).toContainText("Cart store");
+  // In place, a record is as safe to edit as in the full form. A note over
+  // the limit is refused with its reason, and the fields stay usable.
+  const inPlace = page.locator(".record-quick-edit"),
+    inPlaceSave = inPlace.getByRole("button", {
+      name: "Save planning record",
+      exact: true,
+    }),
+    isRecord = (path) => (url) => url.pathname.endsWith(path);
+  await note.fill("x".repeat(100001));
+  await inPlaceSave.click();
+  await expect(inPlace.getByRole("alert")).toContainText("What and why:");
+  // An unsaved edit is kept while another record is shown.
+  await note.fill("Kept while away.");
+  await placed.getByRole("button", { name: /Cart store/ }).click();
+  await expect(page.locator(".architecture-detail h2")).toHaveText(
+    "Cart store",
+  );
+  await placed.getByRole("button", { name: "Keep accepted writes" }).click();
+  await expect(note).toHaveValue("Kept while away.");
+  // Another tab changes the record. This tab's revision moves on while the
+  // record is still being read again: the save keeps the revision the
+  // record was read at, so it is refused rather than undoing that change.
+  let reading, release;
+  const read = new Promise((resolve) => (reading = resolve)),
+    held = new Promise((resolve) => (release = resolve));
+  await page.route(isRecord("/architecture/record"), async (route) => {
+    reading();
+    await held;
+    await route.continue();
+  });
+  const other = await context.newPage();
+  await other.goto(app.url + "&view=editor");
+  await other
+    .getByRole("button", { name: "Architecture", exact: true })
+    .click();
+  await other.getByLabel("Search architecture").fill("Keep accepted writes");
+  await other
+    .locator(".architecture-row")
+    .filter({ hasText: "Keep accepted writes" })
+    .click();
+  await other.getByRole("button", { name: "All fields", exact: true }).click();
+  const otherForm = other.getByRole("region", { name: "Planning record" });
+  await otherForm
+    .getByLabel("Status", { exact: true })
+    .selectOption("reviewed");
+  await otherForm
+    .getByRole("button", { name: "Save planning record", exact: true })
+    .click();
+  await expect(otherForm).toHaveCount(0);
+  await other.close();
+  await read;
+  await inPlaceSave.click();
+  await expect(inPlace.getByRole("alert")).toContainText(
+    "changed since your edit began",
+  );
+  release();
+  await page.unroute(isRecord("/architecture/record"));
+  // Read again, the record keeps the unsaved edit and says why it cannot
+  // be saved; discarding shows the stored record.
+  await expect(inPlace).toContainText("This record changed since");
+  await expect(note).toHaveValue("Kept while away.");
+  await inPlace
+    .getByRole("button", { name: "Discard changes", exact: true })
+    .click();
+  await expect(note).toHaveValue(/even mid-flush\.$/);
+  // A save that ends after a new record was begun leaves that form open.
+  let sending, allow;
+  const sent = new Promise((resolve) => (sending = resolve)),
+    allowed = new Promise((resolve) => (allow = resolve));
+  await page.route(isRecord("/architecture/plan"), async (route) => {
+    sending();
+    await allowed;
+    await route.continue();
+  });
+  await note.fill("Saved while a new record is begun.");
+  await inPlaceSave.click();
+  await sent;
+  await page
+    .getByRole("button", { name: "Add planning record", exact: true })
+    .click();
+  await form.getByLabel("Short title").fill("Second draft");
+  const saved = page.waitForResponse(
+    (r) => isRecord("/architecture/plan")(new URL(r.url())) && r.ok(),
+  );
+  allow();
+  await saved;
+  await expect(
+    inPlace.getByRole("button", { name: "Saving record…" }),
+  ).toHaveCount(0);
+  await expect(form.getByLabel("Short title")).toHaveValue("Second draft");
+  await expect(note).toHaveValue("Saved while a new record is begun.");
+  await page.unroute(isRecord("/architecture/plan"));
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; accessibility passed.",
   );

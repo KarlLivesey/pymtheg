@@ -11,7 +11,7 @@ import { CatalogueCompare } from "./CatalogueCompare";
 import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
 import { RecordCodeLinks } from "./RecordCodeLinks";
-import { RecordQuickEdit } from "./RecordQuickEdit";
+import { RecordQuickEdit, type UnsavedRecords } from "./RecordQuickEdit";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { proseSummary, TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
@@ -45,6 +45,7 @@ export function ArchitectureViewDetail({
   editBlocked,
   startPlanning,
   editDocument,
+  unsaved,
   onRecordSaved,
   onRecordRemoved,
 }: {
@@ -66,13 +67,16 @@ export function ArchitectureViewDetail({
   planBlocked: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
-  /** A planning record was saved in place (in a new revision). */
-  onRecordSaved: (id: string) => Promise<void>;
+  /** The tab's unsaved in-place edits, by record ID. */
+  unsaved: UnsavedRecords;
+  /** The shown record (`entity`) was saved in place as record `id`. */
+  onRecordSaved: (entity: string, id: string) => Promise<void>;
   /** A planning record was deleted (in a new revision). */
   onRecordRemoved: (id: string) => void;
   startPlanning: (
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
+    base?: string,
   ) => void;
   editDocument: (
     path: string,
@@ -137,10 +141,11 @@ export function ArchitectureViewDetail({
               key={detail.entity.id + ":" + detail.entity.contentHash}
               record={planned}
               target={planTarget}
-              revision={index.id}
+              revision={detail.revision}
               blocked={planBlocked}
-              openForm={(item) => startPlanning(item, planTarget)}
-              onSaved={onRecordSaved}
+              unsaved={unsaved}
+              openForm={(base, item) => startPlanning(item, planTarget, base)}
+              onSaved={(id) => onRecordSaved(detail.entity.id, id)}
             />
           ) : proseSummary(detail.entity) ? (
             <TextBody text={detail.entity.summary} />
