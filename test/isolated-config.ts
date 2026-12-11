@@ -63,14 +63,23 @@ for (const name of [
 // report. Every request goes through this method (SDK 2.4); if it is
 // renamed, this fails loudly rather than quietly keeping the deadline.
 const NO_DEADLINE_MS = 2 ** 31 - 1; // the longest timer Node accepts
-const send = Client.prototype._requestWithSchemaViaCodec;
+// The method is private to the SDK's types, so it is reached untyped.
+const prototype = Client.prototype as unknown as {
+  _requestWithSchemaViaCodec: (
+    codec: unknown,
+    request: unknown,
+    schema: unknown,
+    options?: object,
+  ) => unknown;
+};
+const send = prototype._requestWithSchemaViaCodec;
 if (typeof send !== "function")
   throw Error("the MCP client's request method moved: update isolated-config");
-Client.prototype._requestWithSchemaViaCodec = function (
-  codec,
-  request,
-  schema,
-  options,
+prototype._requestWithSchemaViaCodec = function (
+  codec: unknown,
+  request: unknown,
+  schema: unknown,
+  options?: object,
 ) {
   return send.call(this, codec, request, schema, {
     ...options,

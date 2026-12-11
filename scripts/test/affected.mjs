@@ -153,7 +153,7 @@ if (process.argv[1] && process.argv[1].endsWith("affected.mjs")) {
       process.execPath,
       [
         "--import",
-        "./test/isolated-config.mjs",
+        "./test/isolated-config.ts",
         "--test",
         "--test-concurrency=24",
         ...tests,

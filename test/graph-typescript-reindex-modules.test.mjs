@@ -2,7 +2,7 @@
 // A TypeScript re-index that extracts only the edited file must leave the
 // store identical, row for row, to a cold index of the edited tree: edits
 // that reach other files through imports, exports, workspace packages and
-// project configurations. The harness is typescript-reindex-harness.mjs.
+// project configurations. The harness is typescript-reindex-harness.ts.
 import { test } from "node:test";
 import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import {
@@ -10,7 +10,7 @@ import {
   shapeTest,
   tsconfig,
   TOUCH,
-} from "./typescript-reindex-harness.mjs";
+} from "./typescript-reindex-harness.ts";
 
 /**
  * Each shape: the files, the edited file, and its visible edit. The edited

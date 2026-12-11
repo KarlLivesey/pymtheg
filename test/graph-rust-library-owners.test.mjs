@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Library targets named from rust-analyzer: a method is credited to a library
 // owner only when the impl's structure proves it, never from a name's spelling.
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";

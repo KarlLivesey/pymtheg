@@ -41,7 +41,7 @@ import {
   initialized,
   project,
   byIdentity,
-} from "./code-links-fixture.mjs";
+} from "./code-links-fixture.ts";
 
 // The tests share no state (each copies its own project), so they run at
 // once: the file takes as long as its slowest test, not their sum.

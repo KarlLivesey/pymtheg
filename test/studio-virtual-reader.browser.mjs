@@ -6,8 +6,8 @@ import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import { browserLaunchOptions, browserType } from "./browser-launch.mjs";
-import { browserEvidence } from "./browser-evidence.mjs";
+import { browserLaunchOptions, browserType } from "./browser-launch.ts";
+import { browserEvidence } from "./browser-evidence.ts";
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 // esbuild is Go-based; respect the helper's single-core process/thread budget.
 process.env.GOMAXPROCS ??= "1";

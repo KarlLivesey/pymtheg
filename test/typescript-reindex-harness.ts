@@ -19,6 +19,29 @@ import typescript, {
 } from "../dist/graph/languages/typescript/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import type { IndexReport } from "../dist/graph/indexer.js";
+import type { LanguageModule } from "../dist/graph/types.js";
+import type { LanguageRegistry } from "../dist/graph/registry.js";
+import type { SqliteGraphStore } from "../dist/graph/store-connection.js";
+
+/** One round of edits (path → text) and what its re-index must show. */
+export interface EditStep {
+  name: string;
+  edit: Record<string, string>;
+  scoped?: boolean;
+  reused?: boolean;
+  check?(store: SqliteGraphStore, report: IndexReport): void;
+}
+/** A project shape: its files, the edited file and its visible edit. */
+export interface Shape {
+  name: string;
+  files: Record<string, string>;
+  file: string;
+  edit: string;
+  include?: string[];
+  scoped?: boolean;
+  bodyScoped?: boolean;
+}
 
 const cold = languageRegistry([typescript]);
 
@@ -29,14 +52,14 @@ const cold = languageRegistry([typescript]);
  * with `reused` whether it reused every stored result without a program.
  */
 export async function equalAfterEdits(
-  files,
-  steps,
-  module,
-  coldRegistry = cold,
-) {
+  files: Record<string, string>,
+  steps: readonly EditStep[],
+  module: LanguageModule,
+  coldRegistry: LanguageRegistry = cold,
+): Promise<void> {
   const base = mkdtempSync(join(tmpdir(), "c38-equality-"));
   const root = join(base, "tree");
-  const write = (path, text) => {
+  const write = (path: string, text: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   };
@@ -46,7 +69,11 @@ export async function equalAfterEdits(
   const registry = languageRegistry([module]);
   let n = 0;
   try {
-    const compare = async (name, scoped, reused) => {
+    const compare = async (
+      name: string,
+      scoped: boolean | undefined,
+      reused: boolean | undefined,
+    ) => {
       const before = statistics.scoped;
       const reusedBefore = statistics.reused;
       const report = await indexProject(
@@ -121,9 +148,9 @@ export const TOUCH_JS = "\nexport function touch() {\n  return 0;\n}\n";
  * declaration (both may take the scoped path), then its visible edit
  * (which must not).
  */
-export function shapeTest(shape) {
+export function shapeTest(shape: Shape): void {
   const files = { "tsconfig.json": tsconfig(shape.include), ...shape.files };
-  const text = shape.files[shape.file];
+  const text = shape.files[shape.file]!;
   const scoped = shape.scoped ?? true;
   // C-41 can read body tokens in files that feed another file's receiver walk.
   const bodyScoped = shape.bodyScoped ?? scoped;

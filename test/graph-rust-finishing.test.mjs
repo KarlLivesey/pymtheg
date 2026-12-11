@@ -9,7 +9,7 @@ import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
-import { closing, endChild } from "./owned-processes.mjs";
+import { closing, endChild } from "./owned-processes.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 // Each test has its own project and processes, so they run at once.

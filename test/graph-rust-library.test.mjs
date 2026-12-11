@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { graph as index, indexed } from "./rust-graph-harness.mjs";
-import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
+import { macroLock, registrySource } from "./graph-rust-macro-lock.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 const manifest = (edition = "2021", body = "") =>

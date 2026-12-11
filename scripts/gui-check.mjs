@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable } from "../test/browser-launch.mjs";
+import { browserExecutable } from "../test/browser-launch.ts";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -227,7 +227,7 @@ for (const file of selected) {
     PYM_BROWSER_EVIDENCE_DIR: evidenceRoot,
     ["PYM_" + engine.toUpperCase()]: configuredBrowser,
   };
-  const journey = ["test/browser-journey.mjs", file];
+  const journey = ["test/browser-journey.ts", file];
   const options = {
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,

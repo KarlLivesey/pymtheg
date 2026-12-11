@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { runGraphInWorker } from "../dist/cli/graph-runner.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
-import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.mjs";
+import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 const [scenario, scratch] = process.argv.slice(2);

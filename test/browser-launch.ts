@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { chromium, firefox, webkit } from "@playwright/test";
+import type { Browser, BrowserType, LaunchOptions } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
@@ -15,11 +16,15 @@ if (process.env.NODE_TEST_CONTEXT)
 /** Resolve the browser belonging to the pinned Playwright version. No download or launch. */
 export function browserExecutable(
   engine = process.env.PYM_TEST_ENGINE ?? "chromium",
-) {
-  const types = { chromium, firefox, webkit };
+): string {
+  const types: Record<string, BrowserType | undefined> = {
+    chromium,
+    firefox,
+    webkit,
+  };
   if (!types[engine]) throw Error("Choose chromium, firefox or webkit.");
   const override = process.env["PYM_" + engine.toUpperCase()];
-  const path = override || types[engine].executablePath();
+  const path = override || types[engine]!.executablePath();
   if (!existsSync(path))
     throw Error(
       "The " +
@@ -35,7 +40,7 @@ export function browserExecutable(
   return path;
 }
 
-const guarded = new Set();
+const guarded = new Set<number>();
 /** This process's children that lead their own process group (Linux /proc). */
 function childGroupLeaders() {
   const task = `/proc/${process.pid}/task`;
@@ -95,7 +100,7 @@ setInterval(() => {
   process.exit(0);
 }, 1000);
 `;
-export function guardBrowser(browser) {
+export function guardBrowser(browser: Browser): Browser {
   for (const pid of childGroupLeaders()) {
     if (guarded.has(pid)) continue;
     guarded.add(pid);
@@ -112,10 +117,16 @@ export function guardBrowser(browser) {
 export function browserType(
   engine = process.env.PYM_TEST_ENGINE ?? "chromium",
 ) {
-  const type = { chromium, firefox, webkit }[engine];
+  const types: Record<string, BrowserType | undefined> = {
+    chromium,
+    firefox,
+    webkit,
+  };
+  const type = types[engine];
   if (!type) throw Error("Choose chromium, firefox or webkit.");
   return {
-    launch: async (options) => guardBrowser(await type.launch(options)),
+    launch: async (options?: LaunchOptions) =>
+      guardBrowser(await type.launch(options)),
   };
 }
 

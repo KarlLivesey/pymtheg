@@ -3,14 +3,17 @@ import assert from "node:assert/strict";
 /** A test owns every deadline; the host's scheduling speed cannot expire it. */
 export function controlledClock() {
   let serial = 0;
-  const callbacks = new Map();
+  const callbacks = new Map<
+    number,
+    { callback: () => void; milliseconds: number }
+  >();
   return {
-    schedule(callback, milliseconds) {
+    schedule(callback: () => void, milliseconds: number) {
       const id = ++serial;
       callbacks.set(id, { callback, milliseconds });
       return id;
     },
-    cancel(id) {
+    cancel(id: number) {
       callbacks.delete(id);
     },
     fireNext() {

@@ -4,12 +4,12 @@
 // proof suite and the Rust toolchain route suite.
 
 /** A 16-digit Cargo hash as the 64-bit integer Cargo's fingerprint JSON records. */
-export const cargoU64 = (hex) =>
+export const cargoU64 = (hex: string): string =>
   Buffer.from(hex, "hex").readBigUInt64LE().toString();
 /** A unit's success fingerprint: the hash file and its JSON. */
 export const cargoSuccess = (
-  file,
-  hash,
+  file: string,
+  hash: string,
   json = '{"rustc":1,"deps":[],"local":[]}',
 ) => ({
   [file]: hash,
@@ -20,7 +20,7 @@ export const cargoSuccess = (
  * (modules, `include_str!` inputs), as rustc writes them, escaping only
  * spaces.
  */
-const depInfo = (output, files) => {
+const depInfo = (output: string, files: readonly string[]): string => {
   const escaped = files.map((file) => file.replaceAll(" ", "\\ "));
   return `${output}: ${escaped.join(" ")}\n\n${escaped.map((file) => `${file}:\n`).join("")}`;
 };
@@ -30,7 +30,18 @@ const depInfo = (output, files) => {
  * root source in the compiler's dep-info; `options.inputs` are other files
  * the compilation read.
  */
-export function cargoScript(layout, pkg, src, options = {}) {
+export function cargoScript(
+  layout: string,
+  pkg: string,
+  src: string,
+  options: {
+    run?: string;
+    compile?: string;
+    built?: string;
+    inputs?: readonly string[];
+    stdout?: string;
+  } = {},
+): Record<string, string> {
   const run = options.run ?? "0123456789abcdef";
   const compile = options.compile ?? "1123456789abcdef";
   const built = options.built ?? "aaaabbbbccccdddd";
@@ -64,13 +75,13 @@ export function cargoScript(layout, pkg, src, options = {}) {
  * `inputs` are other files the compilation read.
  */
 export function cargoMacro(
-  layout,
-  pkg,
-  crate,
-  src,
+  layout: string,
+  pkg: string,
+  crate: string,
+  src: string,
   hash = "abcdef0123456789",
-  inputs = [],
-) {
+  inputs: readonly string[] = [],
+): Record<string, string> {
   const unit = layout === "unit";
   const fingerprints = unit
     ? `build/${pkg}/${hash}/fingerprint`

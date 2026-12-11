@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";

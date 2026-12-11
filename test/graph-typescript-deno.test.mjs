@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
-import { clean, registry } from "./graph-typescript-fixture.mjs";
+import { clean, registry } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 // C-69: Deno exclusions and the TypeScript configs that own excluded files.

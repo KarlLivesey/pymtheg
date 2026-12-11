@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 // C-43: the Rust toolchain route with the real rust-analyzer, when it and
 // cargo are on PATH (skipped otherwise, and a no-op without rust-src).
 import assert from "node:assert/strict";

@@ -44,23 +44,23 @@ export default defineConfig(
 
   // Browser tests run in Node and pass callbacks that execute in the page.
   {
-    files: ["test/*.browser.mjs", "test/browser-journey.mjs"],
+    files: ["test/*.browser.mjs", "test/browser-journey.ts"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 
   // Tests must not depend on machine speed or load (AGENTS.md): no deadline,
   // sleep or clock read. A wait that never ends is a hang for the runner to
   // report; product timeouts under test run on a controlled clock. A
-  // condition with no event to wait on polls through test/until.mjs.
+  // condition with no event to wait on polls through test/until.ts.
   {
-    files: ["test/**/*.mjs"],
+    files: ["test/**/*.{mjs,ts}"],
     ignores: [
       "test/fixtures/**",
-      "test/until.mjs",
+      "test/until.ts",
       // Lifts the MCP client's default request deadline for every test.
-      "test/isolated-config.mjs",
+      "test/isolated-config.ts",
       // Records event-loop delay as an observation; asserts nothing on it.
-      "test/browser-journey.mjs",
+      "test/browser-journey.ts",
     ],
     rules: {
       "no-restricted-syntax": [
@@ -74,7 +74,7 @@ export default defineConfig(
         {
           selector: "CallExpression[callee.name='setTimeout']",
           message:
-            "No sleep in a test: wait for the event, or poll with test/until.mjs.",
+            "No sleep in a test: wait for the event, or poll with test/until.ts.",
         },
         {
           selector:
@@ -90,6 +90,7 @@ export default defineConfig(
   // own tsconfig files.
   {
     files: ["**/*.{ts,tsx,mts,cts}"],
+    ignores: ["test/*.ts"],
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
@@ -97,6 +98,14 @@ export default defineConfig(
         tsconfigRootDir: import.meta.dirname,
       },
     },
+  },
+
+  // Test helpers: their types come from the build's declarations, which the
+  // lint job does not build, so they get the rules that need no type
+  // information; `tsc -p test/tsconfig.json` (npm run build) checks types.
+  {
+    files: ["test/*.ts"],
+    extends: [tseslint.configs.recommended],
   },
 
   // Browser application.

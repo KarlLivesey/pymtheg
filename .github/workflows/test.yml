@@ -39,9 +39,11 @@ jobs:
           cache: npm
       - run: npm ci
       # A clean build, kept for the next runs' test shards to compile from
-      # (scripts/test/ci-build.mjs), then the web type check.
+      # (scripts/test/ci-build.mjs), then the web and test-helper type checks
+      # (the helpers' types come from the build's declarations).
       - run: node scripts/test/ci-build.mjs
       - run: npx tsc -p web/tsconfig.json
+      - run: npx tsc -p test/tsconfig.json
       - uses: actions/cache/save@v4
         with:
           path: |

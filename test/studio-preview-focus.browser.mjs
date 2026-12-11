@@ -5,7 +5,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
-import { browserLaunchOptions, browserType } from "./browser-launch.mjs";
+import { browserLaunchOptions, browserType } from "./browser-launch.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 const root = await mkdtemp(join(tmpdir(), "pym-preview-focus-"));

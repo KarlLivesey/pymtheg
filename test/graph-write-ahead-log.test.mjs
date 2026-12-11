@@ -26,7 +26,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import { languageRegistry } from "../dist/graph/registry.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { writeAheadLogSafe } from "../dist/storage/local.js";
-import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.mjs";
+import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 const child = new URL("graph-kill-child.mjs", import.meta.url).pathname;

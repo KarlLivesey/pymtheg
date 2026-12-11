@@ -25,7 +25,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { queryObjects } from "node:v8";
-import { until } from "./until.mjs";
+import { until } from "./until.ts";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -57,7 +57,7 @@ import * as graphJobs from "../dist/mcp/graph-jobs.js";
 import { knownDerivedLocks } from "../dist/graph/languages/rust/cargo-derived-lock.js";
 import { keptDerived } from "../dist/graph/languages/rust/cargo-lock-cache.js";
 import { hostCargo } from "../dist/graph/languages/rust/cargo-run.js";
-import { registrySource } from "./graph-rust-macro-lock.mjs";
+import { registrySource } from "./graph-rust-macro-lock.ts";
 import { startProjectSync, stopProjectSync } from "../dist/mcp/graph-sync.js";
 import { ownerIdentity } from "../dist/mcp/sync-owned-files.js";
 import {

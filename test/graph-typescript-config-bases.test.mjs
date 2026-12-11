@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { project } from "./graph-typescript-fixture.mjs";
+import { project } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 // Round 4: an uncaptured base config never yields a confident link. A

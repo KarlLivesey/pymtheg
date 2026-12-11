@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { formatSource } from "../dist/language/format.js";
-import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
-import { waitForRecovery } from "./recovery-ack.mjs";
+import { waitForRecovery } from "./recovery-ack.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-block-component-"));
 let app, browser;

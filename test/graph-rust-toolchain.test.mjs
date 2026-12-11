@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 // C-43: the opt-in Rust toolchain route (rust-analyzer SCIP) with a
 // controlled fake toolchain: which answers a link takes, the route's states
 // and what the user sees of them.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { project } from "./graph-typescript-fixture.mjs";
+import { project } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 const dep6 = "export function real() {}\nexport class K { run() {} }\n";

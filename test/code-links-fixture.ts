@@ -13,12 +13,13 @@ import { executeGraph } from "../dist/graph/commands.js";
 
 export const run = promisify(execFile);
 export const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
-export const pym = async (cwd, ...args) => {
+export const pym = async (cwd: string, ...args: string[]) => {
   try {
     const { stdout } = await run(process.execPath, [cli, ...args], { cwd });
     return { code: 0, stdout };
   } catch (error) {
-    return { code: error.code, stdout: error.stdout, stderr: error.stderr };
+    const failed = error as { code?: number; stdout: string; stderr: string };
+    return { code: failed.code, stdout: failed.stdout, stderr: failed.stderr };
   }
 };
 let tick = 0;
@@ -56,19 +57,24 @@ function inner() { return start(2); }
  * paths relative to the root, so a copy is fresh at its new path. The copy
  * gets the trust answer `init` records for a new checkout (source only).
  */
-export const templates = new Map();
+export const templates = new Map<string, Promise<string>>();
 after(async () => {
   for (const made of templates.values())
     await rm(await made, { recursive: true, force: true });
 });
-export async function copyOf(name, make) {
+export async function copyOf(
+  name: string,
+  make: () => Promise<string>,
+): Promise<string> {
   if (!templates.has(name)) templates.set(name, make());
   const root = await mkdtemp(join(tmpdir(), `pym-code-links-${name}-`));
-  await cp(await templates.get(name), root, { recursive: true });
+  await cp(await templates.get(name)!, root, { recursive: true });
   await writeLocalTrust(root, "source-only");
   return root;
 }
-export async function initialized(write) {
+export async function initialized(
+  write: (root: string) => Promise<void>,
+): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "pym-code-links-template-"));
   await write(root);
   const init = await pym(root, "init", ".", "--format", "json");
@@ -98,5 +104,9 @@ export const project = () =>
     assert.equal(index.sync.complete, true);
     return root;
   });
-export const byIdentity = (list, identity) =>
-  list.links.find((r) => r.link.symbol.identity === identity);
+export const byIdentity = <
+  Row extends { link: { symbol: { identity: string } } },
+>(
+  list: { links: readonly Row[] },
+  identity: string,
+) => list.links.find((r) => r.link.symbol.identity === identity);

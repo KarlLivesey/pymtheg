@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Rust toolchain trust and cache: tools inside the checkout are never run, and a
 // warm index reuses only a verified compiler cache.
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -161,7 +161,7 @@ test(
   "with real tools: a warm index reuses only the verified graph and exact compiler cache",
   { skip: !haveTools },
   async () => {
-    // This file's own Cargo cache (isolated-config.mjs): the only test here
+    // This file's own Cargo cache (isolated-config.ts): the only test here
     // that runs real tools.
     await scratch(async (root) => {
       const { executeGraph } = await import("../dist/graph/commands.js");
