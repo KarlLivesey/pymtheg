@@ -4,10 +4,7 @@ import type { SqliteGraphStore } from "./store.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import type { ToolchainState } from "./command-toolchain.js";
 import { recordSchema } from "./store-command-record.js";
-import {
-  fingerprintHeader,
-  recordFingerprint,
-} from "./command-fingerprint.js";
+import { fingerprintHeader, recordFingerprint } from "./command-fingerprint.js";
 // v3: stored as a header and path-keyed rows (store-command-record.ts),
 // fingerprinted by chunks (command-fingerprint.ts); an older record reads
 // as no completion, and the next sync publishes v3.
