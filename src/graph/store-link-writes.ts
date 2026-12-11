@@ -56,6 +56,54 @@ export function insertLibraries(link: GraphLink, sql: Sql): void {
     );
 }
 /**
+ * A first index publishes unresolved parse links before analysis. If those
+ * rows still match the incoming ids in order, rewrite their contents in
+ * place. An id names a position, so even the source and kind can change.
+ * Any other layout or prior resolution takes the usual cascade-delete path.
+ */
+function replaceParsedLinks(
+  path: string,
+  links: readonly GraphLink[],
+  sql: Sql,
+  insertLink: (link: GraphLink) => void,
+): void {
+  let prefix = 0;
+  for (const row of sql(
+    "SELECT id,module,origin,resolution FROM graph_links WHERE file=? ORDER BY rowid",
+  ).iterate(path)) {
+    const link = links[prefix];
+    if (
+      row.origin !== "parse" ||
+      row.resolution !== "unresolved" ||
+      !link ||
+      row.id !== link.id ||
+      row.module !== link.module
+    ) {
+      prefix = -1;
+      break;
+    }
+    prefix++;
+  }
+  if (prefix < 0) {
+    count(
+      "store.linkRowsDeleted",
+      Number(sql("DELETE FROM graph_links WHERE file=?").run(path).changes),
+    );
+    prefix = 0;
+  }
+  if (prefix) {
+    const update = sql(
+      "UPDATE graph_links SET source=?,kind=?,body=? WHERE id=?",
+    );
+    for (let i = 0; i < prefix; i++) {
+      const link = links[i]!;
+      update.run(link.sourceId, link.kind, linkBody(link), link.id);
+    }
+    count("store.linkRowsUpdated", prefix);
+  }
+  for (let i = prefix; i < links.length; i++) insertLink(links[i]!);
+}
+/**
  * One file's rows (the record, its parse-failure marker, symbols and links),
  * written inside the store's transaction; `insertLink` writes one link's rows.
  */
@@ -66,10 +114,6 @@ export function writeFileRows(
   sql: Sql,
   insertLink: (link: GraphLink) => void,
 ): void {
-  count(
-    "store.linkRowsDeleted",
-    Number(sql("DELETE FROM graph_links WHERE file=?").run(file.path).changes),
-  );
   sql(
     "INSERT INTO graph_files VALUES (?,?,?) ON CONFLICT(path) DO UPDATE SET body=excluded.body,status=excluded.status",
   ).run(file.path, JSON.stringify(file), file.result.status);
@@ -104,6 +148,8 @@ export function writeFileRows(
     }
     insert.run(symbol.id, file.path, symbol.name, symbol.kind, body);
   }
+  // New sources now exist. Move links off old sources before their deletion.
+  replaceParsedLinks(file.path, facts.links, sql, insertLink);
   const retained = new Set(facts.symbols.map((symbol) => symbol.id));
   for (const id of stored.keys())
     if (!retained.has(id)) sql("DELETE FROM graph_symbols WHERE id=?").run(id);
@@ -112,7 +158,6 @@ export function writeFileRows(
       sql("UPDATE graph_links SET target=NULL WHERE target=?").run(symbol.id);
       sql("DELETE FROM graph_candidates WHERE symbol=?").run(symbol.id);
     }
-  for (const link of facts.links) insertLink(link);
 }
 /** Rewrites the targets, candidates and library targets of the links of
  * `desired` that differ from `current`, each link in one `write` step. */

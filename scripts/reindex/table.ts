@@ -48,7 +48,8 @@ export const work = (r: IndexResult) => ({
   filesWritten: r.counts?.["store.filesWritten"] ?? 0,
   linkRows:
     (r.counts?.["store.linkRowsDeleted"] ?? 0) +
-    (r.counts?.["store.linkRowsInserted"] ?? 0),
+    (r.counts?.["store.linkRowsInserted"] ?? 0) +
+    (r.counts?.["store.linkRowsUpdated"] ?? 0),
   targetsRewritten: r.counts?.["store.linkTargetsRewritten"] ?? 0,
   decoded: r.counts?.["store.fileRecordsDecoded"] ?? 0,
   sql: r.counts?.["store.sqlStatements"] ?? 0,
@@ -181,7 +182,7 @@ if (mode === "fixed") {
   }
 } else {
   console.log(
-    "| pin | step | wall s | CPU s | peak MiB | files hashed | parsed | analysis input files | TS programs | TS files extracted | links to resolve | links compared | files written | link rows deleted+inserted | target rows rewritten | records decoded | SQL statements | equal to cold after revert |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|",
+    "| pin | step | wall s | CPU s | peak MiB | files hashed | parsed | analysis input files | TS programs | TS files extracted | links to resolve | links compared | files written | link rows deleted+inserted+updated | target rows rewritten | records decoded | SQL statements | equal to cold after revert |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|",
   );
   for (const pin of pins) {
     const summary = load(dir!, pin);

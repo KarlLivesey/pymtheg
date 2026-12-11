@@ -235,6 +235,17 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       analysed.data.matches.map((symbol) => [symbol.id, symbol.status]),
       [[outlined.data.matches[0].id, "clean"]],
     );
+    const analysedCallers = await executeGraph({
+      command: "callers",
+      args: ["hello"],
+      root,
+      noSync: true,
+    });
+    assert.deepEqual(
+      analysedCallers.data.links.map((call) => [call.file, call.targetName]),
+      [["src/b.ts", "hello"]],
+    );
+    assert.deepEqual(analysedCallers.data.possibleCallers, []);
     // A query on an auto-sync snapshot keeps what it derived (the parsed
     // completion, the ignore rules, the fingerprint) for the next query on
     // the same snapshot and store; a new snapshot derives its parts again.
