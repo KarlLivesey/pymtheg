@@ -382,7 +382,9 @@ export async function verifying<T>(
  * long check has told what it `read`, every file's path and stat key is
  * compared with that (`folderStats`): the same, the folder is the one it
  * read, as a manifest's stat keys tell a read. The first check begins half
- * a lifetime after now, each later one a lifetime after the one before.
+ * a lifetime after now, each later one half a lifetime after the one
+ * before ended: the newest is then within its lifetime at the load's end,
+ * and no renewal (design-renew.ts) starts while the load's process ends.
  * Each runs on this thread, holding one directory entry at a time, so it
  * adds nothing to this process's memory while the load's own peaks; its
  * mark, the watch's count and the clock, is taken before it starts.
@@ -413,7 +415,7 @@ function checkAlongside(
       }
       vouch.alongside++;
     }
-    timer = setTimeout(() => run(folder), vouchLifetimeMs);
+    timer = setTimeout(() => run(folder), vouchLifetimeMs / 2);
     timer.unref();
   };
   void read.then((folder) => {

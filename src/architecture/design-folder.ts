@@ -21,7 +21,6 @@ import {
   type Dirent,
 } from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash } from "node:crypto";
 import { join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sameStatKey, settledKey, statKey } from "../shared/file-stat.js";
@@ -465,29 +464,47 @@ function designFileNames(
   }
 }
 
-/** Adds a file's path and stat key to `sum`: a digest of a folder's files
- * that is the same however a walk meets them (each pair's digest combined
- * by exclusive or; paths are unique). */
-function addStats(sum: Buffer, path: string, stat: string) {
-  const one = createHash("sha256")
-    .update(path)
-    .update("\u0000")
-    .update(stat)
-    .digest();
-  for (let i = 0; i < one.length; i++) sum[i]! ^= one[i]!;
+/** A digest of a folder's files' paths and stat keys that is the same
+ * however a walk meets them: the files counted, and each file's path and
+ * key hashed into two 32-bit lanes (FNV-1a, and a multiply-xorshift),
+ * summed per lane. A file added, removed, or with its path or key changed
+ * in characters of the same length always changes it (each step of either
+ * hash is one-to-one); any other change leaves it equal with a chance near
+ * 2^-64. Fast enough to take per file as the folder is read: it is the
+ * check a stat key already is, not a defence against a crafted folder. */
+interface StatsSum {
+  files: number;
+  a: number;
+  b: number;
 }
+function addStats(sum: StatsSum, path: string, stat: string) {
+  let a = 0x811c9dc5,
+    b = 0x9747b28c;
+  for (const text of [path, "\u0000", stat])
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      a = Math.imul(a ^ code, 0x01000193);
+      b = Math.imul(b ^ code, 0x5bd1e995);
+      b ^= b >>> 15;
+    }
+  sum.files++;
+  sum.a = (sum.a + a) >>> 0;
+  sum.b = (sum.b + b) >>> 0;
+}
+const statsText = (sum: StatsSum) =>
+  `${sum.files}:${sum.a.toString(16)}:${sum.b.toString(16)}`;
 
-/** The digest of the paths and stat keys (`addStats`) of a folder as read
+/** The digest of the paths and stat keys (`StatsSum`) of a folder as read
  * (`designFiles`), the read having begun at `readAt`; null when a file was
  * modified within `racyNs` before it, or after: its key does not prove it
  * unchanged since (`settledKey`). */
 export function stateStats(state: FolderState, readAt: bigint): string | null {
-  const sum = Buffer.alloc(32);
+  const sum: StatsSum = { files: 0, a: 0, b: 0 };
   for (const [path, file] of state) {
     if (settledKey(file.stat, file.modifiedNs, readAt) === "") return null;
     addStats(sum, path, file.stat);
   }
-  return sum.toString("hex");
+  return statsText(sum);
 }
 
 /** `stateStats` of `root`'s design folder as it is now, from a stat of each
@@ -505,7 +522,7 @@ export function folderStats(root: string): string | null {
   }
   const odd = () => Error("Left to a walk in path order");
   const base = top + sep,
-    sum = Buffer.alloc(32);
+    sum: StatsSum = { files: 0, a: 0, b: 0 };
   let racy = false;
   designFileNames(
     top,
@@ -519,7 +536,7 @@ export function folderStats(root: string): string | null {
     },
     odd,
   );
-  return racy ? null : sum.toString("hex");
+  return racy ? null : statsText(sum);
 }
 
 /** Only files init makes, as init makes them (or some of them, when init
