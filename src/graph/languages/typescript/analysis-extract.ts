@@ -204,8 +204,12 @@ export function groupExtractor(env: GroupExtraction) {
       return "module";
     return "script";
   };
-  /** JavaScript files extracted without the source-order check. */
-  const uncheckedJs = new Set<string>();
+  /**
+   * Set by the first renewal (`checkInOrder`): this project's later files,
+   * in every session, are extracted without the source-order check, so a
+   * project builds its program at most once more for it.
+   */
+  let checksOff = false;
   /**
    * The checker's own check of a JavaScript file, in source order, before
    * extraction asks about it. A JavaScript file's declared types come from
@@ -218,19 +222,15 @@ export function groupExtractor(env: GroupExtraction) {
    * The check may leave the checker in a state extraction would not have
    * produced: it threw, or it turned the checker's flow analysis off for
    * every later question (TS2563, `flowLimit`). Then the session is renewed
-   * (not charged as an overflow rebuild), the file is extracted without
-   * the check, as before, and false is returned. Without a way to see that
-   * report, no file is checked.
+   * (not charged as an overflow rebuild), false is returned, and this file
+   * and the project's later files are extracted without the check, as
+   * before. Without a way to see that report, no file is checked.
    */
-  const checkInOrder = (
-    session: Session,
-    source: ts.SourceFile,
-    path: string,
-  ): boolean => {
+  const checkInOrder = (session: Session, source: ts.SourceFile): boolean => {
     if (
       !flowLimit.watched ||
-      !(source.flags & ts.NodeFlags.JavaScriptFile) ||
-      uncheckedJs.has(path)
+      checksOff ||
+      !(source.flags & ts.NodeFlags.JavaScriptFile)
     )
       return true;
     const reports = flowLimit.reports;
@@ -245,7 +245,8 @@ export function groupExtractor(env: GroupExtraction) {
       threw = true;
     }
     if (!threw && flowLimit.reports === reports) return true;
-    uncheckedJs.add(path);
+    checksOff = true;
+    statistics.renewals++;
     session.renew();
     return false;
   };
@@ -297,7 +298,7 @@ export function groupExtractor(env: GroupExtraction) {
         throw Error(failure ?? "The compiler did not load this source");
       }
       // The rebuilt program has its own source file: start again.
-      if (!checkInOrder(session, source, path))
+      if (!checkInOrder(session, source))
         return extractOnce(session, path, data, diagnostics, renamed, skip);
       if (!provenance.has(session.program))
         provenance.set(
