@@ -21,6 +21,7 @@ import {
 import { storagePath } from "../storage/local.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import { contentHash } from "./identity.js";
+import { fetchesRustDependencies } from "./index-options.js";
 import {
   alwaysExcluded,
   loadSourceFilter,
@@ -173,6 +174,12 @@ export function checkpointSettings(settings: CommandSettings) {
     // Persist only the effective enum, never the local answer's details.
     trust: settings.effectiveTrust,
     toolchains: toolchainOn ? toolchains : "disabled",
+    // The remembered download answer the index's fetch policy falls back to
+    // (index-options.ts); a run's own answer is not settings data.
+    fetchDependencies: fetchesRustDependencies(
+      undefined,
+      settings.dependencies?.rust,
+    ),
     ...(rustManifest === undefined ? {} : { rustManifest }),
     ...(rustAllFeatures && toolchains.rust !== undefined
       ? { rustAllFeatures }

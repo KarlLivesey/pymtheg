@@ -45,7 +45,7 @@ import type {
   ResolutionFile,
 } from "./types.js";
 
-export { storedSize } from "./store-files.js";
+export { storedSize } from "./stored-size.js";
 export {
   GraphIndexStale,
   GraphIndexTakenOver,

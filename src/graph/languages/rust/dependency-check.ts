@@ -8,7 +8,6 @@
 import { readFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import type { DependencyGap } from "../../../project/dependencies.js";
-import { excludedDirectories, walkFiles } from "../../indexer-capture.js";
 import { needsContext } from "../../indexer-common.js";
 import { cacheListing, request } from "./cargo-cache-resolve.js";
 import { unlockedRoots, withDerivedLocks } from "./cargo-derived-lock.js";
@@ -20,7 +19,6 @@ import {
   workspaceFor,
 } from "./cargo-manifest.js";
 import { matchesVersion } from "./cargo-requirement.js";
-import { projectSourceFilter } from "../../commands-settings.js";
 import { hostCargo } from "./cargo-run.js";
 import { cargoHome, missingDependencySources } from "./dependency-source.js";
 import rust from "./index.js";
@@ -220,14 +218,12 @@ function lockOutOfDate(
   return false;
 }
 
+/** `files` are the files an index reads (Git's ignore rules and graph.exclude apply). */
 export async function checkDependencySources(
   root: string,
+  files: readonly string[],
 ): Promise<{ status: "ready" | "missing"; detail: string } | undefined> {
-  // The files an index reads: Git's ignore rules and graph.exclude apply.
-  const filter = await projectSourceFilter(root);
-  const paths = (
-    await walkFiles(root, excludedDirectories(), { filter })
-  ).filter((path) => needsContext(rust, path));
+  const paths = files.filter((path) => needsContext(rust, path));
   if (!paths.includes("Cargo.toml")) return undefined;
   const contexts = await cargoContexts(root, paths);
   const home = cargoHome(process.env);

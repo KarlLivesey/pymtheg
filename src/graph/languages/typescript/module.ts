@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { parseWithinLimit } from "./nesting-limit.js";
-import { contentHash } from "../../index.js";
+import { contentHash } from "../../identity.js";
 import type {
   AnalysisPath,
   AnalyzedFile,

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import ts from "typescript";
-import { matchesPattern } from "../../index.js";
+import { matchesPattern } from "../../registry.js";
 import { CONTEXT_PATTERNS } from "./module-claims.js";
 
 export const LIB_ROOT = "/__pymtheg_typescript_lib__";

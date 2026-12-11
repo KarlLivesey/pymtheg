@@ -62,7 +62,7 @@ export async function dependencyGaps(
 }
 
 /** The files an index reads: Git's ignore rules and graph.exclude apply. */
-async function walkedFiles(root: string): Promise<string[]> {
+export async function walkedFiles(root: string): Promise<string[]> {
   const { projectSourceFilter } = await import("../graph/commands-settings.js");
   const filter = await projectSourceFilter(root);
   return walkFiles(root, excludedDirectories(), { filter });
