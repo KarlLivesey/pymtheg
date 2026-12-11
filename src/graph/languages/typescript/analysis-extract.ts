@@ -203,6 +203,38 @@ export function groupExtractor(env: GroupExtraction) {
       return "module";
     return "script";
   };
+  /** JavaScript files whose source-order check threw (see `checkInOrder`). */
+  const uncheckedJs = new Set<string>();
+  /**
+   * The checker's own check of a JavaScript file, in source order, before
+   * extraction asks about it. A JavaScript file's declared types come from
+   * flow analysis (untyped `var`s, IIFE parameters, assignments), and the
+   * checker keeps those answers when it meets them in source order, as tsc
+   * does; extraction's lookups, out of that order, repeat long flow walks
+   * (swc's 11 MB checked-in bundle: over 25 minutes against seconds for
+   * tsc). Answers are the same; only the order the checker computes them
+   * in changes. A check that throws leaves the checker untrusted: it is
+   * rebuilt (false) and the file is extracted without this check, as before.
+   */
+  const checkInOrder = (
+    session: Session,
+    source: ts.SourceFile,
+    path: string,
+  ): boolean => {
+    if (!ts.isSourceFileJS(source) || uncheckedJs.has(path)) return true;
+    try {
+      (
+        session.checker as ts.TypeChecker & {
+          getDiagnostics(file: ts.SourceFile): readonly ts.Diagnostic[];
+        }
+      ).getDiagnostics(source);
+      return true;
+    } catch {
+      uncheckedJs.add(path);
+      session.rebuild();
+      return false;
+    }
+  };
   /**
    * One extraction attempt. An exception becomes plain data: it holds
    * the compiler's stack frames and through them the checker, which a
@@ -250,6 +282,9 @@ export function groupExtractor(env: GroupExtraction) {
         // Anything else the compiler threw is an internal error.
         throw Error(failure ?? "The compiler did not load this source");
       }
+      // The rebuilt program has its own source file: start again.
+      if (!checkInOrder(session, source, path))
+        return extractOnce(session, path, data, diagnostics, renamed, skip);
       if (!provenance.has(session.program))
         provenance.set(
           session.program,
