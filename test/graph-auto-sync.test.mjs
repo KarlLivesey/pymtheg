@@ -581,7 +581,8 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       // A Rust edit's scoped run keeps what the stored analysis read from
       // Cargo's cache, with its own reads: a TypeScript edit after it skips
       // Rust. A manifest edit runs it.
-      const rustEdit = "pub fn a() -> u32 {\n    ext::thing() + ext::thing()\n}\n";
+      const rustEdit =
+        "pub fn a() -> u32 {\n    ext::thing() + ext::thing()\n}\n";
       assert.equal(await goEdit("a Rust edit", "src/lib.rs", rustEdit), false);
       assert.ok(lastCounts["analyze.rust.scopedFiles"]);
       const tsEdit = "export const a = 2;\n";
