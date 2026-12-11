@@ -35,6 +35,7 @@ import {
   ownerToken,
 } from "./owned-processes.ts";
 import { running } from "./process-safety.ts";
+import { killGroup } from "../dist/backends/child-groups.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   toolchainWorkDirectory,
@@ -117,14 +118,23 @@ async function trustedProject(root) {
  * group, and its child is in that group. C-50 review: it is found by its
  * command line (its script is in the ready file's folder), not only through
  * the ready file, so a fake go that never became ready is killed too.
+ * Without /proc (macOS) neither proof can be read; the ready file in this
+ * test's own scratch folder, written by the fake go itself, is the proof
+ * then, and its group is killed by the pid it wrote.
  */
 function killFake(ready) {
   const marker = dirname(ready);
+  let go;
   try {
-    killReported(JSON.parse(readFileSync(ready, "utf8")).go, marker, owner);
+    go = JSON.parse(readFileSync(ready, "utf8")).go;
   } catch {
     /* never written whole */
   }
+  if (!existsSync("/proc/self/stat")) {
+    killGroup(go);
+    return;
+  }
+  killReported(go, marker, owner);
   // Only the fake go this test started (test/owned-processes.ts).
   killMarked(marker, owner);
 }
