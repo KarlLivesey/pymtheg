@@ -344,8 +344,7 @@ export function schemaCurrent(db: DatabaseSync): boolean {
     return (
       schema === GRAPH_SCHEMA &&
       graphObjects.every(
-        (name) =>
-          names.has(name) || (marked && deferredIndexes.includes(name)),
+        (name) => names.has(name) || (marked && deferredIndexes.includes(name)),
       ) &&
       names.has("graph_index_dirty_graph_files_INSERT") &&
       names.has("graph_rollup_member_removed") &&

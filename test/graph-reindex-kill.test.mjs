@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
@@ -41,6 +42,18 @@ const killAt = (root, n) =>
     process_.on("close", (code, signal) => resolve({ code, signal, out }));
   });
 
+/** A store's tables, indexes and triggers, with their SQL. */
+function schemaObjects(path) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    return db
+      .prepare("SELECT type,name,sql FROM sqlite_master ORDER BY type,name")
+      .all();
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Indexes `files`, applies `edit`, and kills the re-index after its first,
  * middle, second-to-last and last write, each on a fresh copy, then checks
@@ -67,6 +80,10 @@ async function killPoints(files, edit) {
       graphStore.close(coldStore);
     }
     const cold = storeRows(coldPath);
+    // A cold index builds the indexes it deferred before it finishes.
+    const emptyPath = join(base, "empty.sqlite");
+    graphStore.close(openSqliteGraphStore(emptyPath, project));
+    assert.deepEqual(schemaObjects(coldPath), schemaObjects(emptyPath));
     // How many writes the re-index makes when nothing kills it.
     const whole = join(base, "whole");
     cpSync(start, whole, { recursive: true });
