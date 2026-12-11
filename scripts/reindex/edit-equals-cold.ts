@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // C-38: one case edit (cases.json: comment, body or export) on a fresh copy
 // of a pin, re-indexed as the CLI does, must leave the store equal row for
-// row to a cold index of the edited tree (measure.mjs compares only after
+// row to a cold index of the edited tree (measure.ts compares only after
 // the edit is reverted). Prints the differences, if any, and the run's
 // TypeScript counters.
-//   node scripts/reindex/edit-equals-cold.mjs <dist> <scratch> <repo id> <edit> <work label>
+//   node scripts/reindex/edit-equals-cold.ts <dist> <scratch> <repo id> <edit> <work label>
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
 import {
@@ -15,12 +15,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { compareRows, storeRows } from "./dump.mjs";
+import { compareRows, storeRows } from "./dump.ts";
 
 const [distArg, scratch, id, edit, label] = process.argv.slice(2);
 if (!label || !["comment", "body", "export"].includes(edit))
   throw Error(
-    "usage: edit-equals-cold.mjs <dist> <scratch> <repo id> <edit> <work label>",
+    "usage: edit-equals-cold.ts <dist> <scratch> <repo id> <edit> <work label>",
   );
 const dist = resolve(distArg);
 const here = new URL(".", import.meta.url).pathname;
@@ -45,7 +45,7 @@ execFileSync(
   [join(dist, "cli/main.js"), "init", ".", "--name", name, "--format", "json"],
   { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
 );
-node("index-once.mjs", root, join(base, "first.json"));
+node("index-once.ts", root, join(base, "first.json"));
 const path = join(root, pin.file);
 const original = readFileSync(path, "utf8");
 const anchor = original.indexOf(pin.anchor);
@@ -68,17 +68,17 @@ if (process.argv.includes("--profile"))
       base,
       "--cpu-prof-name",
       "edited.cpuprofile",
-      join(here, "index-once.mjs"),
+      join(here, "index-once.ts"),
       dist,
       root,
       join(base, "edited.json"),
     ],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
-else node("index-once.mjs", root, join(base, "edited.json"));
+else node("index-once.ts", root, join(base, "edited.json"));
 const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
 const cold = join(base, "cold.sqlite");
-node("cold-once.mjs", root, cold, storeRows(graph).project[0]);
+node("cold-once.ts", root, cold, storeRows(graph).project[0]);
 const differences = compareRows(storeRows(graph), storeRows(cold));
 const edited = JSON.parse(readFileSync(join(base, "edited.json"), "utf8"));
 console.log(

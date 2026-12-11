@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// C-35: the change note's tables from measure.mjs results.
-//   node scripts/store-cost/table.mjs <before dir> <after dir> <before disk dir> <after disk dir> <pin>...
+// C-35: the change note's tables from measure.ts results.
+//   node scripts/store-cost/table.ts <before dir> <after dir> <before disk dir> <after disk dir> <pin>...
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

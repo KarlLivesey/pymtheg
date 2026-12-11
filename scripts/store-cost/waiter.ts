@@ -6,8 +6,8 @@
 // busy wait, then leaves the turnstile; then it rolls back, so the index's
 // rows and run are not changed. It records how long it waited for the lock
 // and any error ("database is locked"). The waits are observations; with
-// measure.mjs's commit times they give the number of batches each spanned.
-//   node scripts/store-cost/waiter.mjs <graph.sqlite> <pid> <out.json> [--turnstile]
+// measure.ts's commit times they give the number of batches each spanned.
+//   node scripts/store-cost/waiter.ts <graph.sqlite> <pid> <out.json> [--turnstile]
 import "../isolated-home.mjs";
 import { existsSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";

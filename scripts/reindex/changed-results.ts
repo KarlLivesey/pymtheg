@@ -2,7 +2,7 @@
 // Which stored file results an edit changed, and in what (C-22 diagnosis):
 // compares graph_files bodies of two stores and, for each changed file other
 // than the edited one, the first differing JSON paths of its result.
-//   node scripts/reindex/changed-results.mjs <before.sqlite> <after.sqlite> [limit]
+//   node scripts/reindex/changed-results.ts <before.sqlite> <after.sqlite> [limit]
 import "../isolated-home.mjs";
 import { DatabaseSync } from "node:sqlite";
 

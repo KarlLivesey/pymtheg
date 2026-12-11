@@ -11,7 +11,7 @@
 //   temp-memory-at-begin  MEMORY only while each write transaction begins
 //   at-begin-savepoint  the same, with each file's writes in a savepoint
 // Prints microseconds per row. Timings are observations.
-//   node scripts/store-cost/micro.mjs <dist> <dir> [files] [per]
+//   node scripts/store-cost/micro.ts <dist> <dir> [files] [per]
 import "../isolated-home.mjs";
 import { existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";

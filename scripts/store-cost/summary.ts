@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// C-35: a readable summary of one or more measure.mjs results: totals, the
+// C-35: a readable summary of one or more measure.ts results: totals, the
 // largest tables and indexes, the costliest statements, the store stages,
 // and main-thread CPU profile self time by source file (V8 samples).
-//   node scripts/store-cost/summary.mjs <result.json>... [--top N]
+//   node scripts/store-cost/summary.ts <result.json>... [--top N]
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
 

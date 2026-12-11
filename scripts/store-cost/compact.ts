@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// C-35: a compact copy of measure.mjs results for the evidence folder:
+// C-35: a compact copy of measure.ts results for the evidence folder:
 // totals, the 15 costliest statements, every table and index size, the
 // stages above 0.5 s and the row digests. Prints one JSON document.
-//   node scripts/store-cost/compact.mjs <label>=<result.json>...
+//   node scripts/store-cost/compact.ts <label>=<result.json>...
 import "../isolated-home.mjs";
 import { existsSync, readFileSync } from "node:fs";
 

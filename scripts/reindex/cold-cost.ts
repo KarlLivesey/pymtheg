@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // C-22 cold-index cost, one run at a time, alternating builds: each run is a
-// fresh process (cold-once.mjs) under GNU time, its store a new file in
+// fresh process (cold-once.ts) under GNU time, its store a new file in
 // <store dir> (removed after the run), the source the pristine pin.
-//   node scripts/reindex/cold-cost.mjs <store dir> <out.json> <rounds> <label[@cache-pages]=dist>... [--exact] [--ignore-versions] -- <pin dir>...
+//   node scripts/reindex/cold-cost.ts <store dir> <out.json> <rounds> <label[@cache-pages]=dist>... [--exact] [--ignore-versions] -- <pin dir>...
 import "../isolated-home.mjs";
 import { spawnSync } from "node:child_process";
 import {
@@ -20,7 +20,7 @@ import {
   withoutGoSurface,
   withoutVersions,
   withRustVersion,
-} from "./dump.mjs";
+} from "./dump.ts";
 
 const args = process.argv.slice(2);
 const compareGo = args.includes("--go-surface");
@@ -58,7 +58,7 @@ for (const pin of pins) {
           "-f",
           "C22TIME %e %U %S %M",
           process.execPath,
-          join(here, "cold-once.mjs"),
+          join(here, "cold-once.ts"),
           dist,
           pin,
           store,

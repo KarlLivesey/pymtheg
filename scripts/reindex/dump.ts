@@ -4,7 +4,7 @@
 // the project id (symbol and link ids hash it); everything else is compared
 // as stored: files with their results, symbols, links with reasons and
 // targets, candidates, library targets, context files and failure markers.
-//   node scripts/reindex/dump.mjs <graph.db> <other graph.db>   (compare)
+//   node scripts/reindex/dump.ts <graph.db> <other graph.db>   (compare)
 import { DatabaseSync } from "node:sqlite";
 
 const TABLES = {

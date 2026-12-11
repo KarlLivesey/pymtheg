@@ -3,7 +3,7 @@
 // the CLI changes. With the journal chosen before the run's baseline, the
 // answer must be SQLite's file change counter (24-27) and its copy (92-95)
 // only.
-//   node scripts/reindex/journal-bytes.mjs <dist> <project root>
+//   node scripts/reindex/journal-bytes.ts <dist> <project root>
 import "../isolated-home.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";

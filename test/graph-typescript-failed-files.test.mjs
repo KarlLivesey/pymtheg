@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { dirname, join } from "node:path";
 import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
 import { project, registry } from "./graph-typescript-fixture.ts";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 test("a file nested past the index's limit fails only that file, the same way on every run", async () => {

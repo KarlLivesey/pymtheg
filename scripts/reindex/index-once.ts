@@ -2,7 +2,7 @@
 // One `graph index` in a fresh process, exactly as the CLI runs it (same
 // entry point, an abort signal, progress on), recording the C-22 work
 // counters, per-stage times, CPU time and peak memory.
-//   node scripts/reindex/index-once.mjs <dist dir> <project root> <out.json>
+//   node scripts/reindex/index-once.ts <dist dir> <project root> <out.json>
 import "../isolated-home.mjs";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 const [dist, root, out] = process.argv.slice(2);
 if (!dist || !root || !out)
-  throw Error("usage: index-once.mjs <dist> <root> <out.json>");
+  throw Error("usage: index-once.ts <dist> <root> <out.json>");
 const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
 const totalCpu = process.cpuUsage();
 const { executeGraph } = await load("graph/commands.js");

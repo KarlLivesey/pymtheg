@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { compareRows, storeRows } from "../reindex/dump.mjs";
+import { compareRows, storeRows } from "../reindex/dump.ts";
 import { meaningRows, written, type Rows } from "./meaning.ts";
 
 type Repo = { id: string; url: string; commit: string };
@@ -129,7 +129,7 @@ const here = new URL(".", import.meta.url).pathname;
 const index = (metrics: string) =>
   execFileSync(
     process.execPath,
-    [join(here, "../reindex/index-once.mjs"), dist, root, metrics],
+    [join(here, "../reindex/index-once.ts"), dist, root, metrics],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
 execFileSync(

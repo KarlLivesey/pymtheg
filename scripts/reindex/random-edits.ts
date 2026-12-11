@@ -2,24 +2,24 @@
 // C-22 equality check on a real pin: seeded random single-file edits, each
 // followed by an incremental `graph index` (a fresh process, as the CLI) and
 // a cold index of the same tree into a new store with the same project id;
-// the two stores must be identical row for row (dump.mjs).
-//   node scripts/reindex/random-edits.mjs <dist> <scratch> <repo id> <seed> <count> <out.json>
+// the two stores must be identical row for row (dump.ts).
+//   node scripts/reindex/random-edits.ts <dist> <scratch> <repo id> <seed> <count> <out.json>
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { compareRows, setPageCache, storeRows } from "./dump.mjs";
-import { goEditor } from "./random-edits-go.mjs";
-import { rustEditor } from "./random-edits-rust.mjs";
-import { siblingEditor } from "./random-edits-sibling.mjs";
+import { compareRows, setPageCache, storeRows } from "./dump.ts";
+import { goEditor } from "./random-edits-go.ts";
+import { rustEditor } from "./random-edits-rust.ts";
+import { siblingEditor } from "./random-edits-sibling.ts";
 
 const [distArg, scratch, id, seedArg, countArg, outArg, ...flags] =
   process.argv.slice(2);
 if (!outArg)
   throw Error(
-    "usage: random-edits.mjs <dist> <scratch> <repo id> <seed> <count> <out.json> [--resume] [--store-dir DIR] [--cache-pages N] [--command] [--scoped-mix] [--more-go] [--gomod-meaning] [--name-delta] [--no-edit-runs] [--mcp] [--sync] [--readable] [--files LIST.json]",
+    "usage: random-edits.ts <dist> <scratch> <repo id> <seed> <count> <out.json> [--resume] [--store-dir DIR] [--cache-pages N] [--command] [--scoped-mix] [--more-go] [--gomod-meaning] [--name-delta] [--no-edit-runs] [--mcp] [--sync] [--readable] [--files LIST.json]",
   );
 const dist = resolve(distArg);
 const expectedSteps = Number(countArg);
@@ -262,12 +262,12 @@ function childUsage() {
 }
 async function incremental(metrics) {
   if (mcp) return await incrementalMcp(metrics);
-  if (!temporary || command) return run("index-once.mjs", root, metrics);
+  if (!temporary || command) return run("index-once.ts", root, metrics);
   clearStore(temporary);
   try {
     if (existsSync(graph)) copyFileSync(graph, temporary);
     prepareStore(temporary);
-    run("cold-once.mjs", root, temporary, directId, metrics);
+    run("cold-once.ts", root, temporary, directId, metrics);
     copyFileSync(temporary, `${graph}.tmp`);
     renameSync(`${graph}.tmp`, graph);
   } finally {
@@ -415,7 +415,7 @@ for (let step = 0; step < expectedSteps; step++) {
   let coldRows;
   try {
     prepareStore(cold);
-    run("cold-once.mjs", root, cold, projectId);
+    run("cold-once.ts", root, cold, projectId);
     coldRows = storeRows(cold);
     differences = compareRows(storeRows(graph), coldRows);
   } finally {
@@ -440,7 +440,7 @@ for (let step = 0; step < expectedSteps; step++) {
   }
   if (command) {
     const before = readFileSync(graph);
-    run("index-once.mjs", root, join(base, `no-edit-${step}.json`));
+    run("index-once.ts", root, join(base, `no-edit-${step}.json`));
     const again = JSON.parse(
       readFileSync(join(base, `no-edit-${step}.json`), "utf8"),
     );

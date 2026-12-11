@@ -23,9 +23,9 @@ churn() {
 }
 churn &
 pid=$!
-node "$here/index-once.mjs" "$dist" "$root" "$out.index.json"
+node "$here/index-once.ts" "$dist" "$root" "$out.index.json"
 kill "$pid"
 wait "$pid" 2>/dev/null
 for f in "${files[@]}"; do [ -e "$f.c22link" ] && rm "$f.c22link"; done
-node "$here/dump.mjs" "$root/.pymtheg/rebuildable/graph.sqlite" "$cold" > "$out"
+node "$here/dump.ts" "$root/.pymtheg/rebuildable/graph.sqlite" "$cold" > "$out"
 echo "differences: $(node -e 'const d=require(process.argv[1]);console.log(JSON.stringify(d.map(x=>[x.table,x.onlyIncremental,x.onlyCold])))' "$out")"

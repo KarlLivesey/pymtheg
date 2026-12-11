@@ -3,9 +3,9 @@
 // each one-file edit (comment, body, export) followed by a re-index, each
 // reverted and re-indexed again. After every revert the store must equal the
 // cold store row for row (a free equality check of the incremental path).
-// Each index runs in a fresh process (index-once.mjs), as the CLI does.
+// Each index runs in a fresh process (index-once.ts), as the CLI does.
 //   (a Go pin may also give `signature` and `import` edits: cases.json)
-//   node scripts/reindex/measure.mjs <dist> <scratch> <repo id> <out dir> [--profile edit,...] [--cold-store FILE | --store-dir DIR] [--edits edit,...] [--seed-checkpoint]
+//   node scripts/reindex/measure.ts <dist> <scratch> <repo id> <out dir> [--profile edit,...] [--cold-store FILE | --store-dir DIR] [--edits edit,...] [--seed-checkpoint]
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
 import {
@@ -18,7 +18,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { compareRows, storeRows } from "./dump.mjs";
+import { compareRows, storeRows } from "./dump.ts";
 
 const args = process.argv.slice(2);
 const profileAt = args.indexOf("--profile");
@@ -35,7 +35,7 @@ const seedCheckpoint = args.includes("--seed-checkpoint");
 if (seedCheckpoint) args.splice(args.indexOf("--seed-checkpoint"), 1);
 const [distArg, scratch, id, outArg] = args;
 if (!distArg || !scratch || !id || !outArg)
-  throw Error("usage: measure.mjs <dist> <scratch> <repo id> <out dir>");
+  throw Error("usage: measure.ts <dist> <scratch> <repo id> <out dir>");
 const dist = resolve(distArg);
 const out = resolve(outArg);
 const here = new URL(".", import.meta.url).pathname;
@@ -71,7 +71,7 @@ function index(step) {
     : [];
   execFileSync(
     process.execPath,
-    [...flags, join(here, "index-once.mjs"), dist, root, file],
+    [...flags, join(here, "index-once.ts"), dist, root, file],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
   results[step] = JSON.parse(readFileSync(file, "utf8"));
@@ -90,7 +90,7 @@ if (storeDir) {
   try {
     execFileSync(
       process.execPath,
-      [join(here, "cold-once.mjs"), dist, root, temporary, `measure-${name}`],
+      [join(here, "cold-once.ts"), dist, root, temporary, `measure-${name}`],
       { stdio: ["ignore", "ignore", "inherit"] },
     );
     mkdirSync(dirname(graph), { recursive: true });

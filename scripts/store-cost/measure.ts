@@ -12,7 +12,7 @@
 //   --variant temp-memory         the store's connection keeps temporary files
 //                                 (statement journals) in memory
 // Timings are observations; counts are deterministic.
-//   node scripts/store-cost/measure.mjs <dist> <root> <graph.sqlite> <out.json> [--variant V]
+//   node scripts/store-cost/measure.ts <dist> <root> <graph.sqlite> <out.json> [--variant V]
 import "../isolated-home.mjs";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -22,7 +22,7 @@ import sqlite from "node:sqlite";
 const [dist, root, graph, out, ...flags] = process.argv.slice(2);
 if (!out)
   throw Error(
-    "usage: measure.mjs <dist> <root> <graph.sqlite> <out.json> [--variant V]",
+    "usage: measure.ts <dist> <root> <graph.sqlite> <out.json> [--variant V]",
   );
 const variantAt = flags.indexOf("--variant");
 // Variants combine with "+", for example temp-memory+late-indexes.

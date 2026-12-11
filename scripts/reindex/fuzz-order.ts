@@ -19,7 +19,7 @@
 // The run is bounded by the edit count, never by time. Everything follows
 // from the seed: the same seed gives the same workspaces, edits and orders.
 //
-//   node scripts/reindex/fuzz-order.mjs <dist> <seed> <edits> [out.json] [--session]
+//   node scripts/reindex/fuzz-order.ts <dist> <seed> <edits> [out.json] [--session]
 //
 // --session: each workspace's incremental indexes run in one index session
 // that may keep a program (C-45, as the sync child process's), so the Rust
@@ -31,7 +31,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { compareRows, storeRows } from "./dump.mjs";
+import { compareRows, storeRows } from "./dump.ts";
 
 /** A small seeded generator (mulberry32). */
 export function rng(seed) {
@@ -619,7 +619,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     (arg) => arg !== "--session",
   );
   if (!dist || !seedArg || !editsArg)
-    throw Error("usage: fuzz-order.mjs <dist> <seed> <edits> [out.json]");
+    throw Error("usage: fuzz-order.ts <dist> <seed> <edits> [out.json]");
   const result = await fuzz({
     dist,
     seed: Number(seedArg),

@@ -5,17 +5,17 @@
 // as the CLI), a copy of its store, then `warmRuns` re-indexes, each compared
 // row for row with the cold copy. A second cold index into a new store with
 // the same project id shows whether cold itself reproduces.
-//   node scripts/reindex/no-edit.mjs <dist> <root> <work dir> <out.json> [warm runs]
+//   node scripts/reindex/no-edit.ts <dist> <root> <work dir> <out.json> [warm runs]
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { compareRows, storeRows } from "./dump.mjs";
+import { compareRows, storeRows } from "./dump.ts";
 
 const [distArg, root, work, out, runsArg] = process.argv.slice(2);
 if (!out)
   throw Error(
-    "usage: no-edit.mjs <dist> <root> <work dir> <out.json> [warm runs]",
+    "usage: no-edit.ts <dist> <root> <work dir> <out.json> [warm runs]",
   );
 const dist = resolve(distArg);
 const here = new URL(".", import.meta.url).pathname;
@@ -39,7 +39,7 @@ if (existsSync(graph)) throw Error(`${graph} exists: start from no graph`);
 const index = (name) => {
   execFileSync(
     process.execPath,
-    [join(here, "index-once.mjs"), dist, root, join(work, `${name}.json`)],
+    [join(here, "index-once.ts"), dist, root, join(work, `${name}.json`)],
     { stdio: ["ignore", "ignore", "inherit"] },
   );
 };
@@ -59,7 +59,7 @@ for (let run = 1; run <= Number(runsArg ?? 1); run++) {
 const again = join(work, "cold-again.sqlite");
 execFileSync(
   process.execPath,
-  [join(here, "cold-once.mjs"), dist, root, again, coldRows.project[0]],
+  [join(here, "cold-once.ts"), dist, root, again, coldRows.project[0]],
   { stdio: ["ignore", "ignore", "inherit"] },
 );
 const differences = compareRows(storeRows(again), coldRows, 20);

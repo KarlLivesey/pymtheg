@@ -12,10 +12,10 @@ job() {
   set -- $1
   local kind=$1 dist=${!2} id=$3
   if [ "$kind" = measure ]; then
-    node scripts/reindex/measure.mjs "$dist" "$PYM_SCRATCH" "$id" "$OUT/$4" \
+    node scripts/reindex/measure.ts "$dist" "$PYM_SCRATCH" "$id" "$OUT/$4" \
       --profile body,export > "$OUT/log.$4.${id//\//_}.txt" 2>&1
   else
-    node scripts/reindex/random-edits.mjs "$dist" "$PYM_SCRATCH" "$id" "$4" "$5" \
+    node scripts/reindex/random-edits.ts "$dist" "$PYM_SCRATCH" "$id" "$4" "$5" \
       "$OUT/random.${id//\//_}.json" > "$OUT/log.random.${id//\//_}.txt" 2>&1
   fi
   echo "done: $*"

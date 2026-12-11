@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 // A cold index of <root> into a new store at <graph.sqlite> with the given
 // project id (ids hash it), with the options `graph index` uses, so the store
-// can be compared row for row with an incremental one (dump.mjs).
-//   node scripts/reindex/cold-once.mjs <dist> <root> <graph.sqlite> <project id>
+// can be compared row for row with an incremental one (dump.ts).
+//   node scripts/reindex/cold-once.ts <dist> <root> <graph.sqlite> <project id>
 import "../isolated-home.mjs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [dist, root, graph, projectId, metrics] = process.argv.slice(2);
 if (!dist || !root || !graph || !projectId)
-  throw Error("usage: cold-once.mjs <dist> <root> <graph.sqlite> <project id>");
+  throw Error("usage: cold-once.ts <dist> <root> <graph.sqlite> <project id>");
 const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
 const graphStore = await load("graph/store.js");
 const { discoverLanguages, indexProject, openSqliteGraphStore } =

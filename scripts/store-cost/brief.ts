@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-// C-37: one line per measure.mjs result: wall, CPU, SQL, commits and their
+// C-37: one line per measure.ts result: wall, CPU, SQL, commits and their
 // time, the final checkpoint on close, the longest write-lock hold, bytes
 // written and peak RSS.
-//   node scripts/store-cost/brief.mjs <result.json>...
+//   node scripts/store-cost/brief.ts <result.json>...
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 

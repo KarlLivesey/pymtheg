@@ -16,8 +16,8 @@ for suffix in "" -wal -shm; do
   if [ -e "$store$suffix" ]; then rm "$store$suffix"; fi
 done
 node --cpu-prof --cpu-prof-dir="$outdir/profiles-$label" \
-  "$(dirname "$0")/measure.mjs" "$dist" "$pin" "$store" "$outdir/$label.json" --variant "$variant"
-node "$(dirname "$0")/rows.mjs" "$store" > "$outdir/$label.rows"
+  "$(dirname "$0")/measure.ts" "$dist" "$pin" "$store" "$outdir/$label.json" --variant "$variant"
+node "$(dirname "$0")/rows.ts" "$store" > "$outdir/$label.rows"
 for suffix in "" -wal -shm; do
   if [ -e "$store$suffix" ]; then rm "$store$suffix"; fi
 done

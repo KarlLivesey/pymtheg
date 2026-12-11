@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Prints the C-22 tables from measure.mjs output directories.
-//   node scripts/reindex/table.mjs <out dir> [stages <pin> <step>] [compare <after dir>] [fixed <after dir>]
+// Prints the C-22 tables from measure.ts output directories.
+//   node scripts/reindex/table.ts <out dir> [stages <pin> <step>] [compare <after dir>] [fixed <after dir>]
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
