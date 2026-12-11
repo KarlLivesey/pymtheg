@@ -5,6 +5,9 @@
 //
 //   pymtheg-dev --name r1f-xxxx -- node scripts/acceptance/selftest.ts [--out DIR] [--parallel 6] [--commit SHA]
 //
+// For a quick loop: --cases control,check-exits-0 runs only those cases, and
+// --tarball PATH reuses a packed tarball instead of building one.
+//
 // 1. Checks the Java/Quint/TLC wording matcher against fixed positive and
 //    negative strings (e.g. "JavaScript" must not match, JAVA_HOME must).
 // 2. Builds the release tarball once (run.ts --pack-only).
@@ -23,7 +26,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -85,8 +90,12 @@ function harness(args: string[]) {
     child.on("close", (code) => done({ code, out }));
   });
 }
-log("building the release tarball");
-const pack = await harness(["--pack-only"]);
+const STARTED = Date.now();
+const given = opt<string | null>("--tarball", null);
+log(given ? `reusing ${given}` : "building the release tarball");
+const pack = given
+  ? { code: 0, out: `TARBALL=${resolve(given)}` }
+  : await harness(["--pack-only"]);
 const tarball = /TARBALL=(\S+)/.exec(pack.out)?.[1];
 if (pack.code !== 0 || !tarball) {
   console.error(pack.out.slice(-3000));
@@ -98,30 +107,44 @@ spawnSync("tar", ["-xzf", tarball, "-C", pristine], { stdio: "inherit" });
 
 // ---------------------------------------------------------------- 3. sabotage
 
-/** Replace exactly one match of `pattern` (string or RegExp), or refuse. */
 /** Files each sabotage changed: each must still parse, or a syntax slip would read as "caught". */
 const touched = new Set<string>();
+/**
+ * Replace exactly one match of `pattern` (string or RegExp) in `where`, a
+ * file or a folder of the package whose .js files are searched together (so
+ * an anchor survives code moving between files), or refuse.
+ */
 function patch(
   dir: string,
-  file: string,
+  where: string,
   pattern: string | RegExp,
-  replacement: string,
+  replacement: string | ((match: string) => string),
 ) {
-  const path = join(dir, "package", file);
-  touched.add(path);
-  const text = readFileSync(path, "utf8");
+  const root = join(dir, "package", where);
+  const files = statSync(root).isDirectory()
+    ? readdirSync(root, { recursive: true, encoding: "utf8" })
+        .filter((f) => f.endsWith(".js"))
+        .map((f) => join(root, f))
+    : [root];
   const re =
     typeof pattern === "string"
       ? new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")
       : new RegExp(pattern.source, "g");
-  const count = [...text.matchAll(re)].length;
-  if (count !== 1)
+  const hits = files.flatMap((path) => {
+    const text = readFileSync(path, "utf8");
+    return [...text.matchAll(re)].map(() => ({ path, text }));
+  });
+  if (hits.length !== 1)
     throw Error(
-      `sabotage anchor found ${count} times in ${file}: ${String(pattern).slice(0, 60)}`,
+      `sabotage anchor found ${hits.length} times in ${where}: ${String(pattern).slice(0, 60)}`,
     );
+  const { path, text } = hits[0]!;
+  touched.add(path);
   writeFileSync(
     path,
-    text.replace(re, () => replacement),
+    text.replace(re, (m) =>
+      typeof replacement === "string" ? replacement : replacement(m),
+    ),
   );
 }
 /** Insert code at the top of the CLI entry point, after its shebang. */
@@ -133,20 +156,15 @@ function prelude(dir: string, code: string) {
     throw Error("dist/cli/main.js has no shebang line");
   writeFileSync(path, [shebang, code, ...rest].join("\n"));
 }
-/** Make an MCP tool's handler throw: the first `async (…) => {` after its registration name. */
+/** Make an MCP tool's handler throw: the first `async (…) => {` after its `registerTool("name"`, before the next registration. */
 function toolThrows(dir: string, name: string) {
-  const path = join(dir, "package/dist/mcp/server.js");
-  touched.add(path);
-  const text = readFileSync(path, "utf8");
-  const at = text.indexOf(`"${name}"`);
-  const m = at < 0 ? null : /async \([^)]*\) => \{/.exec(text.slice(at));
-  if (!m) throw Error(`${name} handler not found`);
-  const cut = at + m.index + m[0].length;
-  writeFileSync(
-    path,
-    text.slice(0, cut) +
-      ` throw new Error("sabotaged ${name}");` +
-      text.slice(cut),
+  patch(
+    dir,
+    "dist/mcp",
+    new RegExp(
+      `registerTool\\("${name}",(?:(?!registerTool\\()[^])*?async \\([^)]*\\) => \\{`,
+    ),
+    (m) => `${m} throw new Error("sabotaged ${name}");`,
   );
 }
 const GRAPH_JSON = 'JSON.stringify(response) + "\\n"';
@@ -280,7 +298,7 @@ const SABOTAGES: Sabotage[] = [
     apply: (d) =>
       patch(
         d,
-        "dist/semantic/core.js",
+        "dist/semantic",
         /did you mean \$\{match\}\?/,
         "did you mean ${match} instead?",
       ),
@@ -346,11 +364,12 @@ const SABOTAGES: Sabotage[] = [
     what: "the built-in engine turns a violation into no_counterexample",
     expect: ["verify-violation"],
     apply: (d) =>
+      // The invariant verdict: the one whose next branch is a length proof.
       patch(
         d,
-        "dist/backends/adapter.js",
-        /outcome: violation\s*\?\s*"counterexample"/,
-        'outcome: false ? "counterexample"',
+        "dist/backends",
+        /outcome: violation\s*\?\s*"counterexample"\s*:\s*proved/,
+        'outcome: false ? "counterexample" : proved',
       ),
   },
   {
@@ -376,10 +395,11 @@ const SABOTAGES: Sabotage[] = [
     what: "`add` reports created but stores no link",
     expect: ["mcp-requirement_links-add-go", "link-add-go"],
     apply: (d) =>
+      // The single add's write (CLI `link add` and MCP add both make one).
       patch(
         d,
-        "dist/architecture/code-links.js",
-        /store!?\.writeCodeLink\(key, value, true\)/,
+        "dist/architecture",
+        /await writeStoreCodeLink\(store, prepared\.key, prepared\.value, true\)/,
         '({ id: "sabotaged-link", changed: true })',
       ),
   },
@@ -448,9 +468,11 @@ const SABOTAGES: Sabotage[] = [
     apply: (d) =>
       patch(
         d,
-        "dist/mcp/links-view.js",
-        /tables\.symbols = \(result\.symbols \?\? \[\]\)\.map\(\(s\) => symbol\(s\)\);/,
-        'tables.symbols = (result.symbols ?? []).map((s) => symbol(s)).concat([{ ref: null, language: "rust", path: "engine/src/discount.rs", kind: "function", identity: "apply_discount", name: "apply_discount", line: 1 }]);',
+        "dist/mcp",
+        /tables\.symbols = \(result\.symbols \?\? \[\]\)\.map\([^;]*\);/,
+        (m) =>
+          m.slice(0, -1) +
+          '.concat([{ ref: null, language: "rust", path: "engine/src/discount.rs", kind: "function", identity: "apply_discount", name: "apply_discount", line: 1 }]);',
       ),
   },
   {
@@ -479,10 +501,20 @@ const SABOTAGES: Sabotage[] = [
   },
 ];
 
-const cases: Sabotage[] = [
+const ALL_CASES: Sabotage[] = [
   { id: "control", what: "unmodified tarball", expect: [], apply: () => {} },
   ...SABOTAGES,
 ];
+// --cases id,id: a subset for a quick loop (an unknown id is an error).
+const wanted = opt<string | null>("--cases", null)?.split(",").filter(Boolean);
+const unknownCases = (wanted ?? []).filter(
+  (id) => !ALL_CASES.some((c) => c.id === id),
+);
+if (unknownCases.length) {
+  console.error(`unknown case(s): ${unknownCases.join(", ")}`);
+  process.exit(3);
+}
+const cases = ALL_CASES.filter((c) => !wanted || wanted.includes(c.id));
 for (const c of cases) {
   const dir = join(WORK, c.id);
   cpSync(pristine, dir, { recursive: true });
@@ -520,10 +552,12 @@ async function runCase(c: Sabotage) {
       exitCode: null,
       verdict: "NOT APPLIED",
       detail: c.setupError,
+      seconds: 0,
       failingSteps: [],
     };
   }
   const out = join(WORK, c.id, "results");
+  const started = Date.now();
   const r = await harness([
     "--tarball",
     c.tgz!,
@@ -532,6 +566,7 @@ async function runCase(c: Sabotage) {
     "--out",
     out,
   ]);
+  const seconds = Math.round((Date.now() - started) / 1000);
   let doc: { results?: Row[] } | null = null;
   try {
     doc = JSON.parse(readFileSync(join(out, "latest.json"), "utf8")) as {
@@ -560,7 +595,9 @@ async function runCase(c: Sabotage) {
       named.every(([, st]) => st.length && st.every((x) => x === "fail"));
     detail = `exit ${r.code}; ${named.map(([s, st]) => `${s}: ${st.join("/") || "absent"}`).join("; ")}; all failing: ${fails.map((x) => x.step).join(", ")}`;
   }
-  log(`${ok ? "caught  " : "MISSED  "} ${c.id}: ${detail.slice(0, 300)}`);
+  log(
+    `${ok ? "caught  " : "MISSED  "} ${c.id} (${seconds} s): ${detail.slice(0, 300)}`,
+  );
   return {
     id: c.id,
     what: c.what,
@@ -569,6 +606,7 @@ async function runCase(c: Sabotage) {
     exitCode: r.code,
     verdict: ok ? (c.id === "control" ? "clean" : "caught") : "MISSED",
     detail,
+    seconds,
     failingSteps: fails.map((x) => ({
       step: x.step,
       reason: x.reason.slice(0, 200),
@@ -620,15 +658,17 @@ writeFileSync(
     "",
     "Each row runs the real harness on a tarball broken in one way. A case passes only if the harness exits 1 and every named step is `fail`.",
     "",
-    "| Case | Break | Scenario | Named step(s) | Harness exit | Verdict | Detail |",
-    "|---|---|---|---|---|---|---|",
+    "| Case | Break | Scenario | Named step(s) | Harness exit | Verdict | Seconds | Detail |",
+    "|---|---|---|---|---|---|---|---|",
     ...outcomes.map(
       (o) =>
-        `| ${o.id} | ${cell(o.what)} | ${o.scenarios} | ${o.expect.join(", ") || "–"} | ${o.exitCode ?? "–"} | ${o.verdict} | ${cell(o.detail)} |`,
+        `| ${o.id} | ${cell(o.what)} | ${o.scenarios} | ${o.expect.join(", ") || "–"} | ${o.exitCode ?? "–"} | ${o.verdict} | ${o.seconds} | ${cell(o.detail)} |`,
     ),
     "",
   ].join("\n"),
 );
 rmSync(WORK, { recursive: true, force: true });
-log(passed ? "self-test passed: every sabotage caught" : "self-test FAILED");
+log(
+  `${passed ? "self-test passed: every sabotage caught" : "self-test FAILED"} (${Math.round((Date.now() - STARTED) / 1000)} s)`,
+);
 process.exit(passed ? 0 : 1);

@@ -21,12 +21,14 @@ import {
   TGZ,
   TOOLCHAIN_TOOLS,
   TRUST_FILE,
+  npx,
   scenario,
 } from "./driver-env.ts";
 import { all, exit } from "./driver-expect.ts";
 import type { Check } from "./driver-expect.ts";
+import { run } from "./driver-process.ts";
 import { excerpt, step } from "./driver-record.ts";
-import type { StepResult } from "./driver-record.ts";
+import type { Pym, StepResult } from "./driver-record.ts";
 
 export async function networkOff() {
   await step({
@@ -278,6 +280,39 @@ export function installStep(
       `${(r.durationMs! / 1000).toFixed(1)} s (observation); ${npmWarnings(r).length} npm warning lines`,
     observation: (r) => ({ npmWarnings: npmWarnings(r) }),
   });
+}
+
+/**
+ * The program npx runs for the tarball, asked of npx itself (offline, from the
+ * store the install filled). Later steps run that program directly: an
+ * offline `npx file:<tgz>` re-reads the whole tarball on every call (about
+ * 5 s of CPU each), which made a scenario take minutes, while the installed
+ * files and the command line are the same.
+ */
+export async function npxProgram(): Promise<Pym> {
+  let program = "";
+  await step({
+    id: "npx-program",
+    display:
+      "npx --yes --package file:/acc/pkg/pymtheg-*.tgz -c 'command -v pymtheg' (offline)",
+    harnessOutput: true,
+    run: async () => {
+      const r = await run(
+        ["npx", "--yes", "--package", "file:" + TGZ, "-c", "command -v pymtheg"],
+        { cwd: HOME },
+      );
+      const path = r.stdout.trim();
+      if (r.exitCode === 0 && path.startsWith(join(HOME, ".npm/_npx/")))
+        program = path;
+      return r;
+    },
+    expect: all(exit(0), (r) =>
+      program ? null : `npx resolves pymtheg to ${JSON.stringify(r.stdout)}`,
+    ),
+    note: (r) => r.stdout.trim().replace(HOME, "~"),
+  });
+  // Unresolved: keep checking every command through npx (the step above fails).
+  return (args) => (program ? [program, ...args] : npx(args));
 }
 
 export async function npxAbsolute() {
