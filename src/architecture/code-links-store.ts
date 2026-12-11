@@ -12,6 +12,7 @@ import {
 import {
   type ArchitectureStore,
   closeArchitectureStore,
+  closeStoreReadWorkers,
   openArchitectureStore,
   storeCodeLinkRowById,
   storeCodeLinkRows,
@@ -19,6 +20,11 @@ import {
 } from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
 import { withDesignLock } from "./design-lock.js";
+import {
+  endRequestSnapshot,
+  keepRequestSnapshot,
+  requestSnapshot,
+} from "./request-scope.js";
 import { storePrivateConflicts } from "./design-next.js";
 import {
   loadDesignTextForWrite,
@@ -76,14 +82,31 @@ export async function withStore<T>(
    * waits for the write lock no longer than the request does. */
   signal?: AbortSignal,
 ): Promise<T> {
-  // A write holds the design lock from its load to its folder write, so no
-  // other process sees the folder part way through (design-lock.ts). A
-  // write that needs a store and has none writes nothing and needs none.
-  if (write && (create || (await planningExists(root))))
-    return withDesignLock(root, () =>
-      storeAccess(root, write, writer, use, create, false, signal),
+  // A read inside a request that has read this store already reads it as
+  // it did then (request-scope.ts): one request, one snapshot.
+  const read = write ? undefined : requestSnapshot(root);
+  if (read) return use(read);
+  try {
+    // A write holds the design lock from its load to its folder write, so
+    // no other process sees the folder part way through (design-lock.ts). A
+    // write that needs a store and has none writes nothing and needs none.
+    if (write && (create || (await planningExists(root))))
+      return await withDesignLock(root, () =>
+        storeAccess(root, write, writer, use, create, false, signal),
+      );
+    return await storeAccess(
+      root,
+      write,
+      writer,
+      use,
+      create,
+      designLoaded,
+      signal,
     );
-  return storeAccess(root, write, writer, use, create, designLoaded, signal);
+  } finally {
+    // The request reads its own write.
+    if (write) endRequestSnapshot(root);
+  }
 }
 
 /** `withStore` for a read, with the writer of `input` and its word that
@@ -146,6 +169,11 @@ async function storeAccess<T>(
   } catch (error) {
     throw lockError(error);
   }
+  // A request's first read of the store is the one its later reads read
+  // (request-scope.ts), whoever makes them: the request holds it and
+  // closes it when it ends.
+  const held =
+    !write && keepRequestSnapshot(root, store, () => closeReadStore(store));
   try {
     if (write) await markDesignWrite(store);
     const result = await use(store);
@@ -158,8 +186,14 @@ async function storeAccess<T>(
     if (write) await clearFailedWriteMark(store, signal).catch(() => undefined);
     throw lockError(error);
   } finally {
-    closeArchitectureStore(store);
+    if (!held) closeArchitectureStore(store);
   }
+}
+/** A read store a request held: its reads in the architecture worker (a
+ * later reader of the request may have used it) end before it closes. */
+async function closeReadStore(store: ArchitectureStore) {
+  await closeStoreReadWorkers(store);
+  closeArchitectureStore(store);
 }
 
 /**

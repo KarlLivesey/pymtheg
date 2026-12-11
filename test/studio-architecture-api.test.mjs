@@ -2177,6 +2177,80 @@ test("a planning record shows its requirement links to code and their state afte
         write("CREATE TABLE changed_last(x)");
         await readers.withReaderLeases(() => readers.openReader(access));
         assert.equal(left.closed, true);
+        // One request reads one snapshot: the work issues of the head it
+        // read (as the overview's checks read them) come from the reader it
+        // read the head from, though the store was replaced meanwhile by one
+        // without that revision (an older backup).
+        const service = studio.createStudioService(copy);
+        try {
+          await readers.withReaderLeases(async () => {
+            // Read without loading the design folder, which the copy lacks.
+            await readers.openReader(service.architecture);
+            const head = await studio.architectureHead(service);
+            write(
+              `PRAGMA foreign_keys=OFF; DELETE FROM checkpoints WHERE id='${head}'`,
+            );
+            const { issues } = await studio.architectureWorkIssues(
+              service,
+              head,
+              undefined,
+              true,
+            );
+            assert.ok(Array.isArray([...issues]));
+          });
+        } finally {
+          await studio.close(service);
+        }
+        // A planning database without a write-ahead log is read in place:
+        // the reader notices one restored by renaming it over the file, and
+        // a request whose first read a command makes (`withStore`) reads that
+        // store throughout, as does Studio in the same request.
+        const plain = await mkdtemp(join(tmpdir(), "pym-plain-"));
+        const plainFile = storagePath(plain, "planning", true);
+        const restore = (name, head) => {
+          const source = new DatabaseSync(planning, { readOnly: true });
+          source.exec(`VACUUM INTO '${plainFile}${name}'`);
+          source.close();
+          const db = new DatabaseSync(plainFile + name);
+          db.exec("PRAGMA journal_mode=DELETE");
+          if (head)
+            db.exec(`UPDATE meta SET value='${head}' WHERE key='active'`);
+          db.close();
+          if (name) renameSync(plainFile + name, plainFile);
+        };
+        restore("");
+        const plainAccess = readers.createArchitectureAccess(plain, {
+          isClosed: () => false,
+          firstWrite: () => ({ initialize: false, trust: undefined }),
+        });
+        const studioHead = () =>
+          readers.withReaderLeases(async () =>
+            storeActiveRevisionId(await readers.openReader(plainAccess)),
+          );
+        try {
+          const original = await studioHead();
+          restore(".next", "restored");
+          assert.notEqual(original, "restored");
+          assert.equal(await studioHead(), "restored");
+          const { withReadStore } = await import(
+            "../dist/architecture/code-links-store.js"
+          );
+          const plainRoot = await realpath(plain);
+          const command = () =>
+            withReadStore(plainRoot, { designLoaded: true }, (s) => s);
+          const first = await readers.withReaderLeases(async () => {
+            const read = await command();
+            restore(".again", "again");
+            assert.equal(await command(), read);
+            assert.equal(storeActiveRevisionId(read), "restored");
+            assert.equal(await readers.openReader(plainAccess), read);
+            return read;
+          });
+          assert.equal(first.closed, true);
+        } finally {
+          await readers.close(plainAccess);
+          await rm(plain, { recursive: true, force: true });
+        }
       } finally {
         await readers.close(access);
         await rm(copy, { recursive: true, force: true });
@@ -2259,6 +2333,13 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(codeAttentionHooks.made, made);
       // An answer a part of which failed (drift, once) is given, not kept:
       // the next read makes the checks again, and that one is kept.
+      // The store before the link's change is accepted (a backup).
+      const backup = join(await mkdtemp(join(tmpdir(), "pym-backup-")), "b");
+      const live = new DatabaseSync(storagePath(root, "planning"), {
+        readOnly: true,
+      });
+      live.exec(`VACUUM INTO '${backup}'`);
+      live.close();
       await ok("architecture/code-links/refresh", { link: after.links[0].id });
       await awaited(settled, "auto-sync settled");
       codeAttentionHooks.beforeDrift = () => {
@@ -2314,6 +2395,41 @@ test("a planning record shows its requirement links to code and their state afte
       };
       await workPage();
       assert.equal(codeAttentionHooks.made, made + 4);
+      // One request reads one snapshot: the code checks read the reader the
+      // request holds, never the store that replaced it meanwhile (the
+      // backup, which still has the link's change), so no answer of the
+      // replacement is kept under the key of the store it holds.
+      {
+        const readers = await import(
+          "../dist/studio/service-architecture-access.js"
+        );
+        const access = readers.createArchitectureAccess(studioRoot, {
+          isClosed: () => false,
+          firstWrite: () => ({ initialize: false, trust: undefined }),
+        });
+        const planningFile = storagePath(root, "planning");
+        const linked = (issues) =>
+          issues.some((i) => i.kind === "linked-code" && i.id === "plan:R1");
+        try {
+          await readers.withReaderLeases(async () => {
+            const held = await readers.openReader(access);
+            renameSync(planningFile, planningFile + ".aside");
+            renameSync(backup, planningFile);
+            try {
+              assert.equal(
+                linked(await keptCodeAttention(studioRoot, held, true)),
+                false,
+              );
+            } finally {
+              renameSync(planningFile, backup);
+              renameSync(planningFile + ".aside", planningFile);
+            }
+          });
+        } finally {
+          await readers.close(access);
+          await rm(dirname(backup), { recursive: true, force: true });
+        }
+      }
       // The link refreshed above (accepting the change after review, a link
       // edit) took the linked-code issue away.
       assert.ok(
