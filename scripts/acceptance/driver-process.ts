@@ -4,7 +4,11 @@
 
 import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { BACKEND_ARGUMENT, BACKEND_PROGRAM, TOOLCHAIN_PROGRAM } from "./wording.ts";
+import {
+  BACKEND_ARGUMENT,
+  BACKEND_PROGRAM,
+  TOOLCHAIN_PROGRAM,
+} from "./wording.ts";
 import { PROJECT, SHIM_LOG, SPAWN_LOG, baseEnv } from "./driver-env.ts";
 
 // ---------------------------------------------------------------- running
@@ -26,7 +30,12 @@ export function killGroup(child, signal) {
 export function run(cmd, { cwd = PROJECT, timeoutMs = 900_000 } = {}) {
   return new Promise((resolve) => {
     const started = process.hrtime.bigint();
-    const child = spawn(cmd[0], cmd.slice(1), { cwd, env: baseEnv, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn(cmd[0], cmd.slice(1), {
+      cwd,
+      env: baseEnv,
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    });
     const out = [],
       err = [];
     let timedOut = false;
@@ -62,7 +71,9 @@ function watchMemory(rootPid) {
     for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
       try {
         const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-        const ppid = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
+        const ppid = Number(
+          stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1],
+        );
         if (!children.has(ppid)) children.set(ppid, []);
         children.get(ppid).push(Number(pid));
       } catch {
@@ -73,7 +84,9 @@ function watchMemory(rootPid) {
     while (queue.length) {
       const pid = queue.pop();
       try {
-        const m = /VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"));
+        const m = /VmHWM:\s+(\d+)/.exec(
+          readFileSync(`/proc/${pid}/status`, "utf8"),
+        );
         if (m) peak = Math.max(peak, Number(m[1]));
       } catch {
         // The process exited while it was being measured.
@@ -100,13 +113,27 @@ export function resetTraces() {
 export function readTraces() {
   const calls = [];
   const spawns = [];
-  for (const line of readFileSync(SHIM_LOG, "utf8").split("\n").filter(Boolean)) {
+  for (const line of readFileSync(SHIM_LOG, "utf8")
+    .split("\n")
+    .filter(Boolean)) {
     const [call, facts = ""] = line.split("\t");
     const [tool, ...args] = call.split(" ");
-    const fact = (key) => new RegExp(`(?:^| )${key}=(.*?)(?= \\w+=|$)`).exec(facts)?.[1];
-    calls.push({ tool, args, via: "shim", pid: fact("pid"), ppid: fact("ppid"), cwd: fact("cwd"), exec: fact("exec"), detail: `shim: ${line}` });
+    const fact = (key) =>
+      new RegExp(`(?:^| )${key}=(.*?)(?= \\w+=|$)`).exec(facts)?.[1];
+    calls.push({
+      tool,
+      args,
+      via: "shim",
+      pid: fact("pid"),
+      ppid: fact("ppid"),
+      cwd: fact("cwd"),
+      exec: fact("exec"),
+      detail: `shim: ${line}`,
+    });
   }
-  for (const line of readFileSync(SPAWN_LOG, "utf8").split("\n").filter(Boolean)) {
+  for (const line of readFileSync(SPAWN_LOG, "utf8")
+    .split("\n")
+    .filter(Boolean)) {
     let s;
     try {
       s = JSON.parse(line);
@@ -124,13 +151,51 @@ export function readTraces() {
             ? "quint"
             : "java"
           : null;
-    if (tool) calls.push({ tool, args: s.args, via: "spawn", cwd: s.cwd, detail: `spawn: ${file} ${s.args.slice(0, 3).join(" ")}`.trim() });
+    if (tool)
+      calls.push({
+        tool,
+        args: s.args,
+        via: "spawn",
+        cwd: s.cwd,
+        detail: `spawn: ${file} ${s.args.slice(0, 3).join(" ")}`.trim(),
+      });
   }
   return { calls, spawns };
 }
 
 /** rustc options that take their value as the next argument. */
-const RUSTC_VALUE_OPTION = new Set(["--crate-name", "--crate-type", "--print", "--edition", "--target", "--cfg", "--check-cfg", "-C", "--codegen", "-Z", "-W", "--warn", "-A", "--allow", "-D", "--deny", "-F", "--forbid", "--force-warn", "--cap-lints", "-L", "-l", "--extern", "--sysroot", "--error-format", "--json", "--emit", "-o", "--out-dir", "--explain"]);
+const RUSTC_VALUE_OPTION = new Set([
+  "--crate-name",
+  "--crate-type",
+  "--print",
+  "--edition",
+  "--target",
+  "--cfg",
+  "--check-cfg",
+  "-C",
+  "--codegen",
+  "-Z",
+  "-W",
+  "--warn",
+  "-A",
+  "--allow",
+  "-D",
+  "--deny",
+  "-F",
+  "--forbid",
+  "--force-warn",
+  "--cap-lints",
+  "-L",
+  "-l",
+  "--extern",
+  "--sysroot",
+  "--error-format",
+  "--json",
+  "--emit",
+  "-o",
+  "--out-dir",
+  "--explain",
+]);
 
 /**
  * A rustc call that only reads the compiler's metadata: its version
@@ -139,12 +204,14 @@ const RUSTC_VALUE_OPTION = new Set(["--crate-name", "--crate-type", "--print", "
  * `--crate-type` only beside `--print`).
  */
 export function rustcMetadataQuery(args) {
-  if (args.length === 1 && ["-vV", "-V", "--version"].includes(args[0])) return true;
+  if (args.length === 1 && ["-vV", "-V", "--version"].includes(args[0]))
+    return true;
   let prints = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     const name = a.startsWith("--") ? a.split("=")[0] : a;
-    if (["--emit", "-o", "--out-dir"].includes(name) || /^-o./.test(a)) return false;
+    if (["--emit", "-o", "--out-dir"].includes(name) || /^-o./.test(a))
+      return false;
     if (name === "--print") prints = true;
     if (RUSTC_VALUE_OPTION.has(a)) i++;
     else if (a !== "-" && !a.startsWith("-")) return false;
@@ -162,12 +229,27 @@ export function rustcMetadataQuery(args) {
  * toolchain process.
  */
 export function dependencyFetchCalls(calls, checkouts) {
-  const outside = (path) => typeof path === "string" && path.startsWith("/") && !checkouts.some((c) => path === c || path.startsWith(c + "/"));
-  const isFetch = (c) => c.tool === "cargo" && ["fetch", "generate-lockfile"].includes(c.args?.[0]) && outside(c.cwd) && (c.via !== "shim" || outside(c.exec));
+  const outside = (path) =>
+    typeof path === "string" &&
+    path.startsWith("/") &&
+    !checkouts.some((c) => path === c || path.startsWith(c + "/"));
+  const isFetch = (c) =>
+    c.tool === "cargo" &&
+    ["fetch", "generate-lockfile"].includes(c.args?.[0]) &&
+    outside(c.cwd) &&
+    (c.via !== "shim" || outside(c.exec));
   const fetches = calls.filter(isFetch);
-  const fetchPids = new Set(fetches.filter((c) => c.via === "shim").map((c) => c.pid));
+  const fetchPids = new Set(
+    fetches.filter((c) => c.via === "shim").map((c) => c.pid),
+  );
   const queries = calls.filter(
-    (c) => c.via === "shim" && c.tool === "rustc" && rustcMetadataQuery(c.args) && fetchPids.has(c.ppid) && outside(c.cwd) && outside(c.exec),
+    (c) =>
+      c.via === "shim" &&
+      c.tool === "rustc" &&
+      rustcMetadataQuery(c.args) &&
+      fetchPids.has(c.ppid) &&
+      outside(c.cwd) &&
+      outside(c.exec),
   );
   return new Set([...fetches, ...queries]);
 }

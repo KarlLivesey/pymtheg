@@ -19,12 +19,20 @@ const opt = (name, fallback) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : fallback;
 };
-const EVIDENCE = resolve(opt("--evidence", join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance")));
+const EVIDENCE = resolve(
+  opt(
+    "--evidence",
+    join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance"),
+  ),
+);
 const NOTE = opt("--note") && resolve(opt("--note"));
 const run = JSON.parse(readFileSync(join(EVIDENCE, "latest.json"), "utf8"));
 const self = JSON.parse(readFileSync(join(EVIDENCE, "selftest.json"), "utf8"));
 const STATUSES = ["pass", "known-gap", "expected-fail", "observed", "fail"];
-const cell = (t) => String(t ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+const cell = (t) =>
+  String(t ?? "")
+    .replace(/\|/g, "\\|")
+    .replace(/\n/g, " ");
 const count = (rows, status) => rows.filter((r) => r.status === status).length;
 
 const scenarios = ["0-build", ...run.scenarios.map((s) => s.id)];
@@ -39,18 +47,28 @@ lines.push(
 );
 for (const id of scenarios) {
   const rows = run.results.filter((r) => r.scenario === id);
-  if (rows.length) lines.push(`| ${id} | ${STATUSES.map((s) => count(rows, s)).join(" | ")} |`);
+  if (rows.length)
+    lines.push(
+      `| ${id} | ${STATUSES.map((s) => count(rows, s)).join(" | ")} |`,
+    );
 }
 const gaps = run.results.filter((r) => r.status === "known-gap");
 lines.push("", "Known gaps in this run:", "");
 if (!gaps.length) lines.push("None.");
 else {
   const byChunk = new Map();
-  for (const g of gaps) byChunk.set(g.chunk, [...(byChunk.get(g.chunk) ?? []), `${g.scenario}/${g.step}`]);
+  for (const g of gaps)
+    byChunk.set(g.chunk, [
+      ...(byChunk.get(g.chunk) ?? []),
+      `${g.scenario}/${g.step}`,
+    ]);
   lines.push("| Chunk | Rows | Steps |", "|---|---:|---|");
-  for (const [chunk, steps] of byChunk) lines.push(`| ${chunk} | ${steps.length} | ${cell(steps.join(", "))} |`);
+  for (const [chunk, steps] of byChunk)
+    lines.push(`| ${chunk} | ${steps.length} | ${cell(steps.join(", "))} |`);
 }
-const quote = (scenario, step) => run.results.find((r) => r.scenario === scenario && r.step === step)?.reason ?? "(not in this run)";
+const quote = (scenario, step) =>
+  run.results.find((r) => r.scenario === scenario && r.step === step)?.reason ??
+  "(not in this run)";
 lines.push(
   "",
   "Observations quoted from the same run (timings and sizes are observations, not limits):",
@@ -59,7 +77,9 @@ lines.push(
   `- Go opt-in (c): index ${quote("c-node-go-rust", "go-toolchain-index")}; callers of Add opted in: ${quote("c-node-go-rust", "go-toolchain-callers")}; with the setting off: ${quote("c-node-go-rust", "go-source-only-callers")}.`,
   `- restic (f): ${quote("f-restic", "restic-graph-index")}.`,
   (() => {
-    const v = run.results.find((r) => r.scenario === "a-node-only" && r.step === "version");
+    const v = run.results.find(
+      (r) => r.scenario === "a-node-only" && r.step === "version",
+    );
     return `- One CLI call through \`npx\` (a, \`--version\`): ${v?.durationMs ?? "?"} ms, peak RSS ≥ ${v?.peakRssKiB ? Math.round(v.peakRssKiB / 1024) : "?"} MiB.`;
   })(),
   `- Absolute-path \`npx\` (a): ${quote("a-node-only", "npx-absolute-path")}.`,
@@ -77,7 +97,10 @@ lines.push(
   "| Case | Break | Scenario | Named step(s), each must be `fail` | Exit | Verdict |",
   "|---|---|---|---|---|---|",
 );
-for (const o of outcomes) lines.push(`| ${o.id} | ${cell(o.what)} | ${o.scenarios} | ${cell(o.expect.join(", ") || "–")} | ${o.exitCode ?? "–"} | ${o.verdict} |`);
+for (const o of outcomes)
+  lines.push(
+    `| ${o.id} | ${cell(o.what)} | ${o.scenarios} | ${cell(o.expect.join(", ") || "–")} | ${o.exitCode ?? "–"} | ${o.verdict} |`,
+  );
 const block = lines.join("\n");
 
 if (argv.includes("--print")) process.stdout.write(block + "\n");
@@ -89,6 +112,9 @@ else {
   const a = note.indexOf(start),
     b = note.indexOf(end);
   if (a < 0 || b < a) throw Error(`${NOTE} has no ${start} … ${end} block`);
-  writeFileSync(NOTE, note.slice(0, a + start.length) + "\n" + block + "\n" + note.slice(b));
+  writeFileSync(
+    NOTE,
+    note.slice(0, a + start.length) + "\n" + block + "\n" + note.slice(b),
+  );
   console.log(`wrote ${lines.length} lines into ${NOTE}`);
 }

@@ -12,12 +12,14 @@
 // every token may carry a version suffix ("jdk21", "java21"). JAVA_OPTS and
 // JAVA_TOOL_OPTIONS ("Picked up JAVA_TOOL_OPTIONS: …") are their own tokens.
 // Shared by the driver and the self-test, which checks every case below.
-export const WORDING = /\b(?:java|javac|java_home|java_opts|java_tool_options|jdk|jre|openjdk|quint|tlcs?)\d*\b|tla2tools|\bTLA\+/i;
+export const WORDING =
+  /\b(?:java|javac|java_home|java_opts|java_tool_options|jdk|jre|openjdk|quint|tlcs?)\d*\b|tla2tools|\bTLA\+/i;
 
 /** Programs Pymtheg must never start (file name of the executable). */
 export const BACKEND_PROGRAM = /^(?:java|javac|quint|tlc)$/;
 /** Arguments that betray a backend started through another program (`node …/quint/dist/src/cli.js`). */
-export const BACKEND_ARGUMENT = /@informalsystems[/\\]quint|[/\\]quint[/\\]|tla2tools|\.jar$/i;
+export const BACKEND_ARGUMENT =
+  /@informalsystems[/\\]quint|[/\\]quint[/\\]|tla2tools|\.jar$/i;
 /** Toolchains Pymtheg may run only when a project opts in. */
 export const TOOLCHAIN_PROGRAM = /^(?:go|cargo|rustc|rustup)$/;
 

@@ -10,12 +10,48 @@
 // Each step appends one JSON line to /acc/out/results.jsonl. Nothing here
 // asserts on elapsed time; durations and sizes are observations only.
 // Uses only Node built-ins (the container has nothing else).
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { ACC, APP, BROKEN, BROKEN_DIAGNOSTIC, DESIGN, GLOBAL_PREFIX, HOME, OUT, PROJECT, RESULTS, SAMPLE_SOURCE_FILES, TGZ, npx, phase, scenario } from "./driver-env.ts";
-import { all, callers, exit, hasLine, includes, json, same } from "./driver-expect.ts";
+import {
+  ACC,
+  APP,
+  BROKEN,
+  BROKEN_DIAGNOSTIC,
+  DESIGN,
+  GLOBAL_PREFIX,
+  HOME,
+  OUT,
+  PROJECT,
+  RESULTS,
+  SAMPLE_SOURCE_FILES,
+  TGZ,
+  npx,
+  phase,
+  scenario,
+} from "./driver-env.ts";
+import {
+  all,
+  callers,
+  exit,
+  hasLine,
+  includes,
+  json,
+  same,
+} from "./driver-expect.ts";
 import { goOptIn, restic } from "./driver-go.ts";
-import { installSize, installStep, installTree, networkOff, npxAbsolute, writesOutside } from "./driver-install.ts";
+import {
+  installSize,
+  installStep,
+  installTree,
+  networkOff,
+  npxAbsolute,
+  writesOutside,
+} from "./driver-install.ts";
 import { step } from "./driver-record.ts";
 import { coreSteps } from "./driver-steps.ts";
 
@@ -24,13 +60,24 @@ import { coreSteps } from "./driver-steps.ts";
 // (otherwise npx would quietly install the second offline, from its cache,
 // during the run).
 const npxInstall = async () => {
-  await installStep("install-npx", ["npx", "--yes", "./" + TGZ.split("/").pop(), "--help"], join(ACC, "pkg"), includes("graph index"));
+  await installStep(
+    "install-npx",
+    ["npx", "--yes", "./" + TGZ.split("/").pop(), "--help"],
+    join(ACC, "pkg"),
+    includes("graph index"),
+  );
   await installStep("install-npx-file-spec", npx(["--version"]), HOME);
 };
 
 // Init writes these; every later design write adds committed text under
 // .pymtheg/design/ and nothing else in the repository.
-const INIT_FILES = ["?? .pymtheg/.gitignore", "?? .pymtheg/design/.gitattributes", "?? .pymtheg/design/.gitignore", "?? .pymtheg/project.json", "?? .pymtheg/settings.json"];
+const INIT_FILES = [
+  "?? .pymtheg/.gitignore",
+  "?? .pymtheg/design/.gitattributes",
+  "?? .pymtheg/design/.gitignore",
+  "?? .pymtheg/project.json",
+  "?? .pymtheg/settings.json",
+];
 const gitStatus = (id, { designText = false, ...extra } = {}) => ({
   id,
   cmd: ["git", "status", "--porcelain", "--untracked-files=all"],
@@ -38,9 +85,21 @@ const gitStatus = (id, { designText = false, ...extra } = {}) => ({
   expect: all(exit(0), (r) => {
     const lines = r.stdout.split("\n").filter(Boolean).sort();
     if (!designText) return same(lines, INIT_FILES, "untracked files");
-    const other = lines.filter((l) => !INIT_FILES.includes(l) && !l.startsWith("?? .pymtheg/design/"));
-    if (other.length) return `untracked files outside .pymtheg/design/: ${JSON.stringify(other)}`;
-    return same(INIT_FILES.filter((f) => !lines.includes(f)), [], "init files still untracked") ?? (lines.some((l) => l.startsWith("?? .pymtheg/design/plan/")) ? null : "no plan text under .pymtheg/design/plan/");
+    const other = lines.filter(
+      (l) => !INIT_FILES.includes(l) && !l.startsWith("?? .pymtheg/design/"),
+    );
+    if (other.length)
+      return `untracked files outside .pymtheg/design/: ${JSON.stringify(other)}`;
+    return (
+      same(
+        INIT_FILES.filter((f) => !lines.includes(f)),
+        [],
+        "init files still untracked",
+      ) ??
+      (lines.some((l) => l.startsWith("?? .pymtheg/design/plan/"))
+        ? null
+        : "no plan text under .pymtheg/design/plan/")
+    );
   }),
   ...extra,
 });
@@ -63,11 +122,29 @@ const scenarios = {
       await step({
         id: "git-setup",
         harnessOutput: true,
-        cmd: ["sh", "-c", "git init -q -b main && git -c user.email=a@example.invalid -c user.name=acc add -A && git -c user.email=a@example.invalid -c user.name=acc commit -qm sample && git status --porcelain"],
-        expect: all(exit(0), (r) => (r.stdout.trim() ? "tree not clean after commit" : null)),
+        cmd: [
+          "sh",
+          "-c",
+          "git init -q -b main && git -c user.email=a@example.invalid -c user.name=acc add -A && git -c user.email=a@example.invalid -c user.name=acc commit -qm sample && git status --porcelain",
+        ],
+        expect: all(exit(0), (r) =>
+          r.stdout.trim() ? "tree not clean after commit" : null,
+        ),
       });
       await coreSteps(npx, {
-        afterInit: [gitStatus("git-status-after-init"), { id: "git-tracked-unchanged", cmd: ["sh", "-c", "git diff --exit-code --stat && git diff --cached --exit-code --stat"], harnessOutput: true, expect: exit(0) }],
+        afterInit: [
+          gitStatus("git-status-after-init"),
+          {
+            id: "git-tracked-unchanged",
+            cmd: [
+              "sh",
+              "-c",
+              "git diff --exit-code --stat && git diff --cached --exit-code --stat",
+            ],
+            harnessOutput: true,
+            expect: exit(0),
+          },
+        ],
       });
       // After graph, links (edit undone), MCP and Studio: init's files and the design text only.
       await step(gitStatus("git-status-end", { designText: true }));
@@ -86,7 +163,11 @@ const scenarios = {
         // counters to ~/.config/go even with GOTELEMETRY=off in the environment
         // (probed); without a home folder it writes nothing. The product's own
         // go runs use a closed environment that has no HOME either.
-        cmd: ["sh", "-c", "PATH=$(echo $PATH | sed 's#/acc/shims:##'); env -u HOME -u XDG_CONFIG_HOME go version && cargo --version && rustc --version"],
+        cmd: [
+          "sh",
+          "-c",
+          "PATH=$(echo $PATH | sed 's#/acc/shims:##'); env -u HOME -u XDG_CONFIG_HOME go version && cargo --version && rustc --version",
+        ],
         note: (r) => r.stdout.trim().split("\n").join("; "),
       });
       await coreSteps(npx);
@@ -95,7 +176,8 @@ const scenarios = {
     },
   },
   "d-global": {
-    install: () => installStep("install-global", ["npm", "install", "--global", TGZ], HOME),
+    install: () =>
+      installStep("install-global", ["npm", "install", "--global", TGZ], HOME),
     run: async () => {
       await networkOff();
       await installSize();
@@ -103,7 +185,12 @@ const scenarios = {
         id: "bin-location",
         harnessOutput: true,
         cmd: ["sh", "-c", 'readlink -f "$(command -v pymtheg)"'],
-        expect: all(exit(0), (r) => (r.stdout.trim() === GLOBAL_PREFIX + "/lib/node_modules/pymtheg/dist/cli/main.js" ? null : `resolves to ${r.stdout.trim()}`)),
+        expect: all(exit(0), (r) =>
+          r.stdout.trim() ===
+          GLOBAL_PREFIX + "/lib/node_modules/pymtheg/dist/cli/main.js"
+            ? null
+            : `resolves to ${r.stdout.trim()}`,
+        ),
       });
       await coreSteps((args) => ["pymtheg", ...args]);
       await writesOutside();
@@ -112,13 +199,23 @@ const scenarios = {
   "d-local": {
     install: async () => {
       mkdirSync(APP, { recursive: true });
-      writeFileSync(join(APP, "package.json"), JSON.stringify({ name: "acc-app", version: "1.0.0", private: true }) + "\n");
+      writeFileSync(
+        join(APP, "package.json"),
+        JSON.stringify({ name: "acc-app", version: "1.0.0", private: true }) +
+          "\n",
+      );
       await installStep("install-local", ["npm", "install", TGZ], APP);
     },
     run: async () => {
       await networkOff();
       await installSize();
-      await coreSteps((args) => ["sh", "-c", `cd ${APP} && exec npx --no-install pymtheg "$@"`, "pymtheg", ...args]);
+      await coreSteps((args) => [
+        "sh",
+        "-c",
+        `cd ${APP} && exec npx --no-install pymtheg "$@"`,
+        "pymtheg",
+        ...args,
+      ]);
       await writesOutside();
     },
   },
@@ -139,8 +236,19 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
     install: npxInstall,
     run: async () => {
       await networkOff();
-      await step({ id: "node-version", cmd: ["node", "--version"], cwd: HOME, observe: true, harnessOutput: true, note: (r) => r.stdout.trim() });
-      await step({ id: "help", cmd: npx(["--help"]), expect: all(exit(0), includes("graph index")) });
+      await step({
+        id: "node-version",
+        cmd: ["node", "--version"],
+        cwd: HOME,
+        observe: true,
+        harnessOutput: true,
+        note: (r) => r.stdout.trim(),
+      });
+      await step({
+        id: "help",
+        cmd: npx(["--help"]),
+        expect: all(exit(0), includes("graph index")),
+      });
       await step({ id: "init", cmd: npx(["init", PROJECT]), expect: exit(0) });
       await step({
         id: "doctor",
@@ -148,28 +256,74 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
         expect: all(
           exit(0),
           json((j) => {
-            const bad = (j.checks ?? []).filter((c) => c.status !== "ready").map((c) => `${c.name}: ${c.status}`);
-            return !j.checks?.length ? "no checks" : bad.length ? `not ready: ${bad.join(", ")}` : null;
+            const bad = (j.checks ?? [])
+              .filter((c) => c.status !== "ready")
+              .map((c) => `${c.name}: ${c.status}`);
+            return !j.checks?.length
+              ? "no checks"
+              : bad.length
+                ? `not ready: ${bad.join(", ")}`
+                : null;
           }),
         ),
       });
-      await step({ id: "check-valid", cmd: npx(["check", DESIGN, "--format", "json"]), expect: all(exit(0), json((j) => same(j.diagnostics?.length, 0, "diagnostics"))) });
-      await step({ id: "verify-valid", cmd: npx(["verify", DESIGN, "--entry", "Order"]), expect: exit(0) });
-      await step({ id: "simulate-valid", cmd: npx(["simulate", DESIGN, "--entry", "Order", "--seed", "42"]), expect: exit(0) });
-      await step({ id: "check-broken", expectFail: true, cmd: npx(["check", BROKEN]), expect: all(exit(1), hasLine(BROKEN_DIAGNOSTIC)) });
+      await step({
+        id: "check-valid",
+        cmd: npx(["check", DESIGN, "--format", "json"]),
+        expect: all(
+          exit(0),
+          json((j) => same(j.diagnostics?.length, 0, "diagnostics")),
+        ),
+      });
+      await step({
+        id: "verify-valid",
+        cmd: npx(["verify", DESIGN, "--entry", "Order"]),
+        expect: exit(0),
+      });
+      await step({
+        id: "simulate-valid",
+        cmd: npx(["simulate", DESIGN, "--entry", "Order", "--seed", "42"]),
+        expect: exit(0),
+      });
+      await step({
+        id: "check-broken",
+        expectFail: true,
+        cmd: npx(["check", BROKEN]),
+        expect: all(exit(1), hasLine(BROKEN_DIAGNOSTIC)),
+      });
       await step({
         id: "graph-index",
         cmd: npx(["graph", "index", "--root", PROJECT, "--json"]),
-        expect: all(exit(0), json((j) => (j.failedFiles?.length ? "failed files" : same(j.counts?.files, SAMPLE_SOURCE_FILES, "indexed files")))),
+        expect: all(
+          exit(0),
+          json((j) =>
+            j.failedFiles?.length
+              ? "failed files"
+              : same(j.counts?.files, SAMPLE_SOURCE_FILES, "indexed files"),
+          ),
+        ),
       });
-      await step({ id: "graph-ts-callers", cmd: npx(["graph", "callers", "formatTotal", "--root", PROJECT, "--json"]), expect: callers("formatTotal", [["renderBasket", "web/src/main.ts"]]) });
+      await step({
+        id: "graph-ts-callers",
+        cmd: npx([
+          "graph",
+          "callers",
+          "formatTotal",
+          "--root",
+          PROJECT,
+          "--json",
+        ]),
+        expect: callers("formatTotal", [["renderBasket", "web/src/main.ts"]]),
+      });
       await writesOutside();
     },
   };
 
 const chosen = scenarios[scenario];
 if (!chosen || !["install", "run"].includes(phase)) {
-  console.error(`usage: driver.ts (${Object.keys(scenarios).join("|")}) install|run`);
+  console.error(
+    `usage: driver.ts (${Object.keys(scenarios).join("|")}) install|run`,
+  );
   process.exit(64);
 }
 mkdirSync(OUT, { recursive: true });
@@ -183,17 +337,31 @@ if (phase === "install") writeFileSync(SNAPSHOT, JSON.stringify(installTree()));
 else
   await step({
     id: "install-unchanged",
-    display: "the installed package tree (paths, sizes, SHA-256) is unchanged since the install",
+    display:
+      "the installed package tree (paths, sizes, SHA-256) is unchanged since the install",
     harnessOutput: true,
     run: async () => {
       const before = JSON.parse(readFileSync(SNAPSHOT, "utf8"));
       const after = installTree();
       const changed = [];
-      for (const k of new Set([...Object.keys(before.files), ...Object.keys(after.files)])) if (before.files[k] !== after.files[k]) changed.push(`${k} (${before.files[k] ? (after.files[k] ? "modified" : "removed") : "added"})`);
+      for (const k of new Set([
+        ...Object.keys(before.files),
+        ...Object.keys(after.files),
+      ]))
+        if (before.files[k] !== after.files[k])
+          changed.push(
+            `${k} (${before.files[k] ? (after.files[k] ? "modified" : "removed") : "added"})`,
+          );
       return { exitCode: null, before, after, changed: changed.sort() };
     },
-    expect: (r) => (r.before.root !== r.after.root ? `install root moved: ${r.before.root} → ${r.after.root}` : r.changed.length ? `changed in ${r.after.root}: ${r.changed.slice(0, 8).join(", ")}${r.changed.length > 8 ? ` (+${r.changed.length - 8})` : ""}` : null),
-    note: (r) => `${Object.keys(r.after.files).length} files under ${r.after.root.replace(HOME, "~")} unchanged`,
+    expect: (r) =>
+      r.before.root !== r.after.root
+        ? `install root moved: ${r.before.root} → ${r.after.root}`
+        : r.changed.length
+          ? `changed in ${r.after.root}: ${r.changed.slice(0, 8).join(", ")}${r.changed.length > 8 ? ` (+${r.changed.length - 8})` : ""}`
+          : null,
+    note: (r) =>
+      `${Object.keys(r.after.files).length} files under ${r.after.root.replace(HOME, "~")} unchanged`,
   });
 // Aggregate: every backend or toolchain process seen in any step of this phase.
 if (phase === "run") {
@@ -202,18 +370,23 @@ if (phase === "run") {
     .filter(Boolean)
     .map((l) => JSON.parse(l));
   // The opted-in Go steps may run `go` (and only `go`; checked per step).
-  const seen = rows.filter((r) => r.processes?.length && !r.step.startsWith("go-toolchain-"));
+  const seen = rows.filter(
+    (r) => r.processes?.length && !r.step.startsWith("go-toolchain-"),
+  );
   appendFileSync(
     RESULTS,
     JSON.stringify({
       scenario,
       step: "no-toolchain-processes",
-      command: "PATH shims + spawn trace: java, javac, quint, tlc, go, cargo, rustc, rustup",
+      command:
+        "PATH shims + spawn trace: java, javac, quint, tlc, go, cargo, rustc, rustup",
       network: false,
       required: true,
       exitCode: null,
       status: seen.length ? "fail" : "pass",
-      reason: seen.length ? seen.map((r) => `${r.step}: ${r.processes.join("; ")}`).join(" | ") : "log empty in every step",
+      reason: seen.length
+        ? seen.map((r) => `${r.step}: ${r.processes.join("; ")}`).join(" | ")
+        : "log empty in every step",
       outputBytes: 0,
       durationMs: null,
       excerpt: "",

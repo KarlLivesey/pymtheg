@@ -2,16 +2,35 @@
 // Install, network, size and write-boundary steps.
 
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { APP, GLOBAL_PREFIX, GO_PROJECT, GO_TOOLCHAIN_CACHE, HOME, OUT, PROJECT, TGZ, TOOLCHAIN_TOOLS, TRUST_FILE, scenario } from "./driver-env.ts";
+import {
+  APP,
+  GLOBAL_PREFIX,
+  GO_PROJECT,
+  GO_TOOLCHAIN_CACHE,
+  HOME,
+  OUT,
+  PROJECT,
+  TGZ,
+  TOOLCHAIN_TOOLS,
+  TRUST_FILE,
+  scenario,
+} from "./driver-env.ts";
 import { all, exit } from "./driver-expect.ts";
 import { excerpt, step } from "./driver-record.ts";
 
 export async function networkOff() {
   await step({
     id: "network-off",
-    display: "fetch https://registry.npmjs.org/ and http://1.1.1.1/ must both fail",
+    display:
+      "fetch https://registry.npmjs.org/ and http://1.1.1.1/ must both fail",
     harnessOutput: true,
     run: async () => {
       const reached = [];
@@ -25,7 +44,8 @@ export async function networkOff() {
       }
       return { exitCode: null, reached };
     },
-    expect: (r) => (r.reached.length ? `still reachable: ${r.reached.join(", ")}` : null),
+    expect: (r) =>
+      r.reached.length ? `still reachable: ${r.reached.join(", ")}` : null,
   });
   writeFileSync(join(OUT, ".marker"), "");
 }
@@ -52,23 +72,56 @@ export async function networkOff() {
  *    Cargo was asked.
  */
 export async function writesOutside() {
-  const npmOwn = ["_cacache/", "_logs/", "_npx/", "_update-notifier-last-checked"].map((p) => `${HOME}/.npm/${p}`);
+  const npmOwn = [
+    "_cacache/",
+    "_logs/",
+    "_npx/",
+    "_update-notifier-last-checked",
+  ].map((p) => `${HOME}/.npm/${p}`);
   const rustLocks = `${HOME}/.cache/pymtheg/rust-derived-locks/`;
-  const allowed = [`${PROJECT}/`, `${HOME}/legacy/`, `${GO_PROJECT}/`, `${HOME}/restic/`, `${APP}/`, ...npmOwn, "/tmp/node-compile-cache/", "/acc/", rustLocks];
-  if (scenario === "c-node-go-rust") allowed.push(GO_TOOLCHAIN_CACHE + "/", TOOLCHAIN_TOOLS + "/");
-  const trustFiles = new Set([TRUST_FILE, join(HOME, ".config", "pymtheg", "trust.lock.sqlite")]);
+  const allowed = [
+    `${PROJECT}/`,
+    `${HOME}/legacy/`,
+    `${GO_PROJECT}/`,
+    `${HOME}/restic/`,
+    `${APP}/`,
+    ...npmOwn,
+    "/tmp/node-compile-cache/",
+    "/acc/",
+    rustLocks,
+  ];
+  if (scenario === "c-node-go-rust")
+    allowed.push(GO_TOOLCHAIN_CACHE + "/", TOOLCHAIN_TOOLS + "/");
+  const trustFiles = new Set([
+    TRUST_FILE,
+    join(HOME, ".config", "pymtheg", "trust.lock.sqlite"),
+  ]);
   const allowedLocation = (path) =>
-    trustFiles.has(path) ? path : allowed.find((prefix) => path.startsWith(prefix));
+    trustFiles.has(path)
+      ? path
+      : allowed.find((prefix) => path.startsWith(prefix));
   await step({
     id: "writes-outside-project",
-    display: "writes stay in project folders, trust files, toolchain, npm and Node caches, and harness files; nothing inside the installed package",
+    display:
+      "writes stay in project folders, trust files, toolchain, npm and Node caches, and harness files; nothing inside the installed package",
     harnessOutput: true,
-    cmd: ["sh", "-c", `find / -xdev \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o -newer ${OUT}/.marker \\( -type f -o -type l \\) -print 2>/dev/null`],
+    cmd: [
+      "sh",
+      "-c",
+      `find / -xdev \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o -newer ${OUT}/.marker \\( -type f -o -type l \\) -print 2>/dev/null`,
+    ],
     expect: (r) => {
       // Never inside the installed package, wherever it is installed (also
       // checked byte-for-byte by install-unchanged).
-      const outside = r.stdout.split("\n").filter(Boolean).filter((p) => p.includes("/node_modules/pymtheg/") || !allowedLocation(p));
-      return outside.length ? `written outside the allowed places: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ` (+${outside.length - 8})` : ""}` : null;
+      const outside = r.stdout
+        .split("\n")
+        .filter(Boolean)
+        .filter(
+          (p) => p.includes("/node_modules/pymtheg/") || !allowedLocation(p),
+        );
+      return outside.length
+        ? `written outside the allowed places: ${outside.slice(0, 8).join(", ")}${outside.length > 8 ? ` (+${outside.length - 8})` : ""}`
+        : null;
     },
     note: (r) => {
       const counts = {};
@@ -76,7 +129,12 @@ export async function writesOutside() {
         const a = allowedLocation(p) ?? "other";
         counts[a] = (counts[a] ?? 0) + 1;
       }
-      return "all inside allowed places: " + Object.entries(counts).map(([k, v]) => `${k.replace(HOME, "~")} ${v}`).join("; ");
+      return (
+        "all inside allowed places: " +
+        Object.entries(counts)
+          .map(([k, v]) => `${k.replace(HOME, "~")} ${v}`)
+          .join("; ")
+      );
     },
   });
 }
@@ -92,7 +150,8 @@ function sizeOf(path) {
     } catch {
       continue;
     }
-    if (st.isDirectory()) for (const e of readdirSync(p)) stack.push(join(p, e));
+    if (st.isDirectory())
+      for (const e of readdirSync(p)) stack.push(join(p, e));
     else total += st.size;
   }
   return total;
@@ -104,7 +163,13 @@ export function installTree() {
   const local = join(APP, "node_modules");
   // npx: the whole store folder (every spec's install), so a second install or
   // any write into an installed package shows up.
-  const root = existsSync(global) ? global : existsSync(join(local, "pymtheg")) ? local : existsSync(join(HOME, ".npm/_npx")) ? join(HOME, ".npm/_npx") : null;
+  const root = existsSync(global)
+    ? global
+    : existsSync(join(local, "pymtheg"))
+      ? local
+      : existsSync(join(HOME, ".npm/_npx"))
+        ? join(HOME, ".npm/_npx")
+        : null;
   const files = {};
   const walk = (d, rel) => {
     for (const e of readdirSync(d)) {
@@ -112,7 +177,10 @@ export function installTree() {
         r = rel ? `${rel}/${e}` : e,
         st = lstatSync(p);
       if (st.isDirectory()) walk(p, r);
-      else files[r] = st.isSymbolicLink() ? `link` : `${st.size}:${createHash("sha256").update(readFileSync(p)).digest("hex")}`;
+      else
+        files[r] = st.isSymbolicLink()
+          ? `link`
+          : `${st.size}:${createHash("sha256").update(readFileSync(p)).digest("hex")}`;
     }
   };
   if (root) walk(root, "");
@@ -136,27 +204,61 @@ export function installSize() {
     observe: true,
     harnessOutput: true,
     run: async () => {
-      const roots = [join(HOME, ".npm/_npx"), join(HOME, ".npm/_cacache"), GLOBAL_PREFIX, join(APP, "node_modules")].filter(existsSync);
-      const sizes = roots.map((p) => `${p.replace(HOME, "~")} ${(sizeOf(p) / 1048576).toFixed(1)} MiB`);
-      const pkg = ["npx", "global", "local"].map(installedRoot).find((p) => p && existsSync(p));
+      const roots = [
+        join(HOME, ".npm/_npx"),
+        join(HOME, ".npm/_cacache"),
+        GLOBAL_PREFIX,
+        join(APP, "node_modules"),
+      ].filter(existsSync);
+      const sizes = roots.map(
+        (p) =>
+          `${p.replace(HOME, "~")} ${(sizeOf(p) / 1048576).toFixed(1)} MiB`,
+      );
+      const pkg = ["npx", "global", "local"]
+        .map(installedRoot)
+        .find((p) => p && existsSync(p));
       // Nested node_modules for a global install, hoisted otherwise.
-      const modules = pkg ? (existsSync(join(pkg, "node_modules")) ? join(pkg, "node_modules") : join(pkg, "..")) : null;
+      const modules = pkg
+        ? existsSync(join(pkg, "node_modules"))
+          ? join(pkg, "node_modules")
+          : join(pkg, "..")
+        : null;
       const packages = [];
       if (modules)
         for (const e of readdirSync(modules)) {
           if (e.startsWith(".")) continue;
-          const names = e.startsWith("@") ? readdirSync(join(modules, e)).map((n) => `${e}/${n}`) : [e];
+          const names = e.startsWith("@")
+            ? readdirSync(join(modules, e)).map((n) => `${e}/${n}`)
+            : [e];
           for (const n of names) packages.push([n, sizeOf(join(modules, n))]);
         }
       packages.sort((a, b) => b[1] - a[1]);
-      return { exitCode: 0, stdout: sizes.join("; "), largest: packages.slice(0, 10).map(([n, b]) => `${n} ${(b / 1048576).toFixed(1)} MiB`), packageCount: packages.length };
+      return {
+        exitCode: 0,
+        stdout: sizes.join("; "),
+        largest: packages
+          .slice(0, 10)
+          .map(([n, b]) => `${n} ${(b / 1048576).toFixed(1)} MiB`),
+        packageCount: packages.length,
+      };
     },
     note: (r) => `${r.stdout} (apparent file sizes)`,
-    observation: (r) => ({ packages: r.packageCount, largestPackages: r.largest }),
+    observation: (r) => ({
+      packages: r.packageCount,
+      largestPackages: r.largest,
+    }),
   });
 }
 
-const npmWarnings = (r) => [...new Set((r.stdout + "\n" + r.stderr).split("\n").filter((l) => /npm (warn|WARN|error|ERR)/.test(l)).map((l) => l.trim().slice(0, 200)))].slice(0, 12);
+const npmWarnings = (r) =>
+  [
+    ...new Set(
+      (r.stdout + "\n" + r.stderr)
+        .split("\n")
+        .filter((l) => /npm (warn|WARN|error|ERR)/.test(l))
+        .map((l) => l.trim().slice(0, 200)),
+    ),
+  ].slice(0, 12);
 
 export function installStep(id, cmd, cwd, extraExpect = () => null) {
   return step({
@@ -165,7 +267,8 @@ export function installStep(id, cmd, cwd, extraExpect = () => null) {
     cwd,
     expect: all(exit(0), extraExpect),
     skipWarnings: true, // npm's own install output; Node warnings are checked on every later step
-    note: (r) => `${(r.durationMs / 1000).toFixed(1)} s (observation); ${npmWarnings(r).length} npm warning lines`,
+    note: (r) =>
+      `${(r.durationMs / 1000).toFixed(1)} s (observation); ${npmWarnings(r).length} npm warning lines`,
     observation: (r) => ({ npmWarnings: npmWarnings(r) }),
   });
 }
@@ -178,6 +281,9 @@ export async function npxAbsolute() {
     cwd: HOME,
     observe: true,
     harnessOutput: true,
-    note: (r) => (r.exitCode === 0 ? "works" : `exit ${r.exitCode}: ${excerpt(r.stdout + r.stderr, 120)}`),
+    note: (r) =>
+      r.exitCode === 0
+        ? "works"
+        : `exit ${r.exitCode}: ${excerpt(r.stdout + r.stderr, 120)}`,
   });
 }

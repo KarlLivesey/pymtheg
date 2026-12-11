@@ -44,7 +44,17 @@
 // The list is shared in ~/.cache/pymtheg-acceptance.
 import "../isolated-home.mjs";
 import { spawnSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, copyFileSync, rmSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+  existsSync,
+  copyFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { randomBytes } from "node:crypto";
@@ -57,12 +67,25 @@ const opt = (name, fallback) => {
 const flag = (name) => argv.includes(name);
 const REPO = resolve(new URL("../..", import.meta.url).pathname);
 const HERE = join(REPO, "scripts/acceptance");
-const OUT = resolve(opt("--out", join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance")));
+const OUT = resolve(
+  opt("--out", join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance")),
+);
 const SCRATCH = mkdtempSync(join(process.env.PYM_SCRATCH ?? tmpdir(), "acc-"));
-const RESTIC = resolve(opt("--restic", join(homedir(), "pymtheg-dev/corpora/restic")));
+const RESTIC = resolve(
+  opt("--restic", join(homedir(), "pymtheg-dev/corpora/restic")),
+);
 const RUN_ID = randomBytes(4).toString("hex");
 const OWNER = `${userInfo().username}@${hostname()}`;
-const LABELS = ["--label", "pymtheg-acc=1", "--label", `pymtheg-acc.owner=${OWNER}`, "--label", `pymtheg-acc.run=${RUN_ID}`, "--label", `pymtheg-acc.pid=${process.pid}`];
+const LABELS = [
+  "--label",
+  "pymtheg-acc=1",
+  "--label",
+  `pymtheg-acc.owner=${OWNER}`,
+  "--label",
+  `pymtheg-acc.run=${RUN_ID}`,
+  "--label",
+  `pymtheg-acc.pid=${process.pid}`,
+];
 /** A container's main process: a bounded life, never `sleep infinity`. */
 const LIFETIME = ["sleep", "14400"];
 const BASE = "node:24-bookworm-slim";
@@ -74,15 +97,63 @@ const TOOLCHAIN_SOURCES = [
 ];
 
 const SCENARIOS = [
-  { id: "a-node-only", image: BASE, proves: "Node only: install from the tarball with npx, then init, doctor, check/verify/simulate, a broken design, graph (TypeScript, Go and Rust source-only), requirement links, MCP over stdio and Studio over HTTP; no backend or toolchain process and no Java/Quint/TLC wording." },
-  { id: "b-node-git", image: BASE, setup: "git", proves: "Same as (a) in a git repository (git installed with apt before the install step), plus exactly what init does to git state." },
-  { id: "c-node-go-rust", image: BASE, setup: "toolchains", proves: "Same as (a) with Go and Rust toolchains (copied from the official golang and rust images) on PATH: the source-only graph is identical and nothing runs them by default; on a separately trusted Go checkout, `go` runs and upgrades links until the route is turned off." },
-  { id: "d-global", image: BASE, proves: "npm install --global of the tarball: the binary resolves grammars, web assets and helpers from the installed location." },
-  { id: "d-local", image: BASE, proves: "npm install of the tarball as a dependency of another package, then npx pymtheg." },
-  { id: "e-node-24.15.0", image: "node:24.15.0-bookworm-slim", proves: "Lowest Node release engines \"^24.15.0 || >=25.7.0\" allows: install, doctor and the core commands." },
-  { id: "e-node-25", image: "node:25-bookworm-slim", proves: "Node 25 (supported from 25.7 by engines): install, doctor and the core commands." },
-  { id: "e-node-26", image: "node:26-bookworm-slim", proves: "Node 26 (supported by engines): install, doctor and the core commands." },
-  { id: "f-restic", image: BASE, restic: true, proves: "restic (a larger real Go project): init, graph index and five queries; time and peak memory are observations." },
+  {
+    id: "a-node-only",
+    image: BASE,
+    proves:
+      "Node only: install from the tarball with npx, then init, doctor, check/verify/simulate, a broken design, graph (TypeScript, Go and Rust source-only), requirement links, MCP over stdio and Studio over HTTP; no backend or toolchain process and no Java/Quint/TLC wording.",
+  },
+  {
+    id: "b-node-git",
+    image: BASE,
+    setup: "git",
+    proves:
+      "Same as (a) in a git repository (git installed with apt before the install step), plus exactly what init does to git state.",
+  },
+  {
+    id: "c-node-go-rust",
+    image: BASE,
+    setup: "toolchains",
+    proves:
+      "Same as (a) with Go and Rust toolchains (copied from the official golang and rust images) on PATH: the source-only graph is identical and nothing runs them by default; on a separately trusted Go checkout, `go` runs and upgrades links until the route is turned off.",
+  },
+  {
+    id: "d-global",
+    image: BASE,
+    proves:
+      "npm install --global of the tarball: the binary resolves grammars, web assets and helpers from the installed location.",
+  },
+  {
+    id: "d-local",
+    image: BASE,
+    proves:
+      "npm install of the tarball as a dependency of another package, then npx pymtheg.",
+  },
+  {
+    id: "e-node-24.15.0",
+    image: "node:24.15.0-bookworm-slim",
+    proves:
+      'Lowest Node release engines "^24.15.0 || >=25.7.0" allows: install, doctor and the core commands.',
+  },
+  {
+    id: "e-node-25",
+    image: "node:25-bookworm-slim",
+    proves:
+      "Node 25 (supported from 25.7 by engines): install, doctor and the core commands.",
+  },
+  {
+    id: "e-node-26",
+    image: "node:26-bookworm-slim",
+    proves:
+      "Node 26 (supported by engines): install, doctor and the core commands.",
+  },
+  {
+    id: "f-restic",
+    image: BASE,
+    restic: true,
+    proves:
+      "restic (a larger real Go project): init, graph index and five queries; time and peak memory are observations.",
+  },
 ];
 
 const results = [];
@@ -99,9 +170,17 @@ const log = (...a) => {
 };
 
 function sh(cmd, args, { input, allowFail = true, quiet = false } = {}) {
-  const r = spawnSync(cmd, args, { input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
-  if (!quiet && r.status !== 0) log(`${cmd} ${args.slice(0, 4).join(" ")} → ${r.status}\n${(r.stderr || "").slice(-2000)}`);
-  if (!allowFail && r.status !== 0) throw Error(`${cmd} ${args.join(" ")} failed: ${r.stderr}`);
+  const r = spawnSync(cmd, args, {
+    input,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  if (!quiet && r.status !== 0)
+    log(
+      `${cmd} ${args.slice(0, 4).join(" ")} → ${r.status}\n${(r.stderr || "").slice(-2000)}`,
+    );
+  if (!allowFail && r.status !== 0)
+    throw Error(`${cmd} ${args.join(" ")} failed: ${r.stderr}`);
   return r;
 }
 const docker = (...args) => sh("docker", args);
@@ -113,7 +192,8 @@ function dockerStream(args, prefix) {
     let out = "";
     const relay = (d) => {
       out += d;
-      for (const line of String(d).split("\n")) if (line.trim()) log(`  ${prefix} ${line}`);
+      for (const line of String(d).split("\n"))
+        if (line.trim()) log(`  ${prefix} ${line}`);
     };
     child.stdout.on("data", relay);
     child.stderr.on("data", relay);
@@ -124,7 +204,20 @@ function dockerStream(args, prefix) {
   });
 }
 function add(scenario, step, fields) {
-  const r = { scenario, step, command: step, network: false, required: true, exitCode: null, status: "fail", reason: "", outputBytes: 0, durationMs: null, excerpt: "", ...fields };
+  const r = {
+    scenario,
+    step,
+    command: step,
+    network: false,
+    required: true,
+    exitCode: null,
+    status: "fail",
+    reason: "",
+    outputBytes: 0,
+    durationMs: null,
+    excerpt: "",
+    ...fields,
+  };
   results.push(r);
   log(`${r.status.padEnd(13)} ${scenario}/${step}: ${r.reason.slice(0, 200)}`);
   return r;
@@ -134,7 +227,19 @@ function add(scenario, step, fields) {
 
 function run(image, name, extra = []) {
   // --pull never: the image was pulled (and recorded) by ensureImage; never re-pull here.
-  const r = docker("run", "-d", "--rm", "--pull", "never", "--name", name, ...LABELS, ...extra, image, ...LIFETIME);
+  const r = docker(
+    "run",
+    "-d",
+    "--rm",
+    "--pull",
+    "never",
+    "--name",
+    name,
+    ...LABELS,
+    ...extra,
+    image,
+    ...LIFETIME,
+  );
   if (r.status === 0) containers.add(name);
   return r;
 }
@@ -145,12 +250,26 @@ function removeContainer(name) {
 
 /** Remove containers left by this owner's earlier runs whose harness process is gone. Never others'. */
 function reapOrphans() {
-  const rows = dockerQuiet("ps", "-a", "--filter", "label=pymtheg-acc=1", "--filter", `label=pymtheg-acc.owner=${OWNER}`, "--format", '{{.Names}} {{.Label "pymtheg-acc.pid"}}').stdout.trim().split("\n").filter(Boolean);
+  const rows = dockerQuiet(
+    "ps",
+    "-a",
+    "--filter",
+    "label=pymtheg-acc=1",
+    "--filter",
+    `label=pymtheg-acc.owner=${OWNER}`,
+    "--format",
+    '{{.Names}} {{.Label "pymtheg-acc.pid"}}',
+  )
+    .stdout.trim()
+    .split("\n")
+    .filter(Boolean);
   for (const row of rows) {
     const [name, pid] = row.split(" ");
     let alive = false;
     try {
-      alive = readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("scripts/acceptance/run.ts");
+      alive = readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(
+        "scripts/acceptance/run.ts",
+      );
     } catch {
       // No such process: the recorded run is dead.
     }
@@ -183,7 +302,8 @@ function withLock(fn) {
       if (e.code !== "EEXIST") throw e;
       // A lock older than ten minutes belongs to a dead run.
       try {
-        if (Date.now() - statSync(lock).mtimeMs > 600_000) rmSync(lock, { recursive: true, force: true });
+        if (Date.now() - statSync(lock).mtimeMs > 600_000)
+          rmSync(lock, { recursive: true, force: true });
       } catch {
         // Another run removed or replaced the lock; retry.
       }
@@ -192,7 +312,10 @@ function withLock(fn) {
   }
   throw Error("could not take " + lock);
 }
-const readPulled = () => (existsSync(PULLED_FILE) ? readFileSync(PULLED_FILE, "utf8").split("\n").filter(Boolean) : []);
+const readPulled = () =>
+  existsSync(PULLED_FILE)
+    ? readFileSync(PULLED_FILE, "utf8").split("\n").filter(Boolean)
+    : [];
 function ensureImage(image) {
   if (dockerQuiet("image", "inspect", image).status === 0) return true;
   const r = docker("pull", "-q", image);
@@ -201,7 +324,8 @@ function ensureImage(image) {
   // have removed an image that was present then).
   if (r.status === 0)
     withLock(() => {
-      if (!readPulled().includes(image)) writeFileSync(PULLED_FILE, [...readPulled(), image].join("\n") + "\n");
+      if (!readPulled().includes(image))
+        writeFileSync(PULLED_FILE, [...readPulled(), image].join("\n") + "\n");
     });
   return r.status === 0;
 }
@@ -209,10 +333,22 @@ function removeUnusedPulledImages() {
   withLock(() => {
     const keep = [];
     for (const image of readPulled()) {
-      if (dockerQuiet("ps", "-a", "-q", "--filter", `ancestor=${image}`).stdout.trim()) {
+      if (
+        dockerQuiet(
+          "ps",
+          "-a",
+          "-q",
+          "--filter",
+          `ancestor=${image}`,
+        ).stdout.trim()
+      ) {
         log(`keeping ${image}: still used by a container`);
         keep.push(image);
-      } else if (dockerQuiet("image", "inspect", image).status === 0 && dockerQuiet("image", "rm", image).status !== 0) keep.push(image);
+      } else if (
+        dockerQuiet("image", "inspect", image).status === 0 &&
+        dockerQuiet("image", "rm", image).status !== 0
+      )
+        keep.push(image);
     }
     writeFileSync(PULLED_FILE, keep.length ? keep.join("\n") + "\n" : "");
   });
@@ -238,7 +374,11 @@ function cleanup() {
     }
   rmSync(SCRATCH, { recursive: true, force: true });
 }
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]])
+for (const [signal, code] of [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+  ["SIGHUP", 129],
+])
   process.on(signal, () => {
     log(`${signal}: removing this run's containers and pulled images`);
     cleanup();
@@ -261,30 +401,60 @@ async function buildTarball() {
   if (given) return resolve(given);
   if (!ensureImage(BUILD_IMAGE)) throw Error("cannot pull " + BUILD_IMAGE);
   const name = `pymtheg-acc-build-${RUN_ID}`;
-  if (run(BUILD_IMAGE, name).status !== 0) throw Error("cannot start the build container");
+  if (run(BUILD_IMAGE, name).status !== 0)
+    throw Error("cannot start the build container");
   docker("exec", name, "mkdir", "-p", "/build");
   // Copy the source tree only: no node_modules, build output, evidence or research.
   const tar = spawnSync(
     "tar",
-    ["-c", "--exclude=./node_modules", "--exclude=./dist", "--exclude=./dist-web", "--exclude=./evidence", "--exclude=./research", "--exclude=./.git", "--exclude=./.pymtheg", "--exclude=*.tgz", "-C", REPO, "."],
+    [
+      "-c",
+      "--exclude=./node_modules",
+      "--exclude=./dist",
+      "--exclude=./dist-web",
+      "--exclude=./evidence",
+      "--exclude=./research",
+      "--exclude=./.git",
+      "--exclude=./.pymtheg",
+      "--exclude=*.tgz",
+      "-C",
+      REPO,
+      ".",
+    ],
     { maxBuffer: 1024 * 1024 * 1024 },
   );
   if (tar.status !== 0) throw Error("tar failed " + tar.stderr);
-  sh("docker", ["cp", "-", `${name}:/build`], { input: tar.stdout, allowFail: false });
+  sh("docker", ["cp", "-", `${name}:/build`], {
+    input: tar.stdout,
+    allowFail: false,
+  });
   for (const [step, command] of [
     ["npm-ci", "npm ci --no-audit --no-fund"],
     ["npm-run-build", "npm run build"],
     ["npm-pack", "npm pack --json > /build/pack.json"],
   ]) {
     const started = Date.now();
-    const r = await dockerStream(["exec", "-w", "/build", name, "sh", "-c", command], "build|");
-    const warnings = [...new Set(r.out.split("\n").filter((l) => /npm (warn|WARN|ERR)/.test(l)).map((l) => l.trim().slice(0, 200)))];
+    const r = await dockerStream(
+      ["exec", "-w", "/build", name, "sh", "-c", command],
+      "build|",
+    );
+    const warnings = [
+      ...new Set(
+        r.out
+          .split("\n")
+          .filter((l) => /npm (warn|WARN|ERR)/.test(l))
+          .map((l) => l.trim().slice(0, 200)),
+      ),
+    ];
     add("0-build", step, {
       command,
       network: step === "npm-ci",
       exitCode: r.code,
       status: r.code === 0 ? "pass" : "fail",
-      reason: r.code === 0 ? `${((Date.now() - started) / 1000).toFixed(1)} s (observation); ${warnings.length} npm warning lines` : r.out.trim().split("\n").slice(-3).join(" | "),
+      reason:
+        r.code === 0
+          ? `${((Date.now() - started) / 1000).toFixed(1)} s (observation); ${warnings.length} npm warning lines`
+          : r.out.trim().split("\n").slice(-3).join(" | "),
       outputBytes: Buffer.byteLength(r.out),
       durationMs: Date.now() - started,
       excerpt: r.out.trim().slice(-360),
@@ -292,13 +462,18 @@ async function buildTarball() {
     });
     if (r.code !== 0) throw Error(`build step ${step} failed`);
   }
-  const pack = JSON.parse(docker("exec", name, "cat", "/build/pack.json").stdout)[0];
+  const pack = JSON.parse(
+    docker("exec", name, "cat", "/build/pack.json").stdout,
+  )[0];
   mkdirSync(join(SCRATCH, "pkg"), { recursive: true });
   const local = join(SCRATCH, "pkg", pack.filename);
   docker("cp", `${name}:/build/${pack.filename}`, local);
   removeContainer(name);
   // Keep a copy outside the per-run scratch so `--tarball` can reuse it.
-  const kept = join(process.env.PYM_SCRATCH ?? tmpdir(), `acceptance-tarball-${RUN_ID}`);
+  const kept = join(
+    process.env.PYM_SCRATCH ?? tmpdir(),
+    `acceptance-tarball-${RUN_ID}`,
+  );
   mkdirSync(kept, { recursive: true });
   copyFileSync(local, join(kept, pack.filename));
   log(`tarball kept at ${join(kept, pack.filename)} (reuse with --tarball)`);
@@ -306,10 +481,18 @@ async function buildTarball() {
 }
 
 function inspectTarball(tgz) {
-  const list = sh("tar", ["-tvzf", tgz], { allowFail: false }).stdout.trim().split("\n");
+  const list = sh("tar", ["-tvzf", tgz], { allowFail: false })
+    .stdout.trim()
+    .split("\n");
   const entries = list.map((l) => {
     const parts = l.trim().split(/\s+/);
-    return { size: Number(parts[2]), path: parts.slice(5).join(" ").replace(/^package\//, "") };
+    return {
+      size: Number(parts[2]),
+      path: parts
+        .slice(5)
+        .join(" ")
+        .replace(/^package\//, ""),
+    };
   });
   const files = entries.filter((e) => !e.path.endsWith("/"));
   const unpacked = files.reduce((n, e) => n + e.size, 0);
@@ -318,20 +501,41 @@ function inspectTarball(tgz) {
     const top = e.path.split("/")[0];
     byTop[top] = (byTop[top] ?? 0) + e.size;
   }
-  const needed = ["dist/cli/main.js", "dist-web/index.html", "grammars/go/tree-sitter-go.wasm", "grammars/rust/tree-sitter-rust.wasm", "package.json", "README.md", "pymtheg"];
+  const needed = [
+    "dist/cli/main.js",
+    "dist-web/index.html",
+    "grammars/go/tree-sitter-go.wasm",
+    "grammars/rust/tree-sitter-rust.wasm",
+    "package.json",
+    "README.md",
+    "pymtheg",
+  ];
   const missing = needed.filter((n) => !files.some((f) => f.path === n));
   // TypeScript sources, tests, evidence and research must not ship. Helper
   // sources the product runs (e.g. the Go toolchain helper under src/graph) may.
-  const unexpected = files.filter((f) => /^(test|evidence|research|web\/src)\//.test(f.path) || /^src\/.*\.tsx?$/.test(f.path)).map((f) => f.path);
-  const helpers = files.filter((f) => /^src\//.test(f.path) && !/\.tsx?$/.test(f.path)).map((f) => f.path);
+  const unexpected = files
+    .filter(
+      (f) =>
+        /^(test|evidence|research|web\/src)\//.test(f.path) ||
+        /^src\/.*\.tsx?$/.test(f.path),
+    )
+    .map((f) => f.path);
+  const helpers = files
+    .filter((f) => /^src\//.test(f.path) && !/\.tsx?$/.test(f.path))
+    .map((f) => f.path);
   const summary = {
     file: basename(tgz),
     packedBytes: statSync(tgz).size,
     unpackedBytes: unpacked,
     files: files.length,
-    largestTopLevel: Object.entries(byTop).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${(v / 1048576).toFixed(2)} MiB`),
+    largestTopLevel: Object.entries(byTop)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([k, v]) => `${k} ${(v / 1048576).toFixed(2)} MiB`),
   };
-  const pkg = JSON.parse(sh("tar", ["-xzOf", tgz, "package/package.json"]).stdout || "{}");
+  const pkg = JSON.parse(
+    sh("tar", ["-xzOf", tgz, "package/package.json"]).stdout || "{}",
+  );
   add("0-build", "tarball-contents", {
     command: "tar -tvzf " + basename(tgz),
     status: missing.length || unexpected.length ? "fail" : "pass",
@@ -346,7 +550,9 @@ function inspectTarball(tgz) {
     command: "package.json private",
     required: false,
     status: "observed",
-    reason: pkg.private ? '"private": true — npm refuses to publish it, so `npx pymtheg` from the registry cannot work; `npx ./pymtheg-*.tgz` works without publishing' : 'no "private" flag — npm may publish it (publishing is a manual owner step, not part of this gate)',
+    reason: pkg.private
+      ? '"private": true — npm refuses to publish it, so `npx pymtheg` from the registry cannot work; `npx ./pymtheg-*.tgz` works without publishing'
+      : 'no "private" flag — npm may publish it (publishing is a manual owner step, not part of this gate)',
   });
   // This gate installs only the tarball it built. Whether `npx pymtheg` works
   // from the npm registry is never tested here, so it is reported as not
@@ -370,29 +576,69 @@ function inspectTarball(tgz) {
 
 // ------------------------------------------------------------------ scenarios
 
-const TOOLCHAIN_ENV = ["-e", "PATH=/usr/local/go/bin:/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "-e", "RUSTUP_HOME=/usr/local/rustup", "-e", "CARGO_HOME=/usr/local/cargo"];
+const TOOLCHAIN_ENV = [
+  "-e",
+  "PATH=/usr/local/go/bin:/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+  "-e",
+  "RUSTUP_HOME=/usr/local/rustup",
+  "-e",
+  "CARGO_HOME=/usr/local/cargo",
+];
 /** Root-only preparation with network, before the scenario's own install step. */
 function setup(s, name) {
   if (s.setup === "git") {
-    const r = docker("exec", "-u", "root", name, "sh", "-c", "apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null && rm -rf /var/lib/apt/lists/* && git --version");
-    return r.status === 0 ? { ok: true, note: r.stdout.trim() } : { ok: false, note: "apt-get install git failed: " + r.stderr.slice(-300) };
+    const r = docker(
+      "exec",
+      "-u",
+      "root",
+      name,
+      "sh",
+      "-c",
+      "apt-get update -qq && apt-get install -y -qq --no-install-recommends git ca-certificates >/dev/null && rm -rf /var/lib/apt/lists/* && git --version",
+    );
+    return r.status === 0
+      ? { ok: true, note: r.stdout.trim() }
+      : {
+          ok: false,
+          note: "apt-get install git failed: " + r.stderr.slice(-300),
+        };
   }
   if (s.setup === "toolchains") {
     const copied = [];
     for (const [image, paths] of TOOLCHAIN_SOURCES) {
-      if (!ensureImage(image)) return { ok: false, note: `cannot pull ${image}` };
+      if (!ensureImage(image))
+        return { ok: false, note: `cannot pull ${image}` };
       const source = `pymtheg-acc-src-${image.split(":")[0]}-${RUN_ID}`;
-      if (docker("create", "--pull", "never", "--name", source, ...LABELS, image).status !== 0) return { ok: false, note: `cannot create ${source}` };
+      if (
+        docker("create", "--pull", "never", "--name", source, ...LABELS, image)
+          .status !== 0
+      )
+        return { ok: false, note: `cannot create ${source}` };
       containers.add(source);
       for (const path of paths) {
-        const r = sh("sh", ["-c", `docker cp ${source}:${path} - | docker cp - ${name}:/usr/local`]);
+        const r = sh("sh", [
+          "-c",
+          `docker cp ${source}:${path} - | docker cp - ${name}:/usr/local`,
+        ]);
         if (r.status !== 0) return { ok: false, note: `copy ${path} failed` };
       }
       removeContainer(source);
       copied.push(image);
     }
-    const v = docker("exec", ...TOOLCHAIN_ENV, name, "sh", "-c", "env -u HOME -u XDG_CONFIG_HOME go version && cargo --version");
-    return v.status === 0 ? { ok: true, note: `${copied.join(", ")}: ${v.stdout.trim().split("\n").join("; ")}` } : { ok: false, note: "toolchain check failed: " + v.stderr.slice(-300) };
+    const v = docker(
+      "exec",
+      ...TOOLCHAIN_ENV,
+      name,
+      "sh",
+      "-c",
+      "env -u HOME -u XDG_CONFIG_HOME go version && cargo --version",
+    );
+    return v.status === 0
+      ? {
+          ok: true,
+          note: `${copied.join(", ")}: ${v.stdout.trim().split("\n").join("; ")}`,
+        }
+      : { ok: false, note: "toolchain check failed: " + v.stderr.slice(-300) };
   }
   return { ok: true, note: "" };
 }
@@ -400,11 +646,23 @@ function setup(s, name) {
 async function runScenario(s, tgz) {
   log(`scenario ${s.id} (${s.image})`);
   if (!ensureImage(s.image)) {
-    add(s.id, "image", { command: `docker pull ${s.image}`, reason: `image ${s.image} is not available` });
+    add(s.id, "image", {
+      command: `docker pull ${s.image}`,
+      reason: `image ${s.image} is not available`,
+    });
     return;
   }
   const name = `pymtheg-acc-${s.id.replace(/[^a-z0-9-]/g, "")}-${RUN_ID}`;
-  const started = run(s.image, name, ["--user", "node", "--memory", "16g", "--cpus", "8", "--pids-limit", "4096"]);
+  const started = run(s.image, name, [
+    "--user",
+    "node",
+    "--memory",
+    "16g",
+    "--cpus",
+    "8",
+    "--pids-limit",
+    "4096",
+  ]);
   if (started.status !== 0) {
     add(s.id, "container", { reason: started.stderr.trim() });
     return;
@@ -413,10 +671,26 @@ async function runScenario(s, tgz) {
     const root = (...cmd) => docker("exec", "-u", "root", name, ...cmd);
     root("mkdir", "-p", "/acc/pkg", "/acc/shims", "/acc/out");
     docker("cp", tgz, `${name}:/acc/pkg/`);
-    const driverModules = readdirSync(HERE).filter((f) => /^driver(-[a-z]+)?\.ts$/.test(f));
-    for (const f of [...driverModules, "wording.ts", "spawn-trace.cjs", "shim.sh"]) docker("cp", join(HERE, f), `${name}:/acc/${f}`);
-    root("sh", "-c", "for n in java javac quint tlc go cargo rustc rustup; do cp /acc/shim.sh /acc/shims/$n; done; chmod 755 /acc/shims/*");
-    docker("cp", join(REPO, "test/fixtures/acceptance/sample"), `${name}:/home/node/project`);
+    const driverModules = readdirSync(HERE).filter((f) =>
+      /^driver(-[a-z]+)?\.ts$/.test(f),
+    );
+    for (const f of [
+      ...driverModules,
+      "wording.ts",
+      "spawn-trace.cjs",
+      "shim.sh",
+    ])
+      docker("cp", join(HERE, f), `${name}:/acc/${f}`);
+    root(
+      "sh",
+      "-c",
+      "for n in java javac quint tlc go cargo rustc rustup; do cp /acc/shim.sh /acc/shims/$n; done; chmod 755 /acc/shims/*",
+    );
+    docker(
+      "cp",
+      join(REPO, "test/fixtures/acceptance/sample"),
+      `${name}:/home/node/project`,
+    );
     if (s.restic) {
       if (!existsSync(RESTIC)) {
         add(s.id, "restic-copy", { reason: `no restic checkout at ${RESTIC}` });
@@ -425,43 +699,108 @@ async function runScenario(s, tgz) {
       docker("cp", RESTIC, `${name}:/home/node/restic`);
     }
     // The pinned corpora are read-only on the server and docker cp keeps modes.
-    root("sh", "-c", "chown -R node:node /home/node /acc/out && chmod -R u+w /home/node");
+    root(
+      "sh",
+      "-c",
+      "chown -R node:node /home/node /acc/out && chmod -R u+w /home/node",
+    );
     const nodeVersion = docker("exec", name, "node", "--version").stdout.trim();
     if (s.setup) {
       const { ok, note } = setup(s, name);
-      add(s.id, "setup-" + s.setup, { command: s.setup === "git" ? "apt-get install git (root, network)" : "copy Go and Rust toolchains from official images", network: true, status: ok ? "pass" : "fail", reason: note });
+      add(s.id, "setup-" + s.setup, {
+        command:
+          s.setup === "git"
+            ? "apt-get install git (root, network)"
+            : "copy Go and Rust toolchains from official images",
+        network: true,
+        status: ok ? "pass" : "fail",
+        reason: note,
+      });
       if (!ok) return;
     }
     const env = s.setup === "toolchains" ? TOOLCHAIN_ENV : [];
-    const install = await dockerStream(["exec", ...env, "-u", "node", "-w", "/home/node", name, "node", "/acc/driver.ts", s.id, "install"], `${s.id}|`);
+    const install = await dockerStream(
+      [
+        "exec",
+        ...env,
+        "-u",
+        "node",
+        "-w",
+        "/home/node",
+        name,
+        "node",
+        "/acc/driver.ts",
+        s.id,
+        "install",
+      ],
+      `${s.id}|`,
+    );
     // Cut every network before any step after the install.
-    const networks = JSON.parse(docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", name).stdout || "{}");
-    for (const net of Object.keys(networks)) docker("network", "disconnect", "-f", net, name);
-    const runPhase = await dockerStream(["exec", ...env, "-u", "node", "-w", "/home/node/project", name, "node", "/acc/driver.ts", s.id, "run"], `${s.id}|`);
+    const networks = JSON.parse(
+      docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", name)
+        .stdout || "{}",
+    );
+    for (const net of Object.keys(networks))
+      docker("network", "disconnect", "-f", net, name);
+    const runPhase = await dockerStream(
+      [
+        "exec",
+        ...env,
+        "-u",
+        "node",
+        "-w",
+        "/home/node/project",
+        name,
+        "node",
+        "/acc/driver.ts",
+        s.id,
+        "run",
+      ],
+      `${s.id}|`,
+    );
     const got = docker("exec", name, "cat", "/acc/out/results.jsonl");
-    const rows = got.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
-    for (const row of rows) results.push({ ...row, image: s.image, node: nodeVersion });
+    const rows = got.stdout
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+    for (const row of rows)
+      results.push({ ...row, image: s.image, node: nodeVersion });
     if (install.code !== 0 || runPhase.code !== 0 || !rows.length)
-      add(s.id, "driver", { reason: `driver exited ${install.code}/${runPhase.code} with ${rows.length} results: ${runPhase.out.slice(-300)}` });
+      add(s.id, "driver", {
+        reason: `driver exited ${install.code}/${runPhase.code} with ${rows.length} results: ${runPhase.out.slice(-300)}`,
+      });
   } finally {
     removeContainer(name);
   }
 }
 
 function compareGraphs() {
-  const a = results.filter((r) => r.scenario === "a-node-only" && r.fingerprint);
-  const c = results.filter((r) => r.scenario === "c-node-go-rust" && r.fingerprint && !r.step.startsWith("go-toolchain"));
+  const a = results.filter(
+    (r) => r.scenario === "a-node-only" && r.fingerprint,
+  );
+  const c = results.filter(
+    (r) =>
+      r.scenario === "c-node-go-rust" &&
+      r.fingerprint &&
+      !r.step.startsWith("go-toolchain"),
+  );
   if (!a.length || !c.length) return;
   const diffs = [];
   for (const row of a) {
     const other = c.find((r) => r.step === row.step);
     if (!other) diffs.push(`${row.step} missing`);
-    else if (JSON.stringify(row.fingerprint) !== JSON.stringify(other.fingerprint)) diffs.push(row.step);
+    else if (
+      JSON.stringify(row.fingerprint) !== JSON.stringify(other.fingerprint)
+    )
+      diffs.push(row.step);
   }
   add("c-node-go-rust", "graph-identical-to-node-only", {
     command: "compare graph results of (c) with (a)",
     status: diffs.length ? "fail" : "pass",
-    reason: diffs.length ? `differs: ${diffs.join(", ")}` : `${a.length} graph results identical`,
+    reason: diffs.length
+      ? `differs: ${diffs.join(", ")}`
+      : `${a.length} graph results identical`,
   });
 }
 
@@ -470,9 +809,15 @@ function compareGraphs() {
 function report(tarball, selected) {
   const counts = {};
   for (const r of results) counts[r.status] = (counts[r.status] ?? 0) + 1;
-  const requiredFails = results.filter((r) => r.required && r.status === "fail");
+  const requiredFails = results.filter(
+    (r) => r.required && r.status === "fail",
+  );
   const gaps = results.filter((r) => r.status === "known-gap");
-  const verdict = requiredFails.length ? "fail" : gaps.length ? "known-gaps" : "pass";
+  const verdict = requiredFails.length
+    ? "fail"
+    : gaps.length
+      ? "known-gaps"
+      : "pass";
   const doc = {
     schema: "pymtheg.acceptance/v1",
     generatedAt: new Date().toISOString(),
@@ -489,13 +834,21 @@ function report(tarball, selected) {
   };
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "latest.json"), JSON.stringify(doc, null, 2) + "\n");
-  const cell = (t) => String(t ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ").slice(0, 220);
+  const cell = (t) =>
+    String(t ?? "")
+      .replace(/\|/g, "\\|")
+      .replace(/\n/g, " ")
+      .slice(0, 220);
   const lines = [
     "# Clean-machine acceptance — latest run",
     "",
     `Generated ${doc.generatedAt} from commit ${doc.commit ?? "unknown"} by \`scripts/acceptance/run.ts\`. Verdict: **${verdict}**.`,
     "",
-    `Counts: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")}. Tarball ${tarball.file}: ${(tarball.packedBytes / 1048576).toFixed(2)} MiB packed, ${(tarball.unpackedBytes / 1048576).toFixed(2)} MiB unpacked, ${tarball.files} files.`,
+    `Counts: ${Object.entries(counts)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(
+        ", ",
+      )}. Tarball ${tarball.file}: ${(tarball.packedBytes / 1048576).toFixed(2)} MiB packed, ${(tarball.unpackedBytes / 1048576).toFixed(2)} MiB unpacked, ${tarball.files} files.`,
     "",
     "Durations, sizes and memory are observations on the dev server, not limits.",
     "",
@@ -504,18 +857,40 @@ function report(tarball, selected) {
   lines.push("## Known gaps", "");
   if (gaps.length) {
     lines.push("| Scenario | Step | Chunk | Reason |", "|---|---|---|---|");
-    for (const r of gaps) lines.push(`| ${r.scenario} | ${cell(r.step)} | ${r.chunk} | ${cell(r.reason)} |`);
+    for (const r of gaps)
+      lines.push(
+        `| ${r.scenario} | ${cell(r.step)} | ${r.chunk} | ${cell(r.reason)} |`,
+      );
   } else lines.push("None.");
   lines.push("");
-  for (const s of [{ id: "0-build", proves: "Release build: npm ci, npm run build, npm pack in a node:24.21.0 container." }, ...doc.scenarios]) {
+  for (const s of [
+    {
+      id: "0-build",
+      proves:
+        "Release build: npm ci, npm run build, npm pack in a node:24.21.0 container.",
+    },
+    ...doc.scenarios,
+  ]) {
     const rows = results.filter((r) => r.scenario === s.id);
     if (!rows.length) continue;
-    lines.push(`## ${s.id}`, "", s.proves, "", "| Step | Status | Exit | Req. | Reason |", "|---|---|---|---|---|");
-    for (const r of rows) lines.push(`| ${cell(r.step)} | ${r.status}${r.chunk ? " (" + r.chunk + ")" : ""} | ${r.exitCode ?? "–"} | ${r.required ? "yes" : "no"} | ${cell(r.reason)} |`);
+    lines.push(
+      `## ${s.id}`,
+      "",
+      s.proves,
+      "",
+      "| Step | Status | Exit | Req. | Reason |",
+      "|---|---|---|---|---|",
+    );
+    for (const r of rows)
+      lines.push(
+        `| ${cell(r.step)} | ${r.status}${r.chunk ? " (" + r.chunk + ")" : ""} | ${r.exitCode ?? "–"} | ${r.required ? "yes" : "no"} | ${cell(r.reason)} |`,
+      );
     lines.push("");
   }
   writeFileSync(join(OUT, "latest.md"), lines.join("\n"));
-  log(`verdict ${verdict}; ${JSON.stringify(counts)}; wrote ${OUT}/latest.{json,md}`);
+  log(
+    `verdict ${verdict}; ${JSON.stringify(counts)}; wrote ${OUT}/latest.{json,md}`,
+  );
   return verdict;
 }
 
@@ -524,12 +899,29 @@ function report(tarball, selected) {
 let code;
 try {
   const wanted = opt("--scenarios", null)?.split(",").filter(Boolean);
-  const unknown = (wanted ?? []).filter((w) => !SCENARIOS.some((s) => s.id === w));
-  if (unknown.length) throw Object.assign(Error(`unknown scenario(s): ${unknown.join(", ")}; known: ${SCENARIOS.map((s) => s.id).join(", ")}`), { usage: true });
-  if (wanted && !wanted.length) throw Object.assign(Error("--scenarios names no scenario"), { usage: true });
+  const unknown = (wanted ?? []).filter(
+    (w) => !SCENARIOS.some((s) => s.id === w),
+  );
+  if (unknown.length)
+    throw Object.assign(
+      Error(
+        `unknown scenario(s): ${unknown.join(", ")}; known: ${SCENARIOS.map((s) => s.id).join(", ")}`,
+      ),
+      { usage: true },
+    );
+  if (wanted && !wanted.length)
+    throw Object.assign(Error("--scenarios names no scenario"), {
+      usage: true,
+    });
   const selected = SCENARIOS.filter((s) => !wanted || wanted.includes(s.id));
   if (flag("--list-images")) {
-    const images = new Set([...(opt("--tarball", null) ? [] : [BUILD_IMAGE]), ...selected.map((s) => s.image), ...selected.filter((s) => s.setup === "toolchains").flatMap(() => TOOLCHAIN_SOURCES.map(([image]) => image))]);
+    const images = new Set([
+      ...(opt("--tarball", null) ? [] : [BUILD_IMAGE]),
+      ...selected.map((s) => s.image),
+      ...selected
+        .filter((s) => s.setup === "toolchains")
+        .flatMap(() => TOOLCHAIN_SOURCES.map(([image]) => image)),
+    ]);
     console.log([...images].join("\n"));
     rmSync(SCRATCH, { recursive: true, force: true });
     process.exit(0);
@@ -547,10 +939,16 @@ try {
     code = verdict === "pass" ? 0 : verdict === "known-gaps" ? 2 : 1;
   }
 } catch (e) {
-  log((e.usage ? "usage error: " : "harness error: ") + (e.usage ? e.message : e?.stack ?? e));
+  log(
+    (e.usage ? "usage error: " : "harness error: ") +
+      (e.usage ? e.message : (e?.stack ?? e)),
+  );
   if (!e.usage && results.length)
     try {
-      report({ file: null, packedBytes: 0, unpackedBytes: 0, files: 0 }, SCENARIOS);
+      report(
+        { file: null, packedBytes: 0, unpackedBytes: 0, files: 0 },
+        SCENARIOS,
+      );
     } catch {
       // The harness error above is already the reported outcome.
     }

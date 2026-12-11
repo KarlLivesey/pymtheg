@@ -19,17 +19,34 @@ export const BROKEN = join(PROJECT, "designs/broken.pym");
 export const VIOLATION = join(PROJECT, "designs/overcharge.pym");
 /** The complete expected diagnostic for the broken design: location, code, message and suggestion. */
 export const BROKEN_CODE = "N002";
-export const BROKEN_MESSAGE = "Unknown value or variant charge; did you mean charges?";
+export const BROKEN_MESSAGE =
+  "Unknown value or variant charge; did you mean charges?";
 export const BROKEN_DIAGNOSTIC = `${BROKEN}:7:27 error ${BROKEN_CODE}: ${BROKEN_MESSAGE}`;
-export const TGZ = join(ACC, "pkg", readdirSync(join(ACC, "pkg")).find((f) => f.endsWith(".tgz")));
+export const TGZ = join(
+  ACC,
+  "pkg",
+  readdirSync(join(ACC, "pkg")).find((f) => f.endsWith(".tgz")),
+);
 export const GLOBAL_PREFIX = join(HOME, ".npm-global");
 export const APP = join(HOME, "app");
 export const GO_PROJECT = join(HOME, "goproject");
 /** Every checkout a scenario indexes: no toolchain program may run in or from one untrusted. */
 export const CHECKOUTS = [PROJECT, GO_PROJECT, APP];
-export const GO_TOOLCHAIN_CACHE = join(HOME, ".cache", "pymtheg", "toolchain", createHash("sha256").update(GO_PROJECT).digest("hex").slice(0, 24));
+export const GO_TOOLCHAIN_CACHE = join(
+  HOME,
+  ".cache",
+  "pymtheg",
+  "toolchain",
+  createHash("sha256").update(GO_PROJECT).digest("hex").slice(0, 24),
+);
 /** The Go route builds its helper once per machine, here, for every checkout. */
-export const TOOLCHAIN_TOOLS = join(HOME, ".cache", "pymtheg", "toolchain", "tools");
+export const TOOLCHAIN_TOOLS = join(
+  HOME,
+  ".cache",
+  "pymtheg",
+  "toolchain",
+  "tools",
+);
 export const TRUST_FILE = join(HOME, ".config", "pymtheg", "trust.json");
 export const NODE_VERSION = process.version;
 /** Source files in the sample project: web 3 (TypeScript), service 4 (Go), engine 2 (Rust). */
@@ -54,7 +71,16 @@ export const baseEnv = {
  * renderBasket. Linked ones (ComputeTotal, apply_discount, formatTotal,
  * roundCents) and private ones (taxFor, percent_of, main) must be absent.
  */
-export const UNLINKED_PUBLIC = ["Add", "Cart", "First", "Items", "Load", "NewCart"].map((n) => `${n}@service/pricing/cart.go`).concat(["renderBasket@web/src/main.ts"]);
+export const UNLINKED_PUBLIC = [
+  "Add",
+  "Cart",
+  "First",
+  "Items",
+  "Load",
+  "NewCart",
+]
+  .map((n) => `${n}@service/pricing/cart.go`)
+  .concat(["renderBasket@web/src/main.ts"]);
 
 // ---------------------------------------------------------------- scenarios
 

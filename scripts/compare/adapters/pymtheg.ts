@@ -49,7 +49,7 @@ export const exitMeaning = { 0: "ok", 2: "incomplete" };
  */
 export function writtenName(raw) {
   let s = String(raw ?? "").trim();
-  for (let before = ""; before !== s;) {
+  for (let before = ""; before !== s; ) {
     before = s;
     s = s.replace(/\([^()]*\)|<[^<>()]*>|\[[^[\]]*\]/g, "");
   }
