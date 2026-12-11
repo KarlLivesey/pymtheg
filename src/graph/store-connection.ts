@@ -59,10 +59,10 @@ export interface SqliteGraphStore {
    */
   path: string | undefined;
   /**
-   * The database file this connection opened: its device, inode and path,
-   * by stat before and after the open (no descriptor of its own, which on
-   * POSIX would drop the process's locks on close). Undefined for a
-   * database in memory or named by a URI, or a file replaced during the open.
+   * The database file this connection opened (`fileStatKey`), by stat before
+   * and after the open (no descriptor of its own, which on POSIX would drop
+   * the process's locks on close). Undefined for a database in memory or
+   * named by a URI, or a file replaced or changed during the open.
    */
   readonly fileKey: string | undefined;
   /** A SQLite version a test supplies instead of the engine's own. */
@@ -210,11 +210,19 @@ export function beforeWrite(store: SqliteGraphStore): void {
     store.path = undefined;
 }
 
-/** A database file's device, inode and path, or undefined (`fileKey`). */
-function statKey(path: string): string | undefined {
+/**
+ * A database file's state by stat alone: which file (device, inode, path)
+ * and its change markers (size, modification and change times in
+ * nanoseconds), so a file copied over another in place differs. Undefined
+ * when there is no such file, or for a database in memory or named by a URI.
+ */
+export function fileStatKey(path: string): string | undefined {
   if (!isDatabaseFile(path)) return undefined;
   const file = statSync(path, { bigint: true, throwIfNoEntry: false });
-  return file && `${file.dev}:${file.ino}\u0000${path}`;
+  return (
+    file &&
+    `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}\u0000${path}`
+  );
 }
 
 /** Opens the graph store at `path` (see `SqliteGraphStore`). */
@@ -223,7 +231,7 @@ export function openSqliteGraphStore(
   projectId?: string,
   options: { readOnly?: boolean; sqliteVersion?: string } = {},
 ): SqliteGraphStore {
-  const before = statKey(path);
+  const before = fileStatKey(path);
   const db = countStatements(
     openDatabase(path, { readOnly: options.readOnly ?? false }),
     (rows, meta) => {
@@ -239,7 +247,7 @@ export function openSqliteGraphStore(
     writeAheadLog: false,
     path: undefined,
     fileKey:
-      before !== undefined && statKey(path) === before ? before : undefined,
+      before !== undefined && fileStatKey(path) === before ? before : undefined,
     sqliteVersion: options.sqliteVersion,
     libraryKnown: false,
     turnstile: undefined,

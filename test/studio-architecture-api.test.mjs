@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -2050,11 +2050,114 @@ test("a planning record shows its requirement links to code and their state afte
         .recordChanged,
       true,
     );
+    // A consistent copy of the graph store as it is now; with `sequence`,
+    // its completion sequence set to that (and the file made larger).
+    const graphCopies = await mkdtemp(join(tmpdir(), "pym-graph-copy-"));
+    const graphCopy = (name, sequence) => {
+      const path = join(graphCopies, name);
+      const live = new DatabaseSync(storagePath(root, "graph"), {
+        readOnly: true,
+      });
+      live.exec(`VACUUM INTO '${path}'`);
+      live.close();
+      if (sequence !== undefined) {
+        const db = new DatabaseSync(path);
+        db.prepare(
+          "UPDATE graph_meta SET value = ? WHERE key = 'completion-sequence'",
+        ).run(sequence);
+        db.prepare("INSERT INTO graph_meta VALUES ('padding', ?)").run(
+          "x".repeat(1 << 16),
+        );
+        db.close();
+      }
+      return readFileSync(path);
+    };
+    const graphBefore = graphCopy("before.sqlite");
     await writeFile(
       file,
       "export function total(n: number) { return n + 2; }\n",
     );
     await reindex();
+    // A graph store copied in place over another with the same project and
+    // completion sequence is read as itself, not as the record kept from
+    // the one it replaced.
+    {
+      const { keptCheckpoint } = await import("../dist/graph/query-floor.js");
+      const { readCheckpoint } = await import(
+        "../dist/graph/command-checkpoint.js"
+      );
+      const target = join(graphCopies, "store.sqlite");
+      const read = (bytes) => {
+        writeFileSync(target, bytes);
+        const store = graphStore.openSqliteGraphStore(target, undefined, {
+          readOnly: true,
+        });
+        try {
+          return [
+            graphStore.completionSequence(store),
+            keptCheckpoint(store),
+            readCheckpoint(store),
+          ];
+        } finally {
+          graphStore.close(store);
+        }
+      };
+      const [sequence, kept] = read(graphBefore);
+      const [copied, keptAfter, stored] = read(
+        graphCopy("after.sqlite", sequence),
+      );
+      assert.equal(copied, sequence);
+      assert.notDeepEqual(stored, kept);
+      assert.deepEqual(keptAfter, stored);
+      await rm(graphCopies, { recursive: true, force: true });
+    }
+    // A request that opened the reader keeps reading it after another
+    // request replaced it (the planning store, a write-ahead-log backup,
+    // changed meanwhile): the old reader closes only when the first ends.
+    {
+      const readers = await import(
+        "../dist/studio/service-architecture-access.js"
+      );
+      const copy = await mkdtemp(join(tmpdir(), "pym-reader-"));
+      const planning = storagePath(copy, "planning", true);
+      const live = new DatabaseSync(storagePath(root, "planning"), {
+        readOnly: true,
+      });
+      live.exec(`VACUUM INTO '${planning}'`);
+      live.close();
+      const write = (sql) => {
+        const db = new DatabaseSync(planning);
+        db.exec(sql);
+        db.close();
+      };
+      write("PRAGMA journal_mode=WAL");
+      const access = readers.createArchitectureAccess(copy, {
+        isClosed: () => false,
+        firstWrite: () => ({ initialize: false, trust: undefined }),
+      });
+      try {
+        let opened, resume;
+        const holding = new Promise((resolve) => (opened = resolve));
+        const going = new Promise((resolve) => (resume = resolve));
+        const first = readers.withReaderLeases(async () => {
+          const reader = await readers.openReader(access);
+          opened(reader);
+          await going;
+          return storeActiveRevisionId(reader);
+        });
+        const held = await holding;
+        write("CREATE TABLE changed(x)");
+        const second = await readers.withReaderLeases(() =>
+          readers.openReader(access),
+        );
+        assert.notEqual(second, held);
+        resume();
+        assert.equal(await first, storeActiveRevisionId(second));
+      } finally {
+        await readers.close(access);
+        await rm(copy, { recursive: true, force: true });
+      }
+    }
     const after = await ok("architecture/code-links?record=plan:R1");
     assert.equal(after.links[0].state, "changed");
     const attention = (
@@ -2165,6 +2268,16 @@ test("a planning record shows its requirement links to code and their state afte
       await keptCodeAttention(studioRoot, closing);
       await workPage();
       assert.equal(codeAttentionHooks.made, made + 2);
+      // The code index's file gone while the key reads it: no key, so the
+      // checks are made and given, and the read does not fail.
+      const graphFile = storagePath(root, "graph");
+      codeAttentionHooks.afterGraphSequence = () => {
+        codeAttentionHooks.afterGraphSequence = undefined;
+        renameSync(graphFile, graphFile + ".aside");
+        queueMicrotask(() => renameSync(graphFile + ".aside", graphFile));
+      };
+      await workPage();
+      assert.equal(codeAttentionHooks.made, made + 3);
       // The link refreshed above (accepting the change after review, a link
       // edit) took the linked-code issue away.
       assert.ok(

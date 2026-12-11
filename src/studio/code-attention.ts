@@ -14,8 +14,8 @@ import {
 import { fileIdentity, type ArchitectureStore } from "../architecture/store.js";
 import { hasActiveCodeLink } from "../architecture/store-records.js";
 import * as graphStore from "../graph/store.js";
+import { fileStatKey } from "../graph/store-connection.js";
 import { registeredSource } from "../graph/live-inventory.js";
-import { statSync } from "node:fs";
 import { storagePath } from "../storage/local.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import type { z } from "zod";
@@ -32,11 +32,13 @@ const stateWords: Record<string, string> = {
 
 /** Test seams: how many times the code checks were made (not kept), how
  * many times their kept answer's key was taken (it opens the code index),
- * and a hook run before drift is read (a test makes it fail once). */
+ * a hook run before drift is read (a test makes it fail once), and one run
+ * after the key read the code index's sequence. */
 export const codeAttentionHooks: {
   made: number;
   keyed: number;
   beforeDrift?: () => void;
+  afterGraphSequence?: () => void;
 } = {
   made: 0,
   keyed: 0,
@@ -87,19 +89,22 @@ export function keptCodeAttention(
     // Copies: a caller that changes an issue must not change the kept one.
   ).then((checks) => checks.issues.map((issue) => ({ ...issue })));
 }
-/** The code index's published state, read small: the store file's
- * identity and the sequence each publication advances (and any graph write
- * removes), so a hit reads no inventory; null when it has none to key by. */
+/** The code index's published state, read small: the store file's state
+ * (`fileStatKey`) before and after the sequence each publication advances
+ * (and any graph write removes) is read, so a hit reads no inventory; null
+ * when it has none to key by, or the file changed or went meanwhile. */
 function publishedGraph(root: string): string | null {
+  const path = storagePath(root, "graph");
+  const before = fileStatKey(path);
   const graph = openGraph(root);
   if (!graph) return "no index";
   try {
     const sequence = graphStore.readCommandSnapshot(graph, () =>
       graphStore.completionSequence(graph),
     );
-    if (sequence === null) return null;
-    const file = statSync(storagePath(root, "graph"), { bigint: true });
-    return `${file.dev}:${file.ino}:${sequence}`;
+    codeAttentionHooks.afterGraphSequence?.();
+    if (sequence === null || before === undefined) return null;
+    return fileStatKey(path) === before ? `${before}\u0000${sequence}` : null;
   } finally {
     graphStore.close(graph);
   }
