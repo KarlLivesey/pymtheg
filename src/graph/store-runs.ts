@@ -18,6 +18,7 @@ import {
   readCompletedAnalysis,
 } from "./store-run-state.js";
 import { schemaCurrent } from "./store-schema.js";
+import { deepFreeze } from "./kept-input.js";
 import {
   decodeRecord,
   encodeRecord,
@@ -114,8 +115,10 @@ export function completionSequence(store: SqliteGraphStore): string | null {
  * sync (before its run, in its baseline) is decoded once. A record this
  * process publishes is decoded when it is written
  * (`completeGraphCommandState`): a decoded copy of its texts, never the
- * value it was written from, which its caller still holds. Readers never
- * change the decoded value.
+ * value it was written from, which its caller still holds. It is shared by
+ * every reader and is the base the next fingerprint trusts (rows equal to
+ * its rows keep their hashes), so it is deep-frozen when decoded: a reader
+ * cannot change it (about 10 ms for a record of 100k rows).
  */
 let decodedState:
   | { text: string; state: unknown; encoded?: EncodedRecord }
@@ -134,10 +137,13 @@ export function graphCommandState(store: SqliteGraphStore): unknown {
       if (!row) return null;
       const text = row.value as string;
       // Rows pair only with the header they were written with: one another
-      // build published over them (a v1 header) is no record here.
+      // build published over them (another schema's header) is no record here.
       if (store.db.prepare(rowsQuery).get()?.value !== text) return null;
       if (decodedState?.text !== text)
-        decodedState = { text, state: readRecord(store.db, text) };
+        decodedState = {
+          text,
+          state: deepFreeze(readRecord(store.db, text)),
+        };
       return decodedState.state;
     } finally {
       if (own) store.db.exec("COMMIT");
@@ -605,6 +611,6 @@ function keepDecoded(encoded: EncodedRecord): void {
     decodedState = {
       text: encoded.header,
       encoded,
-      state: decodeRecord(encoded),
+      state: deepFreeze(decodeRecord(encoded)),
     };
 }

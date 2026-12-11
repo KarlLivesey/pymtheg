@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { createHash } from "node:crypto";
 import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import type { ToolchainState } from "./command-toolchain.js";
 import { recordSchema } from "./store-command-record.js";
-// v2: stored as a header and path-keyed rows (store-command-record.ts); a
-// v1 record reads as no completion, and the next sync publishes v2.
+import { recordFingerprint } from "./command-fingerprint.js";
+// v3: stored as a header and path-keyed rows (store-command-record.ts),
+// fingerprinted by chunks (command-fingerprint.ts); an older record reads
+// as no completion, and the next sync publishes v3.
 export const checkpointSchema = recordSchema;
 export interface CommandMetadata {
   files: ReturnType<typeof graphStore.fileInventory>;
@@ -227,15 +228,19 @@ function sameRecords(
   }
   return true;
 }
+/**
+ * The record's fingerprint over these values (command-fingerprint.ts).
+ * `base`, a checked record, lets rows equal to its own reuse their hashes.
+ */
 export function fingerprint(
   projectId: string | undefined,
   configuration: unknown,
   settings: unknown,
   inventory: CapturedPath[],
   metadata: CommandMetadata,
+  base?: CommandCheckpoint | null,
 ): string {
-  const digest = createHash("sha256");
-  digest.update(
+  return recordFingerprint(
     JSON.stringify({
       schema: checkpointSchema,
       projectId,
@@ -243,14 +248,7 @@ export function fingerprint(
       settings,
       counts: metadata.counts,
     }),
+    { inventory, files: metadata.files, contexts: metadata.contexts },
+    base ?? undefined,
   );
-  for (const [kind, records] of [
-    ["inventory", inventory],
-    ["files", metadata.files],
-    ["contexts", metadata.contexts],
-  ] as const) {
-    digest.update(kind);
-    for (const record of records) digest.update(JSON.stringify(record) + "\n");
-  }
-  return digest.digest("hex");
 }

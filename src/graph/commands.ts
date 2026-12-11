@@ -524,6 +524,8 @@ async function executeGraphOnce(
             recordedSettings,
             inventory,
             metadata,
+            // Checked records: rows equal to theirs reuse their hashes.
+            published ?? previousState,
           ),
       );
     const complete =
