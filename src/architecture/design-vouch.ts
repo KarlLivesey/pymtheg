@@ -41,7 +41,7 @@ import {
   loading,
   writing,
   written,
-} from "./design-marks.js";
+} from "./design-mark-names.js";
 
 /** How long a full read check vouches for reads at most. */
 export const vouchLifetimeMs = 5000;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { ArchitectureConflict } from "./conflict.js";
 import { headingRegistryPath } from "./headings.js";
 import { isObservationPart } from "./limits.js";
 import { z } from "zod";
@@ -65,9 +66,9 @@ export type ImportSource = Pick<
   | "attach"
   | "private"
 >;
-export class ArchitectureConflict extends Error {
-  readonly status = 409;
-}
+// Its own module, so a thread that only reads the design folder
+// (design-renew-worker.ts) does not load this one's.
+export { ArchitectureConflict };
 /** Another writer saved first: nothing of this request was saved, and
  * repeating it against the new revision is safe. Other conflicts need a
  * different request. */

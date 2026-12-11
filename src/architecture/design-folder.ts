@@ -31,7 +31,7 @@ import {
   designFolderFiles,
   designStagingName,
 } from "../storage/layout.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { ArchitectureConflict } from "./conflict.js";
 import { architectureLimits } from "./limits.js";
 
 /** One file of the folder: its digest, its stat key ("" when it must be
@@ -128,12 +128,14 @@ export function scanDesignFolder(
  * (`compareText`, as `folderDigest` orders them), or null when there is no
  * folder. `known` gives the manifest's entry for a path. Only one
  * directory's names are held at a time, so a check of a large folder keeps
- * no entry per file (`streamedDigest`).
+ * no entry per file (`streamedDigest`). With `statsOnly` no file is read:
+ * each comes with its stat key, and no digest ("").
  */
 export function designFiles(
   root: string,
   known: (path: string) => { digest: string; stat: string } | undefined,
   withText: boolean,
+  statsOnly = false,
 ): Iterable<[string, FolderFile]> | null {
   const top = join(root, designFolder);
   try {
@@ -142,13 +144,14 @@ export function designFiles(
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
-  return walkFolder(root, top, known, withText);
+  return walkFolder(root, top, known, withText, statsOnly);
 }
 function* walkFolder(
   root: string,
   top: string,
   known: (path: string) => { digest: string; stat: string } | undefined,
   withText: boolean,
+  statsOnly: boolean,
 ): Generator<[string, FolderFile]> {
   let total = 0;
   // Synchronous calls: a walk of thousands of files costs a few
@@ -215,7 +218,7 @@ function* walkFolder(
         }
         const file = checked(lstatSync(path, { bigint: true }));
         const stat = statKey(file);
-        const held = known(name);
+        const held = statsOnly ? { digest: "", stat } : known(name);
         if (held?.stat && held.stat === stat)
           yield [name, { digest: held.digest, stat, modifiedNs: file.mtimeNs }];
         else {

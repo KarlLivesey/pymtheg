@@ -1542,9 +1542,12 @@ test("a planning record shows its requirement links to code and their state afte
         assert.equal(checks(), checked + 2);
         // A start-up load running many times the vouch's lifetime (100k
         // records): the folder is checked alongside it, off this thread, and
-        // its vouch is dated from that check's start. The read that waited
-        // for the load checks nothing more, until twice a lifetime after
-        // that check began.
+        // its vouch is dated from the start of the newest such check. On
+        // this clock only a check after the first is recent: the first read
+        // the folder's files, the second found every path and stat key as
+        // then (the files are older than the racy window: the first check
+        // starts half a lifetime in). The read that waited for the load
+        // checks nothing more, until twice a lifetime after that check.
         {
           const { shareReadCheck, loadDesignTextForRead } = await import(
             "../dist/architecture/design-sync.js"
@@ -1553,20 +1556,25 @@ test("a planning record shows its requirement links to code and their state afte
             "../dist/architecture/design-vouch.js"
           );
           const ran = vouchChecksAlongside(app.service.root);
+          const alongside = () => vouchChecksAlongside(app.service.root) - ran;
+          const base = now;
+          const outer = setVouchClock(
+            () => now + 3 * vouchLifetimeMs * Math.min(1, alongside()),
+          );
           let finish;
           const shared = shareReadCheck(
             app.service.root,
             () => new Promise((done) => (finish = done)),
           );
-          now += 3 * vouchLifetimeMs;
           const waited = loadDesignTextForRead(app.service.root);
-          await until(() => vouchChecksAlongside(app.service.root) > ran);
+          await until(() => alongside() >= 2);
           finish({ result: "current", folders: [""] });
           assert.deepEqual(
             [await shared, await waited, checks()],
             ["current", "current", checked + 3],
           );
-          now += 2 * vouchLifetimeMs;
+          outer();
+          now = base + 5 * vouchLifetimeMs;
           await ok("overview");
           assert.equal(checks(), checked + 4);
         }

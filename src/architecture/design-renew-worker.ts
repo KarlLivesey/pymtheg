@@ -7,12 +7,14 @@
  * loads, reconciles or writes. Asked a checkout, it answers; it waits for
  * the next until it is ended. Asked to check a checkout alongside a load
  * (`folderAsRead`), it compares the folder with what it read last instead,
- * as the load will leave the store holding nothing yet. */
+ * as the store holds nothing of the load's yet. */
 import "../shared/quiet-warnings.js";
 import { parentPort } from "node:worker_threads";
+import { createHash } from "node:crypto";
 import {
+  designFiles,
+  type FolderFile,
   heldFolderCheck,
-  type Manifest,
   manifestOfHeldDigest,
   streamedDigest,
   walkedFolders,
@@ -46,63 +48,53 @@ export type RenewAnswer =
   | ({ id: number } & (RenewFound | FolderRead))
   | { id: number; error: string };
 
-/** Per checkout, what `folderAsRead` read last: the folder's manifest and
- * digest. */
-const read = new Map<string, { manifest: Manifest; digest: string }>();
+/** Per checkout, what `folderAsRead` found last: the folder's digest, and
+ * the digest of every file's path and stat key (null when a file was
+ * modified within the racy window then: its key does not prove it
+ * unchanged since). Nothing is kept per file. */
+const read = new Map<string, { digest: string; stats: string | null }>();
 
-function* rowsOf(manifest: Manifest): Generator<[string, string]> {
-  for (const [path, entry] of manifest) yield [path, entry.stat];
+/** Digests files' paths and stat keys as they are met, in path order;
+ * `end` gives null when one was modified within the racy window before
+ * `started` (`settledKey`). */
+function statsDigest(started: bigint) {
+  const stats = createHash("sha256");
+  let racy = false;
+  return {
+    add: (path: string, file: FolderFile) => {
+      stats.update(path).update("\u0000").update(file.stat).update("\u0000");
+      racy ||= settledKey(file.stat, file.modifiedNs, started) === "";
+    },
+    end: (): string | null => (racy ? null : stats.digest("hex")),
+  };
 }
 
-/** The digest of `root`'s folder, from each file's text: read in full the
- * first time. After that the folder is compared with what was read last by
- * the file-by-file check a read makes (`heldFolderCheck`), which keeps no
- * state of the folder; only when it differs is it read again, a file whose
- * stat key is still its entry's excepted (an entry modified within the
- * racy window keeps none, as in the store's manifest: `settledKey`). */
+/** The digest of `root`'s folder, from each file's text. When every file's
+ * path and stat key is as when it was last read, it is that read's digest,
+ * and no file is read (the trust a manifest's stat keys give); otherwise
+ * every file is read again. Both walks hold one directory's names at a
+ * time (`designFiles`), and nothing per file is kept between them. */
 export function folderAsRead(root: string): FolderRead {
   const folders = new Set<string>();
   const last = read.get(root);
-  if (last) {
-    const { manifest } = last;
-    let same = false;
-    try {
-      const check = walkedFolders.run(folders, () =>
-        heldFolderCheck(
-          root,
-          rowsOf(manifest),
-          (path) => manifest.get(path)?.digest,
-          (paths) => paths.every((path) => manifest.has(path)),
-        ),
-      );
-      same =
-        !!check && check.files === check.rows && check.known === check.files;
-    } catch {
-      // A folder the check leaves to a walk in order: read below.
-    }
-    if (same) return { digest: last.digest, folders: [...folders] };
+  if (last?.stats) {
+    const stats = statsDigest(BigInt(Date.now()) * 1_000_000n);
+    const files = walkedFolders.run(folders, () => {
+      const files = designFiles(root, () => undefined, false, true);
+      if (files) for (const [path, file] of files) stats.add(path, file);
+      return files;
+    });
+    if (files && stats.end() === last.stats)
+      return { digest: last.digest, folders: [...folders] };
     folders.clear();
   }
-  // Kept as it is read, one entry per file, with no state of the folder.
-  const started = BigInt(Date.now()) * 1_000_000n,
-    manifest: Manifest = new Map();
+  read.delete(root);
+  const stats = statsDigest(BigInt(Date.now()) * 1_000_000n);
   const found = walkedFolders.run(folders, () =>
-    streamedDigest(
-      root,
-      (path) => last?.manifest.get(path),
-      true,
-      (path, file) =>
-        manifest.set(path, {
-          digest: file.digest,
-          stat: settledKey(file.stat, file.modifiedNs, started),
-        }),
-    ),
+    streamedDigest(root, () => undefined, true, stats.add),
   );
-  if (!found?.digest) {
-    read.delete(root);
-    return { digest: null, folders: [] };
-  }
-  read.set(root, { manifest, digest: found.digest });
+  if (!found?.digest) return { digest: null, folders: [] };
+  read.set(root, { digest: found.digest, stats: stats.end() });
   return { digest: found.digest, folders: [...folders] };
 }
 
