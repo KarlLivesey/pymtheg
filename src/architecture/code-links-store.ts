@@ -174,7 +174,7 @@ async function storeAccess<T>(
   // closes it when it ends.
   const held =
     !write &&
-    keepRequestSnapshot(root, store, () => void closeReadStore(store));
+    keepRequestSnapshot(root, store, () => closeReadStore(store));
   try {
     if (write) await markDesignWrite(store);
     const result = await use(store);

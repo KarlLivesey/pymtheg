@@ -16,8 +16,9 @@ export interface RequestScope {
   /** Set once the request has ended: it then holds and reads nothing more
    * through the scope. */
   ended: boolean;
-  /** What the request holds, each with its release, run when it ends. */
-  readonly held: Map<ArchitectureStore, () => void>;
+  /** What the request holds, each with its release, run and awaited when
+   * it ends. */
+  readonly held: Map<ArchitectureStore, () => void | Promise<void>>;
   /** The planning store each checkout (by its real path) is read from. */
   readonly snapshots: Map<string, ArchitectureStore>;
 }
@@ -40,7 +41,10 @@ export async function withRequestScope<T>(run: () => Promise<T>): Promise<T> {
   } finally {
     scope.ended = true;
     scope.snapshots.clear();
-    for (const release of scope.held.values()) release();
+    // A release that fails (a store already gone) does not fail the request.
+    await Promise.allSettled(
+      [...scope.held.values()].map(async (release) => release()),
+    );
   }
 }
 /** The running request, or none (outside one, or after it ended). */
@@ -71,7 +75,7 @@ export function requestSnapshot(root: string): ArchitectureStore | undefined {
 export function keepRequestSnapshot(
   root: string,
   store: ArchitectureStore,
-  release?: () => void,
+  release?: () => void | Promise<void>,
 ): boolean {
   const scope = requestScope(),
     key = checkoutKey(root);

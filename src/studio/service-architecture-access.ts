@@ -97,14 +97,17 @@ function lease(access: ArchitectureAccess, reader: ArchitectureStore) {
   scope.held.set(reader, () => release(access, reader));
   access.readerUsers.set(reader, (access.readerUsers.get(reader) ?? 0) + 1);
 }
-function release(access: ArchitectureAccess, reader: ArchitectureStore) {
+async function release(
+  access: ArchitectureAccess,
+  reader: ArchitectureStore,
+) {
   const users = (access.readerUsers.get(reader) ?? 1) - 1;
   if (users > 0) {
     access.readerUsers.set(reader, users);
     return;
   }
   access.readerUsers.delete(reader);
-  if (access.retiredReaders.delete(reader)) void closeReader(reader);
+  if (access.retiredReaders.delete(reader)) await closeReader(reader);
 }
 /** A reader a refresh replaced: closed now, or when its last request ends. */
 async function retire(access: ArchitectureAccess, reader: ArchitectureStore) {
