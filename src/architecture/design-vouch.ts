@@ -429,6 +429,12 @@ function checkAlongside(
   };
 }
 
+const settled = <T>(running: Promise<T>): Promise<PromiseSettledResult<T>> =>
+  running.then(
+    (value) => ({ status: "fulfilled", value }),
+    (reason: unknown) => ({ status: "rejected", reason }),
+  );
+
 /** Where the watch of `root` stood when a check began: its count of notices
  * and the clock; null when nothing watches it. */
 export interface WatchMark {
