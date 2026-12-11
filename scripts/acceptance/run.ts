@@ -715,6 +715,12 @@ async function runScenario(s: Scenario, tgz: string) {
   }
   const name = `pymtheg-acc-${s.id.replace(/[^a-z0-9-]/g, "")}-${RUN_ID}`;
   const started = run(s.image, name, [
+    // npm's own folder (cache, npx store) in memory: npm's installs write
+    // thousands of small files, and on the server's shared disk overlapping
+    // runs made each install about four times slower. The scenario's writes
+    // there are still checked (writes-outside-project searches it too).
+    "--tmpfs",
+    "/home/node/.npm:exec,size=4g",
     "--user",
     "node",
     "--memory",

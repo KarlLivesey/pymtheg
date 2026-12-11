@@ -50,6 +50,7 @@ import {
   installTree,
   networkOff,
   npxAbsolute,
+  npxProgram,
   writesOutside,
 } from "./driver-install.ts";
 import { step } from "./driver-record.ts";
@@ -57,9 +58,9 @@ import type { Json, StepDef } from "./driver-record.ts";
 import { coreSteps } from "./driver-steps.ts";
 
 // npx keys its store by the spec: the documented `./name.tgz` form and the
-// `file:` form later steps use are two stores, so the install phase fills both
-// (otherwise npx would quietly install the second offline, from its cache,
-// during the run).
+// `file:` form the run phase asks for its program (npxProgram) are two
+// stores, so the install phase fills both (otherwise npx would quietly install
+// the second offline, from its cache, during the run).
 const npxInstall = async () => {
   await installStep(
     "install-npx",
@@ -118,9 +119,10 @@ const scenarios: Record<string, Scenario> = {
     install: npxInstall,
     run: async () => {
       await networkOff();
+      const P = await npxProgram();
       await installSize();
       await npxAbsolute();
-      await coreSteps(npx);
+      await coreSteps(P);
       await writesOutside();
     },
   },
@@ -128,6 +130,7 @@ const scenarios: Record<string, Scenario> = {
     install: npxInstall,
     run: async () => {
       await networkOff();
+      const P = await npxProgram();
       await step({
         id: "git-setup",
         harnessOutput: true,
@@ -140,7 +143,7 @@ const scenarios: Record<string, Scenario> = {
           r.stdout.trim() ? "tree not clean after commit" : null,
         ),
       });
-      await coreSteps(npx, {
+      await coreSteps(P, {
         afterInit: [
           gitStatus("git-status-after-init"),
           {
@@ -164,6 +167,7 @@ const scenarios: Record<string, Scenario> = {
     install: npxInstall,
     run: async () => {
       await networkOff();
+      const P = await npxProgram();
       await step({
         id: "toolchains-present",
         observe: true,
@@ -179,8 +183,8 @@ const scenarios: Record<string, Scenario> = {
         ],
         note: (r) => r.stdout.trim().split("\n").join("; "),
       });
-      await coreSteps(npx);
-      await goOptIn(npx);
+      await coreSteps(P);
+      await goOptIn(P);
       await writesOutside();
     },
   },
@@ -232,7 +236,7 @@ const scenarios: Record<string, Scenario> = {
     install: npxInstall,
     run: async () => {
       await networkOff();
-      await restic(npx);
+      await restic(await npxProgram());
       await writesOutside();
     },
   },
@@ -245,6 +249,7 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
     install: npxInstall,
     run: async () => {
       await networkOff();
+      const P = await npxProgram();
       await step({
         id: "node-version",
         cmd: ["node", "--version"],
@@ -255,13 +260,13 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
       });
       await step({
         id: "help",
-        cmd: npx(["--help"]),
+        cmd: P(["--help"]),
         expect: all(exit(0), includes("graph index")),
       });
-      await step({ id: "init", cmd: npx(["init", PROJECT]), expect: exit(0) });
+      await step({ id: "init", cmd: P(["init", PROJECT]), expect: exit(0) });
       await step({
         id: "doctor",
-        cmd: npx(["doctor", "--format", "json"]),
+        cmd: P(["doctor", "--format", "json"]),
         expect: all(
           exit(0),
           json((j) => {
@@ -278,7 +283,7 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
       });
       await step({
         id: "check-valid",
-        cmd: npx(["check", DESIGN, "--format", "json"]),
+        cmd: P(["check", DESIGN, "--format", "json"]),
         expect: all(
           exit(0),
           json((j) => same(j.diagnostics?.length, 0, "diagnostics")),
@@ -286,23 +291,23 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
       });
       await step({
         id: "verify-valid",
-        cmd: npx(["verify", DESIGN, "--entry", "Order"]),
+        cmd: P(["verify", DESIGN, "--entry", "Order"]),
         expect: exit(0),
       });
       await step({
         id: "simulate-valid",
-        cmd: npx(["simulate", DESIGN, "--entry", "Order", "--seed", "42"]),
+        cmd: P(["simulate", DESIGN, "--entry", "Order", "--seed", "42"]),
         expect: exit(0),
       });
       await step({
         id: "check-broken",
         expectFail: true,
-        cmd: npx(["check", BROKEN]),
+        cmd: P(["check", BROKEN]),
         expect: all(exit(1), hasLine(BROKEN_DIAGNOSTIC)),
       });
       await step({
         id: "graph-index",
-        cmd: npx(["graph", "index", "--root", PROJECT, "--json"]),
+        cmd: P(["graph", "index", "--root", PROJECT, "--json"]),
         expect: all(
           exit(0),
           json((j) =>
@@ -314,7 +319,7 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
       });
       await step({
         id: "graph-ts-callers",
-        cmd: npx([
+        cmd: P([
           "graph",
           "callers",
           "formatTotal",
