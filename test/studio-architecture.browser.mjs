@@ -345,6 +345,7 @@ try {
     .filter({ hasText: "Keep accepted writes" })
     .first()
     .click();
+  await expect(heading).toHaveText("Keep accepted writes");
   await expect(note).toBeVisible();
   // While a save runs, no other planning record can be begun; leaving and
   // coming back to edit again never loses the newer text to the first save.
@@ -358,6 +359,7 @@ try {
   await Promise.all([leaving(true), toCart.click()]);
   await expect(heading).toHaveText("Cart store");
   await toFirst.click();
+  await expect(heading).toHaveText("Keep accepted writes");
   await note.fill("Newer text.");
   const firstSaved = page.waitForResponse(answered("/architecture/plan"));
   await firstSave.release();
