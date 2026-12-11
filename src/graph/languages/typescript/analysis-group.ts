@@ -256,6 +256,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     if (
       normal.drops ||
       normal.rebuilds ||
+      normal.renewals ||
       [...unseen].some((asked) => !quiet(asked)) ||
       // The failed-file walk charges every node of the program (C-52):
       // after an edit of the syntax, whether it stays within its budget

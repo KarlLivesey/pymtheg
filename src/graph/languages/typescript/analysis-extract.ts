@@ -9,6 +9,7 @@ import type { Diagnostic, GraphFile, Json, ParseResult } from "../../types.js";
 import {
   CheckerInstantiationLimit,
   type CheckerStopSite,
+  flowLimit,
 } from "./checker-bound.js";
 import { CheckerLimit, extractFile, type RenameContext } from "./extract.js";
 import type { libraryReader } from "./library.js";
@@ -203,7 +204,7 @@ export function groupExtractor(env: GroupExtraction) {
       return "module";
     return "script";
   };
-  /** JavaScript files whose source-order check threw (see `checkInOrder`). */
+  /** JavaScript files extracted without the source-order check. */
   const uncheckedJs = new Set<string>();
   /**
    * The checker's own check of a JavaScript file, in source order, before
@@ -212,29 +213,41 @@ export function groupExtractor(env: GroupExtraction) {
    * checker keeps those answers when it meets them in source order, as tsc
    * does; extraction's lookups, out of that order, repeat long flow walks
    * (swc's 11 MB checked-in bundle: over 25 minutes against seconds for
-   * tsc). Answers are the same; only the order the checker computes them
-   * in changes. A check that throws leaves the checker untrusted: it is
-   * rebuilt (false) and the file is extracted without this check, as before.
+   * tsc). Only the order the checker computes its answers in changes.
+   *
+   * The check may leave the checker in a state extraction would not have
+   * produced: it threw, or it turned the checker's flow analysis off for
+   * every later question (TS2563, `flowLimit`). Then the session is renewed
+   * (not charged as an overflow rebuild), the file is extracted without
+   * the check, as before, and false is returned. Without a way to see that
+   * report, no file is checked.
    */
   const checkInOrder = (
     session: Session,
     source: ts.SourceFile,
     path: string,
   ): boolean => {
-    if (!(source.flags & ts.NodeFlags.JavaScriptFile) || uncheckedJs.has(path))
+    if (
+      !flowLimit.watched ||
+      !(source.flags & ts.NodeFlags.JavaScriptFile) ||
+      uncheckedJs.has(path)
+    )
       return true;
+    const reports = flowLimit.reports;
+    let threw = false;
     try {
       (
         session.checker as ts.TypeChecker & {
           getDiagnostics(file: ts.SourceFile): readonly ts.Diagnostic[];
         }
       ).getDiagnostics(source);
-      return true;
     } catch {
-      uncheckedJs.add(path);
-      session.rebuild();
-      return false;
+      threw = true;
     }
+    if (!threw && flowLimit.reports === reports) return true;
+    uncheckedJs.add(path);
+    session.renew();
+    return false;
   };
   /**
    * One extraction attempt. An exception becomes plain data: it holds

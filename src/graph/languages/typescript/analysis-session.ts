@@ -106,6 +106,14 @@ export interface Session {
   /** Build a fresh checker. True when this also enables full dependency warm-up. */
   rebuild(): boolean;
   /**
+   * A fresh program and checker with the same settings, after an optional
+   * query left the checker in a state the extraction would not have
+   * produced; not an overflow, so not counted in `rebuilds`.
+   */
+  renew(): void;
+  /** Times `renew` ran. */
+  renewals: number;
+  /**
    * The compiler threw on this file: it fails with `message`, and the
    * program is rebuilt without it, resuming the warm-up.
    */
@@ -480,6 +488,13 @@ export function openSession(
       current = undefined;
       current = build();
       return broadened;
+    },
+    renewals: 0,
+    renew() {
+      session.renewals++;
+      warmed.clear();
+      current = undefined;
+      current = build();
     },
     drop(path, message) {
       failCompiler(path, message);

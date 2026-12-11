@@ -358,8 +358,21 @@ test("loops whose flow analysis returns are not failed", async () => {
       "for (const x of (function* () { throw 1; })()) {\n  console.log(x);\n}\n",
     "body.ts":
       "for (let i = 0; i < 3; i++) {\n  (function () { throw 1; })();\n  console.log(i);\n}\n",
+    // A JavaScript body too large for the checker's flow analysis, in the
+    // program of a later file whose call needs a narrowed receiver.
+    "flow-a.js":
+      "let flag = false;\nlet scratch = 0;\n" +
+      "if (flag) scratch = 1;\n".repeat(2300),
+    "flow-b.ts":
+      'import "./flow-a.js";\ninterface Left { alpha(): void }\ninterface Right { beta(): void }\nexport function use(value: Left | Right) {\n  if ("alpha" in value) value.alpha(); // narrowed-call\n}\n',
   });
   assert.deepEqual(result.report.failed, []);
+  // Checking flow-a.js before extraction turns that program's flow
+  // analysis off; extraction alone does not, and the receiver is narrowed.
+  assert.equal(
+    linkOn(result, "flow-b.ts", "// narrowed-call", "alpha").target,
+    "flow-b.ts#Left.alpha",
+  );
 });
 
 // microsoft/TypeScript's moduleElementsInWrongContext.ts: a namespace inside
