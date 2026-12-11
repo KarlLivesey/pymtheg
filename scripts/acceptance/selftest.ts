@@ -578,6 +578,8 @@ async function runCase(c: Sabotage) {
     out,
   ]);
   const seconds = Math.round((Date.now() - started) / 1000);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "harness.log"), r.out);
   let doc: { results?: Row[] } | null = null;
   try {
     doc = JSON.parse(readFileSync(join(out, "latest.json"), "utf8")) as {
@@ -607,7 +609,7 @@ async function runCase(c: Sabotage) {
     detail = `exit ${r.code}; ${named.map(([s, st]) => `${s}: ${st.join("/") || "absent"}`).join("; ")}; all failing: ${fails.map((x) => x.step).join(", ")}`;
   }
   log(
-    `${ok ? "caught  " : "MISSED  "} ${c.id} (${seconds} s): ${detail.slice(0, 300)}`,
+    `${ok ? (c.id === "control" ? "clean   " : "caught  ") : "MISSED  "} ${c.id} (${seconds} s): ${detail.slice(0, 300)}`,
   );
   return {
     id: c.id,

@@ -301,7 +301,14 @@ export async function npxProgram(): Promise<Pym> {
     harnessOutput: true,
     run: async () => {
       const r = await run(
-        ["npx", "--yes", "--package", "file:" + TGZ, "-c", "command -v pymtheg"],
+        [
+          "npx",
+          "--yes",
+          "--package",
+          "file:" + TGZ,
+          "-c",
+          "command -v pymtheg",
+        ],
         { cwd: HOME },
       );
       const path = r.stdout.trim();
