@@ -80,8 +80,11 @@ function askWorker(
 }
 
 function startWorker(root: string, signal: AbortSignal): RenewWorker {
+  // A small young generation: its checks make short-lived garbage per
+  // file, which a large one lets pile up (at 100k files, ~50 MiB more peak).
   const worker = new Worker(
     new URL("./design-renew-worker.js", import.meta.url),
+    { resourceLimits: { maxYoungGenerationSizeMb: 8 } },
   );
   const renew: RenewWorker = { worker, waiting: new Map(), next: 0, signal };
   workers.set(root, renew);

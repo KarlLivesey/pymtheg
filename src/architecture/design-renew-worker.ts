@@ -13,13 +13,11 @@ import { parentPort } from "node:worker_threads";
 import {
   heldFolderCheck,
   type Manifest,
-  manifestOf,
   manifestOfHeldDigest,
-  noManifest,
-  scanDesignFolder,
-  stateDigest,
+  streamedDigest,
   walkedFolders,
 } from "./design-folder.js";
+import { settledKey } from "../shared/file-stat.js";
 import { openDatabase, storagePath } from "../storage/local.js";
 import { heldDigestOf } from "./design-vouch.js";
 
@@ -48,25 +46,64 @@ export type RenewAnswer =
   | ({ id: number } & (RenewFound | FolderRead))
   | { id: number; error: string };
 
-/** Per checkout, the manifest of the folder as `folderAsRead` read it last:
- * a file whose stat key is still its entry's is not read again. */
-const read = new Map<string, Manifest>();
+/** Per checkout, what `folderAsRead` read last: the folder's manifest and
+ * digest. */
+const read = new Map<string, { manifest: Manifest; digest: string }>();
+
+function* rowsOf(manifest: Manifest): Generator<[string, string]> {
+  for (const [path, entry] of manifest) yield [path, entry.stat];
+}
 
 /** The digest of `root`'s folder, from each file's text: read in full the
- * first time, and after that only the files whose stat key changed since
- * (an entry modified within the racy window keeps none: `manifestOf`). */
+ * first time. After that the folder is compared with what was read last by
+ * the file-by-file check a read makes (`heldFolderCheck`), which keeps no
+ * state of the folder; only when it differs is it read again, a file whose
+ * stat key is still its entry's excepted (an entry modified within the
+ * racy window keeps none, as in the store's manifest: `settledKey`). */
 export function folderAsRead(root: string): FolderRead {
   const folders = new Set<string>();
-  const started = BigInt(Date.now()) * 1_000_000n;
-  const state = walkedFolders.run(folders, () =>
-    scanDesignFolder(root, read.get(root) ?? noManifest(), false),
+  const last = read.get(root);
+  if (last) {
+    const { manifest } = last;
+    let same = false;
+    try {
+      const check = walkedFolders.run(folders, () =>
+        heldFolderCheck(
+          root,
+          rowsOf(manifest),
+          (path) => manifest.get(path)?.digest,
+          (paths) => paths.every((path) => manifest.has(path)),
+        ),
+      );
+      same =
+        !!check && check.files === check.rows && check.known === check.files;
+    } catch {
+      // A folder the check leaves to a walk in order: read below.
+    }
+    if (same) return { digest: last.digest, folders: [...folders] };
+    folders.clear();
+  }
+  // Kept as it is read, one entry per file, with no state of the folder.
+  const started = BigInt(Date.now()) * 1_000_000n,
+    manifest: Manifest = new Map();
+  const found = walkedFolders.run(folders, () =>
+    streamedDigest(
+      root,
+      (path) => last?.manifest.get(path),
+      true,
+      (path, file) =>
+        manifest.set(path, {
+          digest: file.digest,
+          stat: settledKey(file.stat, file.modifiedNs, started),
+        }),
+    ),
   );
-  if (!state) {
+  if (!found?.digest) {
     read.delete(root);
     return { digest: null, folders: [] };
   }
-  read.set(root, manifestOf(state, started));
-  return { digest: stateDigest(state), folders: [...folders] };
+  read.set(root, { manifest, digest: found.digest });
+  return { digest: found.digest, folders: [...folders] };
 }
 
 /** Whether `root`'s folder holds exactly its store's manifest. */
