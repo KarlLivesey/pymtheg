@@ -66,14 +66,9 @@ test("the index report names the TypeScript analysis path", async () => {
     );
     assert.deepEqual(await index(), [{ module: "typescript", path: "scoped" }]);
     assert.match(text, /^Analysis typescript: scoped$/m);
+    // An added export: extracted with the files that can see it (g.ts).
     await write("src/f.ts", f + "export const g = 1;\n");
-    assert.deepEqual(await index(), [
-      { module: "typescript", path: "full", declined: ["syntactic surface"] },
-    ]);
-    assert.match(
-      text,
-      /^Analysis typescript: full \(scoped declined: syntactic surface\)$/m,
-    );
+    assert.deepEqual(await index(), [{ module: "typescript", path: "scoped" }]);
     // A receiver walk records the other files it reads: k.ts follows `o`
     // to h.ts's literal.
     await write("src/h.ts", "export const pick = { run() { return 1; } };\n");
@@ -108,6 +103,10 @@ test("the index report names the TypeScript analysis path", async () => {
     assert.deepEqual(await index(), [
       { module: "typescript", path: "full", declined: ["receiver walk input"] },
     ]);
+    assert.match(
+      text,
+      /^Analysis typescript: full \(scoped declined: receiver walk input\)$/m,
+    );
     // A failure a sync keeps (#926) stands as stored outside the programs
     // that load the edited file: a body edit is still scoped. In one of
     // them, it is not.
