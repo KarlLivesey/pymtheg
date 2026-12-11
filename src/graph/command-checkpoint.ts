@@ -177,7 +177,8 @@ function checkedFrom(
 }
 /**
  * The fingerprint of `published` (a checked record this command decoded
- * itself, which no caller holds yet) with the given configuration,
+ * itself; answers copy what they take from it, so no caller holds any
+ * part of it) with the given configuration,
  * settings and inventory in place of its own, without hashing the tree:
  * its own fingerprint when they are equal to its own by content, else
  * undefined. Records are compared key by key, and only plain values count

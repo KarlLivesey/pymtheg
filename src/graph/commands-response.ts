@@ -110,7 +110,9 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       ].sort(),
       files: files.filter((f) => f.module === m.id).length,
     })),
-    counts: metadata.counts,
+    // The completion record is kept for later reads (keptCheckpoint): the
+    // answer copies what it takes from it, so no caller can change it.
+    counts: { ...metadata.counts },
     failedFiles: [...failed.values()].sort((a, b) =>
       a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
     ),
@@ -161,16 +163,20 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         : {
             go:
               verifiedNoEdit && state?.go?.state === "used"
-                ? { ...state.go, cached: true }
-                : (state?.go ?? { state: "not-indexed" }),
+                ? { ...structuredClone(state.go), cached: true }
+                : state?.go
+                  ? structuredClone(state.go)
+                  : { state: "not-indexed" },
           }),
       ...(toolchains.rust === undefined
         ? {}
         : {
             rust:
               verifiedNoEdit && rust?.state === "used"
-                ? { ...rust, cached: true }
-                : (rust ?? { state: "not-indexed" }),
+                ? { ...structuredClone(rust), cached: true }
+                : rust
+                  ? structuredClone(rust)
+                  : { state: "not-indexed" },
           }),
     };
   }
@@ -429,7 +435,9 @@ function failedFiles(
         path: file.path,
         language: file.module,
         reason: file.diagnostic?.message ?? "Failed source",
-        ...(file.diagnostic?.range ? { range: file.diagnostic.range } : {}),
+        ...(file.diagnostic?.range
+          ? { range: { ...file.diagnostic.range } }
+          : {}),
       });
   for (const file of metadata.contexts)
     if (file.status === "failed")
