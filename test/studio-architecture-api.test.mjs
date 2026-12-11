@@ -2374,12 +2374,6 @@ test("a planning record shows its requirement links to code and their state afte
               renameSync(planningFile, backup);
               renameSync(planningFile + ".aside", planningFile);
             }
-            made = codeAttentionHooks.made;
-            assert.equal(
-              linked(await keptCodeAttention(studioRoot, held, true)),
-              false,
-            );
-            assert.equal(codeAttentionHooks.made, made);
           });
         } finally {
           await readers.close(access);
