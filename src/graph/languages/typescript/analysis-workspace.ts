@@ -33,6 +33,22 @@ export function assumedDependents(
   const seeds = new Set<string>();
   for (const [resolved, entry] of entries)
     if (entry.assumed) seeds.add(resolved.resolvedFileName);
+  return dependentFiles(program, seeds);
+}
+
+/**
+ * The checkout files of `program` that can see the files `seeds` (program
+ * file names): the seeds themselves and every file that imports one of
+ * them, directly or through other files (an import, an import type, a
+ * `require` or `import()` the compiler collects, a module declaration's
+ * name, or a `/// <reference path>`), by the program's module resolution.
+ * Undefined when one of them declares globals or augments a module, which
+ * reaches files that do not import it.
+ */
+export function dependentFiles(
+  program: ts.Program,
+  seeds: ReadonlySet<string>,
+): Set<string> | undefined {
   const checker = program.getTypeChecker();
   const importers = new Map<string, Set<string>>();
   const edge = (from: ts.SourceFile, to: ts.SourceFile | undefined) => {

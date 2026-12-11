@@ -131,12 +131,73 @@ export function syntacticSurface(
   text: string,
   parsed?: ts.SourceFile,
 ): string | undefined {
+  return surfaceParts(path, text, parsed)
+    ?.map(([part, value]) => `${part} ${value}`)
+    .join("\n");
+}
+
+/**
+ * The parts only the extraction of a file that imports this one reads (its
+ * declarations, through the checker), or the object-producer lookups
+ * (object-producers.ts), which follow values from any file: a scoped
+ * analysis that extracts every file that can see the edited file again
+ * stands on the rest when no other file's extraction looked up producers.
+ */
+const READ_BY_DEPENDENTS = new Set<SurfacePart>([
+  "shallow",
+  "all",
+  "write",
+  "assign",
+  "reflect",
+  "delete",
+  "return",
+  "arrow",
+  "initializer",
+]);
+
+/**
+ * The syntactic surface without the parts in READ_BY_DEPENDENTS, with the
+ * module specifiers of its imports and exports (which the whole-program
+ * scans read from the tokens outside bodies), or undefined when the file
+ * is not a module: what files that cannot see the file read of it.
+ */
+export function outsideDependentsSurface(
+  path: string,
+  text: string,
+  parsed?: ts.SourceFile,
+): string | undefined {
+  const source = parsed ?? readSurface(path, text);
+  const parts = surfaceParts(path, text, source);
+  if (!parts || !ts.isExternalModule(source)) return undefined;
+  const specifiers = new Set<string>();
+  for (const statement of source.statements) {
+    const specifier =
+      ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)
+        ? statement.moduleSpecifier
+        : ts.isImportEqualsDeclaration(statement) &&
+            ts.isExternalModuleReference(statement.moduleReference)
+          ? statement.moduleReference.expression
+          : undefined;
+    if (specifier) specifiers.add(tokens(specifier, source));
+  }
+  return JSON.stringify([
+    parts.filter(([part]) => !READ_BY_DEPENDENTS.has(part)),
+    [...specifiers].sort(),
+  ]);
+}
+
+/** The named parts of the syntactic surface, in order (see above). */
+function surfaceParts(
+  path: string,
+  text: string,
+  parsed?: ts.SourceFile,
+): [SurfacePart, string][] | undefined {
   if (declarationFile(path)) return undefined;
   const source = parsed ?? readSurface(path, text);
-  const parts: string[] = [];
+  const parts: [SurfacePart, string][] = [];
   /** One record of a named part (PROGRAM_READERS names the parts). */
   const add = (part: SurfacePart, text: string) => {
-    if (!surfaceTesting.omit.has(part)) parts.push(`${part} ${text}`);
+    if (!surfaceTesting.omit.has(part)) parts.push([part, text]);
   };
   add("hashbang", /^#!.*/.exec(text)?.[0] ?? "");
   // The module's own test of a CommonJS file (index.ts `moduleKind`).
@@ -247,7 +308,7 @@ export function syntacticSurface(
     scriptKind(path) === ts.ScriptKind.JS ||
     scriptKind(path) === ts.ScriptKind.JSX;
   add(javascript ? "all" : "shallow", tokens(source, source, javascript));
-  return parts.join("\n");
+  return parts;
 }
 
 /** C-41 may read any use of an imported value, including a use in a body. */
