@@ -1,6 +1,6 @@
 # The full test tier (npm run test:full) on every pull request and every push
 # to main, as parallel shards balanced by measured duration
-# (scripts/test/shard.mjs), beside a build and format job, a lint job and the
+# (scripts/test/shard.ts), beside a build and format job, a lint job and the
 # Studio browser journeys. The release workflow calls it and publishes only
 # when it passes.
 name: Tests
@@ -39,11 +39,12 @@ jobs:
           cache: npm
       - run: npm ci
       # A clean build, kept for the next runs' test shards to compile from
-      # (scripts/test/ci-build.mjs), then the web and test-helper type checks
-      # (the helpers' types come from the build's declarations).
-      - run: node scripts/test/ci-build.mjs
+      # (scripts/test/ci-build.ts), then the web, test-helper and script type
+      # checks (the helpers' types come from the build's declarations).
+      - run: node scripts/test/ci-build.ts
       - run: npx tsc -p web/tsconfig.json
       - run: npx tsc -p test/tsconfig.json
+      - run: npx tsc -p scripts/tsconfig.json
       - uses: actions/cache/save@v4
         with:
           path: |
@@ -96,7 +97,7 @@ jobs:
           git config --global init.defaultBranch main
       - run: npm ci
       # The last build kept by a build job: TypeScript then compiles only
-      # what changed since it (scripts/test/ci-build.mjs).
+      # what changed since it (scripts/test/ci-build.ts).
       - uses: actions/cache/restore@v4
         with:
           path: |
@@ -105,7 +106,7 @@ jobs:
           key: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-${{ github.sha }}
           restore-keys: tsc-${{ hashFiles('package-lock.json', 'tsconfig.json') }}-
       # The web type check runs in the build job; the tests need the outputs.
-      - run: node scripts/test/ci-build.mjs
+      - run: node scripts/test/ci-build.ts
       - name: Finish installing Rust
         run: |
           while [ ! -s "$RUNNER_TEMP/rust.status" ]; do sleep 1; done
@@ -116,9 +117,9 @@ jobs:
         env:
           PYM_TEST_CONCURRENCY: "4"
         run: >-
-          node scripts/test/run.mjs --full --shard=${{ matrix.shard }}/${{ env.SHARDS }}
+          node scripts/test/run.ts --full --shard=${{ matrix.shard }}/${{ env.SHARDS }}
           --test-reporter=dot --test-reporter-destination=stdout
-          --test-reporter=./scripts/test/duration-reporter.mjs
+          --test-reporter=./scripts/test/duration-reporter.ts
           --test-reporter-destination=durations-${{ matrix.shard }}.ndjson
       - name: Keep the durations
         if: always()
