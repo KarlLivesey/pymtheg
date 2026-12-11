@@ -7,13 +7,18 @@
 // (a worker thread's heap pages would stay in the session's process).
 // Its resolver setup, then its caches (stored links, labels), count against
 // the session's bound beside the facts; what does not fit is dropped and
-// the process kept.
+// the process kept. They are measured once a run's answer is sent, so the
+// measure is not part of the edit's time, and before the next run starts.
 import "../../../shared/quiet-warnings.js";
 import { guard } from "../../kept-input.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { analyzeScopedOnly } from "./index-phases.js";
 import { setupBytes } from "./resolve-twice.js";
-import type { ResidentMessage, ResidentRequest } from "./resident.js";
+import type {
+  KeptSizes,
+  ResidentMessage,
+  ResidentRequest,
+} from "./resident.js";
 import type { KeptSetup, PerFileResults } from "./index-input.js";
 
 type Record = { path: string; module: string; result: unknown };
@@ -53,7 +58,7 @@ function sizeOf<T extends object>(value: T, measure: (value: T) => number) {
  * dropped (for this process's life) when above the room left to it. The
  * setup first: it spares an edit the most work.
  */
-function keepCache(room: number) {
+function keepCache(room: number): KeptSizes {
   const snapshot = keptSetup?.snapshot;
   const setup = snapshot ? sizeOf(snapshot, setupBytes) : 0;
   const setupDropped = setup > room;
@@ -112,11 +117,33 @@ function run({ context, paths, reuse }: ResidentRequest) {
   });
 }
 
+// What the last run kept, measured after its answer was sent: the next run
+// waits for it, so it starts with only what fits.
+let measured: Promise<KeptSizes | undefined> = Promise.resolve(undefined);
+
 process.on("message", (message: { kind: "run"; request: ResidentRequest }) => {
   void ready
-    .then(() => {
+    .then(async () => {
+      const lastKept = await measured;
       const result = run(message.request);
-      send({ kind: "done", result, ...keepCache(message.request.cacheRoom) });
+      measured = new Promise((resolve, reject) =>
+        process.send!(
+          { kind: "done", result, lastKept } satisfies ResidentMessage,
+          (error: Error | null) => {
+            if (error) reject(error);
+            else
+              try {
+                resolve(keepCache(message.request.cacheRoom));
+              } catch (failed) {
+                reject(
+                  failed instanceof Error ? failed : Error(String(failed)),
+                );
+              }
+          },
+        ),
+      );
+      // A failed measure fails the next run (above), not this process.
+      measured.catch(() => {});
     })
     .catch((error: unknown) =>
       send({

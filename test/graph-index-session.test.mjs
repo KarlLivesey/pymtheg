@@ -104,6 +104,7 @@ test("seeded edits through one production session each equal a cold index", asyn
     "resident-process.cacheSizes",
     "resident-process.cacheDropped",
     "resident-process.keptSetup",
+    "resident-process.measured",
     "toolchain-route.controls",
     "owned-caches.registered",
     "owned-caches.tables",
@@ -384,20 +385,22 @@ test("seeded edits through one production session each equal a cold index", asyn
     await until(() => liveChildGroups().length === 0);
     // A bound that holds that edit's facts but not its resolver setup or
     // caches (stored links, labels): they are dropped, the process kept and
-    // used by the next edit, which makes its own setup and equals cold.
+    // used by the next edit, which makes its own setup and equals cold. The
+    // drops are measured after the first edit's answer, and counted with
+    // the next edit's.
     const tight = indexSession({ programBytes: facts });
     const dropped = work("residentCacheDropped");
     const setupDropped = work("residentSetupDropped");
     write("src/m.rs", body(9));
     assert.equal((await indexOffline(tight)).sync.complete, true);
-    assert.equal(work("residentCacheDropped") - dropped, 1);
-    assert.equal(work("residentSetupDropped") - setupDropped, 1);
     const keptBefore = work("residentFactsKept");
     const setupBefore = setups();
     write("src/m.rs", body(10));
     assert.equal((await indexOffline(tight)).sync.complete, true);
     assert.ok(work("residentFactsKept") > keptBefore);
     assert.equal(setups() - setupBefore, 0);
+    assert.equal(work("residentCacheDropped") - dropped, 1);
+    assert.equal(work("residentSetupDropped") - setupDropped, 1);
     assert.deepEqual(
       await differencesFromCold(base, root, production, offline),
       [],
