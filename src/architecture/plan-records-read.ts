@@ -201,16 +201,21 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   const nearSatisfiers = db.prepare(
     `SELECT l.target, l.document, l.position, l.ordinal, l.source FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.kind = 'satisfies' WHERE ${linkVisible(native, "l")}`,
   );
-  // A record's first part in plan order: its first native part through the
-  // parent index, else its first visible part another document defines.
+  // A record's first part in plan order: its first native part, else its
+  // first visible part another document defines. Each walks the parent
+  // index in document and position order up to the first match (`+` keeps
+  // the document list from probing the index once per document).
   const firstPartSql = (parent: string) =>
-    `COALESCE((SELECT r.id FROM plan_records AS r WHERE r.parent = ${parent} AND ${nativeSql(native, "r.document")} ORDER BY r.document, r.position LIMIT 1), ` +
-    `(SELECT r.id FROM plan_records AS r WHERE r.parent = ${parent} AND NOT ${nativeSql(native, "r.document")} AND ${recordVisible(native, "r")} ORDER BY r.document, r.position LIMIT 1))`;
+    `COALESCE((SELECT r.id FROM plan_records AS r WHERE r.parent = ${parent} AND ${nativeSql(native, "+r.document")} ORDER BY r.document, r.position LIMIT 1), ` +
+    `(SELECT r.id FROM plan_records AS r WHERE r.parent = ${parent} AND NOT ${nativeSql(native, "+r.document")} AND ${recordVisible(native, "r")} ORDER BY r.document, r.position LIMIT 1))`;
   const firstPart = db.prepare(`SELECT ${firstPartSql("?1")} AS id`);
   const nearFirstParts = db.prepare(
     `SELECT j.value, ${firstPartSql("'plan:' || j.value")} FROM json_each(?) AS j`,
   );
-  for (const statement of [nearSatisfiers, nearFirstParts])
+  const nearParts = db.prepare(
+    `SELECT r.parent, r.document, r.position, 0, r.id FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible(native, "r")}`,
+  );
+  for (const statement of [nearSatisfiers, nearFirstParts, nearParts])
     statement.setReturnArrays(true);
   /** `near`'s rows ([record, document, position, ordinal, …]) in plan
    * order: native first, then by document, position and ordinal. */
@@ -368,8 +373,10 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
             !!at && at[5] !== "superseded" && !statusSettled.has(String(at[4]))
           );
         });
-      // A lead's satisfiers and first part (the rest are read when asked
-      // for); a lead with none has no entry.
+      // A lead's satisfiers and first part; a lead with none has no entry.
+      // Every lead's parts are read together when one lead's are first asked
+      // for: a walk that needs them past the first part for one record
+      // likely needs them for the others.
       const asked = new Set(leads);
       const satisfied = new Map<string, string[]>();
       const firsts = new Map<string, string>();
@@ -391,6 +398,16 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
         for (const [lead, first] of firstRows)
           if (first !== null) firsts.set(lead, String(first));
       }
+      let made: Map<string, string[]> | undefined;
+      const partsMade = () => {
+        if (made) return made;
+        const found = new Map<string, string[]>();
+        for (const r of inOrder(
+          nearParts.all(JSON.stringify(leads)) as unknown as unknown[][],
+        ))
+          add(found, bare(String(r[0])), String(r[4]));
+        return (made = found);
+      };
       // Each record's facts, made once however often they are asked for.
       const facts = new Map<string, ProgressFacts | undefined>();
       return {
@@ -414,6 +431,10 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
           asked.has(bare(id))
             ? (satisfied.get(bare(id))?.slice() ?? [])
             : reader.satisfiersOf(id),
+        partsOf: (id) =>
+          asked.has(bare(id))
+            ? (partsMade().get(bare(id))?.slice() ?? [])
+            : reader.partsOf(id),
         firstPartOf: (id) =>
           asked.has(bare(id)) ? firsts.get(bare(id)) : reader.firstPartOf(id),
       };
