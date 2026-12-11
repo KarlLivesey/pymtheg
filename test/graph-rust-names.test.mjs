@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { graph, lib, noCause, picked, rust } from "./rust-graph-harness.mjs";
+import { graph, lib, noCause, picked, rust } from "./rust-graph-harness.ts";
 
 test("type/value/macro namespaces and constructor forms", async () => {
   const g = await graph(

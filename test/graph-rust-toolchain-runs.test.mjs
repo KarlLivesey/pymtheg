@@ -40,7 +40,7 @@ import {
   treeContents,
   withTrustedTools,
   writeProject,
-} from "./rust-toolchain-harness.mjs";
+} from "./rust-toolchain-harness.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 // "The run limit" sets the route's clock and "source first" the process's

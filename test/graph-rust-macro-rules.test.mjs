@@ -5,7 +5,7 @@
 // name the expansion rebinds would be wrong.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { app, graph, lib } from "./rust-graph-harness.mjs";
+import { app, graph, lib } from "./rust-graph-harness.ts";
 
 const crate2021 = app("2021");
 const r1k = (sources, manifests = { "Cargo.toml": crate2021 }) =>

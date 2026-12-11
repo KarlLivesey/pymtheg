@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { check, graph } from "./rust-source-graph.mjs";
+import { check, graph } from "./rust-source-graph.ts";
 
 // Each case's target is the one rustc prints.
 const recall = JSON.parse(

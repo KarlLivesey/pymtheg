@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { contentHash } from "../dist/graph/index.js";
-import { graph, lib, pkg } from "./rust-graph-harness.mjs";
+import { graph, lib, pkg } from "./rust-graph-harness.ts";
 
 const rustModule = new URL(
   process.env.RUST_TEST_MODULE ?? "../dist/graph/languages/rust/index.js",

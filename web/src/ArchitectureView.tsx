@@ -133,7 +133,8 @@ export function ArchitectureView({
     setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [planning, setPlanning] = useState(false),
-    [planInitial, setPlanInitial] = useState<PlanItem | undefined>();
+    [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
+    [planRecovered, setPlanRecovered] = useState(false);
   const persistDraft = useEffectEvent(draft.persist);
   useEffect(() => {
     if (editing && draft.ready)
@@ -207,9 +208,11 @@ export function ArchitectureView({
     base: string,
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
+    recovered = false,
   ) {
     setDraftBase(base);
     setPlanInitial(initial);
+    setPlanRecovered(recovered);
     setPlanTarget(target);
     setPlanning(true);
   }
@@ -522,6 +525,7 @@ export function ArchitectureView({
           revisions={revisions}
           lookup={lookup}
           initial={planInitial}
+          recovered={planRecovered}
           targetRecord={planTarget}
           onBaseChanged={setDraftBase}
           onCancel={() => {
@@ -529,12 +533,14 @@ export function ArchitectureView({
             setPlanning(false);
           }}
           onDraft={(item) =>
-            draft.persist({
-              kind: "plan",
-              baseRevision: draftBase,
-              item,
-              ...(planTarget ? { target: planTarget } : {}),
-            })
+            draft.persist(
+              item && {
+                kind: "plan",
+                baseRevision: draftBase,
+                item,
+                ...(planTarget ? { target: planTarget } : {}),
+              },
+            )
           }
           onSaved={(id) =>
             finishSavedEdit("Planning record saved in a new revision.", id)

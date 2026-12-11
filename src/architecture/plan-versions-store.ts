@@ -637,6 +637,7 @@ export function statusFrom(
         record: (id) => near.records.progressFacts(id),
         satisfiersOf: (id) => near.records.satisfiersOf(id),
         partsOf: (id) => near.records.partsOf(id),
+        firstPartOf: (id) => near.records.firstPartOf(id),
       },
       linksOf,
       (id) => near.entries.get(id) ?? table.versionEntry(db, chosen.id, id),

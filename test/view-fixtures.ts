@@ -5,12 +5,18 @@ import assert from "node:assert/strict";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
+import type {
+  ArchitectureDocument,
+  ArchitectureIndex,
+  PlanItem,
+} from "../dist/architecture/model.js";
+import type { ArchitectureView } from "../dist/architecture/view.js";
 
 // Numbers JavaScript cannot hold exactly, written as their literals (the
 // index keeps them as `$exactNumber` records): a decimal, and an integer
 // past 2^53 that a double would round.
 const exact = { estimateHours: 1.5, size: "@big@" };
-const json = (path, value) => ({
+const json = (path: string, value: unknown) => ({
   path,
   text: JSON.stringify(value).replaceAll('"@big@"', "9007199254740993"),
 });
@@ -21,9 +27,9 @@ const json = (path, value) => ({
 // record by its title (once, and a title two records share), an ID repeated
 // in the native plan, an imported plan document repeating a native ID, and
 // a plan kept in pages.
-export const planDocument = (path, items) =>
+export const planDocument = (path: string, items: PlanItem[]) =>
   json(path, { schema: "pymtheg.plan/v1", items });
-export const planRecord = (id, fields = {}) => ({
+export const planRecord = (id: string, fields: Partial<PlanItem> = {}) => ({
   ...newPlanItem(id),
   ...fields,
 });
@@ -33,7 +39,7 @@ export const crafted =
 // The native R1's ID (at position 1) once an import repeats R1.
 export const nativeConflictId =
   "plan:R1@" + hash(JSON.stringify(["architecture/plan.json", ["items", 1]]));
-const registry = (imported) =>
+const registry = (imported: string) =>
   json(".pymtheg-sources.json", {
     schema: "pymtheg.sources/v1",
     sources: [
@@ -54,7 +60,7 @@ export const viewFixtures = () => {
   };
   const heading = indexArchitecture([headings]).entities.find(
     (e) => e.kind === "heading" && e.name === "Login",
-  ).id;
+  )!.id;
   const native = [
     planRecord("R1", {
       title: "Login works",
@@ -252,6 +258,12 @@ export const viewFixtures = () => {
 // a page the save left alone change with it when a conflict renames them,
 // when a target they link to (native or imported) comes or goes, and when a
 // review names a record by a title a native record takes or gives up.
+/** A save's design: the native plan's two pages and the imported plan. */
+interface Plan {
+  first: PlanItem[];
+  second?: PlanItem[] | undefined;
+  imported: PlanItem[];
+}
 export const recordEdits = () => {
   const r = planRecord;
   const base = {
@@ -278,7 +290,7 @@ export const recordEdits = () => {
     ],
     imported: [r("R7", { title: "Imported only" })],
   };
-  const design = (edit = {}) => {
+  const design = (edit: Partial<Plan> = {}) => {
     const plan = { ...base, ...edit };
     return [
       json("contracts/reviews.json", {
@@ -294,12 +306,12 @@ export const recordEdits = () => {
       registry("docs/imported-plan.json"),
     ];
   };
-  const both = (name, edit) => [
+  const both = (name: string, edit: Partial<Plan>) => [
     [name, design(), design(edit)],
     [`${name}, undone`, design(edit), design()],
   ];
   return [
-    ["title edited", design(), design({ second: [base.second[0], r("R4")] })],
+    ["title edited", design(), design({ second: [base.second[0]!, r("R4")] })],
     ...both("native target comes", {
       first: [...base.first, r("R9", { title: "Target" })],
     }),
@@ -311,10 +323,10 @@ export const recordEdits = () => {
       second: [...base.second, r("R5", { title: "Wanted name" })],
     }),
     ...both("record renamed to a wanted name", {
-      second: [base.second[0], r("R4", { title: "Wanted name" })],
+      second: [base.second[0]!, r("R4", { title: "Wanted name" })],
     }),
     ...both("record ID renamed", {
-      first: [base.first[0], r("R6", { title: "Sign in", parent: "plan:R1" })],
+      first: [base.first[0]!, r("R6", { title: "Sign in", parent: "plan:R1" })],
     }),
     ...both("page removed", { second: undefined }),
     // A record whose ID cannot name its design file, on a page the save
@@ -330,29 +342,39 @@ export const recordEdits = () => {
     // The planning rules a save is checked against: a parent loop and a
     // record linked to itself.
     ...both("parent loop", {
-      first: [{ ...base.first[0], parent: "plan:R2" }, base.first[1]],
+      first: [{ ...base.first[0]!, parent: "plan:R2" }, base.first[1]!],
     }),
     ...both("self link", {
       second: [
         {
-          ...base.second[0],
+          ...base.second[0]!,
           links: [{ kind: "depends-on", target: "plan:R3" }],
         },
-        base.second[1],
+        base.second[1]!,
       ],
     }),
   ];
 };
 // Record changes (`recordChanges`) in an order that compares.
-export const sortedChanges = ({ changed, gone }) => ({
+export const sortedChanges = ({
+  changed,
+  gone,
+}: {
+  changed: readonly string[];
+  gone: readonly (readonly string[])[];
+}) => ({
   changed: [...Array(changed.length / 3).keys()]
     .map((i) => changed.slice(3 * i, 3 * i + 3).join("\n"))
     .sort(),
   gone: gone.map((g) => g.join("\n")).sort(),
 });
 // The documents of a save's edit that changed: edited, added or removed.
-export const changedPaths = (head, next) => {
-  const text = (documents) => new Map(documents.map((d) => [d.path, d.text]));
+export const changedPaths = (
+  head: ArchitectureDocument[],
+  next: ArchitectureDocument[],
+) => {
+  const text = (documents: ArchitectureDocument[]) =>
+    new Map(documents.map((d) => [d.path, d.text]));
   const before = text(head),
     after = text(next);
   return new Set(
@@ -362,7 +384,11 @@ export const changedPaths = (head, next) => {
   );
 };
 // What a view answers, against the same questions asked of the index.
-export const assertViewMatchesIndex = (view, index, name) => {
+export const assertViewMatchesIndex = (
+  view: ArchitectureView,
+  index: ArchitectureIndex,
+  name: string,
+) => {
   assert.deepEqual([...view.entities()], index.entities, name);
   assert.deepEqual([...view.edges()], index.edges, name);
   if (view.unresolvedEdges)

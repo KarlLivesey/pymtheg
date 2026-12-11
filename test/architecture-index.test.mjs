@@ -35,7 +35,7 @@ import {
   recordEdits,
   sortedChanges,
   viewFixtures,
-} from "./view-fixtures.mjs";
+} from "./view-fixtures.ts";
 import { overlayView } from "../dist/architecture/overlay-view.js";
 import {
   mergeNative,

@@ -24,7 +24,7 @@ import {
   languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
-import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
+import { graph as index, indexed, rust } from "./rust-graph-harness.ts";
 import { macroLock, registrySource } from "./graph-rust-macro-lock.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { pruneHooks } from "../dist/graph/cache-prune.js";

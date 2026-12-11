@@ -4,7 +4,7 @@
 // target. Rows marked "rustc" were checked against the compiler's output.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { check, graph, pkg } from "./rust-source-graph.mjs";
+import { check, graph, pkg } from "./rust-source-graph.ts";
 
 const lib = (text) => ({ "src/lib.rs": text });
 const legacyImport =
