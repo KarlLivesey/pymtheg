@@ -4,6 +4,7 @@
  * or not, and the links most in need of attention). Everything is counted
  * as it is read, a chunk at a time, so no read holds every record. */
 import type { CodeLinkOptions, CodeLinkState } from "./code-links-types.js";
+import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import { codeItemStatuses, codeKinds, statusKinds } from "./plan-status.js";
 import type { PlanCode } from "./plan-code.js";
 import type { PlanReading } from "./plan-version-shape.js";
@@ -14,7 +15,39 @@ import {
   withPlan,
   type PlanVersionStatus,
 } from "./plan-versions-store.js";
+import type { ArchitectureStore } from "./store.js";
 import { chunks } from "./view.js";
+
+type KindStatusCounts = readonly Readonly<{
+  kind: string;
+  status: string;
+  count: number;
+}>[];
+
+/** The head's records counted by kind and status (`kindStatusCounts`),
+ * kept between calls while the store's files show the state they were read
+ * from and the plan read is of the same revision (read in the same
+ * transaction as the counts), as the code statuses are kept
+ * (`planCodeStatuses`): the Overview's counts and its progress each ask,
+ * one after the other. */
+function storedCounts(
+  root: string,
+  store: ArchitectureStore,
+  plan: PlanReading,
+): KindStatusCounts {
+  return keptAnswer<KindStatusCounts>(
+    root,
+    "kind status counts",
+    () => {
+      const state = storeStateKey(root, store);
+      return state && `${state}\u0000${plan.revision}`;
+    },
+    () =>
+      Object.freeze(
+        plan.records.kindStatusCounts().map((r) => Object.freeze(r)),
+      ),
+  );
+}
 
 export interface PlanOverview {
   revision: string;
@@ -66,10 +99,13 @@ export async function planOverview(
   input: CodeLinkOptions,
   worstLimit = 5,
 ): Promise<PlanOverview> {
-  return withPlan({ ...input, orEmpty: true }, false, (store, _opened, code) =>
+  return withPlan(
+    { ...input, orEmpty: true },
+    false,
+    (store, _opened, code, root) =>
     // The counts and the revision that labels them, read in one state.
     readPlanAt(store, (plan) => {
-      const stored = plan.records.kindStatusCounts();
+      const stored = storedCounts(root, store, plan);
       const byKind = new Map<string, number>();
       for (const r of stored)
         byKind.set(r.kind, (byKind.get(r.kind) ?? 0) + r.count);
@@ -181,7 +217,10 @@ export async function planProgress(
   input: CodeLinkOptions,
   listed: number,
 ): Promise<PlanProgress> {
-  return withPlan({ ...input, orEmpty: true }, false, (store, _opened, code) =>
+  return withPlan(
+    { ...input, orEmpty: true },
+    false,
+    (store, _opened, code, root) =>
     // The status, the build order, the counts and the revision that labels
     // them, read in one state.
     readPlanAt(store, (plan) => {
@@ -192,7 +231,7 @@ export async function planProgress(
       const open = status.version?.status === "open" ? status.version.id : null;
       const next = open ? buildOrder(plan, open, order, 0, listed) : null;
       try {
-        const stored = plan.records.kindStatusCounts();
+        const stored = storedCounts(root, store, plan);
         return { status, next, records: shownCounts(plan, code, stored) };
       } catch (error) {
         return {
@@ -212,7 +251,7 @@ export async function planProgress(
 function shownCounts(
   plan: PlanReading,
   code: PlanCode,
-  stored: readonly { kind: string; status: string; count: number }[],
+  stored: KindStatusCounts,
 ) {
   const counts = new Map(
     stored.map((r) => [JSON.stringify([r.kind, r.status]), r.count]),
