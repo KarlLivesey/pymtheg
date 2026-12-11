@@ -29,6 +29,7 @@ import {
   statistics,
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
+import { sourceOrderCheck } from "./analysis-source-order.js";
 import { groupExtractor } from "./analysis-extract.js";
 import {
   assume,
@@ -99,6 +100,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
         count++;
     return count;
   };
+  const checkInOrder = sourceOrderCheck();
   let normal: Session | undefined = openSession(
     roots,
     group.options,
@@ -136,6 +138,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       return failedAny;
     },
     hooks,
+    checkInOrder,
     inherited,
     libraryKey,
   );
@@ -150,6 +153,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     return;
   }
   const { extractWith, unseen } = groupExtractor({
+    checkInOrder,
     model,
     group,
     captured,
@@ -304,6 +308,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       model.hasWorkspacePackages,
       undefined,
       hooks,
+      checkInOrder,
       undefined,
       libraryKey,
     );
