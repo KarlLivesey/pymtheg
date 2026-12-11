@@ -414,6 +414,7 @@ export function typescriptAnalysis(
                 candidate.sameSyntax,
                 candidate.outside,
                 candidate.walkers,
+                candidate.dependents,
               );
           if (result) {
             note(candidate.retriedOnly ? "reused" : "scoped");

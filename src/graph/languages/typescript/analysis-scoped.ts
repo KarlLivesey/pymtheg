@@ -22,6 +22,7 @@ import { freshNames } from "./rename.js";
 import {
   checkerSurface,
   moveTargets,
+  outsideDependentsSurface,
   rekey,
   syntacticSurface,
   receiverSurface,
@@ -43,6 +44,11 @@ import {
 } from "./analysis-common.js";
 import { failed } from "./analysis-results.js";
 import { PROGRAM_REFUSAL } from "./project-host.js";
+import {
+  declaresGlobalsOtherwise,
+  dependentFiles,
+} from "./analysis-workspace.js";
+import { count } from "../../work.js";
 import type { Scope } from "./analysis-session.js";
 
 /** What a scoped attempt reads of the analysis it is part of. */
@@ -182,6 +188,9 @@ export function scopedCandidate(attempt: ScopedAttempt):
       sameSyntax?: () => boolean;
       outside?: readonly string[];
       walkers?: ReadonlySet<string>;
+      /** The edit changed what the files that can see it read: they are
+       * extracted with it (`scopedAnalysis`). */
+      dependents?: true;
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -296,12 +305,33 @@ export function scopedCandidate(attempt: ScopedAttempt):
       wholeFileSurface(path, previous.text, previousSource) ===
       wholeFileSurface(path, current.text, currentSource));
   const before = syntacticSurface(path, previous.text, previousSource);
+  // An edit of the surface (an added export, a changed signature) is read
+  // by the files that can see the module; what every other file reads of
+  // it must be the same, and those files are extracted with it.
+  let dependents = false;
   if (
     !hooks.trustSurface &&
     (before === undefined ||
       before !== syntacticSurface(path, current.text, currentSource))
-  )
-    return declined("syntactic surface");
+  ) {
+    const outside =
+      before === undefined
+        ? undefined
+        : outsideDependentsSurface(path, previous.text, previousSource);
+    if (
+      outside === undefined ||
+      outside !== outsideDependentsSurface(path, current.text, currentSource)
+    )
+      return declined("syntactic surface");
+    // A global it declares, before or after, reaches files that do not
+    // import it (the program walk checks the files that can see it).
+    if (
+      declaresGlobalsOtherwise(previousSource) ||
+      declaresGlobalsOtherwise(currentSource)
+    )
+      return declined("a dependent declares beyond itself");
+    dependents = true;
+  }
   // C-52's walk charges syntax even for a quiet failure, so a body edit
   // could exhaust a walk that an unedited file depended on: the scoped
   // analysis requires the edited program's own walk to finish
@@ -358,6 +388,7 @@ export function scopedCandidate(attempt: ScopedAttempt):
     sameSyntax,
     outside,
     ...(walkers && { walkers }),
+    ...(dependents && { dependents: true as const }),
   };
 }
 /**
@@ -431,6 +462,7 @@ export function scopedAnalysis(
   sameSyntax = () => false,
   outside: readonly string[] = [],
   walkers: ReadonlySet<string> = new Set(),
+  dependents = false,
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -467,9 +499,53 @@ export function scopedAnalysis(
     loaders.some((group) => !group)
   )
     return declined("loading programs unknown");
+  // Files extracted with the edited one: the walkers, and after an edit of
+  // its surface every file that can see it in a loading program.
+  const also = new Set(walkers);
+  if (dependents) {
+    const virtual = toVirtual(path);
+    const known = new Set(files.map((file) => file.path));
+    for (const group of loaders as ProjectGroup[]) {
+      const program = ts.createProgram({
+        rootNames: group.roots,
+        options: group.options,
+        host: model.host(group),
+        ...(group.references?.length
+          ? { projectReferences: group.references }
+          : {}),
+      });
+      const seeing = dependentFiles(program, new Set([virtual]), true);
+      if (!seeing) return declined("a dependent declares beyond itself");
+      for (const other of seeing)
+        if (other !== path) {
+          if (!known.has(other)) return declined("a dependent outside");
+          also.add(other);
+        }
+    }
+    // Object-producer lookups follow values from any file, imported or
+    // not, and a lookup cannot run alone (as for a walker, above): no file
+    // extracted again may look producers up, and no other file in a
+    // loading program may have looked them up in the edited file.
+    const names = new Set(loadedBy);
+    for (const file of files) {
+      if (file.path === path) continue;
+      const data = JSON.stringify(file.result.data) ?? "";
+      if (
+        also.has(file.path)
+          ? data.includes('"objectProducers":true') ||
+            data.includes('"sharedDependenceBudget":true')
+          : data.includes('"objectProducers":true') &&
+            (
+              (file.result.data as { loadedBy?: string[] } | undefined)
+                ?.loadedBy ?? []
+            ).some((name) => names.has(name))
+      )
+        return declined("a dependent's object producers");
+    }
+  }
   const scope: Scope = {
     path,
-    also: walkers,
+    also,
     sessions: new Map(),
     broken: false,
     sameSyntax,
@@ -497,15 +573,22 @@ export function scopedAnalysis(
     !complete(item.result)
   )
     return declined("edited file's own analysis");
-  if (analysed.length !== 1 + walkers.size)
-    return declined("a walker's analysis");
-  // The files whose walks read the edited file, extracted again: each
-  // complete, in the programs that own it as before.
+  if (analysed.length !== 1 + also.size) return declined("a walker's analysis");
+  // The files whose walks read the edited file, and its dependents,
+  // extracted again: each complete, in the programs that own it as before
+  // (the loading programs' files are the same, checked below).
   const walked: AnalyzedFile[] = [];
-  for (const walker of walkers) {
-    const again = analysed.find((entry) => entry.path === walker);
-    const before = files.find((file) => file.path === walker)?.result;
-    if (!again || !before || !complete(again.result))
+  const analysedAt = new Map(analysed.map((entry) => [entry.path, entry]));
+  const storedAt = new Map(files.map((file) => [file.path, file.result]));
+  for (const walker of also) {
+    const again = analysedAt.get(walker);
+    const before = storedAt.get(walker);
+    if (
+      !again ||
+      !before ||
+      !complete(again.result) ||
+      taintLimited(again.result)
+    )
       return declined("a walker's analysis");
     const data = before.data as {
       loadedBy: string[];
@@ -537,7 +620,7 @@ export function scopedAnalysis(
   // have reached the budget either.
   if (
     receiverStatistics.budgetCuts !== budgetCutsBefore &&
-    (walkers.size > 0 ||
+    (also.size > 0 ||
       statistics.neutralPrograms !== neutralBefore ||
       receiverWalkProjects(item.result).some((project) =>
         sharedReceiverPrograms?.has(project),
@@ -570,6 +653,9 @@ export function scopedAnalysis(
     roots: readonly string[],
     group: ProjectGroup,
   ): string | undefined => {
+    // After an edit of the surface, the files that read it through the
+    // checker are extracted again: the program's files and the file's
+    // module kind must still be the same.
     // The same program with the file's previous text.
     const earlier: ts.CompilerHost = {
       ...host,
@@ -605,13 +691,15 @@ export function scopedAnalysis(
     if (!now.getSourceFile(virtual)) return undefined;
     let old: string | undefined;
     let next: string | undefined;
-    try {
-      old = checkerSurface(before, before.getTypeChecker(), virtual);
-      next = checkerSurface(now, now.getTypeChecker(), virtual);
-    } catch {
-      return "checker threw";
-    }
-    if (old === undefined || old !== next) return "checker surface";
+    if (!dependents)
+      try {
+        old = checkerSurface(before, before.getTypeChecker(), virtual);
+        next = checkerSurface(now, now.getTypeChecker(), virtual);
+      } catch {
+        return "checker threw";
+      }
+    if (!dependents && (old === undefined || old !== next))
+      return "checker surface";
     if (
       moduleKindOf(before.getSourceFile(virtual)) !==
       moduleKindOf(now.getSourceFile(virtual))
@@ -679,6 +767,10 @@ export function scopedAnalysis(
       variants.push([neutralTexts, false, "without the bundler assumption"]);
     if (routed && neutralTexts.size)
       variants.push([neutralTexts, true, "without either assumption"]);
+    // Without an assumption a program may resolve imports otherwise, so
+    // other files could see the edited file there.
+    if (dependents && variants.length)
+      return declined("a loading program's assumption");
     // As the full analysis's differential programs do, each variant reuses
     // the loading program's parse (and binding) of every file whose text it
     // does not replace.
@@ -715,7 +807,26 @@ export function scopedAnalysis(
   // Declarations of the file may have moved: other files' target
   // facts follow them (the store's IDs are identity and ordinal).
   const keys = rekey(previous.result.symbols, item.result.symbols);
-  if (!keys && !hooks.trustSurface) return declined("declarations do not pair");
+  if (!keys && !hooks.trustSurface && !dependents)
+    return declined("declarations do not pair");
+  // Declarations that do not pair (an added export): only the files that
+  // can see the edited file, all extracted again, can have targets in it.
+  // Any other file whose links name it (by its recorded paths, as
+  // `named` finds them) would keep a target the edit may have removed.
+  if (!keys && dependents) {
+    const named = JSON.stringify(path);
+    for (const file of files) {
+      if (file.path === path || also.has(file.path)) continue;
+      const recorded = (file.result.data as { linkPaths?: unknown } | undefined)
+        ?.linkPaths;
+      if (
+        Array.isArray(recorded)
+          ? recorded.includes(path)
+          : JSON.stringify(file.result.links).includes(named)
+      )
+        return declined("declarations do not pair");
+    }
+  }
   const moved: AnalyzedFile[] = [];
   // Only a file whose facts name the edited file can have one to move, and
   // none has one when no key moved (an edit inside the file's bodies).
@@ -730,7 +841,7 @@ export function scopedAnalysis(
   // (kind, identity and ordinal), so the full analysis takes this case.
   if (namers === undefined) return declined("declarations moved");
   for (const file of namers ?? []) {
-    if (file.path === path || walkers.has(file.path)) continue;
+    if (file.path === path || also.has(file.path)) continue;
     const next = moveTargets(file.result, path, keys!);
     if (!next) return declined("unknown target key");
     if (next !== file.result) moved.push({ path: file.path, result: next });
@@ -746,6 +857,7 @@ export function scopedAnalysis(
     },
   };
   statistics.scoped++;
+  count("analyze.typescript.scopedExtracted", 1 + also.size);
   return {
     files: [{ path, result }, ...walked, ...moved, ...again],
     resolutionFiles: [

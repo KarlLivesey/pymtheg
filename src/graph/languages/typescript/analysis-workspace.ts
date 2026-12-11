@@ -33,6 +33,25 @@ export function assumedDependents(
   const seeds = new Set<string>();
   for (const [resolved, entry] of entries)
     if (entry.assumed) seeds.add(resolved.resolvedFileName);
+  return dependentFiles(program, seeds, false);
+}
+
+/**
+ * The checkout files of `program` that can see the files `seeds` (program
+ * file names): the seeds themselves and every file that imports one of
+ * them, directly or through other files (an import, an import type, a
+ * `require` or `import()` the compiler collects, a module declaration's
+ * name, or a `/// <reference path>`), by the program's module resolution.
+ * A module augmentation reaches the files that can see the module it
+ * augments: with `augmentations`, that module is followed as a seed;
+ * without, the answer is undefined. Undefined when one of them declares
+ * globals or is a script, which reaches files that do not import it.
+ */
+export function dependentFiles(
+  program: ts.Program,
+  seeds: ReadonlySet<string>,
+  augmentations: boolean,
+): Set<string> | undefined {
   const checker = program.getTypeChecker();
   const importers = new Map<string, Set<string>>();
   const edge = (from: ts.SourceFile, to: ts.SourceFile | undefined) => {
@@ -69,11 +88,20 @@ export function assumedDependents(
   while (queue.length) {
     const file = queue.pop()!;
     const source = program.getSourceFile(file);
-    if (source && declaresBeyondItself(source)) return undefined;
-    for (const importer of importers.get(file) ?? [])
-      if (!reached.has(importer)) {
-        reached.add(importer);
-        queue.push(importer);
+    const next = [...(importers.get(file) ?? [])];
+    if (augmentations && source && declaresGlobalsOtherwise(source))
+      return undefined;
+    if (source && declaresBeyondItself(source)) {
+      const augmented = augmentations
+        ? augmentedModules(source, moduleSource)
+        : undefined;
+      if (!augmented) return undefined;
+      next.push(...augmented);
+    }
+    for (const other of next)
+      if (!reached.has(other)) {
+        reached.add(other);
+        queue.push(other);
       }
   }
   return new Set(
@@ -94,6 +122,59 @@ function declaresBeyondItself(source: ts.SourceFile): boolean {
           !!(statement.flags & ts.NodeFlags.GlobalAugmentation)),
     )
   );
+}
+
+/** JavaScript's global property assignments as `declaresGlobalsOtherwise` reads them. */
+const GLOBAL_OBJECTS = new Set(["globalThis", "window", "self", "global"]);
+
+/**
+ * A module whose declarations reach files that do not import it other than
+ * by `declaresBeyondItself`: a UMD global (`export as namespace`), seen
+ * without an import, or an assignment to a property of the global object
+ * (`globalThis.x = …`), which declares a global in JavaScript.
+ */
+export function declaresGlobalsOtherwise(source: ts.SourceFile): boolean {
+  if (source.statements.some(ts.isNamespaceExportDeclaration)) return true;
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
+      (ts.isPropertyAccessExpression(node.left) ||
+        ts.isElementAccessExpression(node.left)) &&
+      ts.isIdentifier(node.left.expression) &&
+      GLOBAL_OBJECTS.has(node.left.expression.text)
+    ) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/**
+ * The files of the modules a module augments, or undefined when it is a
+ * script, declares globals, or augments a module with no source file.
+ */
+function augmentedModules(
+  source: ts.SourceFile,
+  moduleSource: (name: ts.StringLiteralLike) => ts.SourceFile | undefined,
+): string[] | undefined {
+  if (!ts.isExternalModule(source)) return undefined;
+  const files: string[] = [];
+  for (const statement of source.statements) {
+    if (!ts.isModuleDeclaration(statement)) continue;
+    if (statement.flags & ts.NodeFlags.GlobalAugmentation) return undefined;
+    if (!ts.isStringLiteral(statement.name)) continue;
+    const augmented = moduleSource(statement.name);
+    if (!augmented) return undefined;
+    files.push(augmented.fileName);
+  }
+  return files;
 }
 
 /** The files of `program` that declare beyond themselves (by name). */
