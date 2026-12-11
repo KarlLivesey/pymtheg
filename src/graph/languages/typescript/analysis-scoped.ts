@@ -504,7 +504,7 @@ export function scopedAnalysis(
           ? { projectReferences: group.references }
           : {}),
       });
-      const seeing = dependentFiles(program, new Set([virtual]));
+      const seeing = dependentFiles(program, new Set([virtual]), true);
       if (!seeing) return declined("a dependent declares beyond itself");
       for (const other of seeing)
         if (other !== path) {

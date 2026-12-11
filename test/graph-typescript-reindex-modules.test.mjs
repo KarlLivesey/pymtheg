@@ -44,6 +44,20 @@ const SHAPES = [
       TOUCH,
   },
   {
+    // g.ts sees f.ts only through the module aug.ts augments.
+    name: "a type an augmentation of another module uses",
+    file: "src/f.ts",
+    files: {
+      "src/base.ts":
+        "export interface Box {\n  a(): void;\n}\nexport declare const box: Box;\n",
+      "src/f.ts": "export interface Extra {\n  x(): void;\n}\n" + TOUCH,
+      "src/aug.ts":
+        'import type { Extra } from "./f";\ndeclare module "./base" {\n  interface Box {\n    extra: Extra;\n  }\n}\n',
+      "src/g.ts": 'import { box } from "./base";\nbox.extra.x();\n',
+    },
+    edit: "export interface Extra {\n  y(): void;\n}\n" + TOUCH,
+  },
+  {
     name: "a default export",
     file: "src/f.ts",
     files: {
