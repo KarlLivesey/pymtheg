@@ -6,7 +6,6 @@ import { hash } from "../shared/identity.js";
 import {
   outputTargetIds,
   defaultPluginTimeoutMs,
-  pluginDeadline,
   outputTargets,
   isOutputTarget,
   type ScaffoldBodyMode,
@@ -15,6 +14,9 @@ import {
 import { emitDocument, type Scaffold } from "./scaffold.js";
 import { emitPlugin, probePlugin } from "./plugins.js";
 import type { ContractDocument } from "./document.js";
+// In shared/outputs.ts: the CLI reads them as it starts, before this
+// module's imports have loaded (cli/studio-arguments.ts).
+export { outputPluginArguments } from "../shared/outputs.js";
 interface TrustedEmitter {
   target: string;
   path: string;
@@ -140,24 +142,4 @@ export async function emitOutput(
 export async function closeOutputRegistry(registry: OutputRegistry) {
   registry.controller.abort();
   await Promise.allSettled(registry.running);
-}
-
-export function outputPluginArguments(args: readonly string[]) {
-  const specifications: string[] = [],
-    rest: string[] = [];
-  let timeoutMs = defaultPluginTimeoutMs,
-    specified = false;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "--plugin") {
-      const specification = args[++i];
-      if (!specification || specification.startsWith("--"))
-        throw Error("Use --plugin TARGET=/absolute/emitter.mjs");
-      specifications.push(specification);
-    } else if (args[i] === "--plugin-timeout") {
-      if (specified) throw Error("Choose one plugin timeout");
-      timeoutMs = pluginDeadline(args[++i] ?? "");
-      specified = true;
-    } else rest.push(args[i]!);
-  }
-  return { specifications, rest, timeoutMs };
 }

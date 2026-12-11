@@ -21,7 +21,8 @@ import { importArchitectureCommand } from "./main-import.js";
 import { scaffoldCommand } from "./main-scaffold.js";
 import { sourceCommand } from "./main-source.js";
 import { markVersionInUse } from "./version-in-use.js";
-import { startupDesignLoad } from "./studio-startup.js";
+import { startupDesignLoad, startupStudio } from "./studio-startup.js";
+import { studioArguments } from "./studio-arguments.js";
 import {
   dropDesignLoad,
   forkDesignLoadOr,
@@ -230,23 +231,9 @@ try {
       process.exitCode = source === formatted ? 0 : 1;
     } else process.stdout.write(formatted);
   } else if (args[0] === "studio") {
-    const noAutoSync = args.includes("--no-auto-sync");
-    const launch = outputPluginArguments(
-      args.slice(1).filter((arg) => arg !== "--no-auto-sync"),
-    );
-    const rest = [...launch.rest];
-    const path = rest[0] && !rest[0].startsWith("--") ? rest.shift()! : ".";
-    if (rest.length && (rest.length !== 2 || rest[0] !== "--port"))
-      throw Error(
-        `Use ${identity.cli} studio PATH [--port PORT] [--plugin TARGET=PATH] [--no-auto-sync]`,
-      );
-    const port = rest.length ? Number(rest[1]) : 0;
-    if (!Number.isInteger(port) || port < 0 || port > 65535)
-      throw Error(
-        `--port is a whole number from 1 to 65535, or 0 for any free port; ${JSON.stringify(rest[1])} is not one.`,
-      );
-    // The start-up design load's process, started as the CLI started
-    // (studio-startup.ts).
+    const { path, port, autoSync, launch } = studioArguments(args.slice(1));
+    // The start-up design load's process and Studio's start, begun as the
+    // CLI started (studio-startup.ts).
     const designLoad = startupDesignLoad ?? forkDesignLoadOr();
     let app;
     try {
@@ -260,11 +247,16 @@ try {
         path,
         port,
         outputRegistry,
-        autoSync: !noAutoSync,
+        autoSync,
         designLoad,
+        ...(startupStudio ? { start: await startupStudio } : {}),
       });
     } catch (error) {
       dropDesignLoad(designLoad);
+      // A start begun for it and not taken (the plugins refused, say).
+      const start = await startupStudio?.catch(() => null);
+      if (start)
+        await (await import("../studio/start.js")).endStudioStart(start);
       throw error;
     }
     console.log(
