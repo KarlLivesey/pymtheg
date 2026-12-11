@@ -2,7 +2,7 @@
 // cfg alternatives and unreadable files: conditional or unseen code never yields a definite link it might not have.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { graph, lib, rust } from "./rust-graph-harness.mjs";
+import { graph, lib, rust } from "./rust-graph-harness.ts";
 
 test("unknown cfg alternatives cannot vanish at the first probe or path", async () => {
   // rustc prints 1 without bounded and 2 with --cfg feature="bounded".

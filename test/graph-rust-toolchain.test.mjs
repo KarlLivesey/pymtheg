@@ -30,7 +30,7 @@ import {
   scratch,
   sym,
   writeProject,
-} from "./rust-toolchain-harness.mjs";
+} from "./rust-toolchain-harness.ts";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 // Each test has its own project, tools and Cargo cache, passed to the index

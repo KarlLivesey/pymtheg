@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { graph, observe } from "./rust-graph-harness.mjs";
+import { graph, observe } from "./rust-graph-harness.ts";
 
 const proved = (target) => ({ target, assumes: [] });
 const manifestWith = (dependencies) =>
