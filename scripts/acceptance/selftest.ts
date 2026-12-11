@@ -517,9 +517,7 @@ const given = opt<string | null>("--tarball", null);
 log(given ? `reusing ${given}` : "building the release tarball");
 const pack = given ? { code: 0, out: "" } : await harness(["--pack-only"]);
 // The whole line: a path may contain spaces.
-const tarball = given
-  ? resolve(given)
-  : /^TARBALL=(.+)$/m.exec(pack.out)?.[1];
+const tarball = given ? resolve(given) : /^TARBALL=(.+)$/m.exec(pack.out)?.[1];
 if (pack.code !== 0 || !tarball) {
   console.error(pack.out.slice(-3000));
   process.exit(3);
