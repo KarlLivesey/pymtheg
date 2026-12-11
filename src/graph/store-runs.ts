@@ -22,10 +22,13 @@ import { deepFreeze } from "./kept-input.js";
 import {
   decodeRecord,
   encodeRecord,
+  encodeRecordFrom,
   readRecord,
   writeRows,
   type EncodedRecord,
+  type HeldRecord,
 } from "./store-command-record.js";
+import { checkReuse } from "./command-fingerprint.js";
 
 // The index-run lifecycle of a graph store (C-22, C-62): a run's baseline,
 // claim and finish, and the completion records a finished run publishes or
@@ -467,7 +470,17 @@ export function completeGraphCommandStateUnhooked(
   // over the same data and with no run unfinished, is left as it is.
   // The header carries the fingerprint of every row, and is written with
   // them: the same header text is the same record.
-  const encoded = encodeRecord(state);
+  const { encoded, decoded } = encodeRecordFrom(state, heldRecord(store));
+  if (checkReuse()) {
+    const full = encodeRecord(state);
+    if (
+      JSON.stringify(full) !== JSON.stringify(encoded) ||
+      JSON.stringify(decodeRecord(full)) !== JSON.stringify(decoded)
+    )
+      throw Error(
+        "Completion rows taken from the held record differ from a full encoding",
+      );
+  }
   const body = encoded.header;
   const same = store.db
     .prepare(
@@ -481,7 +494,7 @@ export function completeGraphCommandStateUnhooked(
       storeHooks.commandDataVersion(store) === expectedVersion)
   ) {
     if (same.sequence != null) store.publishedSequence = String(same.sequence);
-    keepDecoded(encoded);
+    keepDecoded(encoded, decoded);
     return true;
   }
   beforeWrite(store);
@@ -587,7 +600,7 @@ export function completeGraphCommandStateUnhooked(
   } finally {
     store.db.exec(`PRAGMA synchronous=${sync}`);
   }
-  if (written) keepDecoded(encoded);
+  if (written) keepDecoded(encoded, decoded);
   return written;
 }
 /**
@@ -605,12 +618,30 @@ function storedRows(store: SqliteGraphStore): EncodedRecord | undefined {
     return undefined;
   }
 }
-/** Decodes the texts this process stored, for the reads that follow. */
-function keepDecoded(encoded: EncodedRecord): void {
+/**
+ * The record this process holds, with its row texts, as the base a new
+ * record's equal rows are taken from: when its texts are at hand, or are
+ * the stored rows (which a write then compares with them anyway).
+ */
+function heldRecord(store: SqliteGraphStore): HeldRecord | undefined {
+  if (!decodedState) return undefined;
+  if (!decodedState.encoded) {
+    if (store.db.prepare(rowsQuery).get()?.value !== decodedState.text)
+      return undefined;
+    try {
+      decodedState.encoded = encodeRecord(decodedState.state);
+    } catch {
+      return undefined;
+    }
+  }
+  return { encoded: decodedState.encoded, state: decodedState.state };
+}
+/** Keeps the texts this process stored and their decoded record, for the reads that follow. */
+function keepDecoded(encoded: EncodedRecord, decoded: unknown): void {
   if (decodedState?.text !== encoded.header)
     decodedState = {
       text: encoded.header,
       encoded,
-      state: deepFreeze(decodeRecord(encoded)),
+      state: deepFreeze(decoded),
     };
 }
