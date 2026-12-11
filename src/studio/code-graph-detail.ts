@@ -269,8 +269,16 @@ export function searchNodes(
   ]) {
     if (found.size >= SEARCH_LIMIT) break;
     store.readCheckpoint?.();
-    const ids = db
-      .prepare(read)
+    // A first index builds the name indexes as it finishes: until then
+    // the same read scans the table.
+    let statement;
+    try {
+      statement = db.prepare(read);
+    } catch (error) {
+      if (!/no such index/.test(String(error))) throw error;
+      statement = db.prepare(read.replace(/INDEXED BY \w+/, ""));
+    }
+    const ids = statement
       .all({ text, limit: SEARCH_LIMIT })
       .map((row) => row.id as string)
       .filter((id) => !found.has(id));

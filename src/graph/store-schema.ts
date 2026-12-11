@@ -81,6 +81,39 @@ const graphObjects = [
 ].map((match) => match[1]!);
 
 /**
+ * The declarations' name, kind and identity indexes. No write of an index
+ * run reads them (its writes find rows by id and file), and keeping them
+ * row by row was most of a declaration insert's cost. A cold index into an
+ * empty store drops them with its claim and builds each once, from sorted
+ * rows, before its mark is removed. So they are missing only while a run's
+ * mark stands, which no published completion does; readers that name one
+ * fall back to a scan.
+ */
+const deferredIndexes = [
+  "graph_symbol_name",
+  "graph_symbol_identity",
+  "graph_symbol_name_kind",
+  "graph_symbol_name_file",
+  "graph_symbol_name_kind_file",
+  "graph_symbol_kind_file",
+  "graph_symbol_kind",
+];
+const deferredIndexDefinitions = deferredIndexes.map(
+  (name) =>
+    new RegExp(`CREATE INDEX IF NOT EXISTS ${name} ON [^;]*;`).exec(
+      graphTables,
+    )![0],
+);
+/** Drops the deferred indexes, inside a cold run's claim transaction. */
+export function dropDeferredIndexes(db: DatabaseSync): void {
+  db.exec(deferredIndexes.map((name) => `DROP INDEX ${name};`).join("\n"));
+}
+/** Builds the deferred indexes that are missing (none, if all are there). */
+export function restoreDeferredIndexes(db: DatabaseSync): void {
+  db.exec(deferredIndexDefinitions.join("\n"));
+}
+
+/**
  * One prepared statement per connection and SQL text, for read paths that
  * consume a statement's result completely before returning (so no use of
  * the same statement is ever open while another starts). Preparing a long
@@ -303,9 +336,17 @@ export function schemaCurrent(db: DatabaseSync): boolean {
         .all()
         .map((row) => row.name),
     );
+    // A run's mark stands while its deferred indexes are missing: the run
+    // (or the next, taking it over) builds them before removing it.
+    const marked = !!db
+      .prepare("SELECT 1 FROM graph_meta WHERE key='index-run'")
+      .get();
     return (
       schema === GRAPH_SCHEMA &&
-      graphObjects.every((name) => names.has(name)) &&
+      graphObjects.every(
+        (name) =>
+          names.has(name) || (marked && deferredIndexes.includes(name)),
+      ) &&
       names.has("graph_index_dirty_graph_files_INSERT") &&
       names.has("graph_rollup_member_removed") &&
       names.has("graph_notes_changed") &&

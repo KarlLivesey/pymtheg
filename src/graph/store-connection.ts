@@ -24,6 +24,7 @@ import {
 import {
   countStatements,
   createGraphSchema,
+  dropDeferredIndexes,
   fileStatusIndex,
   forgetStatements,
   graphSchema,
@@ -562,6 +563,13 @@ export function transactionUnhooked(
           "DELETE FROM graph_meta WHERE key IN ('command-complete','completion-sequence')",
         )
         .run();
+      // A cold index into an empty store builds the deferred indexes once,
+      // as it finishes, instead of row by row.
+      if (
+        !run.takeOver &&
+        !store.db.prepare("SELECT 1 FROM graph_files LIMIT 1").get()
+      )
+        dropDeferredIndexes(store.db);
       const claimVersion = storeHooks.commandDataVersion(store);
       store.db.exec("COMMIT");
       count("index.claimCommits");
