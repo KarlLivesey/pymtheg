@@ -22,6 +22,20 @@ import {
   type PlanItem,
 } from "../../src/architecture/schema";
 
+/** An item's value, for whether it was edited: key order and an empty map
+ * (an empty `sourceSelections`, as a refresh with no source links leaves)
+ * are no change. */
+function planValue(item: PlanItem) {
+  return JSON.stringify(item, (_key, value: unknown) => {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return value;
+    const entries = Object.entries(value).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+    return entries.length ? Object.fromEntries(entries) : undefined;
+  });
+}
+
 export function PlanEditor({
   revision,
   entitiesRevision,
@@ -35,7 +49,11 @@ export function PlanEditor({
   onBaseChanged,
   onOpenSource,
   idle = false,
+  onBegin,
 }: {
+  /** An idle form's first input, or the start of an action that may change
+   * the record (before any lookup): the planning session starts here. */
+  onBegin?: (() => void) | undefined;
   /** Shown with its record and not yet edited: nothing to save, and it does
    * not take focus or scroll (the first edit starts the planning session). */
   idle?: boolean;
@@ -59,7 +77,10 @@ export function PlanEditor({
     // one is typed.
     initial ?? newPlanItem(""),
   );
-  const initialItem = useRef(JSON.stringify(item));
+  const initialItem = useRef(planValue(item));
+  const begin = () => {
+    if (idle) onBegin?.();
+  };
   // A code item's (or built component's) status comes from its code links:
   // show it read-only beside the design status this form records.
   const shownStatus = useCodeStatus(entitiesRevision)({
@@ -102,7 +123,7 @@ export function PlanEditor({
     [busy, setBusy] = useState(false);
   const reportDraft = useEffectEvent(onDraft);
   useEffect(() => {
-    if (JSON.stringify(item) !== initialItem.current) hasEdited.current = true;
+    if (planValue(item) !== initialItem.current) hasEdited.current = true;
     if (!hasEdited.current) return;
     reportDraft(item);
   }, [item, revision, targetRecord]);
@@ -145,6 +166,7 @@ export function PlanEditor({
     <section
       className="architecture-import"
       aria-label="Planning record"
+      onChangeCapture={begin}
       inert={busy}
       aria-busy={busy}
     >
@@ -394,6 +416,7 @@ export function PlanEditor({
             setTarget(value);
           }}
           onPick={(r) => {
+            begin();
             setError("");
             setTarget(r.id);
           }}
@@ -410,6 +433,7 @@ export function PlanEditor({
                 );
                 return;
               }
+              begin();
               const resolved = await resolveTarget(target);
               if (!resolved.ok) {
                 setError(resolved.message);
@@ -505,6 +529,7 @@ export function PlanEditor({
                   disabled={!replacementTargets[i]?.trim()}
                   onClick={() =>
                     void (async () => {
+                      begin();
                       const resolved = await resolveTarget(
                         replacementTargets[i]!,
                       );
@@ -548,6 +573,7 @@ export function PlanEditor({
           onChange={setItem}
           onOpenSource={onOpenSource}
           onBusyChange={setSourceBusy}
+          onBegin={begin}
         />
       </fieldset>
       <details>

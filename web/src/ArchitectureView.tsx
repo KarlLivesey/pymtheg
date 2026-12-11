@@ -269,18 +269,11 @@ export function ArchitectureView({
     setPlanInDetail(true);
     setPlanning(true);
   }
-  // The form of a record from the detail pane stays one mounted editor
-  // while the pane comes and goes (other tabs): it is rendered into one
-  // element that moves into the pane, or above the views without it.
+  // The form of a record from the detail pane stays one mounted editor:
+  // it is rendered into one element that moves into the pane while the
+  // pane shows the form's own record, and otherwise sits above the views,
+  // where the Edit button's form is (another record shown, other tabs).
   const detailForm = planning ? planInDetail : idleForm;
-  const [formHost] = useState(() => document.createElement("div"));
-  const [detailSlot, setDetailSlot] = useState<HTMLDivElement | null>(null);
-  const topSlot = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const slot = detailSlot ?? topSlot.current;
-    if (detailForm && slot && formHost.parentElement !== slot)
-      slot.append(formHost);
-  });
   const formOnShown =
     detailForm &&
     !!shownPlan &&
@@ -288,6 +281,14 @@ export function ArchitectureView({
       ? planTarget?.document === shownPlan.target.document &&
         planTarget.originalId === shownPlan.target.originalId
       : true);
+  const [formHost] = useState(() => document.createElement("div"));
+  const [detailSlot, setDetailSlot] = useState<HTMLDivElement | null>(null);
+  const topSlot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const slot = (formOnShown && detailSlot) || topSlot.current;
+    if (detailForm && slot && formHost.parentElement !== slot)
+      slot.append(formHost);
+  });
   // Starts a planning record based on the shown revision.
   function startPlanning(
     initial: PlanItem | undefined,
@@ -662,6 +663,7 @@ export function ArchitectureView({
                 initial={shownPlan.item}
                 targetRecord={shownPlan.target}
                 onBaseChanged={adoptShownForm}
+                onBegin={() => adoptShownForm(detail.revision)}
                 onCancel={dismissShown}
                 onDraft={(item) => {
                   adoptShownForm(detail.revision);

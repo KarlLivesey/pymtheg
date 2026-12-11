@@ -225,11 +225,41 @@ try {
   await expect(
     form.getByLabel("Built only when all its parts are"),
   ).toBeChecked();
-  await form.getByRole("button", { name: "Cancel", exact: true }).click();
+  // A refresh that leaves the record as saved is no edit: the form stays
+  // idle, with nothing to save.
+  await form
+    .getByRole("button", { name: "Refresh checked components", exact: true })
+    .click();
+  await expect(form.getByText("Checking saved source…")).toHaveCount(0);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+  await expect(save).toBeDisabled();
+  // A link added while its target is still being looked up, then another
+  // record opened: the edit started the session, so the form keeps its
+  // record and the link, above the views and not in the other record's pane.
+  let release;
+  const held = new Promise((done) => (release = done));
+  await page.route(/\/api\/architecture\/resolve\?/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await form.getByLabel("Relationship").selectOption("depends-on");
+  await form
+    .getByLabel("Planning record or document")
+    .fill("Keep accepted writes");
+  await form.getByRole("button", { name: "Add link", exact: true }).click();
   await placed.getByRole("button", { name: "Keep accepted writes" }).click();
   await expect(
     page.getByRole("region", { name: "Place in the design" }),
   ).toContainText("Cart store");
+  await expect(
+    page.locator(".architecture-detail").getByRole("region", {
+      name: "Planning record",
+    }),
+  ).toHaveCount(0);
+  release();
+  await expect(form).toContainText("depends-on · Keep accepted writes");
+  await expect(form.getByLabel("Short title")).toHaveValue("Cart store");
+  await expect(save).toBeEnabled();
   console.log(
     "Architecture GUI: create/edit a requirement, retain revisions, compare a status change, search document contents and reload persisted data, a part-of record with a location, a code connection and requires parts; accessibility passed.",
   );

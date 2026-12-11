@@ -23,7 +23,10 @@ export function SourcePlanLinks({
   onChange,
   onOpenSource,
   onBusyChange,
+  onBegin,
 }: {
+  /** The start of an action that may change the record. */
+  onBegin?: (() => void) | undefined;
   item: PlanItem;
   revision: string;
   onChange: (item: PlanItem) => void;
@@ -188,6 +191,7 @@ export function SourcePlanLinks({
       setReplacement(id);
       return;
     }
+    onBegin?.();
     setSelecting(true);
     setError("");
     void readChoice(snapshotId, [id])
@@ -219,7 +223,10 @@ export function SourcePlanLinks({
         type="button"
         className="button secondary"
         disabled={loading || selecting}
-        onClick={() =>
+        onClick={() => {
+          // A refresh re-reads the selections of the record's source
+          // links; with none it cannot change the record.
+          if (links.length) onBegin?.();
           setRequest((r) => ({
             query,
             offset: 0,
@@ -227,8 +234,8 @@ export function SourcePlanLinks({
             generation: r.generation + 1,
             file: "",
             browseAll: !!repairTarget,
-          }))
-        }
+          }));
+        }}
       >
         Refresh checked components
       </button>
