@@ -16,14 +16,16 @@ import { prepared } from "./store-schema.js";
 /**
  * The record layout this build writes. The stored header is this id on a
  * line of its own, then the header's JSON: a build that decodes the whole
- * text as JSON (v1) finds no record in it, as when there is none.
+ * text as JSON (v1), or that writes another id, finds no record in it, as
+ * when there is none.
  */
-export const recordSchema = "pymtheg.graph-complete/v2";
+export const recordSchema = "pymtheg.graph-complete/v3";
 const headerPrefix = `${recordSchema}\n`;
 
-/** The header's fields from its stored text; throws unless it is v2. */
+/** The header's fields from its stored text; throws unless it is this build's. */
 function headerFields(text: string): Record<string, unknown> {
-  if (!text.startsWith(headerPrefix)) throw Error("Not a v2 record header");
+  if (!text.startsWith(headerPrefix))
+    throw Error(`Not a ${recordSchema} record header`);
   return JSON.parse(text.slice(headerPrefix.length)) as Record<string, unknown>;
 }
 
