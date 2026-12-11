@@ -173,8 +173,7 @@ async function storeAccess<T>(
   // (request-scope.ts), whoever makes them: the request holds it and
   // closes it when it ends.
   const held =
-    !write &&
-    keepRequestSnapshot(root, store, () => closeReadStore(store));
+    !write && keepRequestSnapshot(root, store, () => closeReadStore(store));
   try {
     if (write) await markDesignWrite(store);
     const result = await use(store);

@@ -97,10 +97,7 @@ function lease(access: ArchitectureAccess, reader: ArchitectureStore) {
   scope.held.set(reader, () => release(access, reader));
   access.readerUsers.set(reader, (access.readerUsers.get(reader) ?? 0) + 1);
 }
-async function release(
-  access: ArchitectureAccess,
-  reader: ArchitectureStore,
-) {
+async function release(access: ArchitectureAccess, reader: ArchitectureStore) {
   const users = (access.readerUsers.get(reader) ?? 1) - 1;
   if (users > 0) {
     access.readerUsers.set(reader, users);
