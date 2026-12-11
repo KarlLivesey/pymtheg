@@ -365,7 +365,10 @@ export const rustPhases = {
         entry.labels = labelPositions(f.result) ?? null;
       return entry.labels ?? undefined;
     });
-    /** A file's labelled surface as text: what setup reads of it. */
+    /**
+     * A file's labelled surface (what setup reads of it), as the digest of
+     * its text: kept for every file, so a kept setup costs no copy of it.
+     */
     const surfaceOf = (i: number) => {
       const entry = entries[i];
       if (entry?.surface !== undefined) return entry.surface;
@@ -374,14 +377,16 @@ export const rustPhases = {
       delete data.decisions;
       // A body's token digest (token-fingerprint.ts) is for requirement
       // links: setup never reads it (the guard replays setup without it).
-      const text = JSON.stringify([
-        result.status,
-        data,
-        result.symbols.map(withoutBodyDigest),
-        result.links.filter((l) => !FILE_LOCAL_LINKS.has(l.kind)),
-      ]);
-      if (entry) entry.surface = text;
-      return text;
+      const digest = contentHash(
+        JSON.stringify([
+          result.status,
+          data,
+          result.symbols.map(withoutBodyDigest),
+          result.links.filter((l) => !FILE_LOCAL_LINKS.has(l.kind)),
+        ]),
+      );
+      if (entry) entry.surface = digest;
+      return digest;
     };
     const resolverFiles = updated.map((f, i) =>
       labels[i] ? { ...f, result: labels[i].result } : f,
