@@ -43,6 +43,7 @@ import {
   storeStoredDocuments,
   checkStoredDocuments,
   readStoreIndexAsync,
+  readStoreIndexKeptAsync,
   reviewStoreBranch,
   saveStoreCheckpoint,
   saveStorePreparedCheckpoint,
@@ -273,8 +274,8 @@ export async function restoreArchitectureRevision(
           : `No checkpoint “${checkpoint}”. Give a checkpoint ID (at least 8 characters) from the revision list.`,
       );
     const id = matches[0]!;
-    const target = (await readStoreIndexAsync(store, id))!,
-      head = (await readStoreIndexAsync(store))!;
+    const target = (await readStoreIndexKeptAsync(store, id))!,
+      head = (await readStoreIndexKeptAsync(store))!;
     const current = head.documents.map((d) =>
       readStoreDocument(store, head.id, d.path),
     );
@@ -293,7 +294,9 @@ export async function restoreArchitectureRevision(
         .map((d) => d.path + "\0" + hash(d.text))
         .sort()
         .join("\n");
-    if (same(restored) === same(current)) return head;
+    // Unchanged: the head as a copy of its own (the kept one is only lent).
+    if (same(restored) === same(current))
+      return (await readStoreIndexAsync(store, head.id))!;
     const prepared = await prepareDesign(current, restored, owned);
     const regression = planningIntegrityRegression(head, prepared.index);
     if (regression) throw new ArchitectureConflict(regression);
@@ -327,7 +330,7 @@ export async function nameArchitectureVersion(
     throw new StudioError(400, "Choose a version name of 1–160 characters");
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = (await architectureAccess.open(architecture, true))!,
-      head = await readStoreIndexAsync(store);
+      head = await readStoreIndexKeptAsync(store);
     if (!head) throw new StudioError(404, "No architecture has been saved yet");
     if (head.id !== revision)
       throw new ArchitectureConflict(

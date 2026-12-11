@@ -38,7 +38,7 @@ import { documentHash } from "./stored-document.js";
 import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
-  readStoreIndex,
+  readStoreIndexKept,
   storeActiveRevisionId,
   storeDocumentHashes,
   storeHasDocument,
@@ -1428,7 +1428,7 @@ async function documentRecords(
           "conflict",
           `${path} changed since revision ${shown}, where it was read; nothing was planned. Read the document again and plan from what it says now.`,
         );
-      const index = readStoreIndex(store, head)!;
+      const index = readStoreIndexKept(store, head)!;
       const ids = new Set(index.entities.map((e) => e.id));
       const found = documentRecordInputs(
         readStoreDocument(store, head, path),
