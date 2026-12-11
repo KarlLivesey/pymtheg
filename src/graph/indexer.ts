@@ -15,7 +15,7 @@ import {
 } from "./indexer-capture.js";
 import { placeholder, summaries } from "./indexer-common.js";
 import { keepInputs, keptAccess } from "./indexer-kept.js";
-import { parseChanged } from "./indexer-parse.js";
+import { keptBySummary, parseChanged } from "./indexer-parse.js";
 import {
   closeStaging,
   heldPaths,
@@ -217,27 +217,26 @@ async function indexStaged(
   const oldContexts = await stage("index.previous", () => store.contexts());
   const claims = claimPaths(paths, registry, report);
   // Auto-sync: a file the live inventory hashes as its stored record, kept
-  // unchanged by this run (parseChanged's first test), is not read again.
+  // unchanged by this run (keptBySummary, parseChanged's first test), is not
+  // read again; neither is a stored failure a sync keeps unretried.
   const inventoryFiles = options.inventory
     ? new Map(options.inventory.snapshot.files.map((f) => [f.path, f]))
     : undefined;
   const unread = (path: string, module: LanguageModule) => {
     const file = inventoryFiles?.get(path);
-    const summary = oldFileByPath.get(path);
     const rebuild =
       !!completed &&
       module.incrementalAnalysis === true &&
       completed.get(module.id) !== module.version;
-    return !unfinished &&
-      !rebuild &&
+    const kept =
       file &&
       !file.reason &&
-      summary?.status !== "failed" &&
-      summary?.module === module.id &&
-      summary.version === module.version &&
-      summary.hash === file.hash
-      ? file.hash
-      : undefined;
+      keptBySummary(oldFileByPath.get(path), module, file.hash, {
+        unfinished,
+        rebuild,
+        retryFailures: options.retryFailures !== false,
+      });
+    return kept ? file.hash : undefined;
   };
   const { captures, undecodable, contexts } = await captureSources(
     root,

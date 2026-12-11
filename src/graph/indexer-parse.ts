@@ -161,6 +161,31 @@ export async function parseChanged(
   return { cacheableFailures, changed, previousFiles, incompatible };
 }
 
+/**
+ * Whether a claimed file whose bytes hash to `hash` keeps its stored record
+ * from that record's summary alone: the same module version stored it from
+ * the same bytes, and the run neither writes every record again (an
+ * unfinished run) nor rebuilds the module's facts. A stored failure is kept
+ * so only by a run that retries no failure (a sync): such a run keeps a
+ * certified failure and a retried one alike while the file is unchanged
+ * (`previousParse`), so the stored record decides nothing more.
+ */
+export function keptBySummary(
+  summary: StoredSummary | undefined,
+  module: LanguageModule,
+  hash: string,
+  options: { unfinished: boolean; rebuild: boolean; retryFailures: boolean },
+): boolean {
+  return (
+    !options.unfinished &&
+    !options.rebuild &&
+    summary?.module === module.id &&
+    summary.version === module.version &&
+    summary.hash === hash &&
+    (summary.status !== "failed" || !options.retryFailures)
+  );
+}
+
 /** Keep decoded old facts only for edits that might use scoped analysis. */
 async function previousParse(
   store: GraphStorage,
@@ -177,13 +202,8 @@ async function previousParse(
   },
 ): Promise<{ unchanged: boolean; file?: GraphFile }> {
   if (
-    !options.unfinished &&
-    !options.rebuild &&
     source.status === "clean" &&
-    summary?.module === module.id &&
-    summary.version === module.version &&
-    summary.hash === source.hash &&
-    summary.status !== "failed"
+    keptBySummary(summary, module, source.hash, options)
   )
     return { unchanged: true };
   const old = await store.getFile(source.path);
