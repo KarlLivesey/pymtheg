@@ -1557,10 +1557,10 @@ test("a planning record shows its requirement links to code and their state afte
             "../dist/architecture/design-vouch.js"
           );
           const at = app.service.root;
-          await until(() => folderStats(at) !== null);
+          await until(async () => (await folderStats(at)) !== null);
           const folder = {
             digest: stateDigest(scanDesignFolder(at, noManifest(), false)),
-            stats: folderStats(at),
+            stats: await folderStats(at),
           };
           const ran = vouchChecksAlongside(at);
           let finish;

@@ -380,16 +380,11 @@ export function heldFolderCheck(
     if (batch.length && !listed(batch)) throw inOrder();
     batch.length = 0;
   };
-  designFileNames(
-    top,
-    "",
-    (name) => {
-      batch.push(name);
-      if (batch.length >= 1024) asked();
-      files++;
-    },
-    inOrder,
-  );
+  for (const name of designFileNames(top, "", inOrder)) {
+    batch.push(name);
+    if (batch.length >= 1024) asked();
+    files++;
+  }
   asked();
   let total = 0,
     blank = true,
@@ -440,12 +435,11 @@ export function heldFolderCheck(
  * Throws `odd()` at an entry a walk in path order decides on
  * (`designFiles`): a directory that is a link, or anything but a directory
  * or a regular file. */
-function designFileNames(
+function* designFileNames(
   directory: string,
   prefix: string,
-  file: (path: string) => void,
   odd: () => Error,
-): void {
+): Generator<string> {
   const info = lstatSync(directory);
   if (!info.isDirectory() || info.isSymbolicLink()) throw odd();
   walkedFolders.getStore()?.add(prefix.slice(0, -1));
@@ -454,10 +448,10 @@ function designFileNames(
     for (let entry; (entry = entries.readSync()); ) {
       const name = prefix + entry.name;
       if (entry.isDirectory())
-        designFileNames(directory + sep + entry.name, name + "/", file, odd);
+        yield* designFileNames(directory + sep + entry.name, name + "/", odd);
       else if (!entry.isFile()) throw odd();
       else if (!designStagingName.test(entry.name) && designPath(name))
-        file(name);
+        yield name;
     }
   } finally {
     entries.closeSync();
@@ -509,9 +503,15 @@ export function stateStats(state: FolderState, readAt: bigint): string | null {
 
 /** `stateStats` of `root`'s design folder as it is now, from a stat of each
  * file and no read, one directory entry at a time (`designFileNames`).
- * Null with no folder too. Throws at a folder a walk in path order decides
- * on. */
-export function folderStats(root: string): string | null {
+ * Null with no folder too, and once `stopped` holds. Throws at a folder a
+ * walk in path order decides on. It lets this thread's other work run
+ * every `filesPerTurn` files: it is a check alongside a load
+ * (design-vouch.ts), dated at its start, which any change it meets fails;
+ * a foreground check never yields (its folder must be one moment's). */
+export async function folderStats(
+  root: string,
+  stopped: () => boolean = () => false,
+): Promise<string | null> {
   const now = BigInt(Date.now()) * 1_000_000n;
   const top = join(root, designFolder);
   try {
@@ -524,20 +524,21 @@ export function folderStats(root: string): string | null {
   const base = top + sep,
     sum: StatsSum = { files: 0, a: 0, b: 0 };
   let racy = false;
-  designFileNames(
-    top,
-    "",
-    (path) => {
-      const file = lstatSync(base + path, { bigint: true });
-      if (!file.isFile()) throw odd();
-      const stat = statKey(file);
-      racy ||= settledKey(stat, file.mtimeNs, now) === "";
-      addStats(sum, path, stat);
-    },
-    odd,
-  );
+  for (const path of designFileNames(top, "", odd)) {
+    const file = lstatSync(base + path, { bigint: true });
+    if (!file.isFile()) throw odd();
+    const stat = statKey(file);
+    racy ||= settledKey(stat, file.mtimeNs, now) === "";
+    addStats(sum, path, stat);
+    if (sum.files % filesPerTurn === 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (stopped()) return null;
+    }
+  }
   return racy ? null : statsText(sum);
 }
+/** About 7 ms of a stat walk at 100k records. */
+const filesPerTurn = 1024;
 
 /** Only files init makes, as init makes them (or some of them, when init
  * stopped part way): a folder with no design in it. */

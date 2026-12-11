@@ -386,8 +386,10 @@ export async function verifying<T>(
  * before ended: the newest is then within its lifetime at the load's end,
  * and no renewal (design-renew.ts) starts while the load's process ends.
  * Each runs on this thread, holding one directory entry at a time, so it
- * adds nothing to this process's memory while the load's own peaks; its
- * mark, the watch's count and the clock, is taken before it starts.
+ * adds nothing to this process's memory while the load's own peaks, and
+ * lets other work run as it goes (`folderStats`): its mark, the watch's
+ * count and the clock, is taken before it starts, and a change it meets
+ * after that is a mismatch. A walk under way when the checks stop ends.
  * Returns the function that stops the checks and gives the newest that
  * found the folder read.
  */
@@ -400,28 +402,31 @@ function checkAlongside(
     stopped = false,
     timer: ReturnType<typeof setTimeout> | undefined;
   const begun = performance.now();
-  const run = (folder: FolderRead) => {
+  const run = async (folder: FolderRead) => {
     if (stopped) return;
     const notices = watched(root, vouch.word, new Set()),
       at = clock(),
       folders = new Set<string>();
     if (notices !== null) {
       try {
-        const stats = walkedFolders.run(folders, () => folderStats(root));
-        if (stats === folder.stats && folders.size)
+        const stats = await walkedFolders.run(folders, () =>
+          folderStats(root, () => stopped),
+        );
+        if (!stopped && stats === folder.stats && folders.size)
           newest = { notices, at, digest: folder.digest, folders };
       } catch {
         // None from this one: a folder a walk in order decides on.
       }
       vouch.alongside++;
     }
-    timer = setTimeout(() => run(folder), vouchLifetimeMs / 2);
+    if (stopped) return;
+    timer = setTimeout(() => void run(folder), vouchLifetimeMs / 2);
     timer.unref();
   };
   void read.then((folder) => {
     if (stopped) return;
     const delay = vouchLifetimeMs / 2 - (performance.now() - begun);
-    timer = setTimeout(() => run(folder), Math.max(0, delay));
+    timer = setTimeout(() => void run(folder), Math.max(0, delay));
     timer.unref();
   });
   return () => {
