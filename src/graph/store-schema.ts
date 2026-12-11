@@ -55,6 +55,7 @@ const graphTables = `CREATE TABLE IF NOT EXISTS graph_files(path TEXT PRIMARY KE
   CREATE TABLE IF NOT EXISTS graph_contexts(path TEXT PRIMARY KEY,body TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS graph_symbols(id TEXT PRIMARY KEY,file TEXT NOT NULL REFERENCES graph_files(path) ON DELETE CASCADE,name TEXT NOT NULL,kind TEXT NOT NULL,body TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS graph_links(id TEXT PRIMARY KEY,file TEXT NOT NULL REFERENCES graph_files(path) ON DELETE CASCADE,source TEXT REFERENCES graph_symbols(id) ON DELETE CASCADE,target TEXT REFERENCES graph_symbols(id) ON DELETE SET NULL,kind TEXT NOT NULL,body TEXT NOT NULL,module TEXT NOT NULL,origin TEXT NOT NULL,resolution TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS graph_command_rows(kind TEXT NOT NULL,path TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(kind,path)) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS graph_candidates(link TEXT NOT NULL REFERENCES graph_links(id) ON DELETE CASCADE,symbol TEXT NOT NULL REFERENCES graph_symbols(id) ON DELETE CASCADE,kind TEXT NOT NULL,PRIMARY KEY(link,symbol));
   CREATE INDEX IF NOT EXISTS graph_symbol_name ON graph_symbols(name,id);
   CREATE INDEX IF NOT EXISTS graph_symbol_identity ON graph_symbols(json_extract(body,'$.identity'),file,id);
@@ -131,9 +132,11 @@ export function countStatements(
       sql,
       ...rest,
     );
-    // C-62: a statement on graph_meta alone changes no graph rows.
+    // C-62: a statement on graph_meta and the completion record's rows
+    // alone changes no graph rows.
     const meta =
-      /\bgraph_meta\b/.test(sql) && !/\bgraph_(?!meta\b)\w+/.test(sql);
+      /\bgraph_(?:meta|command_rows)\b/.test(sql) &&
+      !/\bgraph_(?!(?:meta|command_rows)\b)\w+/.test(sql);
     for (const method of ["run", "get", "all", "iterate"] as const) {
       const original = statement[method].bind(statement) as (
         ...args: unknown[]
