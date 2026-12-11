@@ -28,7 +28,7 @@ import {
   projectRoot,
   withStore,
 } from "./code-links-store.js";
-import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
+import type { CodeLinkOptions } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import type { ArchitectureDocument, PlanItem } from "./schema.js";
 import { documentHash } from "./stored-document.js";
@@ -51,10 +51,8 @@ import {
   type PlanRecordInput,
 } from "./plan-records.js";
 import {
-  planVersionsSchema,
   PlanVersionError,
   staleConflict,
-  type EntryProgressState,
   type ItemLink,
   type PlanVersion,
 } from "./plan-versions.js";
@@ -66,39 +64,30 @@ import {
   type PlanSnapshot,
 } from "./plan-snapshot.js";
 import { progressContext } from "./plan-progress.js";
-import {
-  codeItemStatuses,
-  questionAnswers,
-  statusFromCode,
-  type CodeItemStatus,
-} from "./plan-status.js";
-import { bare, type PlanRecords } from "./plan-records-read.js";
+import { bare } from "./plan-records-read.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
-import { versionShape } from "./plan-version-shape.js";
-import {
-  exactBody,
-  factsRule,
-  planRowsFresh,
-  recordHistory,
-} from "./plan-rows.js";
+import { exactBody, factsRule, planRowsFresh } from "./plan-rows.js";
 import { readWhileCurrent } from "./native-rows.js";
-import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
-import { readCodeStatuses, type StatusesRead } from "./plan-status-carry.js";
-import { codeLinkMark } from "./code-link-changes.js";
 import { nativeSql, pageText, planPagesFor } from "./plan-pages.js";
-import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
 import { renameInGates } from "./review-gate.js";
 import { renameCodeLinksIn, writeCodeLinksIn } from "./store-records.js";
 import {
-  pageArgument,
   statusFrom,
   type PlanVersionStatus,
   type StatusPage,
 } from "./plan-version-status.js";
+
+export {
+  planCodeStatuses,
+  planItemDetail,
+  planQuestionAnswers,
+  type PlanItemDetail,
+  type PlanItemDetailInput,
+} from "./plan-item-reads.js";
 
 export {
   planItemsWithCodeAt,
@@ -1085,265 +1074,6 @@ async function applyPlanVersionChange(
     return {
       ...statusFrom(store, snapshot, code, { ...input, version: changed.id }),
       checkpoint,
-    };
-  });
-}
-
-export interface PlanItemDetail {
-  schema: typeof planVersionsSchema;
-  revision: string;
-  item: string;
-  record: string;
-  title: string;
-  kind: string;
-  owner: string;
-  status: string;
-  /** What the item is for (the record's detail text). */
-  note: string;
-  acceptance: string;
-  /** Where the item is meant to live in code, when the plan says. */
-  location?: PlanItem["location"];
-  /** A question's answer: the settled records (an accepted decision) that
-   * satisfy it. Empty while it is open; absent for other kinds. */
-  answeredBy?: string[];
-  /** Planned connections: this record's links, and records linking to it.
-   * part-of is the record's parent (out) and its parts (in). */
-  connections: { direction: "out" | "in"; kind: string; target: string }[];
-  /**
-   * Active code links now; `doc` is the linked declaration's doc comment, to
-   * read beside the item's design note (`note`).
-   */
-  code: {
-    id: string;
-    state: string;
-    identity: string;
-    path: string;
-    doc?: string;
-  }[];
-  /** One page of the versions that included the item, oldest first, with its
-   * state there, and how many there are. */
-  versions: {
-    version: string;
-    status: string;
-    /** The record's ID there, when it had another (before a rename). */
-    item?: string;
-    group: string;
-    state: EntryProgressState;
-    reason?: string;
-  }[];
-  versionsTotal: number;
-  /** The record's latest changes (up to 20), newest first, each with the
-   * checkpoint that saved it, and how many there are. */
-  changes: {
-    checkpoint: string;
-    label: string;
-    created: string;
-    change: string;
-  }[];
-  changesTotal: number;
-  graph: GraphSummary | null;
-}
-export interface PlanItemDetailInput extends CodeLinkOptions {
-  /** Record ID: `R1` or `plan:R1`. */
-  item: string;
-  /** Read the record as this version shaped it (default: the current plan). */
-  version?: string;
-  /** Version history page (default 0 and 100). */
-  offset?: number;
-  limit?: number;
-}
-const partOf = (item: PlanItem) => (item.parent ? [item.parent] : []);
-/** The shown status of each code item (module, type, function, …): built,
- * planned or unverified from its code links, or superseded. */
-export async function planCodeStatuses(input: CodeLinkOptions): Promise<{
-  revision: string;
-  statuses: Readonly<Record<string, CodeItemStatus>>;
-}> {
-  return withPlan(input, false, (store, snapshot, code, root) => {
-    // Kept while the store and the graph are as they were read: a status
-    // pass walks every record's parts, which a large plan pays per read.
-    // After a save, carried with the records it can change judged again.
-    const read = keptAnswer<StatusesRead>(
-      root,
-      "code statuses",
-      () => {
-        // Without the code links' mark, a link written since would not show.
-        const mark = codeLinkMark(store.db);
-        if (code.graphKey === null || mark === null) return null;
-        const state = storeStateKey(root, store);
-        return (
-          state &&
-          `${state}\u0000${code.graphKey}\u0000${snapshot.revision}\u0000${mark}`
-        );
-      },
-      (earlier) => readCodeStatuses(store, snapshot, code, earlier),
-    );
-    return { revision: read.revision, statuses: read.statuses };
-  });
-}
-
-/** Every question's answers in the current plan (`questionAnswers`), by
- * `plan:<ID>`: what open work and Studio read, so they agree with the
- * question's status. With `revision`, none (undefined) unless the plan read
- * is that revision's: a save landed since the caller read it. */
-export async function planQuestionAnswers(
-  input: CodeLinkOptions & { revision?: string },
-): Promise<Map<string, string[]> | undefined> {
-  return withPlan(input, false, (_store, plan, code) => {
-    if (input.revision !== undefined && plan.revision !== input.revision)
-      return undefined;
-    const progress = progressContext(
-      plan.records,
-      code.linksOf,
-      () => undefined,
-    );
-    const answers = new Map<string, string[]>();
-    // The questions alone, read by kind in plan order.
-    for (const record of plan.records.ofKinds(new Set(["question"])))
-      answers.set(
-        "plan:" + record.id,
-        questionAnswers(plan.records, progress, record.id),
-      );
-    return answers;
-  });
-}
-
-/** A record's latest changes, for its detail. */
-function recordChangesPage(store: ArchitectureStore, id: string) {
-  const page = recordHistory(store.db, id, 0, 20);
-  return {
-    changes: page.items.map(({ checkpoint, label, created, change }) => ({
-      checkpoint,
-      label,
-      created,
-      change,
-    })),
-    changesTotal: page.total,
-  };
-}
-
-/** One planned item: its note, planned and code connections, and version history. */
-export async function planItemDetail(
-  input: PlanItemDetailInput,
-): Promise<PlanItemDetail> {
-  return withPlan(input, false, (store, current, code) => {
-    const id = bare(input.item);
-    const shaped = input.version
-      ? versionShape(store, current, input.version)
-      : { version: null, plan: current };
-    if (input.version && !shaped.version)
-      throw new PlanVersionError(
-        "invalid-input",
-        `No plan version ${input.version}.`,
-      );
-    const snapshot = shaped.plan;
-    // Read in a named version, the item's status and answers use that
-    // version's entries and baselines, as its status rows do.
-    const versionId = shaped.version?.id;
-    const entryOf = (item: string) =>
-      versionId ? table.versionEntry(store.db, versionId, item) : undefined;
-    const record = snapshot.records.record(id);
-    if (!record)
-      throw new PlanVersionError(
-        "item-not-found",
-        `No planning record ${id}${input.version ? ` in version ${input.version}` : ""}.`,
-        [id],
-      );
-    const links = code.linksOf(id);
-    const shapes = new Map<string, PlanRecords>();
-    const recordsIn = (version: string) => {
-      let records = shapes.get(version);
-      if (!records)
-        shapes.set(
-          version,
-          (records = versionShape(store, current, version).plan.records),
-        );
-      return records;
-    };
-    // The versions it was in under this ID or an earlier one.
-    const history = table.itemHistory(
-      store.db,
-      [id, ...(record.previousIds ?? [])],
-      pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
-      Math.max(1, pageArgument(input.limit, 100, 1000)),
-    );
-    return {
-      schema: planVersionsSchema,
-      revision: snapshot.revision,
-      item: id,
-      record: "plan:" + id,
-      title: record.title,
-      kind: record.kind,
-      owner: record.owner,
-      status: statusFromCode(record.kind)
-        ? (new Map(
-            codeItemStatuses(snapshot.records, code, [record], entryOf),
-          ).get(id) ?? record.status)
-        : record.status,
-      note: record.detail,
-      acceptance: record.acceptance,
-      ...(record.location ? { location: record.location } : {}),
-      ...(record.kind === "question"
-        ? {
-            // The rule the question's status reads (codeItemStatuses).
-            answeredBy: questionAnswers(
-              snapshot.records,
-              progressContext(snapshot.records, code.linksOf, entryOf),
-              id,
-              entryOf,
-            ),
-          }
-        : {}),
-      connections: [
-        ...partOf(record).map((target) => ({
-          direction: "out" as const,
-          kind: "part-of",
-          target,
-        })),
-        ...record.links.map((l) => ({
-          direction: "out" as const,
-          kind: l.kind,
-          target: l.target,
-        })),
-        ...snapshot.records.connectionsInto(id).map((c) => ({
-          direction: "in" as const,
-          kind: c.kind,
-          target: c.from,
-        })),
-      ],
-      code: links.map(({ id, state, identity, path, graphId }) => {
-        const doc =
-          code.graph && graphId
-            ? (
-                graphStore.getSymbol(code.graph, graphId)?.data as
-                  | { doc?: unknown }
-                  | undefined
-              )?.doc
-            : undefined;
-        return {
-          id,
-          state,
-          identity,
-          path,
-          ...(typeof doc === "string" ? { doc } : {}),
-        };
-      }),
-      versions: history.rows.map(({ version, status, entry }) => ({
-        version,
-        status,
-        // A version finished before a rename has the record's earlier ID.
-        ...(entry.item !== id ? { item: entry.item } : {}),
-        group: entry.group,
-        // Read with the records as they were in that version (a decision
-        // there may be a requirement now), as its status rows are.
-        state: progressContext(recordsIn(version), code.linksOf, (item) =>
-          table.versionEntry(store.db, version, item),
-        ).state(entry.item),
-        ...(entry.reason ? { reason: entry.reason } : {}),
-      })),
-      versionsTotal: history.total,
-      ...recordChangesPage(store, id),
-      graph: code.summary,
     };
   });
 }
