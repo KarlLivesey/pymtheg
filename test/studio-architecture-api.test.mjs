@@ -2113,6 +2113,34 @@ test("a planning record shows its requirement links to code and their state afte
       made = codeAttentionHooks.made;
       assert.deepEqual(await workPage(), attention);
       assert.equal(codeAttentionHooks.made, made);
+      // A reader another request closes while the checks run (a refreshed
+      // backup): the answer is given and not kept. A kept answer is given
+      // as copies, so a caller's change does not reach the next read.
+      const { keptCodeAttention } = await import(
+        "../dist/studio/code-attention.js"
+      );
+      const { forgetKeptAnswers } = await import(
+        "../dist/architecture/plan-status-memo.js"
+      );
+      await forgetKeptAnswers(root);
+      const closing = await openArchitectureStore(root, { readOnly: true });
+      codeAttentionHooks.beforeDrift = () => {
+        codeAttentionHooks.beforeDrift = undefined;
+        closeArchitectureStore(closing);
+      };
+      made = codeAttentionHooks.made;
+      const given = await keptCodeAttention(root, closing);
+      const reader = await openArchitectureStore(root, { readOnly: true });
+      try {
+        const first = await keptCodeAttention(root, reader);
+        assert.equal(codeAttentionHooks.made, made + 2);
+        assert.deepEqual(first, given);
+        first[0].message = "changed by a caller";
+        assert.deepEqual(await keptCodeAttention(root, reader), given);
+        assert.equal(codeAttentionHooks.made, made + 2);
+      } finally {
+        closeArchitectureStore(reader);
+      }
       // An answer a part of which failed (drift, once) is given, not kept:
       // the next read makes the checks again, and that one is kept.
       await ok("architecture/code-links/refresh", { link: after.links[0].id });

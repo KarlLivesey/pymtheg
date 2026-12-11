@@ -68,6 +68,11 @@ export function keptCodeAttention(
       codeAttentionHooks.keyed++;
       const source = registeredSource(root);
       if (!source?.settled || !(await source.settled())) return null;
+      // Read from the request's own connection, held from here to the end of
+      // the key: another request may have refreshed the reader and closed
+      // it meanwhile, and then the store this answer was asked of is gone
+      // (a miss, nothing kept).
+      if (store.closed) return null;
       const state = storeStateKey(root, store);
       // Without the code links' mark, a link written since would not show.
       const mark = codeLinkMark(store.db);
@@ -79,7 +84,8 @@ export function keptCodeAttention(
     () => codeChecks(root, designLoaded),
     // An answer a part of which failed is given, never kept.
     (checks) => checks.complete && checks.issues.length <= keptIssueLimit,
-  ).then((checks) => checks.issues);
+    // Copies: a caller that changes an issue must not change the kept one.
+  ).then((checks) => checks.issues.map((issue) => ({ ...issue })));
 }
 /** The code index's published state, read small: the store file's
  * identity and the sequence each publication advances (and any graph write
