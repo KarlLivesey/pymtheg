@@ -7,6 +7,7 @@
 // First: drop only the node:sqlite and glob ExperimentalWarnings (early Node 24/25).
 import "./quiet-warnings.js";
 import { startupStudio } from "./studio-startup.js";
-// Its modules load first, alone; the commands' load while it runs.
+// Studio's start, up to its load being told, first; the commands' modules
+// then load while the load runs.
 await startupStudio?.catch(() => undefined);
 await import("./main-commands.js");

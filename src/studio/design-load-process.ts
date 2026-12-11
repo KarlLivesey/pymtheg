@@ -241,6 +241,27 @@ export function runDesignLoad(
   return load.ended;
 }
 
+/** Settles once the child listens, and so has been told to load if it was
+ * told before (or once it ends, or at once if it never started). Its
+ * "ready" is handled only when this process's event loop is free. */
+export function designLoadListening(
+  load: DesignLoad | DesignLoadStopped,
+): Promise<void> {
+  if (load instanceof DesignLoadStopped || load.ready) return Promise.resolve();
+  return new Promise((resolve) => {
+    const heard = (message: DesignLoadMessage) => {
+      if ("ready" in message) done();
+    };
+    const done = () => {
+      load.child.off("message", heard);
+      load.child.off("close", done);
+      resolve();
+    };
+    load.child.on("message", heard);
+    load.child.once("close", done);
+  });
+}
+
 /** Ends a child that was never told to load. */
 export function dropDesignLoad(load: DesignLoad | DesignLoadStopped) {
   if (!(load instanceof DesignLoadStopped) && load.go === null)

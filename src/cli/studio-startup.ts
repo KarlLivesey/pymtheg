@@ -5,7 +5,10 @@
  * load (main.ts), so the child's own start and its load run while they do.
  * Null for any other command, and for a `studio` command that is refused
  * or only asks for help (main-commands.ts says so). */
-import { forkDesignLoadOr } from "../studio/design-load-process.js";
+import {
+  designLoadListening,
+  forkDesignLoadOr,
+} from "../studio/design-load-process.js";
 import { studioArguments } from "./studio-arguments.js";
 
 const args = process.argv.slice(2);
@@ -23,8 +26,12 @@ export const startupDesignLoad = studio ? forkDesignLoadOr() : null;
 /** Its failure is the command's, reported where the command takes it. */
 export const startupStudio =
   studio && startupDesignLoad
-    ? import("../studio/start.js").then(({ beginStudio }) =>
-        beginStudio(studio.path, startupDesignLoad),
-      )
+    ? import("../studio/start.js").then(async ({ beginStudio }) => {
+        const start = await beginStudio(studio.path, startupDesignLoad);
+        // Told once it listens: that is waited for here, with nothing else
+        // running, before the commands' modules load (main.ts).
+        await designLoadListening(startupDesignLoad);
+        return start;
+      })
     : null;
 startupStudio?.catch(() => undefined);
