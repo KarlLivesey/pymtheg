@@ -380,28 +380,11 @@ export function heldFolderCheck(
     if (batch.length && !listed(batch)) throw inOrder();
     batch.length = 0;
   };
-  const count = (directory: string, prefix: string) => {
-    const info = lstatSync(directory);
-    if (!info.isDirectory() || info.isSymbolicLink()) throw inOrder();
-    walkedFolders.getStore()?.add(prefix.slice(0, -1));
-    const entries = opendirSync(directory);
-    try {
-      for (let entry; (entry = entries.readSync()); ) {
-        const name = prefix + entry.name;
-        if (entry.isDirectory())
-          count(directory + sep + entry.name, name + "/");
-        else if (!entry.isFile()) throw inOrder();
-        else if (!designStagingName.test(entry.name) && designPath(name)) {
-          batch.push(name);
-          if (batch.length >= 1024) asked();
-          files++;
-        }
-      }
-    } finally {
-      entries.closeSync();
-    }
-  };
-  count(top, "");
+  for (const name of designFileNames(top, "", inOrder)) {
+    batch.push(name);
+    if (batch.length >= 1024) asked();
+    files++;
+  }
   asked();
   let total = 0,
     blank = true,
@@ -445,6 +428,117 @@ export function heldFolderCheck(
   }
   return { blank: blank && known === files, files, rows: manifestRows, known };
 }
+
+/** Each design file under `directory` (`prefix`: its path in the folder,
+ * "" or ending in "/"), by its path in the folder, as the directory lists
+ * it: one entry at a time, with no directory's names held or sorted.
+ * Throws `odd()` at an entry a walk in path order decides on
+ * (`designFiles`): a directory that is a link, or anything but a directory
+ * or a regular file. */
+function* designFileNames(
+  directory: string,
+  prefix: string,
+  odd: () => Error,
+): Generator<string> {
+  const info = lstatSync(directory);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw odd();
+  walkedFolders.getStore()?.add(prefix.slice(0, -1));
+  const entries = opendirSync(directory);
+  try {
+    for (let entry; (entry = entries.readSync()); ) {
+      const name = prefix + entry.name;
+      if (entry.isDirectory())
+        yield* designFileNames(directory + sep + entry.name, name + "/", odd);
+      else if (!entry.isFile()) throw odd();
+      else if (!designStagingName.test(entry.name) && designPath(name))
+        yield name;
+    }
+  } finally {
+    entries.closeSync();
+  }
+}
+
+/** A digest of a folder's files' paths and stat keys that is the same
+ * however a walk meets them: the files counted, and each file's path and
+ * key hashed into two 32-bit lanes (FNV-1a, and a multiply-xorshift),
+ * summed per lane. A file added, removed, or with its path or key changed
+ * in characters of the same length always changes it (each step of either
+ * hash is one-to-one); any other change leaves it equal with a chance near
+ * 2^-64. Fast enough to take per file as the folder is read: it is the
+ * check a stat key already is, not a defence against a crafted folder. */
+interface StatsSum {
+  files: number;
+  a: number;
+  b: number;
+}
+function addStats(sum: StatsSum, path: string, stat: string) {
+  let a = 0x811c9dc5,
+    b = 0x9747b28c;
+  for (const text of [path, "\u0000", stat])
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      a = Math.imul(a ^ code, 0x01000193);
+      b = Math.imul(b ^ code, 0x5bd1e995);
+      b ^= b >>> 15;
+    }
+  sum.files++;
+  sum.a = (sum.a + a) >>> 0;
+  sum.b = (sum.b + b) >>> 0;
+}
+const statsText = (sum: StatsSum) =>
+  `${sum.files}:${sum.a.toString(16)}:${sum.b.toString(16)}`;
+
+/** The digest of the paths and stat keys (`StatsSum`) of a folder as read
+ * (`designFiles`), the read having begun at `readAt`; null when a file was
+ * modified within `racyNs` before it, or after: its key does not prove it
+ * unchanged since (`settledKey`). */
+export function stateStats(state: FolderState, readAt: bigint): string | null {
+  const sum: StatsSum = { files: 0, a: 0, b: 0 };
+  for (const [path, file] of state) {
+    if (settledKey(file.stat, file.modifiedNs, readAt) === "") return null;
+    addStats(sum, path, file.stat);
+  }
+  return statsText(sum);
+}
+
+/** `stateStats` of `root`'s design folder as it is now, from a stat of each
+ * file and no read, one directory entry at a time (`designFileNames`).
+ * Null with no folder too, and once `stopped` holds. Throws at a folder a
+ * walk in path order decides on. It lets this thread's other work run
+ * every `filesPerTurn` files: it is a check alongside a load
+ * (design-vouch.ts), dated at its start, which any change it meets fails;
+ * a foreground check never yields (its folder must be one moment's). */
+export async function folderStats(
+  root: string,
+  stopped: () => boolean = () => false,
+): Promise<string | null> {
+  const now = BigInt(Date.now()) * 1_000_000n;
+  const top = join(root, designFolder);
+  try {
+    lstatSync(top);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+  const odd = () => Error("Left to a walk in path order");
+  const base = top + sep,
+    sum: StatsSum = { files: 0, a: 0, b: 0 };
+  let racy = false;
+  for (const path of designFileNames(top, "", odd)) {
+    const file = lstatSync(base + path, { bigint: true });
+    if (!file.isFile()) throw odd();
+    const stat = statKey(file);
+    racy ||= settledKey(stat, file.mtimeNs, now) === "";
+    addStats(sum, path, stat);
+    if (sum.files % filesPerTurn === 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (stopped()) return null;
+    }
+  }
+  return racy ? null : statsText(sum);
+}
+/** About 2 ms of a stat walk at 100k records. */
+const filesPerTurn = 256;
 
 /** Only files init makes, as init makes them (or some of them, when init
  * stopped part way): a folder with no design in it. */

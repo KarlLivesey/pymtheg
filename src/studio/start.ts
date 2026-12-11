@@ -118,7 +118,7 @@ export async function beginStudio(
       settle = holdPlanningForLoad(planning);
     const loaded = shareReadCheck(
       root,
-      () => runDesignLoad(designLoad, root, stopLoad),
+      (read) => runDesignLoad(designLoad, root, stopLoad, read),
       stopLoad,
     )
       .then(

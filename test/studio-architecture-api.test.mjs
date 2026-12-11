@@ -1540,6 +1540,46 @@ test("a planning record shows its requirement links to code and their state afte
         now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
         assert.equal(checks(), checked + 2);
+        // A start-up load running many times the vouch's lifetime (100k
+        // records) tells what it read of the folder as soon as it has: the
+        // folder's stat keys are checked against that alongside it, and its
+        // vouch is dated from that check's start. The read that waited for
+        // the load checks nothing more, until twice a lifetime after that
+        // check began. (Told only when no file was modified within the
+        // racy window as it was read.)
+        {
+          const { shareReadCheck, loadDesignTextForRead } = await import(
+            "../dist/architecture/design-sync.js"
+          );
+          const { folderStats, noManifest, scanDesignFolder, stateDigest } =
+            await import("../dist/architecture/design-folder.js");
+          const { vouchChecksAlongside } = await import(
+            "../dist/architecture/design-vouch.js"
+          );
+          const at = app.service.root;
+          await until(async () => (await folderStats(at)) !== null);
+          const folder = {
+            digest: stateDigest(scanDesignFolder(at, noManifest(), false)),
+            stats: await folderStats(at),
+          };
+          const ran = vouchChecksAlongside(at);
+          let finish;
+          const shared = shareReadCheck(at, (read) => {
+            read(folder);
+            return new Promise((done) => (finish = done));
+          });
+          now += 3 * vouchLifetimeMs;
+          const waited = loadDesignTextForRead(at);
+          await until(() => vouchChecksAlongside(at) > ran);
+          finish({ result: "current", folders: [""] });
+          assert.deepEqual(
+            [await shared, await waited, checks()],
+            ["current", "current", checked + 3],
+          );
+          now += 2 * vouchLifetimeMs;
+          await ok("overview");
+          assert.equal(checks(), checked + 4);
+        }
         // A folder moved in whole is noticed before its watch is set, and no
         // read is vouched for while a walk sets its watches: not while the
         // walk is held at the folder, nor after a full check that ended with
