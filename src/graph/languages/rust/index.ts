@@ -185,7 +185,8 @@ const resolutionDigest = (
 /**
  * What a run read from Cargo's cache (DependencyReads), kept by the session
  * after a full analysis that also made the resolution, which read all the
- * stored analysis rests on. Kept, not stored: a scoped run reads less than
+ * stored analysis rests on, and carried with what each later scoped run
+ * read (`carryReads`). Kept, not stored: a scoped run reads less than
  * a cold index, and rows must not differ with what a run happened to read.
  * Saved for the next session on the store with the completion it belongs
  * to (session-saved.ts), and checked here like a kept one.
@@ -198,6 +199,36 @@ const CARGO_SOURCES = "cargo-sources";
  * another environment does not take it.
  */
 const readsKey = () => `${VERSION}\u0000${sourcesPlace(process.env)}`;
+type Reads = readonly (readonly [string, string])[];
+
+/** Keeps what a full pass read: all the stored analysis rests on. */
+function keepReads(
+  kept: KeptState | undefined,
+  output: { resolution?: unknown; dependencyReads?: Reads },
+) {
+  if (!kept || !output.resolution || !output.dependencyReads) return;
+  kept.set(CARGO_SOURCES, readsKey(), output.dependencyReads, { save: true });
+  count("analyze.rust.dependencyReads", output.dependencyReads.length);
+}
+
+/**
+ * After a run that analysed part of the project: the results it left as
+ * stored rest on what the last run kept, its own on what it read (nothing,
+ * for moved facts). Both are kept, each read with the identity it was
+ * taken with, so a file changed since either read fails the check. When
+ * the last run kept none, none is kept: unknown until a full pass.
+ */
+function carryReads(kept: KeptState | undefined, reads: Reads = []) {
+  const previous = kept?.get(CARGO_SOURCES, readsKey()) as Reads | undefined;
+  if (!previous) return;
+  const known = new Set(previous.map((read) => read.join("\0")));
+  kept!.set(
+    CARGO_SOURCES,
+    readsKey(),
+    [...previous, ...reads.filter((read) => !known.has(read.join("\0")))],
+    { save: true },
+  );
+}
 
 /**
  * `derivedInputsCurrent`: whether the Cargo resolution a sync's analysis
@@ -218,8 +249,9 @@ async function cargoResolutionHolds({
   if (derived.length !== 1 || derived[0]!.path !== CARGO_RESOLUTION)
     return false;
   const resolutionStamp = derived[0]!.dependency!.stamp;
-  // What the last full run read from Cargo's cache reads the same now
-  // (unknown after a scoped run or outside a session: it runs). A list an
+  // What the stored analysis read from Cargo's cache reads the same now
+  // (unknown outside a session, or until a full pass kept a list: it
+  // runs). A list an
   // earlier session saved arrives as a kept one and passes the same check:
   // nothing is skipped unless every file it names reads the same.
   const reads = kept?.get(CARGO_SOURCES, readsKey()) as
@@ -392,6 +424,7 @@ const rust: LanguageModule = {
         count("analyze.rust.scopedMovedFacts");
         if (kept && input?.since)
           await carryResident(kept, projectId, input.since);
+        carryReads(kept);
         return {
           files: [{ path: path!, result: record! }],
           resolutionFiles: [path!],
@@ -511,6 +544,7 @@ const rust: LanguageModule = {
           if (answer.checkSetupReused) count("analyze.rust.checkSetupReused");
           count("analyze.rust.scopedFiles", answer.scope.length);
           if (answer.isomorphic) count("analyze.rust.isomorphicScopes");
+          carryReads(kept, answer.dependencyReads);
           return {
             files: answer.files,
             resolutionFiles: [...answer.scope],
@@ -533,6 +567,7 @@ const rust: LanguageModule = {
           if (output.checkSetupReused) count("analyze.rust.checkSetupReused");
           count("analyze.rust.scopedFiles", output.scope.length);
           if (output.isomorphic) count("analyze.rust.isomorphicScopes");
+          carryReads(kept, output.dependencyReads);
           return {
             files: output.files,
             resolutionFiles: [...output.scope],
@@ -540,6 +575,7 @@ const rust: LanguageModule = {
           };
         }
         count(`analyze.rust.fullPass.${output.reason}`);
+        keepReads(kept, output);
         return output.resolution
           ? { files: output.files, resolution: output.resolution }
           : output.files;
@@ -561,12 +597,7 @@ const rust: LanguageModule = {
         )
       : rustPhases.analyze(context);
     count("analyze.rust.lookupCuts", output.cuts);
-    if (kept && output.resolution && output.dependencyReads) {
-      kept.set(CARGO_SOURCES, readsKey(), output.dependencyReads, {
-        save: true,
-      });
-      count("analyze.rust.dependencyReads", output.dependencyReads.length);
-    }
+    keepReads(kept, output);
     if (toolchain && output.toolchain)
       toolchain.note({
         status: "merged",

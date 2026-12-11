@@ -239,19 +239,21 @@ function resolvedData(stored: Json | undefined): Json | undefined {
 export function analyzeScopedOnly(encoded: ScopedRequest) {
   const request = decodedInput(encoded);
   const { dependencySources } = request;
+  const reader = dependencySources
+    ? openDependencySources(dependencySources)
+    : undefined;
   const scoped = scopedAnalysis({
     ...request,
-    ...(dependencySources
-      ? {
-          dependencySources,
-          dependencyReader: openDependencySources(dependencySources),
-        }
-      : {}),
+    ...(reader ? { dependencySources, dependencyReader: reader } : {}),
   });
   return "files" in scoped
-    ? { scoped: true as const, ...scoped }
+    ? { scoped: true as const, ...scoped, ...scopedReads(reader) }
     : { scoped: false as const, reason: scoped.reason };
 }
+
+/** What a scoped analysis read outside the checkout (DependencyReads). */
+const scopedReads = (reader: DependencyReader | undefined) =>
+  reader ? { dependencyReads: [...reader.reads] } : {};
 
 export const rustPhases = {
   analyzeScoped(encoded: ScopedRequest) {
@@ -266,7 +268,12 @@ export const rustPhases = {
         }
       : {};
     const scoped = scopedAnalysis({ ...request, ...dependency });
-    if ("files" in scoped) return { scoped: true as const, ...scoped };
+    if ("files" in scoped)
+      return {
+        scoped: true as const,
+        ...scoped,
+        ...scopedReads(dependency.dependencyReader),
+      };
     return {
       scoped: false as const,
       reason: scoped.reason,

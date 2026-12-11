@@ -10,8 +10,8 @@
  *   it checks a kept one.
  * - The file belongs to one build (its folder, `buildDigest`), one store
  *   (its name, from the store's path and project id) and one completion:
- *   the session's scope, the completion record's fingerprint and the
- *   sequence value the completion was published at (C-62). A session takes
+ *   the session's scope (`savedScope`), the completion record's fingerprint
+ *   and the sequence value the completion was published at (C-62). A session takes
  *   it only when its first run's baseline saw that same completion, so a
  *   run by anyone after the save (a command-line index, another session)
  *   leaves it unused: every publication advances the sequence.
@@ -43,6 +43,7 @@ import {
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { UNUSED_AGE_MS, usedCacheFolder } from "./cache-prune.js";
+import { analysisSettingsKey } from "./commands-settings.js";
 import { readBody, writeBody } from "./session-saved-body.js";
 import { count } from "./work.js";
 import {
@@ -51,10 +52,11 @@ import {
   type Kept,
   type SavedEntry,
   type SessionRun,
+  type SessionScope,
 } from "./session.js";
 
 /** The saved files' layout; another layout is not read. */
-const FORMAT = 2;
+const FORMAT = 3;
 const NAMESPACE = "index-sessions";
 
 let digest: string | undefined;
@@ -114,6 +116,22 @@ export async function placeSaved(
   }
 }
 
+/**
+ * The scope a saved file is for: the session's, with its settings as a
+ * stored analysis rests on them (`analysisSettingsKey`, all but trust). A
+ * trust change drops what a session keeps (C-45), but a saved value is
+ * checked by its module as a kept one is, and trust reaches an analysis
+ * only through the toolchain routes, which the scope still compares: the
+ * next session under another trust answer may start from it.
+ */
+const savedScope = (scopeKey: string) => {
+  const scope = JSON.parse(scopeKey) as SessionScope;
+  return JSON.stringify({
+    ...scope,
+    settings: analysisSettingsKey(scope.settings),
+  });
+};
+
 const headerPath = (folder: string, stem: string) =>
   join(folder, `${stem}.json`);
 const bodyPath = (folder: string, stem: string, name: string) =>
@@ -161,7 +179,7 @@ export function loadSaved(
       typeof header !== "object" ||
       header === null ||
       Reflect.get(header, "format") !== FORMAT ||
-      Reflect.get(header, "scope") !== run.scopeKey ||
+      Reflect.get(header, "scope") !== savedScope(run.scopeKey) ||
       Reflect.get(header, "completion") !== completion ||
       Reflect.get(header, "sequence") !== sequence
     )
@@ -238,7 +256,7 @@ export function saveKept(
     }
     const text = JSON.stringify({
       format: FORMAT,
-      scope: session.scopeKey,
+      scope: savedScope(session.scopeKey),
       completion: session.completion,
       sequence,
       body: last.name,
