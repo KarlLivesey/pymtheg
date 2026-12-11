@@ -49,7 +49,7 @@ import {
   recordEdits,
   sortedChanges,
   viewFixtures,
-} from "./view-fixtures.mjs";
+} from "./view-fixtures.ts";
 import { indexResident } from "../dist/architecture/model.js";
 import { overlayView } from "../dist/architecture/overlay-view.js";
 import {
