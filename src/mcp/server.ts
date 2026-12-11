@@ -26,6 +26,7 @@ import { registerDesignTools } from "./server-design.js";
 import { registerInterfaceTool } from "./server-interface.js";
 import { registerResultTools } from "./server-results.js";
 import * as agentWorkspace from "./workspace.js";
+import { withReaderLeases } from "../studio/service-architecture-access.js";
 export function createAgentServer(
   workspace: AgentWorkspace,
   /** Settles when the workspace is open; every handler waits for it. */
@@ -41,20 +42,22 @@ export function createAgentServer(
   );
   // Handlers wait until the project is open (it may come from the client's
   // roots). A failure leaves as the agent may see it: a file error names the
-  // project-relative file and a plain cause, never a machine path.
+  // project-relative file and a plain cause, never a machine path. The
+  // architecture readers a call opens stay open until it has answered.
   const tool = server.registerTool.bind(server);
   server.registerTool = ((...args: unknown[]) => {
     const handler = args.at(-1) as (...a: unknown[]) => unknown;
     return (tool as (...a: unknown[]) => unknown)(
       ...args.slice(0, -1),
-      async (...a: unknown[]) => {
-        await ready();
-        try {
-          return await handler(...a);
-        } catch (error) {
-          throw publicError(error, workspace.root);
-        }
-      },
+      (...a: unknown[]) =>
+        withReaderLeases(async () => {
+          await ready();
+          try {
+            return await handler(...a);
+          } catch (error) {
+            throw publicError(error, workspace.root);
+          }
+        }),
     );
   }) as typeof server.registerTool;
   const resource = server.registerResource.bind(server);

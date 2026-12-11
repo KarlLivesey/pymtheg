@@ -8,7 +8,7 @@ import {
   writeAheadLogSafe,
 } from "../storage/local.js";
 import { dirname } from "node:path";
-import { accessSync, constants } from "node:fs";
+import { accessSync, constants, statSync } from "node:fs";
 import { beginImmediate } from "../storage/write-lock.js";
 import { totalmem } from "node:os";
 import { GraphIndexUnborn, GraphIndexTakenOver } from "./store-errors.js";
@@ -58,6 +58,13 @@ export interface SqliteGraphStore {
    * write-ahead log (see `beforeWrite`).
    */
   path: string | undefined;
+  /**
+   * The database file this connection opened (`fileStatKey`), by stat before
+   * and after the open (no descriptor of its own, which on POSIX would drop
+   * the process's locks on close). Undefined for a database in memory or
+   * named by a URI, or a file replaced or changed during the open.
+   */
+  readonly fileKey: string | undefined;
   /** A SQLite version a test supplies instead of the engine's own. */
   readonly sqliteVersion: string | undefined;
   /**
@@ -203,12 +210,28 @@ export function beforeWrite(store: SqliteGraphStore): void {
     store.path = undefined;
 }
 
+/**
+ * A database file's state by stat alone: which file (device, inode, path)
+ * and its change markers (size, modification and change times in
+ * nanoseconds), so a file copied over another in place differs. Undefined
+ * when there is no such file, or for a database in memory or named by a URI.
+ */
+export function fileStatKey(path: string): string | undefined {
+  if (!isDatabaseFile(path)) return undefined;
+  const file = statSync(path, { bigint: true, throwIfNoEntry: false });
+  return (
+    file &&
+    `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}\u0000${path}`
+  );
+}
+
 /** Opens the graph store at `path` (see `SqliteGraphStore`). */
 export function openSqliteGraphStore(
   path: string,
   projectId?: string,
   options: { readOnly?: boolean; sqliteVersion?: string } = {},
 ): SqliteGraphStore {
+  const before = fileStatKey(path);
   const db = countStatements(
     openDatabase(path, { readOnly: options.readOnly ?? false }),
     (rows, meta) => {
@@ -223,6 +246,8 @@ export function openSqliteGraphStore(
     fileStatusIndex: "",
     writeAheadLog: false,
     path: undefined,
+    fileKey:
+      before !== undefined && fileStatKey(path) === before ? before : undefined,
     sqliteVersion: options.sqliteVersion,
     libraryKnown: false,
     turnstile: undefined,
