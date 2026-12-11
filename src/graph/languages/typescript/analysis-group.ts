@@ -152,6 +152,9 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       );
     return;
   }
+  // A renewal during initial warm-up saw the same roots in the same order
+  // as a full run. Only a later renewal can depend on which files we extract.
+  const initialRenewals = normal.renewals;
   const { extractWith, unseen } = groupExtractor({
     checkInOrder,
     model,
@@ -260,7 +263,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     if (
       normal.drops ||
       normal.rebuilds ||
-      normal.renewals ||
+      normal.renewals !== initialRenewals ||
       [...unseen].some((asked) => !quiet(asked)) ||
       // The failed-file walk charges every node of the program (C-52):
       // after an edit of the syntax, whether it stays within its budget
