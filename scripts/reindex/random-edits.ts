@@ -6,7 +6,17 @@
 //   node scripts/reindex/random-edits.ts <dist> <scratch> <repo id> <seed> <count> <out.json>
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -163,12 +173,14 @@ const pickFile = () =>
 function manifestEdit(file: string, source: string) {
   const json = JSON.parse(source) as Record<string, unknown>;
   const kind = pick(["manifest-field", "manifest-types", "manifest-version"]);
-  if (kind === "manifest-field") json.c46RandomEdit = ((json.c46RandomEdit as number | undefined) ?? 0) + 1;
+  if (kind === "manifest-field")
+    json.c46RandomEdit = ((json.c46RandomEdit as number | undefined) ?? 0) + 1;
   if (kind === "manifest-types") {
     delete json.types;
     delete json.typings;
   }
-  if (kind === "manifest-version") json.version = `0.0.${Math.floor(random() * 1000)}`;
+  if (kind === "manifest-version")
+    json.version = `0.0.${Math.floor(random() * 1000)}`;
   return { file, kind, text: JSON.stringify(json, null, 2) + "\n" };
 }
 const run = (script: string, ...rest: string[]) =>
@@ -401,8 +413,25 @@ const sourceByFile = new Map<string, string>();
 const sourceOf = (file: string) =>
   sourceByFile.get(file) ??
   readFileSync(join(scratch!, "pins", name, file), "utf8");
-const goEdit = goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signatureTargets, sourceOf, sourceByFile });
-const rustEdit = rustEditor({ random, pick, scopedMix, nameDelta, signatureTargets, sourceOf, sourceByFile });
+const goEdit = goEditor({
+  random,
+  pick,
+  moreGo,
+  goModMeaning,
+  nameDelta,
+  signatureTargets,
+  sourceOf,
+  sourceByFile,
+});
+const rustEdit = rustEditor({
+  random,
+  pick,
+  scopedMix,
+  nameDelta,
+  signatureTargets,
+  sourceOf,
+  sourceByFile,
+});
 const siblingEdit = siblingEditor({ random, pick });
 for (let step = 0; step < expectedSteps; step++) {
   let file = pickFile();
@@ -412,33 +441,34 @@ for (let step = 0; step < expectedSteps; step++) {
   if (repo.language === "go") edit = goEdit(step, file, original);
   else if (file.endsWith(".json")) edit = manifestEdit(file, original);
   else if (repo.language === "rust") edit = rustEdit(step, file, original);
-  else for (let draw = 0; ; draw++) {
-    if (draw) {
-      file = pickFile();
-      original = sourceOf(file);
+  else
+    for (let draw = 0; ; draw++) {
+      if (draw) {
+        file = pickFile();
+        original = sourceOf(file);
+      }
+      const lines = original.split("\n");
+      let kind = pick(kinds);
+      at = Math.floor(random() * lines.length);
+      if (kind === "statement") {
+        const braces = lines
+          .map((line, index) => (line.trimEnd().endsWith("{") ? index : -1))
+          .filter((index) => index >= 0);
+        if (braces.length) lines.splice(pick(braces) + 1, 0, statement);
+        else kind = "comment";
+      }
+      let text: string | undefined;
+      if (["copy", "remove", "swap", "anonymous"].includes(kind)) {
+        text = siblingEdit(kind, file, original);
+        if (text === undefined) kind = "comment";
+      }
+      if (kind === "comment") lines.splice(at, 0, "// c22 random edit");
+      if (kind === "blank") lines.splice(at, 0, "");
+      if (kind === "duplicate") lines.splice(at, 0, lines[at] ?? "");
+      if (kind === "delete") lines.splice(at, 1);
+      edit = { file, kind, text: text ?? lines.join("\n") };
+      if (parsesCleanly(file, edit.text!) || draw >= 100) break;
     }
-    const lines = original.split("\n");
-    let kind = pick(kinds);
-    at = Math.floor(random() * lines.length);
-    if (kind === "statement") {
-      const braces = lines
-        .map((line, index) => (line.trimEnd().endsWith("{") ? index : -1))
-        .filter((index) => index >= 0);
-      if (braces.length) lines.splice(pick(braces) + 1, 0, statement);
-      else kind = "comment";
-    }
-    let text: string | undefined;
-    if (["copy", "remove", "swap", "anonymous"].includes(kind)) {
-      text = siblingEdit(kind, file, original);
-      if (text === undefined) kind = "comment";
-    }
-    if (kind === "comment") lines.splice(at, 0, "// c22 random edit");
-    if (kind === "blank") lines.splice(at, 0, "");
-    if (kind === "duplicate") lines.splice(at, 0, lines[at] ?? "");
-    if (kind === "delete") lines.splice(at, 1);
-    edit = { file, kind, text: text ?? lines.join("\n") };
-    if (parsesCleanly(file, edit.text!) || draw >= 100) break;
-  }
   file = edit.file;
   const { kind, text } = edit;
   if (text !== undefined) sourceByFile.set(file, text);
@@ -459,9 +489,18 @@ for (let step = 0; step < expectedSteps; step++) {
     const db = new DatabaseSync(graph, { readOnly: true });
     try {
       return {
-        links: db.prepare("SELECT count(*) AS n FROM graph_links").get()!.n as number,
-        library: db.prepare("SELECT count(*) AS n FROM graph_links WHERE resolution='library'").get()!.n as number,
-        merged: db.prepare("SELECT count(*) AS n FROM graph_links WHERE json_extract(body,'$.data.mergedGlobal')=1").get()!.n as number,
+        links: db.prepare("SELECT count(*) AS n FROM graph_links").get()!
+          .n as number,
+        library: db
+          .prepare(
+            "SELECT count(*) AS n FROM graph_links WHERE resolution='library'",
+          )
+          .get()!.n as number,
+        merged: db
+          .prepare(
+            "SELECT count(*) AS n FROM graph_links WHERE json_extract(body,'$.data.mergedGlobal')=1",
+          )
+          .get()!.n as number,
       };
     } finally {
       db.close();
@@ -502,7 +541,9 @@ for (let step = 0; step < expectedSteps; step++) {
     const again = compareRows(storeRows(graph), coldRows);
     const counts =
       (
-        JSON.parse(readFileSync(join(base, `no-edit-${step}.json`), "utf8")) as {
+        JSON.parse(
+          readFileSync(join(base, `no-edit-${step}.json`), "utf8"),
+        ) as {
           counts?: Record<string, number>;
         }
       ).counts ?? {};

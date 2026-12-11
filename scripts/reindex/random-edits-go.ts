@@ -58,7 +58,8 @@ export function goEditor({
       return { file, kind: "comment", text: source + "\n// Random edit.\n" };
     const kind = pick(goKinds);
     const anchor = header.index + header[0].length;
-    const insert = (at: number, text: string) => source.slice(0, at) + text + source.slice(at);
+    const insert = (at: number, text: string) =>
+      source.slice(0, at) + text + source.slice(at);
     const suffix = file.endsWith("_test.go") ? "_test.go" : ".go";
     const added = join(dirname(file), `c27_random_${step}${suffix}`);
     const name = `C27Random${step}`;
@@ -103,17 +104,31 @@ export function goEditor({
         const types = [...source.matchAll(/^type (\w+) struct \{/gm)];
         if (types.length) {
           const type = pick(types)[1];
-          return { file, kind, text: source + `\nfunc (*${type}) ${name}() int { return 1 }\n` };
+          return {
+            file,
+            kind,
+            text: source + `\nfunc (*${type}) ${name}() int { return 1 }\n`,
+          };
         }
         break;
       }
       case "restore": {
         while (renamed.length) {
-          const back = renamed.splice(Math.floor(random() * renamed.length), 1)[0]!;
+          const back = renamed.splice(
+            Math.floor(random() * renamed.length),
+            1,
+          )[0]!;
           const text = sourceOf(back.file);
-          const header = new RegExp(`^(func\\s+)${back.from}(?=\\s*[\\[(])`, "mu");
+          const header = new RegExp(
+            `^(func\\s+)${back.from}(?=\\s*[\\[(])`,
+            "mu",
+          );
           if (header.test(text))
-            return { file: back.file, kind, text: text.replace(header, `$1${back.to}`) };
+            return {
+              file: back.file,
+              kind,
+              text: text.replace(header, `$1${back.to}`),
+            };
         }
         break;
       }
@@ -191,7 +206,9 @@ export function goEditor({
             }
           }
           const require =
-            /^(require\s+|\t)(\S+)\s+(v\S+?)(-c55)?(\s*(?:\/\/.*)?)$/m.exec(text);
+            /^(require\s+|\t)(\S+)\s+(v\S+?)(-c55)?(\s*(?:\/\/.*)?)$/m.exec(
+              text,
+            );
           if (require) {
             const [line, lead, path, version, marked, rest] = require;
             return {

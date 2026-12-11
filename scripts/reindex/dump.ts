@@ -60,7 +60,7 @@ export function storeRows(path: string): StoreRows {
     rows.project = [
       String(
         db.prepare("SELECT value FROM graph_meta WHERE key='project'").get()
-          ?.value as string | undefined,
+          ?.value,
       ),
     ];
     return rows;
@@ -121,7 +121,10 @@ export function withoutGoSurface(rows: StoreRows): StoreRows {
       return JSON.stringify(row);
     }),
     graph_contexts: rows.graph_contexts.filter(
-      (line) => !/(?:^|\/)vendor\/modules\.txt$/.test((JSON.parse(line) as { path: string }).path),
+      (line) =>
+        !/(?:^|\/)vendor\/modules\.txt$/.test(
+          (JSON.parse(line) as { path: string }).path,
+        ),
     ),
   };
 }

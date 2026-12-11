@@ -11,7 +11,10 @@ for (const argument of process.argv.slice(2)) {
   const at = argument.indexOf("=");
   const label = argument.slice(0, at);
   const path = argument.slice(at + 1);
-  const r = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown> & {
+  const r = JSON.parse(readFileSync(path, "utf8")) as Record<
+    string,
+    unknown
+  > & {
     statements: {
       sql: string;
       calls: number;

@@ -188,7 +188,7 @@ for (const [step, { commit, file, patch }] of commits.entries()) {
   writeFileSync(out, JSON.stringify({ id, label, steps }, null, 1));
   // Later steps are measured against the store as it now is.
   if (differences.length) {
-    first = storeRows(graph) as unknown as Rows;
+    first = storeRows(graph);
     firstMeaning = meaningRows(graph);
   }
 }

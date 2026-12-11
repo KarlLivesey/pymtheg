@@ -14,7 +14,14 @@ const graph = join(root!, ".pymtheg/rebuildable/graph.sqlite");
 const index = () =>
   spawnSync(
     process.execPath,
-    [resolve(dist!, "cli/main.js"), "graph", "index", "--root", root!, "--json"],
+    [
+      resolve(dist!, "cli/main.js"),
+      "graph",
+      "index",
+      "--root",
+      root!,
+      "--json",
+    ],
     { encoding: "utf8" },
   );
 index();

@@ -94,7 +94,7 @@ function index(step: string) {
     { stdio: ["ignore", "ignore", "inherit"] },
   );
   results[step] = JSON.parse(readFileSync(file, "utf8")) as IndexResult;
-  const r = results[step]!;
+  const r = results[step];
   console.log(
     `${id} ${step}: wall ${r.wallMs} ms, cpu ${r.cpuMs} ms, rss ${Math.round(r.maxRssKiB / 1024)} MiB, parsed ${
       Object.entries(r.counts ?? {})

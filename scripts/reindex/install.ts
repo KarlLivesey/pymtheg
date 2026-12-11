@@ -14,8 +14,8 @@ if (!setup.command && !setup.native)
 // As the sweep runs it: the pinned installer (or corepack with the pinned
 // manager as its first argument), then the install arguments.
 const result = spawnSync(
-  await installerCommand(setup, scratch),
-  [...(setup.prefix ?? []), ...setup.args],
+  (await installerCommand(setup, scratch)) as string,
+  [...((setup.prefix ?? []) as string[]), ...setup.args!],
   {
     cwd: root,
     env: setup.env,

@@ -54,6 +54,11 @@ type Entry = {
 };
 /** A statement method as it is wrapped below. */
 type StatementMethod = (this: unknown, ...args: unknown[]) => unknown;
+/** The arguments of `prepare` after the SQL text. */
+type PrepareRest =
+  Parameters<sqlite.DatabaseSync["prepare"]> extends [string, ...infer R]
+    ? R
+    : never;
 const statements = new Map<string, Entry>();
 const key = (sql: string) => sql.replace(/\s+/g, " ").trim().slice(0, 160);
 const entry = (sql: string) => {
@@ -82,13 +87,9 @@ const bound = (args: unknown[]) => {
 const proto = sqlite.DatabaseSync.prototype;
 // Each original is called with the connection it was called on (.call).
 // eslint-disable-next-line @typescript-eslint/unbound-method
-const prepare = proto.prepare as (
-  this: sqlite.DatabaseSync,
-  sql: string,
-  ...rest: unknown[]
-) => sqlite.StatementSync;
+const prepare = proto.prepare;
 // eslint-disable-next-line @typescript-eslint/unbound-method
-const exec = proto.exec as (this: sqlite.DatabaseSync, sql: string) => void;
+const exec = proto.exec;
 let inStatement = false;
 // batch=N (measurement only): the store's write transactions are merged,
 // N to one commit, by holding the transaction open across N of them. It
@@ -195,7 +196,7 @@ proto.exec = function (this: sqlite.DatabaseSync, sql: string) {
 proto.prepare = function (
   this: sqlite.DatabaseSync,
   sql: string,
-  ...rest: unknown[]
+  ...rest: PrepareRest
 ) {
   const e = entry(sql);
   const preparing = performance.now();
@@ -358,7 +359,9 @@ const tables = Object.fromEntries(
     .all()
     .map(({ name }): [string, number] => [
       name as string,
-      Number(db.prepare(`SELECT count(*) AS n FROM ${name as string}`).get()!.n),
+      Number(
+        db.prepare(`SELECT count(*) AS n FROM ${name as string}`).get()!.n,
+      ),
     ]),
 );
 // Where the bytes of graph_files.body go: the source text, the parse result

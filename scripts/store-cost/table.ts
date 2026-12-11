@@ -66,9 +66,13 @@ console.log("|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|");
 for (const pin of pins) {
   const r = read(before!, `${pin}-shm`);
   if (!r) continue;
-  const on = (table: string) => (o: StoreObject) => o.name === table || o.tbl === table;
+  const on = (table: string) => (o: StoreObject) =>
+    o.name === table || o.tbl === table;
   const links = bytesOf(r, (o) => o.name === "graph_links");
-  const linkIndexes = bytesOf(r, (o) => o.tbl === "graph_links" && o.type === "index");
+  const linkIndexes = bytesOf(
+    r,
+    (o) => o.tbl === "graph_links" && o.type === "index",
+  );
   const files = bytesOf(r, on("graph_files"));
   const symbols = bytesOf(r, on("graph_symbols"));
   const library = bytesOf(r, on("graph_library_targets"));

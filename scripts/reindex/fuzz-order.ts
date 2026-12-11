@@ -544,7 +544,8 @@ export async function fuzz({
         : order === "reversed"
           ? (count: number) =>
               Array.from({ length: count }, (_, i) => count - 1 - i)
-          : (count: number) => r.shuffle(Array.from({ length: count }, (_, i) => i));
+          : (count: number) =>
+              r.shuffle(Array.from({ length: count }, (_, i) => i));
     rustDecisionOrder.permute =
       permute &&
       ((count: number) => {
@@ -574,15 +575,20 @@ export async function fuzz({
     try {
       resetGraphWork();
       if (run) sessions.confirmRun(run, completed ?? null);
-      const report = await indexProject(root, registry, graphStore.graphStorage(store), {
-        excludeDirectories: [".pymtheg"],
-        ...(run
-          ? {
-              kept: (module: { id: string; version: string }) =>
-                sessions.runKept(run, module.id, module.version),
-            }
-          : {}),
-      });
+      const report = await indexProject(
+        root,
+        registry,
+        graphStore.graphStorage(store),
+        {
+          excludeDirectories: [".pymtheg"],
+          ...(run
+            ? {
+                kept: (module: { id: string; version: string }) =>
+                  sessions.runKept(run, module.id, module.version),
+              }
+            : {}),
+        },
+      );
       // An analysis error is a mismatch: among them the setup guard's
       // (setup-surface.ts), which every index here runs.
       for (const error of report.analysisErrors)
