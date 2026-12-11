@@ -37,10 +37,12 @@ export interface PlanRecords {
   satisfiersOf(id: string): string[];
   /** IDs of the records whose parent is this one. */
   partsOf(id: string): string[];
+  /** `partsOf`'s first ID alone, without reading the others. */
+  firstPartOf(id: string): string | undefined;
   /** This reader with the records, satisfiers and parts of `ids` read
    * together (one chunk of a version's entries: a few queries rather than a
    * few per record). Every answer is the same; other IDs are read as before.
-   * Satisfiers and parts are read ahead only for `related` (by default all
+   * Satisfiers and first parts are read ahead only for `related` (by default all
    * of `ids`) whose own facts leave their progress to them: not a record
    * its status settles, or a superseded one. */
   near(ids: readonly string[], related?: readonly string[]): PlanRecords;
@@ -199,10 +201,16 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   const nearSatisfiers = db.prepare(
     `SELECT l.target, l.document, l.position, l.ordinal, l.source FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.kind = 'satisfies' WHERE ${linkVisible(native, "l")}`,
   );
-  const nearParts = db.prepare(
-    `SELECT r.parent, r.document, r.position, 0, r.id FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.parent = 'plan:' || j.value WHERE ${recordVisible(native, "r")}`,
+  // A record's first part in plan order: its first native part through the
+  // parent index, else its first visible part another document defines.
+  const firstPartSql = (parent: string) =>
+    `COALESCE((SELECT r.id FROM plan_records AS r WHERE r.parent = ${parent} AND ${nativeSql(native, "r.document")} ORDER BY r.document, r.position LIMIT 1), ` +
+    `(SELECT r.id FROM plan_records AS r WHERE r.parent = ${parent} AND NOT ${nativeSql(native, "r.document")} AND ${recordVisible(native, "r")} ORDER BY r.document, r.position LIMIT 1))`;
+  const firstPart = db.prepare(`SELECT ${firstPartSql("?1")} AS id`);
+  const nearFirstParts = db.prepare(
+    `SELECT j.value, ${firstPartSql("'plan:' || j.value")} FROM json_each(?) AS j`,
   );
-  for (const statement of [nearSatisfiers, nearParts])
+  for (const statement of [nearSatisfiers, nearFirstParts])
     statement.setReturnArrays(true);
   /** `near`'s rows ([record, document, position, ordinal, …]) in plan
    * order: native first, then by document, position and ordinal. */
@@ -331,6 +339,10 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     satisfiersOf: (id) =>
       satisfiers.all("plan:" + bare(id)).map((r) => bare(String(r.source))),
     partsOf: (id) => parts.all("plan:" + bare(id)).map((r) => String(r.id)),
+    firstPartOf: (id) => {
+      const found = firstPart.get("plan:" + bare(id))?.id;
+      return found === null || found === undefined ? undefined : String(found);
+    },
     near: (ids, related = ids) => {
       // An ID `json_each` would not read as stored (`jsonReadable`) is left
       // to the lookups by itself, bound as a parameter.
@@ -356,10 +368,11 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
             !!at && at[5] !== "superseded" && !statusSettled.has(String(at[4]))
           );
         });
-      // A lead's satisfiers and parts; a lead with none has no entry.
+      // A lead's satisfiers and first part (the rest are read when asked
+      // for); a lead with none has no entry.
       const asked = new Set(leads);
       const satisfied = new Map<string, string[]>();
-      const made = new Map<string, string[]>();
+      const firsts = new Map<string, string>();
       const add = (found: Map<string, string[]>, id: string, item: string) => {
         const list = found.get(id);
         if (list) list.push(item);
@@ -371,8 +384,12 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
           nearSatisfiers.all(json) as unknown as unknown[][],
         ))
           add(satisfied, bare(String(r[0])), bare(String(r[4])));
-        for (const r of inOrder(nearParts.all(json) as unknown as unknown[][]))
-          add(made, bare(String(r[0])), String(r[4]));
+        const firstRows = nearFirstParts.all(json) as unknown as [
+          string,
+          string | null,
+        ][];
+        for (const [lead, first] of firstRows)
+          if (first !== null) firsts.set(lead, String(first));
       }
       // Each record's facts, made once however often they are asked for.
       const facts = new Map<string, ProgressFacts | undefined>();
@@ -397,10 +414,8 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
           asked.has(bare(id))
             ? (satisfied.get(bare(id))?.slice() ?? [])
             : reader.satisfiersOf(id),
-        partsOf: (id) =>
-          asked.has(bare(id))
-            ? (made.get(bare(id))?.slice() ?? [])
-            : reader.partsOf(id),
+        firstPartOf: (id) =>
+          asked.has(bare(id)) ? firsts.get(bare(id)) : reader.firstPartOf(id),
       };
     },
     connectionsNear: (ids) => {
@@ -592,6 +607,7 @@ function fromItems(
       byId.has(bare(id)) ? [imported.get(bare(id)) ?? nativePlanPath] : [],
     satisfiersOf: (id) => [...(byTarget().get("plan:" + bare(id)) ?? [])],
     partsOf: (id) => [...(byParent().get("plan:" + bare(id)) ?? [])],
+    firstPartOf: (id) => byParent().get("plan:" + bare(id))?.[0],
     // Every record is already in memory.
     near: () => reader,
     connectionsNear: (ids) =>

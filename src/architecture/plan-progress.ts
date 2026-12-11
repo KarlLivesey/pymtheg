@@ -77,10 +77,18 @@ export interface ProgressContext {
  * satisfy it and its parts. */
 type Basis =
   | { state: EntryProgressState }
-  | { by: readonly string[]; parts: readonly string[] };
+  | ({ by: readonly string[] } & Parts);
+
+/** An item's parts as the walk reads them: the first ones, and with `rest`
+ * every part (those first ones leading), read only if the walk goes past
+ * them. */
+interface Parts {
+  parts: readonly string[];
+  rest?: (() => readonly string[]) | undefined;
+}
 
 /** An item being judged: its basis, its Tarjan index and low link. */
-interface Open {
+interface Open extends Parts {
   by: readonly string[];
   /** Emptied once a part is judged planned (`visit`). */
   parts: readonly string[];
@@ -98,10 +106,11 @@ interface Open {
  * then built, so each item's basis is read once and each is judged a
  * bounded number of times. */
 export function progressContext(
-  records: Pick<PlanRecords, "satisfiersOf" | "partsOf"> & {
-    /** What a record's progress is judged by (a whole record serves). */
-    record: (id: string) => ProgressFacts | undefined;
-  },
+  records: Pick<PlanRecords, "satisfiersOf" | "partsOf"> &
+    Partial<Pick<PlanRecords, "firstPartOf">> & {
+      /** What a record's progress is judged by (a whole record serves). */
+      record: (id: string) => ProgressFacts | undefined;
+    },
   linksOf: (item: string) => readonly ItemLink[],
   entryOf: (item: string) => PlanVersionEntry | undefined,
 ): ProgressContext {
@@ -109,6 +118,22 @@ export function progressContext(
   const open = new Map<string, Open>();
   const stack: string[] = [];
   let counter = 0;
+
+  /** An item's parts that `counted` keeps: the first alone when
+   * `firstPartOf` reads it, every one only when the walk asks. */
+  const partsOf = (
+    item: string,
+    counted: (ids: readonly string[]) => readonly string[],
+  ): Parts => {
+    if (!records.firstPartOf) return { parts: counted(records.partsOf(item)) };
+    const first = records.firstPartOf(item);
+    if (first === undefined) return { parts: [] };
+    const rest = () => counted(records.partsOf(item));
+    // Kept, it leads the counted parts.
+    return counted([first]).length
+      ? { parts: [first], rest }
+      : { parts: rest() };
+  };
 
   const basis = (item: string): Basis => {
     const entry = entryOf(item);
@@ -141,7 +166,7 @@ export function progressContext(
     // Made only of its parts (`requires: parts`): its own code links and
     // satisfiers never build it, so a direct link cannot skip a clause.
     if (record?.requires === "parts")
-      return { by: [], parts: records.partsOf(item) };
+      return { by: [], ...partsOf(item, (ids) => ids) };
     const code = codeProgress(entry?.baseline, linksOf(item));
     if (code !== "planned") return { state: code };
     // An item that entered the version with code already (a baseline) is
@@ -150,10 +175,12 @@ export function progressContext(
     const counted = (ids: readonly string[]) =>
       entry?.baseline ? ids.filter((id) => entryOf(id) !== undefined) : ids;
     const by = counted(records.satisfiersOf(item)),
-      parts = counted(records.partsOf(item));
+      parts = partsOf(item, counted);
     // Nothing to rest on: planned, as `combine` of nothing judges it, with
     // no node to open (most records of a large plan).
-    return by.length || parts.length ? { by, parts } : { state: "planned" };
+    return by.length || parts.parts.length
+      ? { by, ...parts }
+      : { state: "planned" };
   };
 
   /** An item's progress from what its satisfiers and parts are now. */
@@ -235,6 +262,7 @@ export function progressContext(
       const node: Open = {
         by: found.by,
         parts: found.parts,
+        rest: found.rest,
         index: counter,
         low: counter,
       };
@@ -247,11 +275,16 @@ export function progressContext(
     while (path.length) {
       const frame = path[path.length - 1]!;
       const { node } = frame;
-      const { by, parts } = node;
+      const { by } = node;
+      // Past the parts read so far: every part, those leading.
+      if (node.rest && frame.next === by.length + node.parts.length) {
+        node.parts = node.rest();
+        node.rest = undefined;
+      }
       // Its satisfiers then its parts.
-      if (frame.next < by.length + parts.length) {
+      if (frame.next < by.length + node.parts.length) {
         const i = frame.next++;
-        const on = i < by.length ? by[i]! : parts[i - by.length]!;
+        const on = i < by.length ? by[i]! : node.parts[i - by.length]!;
         if (!memo.has(on)) {
           const seen = open.get(on);
           if (seen) node.low = Math.min(node.low, seen.index);
@@ -261,7 +294,10 @@ export function progressContext(
         // route can build or accept nothing: the rest are not judged, and
         // `combine` reads the item as having no parts, as it would judge
         // it with them.
-        if (i >= by.length && memo.get(on) === "planned") node.parts = [];
+        if (i >= by.length && memo.get(on) === "planned") {
+          node.parts = [];
+          node.rest = undefined;
+        }
         continue;
       }
       path.pop();
@@ -289,7 +325,7 @@ export function progressContext(
     },
     countedParts: (item) => {
       const found = basis(item);
-      return "state" in found ? [] : found.parts;
+      return "state" in found ? [] : (found.rest?.() ?? found.parts);
     },
   };
 }
