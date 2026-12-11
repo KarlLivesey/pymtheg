@@ -101,12 +101,3 @@ export function addTokenFingerprints(
 ): void {
   if (symbols.length) addTokenHashes(treeSitterTokens(root, text), symbols);
 }
-
-/** A symbol's data with the body half of its `tokenHash` emptied: what is
- * left changes only with the symbol's signature tokens. */
-export function withoutBodyDigest<T extends { data?: unknown }>(symbol: T): T {
-  const data = symbol.data as { tokenHash?: unknown } | undefined;
-  if (!Array.isArray(data?.tokenHash) || data.tokenHash.length !== 2)
-    return symbol;
-  return { ...symbol, data: { ...data, tokenHash: [data.tokenHash[0], ""] } };
-}

@@ -61,7 +61,12 @@ function sizeOf<T extends object>(value: T, measure: (value: T) => number) {
  */
 function keepCache(room: number) {
   const snapshot = keptSetup?.snapshot;
-  const setup = snapshot ? sizeOf(snapshot, setupBytes) : 0;
+  // Measured once, with its symbols' data as it stands then; the runs that
+  // reused it since set their data in place and counted the change.
+  if (snapshot && !cacheSizes.has(snapshot)) snapshot.dataBytes = 0;
+  const setup = snapshot
+    ? sizeOf(snapshot, setupBytes) + snapshot.dataBytes
+    : 0;
   const setupDropped = setup > room;
   if (setupDropped) keptSetup = undefined;
   else room -= setup;

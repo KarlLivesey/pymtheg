@@ -4,8 +4,9 @@
  * the resolver's setup depends on surface facts only. Setup is replayed
  * twice, from every fact and from the surface facts alone (incremental.ts
  * leaves the file-local link kinds out of the surface, here also out of the
- * file records), each replay with its own resolver, dependency reader and
- * caches, so nothing is shared. Everything setup leaves is then compared:
+ * file records; each symbol as setupSurface gives it), each replay with its
+ * own resolver, dependency reader and caches, so nothing is shared.
+ * Everything setup leaves is then compared:
  * every field of the resolver but its context, the dependency reader, and
  * what any cache holds for an object they reach (the resolver's weak maps,
  * and the modules' caches, owned-caches.ts), and each module-level table
@@ -17,7 +18,6 @@
 import type { GraphSymbol } from "../../types.js";
 import { openDependencySources } from "./dependency-source.js";
 import { FILE_LOCAL_LINKS } from "./incremental.js";
-import { withoutBodyDigest } from "../../token-fingerprint.js";
 import { moduleTables, ownedCaches } from "./owned-caches.js";
 import { setUpResolver, type resolveRust } from "./resolve.js";
 import { RustResolver } from "./resolve-state.js";
@@ -25,10 +25,71 @@ import { RustResolver } from "./resolve-state.js";
 type Args = Parameters<typeof resolveRust>;
 
 /**
+ * Symbol data setup never reads: the fields no setup step read on vector
+ * or swc (a read census over every symbol's data), less any a setup
+ * step's code names. A signature, a field list, a doc comment or a token
+ * digest changes only these. A macro's data is read whole (its export copies
+ * it), so a macro keeps all of it. The guard below replays setup without
+ * them, so a setup step that starts reading one fails the test suite.
+ */
+const SETUP_UNREAD_DATA: ReadonlySet<string> = new Set([
+  "arity",
+  "arityMinimum",
+  "async",
+  "constructorForm",
+  "doc",
+  "docLines",
+  "fields",
+  "gatedFields",
+  "genericDefaults",
+  "implBounds",
+  "implUnsized",
+  "receiver",
+  "receiverConditions",
+  "receiverKind",
+  "receiverMutable",
+  "receiverSyntax",
+  "receiverType",
+  "returnType",
+  "signatureGenerics",
+  "sourceFunctionName",
+  "staticMutable",
+  "supertraits",
+  "tokenHash",
+  "traitGeneric",
+  "typeGeneric",
+  "typeGenerics",
+  "universal",
+  "valueType",
+]);
+
+/**
+ * A symbol as setup reads it: its data without the fields setup never
+ * reads (the same object when it has none of them).
+ */
+export function setupSurface<T extends { kind: string; data?: unknown }>(
+  symbol: T,
+): T {
+  const data = symbol.data;
+  if (
+    symbol.kind === "macro" ||
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    !Object.keys(data).some((field) => SETUP_UNREAD_DATA.has(field))
+  )
+    return symbol;
+  const read: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(data))
+    if (!SETUP_UNREAD_DATA.has(field)) read[field] = value;
+  return { ...symbol, data: read };
+}
+
+/**
  * The run's arguments for one replay: callbacks as no-ops, the decision
  * scope copied, a dependency reader of its own (nothing a replay caches is
  * shared), and with `surface` no file-local link anywhere, neither in the
- * links nor in the file records, and no symbol's body token digest.
+ * links nor in the file records, and each symbol as setupSurface gives it.
  */
 function replay(args: Args, surface: boolean): Args {
   const ctx = args[0];
@@ -39,7 +100,7 @@ function replay(args: Args, surface: boolean): Args {
       ? {
           ...ctx,
           links: ctx.links.filter(keep),
-          symbols: surface ? ctx.symbols.map(withoutBodyDigest) : ctx.symbols,
+          symbols: surface ? ctx.symbols.map(setupSurface) : ctx.symbols,
           // The records' type leaves their links out; they still carry them.
           files: ctx.files.map((file) => {
             const { links } = file.result as { links?: { kind: string }[] };
@@ -68,13 +129,16 @@ function replay(args: Args, surface: boolean): Args {
 }
 
 /**
- * A value as text, every own field of every object (facts by id), with
- * what any of `weak` holds for an object it reaches. Each object is
- * written once per comparison.
+ * A value as text, every own field of every object (the run's own facts,
+ * `facts`, by id), with what any of `weak` holds for an object it reaches.
+ * Any other object with a fact's id (a copy setup made, a dependency's
+ * symbol) is written by content: a copy holding a kept symbol's old data
+ * differs from a fresh setup's. Each object is written once per comparison.
  */
 function canon(
   value: unknown,
   weak: readonly WeakMap<object, unknown>[],
+  facts: ReadonlySet<object>,
   done: Map<object, string>,
   path: Set<object>,
 ): string {
@@ -82,17 +146,12 @@ function canon(
     return typeof value === "function"
       ? '"fn"'
       : (JSON.stringify(value) ?? '"undefined"');
-  const fact = value as Partial<GraphSymbol>;
-  if (
-    typeof fact.id === "string" &&
-    (fact.id.startsWith("symbol:") || fact.id.startsWith("link:"))
-  )
-    return JSON.stringify(fact.id);
+  if (facts.has(value)) return JSON.stringify((value as GraphSymbol).id);
   const known = done.get(value);
   if (known !== undefined) return known;
   if (path.has(value)) return '"cycle"';
   path.add(value);
-  const inner = (v: unknown) => canon(v, weak, done, path);
+  const inner = (v: unknown) => canon(v, weak, facts, done, path);
   let text: string;
   if (value instanceof Map)
     text = `{"map":[${[...value]
@@ -162,8 +221,9 @@ function stateFields(
     ...Object.values(own).filter((v) => v instanceof WeakMap),
     ...ownedCaches(),
   ] as WeakMap<object, unknown>[];
+  const facts = new Set<object>([...st.ctx.symbols, ...st.ctx.links]);
   const done = new Map<object, string>();
-  const text = (v: unknown) => canon(v, weak, done, new Set());
+  const text = (v: unknown) => canon(v, weak, facts, done, new Set());
   return new Map<string, string>([
     ...Object.keys(own)
       .filter(

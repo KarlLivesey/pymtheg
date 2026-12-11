@@ -55,16 +55,37 @@ export interface DesignLoad {
   ended: Promise<Loaded>;
 }
 
-/** Options that size V8's heap, or make V8 refuse a flag given twice
- * (`_` and `-` are one in V8's flag names). */
-const heapOption =
-  /^--(?:max-heap-size|max-old-space-size|max-semi-space-size|min-semi-space-size|max-young-generation-size|initial-heap-size|initial-old-space-size|semi-space-growth-factor|abort-on-contradictory-flags)(?:=|$)/;
+/** Options that size V8's heap or its growth, or make V8 refuse a flag
+ * given twice, by name. */
+const heapOptions = new Set([
+  "max-heap-size",
+  "max-old-space-size",
+  "max-old-space-size-percentage",
+  "max-semi-space-size",
+  "min-semi-space-size",
+  "max-young-generation-size",
+  "initial-heap-size",
+  "initial-old-space-size",
+  "semi-space-growth-factor",
+  "heap-growing-percent",
+  "abort-on-contradictory-flags",
+]);
+/** An option's name as Node and V8 read it: quotes (NODE_OPTIONS may quote
+ * one) and its value left out, one or two leading dashes, `_` and `-` one. */
+const optionName = (option: string) =>
+  option
+    .replace(/^"(.*)"$/, "$1")
+    .split("=")[0]!
+    .replace(/^--?/, "")
+    .replace(/_/g, "-");
 const setsHeap = (options: readonly string[]) =>
-  options.some((option) => heapOption.test(option.replace(/_/g, "-")));
+  options.some((option) => heapOptions.has(optionName(option)));
 
 /** The child's Node options: this process's own, as `fork` gives by
- * default, with a small young generation: the load's short-lived objects
- * are collected sooner, which lowers its peak for a little more time. Only
+ * default, with a small young generation and a slower-growing old one: the
+ * load's short-lived objects are collected sooner, and a full collection
+ * comes before the heap is half as large again as what it kept, which
+ * lowers its peak for a little more time. Only
  * when nothing else sizes the heap (here or in NODE_OPTIONS): a size of
  * ours beside the user's can contradict it, and V8 then stops the child
  * before it runs. */
@@ -72,7 +93,11 @@ const childExecArgv = (): string[] =>
   setsHeap(process.execArgv) ||
   setsHeap((process.env.NODE_OPTIONS ?? "").split(/\s+/))
     ? [...process.execArgv]
-    : [...process.execArgv, "--max-semi-space-size=4"];
+    : [
+        ...process.execArgv,
+        "--max-semi-space-size=4",
+        "--heap-growing-percent=50",
+      ];
 
 /** How long an ended child has between SIGTERM and SIGKILL, as for other
  * child processes (backends/process.ts). */
