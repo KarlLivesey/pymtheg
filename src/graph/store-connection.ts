@@ -238,7 +238,8 @@ export function openSqliteGraphStore(
     fileStatusIndex: "",
     writeAheadLog: false,
     path: undefined,
-    fileKey: before !== undefined && statKey(path) === before ? before : undefined,
+    fileKey:
+      before !== undefined && statKey(path) === before ? before : undefined,
     sqliteVersion: options.sqliteVersion,
     libraryKnown: false,
     turnstile: undefined,
