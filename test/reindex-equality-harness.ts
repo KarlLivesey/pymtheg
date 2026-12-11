@@ -22,6 +22,23 @@ import {
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import type { SqliteGraphStore } from "../dist/graph/store-connection.js";
+
+/** What a step's edit may do to the tree, by relative path. */
+export interface Tree {
+  write(path: string, text: string): void;
+  remove(path: string): void;
+  rename(from: string, to: string): void;
+  chmod(path: string, mode: number): void;
+  link(from: string, to: string): void;
+}
+/** One edit, the route its re-index must take, and a check of the store. */
+export interface Step {
+  name: string;
+  edit(tree: Tree): void;
+  route?: "scoped";
+  check?(store: SqliteGraphStore): void;
+}
 
 export const registry = await discoverLanguages();
 
@@ -35,7 +52,7 @@ export const registry = await discoverLanguages();
  * full pass: an edit that cannot change other files must not cost a full
  * pass (a fingerprint that counts too much makes every edit one).
  */
-export function assertScoped(name) {
+export function assertScoped(name: string): void {
   const paths = Object.keys(graphWork.counts).filter((key) =>
     /^analyze\.\w+\.(scoped|fullPass)/.test(key),
   );
@@ -46,18 +63,21 @@ export function assertScoped(name) {
   );
 }
 
-export async function equalAfterEveryStep(files, steps) {
+export async function equalAfterEveryStep(
+  files: Record<string, string>,
+  steps: readonly Step[],
+): Promise<string[]> {
   const base = mkdtempSync(join(tmpdir(), "c22-equality-"));
   const root = join(base, "tree");
-  const write = (path, text) => {
+  const write = (path: string, text: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   };
   for (const [path, text] of Object.entries(files)) write(path, text);
   const incremental = openSqliteGraphStore(join(base, "incremental.sqlite"));
-  const compared = [];
+  const compared: string[] = [];
   try {
-    const compare = async (name, route) => {
+    const compare = async (name: string, route: Step["route"]) => {
       resetGraphWork();
       await indexProject(root, registry, graphStore.graphStorage(incremental));
       if (route === "scoped") assertScoped(name);
@@ -82,7 +102,7 @@ export async function equalAfterEveryStep(files, steps) {
     // with another would only test determinism, which the conformance kit
     // checks for every language. Every index after it is compared.
     await indexProject(root, registry, graphStore.graphStorage(incremental));
-    const tree = {
+    const tree: Tree = {
       write,
       remove: (path) => rmSync(join(root, path)),
       rename: (from, to) => renameSync(join(root, from), join(root, to)),
@@ -91,7 +111,7 @@ export async function equalAfterEveryStep(files, steps) {
     };
     // The first case of every sequence: a re-index with no edit at all.
     for (const step of [
-      { name: "re-index with no edit", edit: () => {} },
+      { name: "re-index with no edit", edit: () => {} } as Step,
       ...steps,
     ]) {
       step.edit(tree);
@@ -106,7 +126,11 @@ export async function equalAfterEveryStep(files, steps) {
 }
 
 /** The file of the definite target of the link named `name` from `file`. */
-export function targetFile(store, file, name) {
+export function targetFile(
+  store: SqliteGraphStore,
+  file: string,
+  name: string,
+): string | null | undefined {
   const links = graphStore
     .links(store)
     .filter((link) => link.file === file && link.targetName === name);

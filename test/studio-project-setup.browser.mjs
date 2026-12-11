@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
 import AxeBuilder from "@axe-core/playwright";
-import { browserEvidence } from "./browser-evidence.mjs";
+import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

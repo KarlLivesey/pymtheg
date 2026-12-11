@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Implementation-check output over the CLI and MCP.
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm, readdir } from "node:fs/promises";

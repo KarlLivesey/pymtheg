@@ -17,7 +17,7 @@ import {
   killMarked,
   killReported,
   ownerToken,
-} from "./owned-processes.mjs";
+} from "./owned-processes.ts";
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,7 +52,7 @@ async function scenario(name) {
     // Sol review: whatever the scenario printed, nothing it started is left
     // running, before any output is parsed (a partial line once threw
     // first). Only processes this test started are killed: each carries the
-    // scenario's scratch path on its command line (test/owned-processes.mjs);
+    // scenario's scratch path on its command line (test/owned-processes.ts);
     // the pids are read from the raw output, and each must also carry this
     // test's owner token (third Sol review).
     for (const [, pid] of out.matchAll(/"pid":(\d+)/g))

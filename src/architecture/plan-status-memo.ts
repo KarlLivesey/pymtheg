@@ -19,15 +19,15 @@ import type { ArchitectureStore } from "./store.js";
  * the callers add the marks of anything else they read (the code links').
  * The file is never opened here: closing a second descriptor on it would
  * drop every lock this process holds on it, SQLite's read lock among them.
- * A frozen copy (`snapshotSource`) is its source's content hash. Null when
- * the files cannot be read, or the file is not the one the store opened:
- * nothing is kept then.
+ * A frozen copy (`snapshotSource`) is its source's file state when copied.
+ * Null when the files cannot be read, or the file is not the one the store
+ * opened: nothing is kept then.
  */
 export function storeStateKey(
   root: string,
   store: Pick<ArchitectureStore, "snapshotSource" | "opened" | "db">,
 ): string | null {
-  if (store.snapshotSource) return `copy\u0000${store.snapshotSource.hash}`;
+  if (store.snapshotSource) return `copy\u0000${store.snapshotSource.identity}`;
   const path = storagePath(root, "planning");
   try {
     const file = statSync(path, { bigint: true });

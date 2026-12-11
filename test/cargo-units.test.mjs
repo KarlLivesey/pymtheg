@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 // The trusted Rust route's proof that Cargo completed each expected build
 // script and proc macro, read from a target directory in Cargo's per-unit
 // and legacy layouts. The first test writes Cargo's files directly; the
@@ -13,7 +13,7 @@ import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { unfinished } from "../dist/graph/languages/rust/cargo-units.js";
 import { expectedUnits } from "../dist/graph/languages/rust/toolchain.js";
-import { cargoMacro, cargoScript } from "./cargo-unit-fixtures.mjs";
+import { cargoMacro, cargoScript } from "./cargo-unit-fixtures.ts";
 
 const LAYOUTS = ["unit", "legacy"];
 const NONE = { scripts: [], macros: [] };

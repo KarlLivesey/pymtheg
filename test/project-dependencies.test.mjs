@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Packages a project declares that are not downloaded: graph index names
 // them, per install root, with the project's own command and what it writes.
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import {
   existsSync,

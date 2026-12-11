@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { browserEvidence } from "./browser-evidence.mjs";
-import { waitForRecovery } from "./recovery-ack.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+import { browserEvidence } from "./browser-evidence.ts";
+import { waitForRecovery } from "./recovery-ack.ts";
 import AxeBuilder from "@axe-core/playwright";
 // Entire controller must run through pc-tools headless.
 import { expect as baseExpect } from "@playwright/test";

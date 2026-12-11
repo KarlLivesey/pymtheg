@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { browserEvidence } from "./browser-evidence.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";

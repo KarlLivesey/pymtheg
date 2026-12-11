@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { browserEvidence } from "./browser-evidence.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+import { browserEvidence } from "./browser-evidence.ts";
 // Run only through Karl's bounded pc-tools helper, after the review's browser work has finished.
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";

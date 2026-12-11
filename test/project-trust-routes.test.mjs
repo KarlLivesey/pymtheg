@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 // C-44 (decision D22): init asks once whether the repository is trusted, and
 // the answer belongs to this machine, never to Git.
 // Which programs run for a checkout: build-tool routes, tool paths and Git.

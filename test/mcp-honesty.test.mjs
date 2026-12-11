@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 // Honest MCP surfaces: messages, refusals and counts say what is true, over
 // real stdio MCP and the CLI where both share the behaviour.
 import test from "node:test";

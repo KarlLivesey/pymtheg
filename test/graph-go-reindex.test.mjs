@@ -25,7 +25,7 @@ import {
   equalAfterEveryStep,
   registry,
   targetFile,
-} from "./reindex-equality-harness.mjs";
+} from "./reindex-equality-harness.ts";
 
 const goA = `package a
 

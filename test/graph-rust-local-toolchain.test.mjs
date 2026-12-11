@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";

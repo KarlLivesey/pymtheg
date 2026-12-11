@@ -1,6 +1,6 @@
 {
   "name": "pymtheg",
-  "version": "0.6.12",
+  "version": "0.6.13",
   "description": "A local tool for planning and checking software designs and for answering questions about existing code.",
   "keywords": [
     "architecture",
@@ -30,15 +30,15 @@
     "pymtheg": "dist/cli/main.js"
   },
   "scripts": {
-    "build": "npm run build:outputs && tsc -p web/tsconfig.json",
+    "build": "npm run build:outputs && tsc -p web/tsconfig.json && tsc -p test/tsconfig.json",
     "build:outputs": "node scripts/schema.mjs && tsc && node scripts/module-hashes.mjs && vite build --configLoader runner --config web/vite.config.ts",
     "test": "npm run build:core && node scripts/test/run.mjs",
     "test:full": "npm run build:core && node scripts/test/run.mjs --full",
     "check": "node dist/cli/main.js check",
     "bench": "npm run build && node test/bench.mjs",
-    "test:backend": "npm run build && node --import ./test/isolated-config.mjs --test --test-concurrency=1 test/*.integration.mjs",
-    "format": "prettier --write \"src/**/*.ts\" \"test/*.mjs\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json docs/report.schema.json",
-    "format:check": "prettier --check \"src/**/*.ts\" \"test/*.mjs\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json docs/report.schema.json",
+    "test:backend": "npm run build && node --import ./test/isolated-config.ts --test --test-concurrency=1 test/*.integration.mjs",
+    "format": "prettier --write \"src/**/*.ts\" \"test/*.{mjs,ts}\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json test/tsconfig.json docs/report.schema.json",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/*.{mjs,ts}\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json test/tsconfig.json docs/report.schema.json",
     "lint": "eslint . && node scripts/lint-corpus-names.mjs",
     "capture": "npm run build && node test/capture.mjs",
     "build:core": "tsc && node scripts/module-hashes.mjs",

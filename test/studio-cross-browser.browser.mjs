@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { browserLaunchOptions, browserType } from "./browser-launch.mjs";
+import { browserLaunchOptions, browserType } from "./browser-launch.ts";
 import {
   chromium,
   firefox,
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
-import { browserEvidence } from "./browser-evidence.mjs";
+import { browserEvidence } from "./browser-evidence.ts";
 const engines = { chromium, firefox, webkit },
   name = process.env.PYM_BROWSER_ENGINE ?? "chromium";
 assert.ok(

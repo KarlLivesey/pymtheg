@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Diagnostics only: this entire controller must run inside pc-tools headless.
 import { chromium, firefox, webkit } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { resolve, basename, join } from "node:path";
@@ -13,7 +14,26 @@ if (
 )
   throw Error("Choose a repository browser journey.");
 const root = process.env.PYM_BROWSER_EVIDENCE_DIR;
-const record = {
+interface PageState {
+  url: string;
+  closed: boolean;
+  crashed: boolean;
+  lastDOM: unknown;
+  capture?: () => Promise<void>;
+}
+interface JourneyRecord {
+  file: string;
+  engine: string;
+  started: string;
+  events: { at: string; kind: string; detail: unknown }[];
+  pages: PageState[];
+  pendingRequests: unknown[];
+  maximumControllerEventLoopDelayMs: number;
+  deadlineSignal?: boolean;
+  failure?: string;
+  finished?: string;
+}
+const record: JourneyRecord = {
   file,
   engine: process.env.PYM_TEST_ENGINE ?? "chromium",
   started: new Date().toISOString(),
@@ -22,12 +42,15 @@ const record = {
   pendingRequests: [],
   maximumControllerEventLoopDelayMs: 0,
 };
-const pending = new Map();
+const pending = new Map<
+  Request,
+  { method: string; url: string; started: string }
+>();
 function flush() {
   if (!root) return;
   record.pendingRequests = [...pending.values()];
   mkdirSync(root, { recursive: true });
-  const target = join(root, basename(file) + ".diagnostics.json");
+  const target = join(root, basename(file!) + ".diagnostics.json");
   writeFileSync(
     target + ".tmp",
     // Studio's address carries its session token.
@@ -35,7 +58,7 @@ function flush() {
   );
   renameSync(target + ".tmp", target);
 }
-function event(kind, detail) {
+function event(kind: string, detail: unknown) {
   record.events.push({ at: new Date().toISOString(), kind, detail });
   record.events = record.events.slice(-200);
   flush();
@@ -43,9 +66,11 @@ function event(kind, detail) {
 // Studio has no embedded frames. Keep the same WCAG rules while avoiding axe's
 // auxiliary blank-page finishRun path in headless WebKit. Never omit a frame.
 const analyzeAccessibility = AxeBuilder.prototype.analyze;
-AxeBuilder.prototype.analyze = async function () {
+AxeBuilder.prototype.analyze = async function (this: AxeBuilder) {
   if (record.engine === "webkit") {
-    if (this.page.frames().length !== 1)
+    // The builder keeps its page in a field private to its types.
+    const { page } = this as unknown as { page: Page };
+    if (page.frames().length !== 1)
       throw Error(
         "WebKit same-page accessibility audit requires exactly one frame; no frame was excluded.",
       );
@@ -58,9 +83,9 @@ AxeBuilder.prototype.analyze = async function () {
   }
   return analyzeAccessibility.call(this);
 };
-const pages = new Map();
-function watchPage(page) {
-  const state = {
+const pages = new Map<Page, PageState>();
+function watchPage(page: Page) {
+  const state: PageState = {
     url: page.url(),
     closed: false,
     crashed: false,
@@ -172,7 +197,7 @@ const timer = setInterval(() => {
     now - last - 1000,
   );
   last = now;
-  if (++ticks % 5 === 0) for (const page of record.pages) void page.capture();
+  if (++ticks % 5 === 0) for (const page of record.pages) void page.capture!();
   flush();
 }, 1000);
 timer.unref();

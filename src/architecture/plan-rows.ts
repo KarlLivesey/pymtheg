@@ -120,6 +120,16 @@ const hasFactColumns = (db: Database) =>
   db
     .prepare("SELECT 1 FROM pragma_table_info('plan_records') WHERE name = ?")
     .get("owner") !== undefined;
+/** SQL over `plan_records` as `table` for a record's `owner` as
+ * `json_extract` reads it from its body: the `owner` column while the rows
+ * are of this version's rule (written so, `factsOf` in `writeRows`), which
+ * the same statement reads, so no body is parsed; else from the body.
+ * Asked when the statement is prepared: the store's columns are then known. */
+export const ownerSql = (db: Database, table: string) =>
+  hasFactColumns(db) &&
+  db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'meta'").get()
+    ? `CASE WHEN (SELECT value FROM meta WHERE key = 'plan_rows_rule') = '${rowsRule}' THEN ${table}.owner ELSE json_extract(${table}.body, '$.owner') END`
+    : `json_extract(${table}.body, '$.owner')`;
 /** Each record's text as the record browser matches a query against it
  * (service-architecture-records.ts): the lower-cased text before its shown
  * status and after it, which a query's SQL reads without parsing the

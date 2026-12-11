@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { processState } from "./process-safety.mjs";
-import { controlledClock as manualClock } from "./controlled-clock.mjs";
+import { processState } from "./process-safety.ts";
+import { controlledClock as manualClock } from "./controlled-clock.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

@@ -21,7 +21,7 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
-import { clean, project } from "./graph-typescript-fixture.mjs";
+import { clean, project } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 const kit = (label) => ({

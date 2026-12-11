@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { waitForRecovery } from "./recovery-ack.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+import { waitForRecovery } from "./recovery-ack.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm } from "node:fs/promises";

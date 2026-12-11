@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
  * PYM_BROWSER_EVIDENCE_DIR, or a temporary folder. Fixtures and application
  * paths are unchanged.
  */
-export function browserEvidence(path) {
+export function browserEvidence(path: string): string {
   const root =
     process.env.PYM_BROWSER_EVIDENCE_DIR ??
     join(tmpdir(), "pymtheg-browser-artifacts");

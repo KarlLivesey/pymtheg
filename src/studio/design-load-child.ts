@@ -4,13 +4,19 @@
  * checkout ("go"), it loads it as a read's full check does
  * (`loadDesignText`, under the design lock), forwards its waits for that
  * lock as they change, stops waiting when told "stop" (or when its parent
- * goes), reports its outcome with the folders the load read
- * (design-vouch.ts), and ends. Told "stop" first, it ends without loading. */
+ * goes), tells what it read of the folder before it writes the store,
+ * reports its outcome with the folders the load read (design-vouch.ts),
+ * and ends. Told "stop" first, it ends without loading. */
 import "../shared/quiet-warnings.js";
-import { walkedFolders } from "../architecture/design-folder.js";
+import {
+  stateDigest,
+  stateStats,
+  walkedFolders,
+} from "../architecture/design-folder.js";
 import { onDesignLockWait } from "../architecture/design-lock.js";
 import {
   loadDesignText,
+  onDesignFolderRead,
   useLoadPageCache,
 } from "../architecture/design-sync.js";
 import type { DesignLoadMessage } from "./design-load-process.js";
@@ -48,6 +54,14 @@ await send({ ready: true });
 const root = await told;
 if (root !== null) {
   onDesignLockWait((phase, by) => void send({ wait: { phase, by } }));
+  // What it read, told before the long write that follows, so the parent
+  // can check the folder against it meanwhile (design-vouch.ts). Not told
+  // when a file was modified as it was read: its stat key proves nothing.
+  onDesignFolderRead((state, readAt) => {
+    const stats = stateStats(state, readAt);
+    if (stats !== null)
+      void send({ read: { digest: stateDigest(state), stats } });
+  });
   const folders = new Set<string>();
   try {
     const result = await walkedFolders.run(folders, () =>

@@ -24,7 +24,7 @@ import {
   equalAfterEveryStep,
   registry,
   targetFile,
-} from "./reindex-equality-harness.mjs";
+} from "./reindex-equality-harness.ts";
 
 const rustA = `pub fn hello() -> u32 {
     1

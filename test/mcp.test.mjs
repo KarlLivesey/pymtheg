@@ -522,7 +522,7 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     // watch vouches from has read that folder.
     const { setVouchClock, vouchedChecks, vouchedReads, ownNoticesTaken } =
       await import("../dist/architecture/design-vouch.js");
-    const { until } = await import("./until.mjs");
+    const { until } = await import("./until.ts");
     // project_info says whether the shared design files hold the store's
     // revision. With nothing watching the folder it walks it; while the
     // folder's watch vouches for it, as a read takes that word, it does not.

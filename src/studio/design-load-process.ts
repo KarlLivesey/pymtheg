@@ -14,6 +14,7 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { DesignLockWaiters } from "../architecture/design-lock.js";
+import type { FolderRead } from "../architecture/design-vouch.js";
 import {
   countDesignLockWait,
   designLockKey,
@@ -25,6 +26,7 @@ export type DesignLoadMessage =
   | { ready: true }
   | { wait: { phase: keyof DesignLockWaiters; by: number } }
   | { result: LoadResult; folders: string[] }
+  | { read: FolderRead }
   | { error: string };
 
 /** A child that ended with no answer (it crashed, was killed or was
@@ -53,6 +55,8 @@ export interface DesignLoad {
   endTimer: NodeJS.Timeout | null;
   /** Its outcome: rejects unless it finished the load and exited cleanly. */
   ended: Promise<Loaded>;
+  /** Told what the child read of the folder it loads, once it has. */
+  read: ((folder: FolderRead) => void) | null;
 }
 
 /** Options that size V8's heap or its growth, or make V8 refuse a flag
@@ -137,6 +141,7 @@ export function forkDesignLoad(): DesignLoad {
     lockKey: null,
     killTimer: null,
     endTimer: null,
+    read: null,
     ended: new Promise((resolve, reject) => {
       let done = false;
       const ended = (clean: boolean, why: string) => {
@@ -184,7 +189,8 @@ export function forkDesignLoad(): DesignLoad {
     if ("ready" in message) {
       load.ready = true;
       if (load.go !== null && !load.stopped) send(load, { go: load.go });
-    } else if ("wait" in message) {
+    } else if ("read" in message) load.read?.(message.read);
+    else if ("wait" in message) {
       waiting[message.wait.phase] += message.wait.by;
       if (load.lockKey)
         countDesignLockWait(load.lockKey, message.wait.phase, message.wait.by);
@@ -239,16 +245,19 @@ export function forkDesignLoadOr(): DesignLoad | DesignLoadStopped {
   }
 }
 
-/** Tells the child to load `root`; `signal` stops it. A child is told
- * once. One that could not start rejects as one that stopped. */
+/** Tells the child to load `root`; `signal` stops it, and `read` is told
+ * what it read of the folder, once it has. A child is told once. One that
+ * could not start rejects as one that stopped. */
 export function runDesignLoad(
   load: DesignLoad | DesignLoadStopped,
   root: string,
   signal: AbortSignal,
+  read?: (folder: FolderRead) => void,
 ): Promise<Loaded> {
   if (load instanceof DesignLoadStopped) return Promise.reject(load);
   if (load.go !== null) throw Error("A design load child is told once");
   load.go = root;
+  load.read = read ?? null;
   try {
     load.lockKey = designLockKey(root);
   } catch {
