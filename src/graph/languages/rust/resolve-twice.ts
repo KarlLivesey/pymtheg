@@ -46,17 +46,50 @@ export function resolveRustTwice(
    * compares a reused setup with a fresh one (the test suite's and the
    * fuzzer's guard).
    */
-  setup?: {
-    reuse?: SetupSnapshot;
-    keep?: (snapshot: SetupSnapshot) => void;
-    check?: (st: RustResolver) => void;
-  },
-): {
+  setup?: Setup,
+): Twice {
+  // The setup this run used or made: once the run ends, what it added to
+  // the setup's containers is let go, so the setup holds only what it held
+  // when it was made (setupBytes); each use fills them again from its copies.
+  let used = setup?.reuse;
+  try {
+    return twice(
+      args,
+      outside,
+      setup && {
+        ...setup,
+        ...(setup.keep
+          ? {
+              keep: (snapshot: SetupSnapshot) => {
+                used = snapshot;
+                setup.keep!(snapshot);
+              },
+            }
+          : {}),
+      },
+    );
+  } finally {
+    if (used) releaseSetup(used);
+  }
+}
+
+type Setup = {
+  reuse?: SetupSnapshot;
+  keep?: (snapshot: SetupSnapshot) => void;
+  check?: (st: RustResolver) => void;
+};
+type Twice = {
   analysis: LinkResolution[];
   resolved: LinkResolution[];
   derived: AddedLink[];
   resolveDecisionCuts: number;
-} {
+};
+
+function twice(
+  args: Parameters<typeof resolveRust>,
+  outside: ReadonlyMap<GraphLink, Json | undefined> | undefined,
+  setup: Setup | undefined,
+): Twice {
   // The links whose conditions the analysis decides: the resolve pass reads
   // them back with those conditions, so its tail reads them so too.
   const gates = new Map<GraphLink, string[]>();
@@ -160,13 +193,14 @@ export interface SetupSnapshot {
 /**
  * About the bytes JSON text of a kept setup would take, each object it
  * holds counted once: the unit a kept process's facts are counted in
- * (resident-process.ts). Its saved copies and what its weak maps hold; the
- * containers it puts them back into hold the same between runs.
+ * (resident-process.ts). Its saved copies, the containers it puts them back
+ * into (empty between runs: releaseSetup) and what its weak maps hold.
  */
 export function setupBytes(snapshot: SetupSnapshot): number {
   const seen = new Set<object>();
   const stack: unknown[] = [];
-  for (const [key, { copy }] of snapshot.fields) stack.push(key, copy);
+  for (const [key, { ref, copy }] of snapshot.fields)
+    stack.push(key, ref, copy);
   for (const [key, held] of snapshot.weak) stack.push(key, held);
   let bytes = 0;
   while (stack.length) {
@@ -201,6 +235,11 @@ export function setupBytes(snapshot: SetupSnapshot): number {
 
 function saveSetup(st: RustResolver): SetupSnapshot {
   const fields = saveState(st);
+  // Its weak maps are made anew from `weak` on each use (restoreSetup):
+  // the ones this run goes on filling are not kept.
+  for (const [key, { ref }] of fields)
+    if (ref instanceof WeakMap)
+      fields.set(key, { ref: undefined, copy: undefined });
   // The resolver's fields and their members (places, scopes, ...).
   const keys = new Set<object>();
   const add = (value: unknown) => {
@@ -244,6 +283,20 @@ const RUN_INPUTS = new Set([
   "scopeAudit",
   "decide",
 ]);
+
+/**
+ * A kept setup's containers emptied once a run that used them ends: the
+ * next use puts its copies back into them (restoreState).
+ */
+function releaseSetup(snapshot: SetupSnapshot) {
+  for (const { ref } of snapshot.fields.values())
+    if (ref instanceof Map || ref instanceof Set) ref.clear();
+    else if (Array.isArray(ref)) ref.length = 0;
+    else if (isMemo(ref)) {
+      ref.entries.clear();
+      ref.order.length = 0;
+    }
+}
 
 /** A kept setup put into a new run's resolver, its inputs left as they are. */
 function restoreSetup(st: RustResolver, snapshot: SetupSnapshot) {
