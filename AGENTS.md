@@ -81,6 +81,10 @@ is still unclear.
 
 - A test exists to confirm a contract a user relies on, and is no bigger than
   that needs (4 December 2026).
+- Keep verification out of the way (11 December 2026). Use the smallest
+  fixture that proves the changed behaviour. Run independent checks in
+  parallel. Five minutes is the ceiling for any test run. Shorten or split
+  slower checks while preserving what they prove.
 - A new check is an assertion in an existing run, not a new test. Tests that
   share a set-up (the same project, server or index) share one run. Never add
   a test per review finding or a new test file per fix: show a fix with its
@@ -105,12 +109,12 @@ is still unclear.
 
 ## Branches, pull requests and merging
 
-- Builders work in their own worktrees (never under `/tmp`, which is memory)
-  on one assigned piece, and commit work in progress at every stopping point.
+- Work in a separate worktree (never under `/tmp`, which is memory) on one
+  piece and commit work in progress at every stopping point.
 - Push each coherent, public-safe checkpoint as soon as it is committed.
   Every pushed topic branch has a pull request: a draft while it is being
-  verified, ready when its relevant checks pass. A builder has at most two
-  open pull requests; finish or close one before opening a third.
+  verified, ready when its relevant checks pass. Finish and merge the current
+  work pull request before opening the next one.
 - Preserve published history with follow-up commits; merges are normal
   merges, never squashes.
 - Before pushing, merge current `main` when the branch is behind or
@@ -125,23 +129,21 @@ is still unclear.
 - A finding is triaged against the decision ledger before it is fixed: it may
   be intended behaviour. Exotic shapes real projects do not write are
   follow-ups, not blockers.
-- The manager merges pull requests as their builders report them ready,
-  sends conflicts back to their owners, keeps the open count falling, and
-  deletes topic branches only after confirming they are fully merged and have
-  no worktree or dependent pull request.
+- Merge promptly once the build, relevant checks and independent review pass
+  on the current head. Verify the merge on the target branch. Delete topic
+  branches only after confirming they are fully merged and have no worktree
+  or dependent pull request.
 
 ## Roles and models
 
-- The manager splits substantial work into independently mergeable pieces
-  that finish in minutes to an hour, runs them in parallel, and keeps every
-  builder busy. A pull request taking more than an hour is too large.
-- Claude Opus 5.5 on the Claude provider with `effort: "high"` is the
-  implementation model. Independent review, when run, uses GPT-6.2 Sol on
-  Codex with `reasoningEffort: "high"`. A standing issue-finder reviews merged
-  work in the background and reports findings to the manager; it never waits
-  on the manager. Verify the provider, model and effort when each delegate
-  starts; never use a stand-in model under another name.
-- Builders and reviewers do not start further agents.
+- The lead agent writes, builds and verifies each change directly
+  (11 December 2026). Split substantial work into independently mergeable
+  pieces that finish in minutes. A pull request taking more than an hour
+  is too large.
+- Delegate only independent review to Claude Opus 5.5 on the Claude provider
+  with `effort: "high"`. Verify the provider, model and effort at launch.
+  Review the exact pull request head again after a push. Reviewers work
+  read-only and do not start further agents.
 - During active work, give Karl a short progress update about every five
   seconds: what is running, what changed, or what is blocked. Anything only
   Karl can resolve goes first, in plain words, until it is resolved. Report
