@@ -3,7 +3,7 @@
 // Proves the acceptance gate bites. Run on the dev server from the repository
 // root:
 //
-//   pymtheg-dev --name r1f-xxxx -- node scripts/acceptance/selftest.ts [--out DIR] [--parallel 6] [--commit SHA]
+//   pymtheg-dev --name r1f-xxxx -- node scripts/acceptance/selftest.ts [--out DIR] [--parallel 16] [--commit SHA]
 //
 // For a quick loop: --cases control,check-exits-0 runs only those cases, and
 // --tarball PATH reuses a packed tarball instead of building one.
@@ -57,7 +57,7 @@ const REPO = resolve(new URL("../..", import.meta.url).pathname);
 const OUT = resolve(
   opt("--out", join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance")),
 );
-const PARALLEL = Number(opt("--parallel", "6"));
+const PARALLEL = Number(opt("--parallel", "16"));
 const WORK = mkdtempSync(
   join(process.env.PYM_SCRATCH ?? tmpdir(), "acc-selftest-"),
 );
@@ -515,7 +515,9 @@ if (unknownCases.length) {
   process.exit(3);
 }
 const cases = ALL_CASES.filter((c) => !wanted || wanted.includes(c.id));
-for (const c of cases) {
+
+/** Copy the pristine package, break it, check every changed file parses, and pack it (async, so it overlaps running cases). */
+async function prepare(c: Sabotage) {
   const dir = join(WORK, c.id);
   cpSync(pristine, dir, { recursive: true });
   touched.clear();
@@ -532,16 +534,26 @@ for (const c of cases) {
     }
   } catch (e) {
     c.setupError = String((e as Error).message ?? e);
-    continue;
+    return;
   }
   mkdirSync(join(dir, "out"), { recursive: true });
-  c.tgz = join(dir, "out", basename(tarball));
-  spawnSync("tar", ["-czf", c.tgz, "-C", dir, "package"], { stdio: "inherit" });
+  c.tgz = join(dir, "out", basename(tarball!));
+  await new Promise((done) =>
+    spawn("tar", ["-czf", c.tgz!, "-C", dir, "package"], {
+      stdio: "inherit",
+    }).on("close", done),
+  );
 }
 
 // ---------------------------------------------------------------- 4. run
 
+// Each case's own harness report is kept next to the summary.
+const CASES_OUT = join(OUT, "cases");
+rmSync(CASES_OUT, { recursive: true, force: true });
+
 async function runCase(c: Sabotage) {
+  const started = Date.now();
+  await prepare(c);
   if (c.setupError) {
     log(`NOT APPLIED ${c.id}: ${c.setupError}`);
     return {
@@ -556,8 +568,7 @@ async function runCase(c: Sabotage) {
       failingSteps: [],
     };
   }
-  const out = join(WORK, c.id, "results");
-  const started = Date.now();
+  const out = join(CASES_OUT, c.id);
   const r = await harness([
     "--tarball",
     c.tgz!,
@@ -614,7 +625,11 @@ async function runCase(c: Sabotage) {
   };
 }
 
-const queue = [...cases];
+// Cases on another scenario start first: they include the longest (c runs the
+// core steps and then the Go opt-in), which would otherwise finish alone.
+const queue = [...cases].sort(
+  (a, b) => Number(!!b.scenarios) - Number(!!a.scenarios),
+);
 const outcomes: Awaited<ReturnType<typeof runCase>>[] = [];
 await Promise.all(
   Array.from({ length: PARALLEL }, async () => {

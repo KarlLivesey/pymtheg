@@ -109,10 +109,13 @@ export async function writesOutside() {
     display:
       "writes stay in project folders, trust files, toolchain, npm and Node caches, and harness files; nothing inside the installed package",
     harnessOutput: true,
+    // ~/.npm is its own (in-memory) file system in the harness's containers,
+    // so -xdev from / alone would not enter it; sort -u drops the repeats
+    // when it is not.
     cmd: [
       "sh",
       "-c",
-      `find / -xdev \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o -newer ${OUT}/.marker \\( -type f -o -type l \\) -print 2>/dev/null`,
+      `find / ${HOME}/.npm -xdev \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o -newer ${OUT}/.marker \\( -type f -o -type l \\) -print 2>/dev/null | sort -u`,
     ],
     expect: (r) => {
       // Never inside the installed package, wherever it is installed (also
