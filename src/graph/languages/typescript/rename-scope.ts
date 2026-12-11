@@ -134,8 +134,16 @@ export function createScope(file: ts.SourceFile, esm: boolean): Scope {
     }
     return undefined;
   };
+  // Many uses of the same name climb through the same enclosing body.
+  // Remember its last lookup, including a miss, for this parsed file only.
+  const lastVar = new WeakMap<
+    ts.Node,
+    { name: string; found: ts.Node | undefined }
+  >();
   /** `var` bindings anywhere in a var scope, not crossing nested functions or static blocks. */
   const varIn = (root: ts.Node, name: string): ts.Node | undefined => {
+    const previous = lastVar.get(root);
+    if (previous?.name === name) return previous.found;
     let found: ts.Node | undefined;
     const visit = (node: ts.Node): void => {
       if (found) return;
@@ -159,6 +167,7 @@ export function createScope(file: ts.SourceFile, esm: boolean): Scope {
       ts.forEachChild(node, visit);
     };
     visit(root);
+    lastVar.set(root, { name, found });
     return found;
   };
   const topFunction = (statements: readonly ts.Statement[], name: string) =>
