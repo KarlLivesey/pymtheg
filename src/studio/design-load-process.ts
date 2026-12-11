@@ -55,12 +55,31 @@ export interface DesignLoad {
   ended: Promise<Loaded>;
 }
 
-/** Options that size V8's heap, or make V8 refuse a flag given twice
- * (`_` and `-` are one in V8's flag names). */
-const heapOption =
-  /^--(?:max-heap-size|max-old-space-size|max-semi-space-size|min-semi-space-size|max-young-generation-size|initial-heap-size|initial-old-space-size|semi-space-growth-factor|heap-growing-percent|abort-on-contradictory-flags)(?:=|$)/;
+/** Options that size V8's heap or its growth, or make V8 refuse a flag
+ * given twice, by name. */
+const heapOptions = new Set([
+  "max-heap-size",
+  "max-old-space-size",
+  "max-old-space-size-percentage",
+  "max-semi-space-size",
+  "min-semi-space-size",
+  "max-young-generation-size",
+  "initial-heap-size",
+  "initial-old-space-size",
+  "semi-space-growth-factor",
+  "heap-growing-percent",
+  "abort-on-contradictory-flags",
+]);
+/** An option's name as Node and V8 read it: quotes (NODE_OPTIONS may quote
+ * one) and its value left out, one or two leading dashes, `_` and `-` one. */
+const optionName = (option: string) =>
+  option
+    .replace(/^"(.*)"$/, "$1")
+    .split("=")[0]!
+    .replace(/^--?/, "")
+    .replace(/_/g, "-");
 const setsHeap = (options: readonly string[]) =>
-  options.some((option) => heapOption.test(option.replace(/_/g, "-")));
+  options.some((option) => heapOptions.has(optionName(option)));
 
 /** The child's Node options: this process's own, as `fork` gives by
  * default, with a small young generation and a slower-growing old one: the
