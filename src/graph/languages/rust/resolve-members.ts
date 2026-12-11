@@ -19,7 +19,36 @@ import type { RustResolver } from "./resolve-state.js";
 export const scopedMembers = (st: RustResolver, s: GraphSymbol) =>
   st.membersByOwner.get(s.id) ?? [];
 
+/** Each member list's positions by symbol id, while indexMembers grows it. */
+type Positions = Map<GraphSymbol[], Map<string, number>>;
+
+/**
+ * Adds `items` to the list `map` holds at `key`, in place, as
+ * `unique([...list, ...items])` would: a repeated id keeps its first
+ * position and takes the last object. Linear in `items`, where a copy per
+ * addition grows with the list.
+ */
+function appendUnique(
+  positions: Positions,
+  map: Map<string, GraphSymbol[]>,
+  key: string,
+  items: readonly GraphSymbol[],
+): void {
+  let list = map.get(key);
+  if (!list) map.set(key, (list = []));
+  let at = positions.get(list);
+  if (!at) positions.set(list, (at = new Map(list.map((s, i) => [s.id, i]))));
+  for (const s of items) {
+    const i = at.get(s.id);
+    if (i === undefined) {
+      at.set(s.id, list.length);
+      list.push(s);
+    } else list[i] = s;
+  }
+}
+
 export function indexMembers(st: RustResolver) {
+  const positions: Positions = new Map();
   for (const owner of st.symbols.filter((s) =>
     ["impl", "trait"].includes(s.kind),
   ))
@@ -29,14 +58,8 @@ export function indexMembers(st: RustResolver) {
         st.extensionNames.add(m.name);
       if (owner.kind === "trait" && !data(m).defaultBody) continue;
       if (owner.kind === "trait")
-        st.defaultMembers.set(
-          m.name,
-          unique([...(st.defaultMembers.get(m.name) ?? []), m]),
-        );
-      st.allMembers.set(
-        m.name,
-        unique([...(st.allMembers.get(m.name) ?? []), m]),
-      );
+        appendUnique(positions, st.defaultMembers, m.name, [m]);
+      appendUnique(positions, st.allMembers, m.name, [m]);
     }
 
   // An unplaced inherent impl of a type declared beside it, in the same
@@ -58,7 +81,13 @@ export function indexMembers(st: RustResolver) {
         declared.has(`${impl.file}|${str(data(impl).scope)}|${head}`)
       )
         continue;
-      retainUnknown(st, "*", scopedMembers(st, impl), !data(impl).trait);
+      retainUnknown(
+        st,
+        positions,
+        "*",
+        scopedMembers(st, impl),
+        !data(impl).trait,
+      );
       if (data(impl).trait) st.unknownTraitRoots.add("*");
     }
 
@@ -113,7 +142,13 @@ export function indexMembers(st: RustResolver) {
         !targets.symbols.length ||
         (!!data(impl).trait && (!trait.complete || !trait.symbols.length));
       if (uncertain || ex.externalShape)
-        retainUnknown(st, loc.crate.root, methods, !data(impl).trait);
+        retainUnknown(
+          st,
+          positions,
+          loc.crate.root,
+          methods,
+          !data(impl).trait,
+        );
       // C-10: impls of traits declared outside the checkout, by self type.
       if (
         data(impl).trait &&
@@ -198,22 +233,20 @@ export function unknownTraits(st: RustResolver, root: string): boolean {
   );
 }
 
-export function retainUnknown(
+function retainUnknown(
   st: RustResolver,
+  positions: Positions,
   root: string,
   ms: GraphSymbol[],
   inherent: boolean,
 ): void {
-  st.unknownImpls.set(
-    root,
-    unique([...(st.unknownImpls.get(root) ?? []), ...ms]),
-  );
+  appendUnique(positions, st.unknownImpls, root, ms);
   if (inherent)
-    for (const m of ms)
-      st.unknownInherent.set(
-        m.id,
-        new Set([...(st.unknownInherent.get(m.id) ?? []), root]),
-      );
+    for (const m of ms) {
+      const roots = st.unknownInherent.get(m.id);
+      if (roots) roots.add(root);
+      else st.unknownInherent.set(m.id, new Set([root]));
+    }
 }
 
 export function unknownMethods(
