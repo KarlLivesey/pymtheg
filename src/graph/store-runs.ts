@@ -17,7 +17,7 @@ import {
   indexRunMark,
   readCompletedAnalysis,
 } from "./store-run-state.js";
-import { schemaCurrent } from "./store-schema.js";
+import { restoreDeferredIndexes, schemaCurrent } from "./store-schema.js";
 import { deepFreeze } from "./kept-input.js";
 import {
   decodeRecord,
@@ -399,6 +399,8 @@ export function finishIndexRunUnhooked(
     if (!incomplete && run.state === "written")
       storeHooks.transaction(store, () => {
         if (run.interleaved) return;
+        // Before the mark goes and any completion is recorded.
+        restoreDeferredIndexes(store.db);
         store.db.prepare("DELETE FROM graph_meta WHERE key='index-run'").run();
         // Written once: a later run that finds it writes nothing more.
         if (!run.recorded)
