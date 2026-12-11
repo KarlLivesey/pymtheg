@@ -99,10 +99,7 @@ export async function planOverview(
   input: CodeLinkOptions,
   worstLimit = 5,
 ): Promise<PlanOverview> {
-  return withPlan(
-    { ...input, orEmpty: true },
-    false,
-    (store, _opened, code, root) =>
+  return withPlan({ ...input, orEmpty: true }, false, (store, _, code, root) =>
     // The counts and the revision that labels them, read in one state.
     readPlanAt(store, (plan) => {
       const stored = storedCounts(root, store, plan);
@@ -217,10 +214,7 @@ export async function planProgress(
   input: CodeLinkOptions,
   listed: number,
 ): Promise<PlanProgress> {
-  return withPlan(
-    { ...input, orEmpty: true },
-    false,
-    (store, _opened, code, root) =>
+  return withPlan({ ...input, orEmpty: true }, false, (store, _, code, root) =>
     // The status, the build order, the counts and the revision that labels
     // them, read in one state.
     readPlanAt(store, (plan) => {
