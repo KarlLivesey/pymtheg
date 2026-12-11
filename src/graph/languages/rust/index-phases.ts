@@ -15,11 +15,11 @@ import { resolveRust, type RustDecisionScope } from "./resolve.js";
 import { resolveRustTwice } from "./resolve-twice.js";
 import {
   keptSetupDifferences,
+  setupSurface,
   setupSurfaceDifferences,
 } from "./setup-surface.js";
 import type { RustResolver } from "./resolve-state.js";
 import { FILE_LOCAL_LINKS, labelPositions } from "./positions.js";
-import { withoutBodyDigest } from "../../token-fingerprint.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { decisionDigest, rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
@@ -375,13 +375,13 @@ export const rustPhases = {
       const result = labels[i]?.result ?? updated[i]!.result;
       const data = { ...((result.data ?? {}) as Record<string, Json>) };
       delete data.decisions;
-      // A body's token digest (token-fingerprint.ts) is for requirement
-      // links: setup never reads it (the guard replays setup without it).
+      // Symbol data setup never reads (a signature, a token digest) is left
+      // out: the guard replays setup without it (setup-surface.ts).
       const digest = contentHash(
         JSON.stringify([
           result.status,
           data,
-          result.symbols.map(withoutBodyDigest),
+          result.symbols.map(setupSurface),
           result.links.filter((l) => !FILE_LOCAL_LINKS.has(l.kind)),
         ]),
       );
@@ -452,6 +452,24 @@ export const rustPhases = {
         };
         if (entries[i]) entries[i].facts = facts[i];
       });
+    // Each symbol carries this run's data, set in place: a kept symbol stands
+    // for every record of its file alike in what setup reads (setupSurface),
+    // and the setup containers holding it and this run's passes read its
+    // data from it. A reused setup's size changes with its symbols' data.
+    const reused = reuse ? keptSetup!.snapshot : undefined;
+    const jsonBytes = (value: unknown) =>
+      value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value));
+    facts.forEach((fact, i) => {
+      const drafts = resolverFiles[i]!.result.symbols;
+      fact.symbols.forEach((symbol, j) => {
+        const data = drafts[j]!.data;
+        if (symbol.data === data) return;
+        if (reused)
+          reused.dataBytes += jsonBytes(data) - jsonBytes(symbol.data);
+        if (data === undefined) delete symbol.data;
+        else symbol.data = data;
+      });
+    });
     if (keptSetup && setupKey !== undefined) {
       keptSetup.key = setupKey;
       keptSetup.files = new Map(
