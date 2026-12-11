@@ -90,21 +90,6 @@ function harness(args: string[]) {
     child.on("close", (code) => done({ code, out }));
   });
 }
-const STARTED = Date.now();
-const given = opt<string | null>("--tarball", null);
-log(given ? `reusing ${given}` : "building the release tarball");
-const pack = given
-  ? { code: 0, out: `TARBALL=${resolve(given)}` }
-  : await harness(["--pack-only"]);
-const tarball = /TARBALL=(\S+)/.exec(pack.out)?.[1];
-if (pack.code !== 0 || !tarball) {
-  console.error(pack.out.slice(-3000));
-  process.exit(3);
-}
-const pristine = join(WORK, "pristine");
-mkdirSync(pristine);
-spawnSync("tar", ["-xzf", tarball, "-C", pristine], { stdio: "inherit" });
-
 // ---------------------------------------------------------------- 3. sabotage
 
 /** Files each sabotage changed: each must still parse, or a syntax slip would read as "caught". */
@@ -505,16 +490,43 @@ const ALL_CASES: Sabotage[] = [
   { id: "control", what: "unmodified tarball", expect: [], apply: () => {} },
   ...SABOTAGES,
 ];
-// --cases id,id: a subset for a quick loop (an unknown id is an error).
-const wanted = opt<string | null>("--cases", null)?.split(",").filter(Boolean);
+// --cases id,id: a subset for a quick loop. An unknown id, or a selection
+// that names no case (e.g. an empty variable), is an error: zero cases run
+// must never read as "every sabotage caught".
+const wanted = argv.includes("--cases")
+  ? (opt<string | undefined>("--cases", undefined) ?? "")
+      .split(",")
+      .filter(Boolean)
+  : null;
 const unknownCases = (wanted ?? []).filter(
   (id) => !ALL_CASES.some((c) => c.id === id),
 );
-if (unknownCases.length) {
-  console.error(`unknown case(s): ${unknownCases.join(", ")}`);
+const cases = ALL_CASES.filter((c) => !wanted || wanted.includes(c.id));
+if (unknownCases.length || !cases.length) {
+  console.error(
+    unknownCases.length
+      ? `unknown case(s): ${unknownCases.join(", ")}`
+      : "--cases selects no case",
+  );
+  rmSync(WORK, { recursive: true, force: true });
   process.exit(3);
 }
-const cases = ALL_CASES.filter((c) => !wanted || wanted.includes(c.id));
+
+const STARTED = Date.now();
+const given = opt<string | null>("--tarball", null);
+log(given ? `reusing ${given}` : "building the release tarball");
+const pack = given ? { code: 0, out: "" } : await harness(["--pack-only"]);
+// The whole line: a path may contain spaces.
+const tarball = given
+  ? resolve(given)
+  : /^TARBALL=(.+)$/m.exec(pack.out)?.[1];
+if (pack.code !== 0 || !tarball) {
+  console.error(pack.out.slice(-3000));
+  process.exit(3);
+}
+const pristine = join(WORK, "pristine");
+mkdirSync(pristine);
+spawnSync("tar", ["-xzf", tarball, "-C", pristine], { stdio: "inherit" });
 
 /** Copy the pristine package, break it, check every changed file parses, and pack it (async, so it overlaps running cases). */
 async function prepare(c: Sabotage) {

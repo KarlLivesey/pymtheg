@@ -298,7 +298,9 @@ export async function npxProgram(): Promise<Pym> {
     id: "npx-program",
     display:
       "npx --yes --package file:/acc/pkg/pymtheg-*.tgz -c 'command -v pymtheg' (offline)",
-    harnessOutput: true,
+    // Not harness output: npm's own launcher runs here, so its Node
+    // warnings, stack traces and wording fail the step as they would on any
+    // command (later steps run the program without npm).
     run: async () => {
       const r = await run(
         [
