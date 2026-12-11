@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
 /** Locating, opening and migrating the planning database file. */
 import { beginImmediate } from "../storage/write-lock.js";
-import { createHash } from "node:crypto";
-import { createReadStream, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import {
   chmod,
-  copyFile,
   lstat,
   mkdir,
   mkdtemp,
@@ -15,6 +13,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { openDatabase, storageDirectory } from "../storage/local.js";
 import { initializeRecordedHistory } from "../storage/recorded-history.js";
@@ -23,7 +22,8 @@ import { legacyAcknowledgement } from "./store-reviews.js";
 /** A read-only open of a closed WAL-format backup reads a private copy. */
 export interface SnapshotSource {
   path: string;
-  hash: string;
+  /** The backup file's state when it was copied (`fileState`). */
+  identity: string;
 }
 
 /** Checks the storage directory and files, and freezes a WAL-format backup
@@ -57,16 +57,7 @@ export async function prepareStorageFile(
   // Closed WAL-format backups need sidecars even for ordinary read-only opens.
   // Freeze those bytes in our own temporary workspace, never mutate the backup.
   if (readOnly) {
-    // Byte 18 of the header names the journal format; only it is read, so
-    // opening never holds the database file in memory.
-    const header = Buffer.alloc(100);
-    const handle = await open(file, "r");
-    try {
-      await handle.read(header, 0, 100, 0);
-    } finally {
-      await handle.close();
-    }
-    if (header[18] !== 2) await recoverHotJournal(file);
+    if (!(await walFormat(file))) await recoverHotJournal(file);
     else {
       try {
         if ((await stat(file + "-wal")).size > 0)
@@ -76,22 +67,21 @@ export async function prepareStorageFile(
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
+      // Taken before the copy, so a change made while copying shows next time.
+      const identity = await fileState(file);
       snapshotDirectory = await mkdtemp(
         join(tmpdir(), "pym-architecture-read-"),
       );
       const copy = join(snapshotDirectory, "snapshot.sqlite");
       try {
-        await copyFile(file, copy);
+        copyThroughSqlite(file, copy);
         await chmod(copy, 0o600);
       } catch (error) {
         rmSync(snapshotDirectory, { recursive: true, force: true });
         throw error;
       }
       databaseFile = "file:" + copy + "?immutable=1";
-      snapshotSource = {
-        path: file,
-        hash: await fileHash(file),
-      };
+      snapshotSource = { path: file, identity };
     }
   }
   return { file, databaseFile, snapshotDirectory, snapshotSource };
@@ -136,7 +126,7 @@ export async function snapshotChanged(source: SnapshotSource | undefined) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  return (await fileHash(source.path)) !== source.hash;
+  return (await fileState(source.path)) !== source.identity;
 }
 
 /** The planning store layout this version writes. A store with a higher
@@ -250,12 +240,68 @@ export function migrateSchema(db: Database, version: number | bigint) {
   }
 }
 
-/** SHA-256 of a file, read a chunk at a time. */
-async function fileHash(path: string): Promise<string> {
-  const digest = createHash("sha256");
-  for await (const chunk of createReadStream(path))
-    digest.update(chunk as Buffer);
-  return digest.digest("hex");
+/*
+ * On POSIX, closing any descriptor on a file drops every fcntl lock this
+ * process holds on it, SQLite's own among them, taken through another
+ * connection (a Studio reader's open transaction, a concurrent save). So
+ * the database file is never opened here except through SQLite, which keeps
+ * a descriptor open while another of its connections holds a lock on the
+ * same file, and its state for change checks comes from `stat` alone.
+ */
+
+/** SQLITE_IOERR_LOCK: a file lock SQLite asked for was refused. */
+const lockRefused = 3850;
+
+/**
+ * Whether the database file is in WAL format (header byte 18 is 2), asked of
+ * SQLite. A read-only connection in exclusive locking mode reads the header
+ * without creating sidecar files. A WAL-format file then needs an exclusive
+ * lock, which a read-only descriptor cannot take on POSIX: SQLite reports it
+ * refused. Any other failure (a hot journal, a busy writer) is left for the
+ * store's own open to report. Windows locks belong to their handle, and
+ * there the exclusive lock would be granted and the log file created, so the
+ * header is read directly.
+ */
+async function walFormat(file: string): Promise<boolean> {
+  if (process.platform === "win32") {
+    const header = Buffer.alloc(100);
+    const handle = await open(file, "r");
+    try {
+      await handle.read(header, 0, 100, 0);
+    } finally {
+      await handle.close();
+    }
+    return header[18] === 2;
+  }
+  const db = openDatabase(file, { readOnly: true });
+  try {
+    db.exec("PRAGMA locking_mode=EXCLUSIVE");
+    db.prepare("PRAGMA schema_version").get();
+    return false;
+  } catch (error) {
+    return (error as { errcode?: number }).errcode === lockRefused;
+  } finally {
+    db.close();
+  }
+}
+
+/** Copies a closed database through an immutable SQLite connection. */
+function copyThroughSqlite(file: string, copy: string) {
+  const db = openDatabase(pathToFileURL(file).href + "?immutable=1", {
+    readOnly: true,
+  });
+  try {
+    db.prepare("VACUUM INTO ?").run(copy);
+  } finally {
+    db.close();
+  }
+}
+
+/** A file's device, inode, size and nanosecond modification and change
+ * times: an in-place rewrite with its mtime put back still moves ctime. */
+async function fileState(path: string): Promise<string> {
+  const s = await stat(path, { bigint: true });
+  return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
 }
 
 /**
