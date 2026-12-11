@@ -108,7 +108,7 @@ const atLocation = (
   return exact ? at === key : !key || at === key || at.startsWith(key + "/");
 };
 
-const bare = (id: string) => id.replace(/^plan:/, "");
+export const bare = (id: string) => id.replace(/^plan:/, "");
 
 /**
  * Whether the row of record `id` at `position` in `document` is one the
