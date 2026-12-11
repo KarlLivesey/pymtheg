@@ -30,6 +30,8 @@ export interface EditStep {
   edit: Record<string, string>;
   scoped?: boolean;
   reused?: boolean;
+  /** How many files the re-index extracts. */
+  extracted?: number;
   check?(store: SqliteGraphStore, report: IndexReport): void;
 }
 /** A project shape: its files, the edited file and its visible edit. */
@@ -43,6 +45,8 @@ export interface Shape {
   bodyScoped?: boolean;
   /** Whether the visible edit is scoped (with the files that can see it). */
   visibleScoped?: boolean;
+  /** How many files the visible edit extracts. */
+  visibleExtracted?: number;
 }
 
 const cold = languageRegistry([typescript]);
@@ -75,8 +79,10 @@ export async function equalAfterEdits(
       name: string,
       scoped: boolean | undefined,
       reused: boolean | undefined,
+      extracted: number | undefined,
     ) => {
       const before = statistics.scoped;
+      const extractedBefore = statistics.extracted;
       const reusedBefore = statistics.reused;
       const report = await indexProject(
         root,
@@ -88,6 +94,12 @@ export async function equalAfterEdits(
           statistics.scoped - before,
           scoped ? 1 : 0,
           `${name}: ${scoped ? "scoped" : "full"} path expected`,
+        );
+      if (extracted !== undefined)
+        assert.equal(
+          statistics.extracted - extractedBefore,
+          extracted,
+          `${name}: files extracted`,
         );
       if (reused !== undefined)
         assert.equal(
@@ -115,7 +127,12 @@ export async function equalAfterEdits(
     await indexProject(root, registry, graphStore.graphStorage(incremental));
     for (const step of steps) {
       for (const [path, text] of Object.entries(step.edit)) write(path, text);
-      const report = await compare(step.name, step.scoped, step.reused);
+      const report = await compare(
+        step.name,
+        step.scoped,
+        step.reused,
+        step.extracted,
+      );
       step.check?.(incremental, report);
     }
   } finally {
@@ -180,6 +197,7 @@ export function shapeTest(shape: Shape): void {
           name: shape.name,
           edit: { [shape.file]: shape.edit },
           scoped: shape.visibleScoped ?? scoped,
+          extracted: shape.visibleExtracted,
         },
       ],
       typescriptModule(),

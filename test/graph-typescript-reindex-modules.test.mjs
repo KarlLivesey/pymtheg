@@ -73,10 +73,13 @@ const SHAPES = [
   {
     name: "export *",
     file: "src/f.ts",
+    // Extracted again: f.ts and the files that can see it, not other.ts.
+    visibleExtracted: 3,
     files: {
       "src/f.ts": "export const one = 1;\n" + TOUCH,
       "src/m.ts": 'export * from "./f";\n',
       "src/g.ts": 'import { two } from "./m";\ntwo;\n',
+      "src/other.ts": "export const other = 1;\nother.toFixed();\n",
     },
     edit: "export const one = 1;\nexport const two = 2;\n" + TOUCH,
   },
