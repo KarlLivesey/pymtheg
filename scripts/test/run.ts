@@ -5,10 +5,10 @@
 // test depends on machine speed or load (AGENTS.md). Other arguments are
 // passed to node's test runner (for example --test-reporter=dot).
 // --shard=i/n runs only shard i of n, balanced by measured duration
-// (shard.mjs); PYM_TEST_CONCURRENCY sets how many files run at once.
+// (shard.ts); PYM_TEST_CONCURRENCY sets how many files run at once.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { shardFiles } from "./shard.mjs";
+import { shardFiles } from "./shard.ts";
 
 const CONCURRENCY = Number(process.env.PYM_TEST_CONCURRENCY) || 24;
 
@@ -19,7 +19,7 @@ const full = args.includes("--full");
 let files = ["test/*.test.mjs"];
 if (shard) {
   const [index, count] = shard.slice("--shard=".length).split("/").map(Number);
-  files = shardFiles(index, count);
+  files = shardFiles(index!, count!);
 }
 const patterns = full
   ? []

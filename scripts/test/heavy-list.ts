@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Regenerate test/heavy-tests.txt, the tests that `npm test` skips and
-// `npm run test:full` runs, from a durations JSON (durations.mjs).
+// `npm run test:full` runs, from a durations JSON (durations.ts).
 //
-//   node scripts/test/heavy-list.mjs [--threshold <ms>] [--durations <json>]
+//   node scripts/test/heavy-list.ts [--threshold <ms>] [--durations <json>]
 //     [--out <file>]
 //
 // Every test that took at least the threshold is listed. A file whose tests
@@ -11,6 +11,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import type { DurationsSummary, ListedUnit } from "./durations.ts";
+
+/** A listed unit at or over the threshold, with its test file. */
+interface HeavyTest extends ListedUnit {
+  file: string;
+}
 
 const DEFAULTS = {
   threshold: "2000",
@@ -18,11 +24,14 @@ const DEFAULTS = {
   out: "test/heavy-tests.txt",
 };
 
-const escapeRegExp = (text) =>
+const escapeRegExp = (text: string) =>
   text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&").replace(/\n/g, "\\n");
 
 /** The skip patterns for one durations summary, slowest first. */
-export function heavyTests(summary, thresholdMs) {
+export function heavyTests(
+  summary: DurationsSummary,
+  thresholdMs: number,
+): HeavyTest[] {
   if (thresholdMs < summary.listFloorMs)
     throw new Error(
       `threshold ${thresholdMs} ms is below the summary's listing floor of ${summary.listFloorMs} ms`,
@@ -35,14 +44,14 @@ export function heavyTests(summary, thresholdMs) {
   return heavy.sort((a, b) => b.ms - a.ms);
 }
 
-function render(heavy, thresholdMs, source) {
+function render(heavy: HeavyTest[], thresholdMs: number, source: string) {
   const lines = [
     "# Tests that `npm test` skips and `npm run test:full` runs: one anchored",
     "# --test-skip-pattern per line, matched against the test's full name",
     "# (suite names joined by spaces). Generated; do not edit by hand:",
-    `#   node scripts/test/heavy-list.mjs --threshold ${thresholdMs} --durations ${source}`,
+    `#   node scripts/test/heavy-list.ts --threshold ${thresholdMs} --durations ${source}`,
   ];
-  let file = null;
+  let file: string | null = null;
   for (const t of [...heavy].sort(
     (a, b) => a.file.localeCompare(b.file) || b.ms - a.ms,
   )) {
@@ -61,7 +70,9 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     },
   });
   const thresholdMs = Number(values.threshold);
-  const summary = JSON.parse(readFileSync(values.durations, "utf8"));
+  const summary = JSON.parse(
+    readFileSync(values.durations, "utf8"),
+  ) as DurationsSummary;
   const heavy = heavyTests(summary, thresholdMs);
   writeFileSync(values.out, render(heavy, thresholdMs, values.durations));
   const skippedMs = heavy.reduce((s, t) => s + t.ms, 0);

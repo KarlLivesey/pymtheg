@@ -2,7 +2,7 @@
 // The test files of shard i of n, balanced by measured duration
 // (scripts/test/durations.json), one per line, slowest first.
 //
-//   node scripts/test/shard.mjs <i> <n> [--durations <json>]
+//   node scripts/test/shard.ts <i> <n> [--durations <json>]
 //
 // Files are placed slowest first, each on the shard with the least time so
 // far. A shared module's tests (a harness imported by test files) count
@@ -11,10 +11,17 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import type { DurationsSummary } from "./durations.ts";
 
 /** Measured milliseconds per test file. */
-export function fileTimes(summary, files, importsOf) {
-  const times = new Map(files.map((file) => [file, undefined]));
+export function fileTimes(
+  summary: DurationsSummary,
+  files: string[],
+  importsOf: (file: string) => string[],
+): Map<string, number> {
+  const times = new Map<string, number | undefined>(
+    files.map((file) => [file, undefined]),
+  );
   for (const entry of summary.files) {
     // Wall time where measured: a file whose tests run at once takes less
     // than their sum.
@@ -31,13 +38,22 @@ export function fileTimes(summary, files, importsOf) {
   const known = [...times.values()]
     .filter((ms) => ms !== undefined)
     .sort((a, b) => a - b);
-  const median = known.length ? known[Math.floor(known.length / 2)] : 1;
+  const median = known.length ? known[Math.floor(known.length / 2)]! : 1;
   return new Map([...times].map(([file, ms]) => [file, ms ?? median]));
 }
 
+/** One shard: its files and their summed milliseconds. */
+export interface Shard {
+  ms: number;
+  files: string[];
+}
+
 /** The files of each of `count` shards, slowest first within each. */
-export function shards(times, count) {
-  const bins = Array.from({ length: count }, () => ({ ms: 0, files: [] }));
+export function shards(times: Map<string, number>, count: number): Shard[] {
+  const bins = Array.from(
+    { length: count },
+    (): Shard => ({ ms: 0, files: [] }),
+  );
   const order = [...times].sort(
     ([a, x], [b, y]) => y - x || (a < b ? -1 : a > b ? 1 : 0),
   );
@@ -51,22 +67,24 @@ export function shards(times, count) {
 
 /** The files of shard `index` (1-based) of `count`, from the working directory. */
 export function shardFiles(
-  index,
-  count,
+  index: number,
+  count: number,
   durations = "scripts/test/durations.json",
-) {
+): string[] {
   if (!(Number.isInteger(count) && count >= 1 && index >= 1 && index <= count))
     throw Error(`no shard ${index} of ${count}`);
   const files = readdirSync("test")
     .filter((name) => name.endsWith(".test.mjs"))
     .map((name) => `test/${name}`)
     .sort();
-  const imports = (file) =>
+  const imports = (file: string) =>
     [
       ...readFileSync(file, "utf8").matchAll(/from\s+["']\.\/([^"']+)["']/g),
-    ].map((m) => m[1]);
-  const summary = JSON.parse(readFileSync(durations, "utf8"));
-  return shards(fileTimes(summary, files, imports), count)[index - 1].files;
+    ].map((m) => m[1]!);
+  const summary = JSON.parse(
+    readFileSync(durations, "utf8"),
+  ) as DurationsSummary;
+  return shards(fileTimes(summary, files, imports), count)[index - 1]!.files;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
@@ -78,6 +96,6 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   });
   const [index, count] = positionals.map(Number);
   process.stdout.write(
-    shardFiles(index, count, values.durations).join("\n") + "\n",
+    shardFiles(index!, count!, values.durations).join("\n") + "\n",
   );
 }
