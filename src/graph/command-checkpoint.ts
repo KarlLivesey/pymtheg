@@ -53,6 +53,28 @@ export function checkpointFrom(
   recorded: unknown,
   projectId: string | undefined,
 ): CommandCheckpoint | null {
+  // A decoded record is shared and never changed (graphCommandState), so
+  // its check, a whole-tree fingerprint, is made once per project.
+  if (typeof recorded !== "object" || recorded === null)
+    return checkedFrom(recorded, projectId);
+  let checked = checkedRecords.get(recorded);
+  if (!checked)
+    checkedRecords.set(
+      recorded,
+      (checked = new Map<string | undefined, CommandCheckpoint | null>()),
+    );
+  if (!checked.has(projectId))
+    checked.set(projectId, checkedFrom(recorded, projectId));
+  return checked.get(projectId)!;
+}
+const checkedRecords = new WeakMap<
+  object,
+  Map<string | undefined, CommandCheckpoint | null>
+>();
+function checkedFrom(
+  recorded: unknown,
+  projectId: string | undefined,
+): CommandCheckpoint | null {
   try {
     const value = recorded as Partial<CommandCheckpoint> | null;
     if (

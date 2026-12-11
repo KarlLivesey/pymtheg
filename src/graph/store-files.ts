@@ -2,6 +2,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { compare, validateResult } from "./identity.js";
 import { count } from "./work.js";
+import { fileSummaryIndex } from "./store-schema.js";
 import type {
   ContextFile,
   FactsText,
@@ -180,15 +181,22 @@ export function fileSummaries(db: DatabaseSync): {
     }))
     .sort((a, b) => compare(a.path, b.path));
 }
-export function isParseFailure(db: DatabaseSync, path: string): boolean {
-  return !!db
-    .prepare(
-      `SELECT p.path FROM graph_parse_failures p JOIN graph_files f ON f.path=p.path
-        WHERE p.path=? AND f.status='failed'
+/**
+ * Whether file row `f` is a cacheable parse failure: failed with content,
+ * and marked under the hash, module and version it is stored with. Every
+ * value it reads is in the graph_file_summary index.
+ */
+const cacheableFailure = `f.status='failed'
         AND p.hash=json_extract(f.body,'$.hash')
         AND p.module=json_extract(f.body,'$.module')
         AND p.version=json_extract(f.body,'$.version')
-        AND coalesce(json_extract(f.body,'$.result.failureKind'),'content')='content'`,
+        AND coalesce(json_extract(f.body,'$.result.failureKind'),'content')='content'`;
+export function isParseFailure(db: DatabaseSync, path: string): boolean {
+  return !!db
+    .prepare(
+      `SELECT p.path FROM graph_parse_failures p
+        JOIN graph_files f${fileSummaryIndex(db)} ON f.path=p.path
+        WHERE p.path=? AND ${cacheableFailure}`,
     )
     .get(path);
 }
@@ -239,6 +247,19 @@ export function hasFilesUnder(db: DatabaseSync, folder: string): boolean {
 }
 /** Command preflight reads metadata without returning source text or parse facts. */
 export function fileInventory(db: DatabaseSync, path?: string) {
+  const one = path === undefined ? [] : [path];
+  // The cacheable failures in one read of the failure markers, each
+  // compared with its file's summary in the covering index.
+  const cacheable = new Set(
+    db
+      .prepare(
+        `SELECT p.path AS path FROM graph_parse_failures p
+        JOIN graph_files f${fileSummaryIndex(db)} ON f.path=p.path
+        WHERE ${cacheableFailure}${path === undefined ? "" : " AND p.path=?"}`,
+      )
+      .all(...one)
+      .map((row) => row.path as string),
+  );
   return db
     .prepare(
       `SELECT path,status,json_extract(body,'$.hash') AS hash,
@@ -247,7 +268,7 @@ export function fileInventory(db: DatabaseSync, path?: string) {
       json_extract(body,'$.result.diagnostics[0]') AS diagnostic
       FROM graph_files ${path === undefined ? "" : "WHERE path=?"} ORDER BY path`,
     )
-    .all(...(path === undefined ? [] : [path]))
+    .all(...one)
     .map((row) => ({
       path: row.path as string,
       hash: row.hash as string,
@@ -261,8 +282,7 @@ export function fileInventory(db: DatabaseSync, path?: string) {
           : (JSON.parse(
               row.diagnostic as string,
             ) as GraphFile["result"]["diagnostics"][number]),
-      cacheable:
-        row.status === "failed" && isParseFailure(db, row.path as string),
+      cacheable: cacheable.has(row.path as string),
     }));
 }
 export function contextInventory(db: DatabaseSync) {

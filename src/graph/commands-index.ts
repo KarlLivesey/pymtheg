@@ -286,8 +286,6 @@ export async function runCommandIndex(
       readMetadata(currentStore),
     );
     const { stale } = staleFilesOf(root, inventory, metadata, registry);
-    const fingerprint = () =>
-      input.fingerprintOf(currentStore.projectId, inventory, metadata);
     if (
       !stale.length &&
       input.rustSettingsCurrent() &&
@@ -299,6 +297,11 @@ export async function runCommandIndex(
         // A checkpoint just before the completion is written: a cancel
         // acknowledged by now leaves the index incomplete.
         signal.throwIfAborted();
+        const fingerprint = input.fingerprintOf(
+          currentStore.projectId,
+          inventory,
+          metadata,
+        );
         const written = graphStore.completeGraphCommandState(
           currentStore,
           {
@@ -308,13 +311,13 @@ export async function runCommandIndex(
             settings: input.checkpointSettings,
             inventory,
             ...metadata,
-            fingerprint: fingerprint(),
+            fingerprint,
             ...(reportedToolchain ? { toolchain: reportedToolchain } : {}),
           },
           dataVersion,
         );
         if (written && sessionRun) {
-          completeRun(sessionRun, fingerprint());
+          completeRun(sessionRun, fingerprint);
           saveKept(
             sessionRun.session,
             graphStore.publishedCompletionSequence(currentStore),
