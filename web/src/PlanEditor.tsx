@@ -16,26 +16,33 @@ import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
+  newLinkSourceFields,
   planItemSchema,
   planKinds,
   planConnectionKinds,
   type PlanItem,
 } from "../../src/architecture/schema";
 
-/** A record's value, for whether it differs from the one the form opened
- * with. Key order is no difference, and an empty map counts as absent: an
- * empty `sourceSelections` (what a refresh with no source links leaves) is
- * the record without one. Lists keep their order: links and previous IDs
- * are written in order, and previous IDs are oldest first. */
-function planValue(item: PlanItem) {
-  return JSON.stringify(item, (_key, value: unknown) => {
-    if (!value || typeof value !== "object" || Array.isArray(value))
-      return value;
-    const entries = Object.entries(value).sort(([a], [b]) =>
-      a < b ? -1 : a > b ? 1 : 0,
-    );
-    return entries.length ? Object.fromEntries(entries) : undefined;
-  });
+/** A record's value as a save would store it, for whether it differs from
+ * the stored one. Key order is no difference, and the fields a save reads
+ * only for newly added links (a new link is itself a difference) are left
+ * out, as the save drops them. Lists keep their order: links and previous
+ * IDs are written in order, and previous IDs are oldest first. */
+function planValue(item: object) {
+  const dropped = new Set<string>(newLinkSourceFields);
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(item).filter(([key]) => !dropped.has(key)),
+    ),
+    (_key, value: unknown) =>
+      !value || typeof value !== "object" || Array.isArray(value)
+        ? value
+        : Object.fromEntries(
+            Object.entries(value).sort(([a], [b]) =>
+              a < b ? -1 : a > b ? 1 : 0,
+            ),
+          ),
+  );
 }
 
 export function PlanEditor({
@@ -77,8 +84,13 @@ export function PlanEditor({
     // one is typed.
     initial ?? newPlanItem(""),
   );
-  const [openedValue] = useState(() => planValue(item));
-  const changed = recovered || planValue(item) !== openedValue;
+  // The stored record's value, which the session compares with: the one it
+  // opened, or the stored version a resolved conflict continues from. None
+  // is known for a recovered draft, or once the stored record was removed.
+  const [storedValue, setStoredValue] = useState(() =>
+    recovered ? null : planValue(item),
+  );
+  const changed = storedValue === null || planValue(item) !== storedValue;
   // A code item's (or built component's) status comes from its code links:
   // show it read-only beside the design status this form records.
   const shownStatus = useCodeStatus(entitiesRevision)({
@@ -252,6 +264,11 @@ export function PlanEditor({
           local={item}
           onChoose={(revision, current, useCurrent) => {
             onBaseChanged(revision);
+            setStoredValue(
+              current && typeof current === "object"
+                ? planValue(current)
+                : null,
+            );
             if (useCurrent && current && typeof current !== "string")
               setItem(current);
             setError("");

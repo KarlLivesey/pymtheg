@@ -31,6 +31,7 @@ import { documentsWith, prepareDesignSave } from "./prepare-design.js";
 import {
   documentPathProblem,
   documentSchema,
+  newLinkSourceFields,
   planItemSchema,
   planSchema,
   type PlanItem,
@@ -360,8 +361,7 @@ export async function savePlanItem(
         ),
       );
     delete item.sourceReviewSnapshot;
-    delete item.sourceSelectionSnapshot;
-    delete item.sourceSelections;
+    for (const field of newLinkSourceFields) delete item[field];
     delete item.sourceReviewSelection;
     for (const link of item.links) {
       const unchanged = now?.links.some(
