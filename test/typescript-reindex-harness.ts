@@ -197,7 +197,9 @@ export function shapeTest(shape: Shape): void {
           name: shape.name,
           edit: { [shape.file]: shape.edit },
           scoped: shape.visibleScoped ?? scoped,
-          extracted: shape.visibleExtracted,
+          ...(shape.visibleExtracted !== undefined && {
+            extracted: shape.visibleExtracted,
+          }),
         },
       ],
       typescriptModule(),
