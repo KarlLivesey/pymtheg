@@ -1540,6 +1540,36 @@ test("a planning record shows its requirement links to code and their state afte
         now = 2 * vouchLifetimeMs - 1;
         await ok("overview");
         assert.equal(checks(), checked + 2);
+        // A start-up load running many times the vouch's lifetime (100k
+        // records): the folder is checked alongside it, off this thread, and
+        // its vouch is dated from that check's start. The read that waited
+        // for the load checks nothing more, until twice a lifetime after
+        // that check began.
+        {
+          const { shareReadCheck, loadDesignTextForRead } = await import(
+            "../dist/architecture/design-sync.js"
+          );
+          const { vouchChecksAlongside } = await import(
+            "../dist/architecture/design-vouch.js"
+          );
+          const ran = vouchChecksAlongside(app.service.root);
+          let finish;
+          const shared = shareReadCheck(
+            app.service.root,
+            () => new Promise((done) => (finish = done)),
+          );
+          now += 3 * vouchLifetimeMs;
+          const waited = loadDesignTextForRead(app.service.root);
+          await until(() => vouchChecksAlongside(app.service.root) > ran);
+          finish({ result: "current", folders: [""] });
+          assert.deepEqual(
+            [await shared, await waited, checks()],
+            ["current", "current", checked + 3],
+          );
+          now += 2 * vouchLifetimeMs;
+          await ok("overview");
+          assert.equal(checks(), checked + 4);
+        }
         // A folder moved in whole is noticed before its watch is set, and no
         // read is vouched for while a walk sets its watches: not while the
         // walk is held at the folder, nor after a full check that ended with
