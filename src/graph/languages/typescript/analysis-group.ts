@@ -29,6 +29,7 @@ import {
   statistics,
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
+import { flowLimit } from "./checker-bound.js";
 import { sourceOrderCheck } from "./analysis-source-order.js";
 import { groupExtractor } from "./analysis-extract.js";
 import {
@@ -100,6 +101,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
         count++;
     return count;
   };
+  const reportsBefore = flowLimit.reports;
   const checkInOrder = sourceOrderCheck();
   let normal: Session | undefined = openSession(
     roots,
@@ -152,9 +154,6 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       );
     return;
   }
-  // A renewal during initial warm-up saw the same roots in the same order
-  // as a full run. Only a later renewal can depend on which files we extract.
-  const initialRenewals = normal.renewals;
   const { extractWith, unseen } = groupExtractor({
     checkInOrder,
     model,
@@ -263,7 +262,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     if (
       normal.drops ||
       normal.rebuilds ||
-      normal.renewals !== initialRenewals ||
+      normal.renewals ||
       [...unseen].some((asked) => !quiet(asked)) ||
       // The failed-file walk charges every node of the program (C-52):
       // after an edit of the syntax, whether it stays within its budget
@@ -389,8 +388,17 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       ),
     ]);
   }
+  // TS2563 can turn off narrowing for subsequent files on this checker.
+  // A scoped edit might skip the file that triggered it. Keep this fact
+  // on every successful result, including when a neutral program hit it.
+  const flowLimited = flowLimit.reports !== reportsBefore;
   for (const [path, result] of analysed) {
     let final = result;
+    if (flowLimited && result.status !== "failed")
+      final = {
+        ...result,
+        data: { ...(result.data as Record<string, Json>), flowLimited: true },
+      };
     // One rule, one place: a program with a failed file among those it
     // would include flags every link it computed (failed links excepted).
     if (unseen.size && final.status !== "failed")

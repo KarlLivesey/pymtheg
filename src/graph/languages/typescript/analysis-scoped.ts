@@ -87,11 +87,18 @@ export function complete(result: ParseResult): boolean {
   const data = (result.data ?? {}) as {
     analyzer?: unknown;
     compilerBaseline?: unknown;
+    flowLimited?: boolean;
+    byProject?: Record<string, { flowLimited?: boolean }>;
   };
   return (
     result.status !== "failed" &&
     data.analyzer === MODULE_VERSION &&
     data.compilerBaseline === undefined &&
+    !data.flowLimited &&
+    // A limit in just one of several tied projects is stored per project.
+    !(
+      data.byProject && Object.values(data.byProject).some((v) => v.flowLimited)
+    ) &&
     !result.diagnostics.some((item) =>
       /exhausted its stack|overflowed/.test(item.message),
     ) &&
