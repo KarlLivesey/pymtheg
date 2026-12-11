@@ -3,108 +3,137 @@
 # (suite names joined by spaces). Generated; do not edit by hand:
 #   node scripts/test/heavy-list.ts --threshold 2000 --durations scripts/test/durations.json
 
+# test/architecture-heading-identity.test.mjs
+/^Studio keeps a section's links and evidence through anchored renames and edits$/
+
 # test/architecture-import-cli.test.mjs
 /^CLI imports keep separate sources apart and follow a moved source by its ID$/
 /^CLI refresh keeps native plans and needs consent to break their links$/
 
+# test/architecture-import-studio.test.mjs
+/^a document shared by two sources stays until its last source drops it$/
+/^a refresh that meets a local edit shows both versions and applies only the reviewed choice$/
+
+# test/architecture-link-attention.test.mjs
+/^source links, code gaps and retained versions stay distinct through a design change$/
+/^reviewed and newly added links are tracked separately, and any real change is reported$/
+/^a link to a locally kept fork reports upstream changes until reviewed, across restart$/
+
+# test/architecture-link-review.test.mjs
+/^a link reports target changes since it was added until the plan reviews it$/
+
 # test/architecture-mcp.test.mjs
-/^agents search every part of long records in a read-only store without changing it$/
 /^search pages stay pinned to their revision while the architecture changes$/
 
-# test/builtin-backend.test.mjs
-/^default CLI verify and simulate need no external program on PATH$/
+# test/architecture-planning.test.mjs
+/^stale and recovered edits merge unrelated changes and refuse same-record conflicts$/
+/^edits that would overwrite, duplicate or silently break records are refused$/
 
 # test/cli.test.mjs
-/^CLI CLI and MCP report the same located design errors and pending obligations; verify's exit status answers for its entry$/
-/^CLI invocation failures explain the action on stderr without raw errors$/
-/^CLI graph help lists every action, a graph action alone points to it, and every command accepts help before validating its missing arguments$/
-/^CLI a full stdout fails the command with the reason; a full stderr does not$/
+/^CLI and MCP report the same located design errors and pending obligations$/
+/^invocation failures explain the action on stderr without raw errors$/
 
 # test/code-links.test.mjs
-/^code links requirement ↔ Go\/Rust\/TypeScript links: states, rebuild, removal and history$/
-/^code links link CLI: text and JSON shapes, exit codes, nothing created on ambiguity$/
-/^code links fingerprint: attributes above a symbol count \(Rust #\[\.\.\.\], Go \/\/go:\), literal contents count; formatting, comments and doc comments do not$/
-/^code links a genuine file move is moved; check fails until refreshed unless --allow-moved; errors carry machine-readable codes; impact names callers it did not follow$/
-/^code links TypeScript links to nested callbacks and object members keep their declarations after unrelated insertions$/
-/^code links two link writers wait for a held planning lock and both succeed$/
+/^link CLI: text and JSON shapes, exit codes, nothing created on ambiguity$/
+/^requirement ↔ Go\/Rust\/TypeScript links: states, rebuild, removal and history$/
+/^TypeScript links to nested callbacks and object members keep their declarations after unrelated insertions$/
+/^a genuine file move is moved; check fails until refreshed unless --allow-moved$/
+/^two link writers wait for a held planning lock and both succeed$/
+/^attributes above a symbol are fingerprinted \(Rust #\[\.\.\.\], Go \/\/go:\), doc comments are not$/
+/^errors carry machine-readable codes; impact names callers it did not follow$/
 
 # test/contracts-regeneration.test.mjs
 /^scaffold --manifest\/--check: saves a baseline, reports drift and design errors, never replaces it from a broken design$/
 
-# test/design-edits.test.mjs
-/^over MCP, agents preview operation, resource and machine edits and recheck them unsaved$/
-
-# test/format.test.mjs
-/^fmt reports the first syntax error by line and never writes a malformed file$/
-
-# test/graph-auto-sync.test.mjs
-/^a running MCP server keeps the graph equal to a cold index as files change$/
+# test/declarations.test.mjs
+/^over MCP, agents fill every declaration template and use unsaved type buffers without writing files$/
 
 # test/graph-cli-stop.test.mjs
-/^graph CLI stop a reader that closes during the drain: the command's own exit code, no error on stderr$/
-/^graph CLI stop the CLI can always be stopped: a second signal while its output drains to a reader that never reads ends it with 130$/
-/^graph CLI stop a stop at after-completion: exit 0, status complete$/
-/^graph CLI stop a stop at after-metadata: exit 130, status incomplete$/
-
-# test/graph-command-review.test.mjs
-/^real Rust and TypeScript stored unresolved target hints are visible as possible callers$/
+/^the CLI can always be stopped: a second signal while its output drains to a reader that never reads ends it with 130$/
+/^a reader that closes during the drain: the command's own exit code, no error on stderr$/
+/^a stop at after-completion: exit 0, status complete$/
+/^a stop at after-metadata: exit 130, status incomplete$/
 
 # test/graph-command-toolchain.test.mjs
-/^on: graph index reports the route; graph callers shows an upgraded link and its origin; toggling the setting off and on again re-syncs each time$/
+/^on: graph index reports the route; graph callers shows an upgraded link and its origin$/
+/^toggling the setting on -> off -> on re-syncs each time$/
+/^an edit only the toolchain sees \(a replace target outside the project\) shows in the next query$/
 
 # test/graph-command-usability.test.mjs
-/^one mixed project: UTF-16 columns and CRLF lines; truncated, ambiguous, absent and bounded answers; path:line and qualified selectors; stale no-sync snapshots; ASCII-folded search ranking$/
+/^valid truncated, ambiguous, absent and bounded answers succeed, with explicit returned counts and final text notice$/
+/^locations use 1-based UTF-16 columns and CRLF lines for symbols, links and nested endpoints$/
+/^all symbol-taking routes accept path:line and recorded qualified identities; same-line siblings remain ambiguous$/
+/^search folds ASCII by default and ranks exact, prefix, then substring deterministically$/
 
 # test/graph-command.test.mjs
-/^mixed graph commands expose exact selections, certainty, failed files and JSON\/text for every subcommand; bounds never make a result definite; queries sync content changes, and no-sync and status report them$/
+/^mixed graph commands expose exact selections, certainty, failed files and JSON\/text for every subcommand$/
 /^missing index is read-only for status\/no-sync; legacy state is ignored and invalid CLI invocations are explicit JSON errors$/
+/^queries sync content changes; no-sync and status report hashes, additions, removals, context and version changes$/
+
+# test/graph-go-elements-fields.test.mjs
+/^a requirement link to an anonymous struct's field keeps its anchor; renaming the owner is missing$/
 
 # test/graph-go-incremental.test.mjs
 /^every edit re-indexes to what a cold index of the edited tree stores$/
 
-# test/graph-go-reindex.test.mjs
-/^Go: incremental re-index equals a cold index after every kind of edit$/
+# test/graph-go-modules.test.mjs
+/^imports follow the go command: required modules only, a go\.mod at the replacement, one provider, a buildable file$/
+
+# test/graph-go-parens.test.mjs
+/^redundant parentheses do not change the graph$/
 
 # test/graph-go-toolchain.test.mjs
-/^upgrades: inferred types, generics, promotion; interface calls confirmed; verified implements; a package with a type error and its importers stay source-only; the project is never written and no run directory is left behind$/
+/^the project is never written, and no run directory is left behind$/
+/^a disagreement is recorded and the toolchain's target used$/
+/^upgrades: inferred types, generics, promotion, and a verified implementer set$/
+/^a vendored module's import and calls are consistent definite links$/
+/^a package with a type error: it and its importers stay source-only; no implementer sets$/
+/^a cgo file and a build-tagged file are outside the configuration, source-only$/
 
 # test/graph-index-ownership.test.mjs
-/^index ownership go: a run paused after parsing an export's removal writes nothing once the file is restored and a syncing query found it current$/
-/^index ownership three runs: an older capture and a taken-over run resumed B, A leave the third run's complete result$/
-/^index ownership a run killed at after-claim needs at most one more index$/
-/^index ownership a run killed at before-publish needs at most one more index$/
-/^index ownership go: a run paused after its walk never deletes a file another run indexed meanwhile$/
-/^index ownership a run killed at after-parse needs at most one more index$/
-/^index ownership go: a run held after its capture check: a concurrent index never answers complete over a stale store$/
-/^index ownership go: a run's late completion leaves a newer, still running run's mark alone$/
+/^go: a run held after its capture check: a concurrent index never answers complete over a stale store$/
+/^typescript: a run paused after parsing an export's removal writes nothing once the file is restored and a syncing query found it current$/
+/^rust: a run paused after parsing an export's removal writes nothing once the file is restored and a syncing query found it current$/
+/^three runs: an older capture and a taken-over run resumed B, A leave the third run's complete result$/
+/^go: a run paused after parsing an export's removal writes nothing once the file is restored and a syncing query found it current$/
+/^a run killed at before-publish needs at most one more index$/
+/^a run killed at after-claim needs at most one more index$/
+/^a run killed at after-parse needs at most one more index$/
+/^go: a run paused after its walk never deletes a file another run indexed meanwhile$/
+/^go: a run's late completion leaves a newer, still running run's mark alone$/
 
 # test/graph-index-runs.test.mjs
-/^graph index launched twice at once from the command path: one run is taken over, and its command runs again and completes$/
+/^graph index launched twice at once from the command path: one completes, the other ends with a clear message$/
 
 # test/graph-index-session.test.mjs
 /^seeded edits through one production session each equal a cold index$/
+/^a session's Go inputs follow added, renamed and rewritten files; each step equals cold$/
+/^another process's complete index between the session's completion read and its baseline drops what the session kept$/
 
 # test/graph-reindex-equality.test.mjs
 /^TypeScript: incremental re-index equals a cold index after every kind of edit$/
-/^Rust: incremental re-index equals a cold index after every kind of edit$/
 /^TypeScript with installed declarations: a re-index equals a cold index, also after metadata-only changes$/
+/^Go: incremental re-index equals a cold index after every kind of edit$/
+/^Go: method sets, embedding, imports, test files and build variants agree with cold$/
+/^Rust: incremental re-index equals a cold index after every kind of edit$/
+/^Go: re-indexes see edits across saves with the same size and time, renames and checkouts$/
+/^a no-edit index writes nothing and answers beside another writer$/
 
 # test/graph-reindex-kill.test.mjs
 /^TypeScript: a re-index killed at its first, middle or last write is repaired by the next one$/
 /^Rust: a re-index killed at its first, middle or last write is repaired by the next one$/
 /^Go: a re-index killed at its first, middle or last write is repaired by the next one$/
 
+# test/graph-review.test.mjs
+/^A10: production discovery hides test-only languages, including the toy, even from an unrelated working directory$/
+
 # test/graph-rust-finishing.test.mjs
-/^Rust finishing graph index handles SIGINT during a CPU-bound Rust analyze worker$/
-/^Rust finishing graph index handles SIGTERM during a CPU-bound Rust analyze worker$/
-/^Rust finishing overlapping globs stay bounded during derive-helper and call lookup$/
-/^Rust finishing derive helpers inspect globs in the module that declares them$/
-/^Rust finishing serde's alternate internals path with an uncaptured arm stays unproved$/
-/^Rust finishing a path beyond the existing import depth boundary has an explicit reason$/
+/^graph index handles SIGINT during a CPU-bound Rust analyze worker$/
+/^graph index handles SIGTERM during a CPU-bound Rust analyze worker$/
+/^overlapping globs stay bounded during derive-helper and call lookup$/
 
 # test/graph-rust-grammar.test.mjs
 /^every grammar fixture is valid Rust \(rustc, its edition\)$/
-/^readable grammar fixtures give their symbols and links$/
 
 # test/graph-rust-library-owners.test.mjs
 /^with rust-analyzer: a blanket impl is withheld and a concrete owner is offered$/
@@ -116,58 +145,60 @@
 /^trusted selected host binary reuses, invalidates and restores whole-checkout links$/
 
 # test/graph-rust-toolchain-integrity.test.mjs
-/^Rust toolchain integrity with real tools: a warm index reuses only the verified graph and exact compiler cache$/
-/^Rust toolchain integrity default indexing and queries never spawn tools from inside the checkout$/
+/^with real tools: a warm index reuses only the verified graph and exact compiler cache$/
+/^default indexing and queries never spawn tools from inside the checkout$/
 
 # test/graph-rust-toolchain-real.test.mjs
-/^real Rust toolchain real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows$/
-/^real Rust toolchain real rust-analyzer: a workspace with a proc macro and a build script is used, upgrades links and writes nothing to the project$/
+/^real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows$/
+/^real rust-analyzer: a workspace with a proc macro and a build script is used, upgrades links and writes nothing to the project$/
 
 # test/graph-rust-toolchain-runs.test.mjs
-/^Rust toolchain runs cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again; an edit that makes the route partial leaves no earlier outcome and the rows equal a cold index$/
-/^Rust toolchain runs C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before; contents that do not match the recorded commit are refused and source-only rows stand$/
+/^cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again$/
+/^C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before$/
+/^an edit that makes the route partial leaves no earlier outcome; the rows equal a cold index$/
+/^C-109: Git-link contents that do not match the recorded commit are refused; source-only rows stand$/
+/^C-43 source-first: removing all Rust source deactivates its route and never serves old toolchain facts$/
 /^the run limit: a hang past the limit \(a controlled clock\) makes the route unavailable, not stuck$/
-/^source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once; removing all Rust source deactivates its route and never serves old toolchain facts \(C-43\)$/
-/^Rust toolchain runs cancellation: aborting the index ends a rust-analyzer that never finishes and leaves nothing running, also before it has opened its pipe$/
 
 # test/graph-rust-toolchain.test.mjs
-/^Rust toolchain route gates: a symbol of the wrong kind, defined more than once, a trait-method declaration, a local binding or two symbols at the site takes no answer$/
-/^Rust toolchain route a module behind a non-default feature: off by default its links name the feature and setting; opted in, an all-features pass answers it and each answer records its configuration$/
-/^Rust toolchain route build scripts: an unfinished one withholds only the answers in or through its package$/
-/^Rust toolchain route D24: an unresolved link answered with a standard-library item becomes a library target keyed by the unit and declaring path, with the written path; an answer in another dependency is decided for this configuration and labelled dependency-on-trace \(D17\); with no setting the index stores no toolchain data$/
-/^Rust toolchain route partial: offline cargo metadata fails, or a proc macro fails to expand; no answer is applied$/
-/^Rust toolchain route unavailable: no rust-analyzer, no rust-src, no Cargo\.toml, a missing configured binary$/
-/^Rust toolchain route gates: no answer inside code rust-analyzer reports inactive for its configuration$/
-/^Rust toolchain route gates: a source-only target the toolchain disagrees with is kept and counted, whether a library or a checkout target$/
-/^Rust toolchain route gates: a checkout answer at the link's own name site upgrades an unresolved link and records it; a confirming answer only marks the link$/
-/^Rust toolchain route graph answers report the Rust route's state beside Go's$/
+/^partial: offline cargo metadata fails, or a build script does not finish; no answer is applied$/
+/^unavailable: no rust-analyzer, no rust-src, no Cargo\.toml, a missing configured binary$/
+/^D24, D17 clarified: an answer in a dependency other than std, core and alloc is decided for this configuration and labelled dependency-on-trace$/
+/^D24: an unresolved link answered with a standard-library item becomes a library target keyed by the unit and declaring path, with the written path$/
+/^gates: a checkout answer at the link's own name site upgrades an unresolved link and records it; a confirming answer only marks the link$/
+/^graph answers report the Rust route's state beside Go's$/
+/^gates: a source-only target the toolchain disagrees with is kept and counted, whether a library or a checkout target$/
+/^gates: two symbols at the site takes no answer$/
+/^gates: a trait-method declaration \(dispatch\) takes no answer$/
+/^gates: a symbol defined more than once in the index takes no answer$/
+/^gates: a local binding takes no answer$/
+/^gates: a symbol of the wrong kind \(a module for a call\) takes no answer$/
 
 # test/graph-stable-failures.test.mjs
 /^warm Go\/Rust\/JS\/TS content failures skip indexing, remain named, and each edit invalidates only that source$/
+/^module-version changes retry stored JS\/TS content failures; context changes rebuild analysis$/
+/^unclassified\/context-dependent analysis failures, thrown analysis and bad output remain retryable$/
 
 # test/graph-typescript-analysis-path.test.mjs
 /^the real CLI reports each TypeScript path, and none for Go, in JSON and text$/
+/^the index report names the TypeScript analysis path$/
 
-# test/graph-typescript-commonjs.test.mjs
-/^CommonJS destructuring proves the written export and leaves rest, nesting and defaults open$/
-/^a locally bound require, module or exports is not CommonJS$/
-
-# test/graph-typescript-config-bases.test.mjs
-/^settings from a base config the extends chain names: paths alias$/
+# test/graph-typescript-bundler-require.test.mjs
+/^a free require in an ES module is linked but flagged as a bundler assumption$/
 
 # test/graph-typescript-configs.test.mjs
+/^the nearest containing config owns a file: root depth is zero$/
 /^a broken config fails only the files it governs and is never silently ignored$/
 
 # test/graph-typescript-deno-imports.test.mjs
 /^a manual-mode link to a captured workspace package gives its string export$/
 /^absent to external and external to present updates match a cold index$/
-/^Deno package aliases and scoped maps select the actual registry or checkout file$/
-/^deferred dynamic imports use the captured Deno specifier map$/
 
 # test/graph-typescript-deno.test.mjs
-/^Deno self-imports preserve map precedence and refresh when an export changes$/
 /^an update that moves the Deno or TypeScript boundary matches a cold index$/
-/^Deno self-imports select only captured string exports$/
+/^Deno self-imports preserve map precedence and refresh when an export changes$/
+/^Deno exclusions that cannot be read exactly exclude nothing$/
+/^a Deno-excluded file owned by a TypeScript config takes that config's route$/
 
 # test/graph-typescript-emit.test.mjs
 /^a missing declaration follows its exact emit path and the barrel's renamed exports$/
@@ -176,60 +207,183 @@
 /^a config edit re-decides JavaScript syntax failures, and the update matches a cold index$/
 
 # test/graph-typescript-failures.test.mjs
+/^a failed-file walk that reaches its budget leaves the program's links unresolved, and links into the failed file keep their cause$/
+/^a file whose flow analysis would not return fails with that reason, and the rest is read$/
 /^a compiler assertion fails only the file it was analysing; what it declares is never guessed$/
+/^members of a namespace inside a block belong to the next container out$/
+/^loops whose flow analysis returns are not failed$/
 
 # test/graph-typescript-globals.test.mjs
-/^an expected missing global type package withholds global answers$/
+/^an expected missing global type package keeps overlapping runtime declarations open; another missing one withholds globals$/
+/^Node evidence from sibling files and missing package types applies to the compiler program$/
+/^Node runtime evidence in a JavaScript file keeps shared globals open$/
 
 # test/graph-typescript-imports-calls.test.mjs
-/^a directly invoked function literal owns its body and receives the call$/
 /^deferred dynamic imports withhold targets for missing and failed modules$/
+/^a directly invoked function literal owns its body and receives the call$/
+/^overloads are one symbol with a definite target; repeated JS declarations keep ordinals$/
+/^namespace imports and export \* as ns resolve member calls to the original declaration$/
+/^calls follow the checker: locals shadow imports, unions give candidates, any stays unresolved$/
+/^default imports under another name resolve; a named import of a default-only export does not$/
+/^calls to a constant factory can select its single returned literal$/
+/^extends and implements resolve to checkout definitions and named outside imports$/
 /^deferred dynamic imports resolve literal modules and keep ordinary calls$/
+/^JSX components link to the component; intrinsic elements and unknown components do not resolve$/
+/^barrel chains resolve to the original declaration, never to a same-named look-alike$/
+/^relative imports resolve to the module; a missing relative file stays unresolved$/
+
+# test/graph-typescript-installed-globals.test.mjs
+/^an augmentation does not own a synthetic default export$/
+/^a global whose variable declarations disagree on the type is not a merged global; one that agrees is$/
+/^a merged global beside an unread file stays withheld$/
 
 # test/graph-typescript-installed-projects.test.mjs
-/^an installed override wins over an inferred workspace package$/
-/^workspace resolution keeps installed versions separate and blocks escaping symlinks$/
 /^a config extended by package name through an installed workspace link is read, in any folder; an absent one stays incomplete$/
+/^an installed override wins over an inferred workspace package$/
+/^a physical workspace link follows Astro's declaration-only subpath layout$/
+/^a base config that projects only extend does not compete for their files \(solution with build and spec configs\)$/
+/^a physical workspace link with an unbuilt entry names the missing output$/
+/^two project configs that bind different test globals stay undecided, even beside a shared base$/
+/^workspace resolution keeps installed versions separate and blocks escaping symlinks$/
 
 # test/graph-typescript-installed.test.mjs
 /^installed declarations prove members and versions without adding checkout facts$/
-/^Deno manual mode uses an installed ESM declaration when both routes agree$/
 /^installed declarations prove a detached call, a mapped member and a factory's declared return type$/
+/^Deno manual mode uses an installed ESM declaration when both routes agree$/
+/^same-named installed factory declarations keep separate direct and union targets$/
+/^a qualified installed type uses its declaration without a runtime receiver$/
+/^a named re-exported namespace keeps its installed binding even beside a failed source$/
 
 # test/graph-typescript-keys.test.mjs
 /^inserting, removing and reordering same-named and anonymous siblings equals cold after every re-index$/
 /^a body edit leaves the other files' stored rows and the file's other keys as they were$/
 /^a file in two programs has the same keys, and links from both resolve to it$/
+/^an unrelated edit leaves the keys, identities and ids of a renamed file's scoped symbols as they were$/
+/^keys are unique name paths; later same-named and anonymous siblings, and renamed JavaScript names, take ~n in source order$/
+
+# test/graph-typescript-literal-members.test.mjs
+/^a call on a member of a type literal links to that member, as an interface member's does$/
+/^type literals with the same member names stay distinct; a written union is a candidate set$/
+/^an unverified receiver keeps the interface declaration and withholds the class member$/
+/^object-literal members: equal names stay distinct; spread, computed keys and reduced unions give no wrong definite link$/
+/^a computed union of identical type literals is never one definite member$/
+/^members of type literals in parameters and nested type positions are targets$/
+/^no step kind gives a definite link to one of two producers$/
+/^a member of a literal bound to a name, through a value that can change, is not one definite link$/
+/^a call that is not on a declared member of a literal stays unlinked$/
 
 # test/graph-typescript-members.test.mjs
 /^writes to a module binding withhold only the affected member names$/
 /^package members use their declarations through returns and re-exports$/
+/^object-member calls account for every explicit producer and withhold opaque ones$/
+/^checkout member chains use typed declarations and preserve open receivers$/
+/^static object destructuring follows factory members and reachable defaults$/
+
+# test/graph-typescript-packages.test.mjs
+/^bundled declarations prove the owner of an existing runtime use$/
+/^npm aliases and captured workspace catalogs prove the registry name and exact pin$/
+/^bare packages need positive route evidence and builtin polyfills keep both routes$/
+/^missing packages prove imports and namespace exports at their lexical bindings$/
+/^captured declarations prove an inherited package member and preserve project augmentations$/
+
+# test/graph-typescript-reindex.test.mjs
+/^TypeScript re-index equals cold: an exported signature$/
+/^TypeScript re-index equals cold: a re-export chain$/
+/^TypeScript re-index equals cold: an inferred return type changed by a body edit$/
+/^TypeScript re-index equals cold: a module augmentation$/
+/^TypeScript re-index equals cold: declaration merging$/
+/^TypeScript re-index equals cold: an enum member$/
+/^TypeScript re-index equals cold: a class member used through inheritance elsewhere$/
+/^TypeScript re-index equals cold: a default export$/
+/^TypeScript re-index equals cold: overloads$/
+/^TypeScript re-index equals cold: export \*$/
+/^TypeScript re-index equals cold: a JavaScript file with JSDoc types$/
+/^TypeScript re-index equals cold: a workspace package$/
+/^TypeScript re-index equals cold: a file of two tied projects$/
+/^TypeScript re-index equals cold: a project reference reads the edited file's source$/
+/^TypeScript re-index equals cold: a type-only import$/
+/^TypeScript re-index equals cold: a broken config elsewhere, retried on every index$/
+/^TypeScript re-index equals cold: the body of an exported arrow function$/
 
 # test/graph-typescript-scope-oracle.test.mjs
 /^the require scope analysis and the emitted links agree with Node on every corpus site$/
 
+# test/graph-typescript-sources.test.mjs
+/^a project with more source than one program may hold leaves out its largest files, failed with the reason$/
+/^a byte-order mark starts a manifest or a source; anywhere else a manifest is unreadable$/
+/^the ordinary graph command preserves UTF-16 byte hashes and source spans$/
+/^compiler baselines recover their sections; a bad section keeps its diagnostic; malformed JavaScript fails$/
+/^the program budget counts the checkout files a program imports, not only its roots$/
+
+# test/graph-typescript-symbols-scope.test.mjs
+/^lexical references and calls use the declaration in the checker's scope$/
+/^symbols cover the declaration kinds with scoped identities and exact UTF-16 ranges$/
+/^recorded generic references identify their owner and the precise binding$/
+/^unnamed JSDoc function type parameters do not stop symbol extraction$/
+/^unresolved reasons say why$/
+/^constructor parameter properties are class properties$/
+
 # test/graph-typescript-workspaces.test.mjs
 /^pnpm subpath exports and checkout path dependencies use TypeScript's resolution mode$/
 /^workspace packages resolve to project source; an undeclared package directory does not$/
+/^directory imports follow NodeNext in a ts file in a commonjs package$/
+/^directory imports follow Node16 in a ts file in a module package$/
+/^a TypeScript project reference can redirect a missing workspace declaration to its source$/
+/^directory imports follow Node16 in a cts file in a module package$/
+/^Turborepo-style workspaces with identical package IDs keep their own imports$/
 
 # test/graph-typescript.test.mjs
 /^TypeScript module passes the conformance kit on the hard-case sample$/
 
 # test/graph-write-ahead-log.test.mjs
 /^an index killed at "file" is repaired by the next run to exactly a clean index$/
+/^an index killed at "resolved" is repaired by the next run to exactly a clean index$/
+/^an index killed at "complete" is repaired by the next run to exactly a clean index$/
+/^power loss: a cold index loses its unsynced log tail mid-frame, reports incomplete and is repaired$/
+/^an index killed at "open" is repaired by the next run to exactly a clean index$/
+/^power loss: an edit's re-index that loses its whole log returns to the previous complete index, which is reported stale and repaired$/
+
+# test/graph.test.mjs
+/^resolution failures stay unresolved and retry without reparsing; foreign\/duplicate targets are rejected$/
+/^failed and partial parses are recorded and reported, including unchanged partials$/
+/^module revision invalidates cache, malformed facts fail explicitly, store rejects invalid replacements atomically$/
 
 # test/hints.test.mjs
 /^printed verify commands keep --scenario only for the scenario's own machine, and run as pasted$/
 
+# test/implementation-drift.test.mjs
+/^comparison HTTP is read-only and retains explicit legacy limits$/
+/^compares exact retained source and repeated call sites; one review preserves the other warning$/
+/^dependency drift persists, compares actual retained source and clears only on explicit link review$/
+
+# test/implementation-gaps.test.mjs
+/^retained design source and live drift agree across gaps, comparison and MCP$/
+
 # test/implementation-mcp.test.mjs
+/^real MCP retains code versions, pages both graphs and records explicit stub links$/
+/^C-44: a failing first observe or link initialises nothing and records no answer; project_info reports trust$/
 /^CLI and MCP produce explicit implementation checks without writing source$/
+/^MCP lists pinned candidate files before a workspace exists, then captures selected code$/
+
+# test/implementation-observe.test.mjs
+/^oversized code is named and omitted while good files retain exact source and coverage$/
+/^observation CLI captures real code without executing it or modifying the source$/
+
+# test/implementation-process.test.mjs
+/^a native fatal child signal falls back without aborting its caller or changing source$/
+
+# test/implementation-storage.test.mjs
+/^retained parts deduplicate repeated captures and survive portable history and scope removal$/
+
+# test/implementation-versions.test.mjs
+/^Studio and HTTP version search read metadata without changing retained history$/
+
+# test/implementation-workspace.test.mjs
+/^new links retain their exact reviewed checkpoint without creating no-op history$/
+/^versioned observations and explicit links survive restart and preserve earlier gaps$/
 
 # test/imports.test.mjs
 /^cycles, duplicate declarations and ambiguous imports are diagnosed$/
-
-# test/install.test.mjs
-/^install adds, keeps, refreshes and removes only Pymtheg's entries$/
-/^install\.sh installs a verified release, refuses a mismatch, upgrades with the system shell, keeps one version and uninstalls only its own folder$/
 
 # test/licences.test.mjs
 /^docs\/licences\.md and THIRD-PARTY-NOTICES are up to date with the lockfile and bundle$/
@@ -240,57 +394,64 @@
 
 # test/mcp-docs.test.mjs
 /^every documented MCP call executes as written, including explicit legacy refusals$/
-/^the code guide resource is served, every tool and action it names exists, every tool schema compiles with strict Ajv2020, and every example in it runs as written$/
+/^the code guide resource is served and every example in it runs as written$/
 /^MCP-only design loop: ordinary source edits, diagnostic\/hint, check, try without runId, verify and simulate$/
 
+# test/mcp-graph-children.test.mjs
+/^a CLI graph index stopped by SIGTERM kills its toolchain children$/
+/^cancelling an MCP index ends the Go toolchain and the child it started, and its folder is removed$/
+/^a server that exits with a job running kills its toolchain processes$/
+/^a CLI graph index stopped by SIGINT kills its toolchain children$/
+/^a CLI graph index stopped by SIGHUP kills its toolchain children$/
+
+# test/mcp-graph-jobs.test.mjs
+/^a worker that crashes ends its job; the next job starts a new worker and equals cold$/
+/^a cancel inside a module call ends the worker; the next job repairs the store$/
+
 # test/mcp-graph.test.mjs
-/^stdio mixed init-free graph: every action, certainty classes, failures, paging and auto-sync; oversized names are clipped, exact details page, and wire responses stay bounded$/
+/^stdio mixed init-free graph: every action, certainty classes, failures, paging and auto-sync$/
 /^bounded CLI and MCP file listings keep top-level declarations ahead of nested functions$/
 /^MCP graph jobs are nonblocking, cancellable, bounded, session-owned and confined$/
+/^oversized names are explicitly clipped, exact details page, and wire responses stay bounded$/
 
 # test/mcp-honesty.test.mjs
 /^E: the first MCP planning write initialises the project exactly as pymtheg init would$/
 /^F: callers report the true possible-caller total over MCP, as the CLI does, with a bounded page$/
-/^F: callers count direct calls and calls resolved to several targets in full$/
+/^F: callers count definite and candidate-set totals each in full$/
+/^near matches: a selector that selects nothing suggests, never selects$/
+/^G: messages say what is true$/
 
 # test/mcp-interface.test.mjs
-/^one MCP session: a recipe's actual returned value; virtual files and imports create nothing; standalone shape previews show affected callers; rich interfaces and malformed shapes; reused project types and body-preserving edits; create-only declarations; retained architecture documents; a thousand types paged, then an edit previewed with reverse callers$/
 /^interface search ignores workspace names and relative IDs survive opening the same design elsewhere$/
+/^MCP pages a thousand types and callable IDs, then previews an edit with reverse callers$/
 
 # test/mcp-links.test.mjs
-/^MCP links MCP Go toolchain decisions\/state\/warnings agree with CLI JSON$/
-/^MCP links real stdio links: Go\/Rust\/TS edit-check-refresh; rename suggestions, failures, move confirmation, queries, history and graph rebuild$/
-/^MCP links two stdio servers indexing the same project return completion or actionable retry, then recover$/
-/^MCP links MCP impact names candidate callers it did not follow, and does not promote them; check_design's first response has bounded actionable findings with a read_run continuation; graph and requirement-link selectors and file queries preview the requested failed file first$/
+/^real stdio links: Go\/Rust\/TS edit-check-refresh; rename suggestions, failures, move confirmation, queries, history and graph rebuild$/
+/^MCP Go toolchain decisions\/state\/warnings agree with CLI JSON$/
+/^graph and requirement-link selectors\/file queries preview the requested failed file first$/
+/^two stdio servers indexing the same project return completion or actionable retry, then recover$/
+/^MCP impact names candidate callers it did not follow, and does not promote them$/
 
 # test/mcp-plans.test.mjs
 /^MCP source comparison uses an explicit plan and never treats an absent baseline as unchanged$/
 /^agent checks report affected plans against the proposed source and preserve uninspected scope$/
 
 # test/mcp-runs.test.mjs
+/^real MCP agrees with negative-list trials, surfaces mixed caller findings and retains partial code$/
 /^large project inventories page consistently while source and configuration change$/
 
 # test/mcp.test.mjs
-/^one MCP session: source targets before an architecture store; discovery and check-fix-recheck preserve disk and evidence; every installed language target and no executable plugin path; old results stay source-scoped; verify needs no integration; summaries count replayed failures; a replay-confirmed bad input clears after a buffer-only fix; malformed UTF-8 and escaped paths are refused$/
-
-# test/operation-authoring.test.mjs
-/^an authored operation-rule change reaches every imported caller and their plans without tainting an independent plan$/
+/^modern MCP discovery supports scaffolds and preserves incomplete independent results$/
 
 # test/package-contents.test.mjs
 /^no shipped file carries a private network address or host name$/
 
-# test/plan-versions.test.mjs
-/^plan versions plan versions: built comes from code links; finish needs every item built, dropped or carried$/
-/^plan versions planning records are rows that follow the active revision, filled for an older store on its next write$/
-/^plan versions plan versions: a decision or risk is done when settled; a requirement when what satisfies it is built$/
-/^plan versions drift compares planned connections by kind, and a record's parent with the code's containment$/
-/^plan versions plan versions have no entry limit: 10,001 items page from the store$/
-
-# test/project-dependencies.test.mjs
-/^MCP: the index summary lists what isn't downloaded, and download on index applies and keeps an answer$/
-/^graph index names the packages that aren't downloaded and the command for each install root$/
+# test/project-document-removal.test.mjs
+/^removing the last tracked document produces an explicit refresh instead of an empty-project result$/
 
 # test/project-documents.test.mjs
+/^init can resolve a real document conflict without switching workflows or losing either version$/
+/^explicit documentation import retains source and preserves native planning across refresh$/
 /^CLI init offers a preview, imports only on request and reports unchanged repeats$/
 
 # test/project-init-clean.test.mjs
@@ -300,36 +461,31 @@
 
 # test/project-trust-routes.test.mjs
 /^tool paths: a committed one is ignored, one inside the checkout is refused even from the user's answer$/
-/^graph answers report the trust on this machine; untrusted, Pymtheg starts no rustc and Cargo runs only the user's own toolchain binaries$/
+/^observe starts no Git when untrusted and no repository-configured program when trusted$/
+/^committed settings turn routes off, and trusted routes follow the captured source inventory$/
+/^graph answers report the trust on this machine, and a spy go on PATH starts only when trusted$/
 
 # test/project-trust.test.mjs
-/^pymtheg trust lists answers and --revoke removes one, also for a deleted checkout$/
 /^command-line init: flags answer, no terminal records source only and says so, a clone is asked once$/
 
 # test/r1a-builtin-only.test.mjs
+/^doctor exits 3 when the vendored Rust grammar is corrupt$/
+/^MCP and Studio results carry the same exhaustive field$/
 /^only a completed verify is exhaustive; sampled or stopped searches say they are not$/
+/^doctor exits 3 when an engine probe fails$/
+/^doctor reports the engines, storage and every code graph language as ready$/
 
 # test/r1h-packaging.test.mjs
 /^doctor says how to restore a missing Studio build: reinstall a package, build a checkout$/
-
-# test/scaffold.test.mjs
-/^CLI emits the Go check for a mixed file and refuses the unresolved file$/
-
-# test/schema.test.mjs
-/^CLI JSON satisfies independent published schema for errors, unknowns and costs$/
+/^doctor names a crashed engine worker as a worker failure$/
 
 # test/source-attention.test.mjs
 /^source changes, deletions and parse failures each ask for the right attention, and a review clears it$/
 
 # test/source-contracts.test.mjs
+/^stale source choices are refused, and no plan or new link acknowledges another link's change$/
 /^a source-linked plan keeps its identity and snapshot; live review is read-only and acceptance clears it$/
 
 # test/storage-review.test.mjs
 /^file-scope check\/verify\/simulate leave new storage untouched; project-scope runs$/
-
-# test/studio-architecture-api.test.mjs
-/^a planning record shows its requirement links to code and their state after a re-index$/
-
-# test/typescript-reindex-harness.mjs
-/^TypeScript re-index equals cold: a workspace package with an unbuilt declared entry$/
-/^TypeScript re-index equals cold: an exported signature$/
+/^file-scope check\/verify\/simulate leave old storage untouched; project-scope runs$/
