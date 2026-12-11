@@ -9,7 +9,9 @@ import { prepared } from "./store-schema.js";
 // fingerprint, which covers every row, so equal header text means equal
 // rows. Header and rows are written in one transaction; the claim and the
 // invalidation trigger remove only the header, and rows without a header
-// are never read.
+// are never read. graph_meta `command-rows` names the header the rows were
+// last written with; neither the claim nor the trigger removes it, so a
+// writer that still holds that record writes only the rows that changed.
 
 /** The record's lists stored as rows, each keyed by its records' paths. */
 const rowKinds = ["inventory", "files", "contexts"] as const;
@@ -41,22 +43,47 @@ export function encodeRecord(state: unknown): EncodedRecord {
  */
 export function decodeRecord(encoded: EncodedRecord): unknown {
   const state = JSON.parse(encoded.header) as Record<string, unknown>;
+  // One parse per list: each row text is one JSON value.
   for (const kind of rowKinds)
-    state[kind] = encoded.rows[kind].map(
-      (row) => JSON.parse(row.text) as unknown,
-    );
+    state[kind] = JSON.parse(
+      `[${encoded.rows[kind].map((row) => row.text).join(",")}]`,
+    ) as unknown;
   return state;
 }
 
 /**
- * Makes the stored rows equal `encoded`'s: a row whose text is unchanged
- * is not written, and rows of paths no longer in a list are removed.
+ * Makes the stored rows equal `encoded`'s. `stored`, when given, is what
+ * the rows hold now: only the rows that differ from it are written or
+ * removed. Without it every row is written whose text differs, and rows
+ * of paths no longer in a list are removed.
  */
-export function writeRows(db: DatabaseSync, encoded: EncodedRecord): void {
+export function writeRows(
+  db: DatabaseSync,
+  encoded: EncodedRecord,
+  stored?: EncodedRecord,
+): void {
   const upsert = prepared(
     db,
     "INSERT INTO graph_command_rows VALUES (?,?,?) ON CONFLICT(kind,path) DO UPDATE SET record=excluded.record WHERE record IS NOT excluded.record",
   );
+  if (stored) {
+    const remove = prepared(
+      db,
+      "DELETE FROM graph_command_rows WHERE kind=? AND path=?",
+    );
+    for (const kind of rowKinds) {
+      const before = new Map(
+        stored.rows[kind].map((row) => [row.path, row.text]),
+      );
+      for (const row of encoded.rows[kind]) {
+        if (before.get(row.path) !== row.text)
+          upsert.run(kind, row.path, row.text);
+        before.delete(row.path);
+      }
+      for (const path of before.keys()) remove.run(kind, path);
+    }
+    return;
+  }
   const prune = prepared(
     db,
     "DELETE FROM graph_command_rows WHERE kind=? AND path NOT IN (SELECT value FROM json_each(?))",

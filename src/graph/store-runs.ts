@@ -117,7 +117,9 @@ export function completionSequence(store: SqliteGraphStore): string | null {
  * value it was written from, which its caller still holds. Readers never
  * change the decoded value.
  */
-let decodedState: { text: string; state: unknown } | undefined;
+let decodedState:
+  | { text: string; encoded: EncodedRecord; state: unknown }
+  | undefined;
 const headerQuery =
   "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')";
 export function graphCommandState(store: SqliteGraphStore): unknown {
@@ -130,12 +132,8 @@ export function graphCommandState(store: SqliteGraphStore): unknown {
       const row = store.db.prepare(headerQuery).get();
       if (!row) return null;
       const text = row.value as string;
-      if (decodedState?.text !== text)
-        decodedState = {
-          text,
-          state: decodeRecord(readRecord(store.db, text)),
-        };
-      return decodedState.state;
+      if (decodedState?.text !== text) keepDecoded(readRecord(store.db, text));
+      return decodedState!.state;
     } finally {
       if (own) store.db.exec("COMMIT");
     }
@@ -541,7 +539,23 @@ export function completeGraphCommandStateUnhooked(
       // C-62 (R3): the completion carries the sequence value it was
       // published at; an invalidation removes only the one it observed.
       advanceSequence(store.db);
-      writeRows(store.db, encoded);
+      // The rows as this process last wrote or read them, when they are
+      // still what is stored.
+      const rowsOf = store.db
+        .prepare("SELECT value FROM graph_meta WHERE key='command-rows'")
+        .get()?.value;
+      writeRows(
+        store.db,
+        encoded,
+        rowsOf !== undefined && rowsOf === decodedState?.text
+          ? decodedState.encoded
+          : undefined,
+      );
+      store.db
+        .prepare(
+          "INSERT INTO graph_meta VALUES ('command-rows',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        )
+        .run(body);
       store.db
         .prepare(
           "INSERT INTO graph_meta VALUES ('command-complete',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -576,8 +590,12 @@ export function completeGraphCommandStateUnhooked(
   if (written) keepDecoded(encoded);
   return written;
 }
-/** Decodes the texts this process stored, for the reads that follow. */
+/** Decodes the texts this process stored or read, for the reads that follow. */
 function keepDecoded(encoded: EncodedRecord): void {
   if (decodedState?.text !== encoded.header)
-    decodedState = { text: encoded.header, state: decodeRecord(encoded) };
+    decodedState = {
+      text: encoded.header,
+      encoded,
+      state: decodeRecord(encoded),
+    };
 }
