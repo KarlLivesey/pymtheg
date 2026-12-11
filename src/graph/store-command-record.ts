@@ -2,6 +2,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import { compare } from "./identity.js";
 import { prepared } from "./store-schema.js";
+import {
+  fingerprintHeader,
+  previousFingerprint,
+  recordFingerprint,
+} from "./command-fingerprint.js";
 
 // The stored layout of the command's completion record (C-62): a small
 // header (graph_meta `command-complete`) and one row per path of its
@@ -118,18 +123,60 @@ export function writeRows(
  * walk), and each is rebuilt in that order.
  */
 export function readRecord(db: DatabaseSync, header: string): unknown {
-  const state = headerFields(header);
-  for (const kind of rowKinds) state[kind] = [];
+  return { ...headerFields(header), ...readLists(db) };
+}
+
+function readLists(db: DatabaseSync): Rows {
+  const lists: Rows = { inventory: [], files: [], contexts: [] };
   for (const row of prepared(
     db,
     "SELECT kind,'['||group_concat(record,',' ORDER BY path)||']' AS list FROM graph_command_rows GROUP BY kind",
   ).all()) {
     const kind = row.kind as RowKind;
     if (!rowKinds.includes(kind)) throw Error(`Unknown record row: ${kind}`);
-    state[kind] = JSON.parse(row.list as string) as unknown;
+    lists[kind] = JSON.parse(row.list as string) as { path: string }[];
   }
-  (state.inventory as { path: string }[]).sort((a, b) =>
+  (lists.inventory as { path: string }[]).sort((a, b) =>
     compare(a.path, b.path),
   );
-  return state;
+  return lists;
+}
+
+/** The layout before this one: same rows, another fingerprint. */
+const previousPrefix = "pymtheg.graph-complete/v2\n";
+
+/**
+ * A v2 record re-encoded in this build's layout, when `header` is a v2
+ * header and the stored rows (which the caller has paired with it) verify
+ * under v2's fingerprint: the same values and rows, with this schema id
+ * and this build's fingerprint of them. Undefined for any other header or
+ * a record that does not verify, which then reads as no completion.
+ */
+export function upgradedRecord(
+  db: DatabaseSync,
+  header: string,
+): EncodedRecord | undefined {
+  if (!header.startsWith(previousPrefix)) return undefined;
+  const fields = JSON.parse(header.slice(previousPrefix.length)) as Record<
+    string,
+    unknown
+  >;
+  const lists = readLists(db);
+  const covered = (schema: unknown) =>
+    fingerprintHeader(
+      schema as string,
+      fields.projectId,
+      fields.configuration,
+      fields.settings,
+      fields.counts,
+    );
+  if (
+    fields.schema !== previousPrefix.slice(0, -1) ||
+    previousFingerprint(covered(fields.schema), lists) !== fields.fingerprint
+  )
+    return undefined;
+  // Assigned in place, so the header keeps the field order a write makes.
+  fields.schema = recordSchema;
+  fields.fingerprint = recordFingerprint(covered(recordSchema), lists);
+  return encodeRecord({ ...fields, ...lists });
 }

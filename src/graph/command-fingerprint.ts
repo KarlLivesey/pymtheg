@@ -47,6 +47,34 @@ const keptFingerprints = 4;
 const checkReuse = () =>
   process.env.PYMTHEG_TEST === "1" || process.env.PYMTHEG_CHECK_KEPT === "1";
 
+/** The header fields a fingerprint covers, as the JSON text it hashes. */
+export function fingerprintHeader(
+  schema: string,
+  projectId: unknown,
+  configuration: unknown,
+  settings: unknown,
+  counts: unknown,
+): string {
+  return JSON.stringify({ schema, projectId, configuration, settings, counts });
+}
+
+/**
+ * The fingerprint the v2 record layout carried: the SHA-256 of the header
+ * JSON, then each list's name and its rows' JSON, one per line. Used only
+ * to verify a v2 record before it is re-encoded (store-command-record.ts).
+ */
+export function previousFingerprint(
+  header: string,
+  lists: RecordLists,
+): string {
+  const digest = createHash("sha256").update(header);
+  for (const kind of kinds) {
+    digest.update(kind);
+    for (const row of lists[kind]) digest.update(JSON.stringify(row) + "\n");
+  }
+  return digest.digest("hex");
+}
+
 /**
  * The fingerprint of `header` (JSON text) and `lists`. `base`, when given,
  * is a checked record: its lists hash to its own fingerprint. Chunks of

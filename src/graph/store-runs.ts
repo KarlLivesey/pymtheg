@@ -22,6 +22,7 @@ import {
   decodeRecord,
   encodeRecord,
   readRecord,
+  upgradedRecord,
   writeRows,
   type EncodedRecord,
 } from "./store-command-record.js";
@@ -124,9 +125,11 @@ const rowsQuery = "SELECT value FROM graph_meta WHERE key='command-rows'";
 const headerQuery =
   "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')";
 export function graphCommandState(store: SqliteGraphStore): unknown {
+  const own = !store.db.isTransaction;
+  let upgraded: { from: string; to: EncodedRecord } | undefined;
+  let state: unknown;
   try {
     // The header and its rows, in one snapshot.
-    const own = !store.db.isTransaction;
     if (own) store.db.exec("BEGIN");
     try {
       // An index run that did not finish leaves no complete graph (C-22).
@@ -136,15 +139,57 @@ export function graphCommandState(store: SqliteGraphStore): unknown {
       // Rows pair only with the header they were written with: one another
       // build published over them (another schema's header) is no record here.
       if (store.db.prepare(rowsQuery).get()?.value !== text) return null;
-      if (decodedState?.text !== text)
-        decodedState = { text, state: readRecord(store.db, text) };
-      return decodedState.state;
+      if (decodedState?.text !== text) {
+        // A v2 record that verifies is the same record in this layout.
+        const encoded = upgradedRecord(store.db, text);
+        if (encoded) upgraded = { from: text, to: encoded };
+        decodedState = encoded
+          ? { text, state: decodeRecord(encoded), encoded }
+          : { text, state: readRecord(store.db, text) };
+      }
+      state = decodedState.state;
     } finally {
       if (own) store.db.exec("COMMIT");
     }
   } catch {
     return null;
   }
+  if (upgraded && own && store.indexRun.state === "idle")
+    storeUpgrade(store, upgraded.from, upgraded.to);
+  return state;
+}
+/**
+ * Replaces a verified v2 header with its re-encoding (`upgradedRecord`),
+ * when it still stands paired with its rows: the same publication, so the
+ * rows, the completion sequence and every run mark stay as they are. On a
+ * read-only or busy store nothing is written, and the record is read as
+ * re-encoded until a publication replaces it.
+ */
+function storeUpgrade(
+  store: SqliteGraphStore,
+  from: string,
+  to: EncodedRecord,
+): void {
+  let written = false;
+  try {
+    storeHooks.transaction(store, () => {
+      if (
+        store.db.prepare(headerQuery).get()?.value !== from ||
+        store.db.prepare(rowsQuery).get()?.value !== from
+      )
+        return;
+      store.db
+        .prepare(
+          "UPDATE graph_meta SET value=? WHERE key IN ('command-complete','command-rows')",
+        )
+        .run(to.header);
+      written = true;
+    });
+  } catch {
+    written = false;
+  }
+  if (written && decodedState?.encoded === to)
+    decodedState = { ...decodedState, text: to.header };
 }
 /** Last published Rust route, for recovery after a run invalidates completion. */
 export function lastRustToolchainState(
