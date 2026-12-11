@@ -1,7 +1,7 @@
 # Tests that `npm test` skips and `npm run test:full` runs: one anchored
 # --test-skip-pattern per line, matched against the test's full name
 # (suite names joined by spaces). Generated; do not edit by hand:
-#   node scripts/test/heavy-list.mjs --threshold 2000 --durations scripts/test/durations.json
+#   node scripts/test/heavy-list.ts --threshold 2000 --durations scripts/test/durations.json
 
 # test/architecture-heading-identity.test.mjs
 /^Studio keeps a section's links and evidence through anchored renames and edits$/

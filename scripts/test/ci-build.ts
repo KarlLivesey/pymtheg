@@ -3,7 +3,7 @@
 // TypeScript compiling incrementally from a cached earlier build
 // (dist/ and .tsbuildinfo, restored by the workflow).
 //
-//   node scripts/test/ci-build.mjs
+//   node scripts/test/ci-build.ts
 //
 // An incremental compile re-emits only what changed, and keeps the output of
 // a source that is gone: those files are removed, so dist/ holds exactly what
@@ -15,9 +15,9 @@ import { join } from "node:path";
 const INFO = ".tsbuildinfo";
 
 /** Compiled files in dist/ whose TypeScript source no longer exists. */
-export function staleOutputs(dist = "dist", src = "src") {
+export function staleOutputs(dist = "dist", src = "src"): string[] {
   if (!existsSync(dist)) return [];
-  const stale = [];
+  const stale: string[] = [];
   for (const entry of readdirSync(dist, {
     recursive: true,
     withFileTypes: true,
@@ -35,9 +35,10 @@ export function staleOutputs(dist = "dist", src = "src") {
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
   // A build-info file whose outputs are missing would make tsc emit nothing.
   if (!existsSync("dist")) rmSync(INFO, { force: true });
-  const steps = JSON.parse(readFileSync("package.json", "utf8")).scripts[
-    "build:outputs"
-  ].split(" && ");
+  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  const steps = scripts["build:outputs"]!.split(" && ");
   for (const step of steps) {
     const incremental = step === "tsc";
     execSync(
