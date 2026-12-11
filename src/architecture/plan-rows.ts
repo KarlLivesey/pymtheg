@@ -12,7 +12,11 @@
  * back to the documents when they are behind (a read-only store opened
  * before any refresh). */
 import { beginImmediate } from "../storage/write-lock.js";
-import type { DatabaseSync as Database, SQLInputValue } from "node:sqlite";
+import type {
+  DatabaseSync as Database,
+  SQLInputValue,
+  StatementSync,
+} from "node:sqlite";
 import { planPathKey, type PlanItem } from "./schema.js";
 import { planItemForms, planItemsOf } from "./plan-text.js";
 import { planVisits } from "./model-documents.js";
@@ -159,13 +163,14 @@ export const exactBody = (table: string) =>
  * many-ID read looks it up alone, bound as a parameter. */
 export const jsonReadable = (id: string) => !/\p{Cs}/u.test(id);
 
+const activeSnapshotSql =
+  "SELECT COALESCE(c.snapshot, m.value) AS snapshot FROM meta m LEFT JOIN checkpoints c ON c.id = m.value WHERE m.key = 'active'";
 /** The snapshot of the active revision, which rows are keyed to. */
-function activeSnapshot(db: Database): string | null {
-  const row = db
-    .prepare(
-      "SELECT COALESCE(c.snapshot, m.value) AS snapshot FROM meta m LEFT JOIN checkpoints c ON c.id = m.value WHERE m.key = 'active'",
-    )
-    .get();
+function activeSnapshot(
+  db: Database,
+  statement = db.prepare(activeSnapshotSql),
+): string | null {
+  const row = statement.get();
   return typeof row?.snapshot === "string" ? row.snapshot : null;
 }
 
@@ -195,16 +200,34 @@ export const hasPlanFacts = (db: Database): boolean =>
     )
     .get();
 
+/** `planRowsFresh`'s queries, prepared once per connection. */
+const freshQueries = new WeakMap<
+  Database,
+  { rows: StatementSync; meta?: StatementSync; active?: StatementSync }
+>();
 /** The rows reflect the active revision's plan documents, written under
  * this version's projection rule (`rowsRule`): rows an earlier version wrote
  * (a location stored as written, ".", not as its key) are read from the
  * documents until the next writable open rebuilds them. */
 export function planRowsFresh(db: Database): boolean {
-  if (!hasRows(db)) return false;
-  const read = (key: string) =>
-    db.prepare("SELECT value FROM meta WHERE key = ?").get(key)?.value;
+  // Asked for each batch a status pass reads (plan-status.ts).
+  let queries = freshQueries.get(db);
+  if (!queries)
+    freshQueries.set(
+      db,
+      (queries = {
+        rows: db.prepare(
+          "SELECT 1 FROM sqlite_master WHERE name='plan_records'",
+        ),
+      }),
+    );
+  if (!queries.rows.get()) return false;
+  queries.meta ??= db.prepare("SELECT value FROM meta WHERE key = ?");
+  queries.active ??= db.prepare(activeSnapshotSql);
+  const { meta, active } = queries;
+  const read = (key: string) => meta.get(key)?.value;
   return (
-    read("plan_rows") === (activeSnapshot(db) ?? "") &&
+    read("plan_rows") === (activeSnapshot(db, active) ?? "") &&
     read("plan_rows_rule") === rowsRule
   );
 }

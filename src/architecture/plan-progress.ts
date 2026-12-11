@@ -82,6 +82,7 @@ type Basis =
 /** An item being judged: its basis, its Tarjan index and low link. */
 interface Open {
   by: readonly string[];
+  /** Emptied once a part is judged planned (`visit`). */
   parts: readonly string[];
   index: number;
   low: number;
@@ -251,10 +252,16 @@ export function progressContext(
       if (frame.next < by.length + parts.length) {
         const i = frame.next++;
         const on = i < by.length ? by[i]! : parts[i - by.length]!;
-        if (memo.has(on)) continue;
-        const seen = open.get(on);
-        if (seen) node.low = Math.min(node.low, seen.index);
-        else enter(on);
+        if (!memo.has(on)) {
+          const seen = open.get(on);
+          if (seen) node.low = Math.min(node.low, seen.index);
+          else enter(on);
+        }
+        // A part judged planned is live and never rises, so the parts
+        // route can build or accept nothing: the rest are not judged, and
+        // `combine` reads the item as having no parts, as it would judge
+        // it with them.
+        if (i >= by.length && memo.get(on) === "planned") node.parts = [];
         continue;
       }
       path.pop();

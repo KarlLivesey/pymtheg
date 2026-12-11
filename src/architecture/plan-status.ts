@@ -83,10 +83,13 @@ export function questionAnswers(
  * time: each list of IDs it is given (a chunk of items, or the satisfiers
  * or parts of one) is read together, the records' progress facts,
  * satisfiers, parts and code links in a few queries (`near`, `linksNear`)
- * rather than a few per record. The batches of the IDs the pass judges now
- * (its last `read`) are kept until its next; of the others, only the latest
- * are kept, so memory stays bounded by them. A record whose batch was let
- * go is read by itself, with the same answer. */
+ * rather than a few per record, when one of them is first asked about. A
+ * record's first unread part is a batch by itself: a part judged planned
+ * leaves the rest unjudged (plan-progress.ts), so they are never read. The
+ * batches of the IDs the pass judges now (its last `read`) are kept until
+ * its next; of the others, only the latest are kept, so memory stays
+ * bounded by them. A record whose batch was let go is read by itself, with
+ * the same answer. */
 export function batchedReads(
   records: PlanRecords,
   code: {
@@ -96,8 +99,12 @@ export function batchedReads(
 ) {
   type Batch = {
     ids: readonly string[];
-    records: PlanRecords;
-    links: ReadonlyMap<string, readonly ItemLink[]>;
+    related: readonly string[] | undefined;
+    /** Read when one of `ids` is first asked about. */
+    read?: {
+      records: PlanRecords;
+      links: ReadonlyMap<string, readonly ItemLink[]>;
+    };
   };
   const kept: Batch[] = [];
   const holder = new Map<string, Batch>();
@@ -106,9 +113,13 @@ export function batchedReads(
   const batchOf = (id: string) => holder.get(id) ?? judged.get(id);
   const batch = (ids: readonly string[], related?: readonly string[]) => ({
     ids,
-    records: records.near(ids, related),
-    links: code.linksNear?.(ids) ?? new Map(),
+    related,
   });
+  const filled = (made: Batch) =>
+    (made.read ??= {
+      records: records.near(made.ids, made.related),
+      links: code.linksNear?.(made.ids) ?? new Map(),
+    });
   /** The IDs the pass judges next read together, the satisfiers and parts
    * of `related` (by default all of them) with them (`near`): kept until
    * the next `read`, however many other batches the pass reads meanwhile
@@ -125,17 +136,25 @@ export function batchedReads(
     }
     judged = next;
   };
-  const of = (id: string) => batchOf(id)?.records ?? records;
-  /** A list of IDs the pass will judge next, read together. */
-  const listed = (ids: string[]) => {
-    if (ids.length)
-      for (const chunk of chunks(new Set(ids), (id) => !batchOf(id))) {
-        const made = batch(chunk);
-        kept.push(made);
-        for (const id of chunk) holder.set(id, made);
-        if (kept.length > 16)
-          for (const id of kept.shift()!.ids) holder.delete(id);
-      }
+  const of = (id: string) => {
+    const held = batchOf(id);
+    return held ? filled(held).records : records;
+  };
+  /** A list of IDs the pass may judge next, read together; with `first`,
+   * the first unread one by itself. */
+  const listed = (ids: string[], first = false) => {
+    const unread = [...new Set(ids)].filter((id) => !batchOf(id));
+    const lists =
+      first && unread.length > 1
+        ? [[unread[0]!], ...chunks(unread.slice(1))]
+        : chunks(unread);
+    for (const chunk of lists) {
+      const made = batch(chunk);
+      kept.push(made);
+      for (const id of chunk) holder.set(id, made);
+      if (kept.length > 16)
+        for (const id of kept.shift()!.ids) holder.delete(id);
+    }
     return ids;
   };
   return {
@@ -143,9 +162,12 @@ export function batchedReads(
     records: {
       record: (id: string) => of(id).progressFacts(id),
       satisfiersOf: (id: string) => listed(of(id).satisfiersOf(id)),
-      partsOf: (id: string) => listed(of(id).partsOf(id)),
+      partsOf: (id: string) => listed(of(id).partsOf(id), true),
     },
-    linksOf: (id: string) => batchOf(id)?.links.get(id) ?? code.linksOf(id),
+    linksOf: (id: string) => {
+      const held = batchOf(id);
+      return (held && filled(held).links.get(id)) ?? code.linksOf(id);
+    },
   };
 }
 
