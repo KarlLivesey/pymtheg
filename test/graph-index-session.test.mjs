@@ -101,6 +101,8 @@ test("seeded edits through one production session each equal a cold index", asyn
     "std-macro-facts.memo",
     "index.current",
     "resident-process.kept",
+    "resident-process.cacheSizes",
+    "resident-process.cacheDropped",
     "toolchain-route.controls",
     "owned-caches.registered",
     "owned-caches.tables",
@@ -369,14 +371,40 @@ test("seeded edits through one production session each equal a cold index", asyn
     // The kept process is a recorded child process group (C-54), so a
     // cancel or this process's exit kills it; it is forgotten once ended.
     assert.equal(liveChildGroups().length, 1);
+    // An edit's facts, as the kept process counts them; then undone.
+    const work = (name) => graphWork.counts[`analyze.rust.${name}`] ?? 0;
+    const factsBefore = work("residentFactBytes");
+    write("src/m.rs", body(9));
+    assert.equal((await indexOffline(session)).sync.complete, true);
+    const facts = work("residentFactBytes") - factsBefore;
+    write("src/m.rs", body(8));
+    assert.equal((await indexOffline(session)).sync.complete, true);
     dropSession(session);
+    await until(() => liveChildGroups().length === 0);
+    // A bound that holds that edit's facts but not its stored-link cache:
+    // the cache is dropped, the process kept and used by the next edit,
+    // which equals cold.
+    const tight = indexSession({ programBytes: facts });
+    const dropped = work("residentCacheDropped");
+    write("src/m.rs", body(9));
+    assert.equal((await indexOffline(tight)).sync.complete, true);
+    assert.equal(work("residentCacheDropped") - dropped, 1);
+    const keptBefore = work("residentFactsKept");
+    write("src/m.rs", body(10));
+    assert.equal((await indexOffline(tight)).sync.complete, true);
+    assert.ok(work("residentFactsKept") > keptBefore);
+    assert.deepEqual(
+      await differencesFromCold(base, root, production, offline),
+      [],
+    );
+    dropSession(tight);
     await until(() => liveChildGroups().length === 0);
     // Above its bound the session keeps nothing, and the edit equals cold.
     const bounded = indexSession({ programBytes: 1 });
     const over = () => graphWork.counts["analyze.rust.residentOverBound"] ?? 0;
     assert.equal((await indexOffline(bounded)).sync.complete, true);
     const before = over();
-    write("src/m.rs", body(9));
+    write("src/m.rs", body(11));
     assert.equal((await indexOffline(bounded)).sync.complete, true);
     assert.equal(over() - before, 1);
     assert.deepEqual(
