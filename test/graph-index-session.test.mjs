@@ -159,6 +159,8 @@ test("seeded edits through one production session each equal a cold index", asyn
     // A session that may keep a program, as the sync child process's: the
     // Rust analysis keeps its process and every file's facts (resident.ts).
     const session = indexSession({ programBytes: 1024 * 1024 });
+    // A return type of about 16 KB (a signature edit below).
+    const wide = `(${Array(4000).fill("u8").join(", ")})`;
     // A third element: the edit's model reuses the last scoped model's
     // memo for both the loose import scans and the JS rename, and its
     // programs take files from the parses the last scoped run kept.
@@ -238,10 +240,11 @@ test("seeded edits through one production session each equal a cold index", asyn
         "src/m.rs",
         "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    5\n}\npub fn c() -> u32 {\n    3\n}\n",
       ],
-      // A signature (setup never reads it) and a call on its new type.
+      // Signatures (setup never reads them): a call on the new type, and a
+      // wide one the kept setup's counted size takes in.
       [
         "src/m.rs",
-        "pub fn b() -> u32 {\n    e().count_ones()\n}\nfn e() -> u64 {\n    5\n}\npub fn c() -> u32 {\n    3\n}\n",
+        `pub fn b() -> u32 {\n    e().count_ones()\n}\nfn e() -> u64 {\n    5\n}\npub fn c() -> ${wide} {\n    3\n}\n`,
       ],
     ];
     assert.equal((await index(root, session)).sync.complete, true);
@@ -255,8 +258,13 @@ test("seeded edits through one production session each equal a cold index", asyn
     // And whether it stood for the check of the scope's old facts.
     const checkedSetup = [];
     const checks = () => graphWork.counts["analyze.rust.checkSetupReused"] ?? 0;
+    // And the kept setup's counted size in the last Rust edit's runs.
+    let setupBytes = 0;
+    const setupSize = () =>
+      graphWork.counts["analyze.rust.residentSetupBytes"] ?? 0;
     for (const [path, text, memoHits] of edits) {
       const before = rustFacts();
+      const setupBytesBefore = setupSize();
       const setupsBefore = setups();
       const checksBefore = checks();
       // A step writes one file, or several (null: removed) in one run.
@@ -267,6 +275,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       const keptParses = statistics.keptParses;
       assert.equal((await index(root, session)).sync.complete, true);
       if (String(path).endsWith(".rs")) {
+        setupBytes = setupSize() - setupBytesBefore;
         kept.push(rustFacts() - before);
         reusedSetup.push(setups() - setupsBefore);
         checkedSetup.push(checks() - checksBefore);
@@ -294,6 +303,8 @@ test("seeded edits through one production session each equal a cold index", asyn
     // kept (compared with a fresh one too), so the edit that adds an item
     // makes one setup, not two.
     assert.deepEqual(checkedSetup, [0, 1, 0, 1, 1, 1]);
+    // The setup it reused holds symbols whose data grew by the wide type.
+    assert.ok(setupBytes > wide.length, `setup counted ${setupBytes}`);
     // Which locked sources Cargo's cache holds is part of the Cargo
     // resolution: a dependency's source arriving (`cargo fetch` in another
     // terminal, while this index does not fetch) or leaving, or a lock

@@ -188,6 +188,13 @@ type Saved = Map<string, { ref: unknown; copy: unknown }>;
 export interface SetupSnapshot {
   fields: Saved;
   weak: Map<string, Map<object, unknown>>;
+  /**
+   * How much the JSON text of its symbols' data grew (or shrank) since it was
+   * measured: a run that reuses it sets each symbol's data in place
+   * (index-phases.ts), and the kept process counts this on top of the
+   * measure it keeps (resident-process.ts).
+   */
+  dataBytes: number;
 }
 
 /**
@@ -285,7 +292,7 @@ function saveSetup(st: RustResolver): SetupSnapshot {
       if (map.has(value)) held.set(value, member(map.get(value)));
     weak.set(key, held);
   }
-  return { fields, weak };
+  return { fields, weak, dataBytes: 0 };
 }
 
 /**

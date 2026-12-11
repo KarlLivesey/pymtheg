@@ -455,12 +455,17 @@ export const rustPhases = {
     // Each symbol carries this run's data, set in place: a kept symbol stands
     // for every record of its file alike in what setup reads (setupSurface),
     // and the setup containers holding it and this run's passes read its
-    // data from it.
+    // data from it. A reused setup's size changes with its symbols' data.
+    const reused = reuse ? keptSetup!.snapshot : undefined;
+    const jsonBytes = (value: unknown) =>
+      value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value));
     facts.forEach((fact, i) => {
       const drafts = resolverFiles[i]!.result.symbols;
       fact.symbols.forEach((symbol, j) => {
         const data = drafts[j]!.data;
         if (symbol.data === data) return;
+        if (reused)
+          reused.dataBytes += jsonBytes(data) - jsonBytes(symbol.data);
         if (data === undefined) delete symbol.data;
         else symbol.data = data;
       });
