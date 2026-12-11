@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // C-53: what the same seeded edits wrote before and after, step by step.
-// Reads the step-<n>.json records random-edits.mjs leaves in two run
+// Reads the step-<n>.json records random-edits.ts leaves in two run
 // directories (the same pin and seed, two builds) and prints, per counter,
 // the totals over all steps and the steps where the second wrote more.
 //   node scripts/link-writes/edit-writes.mjs <before run dir> <after run dir> <steps>

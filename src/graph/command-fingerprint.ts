@@ -44,7 +44,7 @@ const chunksByFingerprint = new Map<string, Chunks>();
 const keptFingerprints = 4;
 
 /** Under the test suite, each reuse is checked against a full computation. */
-const checkReuse = () =>
+export const checkReuse = () =>
   process.env.PYMTHEG_TEST === "1" || process.env.PYMTHEG_CHECK_KEPT === "1";
 
 /**
@@ -159,7 +159,7 @@ function sameRows(
  * finite numbers, arrays and plain objects, keys in the same order), so
  * that JSON.stringify gives both the same text. Anything else is unequal.
  */
-function samePlain(a: unknown, b: unknown): boolean {
+export function samePlain(a: unknown, b: unknown): boolean {
   if (typeof a !== "object" || a === null)
     return (
       a === b &&

@@ -41,7 +41,7 @@ export interface RustDecisionScope {
 }
 
 /**
- * C-36, for the differential fuzzer only (scripts/reindex/fuzz-order.mjs):
+ * C-36, for the differential fuzzer only (scripts/reindex/fuzz-order.ts):
  * the order in which the first decision loop visits the links, as a
  * permutation of their indexes. The loop's outputs are put back in link
  * order afterwards, so only the order in which the caches fill changes.

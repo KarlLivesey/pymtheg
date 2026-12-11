@@ -52,7 +52,7 @@ import {
   writeNotices,
   readNotices,
 } from "../dist/graph/live-inventory.js";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
 import { knownDerivedLocks } from "../dist/graph/languages/rust/cargo-derived-lock.js";
 import { keptDerived } from "../dist/graph/languages/rust/cargo-lock-cache.js";

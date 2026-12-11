@@ -27,7 +27,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isProcessId } from "../dist/backends/child-groups.js";
 import {
   OWNER_VARIABLE,
   endChild,
@@ -35,6 +34,8 @@ import {
   killReported,
   ownerToken,
 } from "./owned-processes.ts";
+import { running } from "./process-safety.ts";
+import { killGroup } from "../dist/backends/child-groups.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   toolchainWorkDirectory,
@@ -93,21 +94,6 @@ process.exit(2);
   return realpathSync(go);
 }
 
-/** Whether a process is running (a zombie is not). */
-function running(pid) {
-  if (!isProcessId(pid)) return false;
-  try {
-    process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-  try {
-    return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
-  } catch {
-    return false;
-  }
-}
-
 async function trustedProject(root) {
   const project = join(root, "project");
   for (const [path, text] of Object.entries(PROJECT)) {
@@ -132,14 +118,23 @@ async function trustedProject(root) {
  * group, and its child is in that group. C-50 review: it is found by its
  * command line (its script is in the ready file's folder), not only through
  * the ready file, so a fake go that never became ready is killed too.
+ * Without /proc (macOS) neither proof can be read; the ready file in this
+ * test's own scratch folder, written by the fake go itself, is the proof
+ * then, and its group is killed by the pid it wrote.
  */
 function killFake(ready) {
   const marker = dirname(ready);
+  let go;
   try {
-    killReported(JSON.parse(readFileSync(ready, "utf8")).go, marker, owner);
+    go = JSON.parse(readFileSync(ready, "utf8")).go;
   } catch {
     /* never written whole */
   }
+  if (!existsSync("/proc/self/stat")) {
+    killGroup(go);
+    return;
+  }
+  killReported(go, marker, owner);
   // Only the fake go this test started (test/owned-processes.ts).
   killMarked(marker, owner);
 }
@@ -163,10 +158,14 @@ test("cancelling an MCP index ends the Go toolchain and the child it started, an
       `job ${job.state}: ${JSON.stringify(job.error)}`,
     );
     const pids = JSON.parse(readFileSync(ready, "utf8"));
+    // Without a /proc (macOS) the same answer comes from ps.
+    const noProc = join(root, "no-proc");
     assert.ok(running(pids.go) && running(pids.child));
+    assert.ok(running(pids.go, noProc) && running(pids.child, noProc));
     await graphJobs.cancel(jobs, job.id);
     assert.equal(job.state, "cancelled");
     await until(() => !running(pids.go) && !running(pids.child));
+    assert.ok(!running(pids.go, noProc) && !running(pids.child, noProc));
     // The worker answered the abort after the route removed its folder.
     assert.deepEqual(buildFolders(project), []);
   } finally {

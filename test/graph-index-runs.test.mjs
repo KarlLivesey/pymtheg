@@ -16,7 +16,7 @@ import {
   languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { captureInventory } from "../dist/graph/command-snapshot.js";
 import { projectSourceFilter } from "../dist/graph/commands-settings.js";

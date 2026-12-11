@@ -2,6 +2,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { compare } from "./identity.js";
 import { prepared } from "./store-schema.js";
+import { samePlain } from "./command-fingerprint.js";
+import { count } from "./work.js";
 
 // The stored layout of the command's completion record (C-62): a small
 // header (graph_meta `command-complete`) and one row per path of its
@@ -50,6 +52,66 @@ export function encodeRecord(state: unknown): EncodedRecord {
       text: JSON.stringify(record),
     }));
   return { header: headerPrefix + JSON.stringify(header), rows };
+}
+
+/** A record as this process holds it: its row texts and decoded rows, each list in the same order. */
+export interface HeldRecord {
+  encoded: EncodedRecord;
+  state: unknown;
+}
+
+/**
+ * `state` encoded, with the record a later read of it decodes
+ * (`decodeRecord`). A row equal, as plain JSON data with keys in the same
+ * order, to `previous`'s row at the same path takes that row's text and
+ * decoded value (JSON.stringify gives both the same text); every other row
+ * is encoded and decoded afresh. The decoded record shares `previous`'s
+ * rows, never a row of `state`.
+ */
+export function encodeRecordFrom(
+  state: unknown,
+  previous: HeldRecord | undefined,
+): { encoded: EncodedRecord; decoded: Record<string, unknown> } {
+  const { inventory, files, contexts, ...header } = state as Rows;
+  const lists: Rows = { inventory, files, contexts };
+  const encoded: EncodedRecord = {
+    header: headerPrefix + JSON.stringify(header),
+    rows: {} as EncodedRecord["rows"],
+  };
+  const decoded = headerFields(encoded.header);
+  const before = previous?.state as Partial<Rows> | undefined;
+  for (const kind of rowKinds) {
+    const oldRows = before?.[kind] ?? [];
+    const oldTexts = previous?.encoded.rows[kind] ?? [];
+    let byPath: Map<string, number> | undefined;
+    // Lists keep their order between records: the same index first.
+    const at = (path: string, index: number) => {
+      if (oldRows[index]?.path === path) return index;
+      byPath ??= new Map(oldRows.map((row, position) => [row.path, position]));
+      return byPath.get(path);
+    };
+    const texts: EncodedRecord["rows"][RowKind] = [];
+    const values: unknown[] = [];
+    let reused = 0;
+    lists[kind].forEach((row, index) => {
+      const found = at(row.path, index);
+      const text = found === undefined ? undefined : oldTexts[found];
+      if (text?.path === row.path && samePlain(row, oldRows[found!])) {
+        texts.push(text);
+        values.push(oldRows[found!]);
+        reused++;
+      } else {
+        const fresh = JSON.stringify(row);
+        texts.push({ path: row.path, text: fresh });
+        values.push(JSON.parse(fresh));
+      }
+    });
+    count("record.rows.reused", reused);
+    count("record.rows.encoded", texts.length - reused);
+    encoded.rows[kind] = texts;
+    decoded[kind] = values;
+  }
+  return { encoded, decoded };
 }
 
 /**

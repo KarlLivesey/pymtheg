@@ -7,7 +7,16 @@
     "sourceMap": false,
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
-    "verbatimModuleSyntax": true
+    "verbatimModuleSyntax": true,
+    "allowJs": true,
+    "checkJs": false
   },
-  "include": ["test/*.ts"]
+  "include": [
+    "test/*.ts",
+    "licences/*.ts",
+    "keys/*.ts",
+    "release/*.ts",
+    "reindex/*.ts",
+    "store-cost/*.ts"
+  ]
 }
