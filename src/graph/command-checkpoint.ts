@@ -4,7 +4,10 @@ import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import type { ToolchainState } from "./command-toolchain.js";
-export const checkpointSchema = "pymtheg.graph-complete/v1";
+import { recordSchema } from "./store-command-record.js";
+// v2: stored as a header and path-keyed rows (store-command-record.ts); a
+// v1 record reads as no completion, and the next sync publishes v2.
+export const checkpointSchema = recordSchema;
 export interface CommandMetadata {
   files: ReturnType<typeof graphStore.fileInventory>;
   contexts: ReturnType<typeof graphStore.contextInventory>;

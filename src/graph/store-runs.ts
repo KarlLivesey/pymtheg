@@ -18,6 +18,13 @@ import {
   readCompletedAnalysis,
 } from "./store-run-state.js";
 import { schemaCurrent } from "./store-schema.js";
+import {
+  decodeRecord,
+  encodeRecord,
+  readRecord,
+  writeRows,
+  type EncodedRecord,
+} from "./store-command-record.js";
 
 // The index-run lifecycle of a graph store (C-22, C-62): a run's baseline,
 // claim and finish, and the completion records a finished run publishes or
@@ -102,27 +109,39 @@ export function completionSequence(store: SqliteGraphStore): string | null {
   }
 }
 /**
- * The last completion record decoded, by its stored text: one whole-tree
- * record, read again by the same sync (before its run, in its baseline),
- * is decoded once. A record this process publishes is decoded when it is
- * written (`completeGraphCommandState`): a decoded copy of its text, never
- * the value it was written from, which its caller still holds. Readers
- * never change the decoded value.
+ * The last completion record decoded, by its stored header text (which
+ * carries the fingerprint of its rows): a record read again by the same
+ * sync (before its run, in its baseline) is decoded once. A record this
+ * process publishes is decoded when it is written
+ * (`completeGraphCommandState`): a decoded copy of its texts, never the
+ * value it was written from, which its caller still holds. Readers never
+ * change the decoded value.
  */
-let decodedState: { text: string; state: unknown } | undefined;
+let decodedState:
+  | { text: string; state: unknown; encoded?: EncodedRecord }
+  | undefined;
+const rowsQuery = "SELECT value FROM graph_meta WHERE key='command-rows'";
+const headerQuery =
+  "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')";
 export function graphCommandState(store: SqliteGraphStore): unknown {
   try {
-    // An index run that did not finish leaves no complete graph (C-22).
-    const row = store.db
-      .prepare(
-        "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
-      )
-      .get();
-    if (!row) return null;
-    const text = row.value as string;
-    if (decodedState?.text !== text)
-      decodedState = { text, state: JSON.parse(text) };
-    return decodedState.state;
+    // The header and its rows, in one snapshot.
+    const own = !store.db.isTransaction;
+    if (own) store.db.exec("BEGIN");
+    try {
+      // An index run that did not finish leaves no complete graph (C-22).
+      const row = store.db.prepare(headerQuery).get();
+      if (!row) return null;
+      const text = row.value as string;
+      // Rows pair only with the header they were written with: one another
+      // build published over them (a v1 header) is no record here.
+      if (store.db.prepare(rowsQuery).get()?.value !== text) return null;
+      if (decodedState?.text !== text)
+        decodedState = { text, state: readRecord(store.db, text) };
+      return decodedState.state;
+    } finally {
+      if (own) store.db.exec("COMMIT");
+    }
   } catch {
     return null;
   }
@@ -440,7 +459,10 @@ export function completeGraphCommandStateUnhooked(
   if (store.finishedStale) return false;
   // An index that changed nothing writes nothing (C-6): the same record,
   // over the same data and with no run unfinished, is left as it is.
-  const body = JSON.stringify(state);
+  // The header carries the fingerprint of every row, and is written with
+  // them: the same header text is the same record.
+  const encoded = encodeRecord(state);
+  const body = encoded.header;
   const same = store.db
     .prepare(
       "SELECT (SELECT value FROM graph_meta WHERE key='completion-sequence') AS sequence FROM graph_meta WHERE key='command-complete' AND value=? AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
@@ -453,7 +475,7 @@ export function completeGraphCommandStateUnhooked(
       storeHooks.commandDataVersion(store) === expectedVersion)
   ) {
     if (same.sequence != null) store.publishedSequence = String(same.sequence);
-    keepDecoded(body);
+    keepDecoded(encoded);
     return true;
   }
   beforeWrite(store);
@@ -522,6 +544,12 @@ export function completeGraphCommandStateUnhooked(
       // C-62 (R3): the completion carries the sequence value it was
       // published at; an invalidation removes only the one it observed.
       advanceSequence(store.db);
+      writeRows(store.db, encoded, storedRows(store));
+      store.db
+        .prepare(
+          "INSERT INTO graph_meta VALUES ('command-rows',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        )
+        .run(body);
       store.db
         .prepare(
           "INSERT INTO graph_meta VALUES ('command-complete',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -553,11 +581,30 @@ export function completeGraphCommandStateUnhooked(
   } finally {
     store.db.exec(`PRAGMA synchronous=${sync}`);
   }
-  if (written) keepDecoded(body);
+  if (written) keepDecoded(encoded);
   return written;
 }
-/** Decodes the text this process stored, for the reads that follow. */
-function keepDecoded(body: string): void {
-  if (decodedState?.text !== body)
-    decodedState = { text: body, state: JSON.parse(body) };
+/**
+ * The stored rows as this process last wrote or read them, when they are
+ * still what is stored (`command-rows` names their header), else
+ * undefined. A record read back is encoded again: every row text was made
+ * by JSON.stringify, which encodes its own decode to the same text.
+ */
+function storedRows(store: SqliteGraphStore): EncodedRecord | undefined {
+  const rowsOf = store.db.prepare(rowsQuery).get()?.value;
+  if (rowsOf === undefined || rowsOf !== decodedState?.text) return undefined;
+  try {
+    return decodedState.encoded ?? encodeRecord(decodedState.state);
+  } catch {
+    return undefined;
+  }
+}
+/** Decodes the texts this process stored, for the reads that follow. */
+function keepDecoded(encoded: EncodedRecord): void {
+  if (decodedState?.text !== encoded.header)
+    decodedState = {
+      text: encoded.header,
+      encoded,
+      state: decodeRecord(encoded),
+    };
 }
