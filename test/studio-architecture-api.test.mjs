@@ -2201,6 +2201,56 @@ test("a planning record shows its requirement links to code and their state afte
         } finally {
           await studio.close(service);
         }
+        // A planning database without a write-ahead log is read in place:
+        // the reader notices one restored by renaming it over the file, and
+        // a request whose first read a command makes (`withStore`) reads that
+        // store throughout, as does Studio in the same request.
+        const plain = await mkdtemp(join(tmpdir(), "pym-plain-"));
+        const plainFile = storagePath(plain, "planning", true);
+        const restore = (name, head) => {
+          const source = new DatabaseSync(planning, { readOnly: true });
+          source.exec(`VACUUM INTO '${plainFile}${name}'`);
+          source.close();
+          const db = new DatabaseSync(plainFile + name);
+          db.exec("PRAGMA journal_mode=DELETE");
+          if (head)
+            db.exec(`UPDATE meta SET value='${head}' WHERE key='active'`);
+          db.close();
+          if (name) renameSync(plainFile + name, plainFile);
+        };
+        restore("");
+        const plainAccess = readers.createArchitectureAccess(plain, {
+          isClosed: () => false,
+          firstWrite: () => ({ initialize: false, trust: undefined }),
+        });
+        const studioHead = () =>
+          readers.withReaderLeases(async () =>
+            storeActiveRevisionId(await readers.openReader(plainAccess)),
+          );
+        try {
+          const original = await studioHead();
+          restore(".next", "restored");
+          assert.notEqual(original, "restored");
+          assert.equal(await studioHead(), "restored");
+          const { withReadStore } = await import(
+            "../dist/architecture/code-links-store.js"
+          );
+          const plainRoot = await realpath(plain);
+          const command = () =>
+            withReadStore(plainRoot, { designLoaded: true }, (s) => s);
+          const first = await readers.withReaderLeases(async () => {
+            const read = await command();
+            restore(".again", "again");
+            assert.equal(await command(), read);
+            assert.equal(storeActiveRevisionId(read), "restored");
+            assert.equal(await readers.openReader(plainAccess), read);
+            return read;
+          });
+          assert.equal(first.closed, true);
+        } finally {
+          await readers.close(plainAccess);
+          await rm(plain, { recursive: true, force: true });
+        }
       } finally {
         await readers.close(access);
         await rm(copy, { recursive: true, force: true });

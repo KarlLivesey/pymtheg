@@ -3,9 +3,11 @@
  * ends, and the planning snapshot it reads. Its first read of a checkout's
  * planning store is the one every later read of that checkout in the
  * request goes through, Studio's own and the commands' (`withStore`), so a
- * store replaced part way through (a backup restored, another process's
- * save) is never mixed with the one it started on. A write the request
- * makes ends that: its next read takes the store as written. */
+ * file replaced part way through (a backup restored over it) is never
+ * mixed with the one it started on. It is one connection, not one
+ * transaction: a file read in place (not a write-ahead-log copy) shows a
+ * commit another process makes between two of the request's reads. A write
+ * the request makes ends it: its next read takes the store as written. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import type { ArchitectureStore } from "./store.js";
@@ -62,12 +64,21 @@ export function requestSnapshot(root: string): ArchitectureStore | undefined {
   const store = key === undefined ? undefined : scope.snapshots.get(key);
   return store && !store.closed ? store : undefined;
 }
-/** Makes `store`, which the request holds until it ends, the one it reads
- * `root` from. */
-export function keepRequestSnapshot(root: string, store: ArchitectureStore) {
+/** Makes `store` the one the running request reads `root` from, whoever
+ * opened it. With `release`, the request also holds it, and releases it
+ * when it ends; without, the caller holds it for the request already.
+ * False outside a request (nothing is kept). */
+export function keepRequestSnapshot(
+  root: string,
+  store: ArchitectureStore,
+  release?: () => void,
+): boolean {
   const scope = requestScope(),
     key = checkoutKey(root);
-  if (scope && key !== undefined) scope.snapshots.set(key, store);
+  if (!scope || key === undefined) return false;
+  scope.snapshots.set(key, store);
+  if (release && !scope.held.has(store)) scope.held.set(store, release);
+  return true;
 }
 /** After a write of `root`: the request's next read takes the store as
  * written. */

@@ -12,6 +12,7 @@ import {
 import {
   type ArchitectureStore,
   closeArchitectureStore,
+  closeStoreReadWorkers,
   openArchitectureStore,
   storeCodeLinkRowById,
   storeCodeLinkRows,
@@ -19,7 +20,11 @@ import {
 } from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
 import { withDesignLock } from "./design-lock.js";
-import { endRequestSnapshot, requestSnapshot } from "./request-scope.js";
+import {
+  endRequestSnapshot,
+  keepRequestSnapshot,
+  requestSnapshot,
+} from "./request-scope.js";
 import { storePrivateConflicts } from "./design-next.js";
 import {
   loadDesignTextForWrite,
@@ -164,6 +169,12 @@ async function storeAccess<T>(
   } catch (error) {
     throw lockError(error);
   }
+  // A request's first read of the store is the one its later reads read
+  // (request-scope.ts), whoever makes them: the request holds it and
+  // closes it when it ends.
+  const held =
+    !write &&
+    keepRequestSnapshot(root, store, () => void closeReadStore(store));
   try {
     if (write) await markDesignWrite(store);
     const result = await use(store);
@@ -176,8 +187,14 @@ async function storeAccess<T>(
     if (write) await clearFailedWriteMark(store, signal).catch(() => undefined);
     throw lockError(error);
   } finally {
-    closeArchitectureStore(store);
+    if (!held) closeArchitectureStore(store);
   }
+}
+/** A read store a request held: its reads in the architecture worker (a
+ * later reader of the request may have used it) end before it closes. */
+async function closeReadStore(store: ArchitectureStore) {
+  await closeStoreReadWorkers(store);
+  closeArchitectureStore(store);
 }
 
 /**

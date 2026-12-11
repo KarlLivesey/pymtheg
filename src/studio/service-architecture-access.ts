@@ -28,6 +28,7 @@ import {
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";
+import { fileStatKey } from "../graph/store-connection.js";
 import { StudioError } from "./errors.js";
 import type { FrozenIndex } from "../architecture/schema.js";
 
@@ -40,6 +41,9 @@ export interface ArchitectureAccessHost {
 export interface ArchitectureAccess {
   architectureStore: Promise<ArchitectureStore> | null;
   architectureReader: Promise<ArchitectureStore> | null;
+  /** The planning file's state by stat (`fileStatKey`) when the reader
+   * began to open: a file replaced or changed since is read again. */
+  readerFile: string | undefined;
   /** The writes running or queued; one runs at a time (the design lock). */
   architectureJobs: Set<{
     abort: AbortController;
@@ -62,6 +66,7 @@ export function createArchitectureAccess(
   return {
     architectureStore: null,
     architectureReader: null,
+    readerFile: undefined,
     architectureJobs: new Set(),
     root,
     host,
@@ -219,27 +224,36 @@ export async function openReader(
     const read = requestSnapshot(access.root);
     if (read) return read;
     if (access.architectureStore) return access.architectureStore;
-    if (!existsSync(storagePath(access.root, "planning"))) return null;
+    const planning = storagePath(access.root, "planning");
+    if (!existsSync(planning)) return null;
     const opening = access.architectureReader;
     if (opening) {
       const reader = await opening;
-      // Replaced once, by the first request to see the change.
+      // Replaced once, by the first request to see the change: a copy's
+      // source changed, or the file read in place replaced (a restore
+      // renamed over it) or changed.
       if (
         access.architectureReader === opening &&
-        (await storeSnapshotChanged(reader)) &&
+        ((await storeSnapshotChanged(reader)) ||
+          fileStatKey(planning) !== access.readerFile) &&
         access.architectureReader === opening
       ) {
         access.architectureReader = null;
         await retire(access, reader);
       }
     }
-    const reader = await (access.architectureReader ??= forgetOnFailure(
-      openArchitectureStore(access.root, {
-        readOnly: true,
-        indexCache: access.indexCache,
-      }),
-      () => (access.architectureReader = null),
-    ));
+    if (!access.architectureReader) {
+      // Taken before the open: a change made while opening shows next time.
+      access.readerFile = fileStatKey(planning);
+      access.architectureReader = forgetOnFailure(
+        openArchitectureStore(access.root, {
+          readOnly: true,
+          indexCache: access.indexCache,
+        }),
+        () => (access.architectureReader = null),
+      );
+    }
+    const reader = await access.architectureReader;
     // Replaced and closed by another request before this one held it.
     if (reader.closed) continue;
     lease(access, reader);
