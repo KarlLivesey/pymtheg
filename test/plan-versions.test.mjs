@@ -55,6 +55,7 @@ import { removePlanRecord } from "../dist/architecture/plan-remove.js";
 import { staleConflict } from "../dist/architecture/plan-versions.js";
 import { driftHooks, planDrift } from "../dist/architecture/plan-drift.js";
 import { progressContext } from "../dist/architecture/plan-progress.js";
+import { planRecordsReader } from "../dist/architecture/plan-records-read.js";
 import {
   changeReview,
   reviewStatus,
@@ -4167,9 +4168,32 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         evidenceRevision: "",
         links: [],
       });
+      const part = (id, parent, status) => ({
+        ...record(id, id),
+        kind: "decision",
+        status,
+        parent,
+      });
       for (const [folder, items] of [
         ["design", [record("IX", "Imported"), record("IZ", "Twice")]],
         ["other", [record("IZ", "Twice")]],
+        // Documents whose names sort one way in UTF-16 and the other in
+        // UTF-8 bytes; and a record whose own ID starts with `plan:`.
+        [
+          "\u{1F600}",
+          [
+            record("IP", "Parts"),
+            part("IP1", "plan:IP", "superseded"),
+            record("plan:Q", "Prefixed"),
+          ],
+        ],
+        [
+          "\uFF5E",
+          [
+            part("IP2", "plan:IP", "accepted"),
+            part("QP", "plan:plan:Q", "accepted"),
+          ],
+        ],
       ]) {
         await mkdir(join(source, folder));
         await writeFile(
@@ -4192,6 +4216,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         action: "plan",
         items: [
           { item: "IX" },
+          { item: "IP" },
           {
             item: "IN",
             title: "Local",
@@ -4208,6 +4233,31 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           ["IN", "Local", null],
         ],
       );
+      // IP is made of a dropped part and an accepted one, whichever its
+      // parts are read in; `plan:Q`'s first part is its part.
+      const reading = await openArchitectureStore(root, { readOnly: true });
+      try {
+        const records = planRecordsReader(
+          reading.db,
+          () => {
+            throw Error("The rows are current");
+          },
+          storeNativePlan(reading, storeActiveRevisionId(reading)),
+        );
+        const near = records.near(["plan:plan:Q", "IP"]);
+        assert.deepEqual(
+          [
+            (await planVersionStatus(options)).version.items.find(
+              (i) => i.item === "IP",
+            ).state,
+            near.firstPartOf("plan:plan:Q"),
+            near.partsOf("plan:plan:Q"),
+          ],
+          ["accepted", "QP", ["QP"]],
+        );
+      } finally {
+        closeArchitectureStore(reading);
+      }
       for (const item of [
         { item: "IX", note: "Changed here" },
         { item: "IX", title: "Shadow" },

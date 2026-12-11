@@ -82,10 +82,11 @@ export function questionAnswers(
 /** What a status pass reads about the records it reaches, a batch at a
  * time: each list of IDs it is given (a chunk of items, or the satisfiers
  * or parts of one) is read together, the records' progress facts,
- * satisfiers, parts and code links in a few queries (`near`, `linksNear`)
- * rather than a few per record, when one of them is first asked about. A
- * record's first unread part is a batch by itself: a part judged planned
- * leaves the rest unjudged (plan-progress.ts), so they are never read. The
+ * satisfiers, first parts and code links in a few queries (`near`,
+ * `linksNear`) rather than a few per record, when one of them is first
+ * asked about. A record's first part is a batch by itself: a part judged
+ * planned leaves the rest unjudged (plan-progress.ts), so they are never
+ * read. The
  * batches of the IDs the pass judges now (its last `read`) are kept until
  * its next; of the others, only the latest are kept, so memory stays
  * bounded by them. A record whose batch was let go is read by itself, with
@@ -140,15 +141,10 @@ export function batchedReads(
     const held = batchOf(id);
     return held ? filled(held).records : records;
   };
-  /** A list of IDs the pass may judge next, read together; with `first`,
-   * the first unread one by itself. */
-  const listed = (ids: string[], first = false) => {
+  /** A list of IDs the pass may judge next, read together. */
+  const listed = (ids: string[]) => {
     const unread = [...new Set(ids)].filter((id) => !batchOf(id));
-    const lists =
-      first && unread.length > 1
-        ? [[unread[0]!], ...chunks(unread.slice(1))]
-        : chunks(unread);
-    for (const chunk of lists) {
+    for (const chunk of chunks(unread)) {
       const made = batch(chunk);
       kept.push(made);
       for (const id of chunk) holder.set(id, made);
@@ -162,7 +158,14 @@ export function batchedReads(
     records: {
       record: (id: string) => of(id).progressFacts(id),
       satisfiersOf: (id: string) => listed(of(id).satisfiersOf(id)),
-      partsOf: (id: string) => listed(of(id).partsOf(id), true),
+      partsOf: (id: string) => listed(of(id).partsOf(id)),
+      // A record's first part, a batch by itself: the walk reads the rest
+      // only when it is not planned.
+      firstPartOf: (id: string) => {
+        const first = of(id).firstPartOf(id);
+        if (first !== undefined) listed([first]);
+        return first;
+      },
     },
     linksOf: (id: string) => {
       const held = batchOf(id);
