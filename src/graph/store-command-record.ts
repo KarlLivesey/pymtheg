@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+import type { DatabaseSync } from "node:sqlite";
+import { compare } from "./identity.js";
+import { prepared } from "./store-schema.js";
+
+// The stored layout of the command's completion record (C-62): a small
+// header (graph_meta `command-complete`) and one row per path of its
+// path-keyed lists (graph_command_rows). The header carries the record's
+// fingerprint, which covers every row, so equal header text means equal
+// rows. Header and rows are written in one transaction; the claim and the
+// invalidation trigger remove only the header, and rows without a header
+// are never read.
+
+/** The record's lists stored as rows, each keyed by its records' paths. */
+const rowKinds = ["inventory", "files", "contexts"] as const;
+type RowKind = (typeof rowKinds)[number];
+type Rows = Record<RowKind, readonly { path: string }[]>;
+
+/** A record split into its header text and each list's row texts. */
+export interface EncodedRecord {
+  header: string;
+  rows: Record<RowKind, { path: string; text: string }[]>;
+}
+
+export function encodeRecord(state: unknown): EncodedRecord {
+  const { inventory, files, contexts, ...header } = state as Rows;
+  const lists: Rows = { inventory, files, contexts };
+  const rows = {} as EncodedRecord["rows"];
+  for (const kind of rowKinds)
+    rows[kind] = lists[kind].map((record) => ({
+      path: record.path,
+      text: JSON.stringify(record),
+    }));
+  return { header: JSON.stringify(header), rows };
+}
+
+/**
+ * The record a later read of `encoded` decodes: a fresh value, never one
+ * the writer holds. Each list is in the order the reader rebuilds it
+ * (`readRecord`), which is the order its writer made it in.
+ */
+export function decodeRecord(encoded: EncodedRecord): unknown {
+  const state = JSON.parse(encoded.header) as Record<string, unknown>;
+  for (const kind of rowKinds)
+    state[kind] = encoded.rows[kind].map(
+      (row) => JSON.parse(row.text) as unknown,
+    );
+  return state;
+}
+
+/**
+ * Makes the stored rows equal `encoded`'s: a row whose text is unchanged
+ * is not written, and rows of paths no longer in a list are removed.
+ */
+export function writeRows(db: DatabaseSync, encoded: EncodedRecord): void {
+  const upsert = prepared(
+    db,
+    "INSERT INTO graph_command_rows VALUES (?,?,?) ON CONFLICT(kind,path) DO UPDATE SET record=excluded.record WHERE record IS NOT excluded.record",
+  );
+  const prune = prepared(
+    db,
+    "DELETE FROM graph_command_rows WHERE kind=? AND path NOT IN (SELECT value FROM json_each(?))",
+  );
+  for (const kind of rowKinds) {
+    const rows = encoded.rows[kind];
+    for (const row of rows) upsert.run(kind, row.path, row.text);
+    prune.run(kind, JSON.stringify(rows.map((row) => row.path)));
+  }
+}
+
+/**
+ * The stored rows with `header`, as their writer encoded them. The files
+ * and contexts lists are made in SQLite's path order (fileInventory,
+ * contextInventory), the inventory in `compare` order (the walk), and
+ * each is rebuilt in that order.
+ */
+export function readRecord(db: DatabaseSync, header: string): EncodedRecord {
+  const rows: EncodedRecord["rows"] = { inventory: [], files: [], contexts: [] };
+  for (const row of prepared(
+    db,
+    "SELECT kind,path,record FROM graph_command_rows ORDER BY kind,path",
+  ).all()) {
+    const kind = row.kind as RowKind;
+    if (!rowKinds.includes(kind)) throw Error(`Unknown record row: ${kind}`);
+    rows[kind].push({ path: row.path as string, text: row.record as string });
+  }
+  rows.inventory.sort((a, b) => compare(a.path, b.path));
+  return { header, rows };
+}
