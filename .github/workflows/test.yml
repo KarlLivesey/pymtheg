@@ -42,6 +42,9 @@ jobs:
       # (scripts/test/ci-build.ts), then the web, test-helper and script type
       # checks (the helpers' types come from the build's declarations).
       - run: node scripts/test/ci-build.ts
+      # The build regenerates the committed report validator from
+      # docs/report.schema.json; the committed copy must be what it writes.
+      - run: git diff --exit-code -- web/src/generated
       - run: npx tsc -p web/tsconfig.json
       - run: npx tsc -p test/tsconfig.json
       - run: npx tsc -p scripts/tsconfig.json
