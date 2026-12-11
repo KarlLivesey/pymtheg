@@ -376,6 +376,8 @@ test("loops whose flow analysis returns are not failed", async () => {
   // analysis off; extraction alone does not, and the receiver is narrowed.
   // The program is renewed once, and flow-c.js is then not checked.
   assert.equal(statistics.renewals - renewals, 1);
+  // A later edit must remember the limit even on the file that did not hit it.
+  assert.equal(result.stored.get("flow-b.ts").result.data.flowLimited, true);
   assert.equal(
     linkOn(result, "flow-b.ts", "// narrowed-call", "alpha").target,
     "flow-b.ts#Left.alpha",
