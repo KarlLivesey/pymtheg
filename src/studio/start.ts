@@ -6,6 +6,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { findWorkspace } from "../project/workspace.js";
+import { storageDirectory } from "../storage/local.js";
 import { vouchForReads } from "../architecture/design-vouch.js";
 import { shareReadCheck } from "../architecture/design-sync.js";
 import {
@@ -79,6 +80,15 @@ export async function beginStudio(
     // Its first look takes the state later looks compare with; the load
     // holds its looks (below), so that look is made first.
     await planning.ready;
+    // The watch follows a design folder made or replaced later through its
+    // parent (.pymtheg/), watched only if it exists when the watch is set:
+    // made now, as Studio's recovery store (recovery.ts) makes it in any
+    // case. One that cannot be made is that store's to report.
+    try {
+      storageDirectory(root, "drafts", true);
+    } catch {
+      // Not writable: the watch is set without its parent.
+    }
     // An edit to the design files outside Studio is loaded and announced
     // as a planning change (design-watch.ts). Watched before the start-up
     // load reads the folder, and before anyone has the server's address.
