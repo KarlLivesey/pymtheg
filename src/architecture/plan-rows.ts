@@ -216,7 +216,9 @@ export function planRowsFresh(db: Database): boolean {
     freshQueries.set(
       db,
       (queries = {
-        rows: db.prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'"),
+        rows: db.prepare(
+          "SELECT 1 FROM sqlite_master WHERE name='plan_records'",
+        ),
       }),
     );
   if (!queries.rows.get()) return false;
