@@ -10,7 +10,7 @@ import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
 import { planEdges, planVisits } from "./model-documents.js";
 import type { NativeRecord, NativeRecords } from "./native-records.js";
 import { nativeSql } from "./import-merge.js";
-import { exactBody, factsRule, jsonReadable } from "./plan-rows.js";
+import { exactBody, factsRule, jsonReadable, ownerSql } from "./plan-rows.js";
 import type { PlanItem } from "./schema.js";
 
 /** What `read()` reads from `db` while `current()` holds, checked before
@@ -223,8 +223,8 @@ export function nativeRecordsOfRows(
       db
         .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_documents'")
         .get()
-        ? `SELECT (SELECT hash FROM plan_documents WHERE document = :path AND rule = '${factsRule}') AS hash, json_extract(body, '$.owner') AS owner FROM plan_records WHERE document = :path GROUP BY 2`
-        : "SELECT NULL AS hash, json_extract(body, '$.owner') AS owner FROM plan_records WHERE document = :path GROUP BY 2",
+        ? `SELECT (SELECT hash FROM plan_documents WHERE document = :path AND rule = '${factsRule}') AS hash, ${ownerSql(db, "plan_records")} AS owner FROM plan_records WHERE document = :path GROUP BY 2`
+        : `SELECT NULL AS hash, ${ownerSql(db, "plan_records")} AS owner FROM plan_records WHERE document = :path GROUP BY 2`,
     );
     return ownersStatement.all({ path });
   };
@@ -252,11 +252,13 @@ export function nativeRecordsOfRows(
   // checked.
   const outside = (target: string) =>
     `(instr(${target}, char(65533)) > 0 OR (${target} NOT IN (SELECT value FROM json_each(:known)) AND (substr(${target}, 1, 5) <> 'plan:' OR ${target} IN (SELECT value FROM json_each(:conflicted)) OR NOT EXISTS (SELECT 1 FROM plan_records AS p WHERE p.id = substr(${target}, 6) AND ${nativeSql(paths, "+p.document")}))))`;
-  // Driven by the indexes: each of the document's parents judged once, its
-  // links by their own rows, then the records they belong to.
+  // Driven by the indexes: each of the document's parents judged once, the
+  // records under one that may not resolve found from it (not every record
+  // checked against those), its links by their own rows, then the records
+  // they belong to.
   const linkingOutside = db.prepare(
     `SELECT r.document, r.position, ${exactBody("r")} AS body FROM plan_records AS r WHERE r.document = :path AND r.position IN (` +
-      `SELECT q.position FROM plan_records AS q WHERE q.document = :path AND q.parent IN (SELECT d.parent FROM (SELECT DISTINCT parent FROM plan_records WHERE document = :path AND parent IS NOT NULL) AS d WHERE ${outside("d.parent")}) ` +
+      `SELECT q.position FROM (SELECT DISTINCT parent FROM plan_records WHERE document = :path AND parent IS NOT NULL) AS d CROSS JOIN plan_records AS q ON q.document = :path AND q.parent = d.parent WHERE ${outside("d.parent")} ` +
       `UNION SELECT l.position FROM plan_record_links AS l WHERE l.document = :path AND ${outside("l.target")}) ORDER BY r.position`,
   );
 
@@ -341,10 +343,13 @@ export function nativeRecordsOfRows(
       return found;
     },
     withTitle: (title) => byTitle.all(title).map(rowOf),
+    // An ID the native documents repeat is repeated among all the rows:
+    // those, found by the ID index alone, are the only ones counted in the
+    // native documents.
     repeated: () =>
       db
         .prepare(
-          `SELECT id FROM plan_records WHERE ${native} GROUP BY id HAVING count(*) > 1`,
+          `SELECT id FROM plan_records WHERE id IN (SELECT id FROM plan_records GROUP BY id HAVING count(*) > 1) AND ${native} GROUP BY id HAVING count(*) > 1`,
         )
         .all()
         .map((r) => String(r.id)),
