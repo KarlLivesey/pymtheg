@@ -157,6 +157,48 @@ export interface SetupSnapshot {
   weak: Map<string, Map<object, unknown>>;
 }
 
+/**
+ * About the bytes JSON text of a kept setup would take, each object it
+ * holds counted once: the unit a kept process's facts are counted in
+ * (resident-process.ts). Its saved copies and what its weak maps hold; the
+ * containers it puts them back into hold the same between runs.
+ */
+export function setupBytes(snapshot: SetupSnapshot): number {
+  const seen = new Set<object>();
+  const stack: unknown[] = [];
+  for (const [key, { copy }] of snapshot.fields) stack.push(key, copy);
+  for (const [key, held] of snapshot.weak) stack.push(key, held);
+  let bytes = 0;
+  while (stack.length) {
+    const value = stack.pop();
+    if (typeof value === "string") bytes += Buffer.byteLength(value) + 2;
+    else if (typeof value === "number" || typeof value === "bigint")
+      bytes += String(value).length;
+    else if (typeof value === "boolean") bytes += 5;
+    else if (value === null) bytes += 4;
+    else if (typeof value === "object" && !seen.has(value)) {
+      seen.add(value);
+      bytes += 2;
+      if (value instanceof Map)
+        for (const [k, v] of value as Map<unknown, unknown>) {
+          bytes += 2;
+          stack.push(k, v);
+        }
+      else if (value instanceof Set || Array.isArray(value))
+        for (const v of value as Iterable<unknown>) {
+          bytes += 1;
+          stack.push(v);
+        }
+      else if (!(value instanceof WeakMap || value instanceof WeakSet))
+        for (const [k, v] of Object.entries(value)) {
+          bytes += Buffer.byteLength(k) + 4;
+          stack.push(v);
+        }
+    }
+  }
+  return bytes;
+}
+
 function saveSetup(st: RustResolver): SetupSnapshot {
   const fields = saveState(st);
   // The resolver's fields and their members (places, scopes, ...).
