@@ -6,7 +6,7 @@
 // offset in one file decides against another, an edit equals a cold index,
 // and a failure is cited only from a file that can apply where the access
 // is.
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";

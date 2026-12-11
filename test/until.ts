@@ -9,7 +9,10 @@ import { setTimeout as pause } from "node:timers/promises";
 const POLL_MS = 10;
 
 /** Resolves true once `condition()` holds, or false once `signal` aborts. */
-export async function until(condition, signal) {
+export async function until(
+  condition: () => unknown,
+  signal?: AbortSignal,
+): Promise<boolean> {
   while (!(await condition())) {
     if (signal?.aborted) return false;
     await pause(POLL_MS);

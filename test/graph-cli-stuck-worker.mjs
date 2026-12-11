@@ -28,7 +28,7 @@ import { runProcess } from "../dist/backends/process.js";
 import { serveGraphRequest } from "../dist/cli/graph-worker.js";
 import { languageRegistry } from "../dist/graph/index.js";
 import { synchronousStretch } from "../dist/graph/sections.js";
-import { fixtureModule } from "./graph-kill-fixture.mjs";
+import { fixtureModule } from "./graph-kill-fixture.ts";
 
 const flag = new Int32Array(workerData.flag);
 // Connects to the socket and waits forever; the first one also starts a

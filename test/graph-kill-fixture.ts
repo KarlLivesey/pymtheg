@@ -2,7 +2,9 @@
 // A small language for graph storage tests: lines "def NAME" declare a
 // function, "call NAME" calls one. The resolver links a call to the only
 // declaration with that name.
-export function fixtureModule() {
+import type { LanguageModule } from "../dist/graph/types.js";
+
+export function fixtureModule(): LanguageModule {
   return {
     id: "fixture",
     version: "1",
@@ -13,7 +15,7 @@ export function fixtureModule() {
       let offset = 0;
       let owner;
       for (const line of text.split("\n")) {
-        const [word, name] = line.split(" ");
+        const [word, name = ""] = line.split(" ");
         const range = { start: offset, end: offset + line.length };
         if (word === "def") {
           owner = name;
@@ -40,7 +42,7 @@ export function fixtureModule() {
         const named = symbols.filter((s) => s.name === link.targetName);
         return {
           linkId: link.id,
-          targetId: named.length === 1 ? named[0].id : null,
+          targetId: named.length === 1 ? named[0]!.id : null,
         };
       });
     },
@@ -48,7 +50,7 @@ export function fixtureModule() {
 }
 /** Files of a fixture project: calls within and across files. */
 export function fixtureFiles(count = 6) {
-  const files = {};
+  const files: Record<string, string> = {};
   for (let i = 0; i < count; i++)
     files[`f${i}.x`] =
       `def f${i}\ncall f${(i + 1) % count}\ncall g${i}\ndef g${i}\ncall f${i}\n`;

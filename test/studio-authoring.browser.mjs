@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
-import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
 // Entire controller must run through pc-tools headless.
 import { expect as baseExpect } from "@playwright/test";
 import { startStudio } from "../dist/studio/server.js";

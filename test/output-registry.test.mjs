@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { controlledClock } from "./controlled-clock.mjs";
+import { controlledClock } from "./controlled-clock.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

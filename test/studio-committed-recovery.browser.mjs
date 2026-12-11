@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { browserEvidence } from "./browser-evidence.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+import { browserEvidence } from "./browser-evidence.ts";
 // Run the entire controller through pc-tools headless; uses an acknowledged draft, never a startup sleep.
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";

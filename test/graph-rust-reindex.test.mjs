@@ -14,7 +14,7 @@ import {
 import rust from "../dist/graph/languages/rust/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
-import { assertScoped } from "./reindex-equality-harness.mjs";
+import { assertScoped } from "./reindex-equality-harness.ts";
 
 const registry = languageRegistry([rust]);
 

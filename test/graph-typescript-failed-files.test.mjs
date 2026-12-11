@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dirname, join } from "node:path";
 import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
-import { project, registry } from "./graph-typescript-fixture.mjs";
+import { project, registry } from "./graph-typescript-fixture.ts";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
 

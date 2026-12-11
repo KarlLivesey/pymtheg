@@ -3,8 +3,8 @@
 // declarations with their source, a focus on what touches a declaration,
 // and planning an item from the graph.
 import assert from "node:assert/strict";
-import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { browserEvidence } from "./browser-evidence.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+import { browserEvidence } from "./browser-evidence.ts";
 import { expect as baseExpect } from "@playwright/test";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

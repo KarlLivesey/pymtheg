@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { until } from "./until.mjs";
+import { until } from "./until.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";

@@ -6,16 +6,22 @@
 // under it (never a substring of another argument, Sol review).
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import type { ChildProcess } from "node:child_process";
 
-const isProcessId = (pid) => Number.isInteger(pid) && pid > 1;
+const isProcessId = (pid: unknown): pid is number =>
+  Number.isInteger(pid) && (pid as number) > 1;
 /** Whether `argument` is `marker` itself or a path under it. */
-const carries = (argument, marker) =>
+const carries = (argument: string, marker: string) =>
   argument === marker || argument.startsWith(marker.replace(/\/+$/, "") + "/");
 
 /** Sends SIGKILL to `pid` (or its group, `group`) if it is the test's own. */
-export function killOwned(pid, marker, { group = false } = {}) {
+export function killOwned(
+  pid: unknown,
+  marker: unknown,
+  { group = false } = {},
+): boolean {
   if (!isProcessId(pid) || typeof marker !== "string" || !marker) return false;
-  let commandLine;
+  let commandLine: string;
   try {
     commandLine = readFileSync(`/proc/${pid}/cmdline`, "utf8");
   } catch {
@@ -36,7 +42,7 @@ export function killOwned(pid, marker, { group = false } = {}) {
  * Node signals it only while it has not been reaped, so the pid is still
  * the child's.
  */
-export function endChild(child) {
+export function endChild(child: ChildProcess | undefined): void {
   if (child && child.exitCode === null && child.signalCode === null)
     child.kill("SIGKILL");
 }
@@ -45,11 +51,13 @@ export function endChild(child) {
  * Its [code, signal] once closed. Call it at spawn. There is no deadline: a
  * child that never closes is a hang, for the test runner to report.
  */
-export function closing(child) {
-  const closed = new Promise((resolve, reject) => {
-    child.once("close", (...result) => resolve(result));
-    child.once("error", reject);
-  });
+export function closing(child: ChildProcess) {
+  const closed = new Promise<[number | null, NodeJS.Signals | null]>(
+    (resolve, reject) => {
+      child.once("close", (...result) => resolve(result));
+      child.once("error", reject);
+    },
+  );
   closed.catch(() => {});
   return { wait: () => closed };
 }
@@ -59,7 +67,7 @@ export const OWNER_VARIABLE = "PYMTHEG_TEST_OWNER";
 /** A value unique to one test's processes, to set in their environment. */
 export const ownerToken = () => `${process.pid}-${randomUUID()}`;
 /** Whether `pid`'s environment holds `OWNER_VARIABLE=token`. */
-function ownedBy(pid, token) {
+function ownedBy(pid: number, token: string) {
   try {
     return readFileSync(`/proc/${pid}/environ`, "utf8")
       .split("\0")
@@ -76,7 +84,7 @@ function ownedBy(pid, token) {
  * argument or a path under it, and `token` in the process's environment,
  * which only this test's processes inherit.
  */
-export function killMarked(marker, token) {
+export function killMarked(marker: string, token: unknown): void {
   // (Third Sol review: a reported pid, too, is checked for the token:
   // `killReported`.)
   if (typeof token !== "string" || !token) return;
@@ -95,7 +103,11 @@ export function killMarked(marker, token) {
  * review: a decoy that printed `{"pid":N}` with the scratch path as an
  * argument and no token was killed).
  */
-export function killReported(pid, marker, token) {
+export function killReported(
+  pid: unknown,
+  marker: string,
+  token: unknown,
+): boolean {
   if (typeof token !== "string" || !token || !isProcessId(pid)) return false;
   if (!ownedBy(pid, token)) return false;
   return killOwned(pid, marker, { group: true }) || killOwned(pid, marker);

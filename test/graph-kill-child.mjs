@@ -10,7 +10,7 @@
 import { executeGraph } from "../dist/graph/commands.js";
 import { languageRegistry } from "../dist/graph/registry.js";
 import { storeHooks } from "../dist/graph/store.js";
-import { fixtureModule } from "./graph-kill-fixture.mjs";
+import { fixtureModule } from "./graph-kill-fixture.ts";
 const [root, point] = process.argv.slice(2);
 const kill = () => process.kill(process.pid, "SIGKILL");
 const proto = storeHooks;

@@ -32,7 +32,7 @@ const { status, signal } = spawnSync(
   process.execPath,
   [
     "--import",
-    "./test/isolated-config.mjs",
+    "./test/isolated-config.ts",
     "--test",
     `--test-concurrency=${CONCURRENCY}`,
     ...patterns.map((p) => `--test-skip-pattern=${p}`),

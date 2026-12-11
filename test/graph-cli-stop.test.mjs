@@ -14,7 +14,7 @@ import { createInterface } from "node:readline";
 import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { closing, endChild } from "./owned-processes.mjs";
+import { closing, endChild } from "./owned-processes.ts";
 
 // The tests share nothing (each has its own project and processes), so they
 // run at once: the file takes as long as its slowest test, not their sum.

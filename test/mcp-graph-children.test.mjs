@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 // C-54: cancelling a graph job over MCP ends the toolchain's processes. The
 // production job manager and graph worker run an index with the Go route
 // on; a fake `go` starts a child in its process group that can never finish
@@ -12,7 +12,7 @@ import "./isolated-config.mjs";
 // owned kill), so a failing test ends and leaves nothing running.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { until } from "./until.mjs";
+import { until } from "./until.ts";
 import {
   chmodSync,
   existsSync,
@@ -34,7 +34,7 @@ import {
   killMarked,
   killReported,
   ownerToken,
-} from "./owned-processes.mjs";
+} from "./owned-processes.ts";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   toolchainWorkDirectory,
@@ -140,7 +140,7 @@ function killFake(ready) {
   } catch {
     /* never written whole */
   }
-  // Only the fake go this test started (test/owned-processes.mjs).
+  // Only the fake go this test started (test/owned-processes.ts).
   killMarked(marker, owner);
 }
 const buildFolders = (project) => {
@@ -199,7 +199,7 @@ wait();`,
       process.execPath,
       [
         "--import",
-        fileURLToPath(new URL("./isolated-config.mjs", import.meta.url)),
+        fileURLToPath(new URL("./isolated-config.ts", import.meta.url)),
         script,
       ],
       { stdio: ["ignore", "inherit", "inherit"], env: process.env },

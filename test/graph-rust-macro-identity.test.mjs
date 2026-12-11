@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { graph, observe } from "./rust-graph-harness.mjs";
-import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
+import { macroLock, registrySource } from "./graph-rust-macro-lock.ts";
 const proved = (target) => ({ target, assumes: [] });
 const manifestWith = (dependencies) =>
   `[package]\nname="app"\nversion="0.0.0"\nedition="2021"\n[dependencies]\n${dependencies}`;

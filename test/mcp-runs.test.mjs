@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // MCP runs: emitted output, trials, cancellation and project inventories.
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/client";

@@ -4,9 +4,9 @@
 // gate added, edited, scored, frozen again and removed, through the
 // real server and a headless browser. Ordering comes
 // from visible page state, never from sleeps.
-import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { browserEvidence } from "./browser-evidence.mjs";
-import { until } from "./until.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+import { browserEvidence } from "./browser-evidence.ts";
+import { until } from "./until.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";

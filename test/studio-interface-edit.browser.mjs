@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.mjs";
-import { browserEvidence } from "./browser-evidence.mjs";
-import { waitForRecovery } from "./recovery-ack.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
+import { browserEvidence } from "./browser-evidence.ts";
+import { waitForRecovery } from "./recovery-ack.ts";
 // Execute only through pc-tools headless; all waits use observable UI state.
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";

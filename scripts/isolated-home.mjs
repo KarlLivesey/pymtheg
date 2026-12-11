@@ -3,7 +3,7 @@
 // `pymtheg init` or indexes a copy: the user's Pymtheg configuration (trust
 // answers, D22 and C-44) and cache go to fresh folders in the run's scratch
 // (`$PYM_SCRATCH`, else the temporary folder), as in the test suite
-// (test/isolated-config.mjs), so a run never reads or writes the account's
+// (test/isolated-config.ts), so a run never reads or writes the account's
 // real ones. Child processes inherit both. Folders already set are kept.
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

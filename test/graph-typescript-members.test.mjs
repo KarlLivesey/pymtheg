@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { project, clean } from "./graph-typescript-fixture.mjs";
+import { project, clean } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { possibleCalls } from "../dist/graph/command-possible.js";
 

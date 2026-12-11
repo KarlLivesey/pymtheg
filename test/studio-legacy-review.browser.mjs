@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { browserExecutable, browserType } from "./browser-launch.ts";
 // Run only via pc-tools headless, after the independent review releases browser use.
 import { expect as baseExpect } from "@playwright/test";
 import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";

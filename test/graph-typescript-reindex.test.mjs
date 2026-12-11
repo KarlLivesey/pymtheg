@@ -3,7 +3,7 @@
 // store identical, row for row, to a cold index of the edited tree: edits to
 // a declaration another file uses. Imports, exports and project layouts are
 // in graph-typescript-reindex-modules.test.mjs; the harness is
-// typescript-reindex-harness.mjs.
+// typescript-reindex-harness.ts.
 import { test } from "node:test";
 import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import {
@@ -12,7 +12,7 @@ import {
   tsconfig,
   TOUCH,
   TOUCH_JS,
-} from "./typescript-reindex-harness.mjs";
+} from "./typescript-reindex-harness.ts";
 
 /**
  * Each shape: the files, the edited file, and its visible edit. The edited

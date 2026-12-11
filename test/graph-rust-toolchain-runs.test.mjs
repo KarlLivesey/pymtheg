@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import "./isolated-config.mjs";
+import "./isolated-config.ts";
 // C-43: the Rust toolchain route's runs with a controlled fake toolchain:
 // reuse and re-runs, cancellation, the run limit, warm equals cold, and
 // declared inputs (C-109). No test asserts a time.
@@ -25,7 +25,7 @@ import { openSqliteGraphStore } from "../dist/graph/index.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
 import { systemClock } from "../dist/backends/process.js";
 import { storagePath } from "../dist/storage/local.js";
-import { controlledClock } from "./controlled-clock.mjs";
+import { controlledClock } from "./controlled-clock.ts";
 import {
   GATES,
   environment,
