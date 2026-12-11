@@ -103,6 +103,7 @@ const SHAPES = [
     name: "a workspace package with an unbuilt declared entry",
     file: "packages/lib/src/index.ts",
     include: ["src", "packages"],
+    visibleScoped: false,
     // The program assumes the entry is the compiler's emit. A body edit of
     // its source is scoped when no walk read it: the program without the
     // route sees the same declarations.
@@ -131,6 +132,7 @@ const SHAPES = [
   {
     name: "a program with a free require (the bundler assumption)",
     file: "src/f.ts",
+    visibleScoped: false,
     files: {
       "src/f.ts": 'export function f(): string {\n  return "";\n}\n' + TOUCH,
       // An ES module's free require is read as the loader only under a
@@ -290,7 +292,7 @@ test("TypeScript re-index equals cold: a file of two tied projects", async () =>
       {
         name: "its signature",
         edit: { "src/f.ts": f.replace("(): string", "(): number") },
-        scoped: false,
+        scoped: true,
       },
     ],
     typescriptModule(),
@@ -377,7 +379,7 @@ test("TypeScript re-index equals cold: a project reference reads the edited file
         edit: {
           "packages/lib/index.ts": lib.replace("(): string", "(): number"),
         },
-        scoped: false,
+        scoped: true,
       },
     ],
     typescriptModule(),

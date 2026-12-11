@@ -41,6 +41,8 @@ export interface Shape {
   include?: string[];
   scoped?: boolean;
   bodyScoped?: boolean;
+  /** Whether the visible edit is scoped (with the files that can see it). */
+  visibleScoped?: boolean;
 }
 
 const cold = languageRegistry([typescript]);
@@ -145,8 +147,8 @@ export const TOUCH_JS = "\nexport function touch() {\n  return 0;\n}\n";
 
 /**
  * Registers one shape's test: a body-only edit and a comment that moves every
- * declaration (both may take the scoped path), then its visible edit
- * (which must not).
+ * declaration, then its visible edit, which extracts again the files that
+ * can see the edited file (all may take the scoped path).
  */
 export function shapeTest(shape: Shape): void {
   const files = { "tsconfig.json": tsconfig(shape.include), ...shape.files };
@@ -174,7 +176,11 @@ export function shapeTest(shape: Shape): void {
           },
           scoped,
         },
-        { name: shape.name, edit: { [shape.file]: shape.edit }, scoped: false },
+        {
+          name: shape.name,
+          edit: { [shape.file]: shape.edit },
+          scoped: shape.visibleScoped ?? scoped,
+        },
       ],
       typescriptModule(),
     );

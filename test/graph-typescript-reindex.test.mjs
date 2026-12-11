@@ -33,6 +33,7 @@ const SHAPES = [
   {
     name: "an inferred return type changed by a body edit",
     file: "src/f.ts",
+    visibleScoped: false,
     files: {
       "src/f.ts":
         "class A {\n  a() {}\n}\nclass B {\n  b() {}\n}\nexport function make(x: A | B) {\n  if (x instanceof A) return x;\n  throw 0;\n}\n" +
@@ -103,9 +104,8 @@ const SHAPES = [
     name: "a JavaScript file with JSDoc types",
     file: "src/f.js",
     // In a JavaScript file every token of a body is compared (the binder
-    // declares members from bodies there): a body edit is not scoped, a
-    // comment is.
-    bodyScoped: false,
+    // declares members from bodies there): a body edit is scoped with the
+    // files that can see it.
     files: {
       "src/f.js":
         "/** @returns {string} */\nexport function f() {\n  return globalThis.value;\n}\n" +
@@ -141,7 +141,7 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         edit: {
           "src/f.ts": f.replace('path.split("/")', 'path.split("/").reverse()'),
         },
-        scoped: false,
+        scoped: true,
       },
     ],
     typescriptModule(),

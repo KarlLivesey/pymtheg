@@ -795,16 +795,29 @@ export function scopedAnalysis(
   const keys = rekey(previous.result.symbols, item.result.symbols);
   if (!keys && !hooks.trustSurface && !dependents)
     return declined("declarations do not pair");
+  // Declarations that do not pair (an added export): only the files that
+  // can see the edited file, all extracted again, can have targets in it.
+  // Any other file whose links name it (by its recorded paths, as
+  // `named` finds them) would keep a target the edit may have removed.
+  if (!keys && dependents) {
+    const named = JSON.stringify(path);
+    for (const file of files) {
+      if (file.path === path || also.has(file.path)) continue;
+      const recorded = (file.result.data as { linkPaths?: unknown } | undefined)
+        ?.linkPaths;
+      if (
+        Array.isArray(recorded)
+          ? recorded.includes(path)
+          : JSON.stringify(file.result.links).includes(named)
+      )
+        return declined("declarations do not pair");
+    }
+  }
   const moved: AnalyzedFile[] = [];
   // Only a file whose facts name the edited file can have one to move, and
   // none has one when no key moved (an edit inside the file's bodies).
-  // Declarations that do not pair (an added export) leave the files that
-  // can see the file, all extracted again, as the only ones with targets
-  // in it: any other is checked to have none.
   const moving =
-    keys === undefined
-      ? dependents
-      : [...keys].some(([from, to]) => from !== to);
+    keys !== undefined && [...keys].some(([from, to]) => from !== to);
   const namers = moving
     ? attempt.named
       ? attempt.named.records(path)
@@ -815,9 +828,8 @@ export function scopedAnalysis(
   if (namers === undefined) return declined("declarations moved");
   for (const file of namers ?? []) {
     if (file.path === path || also.has(file.path)) continue;
-    const next = moveTargets(file.result, path, keys ?? new Map());
-    if (!next)
-      return declined(keys ? "unknown target key" : "declarations do not pair");
+    const next = moveTargets(file.result, path, keys!);
+    if (!next) return declined("unknown target key");
     if (next !== file.result) moved.push({ path: file.path, result: next });
   }
   const digest = (previous.result.data as { failedFilesDigest?: string })
