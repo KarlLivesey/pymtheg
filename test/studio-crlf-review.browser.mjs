@@ -66,9 +66,7 @@ try {
     .locator(".architecture-row")
     .filter({ hasText: "Keep backups" })
     .click();
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(
     form.getByText("Only prose formatting or line endings changed.", {
@@ -98,9 +96,7 @@ try {
     .locator(".architecture-row")
     .filter({ hasText: "Keep backups" })
     .click();
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   const changed = form.getByRole("region", { name: "Changed lines" });
   await expect(changed.locator(".diff-removed")).toHaveCount(1);
   await expect(changed.locator(".diff-added")).toHaveCount(1);

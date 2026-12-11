@@ -57,9 +57,7 @@ try {
     .locator(".architecture-row")
     .filter({ hasText: "Keep the historical component" })
     .click();
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Status", { exact: true }).selectOption("superseded");
   await form

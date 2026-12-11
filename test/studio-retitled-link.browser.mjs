@@ -60,9 +60,7 @@ try {
   await expect(work).toContainText("Write ahead log");
   await expect(work).toContainText("Separate journal");
   await work.getByRole("button", { name: "Adopt WAL", exact: true }).click();
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(form).toContainText("Separate journal");
   await expect(

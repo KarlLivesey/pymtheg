@@ -84,9 +84,7 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   await expect(form.getByLabel("Short title")).toHaveValue(
     "Keep one customer record",
   );

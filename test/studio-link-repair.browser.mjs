@@ -89,9 +89,7 @@ try {
     .getByRole("button", { name: "Keep backups", exact: true })
     .first()
     .click();
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   const form = page.getByRole("region", { name: "Planning record" });
   await expect(
     form.getByRole("region", { name: "Previously reviewed target" }),

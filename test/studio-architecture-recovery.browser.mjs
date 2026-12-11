@@ -102,9 +102,7 @@ try {
     .locator(".architecture-row")
     .filter({ hasText: "Unfinished idea" })
     .click();
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.reload();
   await expect(

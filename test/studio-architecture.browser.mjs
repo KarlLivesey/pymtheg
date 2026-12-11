@@ -107,9 +107,7 @@ try {
     path: browserEvidence("product-audit/planning-overview.png"),
     fullPage: true,
   });
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   // A record saved without an ID got the first readable one.
   await expect(form.getByLabel("Record ID")).toHaveValue("R1");
   // Save and Cancel are with the title, in view when the form opens at
@@ -138,9 +136,7 @@ try {
   ]) {
     await page.setViewportSize({ width, height });
     await form.getByRole("button", { name: "Cancel", exact: true }).click();
-    await page
-      .getByRole("button", { name: "All fields", exact: true })
-      .click();
+    await page.getByRole("button", { name: "All fields", exact: true }).click();
     if (width !== 320) await expect(save).toBeInViewport({ ratio: 1 });
     if (width <= 390) expect(await sideways()).toBeLessThanOrEqual(0);
     if (width !== 390 && width !== 1500) continue;
@@ -233,9 +229,7 @@ try {
   await expect(placed).toContainText("src/cart.ts");
   await expect(page.locator(".architecture-detail")).toContainText("calls");
   // Saved and read back: the form shows it still requires its parts.
-  await page
-    .getByRole("button", { name: "All fields", exact: true })
-    .click();
+  await page.getByRole("button", { name: "All fields", exact: true }).click();
   await expect(
     form.getByLabel("Built only when all its parts are"),
   ).toBeChecked();
