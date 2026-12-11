@@ -4,8 +4,9 @@
  * query in this process, kept so a large project's query does not repeat
  * work over every file:
  *
- * - the parsed completion record, under the store's completion sequence
- *   (any graph write removes the record; each publication advances it);
+ * - the parsed completion record, under the store file's identity and its
+ *   completion sequence (any graph write removes the record; each
+ *   publication advances it; a copied store has the same sequence);
  * - the project's ignore rules and the completion fingerprint, under the
  *   auto-sync snapshot as well (any notice gives a new one).
  *
@@ -31,19 +32,20 @@ let fingerprintKept: { key: string; value: string } | undefined;
 export function keptCheckpoint(
   store: SqliteGraphStore | null,
 ): CommandCheckpoint | null {
-  const sequence = store ? graphStore.completionSequence(store) : null;
-  if (!store || sequence === null) return readCheckpoint(store);
-  const key = `${store.path ?? ""}\u0000${store.projectId}\u0000${sequence}`;
+  const key = completionKey(store);
+  if (key === undefined) return readCheckpoint(store);
   if (checkpointKept?.key === key) count("query.kept.checkpoint");
   else checkpointKept = { key, checkpoint: readCheckpoint(store) };
   return checkpointKept.checkpoint;
 }
 
-/** The completion key `keptCheckpoint` would use, or undefined. */
+/** The completion key `keptCheckpoint` would use, or undefined: none for
+ * a store with no file of its own (in memory, or replaced while opened). */
 export function completionKey(store: SqliteGraphStore | null) {
-  const sequence = store ? graphStore.completionSequence(store) : null;
-  return store && sequence !== null
-    ? `${store.path ?? ""}\u0000${store.projectId}\u0000${sequence}`
+  if (store?.fileKey === undefined) return undefined;
+  const sequence = graphStore.completionSequence(store);
+  return sequence !== null
+    ? `${store.fileKey}\u0000${store.projectId}\u0000${sequence}`
     : undefined;
 }
 

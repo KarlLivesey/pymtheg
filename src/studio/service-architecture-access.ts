@@ -2,6 +2,7 @@
 // Studio's architecture store handles: the writer, a read-only reader that is
 // reopened when another process changes the snapshot, and the one import or
 // saves, queued to run one at a time, which closing Studio aborts and awaits.
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync } from "node:fs";
 import {
   type ArchitectureStore,
@@ -42,6 +43,11 @@ export interface ArchitectureAccess {
   readonly host: ArchitectureAccessHost;
   /** Indexes by checkpoint ID, shared by the reader and the writer. */
   readonly indexCache: Map<string, FrozenIndex>;
+  /** How many requests hold each reader (`withReaderLeases`). */
+  readonly readerUsers: Map<ArchitectureStore, number>;
+  /** Readers a refresh replaced while requests still held them: each is
+   * closed when the last of those requests ends. */
+  readonly retiredReaders: Set<ArchitectureStore>;
 }
 export function createArchitectureAccess(
   root: string,
@@ -54,7 +60,62 @@ export function createArchitectureAccess(
     root,
     host,
     indexCache: new Map(),
+    readerUsers: new Map(),
+    retiredReaders: new Set(),
   };
+}
+
+/** The readers one request holds, with the access each came from; ended
+ * once the request has ended, after which it takes no more. */
+interface ReaderScope {
+  held: Map<ArchitectureStore, ArchitectureAccess>;
+  ended: boolean;
+}
+const requestReaders = new AsyncLocalStorage<ReaderScope>();
+/**
+ * Runs one request (a Studio route, an MCP tool call) holding every reader it
+ * opens until it ends: a refresh that replaces a held reader leaves it open
+ * until then, so a request that started with a reader never reads a closed
+ * one across an await. Within a running request, runs `run` as part of it;
+ * work a request started and left running (an announcement after its
+ * answer) holds its readers in a scope of its own.
+ */
+export async function withReaderLeases<T>(run: () => Promise<T>): Promise<T> {
+  const current = requestReaders.getStore();
+  if (current && !current.ended) return run();
+  const scope: ReaderScope = { held: new Map(), ended: false };
+  try {
+    return await requestReaders.run(scope, run);
+  } finally {
+    scope.ended = true;
+    for (const [reader, access] of scope.held) release(access, reader);
+  }
+}
+/** Holds `reader` for the running request; outside one, or after it has
+ * ended (nothing would release it), nothing is held. */
+function lease(access: ArchitectureAccess, reader: ArchitectureStore) {
+  const scope = requestReaders.getStore();
+  if (!scope || scope.ended || scope.held.has(reader)) return;
+  scope.held.set(reader, access);
+  access.readerUsers.set(reader, (access.readerUsers.get(reader) ?? 0) + 1);
+}
+function release(access: ArchitectureAccess, reader: ArchitectureStore) {
+  const users = (access.readerUsers.get(reader) ?? 1) - 1;
+  if (users > 0) {
+    access.readerUsers.set(reader, users);
+    return;
+  }
+  access.readerUsers.delete(reader);
+  if (access.retiredReaders.delete(reader)) void closeReader(reader);
+}
+/** A reader a refresh replaced: closed now, or when its last request ends. */
+async function retire(access: ArchitectureAccess, reader: ArchitectureStore) {
+  if (access.readerUsers.has(reader)) access.retiredReaders.add(reader);
+  else await closeReader(reader);
+}
+async function closeReader(reader: ArchitectureStore) {
+  await closeStoreReadWorkers(reader);
+  closeArchitectureStore(reader);
 }
 /**
  * Runs one architecture import or save. A write that arrives while another
@@ -149,25 +210,38 @@ export async function open(
  * design folder: for a read of a named revision, which no edit of the
  * folder changes and which a folder that does not load must not refuse.
  * Null before any architecture exists. */
-export async function openReader(access: ArchitectureAccess) {
-  if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
-  if (access.architectureStore) return access.architectureStore;
-  if (!existsSync(storagePath(access.root, "planning"))) return null;
-  if (access.architectureReader) {
-    const reader = await access.architectureReader;
-    if (await storeSnapshotChanged(reader)) {
-      await closeStoreReadWorkers(reader);
-      closeArchitectureStore(reader);
-      access.architectureReader = null;
+export async function openReader(
+  access: ArchitectureAccess,
+): Promise<ArchitectureStore | null> {
+  for (;;) {
+    if (access.host.isClosed()) throw new StudioError(503, "Studio is closing");
+    if (access.architectureStore) return access.architectureStore;
+    if (!existsSync(storagePath(access.root, "planning"))) return null;
+    const opening = access.architectureReader;
+    if (opening) {
+      const reader = await opening;
+      // Replaced once, by the first request to see the change.
+      if (
+        access.architectureReader === opening &&
+        (await storeSnapshotChanged(reader)) &&
+        access.architectureReader === opening
+      ) {
+        access.architectureReader = null;
+        await retire(access, reader);
+      }
     }
+    const reader = await (access.architectureReader ??= forgetOnFailure(
+      openArchitectureStore(access.root, {
+        readOnly: true,
+        indexCache: access.indexCache,
+      }),
+      () => (access.architectureReader = null),
+    ));
+    // Replaced and closed by another request before this one held it.
+    if (reader.closed) continue;
+    lease(access, reader);
+    return reader;
   }
-  return (access.architectureReader ??= forgetOnFailure(
-    openArchitectureStore(access.root, {
-      readOnly: true,
-      indexCache: access.indexCache,
-    }),
-    () => (access.architectureReader = null),
-  ));
 }
 /** A failed open (invalid project files, say) is not kept: the next request
  * opens again, so a repaired project needs no restart. */
@@ -186,7 +260,8 @@ export async function close(access: ArchitectureAccess): Promise<void> {
     // A store that failed to open has nothing to close.
     const store = await opening?.catch(() => null);
     if (!store) continue;
-    await closeStoreReadWorkers(store);
-    closeArchitectureStore(store);
+    await closeReader(store);
   }
+  for (const reader of access.retiredReaders) await closeReader(reader);
+  access.retiredReaders.clear();
 }

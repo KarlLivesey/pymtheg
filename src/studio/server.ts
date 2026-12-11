@@ -39,6 +39,7 @@ import {
   forkDesignLoadOr,
 } from "./design-load-process.js";
 import { holdPlanning } from "./planning-watch.js";
+import { withReaderLeases } from "./service-architecture-access.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";
 import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
@@ -106,7 +107,9 @@ export async function startStudio(options: {
   start.announce = async (extra: { designFiles?: DesignOutcome } = {}) => {
     // Once closing, nothing more is read.
     if (start.closing) return;
-    const revision = await studio.architectureHead(service).catch(() => null);
+    const revision = await withReaderLeases(() =>
+      studio.architectureHead(service),
+    ).catch(() => null);
     const line =
       JSON.stringify({ kind: "planning", revision, ...extra }) + "\n";
     for (const stream of streams) if (!stream.destroyed) stream.write(line);
@@ -172,7 +175,12 @@ export async function startStudio(options: {
           return;
         }
         const route: StudioRoute = { req, res, url, service, send };
-        for (const handle of routes) if (await handle(route)) return;
+        // The readers a route opens stay open until it has answered.
+        const handled = await withReaderLeases(async () => {
+          for (const handle of routes) if (await handle(route)) return true;
+          return false;
+        });
+        if (handled) return;
         throw new StudioError(404, "Unknown API route");
       }
       if (req.method !== "GET")
