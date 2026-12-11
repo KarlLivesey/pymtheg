@@ -58,7 +58,11 @@ export function checkpointFrom(
   if (typeof recorded !== "object" || recorded === null)
     return checkedFrom(recorded, projectId);
   let checked = checkedRecords.get(recorded);
-  if (!checked) checkedRecords.set(recorded, (checked = new Map()));
+  if (!checked)
+    checkedRecords.set(
+      recorded,
+      (checked = new Map<string | undefined, CommandCheckpoint | null>()),
+    );
   if (!checked.has(projectId))
     checked.set(projectId, checkedFrom(recorded, projectId));
   return checked.get(projectId)!;
