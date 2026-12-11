@@ -2,22 +2,22 @@
 // In-container acceptance driver. Runs inside a fresh node:*-bookworm-slim
 // container as the unprivileged `node` user, with only the packed tarball, the
 // sample project and these harness files copied in. The host orchestrator
-// (run.mjs) calls it once per phase:
+// (run.ts) calls it once per phase:
 //
-//   node /acc/driver.mjs SCENARIO install   network on: install the tarball
-//   node /acc/driver.mjs SCENARIO run       network off: every other step
+//   node /acc/driver.ts SCENARIO install   network on: install the tarball
+//   node /acc/driver.ts SCENARIO run       network off: every other step
 //
 // Each step appends one JSON line to /acc/out/results.jsonl. Nothing here
 // asserts on elapsed time; durations and sizes are observations only.
 // Uses only Node built-ins (the container has nothing else).
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ACC, APP, BROKEN, BROKEN_DIAGNOSTIC, DESIGN, GLOBAL_PREFIX, HOME, OUT, PROJECT, RESULTS, SAMPLE_SOURCE_FILES, TGZ, npx, phase, scenario } from "./driver-env.mjs";
-import { all, callers, exit, hasLine, includes, json, same } from "./driver-expect.mjs";
-import { goOptIn, restic } from "./driver-go.mjs";
-import { installSize, installStep, installTree, networkOff, npxAbsolute, writesOutside } from "./driver-install.mjs";
-import { step } from "./driver-record.mjs";
-import { coreSteps } from "./driver-steps.mjs";
+import { ACC, APP, BROKEN, BROKEN_DIAGNOSTIC, DESIGN, GLOBAL_PREFIX, HOME, OUT, PROJECT, RESULTS, SAMPLE_SOURCE_FILES, TGZ, npx, phase, scenario } from "./driver-env.ts";
+import { all, callers, exit, hasLine, includes, json, same } from "./driver-expect.ts";
+import { goOptIn, restic } from "./driver-go.ts";
+import { installSize, installStep, installTree, networkOff, npxAbsolute, writesOutside } from "./driver-install.ts";
+import { step } from "./driver-record.ts";
+import { coreSteps } from "./driver-steps.ts";
 
 // npx keys its store by the spec: the documented `./name.tgz` form and the
 // `file:` form later steps use are two stores, so the install phase fills both
@@ -169,7 +169,7 @@ for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
 
 const chosen = scenarios[scenario];
 if (!chosen || !["install", "run"].includes(phase)) {
-  console.error(`usage: driver.mjs (${Object.keys(scenarios).join("|")}) install|run`);
+  console.error(`usage: driver.ts (${Object.keys(scenarios).join("|")}) install|run`);
   process.exit(64);
 }
 mkdirSync(OUT, { recursive: true });

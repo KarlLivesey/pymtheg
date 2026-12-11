@@ -1,6 +1,6 @@
 # Comparing Pymtheg with other code-graph tools
 
-`run.mjs` runs Pymtheg and other code-graph tools on the same pinned public
+`run.ts` runs Pymtheg and other code-graph tools on the same pinned public
 repositories, puts their output into one shape and lists what each finds that
 the others do not.
 
@@ -28,7 +28,7 @@ $T/uv-x86_64-unknown-linux-gnu/uv pip install --python $T/gfy/bin/python graphif
 ## Run
 
 ```sh
-pymtheg-dev --name sw2 -- node --max-old-space-size=32768 scripts/compare/run.mjs \
+pymtheg-dev --name sw2 -- node --max-old-space-size=32768 scripts/compare/run.ts \
   --repos scripts/compare/pilot-repos.json --out "$PYM_SCRATCH/compare" \
   --tools-dir "$PYM_SCRATCH/tools" --jobs 6
 ```
@@ -64,11 +64,11 @@ toolchain in these modes.
 Under `--out`: `repos/<id>/<tool>/outcome.json` (exit, wall time, peak memory,
 counts), `repos/<id>/<tool>/normalised.jsonl` (JSON Lines: a header, then one
 line per symbol and per edge), `repos/<id>/diff.json`, and
-`summary.md` / `summary.json` across repositories. `show.mjs` prints a diff
+`summary.md` / `summary.json` across repositories. `show.ts` prints a diff
 bucket's sampled edges with their source lines for hand-checking:
 
 ```sh
-node scripts/compare/show.mjs --out "$PYM_SCRATCH/compare" --repo chi --bucket others-not-pymtheg --context 2
+node scripts/compare/show.ts --out "$PYM_SCRATCH/compare" --repo chi --bucket others-not-pymtheg --context 2
 ```
 
 A tool run that crashed or timed out is reported in the tables but left out of

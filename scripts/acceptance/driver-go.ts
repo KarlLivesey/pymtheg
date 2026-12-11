@@ -3,9 +3,9 @@
 
 import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { GO_PROJECT, GO_TOOLCHAIN_CACHE, HOME, PROJECT, TOOLCHAIN_TOOLS, TRUST_FILE } from "./driver-env.mjs";
-import { all, exit, json, same } from "./driver-expect.mjs";
-import { excerpt, step } from "./driver-record.mjs";
+import { GO_PROJECT, GO_TOOLCHAIN_CACHE, HOME, PROJECT, TOOLCHAIN_TOOLS, TRUST_FILE } from "./driver-env.ts";
+import { all, exit, json, same } from "./driver-expect.ts";
+import { excerpt, step } from "./driver-record.ts";
 
 // ---------------------------------------------------------------- Go toolchain opt-in
 

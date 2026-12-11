@@ -2,9 +2,9 @@
 // Classifying and recording one step's result.
 
 import { appendFileSync } from "node:fs";
-import { TOOLCHAIN_PROGRAM, wordingHits } from "./wording.mjs";
-import { CHECKOUTS, NODE_VERSION, RESULTS, phase, scenario } from "./driver-env.mjs";
-import { dependencyFetchCalls, readTraces, resetTraces, run } from "./driver-process.mjs";
+import { TOOLCHAIN_PROGRAM, wordingHits } from "./wording.ts";
+import { CHECKOUTS, NODE_VERSION, RESULTS, phase, scenario } from "./driver-env.ts";
+import { dependencyFetchCalls, readTraces, resetTraces, run } from "./driver-process.ts";
 
 // ---------------------------------------------------------------- output rules
 

@@ -3,7 +3,7 @@
 // Clean-machine acceptance harness (R1-F). Run on the dev server from the
 // repository root (it needs Docker):
 //
-//   pymtheg-dev --name r1f-xxxx -- node scripts/acceptance/run.mjs [options]
+//   pymtheg-dev --name r1f-xxxx -- node scripts/acceptance/run.ts [options]
 //
 // Options:
 //   --scenarios a-node-only,b-node-git,...   subset (default: all; an unknown name is an error)
@@ -19,7 +19,7 @@
 // removes the images it pulled when it ends. Images that were already on the
 // server are never removed, so a reviewer who may not pull during a run can
 // fetch them first and keep them:
-//   pymtheg-dev --name X -- sh -c 'node scripts/acceptance/run.mjs --list-images | xargs -n1 docker pull -q'
+//   pymtheg-dev --name X -- sh -c 'node scripts/acceptance/run.ts --list-images | xargs -n1 docker pull -q'
 // and remove them afterwards with the same list and `docker image rm`.
 //
 // It builds the tarball as a release would (npm ci, npm run build, npm pack)
@@ -150,7 +150,7 @@ function reapOrphans() {
     const [name, pid] = row.split(" ");
     let alive = false;
     try {
-      alive = readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("scripts/acceptance/run.mjs");
+      alive = readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("scripts/acceptance/run.ts");
     } catch {
       // No such process: the recorded run is dead.
     }
@@ -413,8 +413,8 @@ async function runScenario(s, tgz) {
     const root = (...cmd) => docker("exec", "-u", "root", name, ...cmd);
     root("mkdir", "-p", "/acc/pkg", "/acc/shims", "/acc/out");
     docker("cp", tgz, `${name}:/acc/pkg/`);
-    const driverModules = readdirSync(HERE).filter((f) => /^driver(-[a-z]+)?\.mjs$/.test(f));
-    for (const f of [...driverModules, "wording.mjs", "spawn-trace.cjs", "shim.sh"]) docker("cp", join(HERE, f), `${name}:/acc/${f}`);
+    const driverModules = readdirSync(HERE).filter((f) => /^driver(-[a-z]+)?\.ts$/.test(f));
+    for (const f of [...driverModules, "wording.ts", "spawn-trace.cjs", "shim.sh"]) docker("cp", join(HERE, f), `${name}:/acc/${f}`);
     root("sh", "-c", "for n in java javac quint tlc go cargo rustc rustup; do cp /acc/shim.sh /acc/shims/$n; done; chmod 755 /acc/shims/*");
     docker("cp", join(REPO, "test/fixtures/acceptance/sample"), `${name}:/home/node/project`);
     if (s.restic) {
@@ -433,11 +433,11 @@ async function runScenario(s, tgz) {
       if (!ok) return;
     }
     const env = s.setup === "toolchains" ? TOOLCHAIN_ENV : [];
-    const install = await dockerStream(["exec", ...env, "-u", "node", "-w", "/home/node", name, "node", "/acc/driver.mjs", s.id, "install"], `${s.id}|`);
+    const install = await dockerStream(["exec", ...env, "-u", "node", "-w", "/home/node", name, "node", "/acc/driver.ts", s.id, "install"], `${s.id}|`);
     // Cut every network before any step after the install.
     const networks = JSON.parse(docker("inspect", "-f", "{{json .NetworkSettings.Networks}}", name).stdout || "{}");
     for (const net of Object.keys(networks)) docker("network", "disconnect", "-f", net, name);
-    const runPhase = await dockerStream(["exec", ...env, "-u", "node", "-w", "/home/node/project", name, "node", "/acc/driver.mjs", s.id, "run"], `${s.id}|`);
+    const runPhase = await dockerStream(["exec", ...env, "-u", "node", "-w", "/home/node/project", name, "node", "/acc/driver.ts", s.id, "run"], `${s.id}|`);
     const got = docker("exec", name, "cat", "/acc/out/results.jsonl");
     const rows = got.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
     for (const row of rows) results.push({ ...row, image: s.image, node: nodeVersion });
@@ -493,7 +493,7 @@ function report(tarball, selected) {
   const lines = [
     "# Clean-machine acceptance — latest run",
     "",
-    `Generated ${doc.generatedAt} from commit ${doc.commit ?? "unknown"} by \`scripts/acceptance/run.mjs\`. Verdict: **${verdict}**.`,
+    `Generated ${doc.generatedAt} from commit ${doc.commit ?? "unknown"} by \`scripts/acceptance/run.ts\`. Verdict: **${verdict}**.`,
     "",
     `Counts: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")}. Tarball ${tarball.file}: ${(tarball.packedBytes / 1048576).toFixed(2)} MiB packed, ${(tarball.unpackedBytes / 1048576).toFixed(2)} MiB unpacked, ${tarball.files} files.`,
     "",

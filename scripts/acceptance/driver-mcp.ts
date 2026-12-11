@@ -4,10 +4,10 @@
 import { spawn } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BROKEN_CODE, BROKEN_MESSAGE, PROJECT, UNLINKED_PUBLIC, baseEnv } from "./driver-env.mjs";
-import { exit, same } from "./driver-expect.mjs";
-import { killGroup } from "./driver-process.mjs";
-import { excerpt, parseJson, step } from "./driver-record.mjs";
+import { BROKEN_CODE, BROKEN_MESSAGE, PROJECT, UNLINKED_PUBLIC, baseEnv } from "./driver-env.ts";
+import { exit, same } from "./driver-expect.ts";
+import { killGroup } from "./driver-process.ts";
+import { excerpt, parseJson, step } from "./driver-record.ts";
 
 // ---------------------------------------------------------------- MCP client
 

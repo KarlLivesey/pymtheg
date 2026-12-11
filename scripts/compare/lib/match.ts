@@ -4,7 +4,7 @@
 // MATCHING RULE (stated in scripts/compare/README.md)
 //
 // 1. Only in-project symbol-to-symbol edges are compared: class `call`,
-//    `reference` or `heritage` (see lib/common.mjs), both ends in a
+//    `reference` or `heritage` (see lib/common.ts), both ends in a
 //    TypeScript/JavaScript, Go or Rust source file, target known. Unresolved,
 //    external, import and structure edges are counted per tool but not matched.
 // 2. Each tool's edges are reduced to symbol pairs: (source file, source symbol,
@@ -30,7 +30,7 @@
 // Inputs are sorted first, so the same inputs always give the same output.
 
 import { createHash } from "node:crypto";
-import { COMPARED_CLASSES, cmp, isSourceFile } from "./common.mjs";
+import { COMPARED_CLASSES, cmp, isSourceFile } from "./common.ts";
 
 export const TOLERANCE = 3;
 export const SITE_TOLERANCE = 1;

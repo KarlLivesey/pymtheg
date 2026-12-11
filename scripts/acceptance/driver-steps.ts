@@ -4,11 +4,11 @@
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { BROKEN, BROKEN_DIAGNOSTIC, DESIGN, HOME, PROJECT, SAMPLE_SOURCE_FILES, VIOLATION, baseEnv } from "./driver-env.mjs";
-import { all, callers, exit, graphFingerprint, hasLine, includes, json, linkSummary, propertyRows, same, snapshotTree, treeChanges } from "./driver-expect.mjs";
-import { mcpSteps } from "./driver-mcp.mjs";
-import { killGroup, run } from "./driver-process.mjs";
-import { parseJson, step } from "./driver-record.mjs";
+import { BROKEN, BROKEN_DIAGNOSTIC, DESIGN, HOME, PROJECT, SAMPLE_SOURCE_FILES, VIOLATION, baseEnv } from "./driver-env.ts";
+import { all, callers, exit, graphFingerprint, hasLine, includes, json, linkSummary, propertyRows, same, snapshotTree, treeChanges } from "./driver-expect.ts";
+import { mcpSteps } from "./driver-mcp.ts";
+import { killGroup, run } from "./driver-process.ts";
+import { parseJson, step } from "./driver-record.ts";
 
 // ---------------------------------------------------------------- Studio
 

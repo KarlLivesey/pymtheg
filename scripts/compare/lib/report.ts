@@ -4,7 +4,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoDir } from "./common.mjs";
+import { repoDir } from "./common.ts";
 
 const readJson = (f) =>
   existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : undefined;

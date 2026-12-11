@@ -4,7 +4,7 @@
 // pinned public repositories and diff what each finds. Run it on the dev
 // server, never on a workstation:
 //
-//   pymtheg-dev --name sw2 -- node --max-old-space-size=32768 scripts/compare/run.mjs \
+//   pymtheg-dev --name sw2 -- node --max-old-space-size=32768 scripts/compare/run.ts \
 //     --repos scripts/compare/pilot-repos.json --out "$PYM_SCRATCH/compare" \
 //     --tools-dir "$PYM_SCRATCH/tools" --jobs 6
 //
@@ -53,24 +53,24 @@ import "../isolated-home.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeReport } from "./lib/report.mjs";
-import { loadRepos, parseArgs } from "./run-args.mjs";
+import { writeReport } from "./lib/report.ts";
+import { loadRepos, parseArgs } from "./run-args.ts";
 import {
   Pool,
   isolationMismatches,
   log,
   requireIsolation,
   writeJson,
-} from "./run-process.mjs";
-import { runRepo } from "./run-tool.mjs";
+} from "./run-process.ts";
+import { runRepo } from "./run-tool.ts";
 
-export { loadRepos } from "./run-args.mjs";
+export { loadRepos } from "./run-args.ts";
 export {
   isolationMismatches,
   probeIsolation,
   requireIsolation,
   sameIsolation,
-} from "./run-process.mjs";
+} from "./run-process.ts";
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));

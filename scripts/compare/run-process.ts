@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
-import { repoDir } from "./lib/common.mjs";
+import { repoDir } from "./lib/common.ts";
 
 export function binFor(tool, o) {
   if (o.bins[tool]) return resolve(o.bins[tool]);

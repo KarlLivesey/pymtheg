@@ -10,18 +10,18 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import * as pymtheg from "./adapters/pymtheg.mjs";
-import * as codegraph from "./adapters/codegraph.mjs";
-import * as graphify from "./adapters/graphify.mjs";
+import * as pymtheg from "./adapters/pymtheg.ts";
+import * as codegraph from "./adapters/codegraph.ts";
+import * as graphify from "./adapters/graphify.ts";
 import {
   repoDir,
   languageOf,
   readNormalised,
   summarise,
   writeNormalised,
-} from "./lib/common.mjs";
-import { diff } from "./lib/match.mjs";
-import { ADAPTERS } from "./run-args.mjs";
+} from "./lib/common.ts";
+import { diff } from "./lib/match.ts";
+import { ADAPTERS } from "./run-args.ts";
 import {
   binFor,
   log,
@@ -31,7 +31,7 @@ import {
   scrub,
   tail,
   writeJson,
-} from "./run-process.mjs";
+} from "./run-process.ts";
 
 async function fetchRepo(repo, o) {
   const src = join(o.work, repoDir(repo.id), "src");

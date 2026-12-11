@@ -23,7 +23,7 @@ import {
   parseLoc,
   sortEdges,
   sortSymbols,
-} from "../lib/common.mjs";
+} from "../lib/common.ts";
 
 export const id = "graphify";
 

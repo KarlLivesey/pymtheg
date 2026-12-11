@@ -4,8 +4,8 @@
 
 import { spawn } from "node:child_process";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { BACKEND_ARGUMENT, BACKEND_PROGRAM, TOOLCHAIN_PROGRAM } from "./wording.mjs";
-import { PROJECT, SHIM_LOG, SPAWN_LOG, baseEnv } from "./driver-env.mjs";
+import { BACKEND_ARGUMENT, BACKEND_PROGRAM, TOOLCHAIN_PROGRAM } from "./wording.ts";
+import { PROJECT, SHIM_LOG, SPAWN_LOG, baseEnv } from "./driver-env.ts";
 
 // ---------------------------------------------------------------- running
 

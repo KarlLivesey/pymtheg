@@ -3,8 +3,8 @@
 // Print sampled edges from a diff bucket with their source lines, for
 // hand-checking. Reads OUT/repos/<id>/diff.json and the kept clone.
 //
-//   node scripts/compare/show.mjs --out DIR --repo ID --bucket NAME [--limit N] [--skip N] [--class call] [--context N]
-//   node scripts/compare/show.mjs --out DIR --repo ID --list
+//   node scripts/compare/show.ts --out DIR --repo ID --bucket NAME [--limit N] [--skip N] [--class call] [--context N]
+//   node scripts/compare/show.ts --out DIR --repo ID --list
 //
 // Each example prints the call site (file:line and the source text) and the
 // target's declaration line, plus each tool's certainty and, for a tool that
@@ -12,7 +12,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { repoDir } from "./lib/common.mjs";
+import { repoDir } from "./lib/common.ts";
 
 const args = process.argv.slice(2);
 const opt = (name, dflt) => {
@@ -30,7 +30,7 @@ const out = resolve(
 const repo = opt("repo");
 if (!repo) {
   process.stderr.write(
-    "usage: show.mjs --out DIR --repo ID (--list | --bucket NAME [--limit N] [--class C])\n",
+    "usage: show.ts --out DIR --repo ID (--list | --bucket NAME [--limit N] [--class C])\n",
   );
   process.exit(64);
 }

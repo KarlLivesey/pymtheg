@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-// Writes the result section of an acceptance note from the run.mjs and
-// selftest.mjs results in DIR (default as their --out),
+// Writes the result section of an acceptance note from the run.ts and
+// selftest.ts results in DIR (default as their --out),
 // so no count in the note is restated by hand:
 //
-//   node scripts/acceptance/summarise.mjs [--evidence DIR] (--note NOTE.md | --print)
+//   node scripts/acceptance/summarise.ts [--evidence DIR] (--note NOTE.md | --print)
 //
 // It replaces everything between `<!-- acceptance-results:start -->` and
 // `<!-- acceptance-results:end -->` with tables built from latest.json and

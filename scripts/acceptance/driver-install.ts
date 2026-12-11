@@ -4,9 +4,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { APP, GLOBAL_PREFIX, GO_PROJECT, GO_TOOLCHAIN_CACHE, HOME, OUT, PROJECT, TGZ, TOOLCHAIN_TOOLS, TRUST_FILE, scenario } from "./driver-env.mjs";
-import { all, exit } from "./driver-expect.mjs";
-import { excerpt, step } from "./driver-record.mjs";
+import { APP, GLOBAL_PREFIX, GO_PROJECT, GO_TOOLCHAIN_CACHE, HOME, OUT, PROJECT, TGZ, TOOLCHAIN_TOOLS, TRUST_FILE, scenario } from "./driver-env.ts";
+import { all, exit } from "./driver-expect.ts";
+import { excerpt, step } from "./driver-record.ts";
 
 export async function networkOff() {
   await step({

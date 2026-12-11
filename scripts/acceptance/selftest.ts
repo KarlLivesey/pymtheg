@@ -3,11 +3,11 @@
 // Proves the acceptance gate bites. Run on the dev server from the repository
 // root:
 //
-//   pymtheg-dev --name r1f-xxxx -- node scripts/acceptance/selftest.mjs [--out DIR] [--parallel 6] [--commit SHA]
+//   pymtheg-dev --name r1f-xxxx -- node scripts/acceptance/selftest.ts [--out DIR] [--parallel 6] [--commit SHA]
 //
 // 1. Checks the Java/Quint/TLC wording matcher against fixed positive and
 //    negative strings (e.g. "JavaScript" must not match, JAVA_HOME must).
-// 2. Builds the release tarball once (run.mjs --pack-only).
+// 2. Builds the release tarball once (run.ts --pack-only).
 // 3. Makes sabotaged copies, each breaking one thing a release must not ship,
 //    and runs the real harness on each (scenario a-node-only unless a case
 //    names another), several at once, which also exercises overlapping runs.
@@ -21,7 +21,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { WORDING, WORDING_CASES } from "./wording.mjs";
+import { WORDING, WORDING_CASES } from "./wording.ts";
 
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -44,7 +44,7 @@ log(`wording matcher: ${matcher.length - matcherFailures.length}/${matcher.lengt
 
 function harness(args) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [join(REPO, "scripts/acceptance/run.mjs"), ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [join(REPO, "scripts/acceptance/run.ts"), ...args], { stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));

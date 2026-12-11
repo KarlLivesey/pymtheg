@@ -4,10 +4,10 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as pymtheg from "./adapters/pymtheg.mjs";
-import * as codegraph from "./adapters/codegraph.mjs";
-import * as graphify from "./adapters/graphify.mjs";
-import { REPO_ID, repoDir } from "./lib/common.mjs";
+import * as pymtheg from "./adapters/pymtheg.ts";
+import * as codegraph from "./adapters/codegraph.ts";
+import * as graphify from "./adapters/graphify.ts";
+import { REPO_ID, repoDir } from "./lib/common.ts";
 
 export const ADAPTERS = { pymtheg, codegraph, graphify };
 
