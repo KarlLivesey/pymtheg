@@ -164,6 +164,21 @@ export async function projectSourceFilter(root: string): Promise<SourceFilter> {
   return loadSourceFilter(root, exclude);
 }
 
+/**
+ * The recorded settings a stored analysis rests on, as one comparable text:
+ * all of them but `trust`. Trust reaches an analysis only through the
+ * toolchain routes it allows, which are compared themselves, so a trust
+ * answer that turns no route on or off keeps every module's stored
+ * analysis (the completion is still recorded under the new answer).
+ */
+export function analysisSettingsKey(settings: unknown): string {
+  return JSON.stringify(
+    settings && typeof settings === "object"
+      ? { ...settings, trust: undefined }
+      : settings,
+  );
+}
+
 /** The settings a completion is recorded under (part of its fingerprint). */
 export function checkpointSettings(settings: CommandSettings) {
   const { toolchains, rustManifest, rustAllFeatures, rustInputs } = settings;

@@ -345,7 +345,11 @@ test("a change of trust re-syncs the next query, without source edits", async ()
   try {
     await writeFile(join(root, "a.k"), "k=alpha");
     await initializeWorkspace(root, undefined, { trust: "source-only" });
-    const registry = languageRegistry([tableModule]);
+    // An analysis that may keep its stored results when nothing it reads
+    // changed.
+    const registry = languageRegistry([
+      { ...tableModule, incrementalAnalysis: true },
+    ]);
     const search = (noSync = false) =>
       executeGraph(
         { command: "search", root, noSync, args: ["alpha"] },
@@ -358,10 +362,14 @@ test("a change of trust re-syncs the next query, without source edits", async ()
       const historical = await search(true);
       assert.equal(historical.trust, trust);
       assert.equal(historical.sync.complete, false);
+      resetGraphWork();
       const current = await search();
       assert.equal(current.trust, trust);
       assert.equal(current.sync.mode, "updated");
       assert.equal(current.sync.complete, true);
+      // No toolchain route turned on or off (none applies to this
+      // language): the stored analysis stands, nothing is analysed again.
+      assert.equal(graphWork.counts["analyze.table.unchanged"], 1, trust);
       assert.equal((await search()).sync.mode, "unchanged");
     }
   } finally {

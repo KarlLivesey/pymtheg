@@ -15,7 +15,10 @@ import { toolchainState, type ToolchainState } from "./command-toolchain.js";
 import type { GraphExecutionOptions, GraphRequest } from "./commands.js";
 import { inventoryOf } from "./live-inventory.js";
 import { staleFilesOf } from "./commands-freshness.js";
-import type { CommandSettings } from "./commands-settings.js";
+import {
+  analysisSettingsKey,
+  type CommandSettings,
+} from "./commands-settings.js";
 import {
   isMethod,
   trackedRegistry,
@@ -151,7 +154,9 @@ export async function runCommandIndex(
           );
           // The settings the run's baseline completion was recorded under.
           baselineSettings =
-            baseline === null ? undefined : JSON.stringify(baseline.settings);
+            baseline === null
+              ? undefined
+              : analysisSettingsKey(baseline.settings);
           if (sessionRun) {
             // A session that holds nothing for this completion may start
             // from what the last session on the store saved for it.
@@ -207,7 +212,7 @@ export async function runCommandIndex(
     const indexed = await indexProject(root, tracked, adapter, {
       settingsUnchanged: () =>
         baselineSettings !== undefined &&
-        baselineSettings === JSON.stringify(input.checkpointSettings),
+        baselineSettings === analysisSettingsKey(input.checkpointSettings),
       ...(live && snapshot
         ? {
             inventory: {
