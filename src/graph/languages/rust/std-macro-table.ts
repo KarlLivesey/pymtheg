@@ -30,6 +30,11 @@ function readLines(): string[][] {
 }
 const lines = readLines();
 
+/** Every standard macro the table names. */
+export const shippedStandardMacros: ReadonlySet<string> = new Set(
+  lines.map((l) => l[0]!),
+);
+
 /** The standard macros of one shape. */
 export const standardMacrosShaped = (shape: Shape): ReadonlySet<string> =>
   new Set(lines.filter((l) => l[1] === shape).map((l) => l[0]!));

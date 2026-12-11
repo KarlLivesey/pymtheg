@@ -75,6 +75,11 @@ export function resolveRustTwice(
 
 type Setup = {
   reuse?: SetupSnapshot;
+  /**
+   * Brings the restored `reuse` to this run's facts (setup-patch.ts), or
+   * declines before changing anything: the run then makes its own setup.
+   */
+  patch?: (st: RustResolver, snapshot: SetupSnapshot) => boolean;
   keep?: (snapshot: SetupSnapshot) => void;
   check?: (st: RustResolver) => void;
 };
@@ -83,6 +88,8 @@ type Twice = {
   resolved: LinkResolution[];
   derived: AddedLink[];
   resolveDecisionCuts: number;
+  /** The kept setup stood for this run's (patched or not). */
+  setupReused: boolean;
 };
 
 function twice(
@@ -99,15 +106,20 @@ function twice(
     gates.set(link, conditions);
     markConditions?.(link, conditions);
   };
-  const st = new RustResolver(...args);
+  let st = new RustResolver(...args);
   if (!st.uncertain || st.derived || st.libraryAudit || st.scopeAudit)
     throw Error("resolveRustTwice takes the analysis pass's arguments");
+  let setupReused = false;
   if (setup?.reuse) {
     restoreSetup(st, setup.reuse);
+    setupReused = setup.patch?.(st, setup.reuse) ?? true;
+    if (!setupReused) st = new RustResolver(...args);
+  }
+  if (setupReused) {
     // What setup reports to the analysis is this run's.
     markLinkConditions(st);
     markSymbolPresence(st);
-    setup.check?.(st);
+    setup?.check?.(st);
   } else {
     setUpResolver(st);
     setup?.keep?.(saveSetup(st));
@@ -168,6 +180,7 @@ function twice(
     resolved,
     derived,
     resolveDecisionCuts,
+    setupReused,
   };
 }
 
@@ -386,27 +399,43 @@ function copyMemo(memo: LookupMemoLike) {
 }
 
 /**
- * Every field of the resolver but its input and callbacks, with each
- * container's contents copied: a Map's or Set's members, an array's items,
- * and a lookup memo's variant lists.
+ * A field's value with its contents copied: a Map's or Set's members, an
+ * array's items, and a lookup memo's variant lists.
  */
+const contentsOf = (value: unknown) =>
+  value instanceof Map
+    ? new Map([...value].map(([k, v]) => [k, member(v)]))
+    : value instanceof Set
+      ? new Set(value)
+      : Array.isArray(value)
+        ? value.map(member)
+        : isMemo(value)
+          ? copyMemo(value)
+          : value;
+
+/** Every field of the resolver but its input and callbacks, copied. */
 function saveState(st: RustResolver): Saved {
   const saved: Saved = new Map();
   for (const [key, value] of Object.entries(st) as [string, unknown][]) {
     if (key === "ctx" || typeof value === "function") continue;
-    const copy =
-      value instanceof Map
-        ? new Map([...value].map(([k, v]) => [k, member(v)]))
-        : value instanceof Set
-          ? new Set(value)
-          : Array.isArray(value)
-            ? value.map(member)
-            : isMemo(value)
-              ? copyMemo(value)
-              : value;
-    saved.set(key, { ref: value, copy });
+    saved.set(key, { ref: value, copy: contentsOf(value) });
   }
   return saved;
+}
+
+/**
+ * A kept setup's copies of some fields saved again from a resolver it was
+ * restored into and patched (setup-patch.ts): later uses restore those.
+ */
+export function resaveFields(
+  snapshot: SetupSnapshot,
+  st: RustResolver,
+  keys: readonly (keyof RustResolver)[],
+) {
+  for (const key of keys) {
+    const value: unknown = st[key];
+    snapshot.fields.set(key, { ref: value, copy: contentsOf(value) });
+  }
 }
 
 /** Puts every saved field back, each container in place. */

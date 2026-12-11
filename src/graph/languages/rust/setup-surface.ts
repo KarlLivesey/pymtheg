@@ -32,7 +32,7 @@ type Args = Parameters<typeof resolveRust>;
  * it), so a macro keeps all of it. The guard below replays setup without
  * them, so a setup step that starts reading one fails the test suite.
  */
-const SETUP_UNREAD_DATA: ReadonlySet<string> = new Set([
+export const SETUP_UNREAD_DATA: ReadonlySet<string> = new Set([
   "arity",
   "arityMinimum",
   "async",

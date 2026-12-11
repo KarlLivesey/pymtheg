@@ -10,20 +10,27 @@ import type { RustResolver } from "./resolve-state.js";
 import type { Data } from "./resolve-types.js";
 import { posix as p } from "node:path";
 
+/** The symbols setup indexes: the run's Rust symbols outside failed files. */
+export const setupSymbols = (st: RustResolver) =>
+  st.ctx.symbols.filter(
+    (s) => s.module === "rust" && !st.failedFiles.has(s.file),
+  );
+
+/** A symbol's key in `byLocalKey`. */
+export const localKey = (s: GraphSymbol) => `${s.file}|${s.key}`;
+
 export function indexSymbols(st: RustResolver) {
   st.failedFiles = new Set(
     st.ctx.files
       .filter((f) => f.module === "rust" && f.result.status === "failed")
       .map((f) => f.path),
   );
-  st.symbols = st.ctx.symbols.filter(
-    (s) => s.module === "rust" && !st.failedFiles.has(s.file),
-  );
+  st.symbols = setupSymbols(st);
   st.files = new Set(
     st.ctx.files.filter((f) => f.module === "rust").map((f) => f.path),
   );
   st.packages = crates(st.ctx.contextFiles, st.files);
-  st.byLocalKey = new Map(st.symbols.map((s) => [`${s.file}|${s.key}`, s]));
+  st.byLocalKey = new Map(st.symbols.map((s) => [localKey(s), s]));
 
   for (const s of st.symbols)
     if (s.kind === "module" && !data(s).unit) {

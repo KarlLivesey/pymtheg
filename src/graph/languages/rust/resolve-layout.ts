@@ -11,6 +11,7 @@ import { accepts, data, str, unique } from "./resolve-common.js";
 import { possible, shadowFromParents } from "./resolve-lazy.js";
 import { conditionsFor } from "./resolve-places.js";
 import type { RustResolver } from "./resolve-state.js";
+import type { GraphSymbol } from "../../types.js";
 import type { Found, Namespace, Place } from "./resolve-types.js";
 import { walk } from "./resolve-walk.js";
 import { posix as p } from "node:path";
@@ -191,15 +192,7 @@ export function layoutCrates(st: RustResolver) {
         continue;
       }
       if (data(s).unit && loc.scope) continue;
-      const q = data(s).unit
-        ? loc.scope
-        : [
-            qualified(st, loc, str(data(s).scope)),
-            str(data(s).exportedMacroName) || s.name,
-          ]
-            .filter(Boolean)
-            .join("::");
-      const k = key(st, loc.crate.root, q);
+      const k = itemKey(st, loc, s);
       const list = st.table.get(k) ?? [];
       list.push(s);
       st.table.set(k, unique(list));
@@ -310,6 +303,21 @@ export const qualified = (st: RustResolver, loc: Place, local: string) =>
 
 export const key = (st: RustResolver, root: string, scope: string) =>
   `${root}|${scope}`;
+
+/** The table key an item (not a textual macro) is listed under at a place. */
+export const itemKey = (st: RustResolver, loc: Place, s: GraphSymbol) =>
+  key(
+    st,
+    loc.crate.root,
+    data(s).unit
+      ? loc.scope
+      : [
+          qualified(st, loc, str(data(s).scope)),
+          str(data(s).exportedMacroName) || s.name,
+        ]
+          .filter(Boolean)
+          .join("::"),
+  );
 
 export const associatedUnknown = (
   st: RustResolver,

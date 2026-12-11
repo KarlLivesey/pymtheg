@@ -23,6 +23,8 @@ import { FILE_LOCAL_LINKS, labelPositions } from "./positions.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { decisionDigest, rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
+import { fileValueDelta, patchSetup, type ValueDelta } from "./setup-patch.js";
+import type { SetupSnapshot } from "./resolve-twice.js";
 import { linkOrder, pathOrder, symbolOrder } from "./order.js";
 import {
   analysisInput,
@@ -367,26 +369,32 @@ export const rustPhases = {
     });
     /**
      * A file's labelled surface (what setup reads of it), as the digest of
-     * its text: kept for every file, so a kept setup costs no copy of it.
+     * its text, and the digest of the same without its symbols (`shell`):
+     * kept for every file, so a kept setup costs no copy of it.
      */
-    const surfaceOf = (i: number) => {
+    const digestsOf = (i: number) => {
       const entry = entries[i];
-      if (entry?.surface !== undefined) return entry.surface;
+      if (entry?.surface !== undefined && entry.shell !== undefined)
+        return { surface: entry.surface, shell: entry.shell };
       const result = labels[i]?.result ?? updated[i]!.result;
       const data = { ...((result.data ?? {}) as Record<string, Json>) };
       delete data.decisions;
+      const shellText = JSON.stringify([result.status, data]);
+      const linksText = JSON.stringify(
+        result.links.filter((l) => !FILE_LOCAL_LINKS.has(l.kind)),
+      );
       // Symbol data setup never reads (a signature, a token digest) is left
       // out: the guard replays setup without it (setup-surface.ts).
-      const digest = contentHash(
-        JSON.stringify([
-          result.status,
-          data,
-          result.symbols.map(setupSurface),
-          result.links.filter((l) => !FILE_LOCAL_LINKS.has(l.kind)),
-        ]),
-      );
-      if (entry) entry.surface = digest;
-      return digest;
+      const digests = {
+        surface: contentHash(
+          shellText +
+            linksText +
+            JSON.stringify(result.symbols.map(setupSurface)),
+        ),
+        shell: contentHash(shellText),
+      };
+      if (entry) Object.assign(entry, digests);
+      return digests;
     };
     const resolverFiles = updated.map((f, i) =>
       labels[i] ? { ...f, result: labels[i].result } : f,
@@ -401,7 +409,10 @@ export const rustPhases = {
     // file is the one it saw or has the same labelled surface: setup reads
     // nothing else (setup-surface.ts). Such a file's run uses the kept
     // symbols and surface links (the same ids, labels and data, surface links
-    // first: parse.ts) with its own file-local links.
+    // first: parse.ts) with its own file-local links. A file whose surface
+    // differs only in free value items it adds, removes or renames, every
+    // other fact keeping its label, has the kept setup patched to it
+    // (setup-patch.ts), with the kept symbols it still has.
     // Also which locked packages' sources are not in Cargo's cache (a
     // `cargo fetch` elsewhere adds them): setup reads the ones it finds.
     // Taken before this run's setup, so a change during it counts too.
@@ -418,7 +429,14 @@ export const rustPhases = {
             ]),
           )
         : undefined;
+    // Over the whole project and without the toolchain route, this pass
+    // also makes the resolve phase's decisions, from the same setup and
+    // decision loop (resolve-twice.ts), and hands them over with the derived
+    // links: the resolver runs once.
+    const handOver = (!inScope || !!handOverScope) && !toolchain;
     const kept = keptSetup?.files;
+    const patched: (ReturnType<typeof fileValueDelta> | undefined)[] = [];
+    let delta = undefined as ValueDelta | undefined;
     const reuse =
       setupKey !== undefined &&
       keptSetup!.snapshot !== undefined &&
@@ -428,13 +446,23 @@ export const rustPhases = {
         const before = kept.get(f.path);
         if (!before || !labels[i]) return false;
         if (before.facts === facts[i]) return true;
-        if (before.surface !== surfaceOf(i)) return false;
-        const local = facts[i]!.links.filter((l) =>
-          FILE_LOCAL_LINKS.has(l.kind),
-        );
-        return before.facts.links
-          .slice(0, facts[i]!.links.length - local.length)
-          .every((l, j) => l.id === facts[i]!.links[j]!.id);
+        const digests = digestsOf(i);
+        if (before.shell !== digests.shell) return false;
+        if (before.surface === digests.surface) {
+          const local = facts[i]!.links.filter((l) =>
+            FILE_LOCAL_LINKS.has(l.kind),
+          );
+          return before.facts.links
+            .slice(0, facts[i]!.links.length - local.length)
+            .every((l, j) => l.id === facts[i]!.links[j]!.id);
+        }
+        const found = fileValueDelta(before.facts, facts[i]!);
+        if (!found) return false;
+        patched[i] = found;
+        delta ??= { added: [], removed: [] };
+        delta.added.push(...found.delta.added);
+        delta.removed.push(...found.delta.removed);
+        return true;
       });
     if (reuse)
       files.forEach((f, i) => {
@@ -443,25 +471,40 @@ export const rustPhases = {
         const surfaceCount = before.facts.links.filter(
           (l) => !FILE_LOCAL_LINKS.has(l.kind),
         ).length;
-        facts[i] = {
-          symbols: before.facts.symbols,
-          links: [
-            ...before.facts.links.slice(0, surfaceCount),
-            ...facts[i]!.links.slice(surfaceCount),
-          ],
-        };
+        const patch = patched[i];
+        facts[i] = patch
+          ? { symbols: patch.symbols, links: patch.links }
+          : {
+              symbols: before.facts.symbols,
+              links: [
+                ...before.facts.links.slice(0, surfaceCount),
+                ...facts[i]!.links.slice(surfaceCount),
+              ],
+            };
         if (entries[i]) entries[i].facts = facts[i];
       });
     // Each symbol carries this run's data, set in place: a kept symbol stands
     // for every record of its file alike in what setup reads (setupSurface),
     // and the setup containers holding it and this run's passes read its
-    // data from it. A reused setup's size changes with its symbols' data.
+    // data from it. A reused setup's size changes with its symbols' data,
+    // and a patched one's with the symbols it adds and removes. The file
+    // symbol's range spans every label: it grows with an item added last.
     const reused = reuse ? keptSetup!.snapshot : undefined;
     const jsonBytes = (value: unknown) =>
       value === undefined ? 0 : Buffer.byteLength(JSON.stringify(value));
+    if (reused && delta)
+      reused.dataBytes +=
+        delta.added.reduce((n, s) => n + jsonBytes(s), 0) -
+        delta.removed.reduce((n, s) => n + jsonBytes(s), 0);
     facts.forEach((fact, i) => {
       const drafts = resolverFiles[i]!.result.symbols;
       fact.symbols.forEach((symbol, j) => {
+        const range = drafts[j]!.range;
+        if (
+          symbol.range.start !== range.start ||
+          symbol.range.end !== range.end
+        )
+          symbol.range = range;
         const data = drafts[j]!.data;
         if (symbol.data === data) return;
         if (reused)
@@ -473,12 +516,10 @@ export const rustPhases = {
     if (keptSetup && setupKey !== undefined) {
       keptSetup.key = setupKey;
       keptSetup.files = new Map(
-        files.map((f, i) => [
-          f.path,
-          { surface: surfaceOf(i), facts: facts[i]! },
-        ]),
+        files.map((f, i) => [f.path, { ...digestsOf(i), facts: facts[i]! }]),
       );
-      if (!reuse) delete keptSetup.snapshot;
+      // A patch is made in the run that hands its decisions over.
+      if (!reuse || (delta && !handOver)) delete keptSetup.snapshot;
     }
     const rawOf = new Map(
       updated.flatMap((f, i) => (labels[i] ? [[f.path, labels[i].raw]] : [])),
@@ -519,11 +560,6 @@ export const rustPhases = {
     // Design B: every symbol's module-chain conditions (`test` included).
     const moduleChain = new Map<string, string[]>();
     const decide: RustDecisionScope = inScope ? { files: inScope } : {};
-    // Over the whole project and without the toolchain route, this pass
-    // also makes the resolve phase's decisions, from the same setup and
-    // decision loop (resolve-twice.ts), and hands them over with the derived
-    // links: the resolver runs once.
-    const handOver = (!inScope || !!handOverScope) && !toolchain;
     const answered: { id: string; data?: Json | undefined }[] = [];
     // One reader for the analysis and the resolution it hands over: what
     // it read outside the checkout is returned with them.
@@ -619,6 +655,12 @@ export const rustPhases = {
           keptSetup && setupKey !== undefined
             ? {
                 ...(reuse ? { reuse: keptSetup.snapshot! } : {}),
+                ...(reuse && delta
+                  ? {
+                      patch: (st: RustResolver, snapshot: SetupSnapshot) =>
+                        patchSetup(st, snapshot, delta!),
+                    }
+                  : {}),
                 keep: (snapshot) => (keptSetup.snapshot = snapshot),
                 ...(process.env.PYMTHEG_TEST === "1" ||
                 process.env.PYMTHEG_RUST_SETUP_CHECK
@@ -747,7 +789,9 @@ export const rustPhases = {
       ...(reader ? { dependencyReads: [...reader.reads] } : {}),
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
-      ...(reuse ? { keptSetupReused: true as const } : {}),
+      ...((twice ? twice.setupReused : reuse && !delta)
+        ? { keptSetupReused: true as const }
+        : {}),
       ...(twice ? { resolveDecisionCuts: twice.resolveDecisionCuts } : {}),
       ...(toolchain
         ? {

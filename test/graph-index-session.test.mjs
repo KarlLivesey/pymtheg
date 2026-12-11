@@ -240,11 +240,16 @@ test("seeded edits through one production session each equal a cold index", asyn
         "src/m.rs",
         "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    5\n}\npub fn c() -> u32 {\n    3\n}\n",
       ],
+      // A rename: the kept setup is patched (setup-patch.ts).
+      [
+        "src/m.rs",
+        "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    5\n}\npub fn d() -> u32 {\n    3\n}\n",
+      ],
       // Signatures (setup never reads them): a call on the new type, and a
       // wide one the kept setup's counted size takes in.
       [
         "src/m.rs",
-        `pub fn b() -> u32 {\n    e().count_ones()\n}\nfn e() -> u64 {\n    5\n}\npub fn c() -> ${wide} {\n    3\n}\n`,
+        `pub fn b() -> u32 {\n    e().count_ones()\n}\nfn e() -> u64 {\n    5\n}\npub fn d() -> ${wide} {\n    3\n}\n`,
       ],
     ];
     assert.equal((await index(root, session)).sync.complete, true);
@@ -294,15 +299,15 @@ test("seeded edits through one production session each equal a cold index", asyn
     // The first scoped edit reads every Rust file and keeps their facts; each
     // later one reads only what changed since (the edited file, and the one
     // the previous run wrote), so the unedited src/n.rs is kept.
-    assert.deepEqual(kept, [0, 1, 0, 1, 1, 2]);
+    assert.deepEqual(kept, [0, 1, 0, 1, 1, 2, 2]);
     // The first scoped edit makes the setup; an edit that keeps every
     // edited file's surface reuses it (a fresh setup is compared under the
-    // test suite: setup-surface.ts); one that adds an item makes it anew.
-    assert.deepEqual(reusedSetup, [0, 1, 0, 1, 0, 1]);
+    // test suite: setup-surface.ts), and so does one that adds or renames a
+    // free function after the file's other items (patched).
+    assert.deepEqual(reusedSetup, [0, 1, 0, 1, 1, 1, 1]);
     // The check of the old facts runs first, from the setup the last run
-    // kept (compared with a fresh one too), so the edit that adds an item
-    // makes one setup, not two.
-    assert.deepEqual(checkedSetup, [0, 1, 0, 1, 1, 1]);
+    // kept (compared with a fresh one too).
+    assert.deepEqual(checkedSetup, [0, 1, 0, 1, 1, 1, 1]);
     // The setup it reused holds symbols whose data grew by the wide type.
     assert.ok(setupBytes > wide.length, `setup counted ${setupBytes}`);
     // Which locked sources Cargo's cache holds is part of the Cargo
