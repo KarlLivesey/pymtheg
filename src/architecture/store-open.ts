@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Locating, opening and migrating the planning database file. */
 import { beginImmediate } from "../storage/write-lock.js";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -12,6 +12,7 @@ import {
   stat,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { setTimeout as sleep } from "node:timers/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { DatabaseSync as Database } from "node:sqlite";
@@ -251,16 +252,17 @@ export function migrateSchema(db: Database, version: number | bigint) {
 
 /** SQLITE_IOERR_LOCK: a file lock SQLite asked for was refused. */
 const lockRefused = 3850;
+/** SQLITE_BUSY, the primary code of every busy result. */
+const busy = 5;
 
 /**
  * Whether the database file is in WAL format (header byte 18 is 2), asked of
- * SQLite. A read-only connection in exclusive locking mode reads the header
- * without creating sidecar files. A WAL-format file then needs an exclusive
- * lock, which a read-only descriptor cannot take on POSIX: SQLite reports it
- * refused. Any other failure (a hot journal, a busy writer) is left for the
- * store's own open to report. Windows locks belong to their handle, and
- * there the exclusive lock would be granted and the log file created, so the
- * header is read directly.
+ * SQLite. Windows locks belong to their handle, so there the header is read
+ * directly (an exclusive lock would be granted there and the log created).
+ * Elsewhere each attempt asks SQLite without waiting for a lock: a busy
+ * answer says nothing of the format, and is asked again after a timer, so
+ * the connection of this process that holds the lock can run and let it go
+ * (the store's own open waits for a busy store just as long).
  */
 async function walFormat(file: string): Promise<boolean> {
   if (process.platform === "win32") {
@@ -273,13 +275,41 @@ async function walFormat(file: string): Promise<boolean> {
     }
     return header[18] === 2;
   }
-  const db = openDatabase(file, { readOnly: true });
+  for (let wait = 1; ; wait = Math.min(wait * 2, 100)) {
+    const answer = askWalFormat(file);
+    if (answer !== "busy") return answer;
+    await sleep(wait);
+  }
+}
+
+/**
+ * One attempt. A read-only connection in exclusive locking mode reads the
+ * header without creating sidecar files; a WAL-format file then needs an
+ * exclusive lock, which a read-only descriptor cannot take: refused. When
+ * another connection holds a lock, the attempt is busy instead. One of this
+ * process's connections to a WAL-format file holds a shared lock as long as
+ * it is open, so while the file's shared-memory index exists, a connection
+ * in normal locking mode reads the header too, through the live index and
+ * log, which it creates neither of.
+ */
+function askWalFormat(file: string): boolean | "busy" {
+  const exclusive = probeWalFormat(file, true);
+  if (exclusive !== "busy" || !existsSync(file + "-shm")) return exclusive;
+  return probeWalFormat(file, false);
+}
+
+/** True or false once SQLite has read the header; any failure other than
+ * busy or the refused lock (a hot journal, a damaged file) is left for the
+ * store's own open to report, as a file not in WAL format. */
+function probeWalFormat(file: string, exclusive: boolean): boolean | "busy" {
+  const db = openDatabase(file, { readOnly: true, timeout: 0 });
   try {
-    db.exec("PRAGMA locking_mode=EXCLUSIVE");
-    db.prepare("PRAGMA schema_version").get();
-    return false;
+    if (exclusive) db.exec("PRAGMA locking_mode=EXCLUSIVE");
+    return db.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal";
   } catch (error) {
-    return (error as { errcode?: number }).errcode === lockRefused;
+    const code = (error as { errcode?: number }).errcode ?? 0;
+    if ((code & 0xff) === busy) return "busy";
+    return exclusive && code === lockRefused;
   } finally {
     db.close();
   }
