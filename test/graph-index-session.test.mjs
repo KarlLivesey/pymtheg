@@ -238,6 +238,11 @@ test("seeded edits through one production session each equal a cold index", asyn
         "src/m.rs",
         "pub fn b() -> u32 {\n    e()\n}\nfn e() -> u32 {\n    5\n}\npub fn c() -> u32 {\n    3\n}\n",
       ],
+      // A signature (setup never reads it) and a call on its new type.
+      [
+        "src/m.rs",
+        "pub fn b() -> u32 {\n    e().count_ones()\n}\nfn e() -> u64 {\n    5\n}\npub fn c() -> u32 {\n    3\n}\n",
+      ],
     ];
     assert.equal((await index(root, session)).sync.complete, true);
     // Rust facts the kept process supplied, edit by edit.
@@ -280,15 +285,15 @@ test("seeded edits through one production session each equal a cold index", asyn
     // The first scoped edit reads every Rust file and keeps their facts; each
     // later one reads only what changed since (the edited file, and the one
     // the previous run wrote), so the unedited src/n.rs is kept.
-    assert.deepEqual(kept, [0, 1, 0, 1, 1]);
+    assert.deepEqual(kept, [0, 1, 0, 1, 1, 2]);
     // The first scoped edit makes the setup; an edit that keeps every
     // edited file's surface reuses it (a fresh setup is compared under the
     // test suite: setup-surface.ts); one that adds an item makes it anew.
-    assert.deepEqual(reusedSetup, [0, 1, 0, 1, 0]);
+    assert.deepEqual(reusedSetup, [0, 1, 0, 1, 0, 1]);
     // The check of the old facts runs first, from the setup the last run
     // kept (compared with a fresh one too), so the edit that adds an item
     // makes one setup, not two.
-    assert.deepEqual(checkedSetup, [0, 1, 0, 1, 1]);
+    assert.deepEqual(checkedSetup, [0, 1, 0, 1, 1, 1]);
     // Which locked sources Cargo's cache holds is part of the Cargo
     // resolution: a dependency's source arriving (`cargo fetch` in another
     // terminal, while this index does not fetch) or leaving, or a lock
