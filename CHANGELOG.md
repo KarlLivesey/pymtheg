@@ -1,5 +1,31 @@
 # Changes
 
+## 0.6.13
+
+Studio's first screen on a large design appears sooner and its start-up uses less memory, Rust edits that change only signatures re-index about 4 s faster, and several rare cases where a read could see a mix of two saves are fixed.
+
+### New
+
+- Studio's home screen appears about 1.2 s after a 100,000-record design finishes loading instead of about 3 s: the design folder is checked alongside the load (#1414), the first open shares the load's check (#1399), and the Overview counts records once instead of twice (#1417)
+- Studio's start-up load starts before the rest of Studio has loaded (#1402), and its process peaks about 60 MB lower at 100,000 records (#1396, #1411)
+- A Rust edit that changes only signatures (parameter, return or field types, bounds, doc comments) reuses the kept analysis setup: about 4 s faster on a large project (#1412)
+- Rust analysis setup is about twice as fast on large projects, because member lists grow in place (#1410)
+- The kept Rust analysis process counts everything it keeps against its memory limit, so it stays within it (#1398, #1400, #1403, #1407)
+- A sync reads its completion record, failure markers and unchanged failures once, and writes only the parts of the record that changed (#1401, #1404, #1413, #1416)
+- MCP reads answer from the kept index without copying it (#1397), and `project_info` no longer walks the design folder while the folder watch vouches for it (#1393)
+- Progress on large designs stops judging a record's parts once one is planned (#1408)
+- Release notes link to the changes since the previous release and since the series began (#1395)
+
+### Fixes
+
+- A read in Studio or the MCP server can no longer see one save's revision with another save's records: opening the planning store, and checking whether kept answers are still current, no longer release another connection's lock (#1417, #1418)
+- The links worker takes the server's design check for reads, and the server's watch knows the files a link write saved (#1392)
+- Studio's start-up load runs when Node heap options are set in any spelling Node accepts (#1411)
+
+### Stored data
+
+- The graph's completion record is stored in a new layout: each project's next sync writes it again, and an older version that meets it writes it again in the old layout (#1416)
+
 ## 0.6.12
 
 Studio stays responsive while a large design loads or reloads, uses far less memory afterwards, and record search, link adds and the first screen are faster on large designs.
