@@ -221,7 +221,8 @@ export function groupExtractor(env: GroupExtraction) {
     source: ts.SourceFile,
     path: string,
   ): boolean => {
-    if (!ts.isSourceFileJS(source) || uncheckedJs.has(path)) return true;
+    if (!(source.flags & ts.NodeFlags.JavaScriptFile) || uncheckedJs.has(path))
+      return true;
     try {
       (
         session.checker as ts.TypeChecker & {
