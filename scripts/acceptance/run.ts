@@ -321,8 +321,9 @@ function reapOrphans() {
     const [name, pid] = row.split(" ");
     let alive = false;
     try {
-      alive = readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(
-        "scripts/acceptance/run.ts",
+      // A run of an older checkout (run.mjs) on the same server is alive too.
+      alive = /scripts\/acceptance\/run\.(?:ts|mjs)/.test(
+        readFileSync(`/proc/${pid}/cmdline`, "utf8"),
       );
     } catch {
       // No such process: the recorded run is dead.
