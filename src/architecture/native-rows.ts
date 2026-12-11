@@ -10,7 +10,7 @@ import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
 import { planEdges, planVisits } from "./model-documents.js";
 import type { NativeRecord, NativeRecords } from "./native-records.js";
 import { nativeSql } from "./import-merge.js";
-import { exactBody, factsRule, jsonReadable, readFresh } from "./plan-rows.js";
+import { exactBody, factsRule, jsonReadable, ownerSql } from "./plan-rows.js";
 import type { PlanItem } from "./schema.js";
 
 /** What `read()` reads from `db` while `current()` holds, checked before
@@ -216,25 +216,17 @@ export function nativeRecordsOfRows(
     return facts?.get(path, factsRule);
   };
   // A document's owners, each with the hash of the text its rows hold (none
-  // in a store without the facts table): from the `owner` column while the
-  // rows are of this version's rule (plan-rows.ts writes it as
-  // `json_extract` reads it from the body), so no body is parsed; else from
-  // each body. `columns` is decided in the read that uses it (`readFresh`).
-  const ownersStatements = new Map<boolean, StatementSync>();
-  const ownersOf = (path: string, columns: boolean) => {
-    let statement = ownersStatements.get(columns);
-    if (!statement) {
-      const owner = columns ? "owner" : "json_extract(body, '$.owner')";
-      statement = db.prepare(
-        db
-          .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_documents'")
-          .get()
-          ? `SELECT (SELECT hash FROM plan_documents WHERE document = :path AND rule = '${factsRule}') AS hash, ${owner} AS owner FROM plan_records WHERE document = :path GROUP BY 2`
-          : `SELECT NULL AS hash, ${owner} AS owner FROM plan_records WHERE document = :path GROUP BY 2`,
-      );
-      ownersStatements.set(columns, statement);
-    }
-    return statement.all({ path });
+  // in a store without the facts table).
+  let ownersStatement: StatementSync | undefined;
+  const ownersOf = (path: string) => {
+    ownersStatement ??= db.prepare(
+      db
+        .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_documents'")
+        .get()
+        ? `SELECT (SELECT hash FROM plan_documents WHERE document = :path AND rule = '${factsRule}') AS hash, ${ownerSql(db, "plan_records")} AS owner FROM plan_records WHERE document = :path GROUP BY 2`
+        : `SELECT NULL AS hash, ${ownerSql(db, "plan_records")} AS owner FROM plan_records WHERE document = :path GROUP BY 2`,
+    );
+    return ownersStatement.all({ path });
   };
   const byId = select("id = ?"),
     byTitle = select("title = ?"),
@@ -261,9 +253,9 @@ export function nativeRecordsOfRows(
   const outside = (target: string) =>
     `(instr(${target}, char(65533)) > 0 OR (${target} NOT IN (SELECT value FROM json_each(:known)) AND (substr(${target}, 1, 5) <> 'plan:' OR ${target} IN (SELECT value FROM json_each(:conflicted)) OR NOT EXISTS (SELECT 1 FROM plan_records AS p WHERE p.id = substr(${target}, 6) AND ${nativeSql(paths, "+p.document")}))))`;
   // Driven by the indexes: each of the document's parents judged once, the
-  // records under a parent that may not resolve found from it (not every
-  // record checked against those), its links by their own rows, then the
-  // records they belong to.
+  // records under one that may not resolve found from it (not every record
+  // checked against those), its links by their own rows, then the records
+  // they belong to.
   const linkingOutside = db.prepare(
     `SELECT r.document, r.position, ${exactBody("r")} AS body FROM plan_records AS r WHERE r.document = :path AND r.position IN (` +
       `SELECT q.position FROM (SELECT DISTINCT parent FROM plan_records WHERE document = :path AND parent IS NOT NULL) AS d CROSS JOIN plan_records AS q ON q.document = :path AND q.parent = d.parent WHERE ${outside("d.parent")} ` +
@@ -362,27 +354,26 @@ export function nativeRecordsOfRows(
         .all()
         .map((r) => String(r.id)),
     // A document at a time, each known by its text's hash read once.
-    owners: () =>
-      readFresh(db, (columns) => {
-        const found = new Set<string>();
-        for (const path of paths) {
-          const hash = factsOf(path)?.hash;
-          let owners =
-            hash === undefined ? undefined : ownersByHash.get(String(hash));
-          if (!owners) {
-            ownersReadHooks.beforeRead(path);
-            // Its hash and owners read by one statement, so of one state of
-            // the store: kept only under the hash of the text they come from.
-            const rows = ownersOf(path, columns);
-            owners = rows.map((r) => String(r.owner));
-            const read = rows[0]?.hash;
-            if (read !== undefined && read !== null)
-              keepOwners(String(read), owners);
-          }
-          for (const owner of owners) found.add(owner);
+    owners: () => {
+      const found = new Set<string>();
+      for (const path of paths) {
+        const hash = factsOf(path)?.hash;
+        let owners =
+          hash === undefined ? undefined : ownersByHash.get(String(hash));
+        if (!owners) {
+          ownersReadHooks.beforeRead(path);
+          // Its hash and owners read by one statement, so of one state of
+          // the store: kept only under the hash of the text they come from.
+          const rows = ownersOf(path);
+          owners = rows.map((r) => String(r.owner));
+          const read = rows[0]?.hash;
+          if (read !== undefined && read !== null)
+            keepOwners(String(read), owners);
         }
-        return found;
-      }),
+        for (const owner of owners) found.add(owner);
+      }
+      return found;
+    },
     count: () =>
       count(`SELECT count(*) AS n FROM plan_records WHERE ${native}`),
     kindsOf: (path) =>
