@@ -104,8 +104,6 @@ test("seeded edits through one production session each equal a cold index", asyn
     "resident-process.cacheSizes",
     "resident-process.cacheDropped",
     "resident-process.keptSetup",
-    "resident-process.measured",
-    "resident-process.keptTotal",
     "toolchain-route.controls",
     "owned-caches.registered",
     "owned-caches.tables",

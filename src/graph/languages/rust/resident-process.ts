@@ -7,20 +7,13 @@
 // (a worker thread's heap pages would stay in the session's process).
 // Its resolver setup, then its caches (stored links, labels), count against
 // the session's bound beside the facts; what does not fit is dropped and
-// the process kept. When what it kept last fit, they are measured once a
-// run's answer is sent (off the edit's time) and before the next run
-// starts; otherwise before the answer, so the parent never works beside
-// more than the bound.
+// the process kept.
 import "../../../shared/quiet-warnings.js";
 import { guard } from "../../kept-input.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { analyzeScopedOnly } from "./index-phases.js";
 import { setupBytes } from "./resolve-twice.js";
-import type {
-  KeptSizes,
-  ResidentMessage,
-  ResidentRequest,
-} from "./resident.js";
+import type { ResidentMessage, ResidentRequest } from "./resident.js";
 import type { KeptSetup, PerFileResults } from "./index-input.js";
 
 type Record = { path: string; module: string; result: unknown };
@@ -40,6 +33,13 @@ const cacheSizes = new WeakMap<object, number>();
 // ones it reads, as a run without a kept process does.
 let cacheDropped = false;
 const ready = prepareDependencyParser();
+/** Settles once the message is written; rejects when it cannot be sent. */
+const send = (message: ResidentMessage) =>
+  new Promise<void>((resolve, reject) => {
+    process.send!(message, (error: Error | null) =>
+      error ? reject(error) : resolve(),
+    );
+  });
 // Its parent gone (ended in any way), it has nothing more to do.
 process.on("disconnect", () => process.exit(0));
 
@@ -59,7 +59,7 @@ function sizeOf<T extends object>(value: T, measure: (value: T) => number) {
  * dropped (for this process's life) when above the room left to it. The
  * setup first: it spares an edit the most work.
  */
-function keepCache(room: number): KeptSizes {
+function keepCache(room: number) {
   const snapshot = keptSetup?.snapshot;
   const setup = snapshot ? sizeOf(snapshot, setupBytes) : 0;
   const setupDropped = setup > room;
@@ -118,61 +118,20 @@ function run({ context, paths, reuse }: ResidentRequest) {
   });
 }
 
-// What the last run kept, when it was measured after its answer: the next
-// run waits for it, so it starts with only what fits.
-let measured: Promise<KeptSizes | undefined> = Promise.resolve(undefined);
-// The bytes kept after the last measure; undefined before the first.
-let keptTotal: number | undefined;
-
-function measure(room: number): KeptSizes {
-  const sizes = keepCache(room);
-  keptTotal = sizes.setupBytes + sizes.cacheBytes;
-  return sizes;
-}
-
-/** Settles once the message is written; rejects when it cannot be sent. */
-const reply = (message: ResidentMessage) =>
-  new Promise<void>((resolve, reject) => {
-    process.send!(message, (error: Error | null) =>
-      error ? reject(error) : resolve(),
-    );
-  });
-
-/**
- * Runs a request and sends its answer. What it keeps is measured after the
- * answer only while it keeps everything and what it kept last fits this
- * run's room; otherwise first, so what does not fit is dropped before the
- * parent goes on to write this run's results (once dropped, measuring is
- * only letting go).
- */
-async function answer(request: ResidentRequest) {
-  const kept: KeptSizes[] = [];
-  const last = await measured;
-  measured = Promise.resolve(undefined);
-  if (last) kept.push(last);
-  const result = run(request);
-  const after =
-    keptSetup !== undefined &&
-    !cacheDropped &&
-    keptTotal !== undefined &&
-    keptTotal <= request.cacheRoom;
-  if (!after) kept.push(measure(request.cacheRoom));
-  const sent = reply({ kind: "done", result, kept });
-  if (after) {
-    measured = sent.catch(() => {}).then(() => measure(request.cacheRoom));
-    // A failed measure fails the next run (above), not this process.
-    measured.catch(() => {});
-  }
-  await sent;
-}
-
-process.on("message", ({ request }: { request: ResidentRequest }) => {
+process.on("message", (message: { kind: "run"; request: ResidentRequest }) => {
   void ready
-    .then(() => answer(request))
+    .then(() => {
+      const result = run(message.request);
+      return send({
+        kind: "done",
+        result,
+        ...keepCache(message.request.cacheRoom),
+      });
+    })
     // An answer that cannot be sent is reported as an error; when that
     // cannot be sent either, the process ends: the parent sees its exit.
     .catch((error: unknown) =>
-      reply({
+      send({
         kind: "error",
         message: error instanceof Error ? error.message : String(error),
       }).catch(() => process.exit(1)),
