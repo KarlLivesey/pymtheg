@@ -16,7 +16,7 @@ export const allowed = new Set([
 ]);
 
 /** One-line obligations, plain words, not legal advice. */
-export const obligations = {
+export const obligations: Record<string, string> = {
   MIT: "keep the copyright notice and licence text with copies",
   ISC: "keep the copyright notice and licence text with copies",
   "BSD-2-Clause":
@@ -45,7 +45,10 @@ const mcpLicence =
  * (`sha256` of the package's licence files, in order). A changed licence file,
  * or any other licence found in it, is not covered and blocks again.
  */
-export const explanations = {
+export const explanations: Record<
+  string,
+  { text: string; allows: string[]; sha256: string }
+> = {
   "@modelcontextprotocol/server": {
     text: "LICENSE explains a licensing transition from MIT to Apache-2.0: code from authors who have not consented to relicensing stays MIT. The file carries both texts; treat the package as Apache-2.0 and MIT together. It also says the project's documentation (not specifications) is CC-BY-4.0; the npm package ships code, a README and the LICENSE",
     allows: ["CC-BY-4.0"],
@@ -59,9 +62,9 @@ export const explanations = {
 };
 
 /** Recognise a licence text by its distinctive wording. */
-export function classify(text) {
+export function classify(text: string): string[] {
   const t = text.replace(/\s+/g, " ");
-  const found = [];
+  const found: string[] = [];
   if (/Apache License,? Version 2\.0/i.test(t)) found.push("Apache-2.0");
   if (/Blue Oak Model License/i.test(t)) found.push("BlueOak-1.0.0");
   if (/Mozilla Public License,? (Version )?2\.0/i.test(t))
@@ -121,21 +124,24 @@ export function classify(text) {
 }
 
 /** SPDX ids mentioned in a declared expression. */
-export function spdxIds(expression) {
+export function spdxIds(expression: string | null | undefined): string[] {
   return String(expression ?? "")
     .replace(/[()]/g, " ")
     .split(/\s+/)
     .filter((w) => w && !/^(AND|OR|WITH)$/i.test(w));
 }
 /** Whether an SPDX expression can be satisfied using only allowed ids. */
-export function satisfiable(expression, ids = allowed) {
+export function satisfiable(
+  expression: string | null | undefined,
+  ids: Set<string> = allowed,
+): boolean {
   const tokens = String(expression ?? "")
     .replace(/\(/g, " ( ")
     .replace(/\)/g, " ) ")
     .split(/\s+/)
     .filter(Boolean);
   let i = 0;
-  const primary = () => {
+  const primary = (): boolean => {
     if (tokens[i] === "(") {
       i++;
       const v = or();
@@ -144,9 +150,9 @@ export function satisfiable(expression, ids = allowed) {
     }
     const id = tokens[i++];
     if (tokens[i] === "WITH") i += 2;
-    return ids.has(id);
+    return ids.has(id!);
   };
-  const and = () => {
+  const and = (): boolean => {
     let v = primary();
     while (tokens[i] === "AND") {
       i++;
@@ -154,7 +160,7 @@ export function satisfiable(expression, ids = allowed) {
     }
     return v;
   };
-  const or = () => {
+  const or = (): boolean => {
     let v = and();
     while (tokens[i] === "OR") {
       i++;

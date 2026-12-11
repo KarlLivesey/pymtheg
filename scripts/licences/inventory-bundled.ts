@@ -6,7 +6,12 @@ import { readFile, readdir, mkdtemp, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, relative, resolve, parse, sep } from "node:path";
 import { tmpdir } from "node:os";
-import { reviewEmbedded, uncoveredNotices } from "./inventory-embedded.mjs";
+import type { Plugin } from "vite";
+import {
+  reviewEmbedded,
+  uncoveredNotices,
+  type Provenance,
+} from "./inventory-embedded.ts";
 import {
   declaredLicence,
   injectedOrigins,
@@ -15,17 +20,23 @@ import {
   root,
   sourceUrl,
   vendoredInside,
-} from "./inventory-packages.mjs";
+  type Component,
+  type InjectedOrigin,
+  type PackageJson,
+} from "./inventory-packages.ts";
 
 /** Packages and build-tool code Vite actually puts into dist-web, from the bundle's module graph. */
-export async function bundled() {
-  const provenance = [];
+export async function bundled(): Promise<{
+  components: Component[];
+  provenance: Provenance[];
+}> {
+  const provenance: Provenance[] = [];
   const { build } = await import("vite");
-  const modules = new Set();
-  const { mappedOriginalLines } = await import("./bundle-origins.mjs");
+  const modules = new Set<string>();
+  const { mappedOriginalLines } = await import("./bundle-origins.ts");
   // Original source lines (0-based) that emitted code maps to, per absolute file.
-  const shipped = new Map();
-  const capture = {
+  const shipped = new Map<string, Set<number>>();
+  const capture: Plugin = {
     name: "pymtheg-licence-inventory",
     generateBundle(options, bundle) {
       for (const chunk of Object.values(bundle))
@@ -33,13 +44,13 @@ export async function bundled() {
           for (const [id, info] of Object.entries(chunk.modules))
             if (info.renderedLength > 0) modules.add(id);
           if (!chunk.map) continue;
-          const base = join(options.dir, dirname(chunk.fileName));
+          const base = join(options.dir!, dirname(chunk.fileName));
           for (const [index, lines] of mappedOriginalLines(
             chunk.map.mappings,
           )) {
-            const file = resolve(base, chunk.map.sources[index]);
+            const file = resolve(base, chunk.map.sources[index]!);
             if (!shipped.has(file)) shipped.set(file, new Set());
-            for (const l of lines) shipped.get(file).add(l);
+            for (const l of lines) shipped.get(file)!.add(l);
           }
         }
     },
@@ -56,9 +67,15 @@ export async function bundled() {
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
-  const packages = new Map();
-  const injected = new Map();
-  const unattributed = new Set();
+  const packages = new Map<
+    string,
+    { directory: string; pkg: PackageJson; modules: Set<string> }
+  >();
+  const injected = new Map<
+    string,
+    { rule: InjectedOrigin; ids: Set<string> }
+  >();
+  const unattributed = new Set<string>();
   for (const raw of modules) {
     const id = raw.startsWith("\0") ? raw.slice(1) : raw;
     if (raw.startsWith("\0") || /\?commonjs-[a-z-]+$/.test(id)) {
@@ -72,32 +89,32 @@ export async function bundled() {
       if (rule) {
         if (!injected.has(rule.origin))
           injected.set(rule.origin, { rule, ids: new Set() });
-        injected.get(rule.origin).ids.add(shown);
+        injected.get(rule.origin)!.ids.add(shown);
       } else unattributed.add(shown);
       if (!id.includes("node_modules")) continue;
     }
     if (!id.includes(`node_modules${sep}`) && !id.includes("node_modules/"))
       continue;
-    let directory = dirname(id.split("?")[0]);
+    let directory = dirname(id.split("?")[0]!);
     while (directory !== parse(directory).root) {
       const file = join(directory, "package.json");
       if (existsSync(file)) {
-        const pkg = JSON.parse(await readFile(file, "utf8"));
+        const pkg = JSON.parse(await readFile(file, "utf8")) as PackageJson;
         if (typeof pkg.name === "string" && typeof pkg.version === "string") {
           const key = `${pkg.name}@${pkg.version}`;
           if (!packages.has(key))
             packages.set(key, { directory, pkg, modules: new Set() });
-          packages.get(key).modules.add(id.split("?")[0]);
+          packages.get(key)!.modules.add(id.split("?")[0]!);
           break;
         }
       }
       directory = dirname(directory);
     }
   }
-  const out = [];
+  const out: Component[] = [];
   for (const { directory, pkg, modules: files_ } of packages.values()) {
     const { files, texts } = await licenceFiles(directory);
-    const component = {
+    const component: Component & { preProblems: string[] } = {
       name: pkg.name,
       version: pkg.version,
       shipped: "bundled in dist-web",
@@ -118,7 +135,7 @@ export async function bundled() {
         await readFile(file, "utf8"),
         texts,
       )) {
-        const reviewed = reviewEmbedded(key, notice, component);
+        const reviewed = reviewEmbedded(key!, notice, component);
         if (reviewed.problem) component.preProblems.push(reviewed.problem);
         else if (reviewed.provenance) {
           // Does the code right after the comment reach the bundle?
@@ -126,22 +143,24 @@ export async function bundled() {
           let code = reviewed.provenance.line;
           while (
             code < lines.length &&
-            (!lines[code].trim() || /^\s*(\/\/|\/\*|\*)/.test(lines[code]))
+            (!lines[code]!.trim() || /^\s*(\/\/|\/\*|\*)/.test(lines[code]!))
           )
             code++;
           provenance.push({
             ...reviewed.provenance,
             ships: shipped.get(resolve(file))?.has(code) ? "yes" : "no",
           });
-        } else out.push(...reviewed.components);
+        } else out.push(...reviewed.components!);
       }
     }
   }
-  const tool = async (name) => {
+  const tool = async (
+    name: string,
+  ): Promise<Omit<Component, "shipped" | "direct">> => {
     const directory = join(root, "node_modules", name);
     const pkg = JSON.parse(
       await readFile(join(directory, "package.json"), "utf8"),
-    );
+    ) as PackageJson;
     return {
       name,
       version: pkg.version,
@@ -186,13 +205,23 @@ export async function bundled() {
 }
 
 /** Code checked into this repository from other projects and shipped. */
-export async function vendored() {
-  const out = [];
+export async function vendored(): Promise<Component[]> {
+  const out: Component[] = [];
   for (const language of ["go", "rust"]) {
     const directory = join(root, "grammars", language);
     const manifest = JSON.parse(
       await readFile(join(directory, "manifest.json"), "utf8"),
-    );
+    ) as {
+      output: string;
+      upstream: {
+        tag: string;
+        commit: string;
+        license: string;
+        repository: string;
+      };
+      patches: { file: string; pullRequest?: string; what: string }[];
+      tools?: Record<string, string>;
+    };
     const { files, texts } = await licenceFiles(directory);
     const upstream = manifest.upstream;
     out.push({
@@ -221,27 +250,31 @@ export async function vendored() {
 }
 
 /** The Go helper shipped as source: confirm it uses the standard library only. */
-export async function goHelper() {
+export async function goHelper(): Promise<{
+  path: string;
+  imports: string[];
+  external: string[];
+}> {
   const path = "src/graph/languages/go/toolchain/golinks.go";
   const text = await readFile(join(root, path), "utf8");
   const block = /import\s*\(([\s\S]*?)\)/.exec(text)?.[1] ?? "";
-  const single = [...text.matchAll(/^import\s+"([^"]+)"/gm)].map((m) => m[1]);
+  const single = [...text.matchAll(/^import\s+"([^"]+)"/gm)].map((m) => m[1]!);
   const imports = [...block.matchAll(/"([^"]+)"/g)]
-    .map((m) => m[1])
+    .map((m) => m[1]!)
     .concat(single);
-  const external = imports.filter((p) => p.split("/")[0].includes("."));
+  const external = imports.filter((p) => p.split("/")[0]!.includes("."));
   return { path, imports: [...new Set(imports)].sort(), external };
 }
 
 /** Tracked binary assets the tarball ships (fonts, icons, images). */
-export async function assets() {
+export async function assets(): Promise<{ fonts: string[]; images: string[] }> {
   const { files } = JSON.parse(
     await readFile(join(root, "package.json"), "utf8"),
-  );
+  ) as { files: string[] };
   void files;
   const html = await readFile(join(root, "web/index.html"), "utf8");
-  const css = [];
-  const walk = async (d) => {
+  const css: string[] = [];
+  const walk = async (d: string): Promise<void> => {
     for (const e of await readdir(d, { withFileTypes: true })) {
       const p = join(d, e.name);
       if (e.isDirectory()) await walk(p);
@@ -267,7 +300,7 @@ export async function assets() {
           ...all.matchAll(
             /["'(]([^"'()]*\.(png|jpe?g|gif|webp|ico|svg))["')]/g,
           ),
-        ].map((m) => m[1]),
+        ].map((m) => m[1]!),
       ),
     ],
   };

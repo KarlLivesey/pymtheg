@@ -50,7 +50,7 @@ jobs:
       # No --cache: every run checks Node downloads against a freshly fetched
       # SHASUMS256.txt.
       - name: Build the standalone bundles
-        run: node scripts/release/bundle.mjs --pack "$RUNNER_TEMP/pack/pymtheg-$VERSION.tgz" --out "$RUNNER_TEMP/bundles"
+        run: node scripts/release/bundle.ts --pack "$RUNNER_TEMP/pack/pymtheg-$VERSION.tgz" --out "$RUNNER_TEMP/bundles"
 
       - name: Publish to npm
         run: |

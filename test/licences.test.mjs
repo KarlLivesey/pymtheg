@@ -14,11 +14,11 @@ import {
   blocking,
   uncoveredNotices,
   reviewEmbedded,
-} from "../scripts/licences/inventory.mjs";
+} from "../scripts/licences/inventory.ts";
 import {
   bundleOrigins,
   explainUnmapped,
-} from "../scripts/licences/bundle-origins.mjs";
+} from "../scripts/licences/bundle-origins.ts";
 
 const generated = generate();
 
@@ -32,12 +32,12 @@ test("docs/licences.md and THIRD-PARTY-NOTICES are up to date with the lockfile 
   assert.equal(
     readFileSync("docs/licences.md", "utf8"),
     markdown,
-    "docs/licences.md is stale: run node scripts/licences/inventory.mjs --write",
+    "docs/licences.md is stale: run node scripts/licences/inventory.ts --write",
   );
   assert.equal(
     readFileSync("THIRD-PARTY-NOTICES", "utf8"),
     notices,
-    "THIRD-PARTY-NOTICES is stale: run node scripts/licences/inventory.mjs --write",
+    "THIRD-PARTY-NOTICES is stale: run node scripts/licences/inventory.ts --write",
   );
 });
 test("every shipped component has an allowed licence and its licence text", async () => {

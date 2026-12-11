@@ -1,7 +1,7 @@
 # The standalone installers on the platforms the Linux test tier does not
 # cover: install.sh on macOS and install.ps1 on Windows, through a local
 # file:// release of two bundles built from this tree
-# (scripts/release/installer-smoke.mjs).
+# (scripts/release/installer-smoke.ts).
 name: Installers
 
 on:
@@ -42,4 +42,4 @@ jobs:
       - run: npm run build
       # On Windows runner.temp is on another drive than %TEMP%, as an install
       # folder may be.
-      - run: node scripts/release/installer-smoke.mjs --work "${{ runner.temp }}/installer-smoke"
+      - run: node scripts/release/installer-smoke.ts --work "${{ runner.temp }}/installer-smoke"
