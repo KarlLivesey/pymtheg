@@ -10,7 +10,6 @@ import type { ArchitectureView } from "../architecture/view.js";
 import { statusFromCode } from "../architecture/plan-status.js";
 import {
   blocksInIndexOrder,
-  entitiesInIndexOrder,
   searchListingInIndexOrder,
 } from "../architecture/plan-entities.js";
 import type { SearchListing } from "../architecture/plan-entity.js";
@@ -265,14 +264,11 @@ export function registerArchitectureTools(
             throw Error(
               "Continue search with the revision returned by its first page",
             );
-          // The records listing reads the revision as Studio's records page
-          // does (keptView: the active revision's planning records from the
-          // rows, an earlier revision as a side), never its whole index.
+          // The revision as Studio's records page reads it (keptView: the
+          // active revision's planning records from the rows, an earlier
+          // revision as a side), never its whole index.
           const index =
-            a.section === "records"
-              ? ((await keptView(access.architecture, a.revision))?.view ??
-                null)
-              : await studio.architectureView(access, a.revision);
+            (await keptView(access.architecture, a.revision))?.view ?? null;
           const boundary =
             "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
           if (!index)
@@ -400,8 +396,10 @@ export function registerArchitectureTools(
                 },
                 measurements: {
                   ...index.measurements,
+                  // No planning record is a document: a view that keeps its
+                  // native records elsewhere counts without reading them.
                   documents: count(
-                    index.entities(),
+                    index.residentEntities?.() ?? index.entities(),
                     (e) =>
                       e.kind === "document" &&
                       !planningDocuments.has(e.document),
@@ -665,7 +663,8 @@ export function registerArchitectureTools(
               const records = await planningRecords();
               function* matching(index: ArchitectureView) {
                 if (!query) return;
-                for (const e of entitiesInIndexOrder(index, records))
+                // Search listings: the text matched, without the hashes.
+                for (const e of searchListingInIndexOrder(index, records))
                   if (
                     e.planning &&
                     `${e.key} ${e.summary} ${e.searchText ?? ""}`

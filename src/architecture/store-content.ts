@@ -307,6 +307,15 @@ export function indexRecord(db: Database, version: number, id?: string) {
 export function copyIndex(index: ArchitectureIndex): ArchitectureIndex {
   return copyTree(index) as ArchitectureIndex;
 }
+/** Freezes `value`'s objects and arrays throughout (one visit each);
+ * strings are immutable already. */
+function freezeTree<T>(value: T): T {
+  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const item of Object.values(value)) freezeTree(item);
+  }
+  return value;
+}
 function copyTree(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(copyTree);
   if (value === null || typeof value !== "object") return value;
@@ -350,7 +359,9 @@ export const presentIndex: (
   copyIndex(keepIndex(cache, ...rest));
 
 /** `presentIndex` without the copy: the cached index itself, which a
- * caller must not change or hand on. */
+ * caller must not change or hand on. It is frozen, objects and arrays
+ * throughout: a reader that would change it fails there (a TypeError, as
+ * modules run strict) rather than changing what later reads are given. */
 export function keepIndex(
   cache: Map<string, ArchitectureIndex>,
   chosen: string,
@@ -364,7 +375,7 @@ export function keepIndex(
     expectedContentHash,
   );
   if (warning) index.warnings.push(warning);
-  const view = { ...index, id: chosen, snapshotHash: snapshot };
+  const view = freezeTree({ ...index, id: chosen, snapshotHash: snapshot });
   cache.set(chosen, view);
   while (cache.size > 3) cache.delete(cache.keys().next().value!);
   return view;

@@ -171,7 +171,15 @@ test("saved versions keep their exact documents, names and order across reopen",
         catalogue.text,
       );
       assert.equal(readStoreDocument(store, b.id, "d.md").text, "Accepted");
-      assert.equal(exportStoreBundle(store, a.id).documents.length, 2);
+      const exported = exportStoreBundle(store, a.id);
+      assert.equal(exported.documents.length, 2);
+      // The export is the caller's own: reordering it changes no later read.
+      const order = exported.index.entities.map((e) => e.id);
+      exported.index.entities.reverse();
+      assert.deepEqual(
+        exportStoreBundle(store, a.id).index.entities.map((e) => e.id),
+        order,
+      );
       // The active revision's view reads its native plan records from the
       // rows, and answers as the whole index of its documents does; one
       // kept after the rows moved on still answers its own revision.

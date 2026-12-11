@@ -66,7 +66,7 @@ import {
   exportStoreHistoryReport,
   readStoreDocument,
   readStoreDraft,
-  readStoreIndexAsync,
+  readStoreIndexKeptAsync,
   readStoreRevisionView,
   readStoreRowsView,
   readStoreViewAsync,
@@ -224,8 +224,8 @@ export async function architectureOverview(
   if (!summary) {
     const store = await architectureAccess.open(architecture);
     if (!store) return overviewOf(null, null, null);
-    const head = await readStoreIndexAsync(store),
-      index = revision ? await readStoreIndexAsync(store, revision) : head;
+    const head = await readStoreIndexKeptAsync(store),
+      index = revision ? await readStoreIndexKeptAsync(store, revision) : head;
     return overviewOf(store, head, index);
   }
   // One open: the view and every read after it use the same store.
@@ -360,14 +360,14 @@ export async function verifiedRecords(
   targets: readonly string[],
 ): Promise<string[]> {
   if (!targets.length) return [];
-  const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreViewAsync(store) : undefined;
+  // The active revision's kept view (the rows', no whole index), asked for
+  // the links into each target.
+  const index = (await keptView(architecture))?.view;
   if (!index) return [];
-  const verified = new Set(targets),
-    found = new Set<string>();
-  for (const edge of index.edges())
-    if (edge.from.startsWith("plan:") && verified.has(edge.to))
-      found.add(edge.from);
+  const found = new Set<string>();
+  for (const target of new Set(targets))
+    for (const edge of index.edgesInto(target))
+      if (edge.from.startsWith("plan:")) found.add(edge.from);
   return [...found].sort();
 }
 export async function candidatePlanImpact(
@@ -376,8 +376,10 @@ export async function candidatePlanImpact(
   files: string[],
   signal: AbortSignal,
 ) {
-  const store = await architectureAccess.open(architecture),
-    index = store ? await readStoreViewAsync(store) : undefined;
+  // The active revision's kept view (the rows', no whole index).
+  const read = await keptView(architecture),
+    store = read?.store,
+    index = read?.view;
   const empty = {
     architectureRevision: index?.id ?? null,
     scopedPlanCount: 0,
