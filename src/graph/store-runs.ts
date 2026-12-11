@@ -122,26 +122,23 @@ const headerQuery =
   "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')";
 export function graphCommandState(store: SqliteGraphStore): unknown {
   try {
-    // An index run that did not finish leaves no complete graph (C-22).
-    const row = store.db.prepare(headerQuery).get();
-    if (!row) return null;
-    if (decodedState?.text !== row.value) {
-      // The header and its rows, in one snapshot.
-      const own = !store.db.isTransaction;
-      if (own) store.db.exec("BEGIN");
-      try {
-        const header = store.db.prepare(headerQuery).get();
-        if (!header) return null;
-        const text = header.value as string;
+    // The header and its rows, in one snapshot.
+    const own = !store.db.isTransaction;
+    if (own) store.db.exec("BEGIN");
+    try {
+      // An index run that did not finish leaves no complete graph (C-22).
+      const row = store.db.prepare(headerQuery).get();
+      if (!row) return null;
+      const text = row.value as string;
+      if (decodedState?.text !== text)
         decodedState = {
           text,
           state: decodeRecord(readRecord(store.db, text)),
         };
-      } finally {
-        if (own) store.db.exec("COMMIT");
-      }
+      return decodedState.state;
+    } finally {
+      if (own) store.db.exec("COMMIT");
     }
-    return decodedState.state;
   } catch {
     return null;
   }

@@ -75,7 +75,11 @@ export function writeRows(db: DatabaseSync, encoded: EncodedRecord): void {
  * each is rebuilt in that order.
  */
 export function readRecord(db: DatabaseSync, header: string): EncodedRecord {
-  const rows: EncodedRecord["rows"] = { inventory: [], files: [], contexts: [] };
+  const rows: EncodedRecord["rows"] = {
+    inventory: [],
+    files: [],
+    contexts: [],
+  };
   for (const row of prepared(
     db,
     "SELECT kind,path,record FROM graph_command_rows ORDER BY kind,path",
