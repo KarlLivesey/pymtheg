@@ -80,8 +80,7 @@ type Basis =
   | ({ by: readonly string[] } & Parts);
 
 /** An item's parts as the walk reads them: the first ones, and with `rest`
- * every part (those first ones leading), read only if the walk goes past
- * them. */
+ * every part, read only if the walk goes past them. */
 interface Parts {
   parts: readonly string[];
   rest?: (() => readonly string[]) | undefined;
@@ -129,7 +128,6 @@ export function progressContext(
     const first = records.firstPartOf(item);
     if (first === undefined) return { parts: [] };
     const rest = () => counted(records.partsOf(item));
-    // Kept, it leads the counted parts.
     return counted([first]).length
       ? { parts: [first], rest }
       : { parts: rest() };
@@ -276,10 +274,12 @@ export function progressContext(
       const frame = path[path.length - 1]!;
       const { node } = frame;
       const { by } = node;
-      // Past the parts read so far: every part, those leading.
+      // Past the parts read so far: every part, walked from the first (one
+      // judged already is read from the memo or the path).
       if (node.rest && frame.next === by.length + node.parts.length) {
         node.parts = node.rest();
         node.rest = undefined;
+        frame.next = by.length;
       }
       // Its satisfiers then its parts.
       if (frame.next < by.length + node.parts.length) {

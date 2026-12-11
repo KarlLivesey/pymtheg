@@ -209,6 +209,11 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     `SELECT COALESCE((SELECT r.id FROM plan_records AS r WHERE r.parent = ?1 AND ${nativeSql(native, "+r.document")} ORDER BY r.document, r.position LIMIT 1), ` +
       `(SELECT r.id FROM plan_records AS r WHERE r.parent = ?1 AND NOT ${nativeSql(native, "+r.document")} AND ${recordVisible(native, "r")} ORDER BY r.document, r.position LIMIT 1)) AS id`,
   );
+  /** The first part of the record whose `parent` key is given. */
+  const firstPartUnder = (parent: string) => {
+    const found = firstPart.get(parent)?.id;
+    return found === null || found === undefined ? undefined : String(found);
+  };
   // For a set of records, the first part in document and position order
   // and its document: plan order's first when that document is native
   // (native rows are always visible), else read by `firstPart`.
@@ -349,10 +354,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     satisfiersOf: (id) =>
       satisfiers.all("plan:" + bare(id)).map((r) => bare(String(r.source))),
     partsOf: (id) => parts.all("plan:" + bare(id)).map((r) => String(r.id)),
-    firstPartOf: (id) => {
-      const found = firstPart.get("plan:" + bare(id))?.id;
-      return found === null || found === undefined ? undefined : String(found);
-    },
+    firstPartOf: (id) => firstPartUnder("plan:" + bare(id)),
     near: (ids, related = ids) => {
       // An ID `json_each` would not read as stored (`jsonReadable`) is left
       // to the lookups by itself, bound as a parameter.
@@ -407,7 +409,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
               ? undefined
               : nativeSet.has(String(document))
                 ? String(first)
-                : reader.firstPartOf(lead);
+                : firstPartUnder("plan:" + lead);
           if (found !== undefined) firsts.set(lead, found);
         }
       }
