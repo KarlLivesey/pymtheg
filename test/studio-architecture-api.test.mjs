@@ -2193,7 +2193,9 @@ test("a planning record shows its requirement links to code and their state afte
     assert.equal(keptProjects(), 1);
     // The Overview counts each record by the status Records shows, so a
     // count and the filter it opens agree: an accepted function with no
-    // code is planned, a superseded one stays superseded.
+    // code is planned, a superseded one stays superseded. The counts kept
+    // from this read are not reused once the saves below land.
+    const countsBefore = (await ok("overview/progress")).records;
     for (const [id, title, status] of [
       ["F2", "later", "accepted"],
       ["F3", "older", "superseded"],
@@ -2243,6 +2245,12 @@ test("a planning record shows its requirement links to code and their state afte
       shownFunctions,
     );
     assert.equal(shownFunctions.superseded, 1);
+    assert.equal(
+      countsBefore.find(
+        (r) => r.kind === "function" && r.status === "superseded",
+      ),
+      undefined,
+    );
     assert.equal(
       overview.records
         .filter((r) => r.status === "planned")

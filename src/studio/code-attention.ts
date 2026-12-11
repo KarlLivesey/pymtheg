@@ -69,11 +69,11 @@ export function keptCodeAttention(
       const source = registeredSource(root);
       if (!source?.settled || !(await source.settled())) return null;
       const state = storeStateKey(root, store);
+      // Without the code links' mark, a link written since would not show.
+      const mark = codeLinkMark(store.db);
       const graph = publishedGraph(root);
-      return state && graph
-        ? [state, graph, codeLinkMark(store.db), source.notices()].join(
-            "\u0000",
-          )
+      return state && graph && mark !== null
+        ? [state, graph, mark, source.notices()].join("\u0000")
         : null;
     },
     () => codeChecks(root, designLoaded),
