@@ -4,7 +4,7 @@
 // pinned public repositories and diff what each finds. Run it on the dev
 // server, never on a workstation:
 //
-//   pymtheg-dev --name sw2 -- node --max-old-space-size=32768 scripts/compare/run.mjs \
+//   pymtheg-dev --name sw2 -- node --max-old-space-size=32768 scripts/compare/run.ts \
 //     --repos scripts/compare/pilot-repos.json --out "$PYM_SCRATCH/compare" \
 //     --tools-dir "$PYM_SCRATCH/tools" --jobs 6
 //
@@ -53,29 +53,30 @@ import "../isolated-home.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeReport } from "./lib/report.mjs";
-import { loadRepos, parseArgs } from "./run-args.mjs";
+import { writeReport } from "./lib/report.ts";
+import { loadRepos, parseArgs } from "./run-args.ts";
 import {
   Pool,
   isolationMismatches,
   log,
   requireIsolation,
   writeJson,
-} from "./run-process.mjs";
-import { runRepo } from "./run-tool.mjs";
+} from "./run-process.ts";
+import { runRepo } from "./run-tool.ts";
+import type { UsageError } from "./run-args.ts";
 
-export { loadRepos } from "./run-args.mjs";
+export { loadRepos } from "./run-args.ts";
 export {
   isolationMismatches,
   probeIsolation,
   requireIsolation,
   sameIsolation,
-} from "./run-process.mjs";
+} from "./run-process.ts";
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   const { ok: repos, bad } = loadRepos(readFileSync(o.repos, "utf8"));
-  const selected = o.only ? repos.filter((r) => o.only.includes(r.id)) : repos;
+  const selected = o.only ? repos.filter((r) => o.only!.includes(r.id)) : repos;
   o.isolate = await requireIsolation(o.isolate);
   if (o.renormalise) {
     const stale = isolationMismatches(o.out, selected, o.tools, o.isolate);
@@ -97,8 +98,8 @@ async function main() {
   const pool = new Pool(o.jobs);
   await Promise.all(
     selected.map((r) =>
-      runRepo(r, o, pool).catch((e) =>
-        log(`${r.id}: harness error ${e?.message ?? e}`),
+      runRepo(r, o, pool).catch((e: unknown) =>
+        log(`${r.id}: harness error ${(e as Error)?.message ?? (e as string)}`),
       ),
     ),
   );
@@ -112,7 +113,7 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  main().catch((e) => {
+  main().catch((e: UsageError) => {
     process.stderr.write(`${e.usage ? "usage: " : ""}${e.message}\n`);
     process.exit(e.usage ? 64 : 1);
   });

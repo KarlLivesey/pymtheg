@@ -17,6 +17,10 @@
     "keys/*.ts",
     "release/*.ts",
     "reindex/*.ts",
-    "store-cost/*.ts"
+    "store-cost/*.ts",
+    "acceptance/*.ts",
+    "compare/*.ts",
+    "compare/adapters/*.ts",
+    "compare/lib/*.ts"
   ]
 }

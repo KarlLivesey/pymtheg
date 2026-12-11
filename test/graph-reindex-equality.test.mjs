@@ -5,10 +5,13 @@
 // reasons, candidates, library targets, context files and failure markers.
 import assert from "node:assert/strict";
 import {
+  chmodSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   mkdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -424,6 +427,24 @@ test("a no-edit index writes nothing and answers beside another writer", async (
       writer.close();
     }
     assert.deepEqual(readFileSync(tree.graph), before);
+    // Metadata a copy or restore of the tree moves (ctime here; inodes too),
+    // with the same bytes, modes and mtimes: a sync finds nothing changed,
+    // and an index records the new stamps and keeps the analysis.
+    const installed = join(tree.root, "node_modules");
+    for (const path of [
+      installed,
+      ...readdirSync(installed, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(entry.parentPath, entry.name)),
+    ])
+      chmodSync(path, statSync(path).mode);
+    const restored = await executeGraph({ command: "sync", root: tree.root });
+    assert.equal(restored.sync.complete, true);
+    assert.equal(restored.sync.report, null);
+    const restamped = await executeGraph({ command: "index", root: tree.root });
+    assert.deepEqual(restamped.sync.report?.analysisPaths, [
+      { module: "typescript", path: "reused" },
+    ]);
     assert.deepEqual(await differencesFromCold(tree), []);
   } finally {
     rmSync(tree.base, { recursive: true, force: true });

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import * as pymtheg from "../scripts/compare/adapters/pymtheg.mjs";
+import * as pymtheg from "../scripts/compare/adapters/pymtheg.ts";
 import {
   countBy,
   edgeClass,
@@ -17,14 +17,14 @@ import {
   normName,
   parseLoc,
   repoDir,
-} from "../scripts/compare/lib/common.mjs";
+} from "../scripts/compare/lib/common.ts";
 import {
   cluster,
   diff,
   pairsOf,
   TOLERANCE,
-} from "../scripts/compare/lib/match.mjs";
-import { loadRepos } from "../scripts/compare/run.mjs";
+} from "../scripts/compare/lib/match.ts";
+import { loadRepos } from "../scripts/compare/run.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "pym-compare-"));
 
