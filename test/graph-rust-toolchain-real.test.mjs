@@ -14,7 +14,7 @@ import {
   scratch,
   treeContents,
   writeProject,
-} from "./rust-toolchain-harness.mjs";
+} from "./rust-toolchain-harness.ts";
 
 // Each test has its own project, tools and Cargo cache, passed to the index
 // it runs (nothing is set for the whole process), so the tests run at once.

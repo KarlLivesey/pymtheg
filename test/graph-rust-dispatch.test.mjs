@@ -2,7 +2,7 @@
 // Method, trait and impl dispatch: a call is definite only when the impl that answers it is proven; otherwise the possible targets stay listed.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { graph, lib } from "./rust-graph-harness.mjs";
+import { graph, lib } from "./rust-graph-harness.ts";
 
 test("shared receiver cannot select a mutable inherent method", async () => {
   const g = await graph(

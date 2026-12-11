@@ -30,11 +30,58 @@ import { queryGraph } from "../dist/graph/command-queries.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import * as graphStore from "../dist/graph/store.js";
+import type { TestContext } from "node:test";
+import type { IndexOptions, IndexReport } from "../dist/graph/indexer.js";
+
+/** One SCIP occurrence: line, start and end byte, symbol, and whether it defines. */
+export type Occurrence = [
+  line: number,
+  start: number,
+  end: number,
+  symbol: string,
+  definition?: boolean,
+];
+/** What the fake toolchain answers (behaviour.json); its fields are read by the fakes. */
+export type Behaviour = Record<string, unknown>;
+/** The fake toolchain's files and its behaviour. */
+export type Tools = ReturnType<typeof fakeToolchain>;
+/** A toolchain note's fields, as the checks read them. */
+type Note = Record<string, unknown>;
+/** Further packages, targets and dependencies for the gate project's metadata. */
+export interface MetadataExtra {
+  manifest?: string;
+  targets?: unknown[];
+  packages?: unknown[];
+  deps?: unknown[];
+  nodes?: unknown[];
+}
+/** Answers that replace or add to the gate project's SCIP. */
+export interface GateOverrides {
+  helper?: string;
+  run?: string;
+  say?: string;
+  vecNew?: string;
+  later?: string;
+  wrapped?: string;
+  collision?: boolean;
+  docs?: Record<string, Occurrence[]>;
+}
+/** How `index` runs the route. */
+export interface IndexCase {
+  store?: string;
+  toolchainDirectory?: string;
+  environment?: Readonly<Record<string, string | undefined>>;
+  rustInputs?: IndexOptions["rustInputs"];
+  rustAllFeatures?: boolean;
+  toolchains?: Record<string, boolean> | null;
+  signal?: AbortSignal;
+  query?: string[] | undefined;
+}
 
 // ---------------------------------------------------------------- SCIP
 
-const varint = (n) => {
-  const out = [];
+const varint = (n: number) => {
+  const out: number[] = [];
   while (n > 127) {
     out.push((n & 127) | 128);
     n = Math.floor(n / 128);
@@ -42,18 +89,30 @@ const varint = (n) => {
   out.push(n);
   return out;
 };
-const field = (number, bytes) => [
+const field = (number: number, bytes: readonly number[]) => [
   ...varint(number * 8 + 2),
   ...varint(bytes.length),
   ...bytes,
 ];
-const textBytes = (s) => [...Buffer.from(s, "utf8")];
+const textBytes = (s: string) => [...Buffer.from(s, "utf8")];
 /** A SCIP index: documents of [line, startByte, endByte, symbol, definition?]. */
-export function encodeScip(documents) {
-  const out = [];
+export function encodeScip(
+  documents: Record<
+    string,
+    readonly (readonly (string | number | boolean | undefined)[])[]
+  >,
+) {
+  const out: number[] = [];
   for (const [path, occurrences] of Object.entries(documents)) {
     const doc = [...field(1, textBytes(path))];
-    for (const [line, start, end, symbol, def] of occurrences) {
+    // Each occurrence is laid out as an Occurrence.
+    for (const [
+      line,
+      start,
+      end,
+      symbol,
+      def,
+    ] of occurrences as readonly Occurrence[]) {
       const range = [line, start, end].flatMap(varint);
       const occ = [
         ...field(1, range),
@@ -67,7 +126,12 @@ export function encodeScip(documents) {
   return Buffer.from(out);
 }
 /** The SCIP position of `name` inside the nth occurrence of `context` in text. */
-export function at(text, context, name, nth = 0) {
+export function at(
+  text: string,
+  context: string,
+  name: string,
+  nth = 0,
+): [number, number, number] {
   let index = -1;
   for (let i = 0; i <= nth; i++) {
     index = text.indexOf(context, index + 1);
@@ -87,7 +151,7 @@ export function at(text, context, name, nth = 0) {
  * each answers; every run of `rust-analyzer scip` is counted and its working
  * directory and environment recorded.
  */
-export function fakeToolchain(dir, behaviour) {
+export function fakeToolchain(dir: string, behaviour: Behaviour) {
   mkdirSync(dir, { recursive: true });
   const sysroot = join(dir, "sysroot");
   mkdirSync(
@@ -166,10 +230,10 @@ process.exit(2);`,
  * not polled), and fails at once if `running` settles first. No count or
  * clock bounds the wait.
  */
-export function ready(path, running) {
+export function ready(path: string, running: Promise<unknown>) {
   return new Promise((resolve, reject) => {
     const watcher = watch(dirname(path), () => check());
-    const done = (fn, value) => {
+    const done = (fn: (value: unknown) => void, value?: unknown) => {
       watcher.close();
       fn(value);
     };
@@ -187,7 +251,7 @@ export function ready(path, running) {
     check();
   });
 }
-export const runs = (tools) =>
+export const runs = (tools: { runs: string }) =>
   existsSync(tools.runs)
     ? readFileSync(tools.runs, "utf8").split("\n").filter(Boolean).length
     : 0;
@@ -261,9 +325,9 @@ impl Other {
 pub fn helper() {}
 `,
 };
-export const sym = (path) => `rust-analyzer cargo gates 0.1.0 ${path}`;
+export const sym = (path: string) => `rust-analyzer cargo gates 0.1.0 ${path}`;
 export const GO = sym("a/impl#[Thing]go().");
-export const metadata = (extra = {}) => ({
+export const metadata = (extra: MetadataExtra = {}) => ({
   packages: [
     {
       id: "gates 0.1.0",
@@ -287,7 +351,7 @@ export const metadata = (extra = {}) => ({
 });
 
 /** The gate project's SCIP with the `t.go` site in caller() answered by `answer` (one or more symbols). */
-export function gateScip(answer = [GO], overrides = {}) {
+export function gateScip(answer = [GO], overrides: GateOverrides = {}) {
   const lib = GATES["src/lib.rs"];
   const a = GATES["src/a.rs"];
   const b = GATES["src/b.rs"];
@@ -337,7 +401,7 @@ export function gateScip(answer = [GO], overrides = {}) {
   return encodeScip(docs);
 }
 
-export function writeProject(root, files) {
+export function writeProject(root: string, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -350,13 +414,13 @@ export function writeProject(root, files) {
  * share one that other tests write; it is passed to the index, never set
  * for the whole process.
  */
-export async function ownCargoHome(t) {
+export async function ownCargoHome(t: TestContext) {
   const home = await mkdtemp(join(tmpdir(), "pym-test-cargo-home-"));
   t.after(() => rm(home, { recursive: true, force: true }));
   return { ...process.env, CARGO_HOME: home };
 }
 
-export async function scratch(use) {
+export async function scratch<T>(use: (root: string) => Promise<T>) {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-tc-"));
   try {
     return await use(root);
@@ -369,7 +433,11 @@ export async function scratch(use) {
  * Indexes `project` with the route on and the fake toolchain on PATH (or the
  * given environment). Returns the notes, the state and the links by site.
  */
-export async function index(project, work, options = {}) {
+export async function index(
+  project: string,
+  work: string,
+  options: IndexCase = {},
+) {
   const store = openSqliteGraphStore(
     join(
       work,
@@ -387,7 +455,8 @@ export async function index(project, work, options = {}) {
           work,
           options.toolchainDirectory ?? "toolchain",
         ),
-        environment: options.environment,
+        // Absent, undefined: the process environment, as the default.
+        environment: options.environment!,
         ...(options.rustInputs ? { rustInputs: options.rustInputs } : {}),
         ...(options.rustAllFeatures ? { rustAllFeatures: true } : {}),
         ...(options.toolchains === null
@@ -401,13 +470,15 @@ export async function index(project, work, options = {}) {
     );
     const links = graphStore.links(store).map((link) => ({
       ...link,
-      targetSymbol: symbols.get(link.targetId),
+      targetSymbol: symbols.get(link.targetId as string),
     }));
     return {
       report,
       links,
       ...(options.query
-        ? { query: queryGraph(store, "callees", options.query, 5, 100) }
+        ? {
+            query: queryGraph(store, "callees", options.query, 5, 100),
+          }
         : {}),
       state: toolchainState({ rust: true }, report.toolchains, () =>
         graphStore.toolchainLinkCounts(store, "rust"),
@@ -417,14 +488,21 @@ export async function index(project, work, options = {}) {
     graphStore.close(store);
   }
 }
-export const note = (report, status) =>
-  report.toolchains?.find((n) => n.note.status === status)?.note;
-export const goLinks = (dump) =>
+export const note = (report: IndexReport, status: string) =>
+  report.toolchains?.find((n) => (n.note as Note).status === status)?.note as
+    | Note
+    | undefined;
+/** What `index` gives back. */
+export type Dump = Awaited<ReturnType<typeof index>>;
+export const goLinks = (dump: Dump) =>
   dump.links.filter(
     (l) =>
       l.file === "src/lib.rs" && l.kind === "calls" && l.targetName === "t.go",
   );
-export const environment = (tools, extra = {}) => ({
+export const environment = (
+  tools: { runs: string },
+  extra: Record<string, string> = {},
+) => ({
   PATH: dirname(tools.runs),
   HOME: join(dirname(tools.runs), "home"),
   CARGO_HOME: join(dirname(tools.runs), "cargo-home"),
@@ -432,9 +510,17 @@ export const environment = (tools, extra = {}) => ({
 });
 
 /** A link the route decided, by its written name. */
-export const decidedLink = (dump, name) =>
-  dump.links.find((l) => l.targetName === name && l.data?.toolchain);
-export async function gateCase(answer, overrides = {}, behaviour = {}) {
+export const decidedLink = (dump: Dump, name: string) =>
+  dump.links.find(
+    (l) =>
+      l.targetName === name &&
+      (l.data as { toolchain?: unknown } | undefined)?.toolchain,
+  );
+export async function gateCase(
+  answer?: string[],
+  overrides: GateOverrides = {},
+  behaviour: Behaviour & { metadata?: MetadataExtra; query?: string[] } = {},
+) {
   return await scratch(async (root) => {
     const project = join(root, "project");
     writeProject(project, GATES);
@@ -465,9 +551,9 @@ export async function gateCase(answer, overrides = {}, behaviour = {}) {
 /** Path, size and content of every file under a directory. */
 /** Every path under `dir` with its size and content digest, so a changed
  * tree names the paths that changed. */
-export function treeContents(dir) {
-  const lines = [];
-  const walk = (d) => {
+export function treeContents(dir: string) {
+  const lines: string[] = [];
+  const walk = (d: string) => {
     for (const name of readdirSync(d).sort()) {
       const p = join(d, name);
       const info = statSync(p);
@@ -486,7 +572,7 @@ export function treeContents(dir) {
 }
 
 /** Every stored link row, whole data included, in stored key order. */
-export const rowsOf = (dump) =>
+export const rowsOf = (dump: Dump) =>
   new Map(
     dump.links.map((l) => [
       l.id,
@@ -502,14 +588,19 @@ export const rowsOf = (dump) =>
       ]),
     ]),
   );
-export const sameRows = (warm, cold) => {
+export const sameRows = (warm: Dump, cold: Dump) => {
   const a = rowsOf(warm),
     b = rowsOf(cold);
   assert.equal(a.size, b.size);
   for (const [id, row] of b) assert.equal(a.get(id), row, id);
 };
 
-export async function withTrustedTools(root, behaviour, setup, use) {
+export async function withTrustedTools<T>(
+  root: string,
+  behaviour: Behaviour,
+  setup: ((project: string) => void) | undefined,
+  use: (project: string, tools: Tools) => Promise<T>,
+) {
   const project = join(root, "project");
   writeProject(project, GATES);
   setup?.(project);
