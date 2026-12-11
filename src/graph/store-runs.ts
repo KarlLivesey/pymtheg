@@ -104,10 +104,10 @@ export function completionSequence(store: SqliteGraphStore): string | null {
 /**
  * The last completion record decoded, by its stored text: one whole-tree
  * record, read again by the same sync (before its run, in its baseline),
- * is decoded once. A record this process publishes is kept as the value
- * it was written from (`completeGraphCommandState`), so the reads that
- * follow its publication decode nothing. Readers never change the decoded
- * value, and a publisher never changes what it published.
+ * is decoded once. A record this process publishes is decoded when it is
+ * written (`completeGraphCommandState`): a decoded copy of its text, never
+ * the value it was written from, which its caller still holds. Readers
+ * never change the decoded value.
  */
 let decodedState: { text: string; state: unknown } | undefined;
 export function graphCommandState(store: SqliteGraphStore): unknown {
@@ -453,7 +453,7 @@ export function completeGraphCommandStateUnhooked(
       storeHooks.commandDataVersion(store) === expectedVersion)
   ) {
     if (same.sequence != null) store.publishedSequence = String(same.sequence);
-    keepDecoded(body, state);
+    keepDecoded(body);
     return true;
   }
   beforeWrite(store);
@@ -553,10 +553,11 @@ export function completeGraphCommandStateUnhooked(
   } finally {
     store.db.exec(`PRAGMA synchronous=${sync}`);
   }
-  if (written) keepDecoded(body, state);
+  if (written) keepDecoded(body);
   return written;
 }
-/** The stored text `body` decodes to `state`, a plain JSON value. */
-function keepDecoded(body: string, state: unknown): void {
-  if (decodedState?.text !== body) decodedState = { text: body, state };
+/** Decodes the text this process stored, for the reads that follow. */
+function keepDecoded(body: string): void {
+  if (decodedState?.text !== body)
+    decodedState = { text: body, state: JSON.parse(body) };
 }
