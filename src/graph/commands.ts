@@ -5,6 +5,7 @@ import { identity } from "../shared/identity.js";
 import { lstat, realpath } from "node:fs/promises";
 import {
   fingerprint,
+  publishedFingerprint,
   readMetadata,
   type CommandCheckpoint,
   type CommandMetadata,
@@ -496,11 +497,22 @@ async function executeGraphOnce(
     // The snapshot's tree against the stored record, kept while both last.
     const queried = inventory;
     const keptUnder = snapshotKey && completionKey(store);
+    /** The completion this command's run published (its answer's record). */
+    let published: CommandCheckpoint | null = null;
     const fingerprintOf = (
       projectId: string | undefined,
       inventory: CapturedPath[],
       metadata: CommandMetadata,
     ) =>
+      (metadata === published
+        ? publishedFingerprint(
+            published,
+            projectId,
+            configuration,
+            recordedSettings,
+            inventory,
+          )
+        : undefined) ??
       keptFingerprint(
         keptUnder && inventory === queried && metadata === previousState
           ? `${keptUnder}\u0000${snapshotKey}\u0000${projectId}\u0000${JSON.stringify([configuration, recordedSettings])}`
@@ -625,8 +637,15 @@ async function executeGraphOnce(
       } finally {
         await release?.();
       }
-      ({ report, reportedToolchain, durationMs, inventory, metadata, stale } =
-        indexed);
+      ({
+        report,
+        reportedToolchain,
+        durationMs,
+        inventory,
+        metadata,
+        stale,
+        published,
+      } = indexed);
       invalidatedRustKey = indexed.invalidatedRustKey;
       exists = true;
     }

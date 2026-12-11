@@ -71,9 +71,35 @@ const checkedRecords = new WeakMap<
   object,
   Map<string | undefined, CommandCheckpoint | null>
 >();
+/**
+ * C-62: the record a run has just published, as `graphCommandState` decoded
+ * its stored text, checked by the fingerprint the run made of the values it
+ * wrote in that text (`runCommandIndex`), not by hashing the tree again.
+ */
+export function keepChecked(
+  recorded: unknown,
+  projectId: string | undefined,
+  written: string,
+): void {
+  if (
+    typeof recorded !== "object" ||
+    recorded === null ||
+    (recorded as Partial<CommandCheckpoint>).fingerprint !== written
+  )
+    return;
+  let checked = checkedRecords.get(recorded);
+  if (!checked)
+    checkedRecords.set(
+      recorded,
+      (checked = new Map<string | undefined, CommandCheckpoint | null>()),
+    );
+  if (!checked.has(projectId))
+    checked.set(projectId, checkedFrom(recorded, projectId, written));
+}
 function checkedFrom(
   recorded: unknown,
   projectId: string | undefined,
+  written?: string,
 ): CommandCheckpoint | null {
   try {
     const value = recorded as Partial<CommandCheckpoint> | null;
@@ -134,19 +160,69 @@ function checkedFrom(
       return null;
     const state = value as CommandCheckpoint;
     if (
-      fingerprint(
-        state.projectId,
-        state.configuration,
-        state.settings,
-        state.inventory,
-        state,
-      ) !== state.fingerprint
+      (written ??
+        fingerprint(
+          state.projectId,
+          state.configuration,
+          state.settings,
+          state.inventory,
+          state,
+        )) !== state.fingerprint
     )
       return null;
     return state;
   } catch {
     return null;
   }
+}
+/**
+ * The fingerprint of `published` (a checked record this command decoded
+ * itself; answers copy what they take from it, so no caller holds any
+ * part of it) with the given configuration,
+ * settings and inventory in place of its own, without hashing the tree:
+ * its own fingerprint when they are equal to its own by content, else
+ * undefined. Records are compared key by key, and only plain values count
+ * as equal, so whatever would encode differently is never equal.
+ */
+export function publishedFingerprint(
+  published: CommandCheckpoint,
+  projectId: string | undefined,
+  configuration: unknown,
+  settings: unknown,
+  inventory: readonly CapturedPath[],
+): string | undefined {
+  return projectId === published.projectId &&
+    JSON.stringify(configuration) === JSON.stringify(published.configuration) &&
+    JSON.stringify(settings) === JSON.stringify(published.settings) &&
+    sameRecords(inventory, published.inventory)
+    ? published.fingerprint
+    : undefined;
+}
+function sameRecords(
+  records: readonly object[],
+  decoded: readonly object[],
+): boolean {
+  if (records.length !== decoded.length) return false;
+  for (let index = 0; index < records.length; index++) {
+    const record = records[index] as Record<string, unknown>;
+    const other = decoded[index] as Record<string, unknown>;
+    const keys = Object.keys(record);
+    const otherKeys = Object.keys(other);
+    if (keys.length !== otherKeys.length) return false;
+    for (let at = 0; at < keys.length; at++) {
+      const key = keys[at]!;
+      const value = record[key];
+      if (
+        key !== otherKeys[at] ||
+        value !== other[key] ||
+        (value !== null &&
+          typeof value !== "string" &&
+          typeof value !== "boolean")
+      )
+        return false;
+    }
+  }
+  return true;
 }
 export function fingerprint(
   projectId: string | undefined,

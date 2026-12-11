@@ -5,7 +5,9 @@ import { performance } from "node:perf_hooks";
 import {
   checkpointFrom,
   checkpointSchema,
+  keepChecked,
   readMetadata,
+  type CommandCheckpoint,
   type CommandMetadata,
 } from "./command-checkpoint.js";
 import { type CapturedPath, type StaleFile } from "./command-snapshot.js";
@@ -74,6 +76,9 @@ export interface CommandIndexResult {
   metadata: CommandMetadata;
   stale: StaleFile[];
   invalidatedRustKey: string | undefined;
+  /** The completion this run published or found standing, decoded from
+   * its stored text and checked; no caller holds it yet. */
+  published: CommandCheckpoint | null;
 }
 
 /**
@@ -98,6 +103,7 @@ export async function runCommandIndex(
   const toolchainOn = Object.keys(toolchains).length > 0;
   const currentStore = input.store;
   let { inventory, metadata, invalidatedRustKey } = input;
+  let published: CommandCheckpoint | null = null;
   let captured = 0;
   const total = inventory.filter((file) => file.module).length;
   const dirty = new Set(input.stale.map((file) => file.path));
@@ -316,6 +322,13 @@ export async function runCommandIndex(
           },
           dataVersion,
         );
+        if (written) {
+          // The stored text was encoded from the values just fingerprinted,
+          // with no other code run in between: that is its check.
+          const kept = graphStore.graphCommandState(currentStore);
+          keepChecked(kept, currentStore.projectId, fingerprint);
+          published = checkpointFrom(kept, currentStore.projectId);
+        }
         if (written && sessionRun) {
           completeRun(sessionRun, fingerprint);
           saveKept(
@@ -337,6 +350,7 @@ export async function runCommandIndex(
       metadata,
       stale,
       invalidatedRustKey,
+      published,
     };
   } finally {
     // A run that failed or was aborted keeps nothing (no-op once complete).
