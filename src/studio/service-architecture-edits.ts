@@ -42,6 +42,7 @@ import {
   storeDocumentReader,
   storeStoredDocuments,
   checkStoredDocuments,
+  readStoreIndexAsync,
   readStoreIndexKeptAsync,
   reviewStoreBranch,
   saveStoreCheckpoint,
@@ -293,7 +294,9 @@ export async function restoreArchitectureRevision(
         .map((d) => d.path + "\0" + hash(d.text))
         .sort()
         .join("\n");
-    if (same(restored) === same(current)) return head;
+    // Unchanged: the head as a copy of its own (the kept one is only lent).
+    if (same(restored) === same(current))
+      return (await readStoreIndexAsync(store, head.id))!;
     const prepared = await prepareDesign(current, restored, owned);
     const regression = planningIntegrityRegression(head, prepared.index);
     if (regression) throw new ArchitectureConflict(regression);

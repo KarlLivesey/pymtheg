@@ -12,6 +12,7 @@ import { hash } from "../shared/identity.js";
 import {
   architectureIndexVersion,
   documentSchema,
+  inEdgeOrder,
   type ArchitectureDocument,
   type ArchitectureEntity,
   type ArchitectureIndex,
@@ -66,7 +67,12 @@ export function indexResident(
   native: NativeRecords,
   cache?: IndexCache,
 ): ResidentIndex {
-  return buildIndex(input, {}, cache, native);
+  const resident = buildIndex(input, {}, cache, native);
+  // Its edges in the schema's field order, as an index read back from the
+  // store has them: a view's answer is the same text as the stored index's.
+  const { edges } = resident.index;
+  for (let i = 0; i < edges.length; i++) edges[i] = inEdgeOrder(edges[i]!);
+  return resident;
 }
 
 function buildIndex(

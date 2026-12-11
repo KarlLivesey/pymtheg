@@ -154,6 +154,31 @@ export const edgeSchema = z
   })
   .strict();
 export type ArchitectureEdge = z.infer<typeof edgeSchema>;
+
+/** Whether `value`'s own fields come in `keys`' order, each one named. */
+function inOrderOf(keys: readonly string[], value: object): boolean {
+  let at = 0;
+  for (const key in value) {
+    while (at < keys.length && keys[at] !== key) at++;
+    if (at === keys.length) return false;
+  }
+  return true;
+}
+const edgeKeys = Object.keys(edgeSchema.shape);
+/** An edge with its fields in the schema's order, as an index read back
+ * from the store has them (its `from` is set after the rest is made):
+ * itself when they are in it already, so an answer sending it is the same
+ * text from a view as from the stored index. */
+export function inEdgeOrder<T extends Partial<ArchitectureEdge>>(edge: T): T {
+  if (inOrderOf(edgeKeys, edge)) return edge;
+  const fields = edge as Record<string, unknown>,
+    ordered: Record<string, unknown> = {};
+  for (const key of edgeKeys)
+    if (Object.hasOwn(fields, key)) ordered[key] = fields[key];
+  for (const key in fields)
+    if (!Object.hasOwn(ordered, key)) ordered[key] = fields[key];
+  return ordered as T;
+}
 export const architectureIndexVersion = 33 as const;
 export const indexSchema = z
   .object({

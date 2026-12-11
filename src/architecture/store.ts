@@ -1170,19 +1170,20 @@ export function exportStoreBundle(store: ArchitectureStore, revision: string) {
     throw Error("Stored architecture document identity mismatch");
   const documents = sharedDesign(stored);
   const contentHash = documentSetHash(pairs(documents));
-  const shared =
-    contentHash === documentSetHash(index.documents)
-      ? index
-      : {
-          ...indexArchitecture(documents),
-          id: index.id,
-          snapshotHash: contentHash,
-        };
+  const whole = contentHash === documentSetHash(index.documents);
+  // The caller's own copy: the kept index is lent only for this read.
+  const shared = whole
+    ? copyIndex(index)
+    : {
+        ...indexArchitecture(documents),
+        id: index.id,
+        snapshotHash: contentHash,
+      };
   return {
     schema: "pymtheg.architecture-bundle/v3",
     contentHash,
     // A checkpoint's label and source may name a private source.
-    ...(shared === index
+    ...(whole
       ? { revision: storeRevisions(store).find((r) => r.id === revision) }
       : {}),
     index: shared,

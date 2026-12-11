@@ -18,7 +18,11 @@ import {
   type NativeRecords,
 } from "./native-records.js";
 import { jsonReadable } from "./plan-rows.js";
-import type { ArchitectureEdge, ArchitectureEntity } from "./schema.js";
+import {
+  inEdgeOrder,
+  type ArchitectureEdge,
+  type ArchitectureEntity,
+} from "./schema.js";
 import { indexView, type ArchitectureView } from "./view.js";
 
 /** Where an entity or edge is in the whole index: a resident one by its
@@ -159,9 +163,11 @@ export function overlayView(
     const has = existing(planned.flat().map((e) => e.to));
     return records.map((r, i): ArchitectureEdge[] => {
       const from = idOf(r);
-      // In the schema's key order, as a stored index is read: an answer
+      // In the schema's field order, as a stored index is read: an answer
       // sending an edge is the same text from either view.
-      return planned[i]!.map((e) => ({ from, ...e, unresolved: !has(e.to) }));
+      return planned[i]!.map((e) =>
+        inEdgeOrder({ from, ...e, unresolved: !has(e.to) }),
+      );
     });
   };
   const edgesOf = (r: NativeRecord) => edgesOfAll([r])[0]!;
