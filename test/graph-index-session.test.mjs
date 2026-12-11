@@ -381,18 +381,20 @@ test("seeded edits through one production session each equal a cold index", asyn
     assert.equal((await indexOffline(session)).sync.complete, true);
     dropSession(session);
     await until(() => liveChildGroups().length === 0);
-    // A bound that holds that edit's facts but not its stored-link cache:
-    // the cache is dropped, the process kept and used by the next edit,
-    // which equals cold.
+    // A bound that holds that edit's facts but not its caches (stored links,
+    // labels): they are dropped, the process kept and used by the next edit,
+    // whose setup is the kept one, and which equals cold.
     const tight = indexSession({ programBytes: facts });
     const dropped = work("residentCacheDropped");
     write("src/m.rs", body(9));
     assert.equal((await indexOffline(tight)).sync.complete, true);
     assert.equal(work("residentCacheDropped") - dropped, 1);
     const keptBefore = work("residentFactsKept");
+    const setupBefore = setups();
     write("src/m.rs", body(10));
     assert.equal((await indexOffline(tight)).sync.complete, true);
     assert.ok(work("residentFactsKept") > keptBefore);
+    assert.equal(setups() - setupBefore, 1);
     assert.deepEqual(
       await differencesFromCold(base, root, production, offline),
       [],
