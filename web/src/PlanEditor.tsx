@@ -34,7 +34,11 @@ export function PlanEditor({
   onDraft,
   onBaseChanged,
   onOpenSource,
+  idle = false,
 }: {
+  /** Shown with its record and not yet edited: nothing to save, and it does
+   * not take focus or scroll (the first edit starts the planning session). */
+  idle?: boolean;
   revision: string;
   entitiesRevision: string;
   revisions: { id: string; label: string; created: string }[];
@@ -133,7 +137,10 @@ export function PlanEditor({
   // The title takes focus as the form opens, which shows the title alone:
   // its header row, with Save and Cancel, is brought into view with it.
   const head = useRef<HTMLDivElement>(null);
-  useEffect(() => head.current?.scrollIntoView({ block: "nearest" }), []);
+  const [openedIdle] = useState(idle);
+  useEffect(() => {
+    if (!openedIdle) head.current?.scrollIntoView({ block: "nearest" });
+  }, [openedIdle]);
   return (
     <section
       className="architecture-import"
@@ -151,6 +158,7 @@ export function PlanEditor({
           <button
             className="button primary"
             disabled={
+              idle ||
               busy ||
               sourceBusy ||
               idConflict ||
@@ -320,7 +328,7 @@ export function PlanEditor({
           Short title
           <input
             className="text-input"
-            autoFocus
+            autoFocus={!openedIdle}
             value={item.title}
             onChange={(e) => change("title", e.target.value)}
           />

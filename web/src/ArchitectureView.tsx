@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
@@ -9,6 +16,7 @@ import { api, ApiError } from "./api";
 import { shownRecordId } from "./display";
 import { PlanEditor } from "./PlanEditor";
 import {
+  editablePlan,
   useArchitectureOverview,
   type PlanTarget,
 } from "./ArchitectureViewData";
@@ -134,6 +142,12 @@ export function ArchitectureView({
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>();
+  // A session adopted from the form shown with a record stays in the
+  // record's pane under that form's key; a cancelled shown form stays
+  // closed for that record until another is shown.
+  const [planInDetail, setPlanInDetail] = useState(false),
+    [planKey, setPlanKey] = useState(""),
+    [dismissedForm, setDismissedForm] = useState("");
   const persistDraft = useEffectEvent(draft.persist);
   useEffect(() => {
     if (editing && draft.ready)
@@ -211,8 +225,58 @@ export function ArchitectureView({
     setDraftBase(base);
     setPlanInitial(initial);
     setPlanTarget(target);
+    setPlanInDetail(false);
     setPlanning(true);
   }
+  // A planning record shown at the current revision, with no edit, save or
+  // recovery under way, is shown in the record form beside it. That form is
+  // idle: it has nothing to save and blocks nothing. Its first edit opens
+  // the planning session the Edit button opens (same draft, guards and
+  // save), in place, so the form keeps what was typed.
+  const shownPlan = detail ? editablePlan(detail) : undefined;
+  const shownFormKey =
+    detail && shownPlan ? `${detail.revision}|${detail.entity.id}` : "";
+  const idleForm =
+    !!detail &&
+    !!shownPlan &&
+    !planning &&
+    !editing &&
+    !naming &&
+    !importing &&
+    !busy &&
+    draft.ready &&
+    !draft.restored &&
+    view === "records" &&
+    detail.revision === activeRevision &&
+    dismissedForm !== shownFormKey;
+  function adoptShownForm(base: string) {
+    if (planning || !shownPlan) return;
+    setDraftBase(base);
+    setPlanInitial(shownPlan.item);
+    setPlanTarget(shownPlan.target);
+    setPlanKey(shownFormKey);
+    setPlanInDetail(true);
+    setPlanning(true);
+  }
+  // The form of a record from the detail pane stays one mounted editor
+  // while the pane comes and goes (other tabs): it is rendered into one
+  // element that moves into the pane, or above the views without it.
+  const detailForm = planning ? planInDetail : idleForm;
+  const [formHost] = useState(() => document.createElement("div"));
+  const [detailSlot, setDetailSlot] = useState<HTMLDivElement | null>(null);
+  const topSlot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const slot = detailSlot ?? topSlot.current;
+    if (detailForm && slot && formHost.parentElement !== slot)
+      slot.append(formHost);
+  });
+  const formOnShown =
+    detailForm &&
+    !!shownPlan &&
+    (planning
+      ? planTarget?.document === shownPlan.target.document &&
+        planTarget.originalId === shownPlan.target.originalId
+      : true);
   // Starts a planning record based on the shown revision.
   function startPlanning(
     initial: PlanItem | undefined,
@@ -514,7 +578,7 @@ export function ArchitectureView({
           openPlanEditor={openPlanEditor}
         />
       )}
-      {planning && (
+      {planning && !planInDetail && (
         <PlanEditor
           onOpenSource={onOpenSource}
           revision={draftBase}
@@ -541,6 +605,71 @@ export function ArchitectureView({
           }
         />
       )}
+      <div ref={topSlot} />
+      {detailForm &&
+        createPortal(
+          planning ? (
+            <PlanEditor
+              key={planKey}
+              onOpenSource={onOpenSource}
+              revision={draftBase}
+              entitiesRevision={index?.id ?? draftBase}
+              revisions={revisions}
+              lookup={lookup}
+              initial={planInitial}
+              targetRecord={planTarget}
+              onBaseChanged={setDraftBase}
+              onCancel={() => {
+                draft.keep();
+                setPlanning(false);
+                setDismissedForm(planKey);
+              }}
+              onDraft={(item) =>
+                draft.persist({
+                  kind: "plan",
+                  baseRevision: draftBase,
+                  item,
+                  ...(planTarget ? { target: planTarget } : {}),
+                })
+              }
+              onSaved={(id) =>
+                finishSavedEdit("Planning record saved in a new revision.", id)
+              }
+            />
+          ) : (
+            detail && shownPlan && (
+              <PlanEditor
+                key={shownFormKey}
+                idle
+                onOpenSource={onOpenSource}
+                revision={detail.revision}
+                entitiesRevision={index?.id ?? detail.revision}
+                revisions={revisions}
+                lookup={lookup}
+                initial={shownPlan.item}
+                targetRecord={shownPlan.target}
+                onBaseChanged={adoptShownForm}
+                onCancel={() => setDismissedForm(shownFormKey)}
+                onDraft={(item) => {
+                  adoptShownForm(detail.revision);
+                  draft.persist({
+                    kind: "plan",
+                    baseRevision: detail.revision,
+                    item,
+                    target: shownPlan.target,
+                  });
+                }}
+                onSaved={(id) =>
+                  finishSavedEdit(
+                    "Planning record saved in a new revision.",
+                    id,
+                  )
+                }
+              />
+            )
+          ),
+          formHost,
+        )}
       {naming && index && (
         <ArchitectureViewNaming
           revision={index.id}
@@ -747,6 +876,8 @@ export function ArchitectureView({
                 editBlocked={planBlocked || naming}
                 startPlanning={startPlanning}
                 editDocument={editDocument}
+                formSlot={setDetailSlot}
+                formShown={formOnShown}
                 onRecordRemoved={(id) => {
                   setDetail(null);
                   setError("");

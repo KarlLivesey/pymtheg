@@ -15,6 +15,8 @@ import {
   type ArchitectureEntity,
   type ArchitectureIndex,
   type OverviewSummary,
+  planItemSchema,
+  type PlanItem,
 } from "../../src/architecture/schema";
 
 export const object = (v: unknown): v is Record<string, unknown> =>
@@ -23,6 +25,8 @@ export const status = (s: string) =>
   s.replaceAll("_", " ").replaceAll("-", " ");
 export interface Detail {
   entity: ArchitectureEntity;
+  /** The revision the record was read at. */
+  revision: string;
   data: unknown;
   dependents: string[];
   impact: import("zod").infer<typeof impactSchema>;
@@ -39,6 +43,24 @@ export type PlanTarget = {
   originalId: string;
   itemIndex?: number | undefined;
 };
+/** A shown planning record as the record form edits it: its contents and
+ * the stored record a save replaces. */
+export function editablePlan(
+  detail: Detail,
+): { item: PlanItem; target: PlanTarget } | undefined {
+  if (!detail.entity.id.startsWith("plan:")) return undefined;
+  const item = planItemSchema.safeParse(detail.data);
+  if (!item.success) return undefined;
+  const at = detail.entity.pointer[1];
+  return {
+    item: item.data,
+    target: {
+      document: detail.entity.document,
+      originalId: item.data.id,
+      itemIndex: typeof at === "number" ? at : undefined,
+    },
+  };
+}
 export interface OpenedDocument {
   path: string;
   text: string;
@@ -234,6 +256,7 @@ export function useArchitectureOverview({
       setImpactCount(30);
       setDetail({
         entity: entitySchema.parse(raw.entity),
+        revision: selectedIndex.id,
         data: raw.data,
         dependents: raw.dependents,
         impact: impactSchema.parse(raw.impact),

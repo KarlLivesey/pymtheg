@@ -16,6 +16,7 @@ import { proseSummary, TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
 import {
+  editablePlan,
   object,
   status,
   type Detail,
@@ -45,7 +46,13 @@ export function ArchitectureViewDetail({
   startPlanning,
   editDocument,
   onRecordRemoved,
+  formSlot,
+  formShown,
 }: {
+  /** Where the record form goes when it edits a record from this pane. */
+  formSlot: (element: HTMLDivElement | null) => void;
+  /** Whether that form is open on the shown record. */
+  formShown: boolean;
   index: ArchitectureIndex;
   view: string;
   detail: Detail | null;
@@ -92,8 +99,11 @@ export function ArchitectureViewDetail({
       ),
     ]);
   }, [detail, impactCount, need]);
+  const plan = detail ? editablePlan(detail) : undefined;
   return (
     <div className="architecture-detail">
+      {/* The record form, when it edits a record shown here, sits first. */}
+      <div ref={formSlot} />
       {detail ? (
         <>
           <span className="eyebrow">
@@ -146,23 +156,17 @@ export function ArchitectureViewDetail({
               <p>
                 <strong>Owner:</strong> {detail.entity.owner}
               </p>
-              {/* The record's main action, first; removal stays last. */}
-              <button
-                className="button primary"
-                disabled={planBlocked}
-                onClick={() =>
-                  startPlanning(planItemSchema.parse(detail.data), {
-                    document: detail.entity.document,
-                    originalId: planItemSchema.parse(detail.data).id,
-                    itemIndex:
-                      typeof detail.entity.pointer[1] === "number"
-                        ? detail.entity.pointer[1]
-                        : undefined,
-                  })
-                }
-              >
-                Edit planning record
-              </button>
+              {/* The record's main action, first; removal stays last. The
+                  record form above, when shown for this record, is it. */}
+              {plan && !formShown && (
+                <button
+                  className="button primary"
+                  disabled={planBlocked}
+                  onClick={() => startPlanning(plan.item, plan.target)}
+                >
+                  Edit planning record
+                </button>
+              )}
               {typeof data.originRevision === "string" && (
                 <p>
                   Based on stored revision{" "}
