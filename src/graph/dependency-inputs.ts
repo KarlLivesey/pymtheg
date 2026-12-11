@@ -36,6 +36,22 @@ const stamp = (path: string, stat: BigIntStats) =>
     stat.mtimeNs,
     stat.ctimeNs,
   ].join("\0");
+/**
+ * Whether two stamps of an entry only probed (no bytes read) differ only in
+ * device, inode and ctime: a copy or restore of the tree, or a hard link
+ * another install added. What a probe observes is the same: the location,
+ * its type and permissions, size, and mtime, which moves when a directory
+ * gains or loses an entry.
+ */
+const sameEntry = (now: string, recorded: string) => {
+  const a = now.split("\0");
+  const b = recorded.split("\0");
+  return (
+    a.length === 7 &&
+    b.length === 7 &&
+    [0, 3, 4, 5].every((field) => a[field] === b[field])
+  );
+};
 const MAX_FILE = 4 * 1024 * 1024;
 
 /**
@@ -259,7 +275,9 @@ function pathLocation(
  * The recorded inputs that changed since they were recorded, and the records
  * as they now are. The stamp is the cheap first check; when it moved, a file
  * whose bytes were read is changed only if its content hash now differs from
- * the one recorded. Metadata that another install moved is no change: such a
+ * the one recorded, and an entry only probed only if what a probe observes
+ * moved (`sameEntry`). Metadata that another install or a copy of the tree
+ * moved is no change: such a
  * record is returned with the stamp it has now, which a cold index would
  * record too.
  */
@@ -292,10 +310,11 @@ export function checkDependencyInputs<
     const actual = location ? stamp(location.path, location.stat) : "";
     if (actual === dependency.stamp) return entry;
     if (
-      hash &&
-      actual &&
-      location!.stat.isFile() &&
-      hashNow(join(paths.root, location!.path)) === hash
+      hash
+        ? actual &&
+          location!.stat.isFile() &&
+          hashNow(join(paths.root, location!.path)) === hash
+        : sameEntry(actual, dependency.stamp)
     ) {
       restamped = true;
       return { ...entry, dependency: { ...dependency, stamp: actual } };
