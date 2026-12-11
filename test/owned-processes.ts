@@ -88,7 +88,13 @@ export function killMarked(marker: string, token: unknown): void {
   // (Third Sol review: a reported pid, too, is checked for the token:
   // `killReported`.)
   if (typeof token !== "string" || !token) return;
-  for (const entry of readdirSync("/proc"))
+  let entries: string[];
+  try {
+    entries = readdirSync("/proc");
+  } catch {
+    return; // no /proc (macOS): ownership cannot be proved, so nothing is killed
+  }
+  for (const entry of entries)
     if (/^\d+$/.test(entry) && Number(entry) !== process.pid) {
       const pid = Number(entry);
       if (!ownedBy(pid, token)) continue;
