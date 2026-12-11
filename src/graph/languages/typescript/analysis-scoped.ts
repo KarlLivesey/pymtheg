@@ -573,7 +573,12 @@ export function scopedAnalysis(
   for (const walker of also) {
     const again = analysedAt.get(walker);
     const before = storedAt.get(walker);
-    if (!again || !before || !complete(again.result))
+    if (
+      !again ||
+      !before ||
+      !complete(again.result) ||
+      taintLimited(again.result)
+    )
       return declined("a walker's analysis");
     const data = before.data as {
       loadedBy: string[];
