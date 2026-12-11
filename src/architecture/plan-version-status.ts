@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 /** Project one plan reading and its code links into version progress and
- * paged status rows. The caller owns the snapshot and read transaction. */
+ * paged status rows. planVersionStatus opens a snapshot for standalone reads. */
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
-import type { GraphSummary } from "./code-links-types.js";
+import { withPlan } from "./plan-snapshot.js";
+import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { PlanCode } from "./plan-code.js";
 import type { ToBuild } from "./plan-next.js";
 import { progressContext } from "./plan-progress.js";
@@ -439,4 +440,14 @@ export function statusFrom(
     version,
     graph: code.summary,
   };
+}
+
+export type PlanVersionStatusInput = CodeLinkOptions & StatusPage;
+/** A version's items with their state now, and progress per version and group. */
+export async function planVersionStatus(
+  input: PlanVersionStatusInput = {},
+): Promise<PlanVersionStatus> {
+  return withPlan({ ...input, orEmpty: true }, false, (store, snapshot, code) =>
+    statusFrom(store, snapshot, code, input),
+  );
 }
