@@ -5,13 +5,14 @@
 // facts of the paths that changed since that read, and decodes only those.
 // A process of its own, so ending it gives its memory back to the system
 // (a worker thread's heap pages would stay in the session's process).
-// Its caches (stored links, labels) count against the session's bound
-// beside the facts; when they do not fit, they are dropped and the process
-// kept.
+// Its resolver setup, then its caches (stored links, labels), count against
+// the session's bound beside the facts; what does not fit is dropped and
+// the process kept.
 import "../../../shared/quiet-warnings.js";
 import { guard } from "../../kept-input.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { analyzeScopedOnly } from "./index-phases.js";
+import { setupBytes } from "./resolve-twice.js";
 import type { ResidentMessage, ResidentRequest } from "./resident.js";
 import type { KeptSetup, PerFileResults } from "./index-input.js";
 
@@ -21,9 +22,11 @@ let kept = new Map<string, Record>();
 // dropped with the record.
 const perFile: PerFileResults = new WeakMap();
 // The resolver setup kept from one run to the next (index-phases.ts).
-const keptSetup: KeptSetup = {};
-// Each kept cache value's serialized size (index-phases.ts `stored`, a
-// file's labelled facts), in the unit the facts are counted in, measured
+// Once it did not fit, this process keeps none: each run makes its own, as
+// a run without a kept process does.
+let keptSetup: KeptSetup | undefined = {};
+// Each kept value's serialized size (the setup, index-phases.ts `stored`,
+// a file's labelled facts), in the unit the facts are counted in, measured
 // once per value.
 const cacheSizes = new WeakMap<object, number>();
 // Once its caches did not fit, this process keeps none: each run makes the
@@ -34,23 +37,35 @@ const send = (message: ResidentMessage) => process.send!(message);
 // Its parent gone (ended in any way), it has nothing more to do.
 process.on("disconnect", () => process.exit(0));
 
+/** A kept value's serialized size, measured once. */
+function sizeOf<T extends object>(value: T, measure: (value: T) => number) {
+  let size = cacheSizes.get(value);
+  if (size === undefined) {
+    size = measure(value);
+    cacheSizes.set(value, size);
+  }
+  return size;
+}
+
 /**
- * The kept records' caches (stored links, labels), counted, and dropped
- * (for this process's life) when above the room the facts leave in the bound.
+ * The kept resolver setup, then the kept records' caches (stored links,
+ * labels), counted against the room the facts leave in the bound, and each
+ * dropped (for this process's life) when above the room left to it. The
+ * setup first: it spares an edit the most work.
  */
-function keepCache(room: number): { cacheBytes: number; dropped: boolean } {
+function keepCache(room: number) {
+  const snapshot = keptSetup?.snapshot;
+  const setup = snapshot ? sizeOf(snapshot, setupBytes) : 0;
+  const setupDropped = setup > room;
+  if (setupDropped) keptSetup = undefined;
+  else room -= setup;
   const entries = [...kept.values()].map((record) =>
     perFile.get(record.result as object),
   );
   let cacheBytes = 0;
   const add = (value: object | null | undefined) => {
-    if (!value) return;
-    let size = cacheSizes.get(value);
-    if (size === undefined) {
-      size = Buffer.byteLength(JSON.stringify(value));
-      cacheSizes.set(value, size);
-    }
-    cacheBytes += size;
+    if (value)
+      cacheBytes += sizeOf(value, (v) => Buffer.byteLength(JSON.stringify(v)));
   };
   if (!cacheDropped)
     for (const entry of entries) {
@@ -65,7 +80,12 @@ function keepCache(room: number): { cacheBytes: number; dropped: boolean } {
       delete entry.stored;
       delete entry.labels;
     }
-  return { cacheBytes, dropped };
+  return {
+    setupBytes: setupDropped ? 0 : setup,
+    setupDropped,
+    cacheBytes,
+    dropped,
+  };
 }
 
 function run({ context, paths, reuse }: ResidentRequest) {
@@ -88,7 +108,7 @@ function run({ context, paths, reuse }: ResidentRequest) {
     ...rest,
     files: [...rest.files, ...records.values()] as typeof rest.files,
     perFile,
-    keptSetup,
+    ...(keptSetup ? { keptSetup } : {}),
   });
 }
 

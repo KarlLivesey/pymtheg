@@ -27,8 +27,8 @@ serveGraphRequests({
   // stored JSON: 256 MiB on 16 GiB. Kept, it rests at three to six times
   // that (Vector: 214 MiB of facts, 0.6 to 1.2 GB), so at most about a
   // tenth of memory. Above it nothing is kept and each sync runs as before.
-  // Its caches (stored links, labels) count beside the facts; when only the
-  // facts fit, the caches are dropped and the program kept.
+  // Its resolver setup, then its caches (stored links, labels), count beside
+  // the facts; what does not fit is dropped and the program kept.
   // This process ends when idle, and its memory with it.
   programBytes: Math.floor(totalmem() / 64),
   port: {
