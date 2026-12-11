@@ -2,23 +2,30 @@
 /** Answers read from the planning store kept between calls of a long-lived
  * process (Studio, the MCP server), reused only while the store's files
  * show the state they were read from. */
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { storagePath } from "../storage/local.js";
 import { projectRoot } from "./code-links-store.js";
+import { activeRevisionId } from "./store-records.js";
 import type { ArchitectureStore } from "./store.js";
 
 /**
- * The planning store's stored state as its files show it, taken after a
- * read has checked the design folder: the database file's identity, size,
- * modification time and SQLite change counter (every commit in rollback
- * journal mode advances it), and its write-ahead log's. A frozen copy
- * (`snapshotSource`) is its source's content hash. Null when the files
- * cannot be read, or the file is not the one the store opened: nothing is
- * kept then.
+ * The planning store's state as a kept answer is keyed by it, taken after a
+ * read has checked the design folder: the database file's identity, size and
+ * modification time and its write-ahead log's, from `stat` alone, and the
+ * head revision read through the store's own connection (in the caller's
+ * read transaction when one is open, so it labels what that transaction
+ * reads). Every save of records makes a new revision, so the revision
+ * tells a save by another process apart however coarse the file times are;
+ * the callers add the marks of anything else they read (the code links').
+ * The file is never opened here: closing a second descriptor on it would
+ * drop every lock this process holds on it, SQLite's read lock among them.
+ * A frozen copy (`snapshotSource`) is its source's content hash. Null when
+ * the files cannot be read, or the file is not the one the store opened:
+ * nothing is kept then.
  */
 export function storeStateKey(
   root: string,
-  store: Pick<ArchitectureStore, "snapshotSource" | "opened">,
+  store: Pick<ArchitectureStore, "snapshotSource" | "opened" | "db">,
 ): string | null {
   if (store.snapshotSource) return `copy\u0000${store.snapshotSource.hash}`;
   const path = storagePath(root, "planning");
@@ -28,13 +35,6 @@ export function storeStateKey(
     // a checkout) is not what it reads, so its state says nothing of it.
     if (!store.opened || store.opened !== `${file.dev}:${file.ino}`)
       return null;
-    const counter = Buffer.alloc(4);
-    const fd = openSync(path, "r");
-    try {
-      readSync(fd, counter, 0, 4, 24);
-    } finally {
-      closeSync(fd);
-    }
     let wal = "none";
     try {
       const log = statSync(path + "-wal", { bigint: true });
@@ -42,7 +42,8 @@ export function storeStateKey(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") return null;
     }
-    return `${file.ino}:${file.size}:${file.mtimeNs}:${counter.readUInt32BE(0)}:${wal}`;
+    const revision = activeRevisionId(store.db) ?? "";
+    return `${file.ino}:${file.size}:${file.mtimeNs}:${wal}\u0000${revision}`;
   } catch {
     return null;
   }
