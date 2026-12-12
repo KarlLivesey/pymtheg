@@ -147,6 +147,35 @@ try {
       .filter((path) => !path.startsWith(".pymtheg-imports/")),
     ["package.json"],
   );
+  // Reuse the folder for a new source. Only selected documents leave the browser.
+  await page.getByLabel("Import action").selectOption("");
+  await page.getByLabel("Choose a folder").check();
+  await page
+    .getByLabel("Architecture folder", { exact: true })
+    .setInputFiles(root);
+  await page.getByText("Filter folder files").click();
+  await page.getByLabel("Include patterns").fill("docs/**\n*.json");
+  const exclude = page.getByLabel("Exclude patterns");
+  await exclude.fill("docs/design.md");
+  const request = page.waitForRequest((r) =>
+    r.url().endsWith("/api/architecture/import-preview"),
+  );
+  await page
+    .getByRole("button", { name: "Preview import", exact: true })
+    .click();
+  const added = (await request).postDataJSON();
+  assert.deepEqual(added.source.include, ["docs/**", "*.json"]);
+  assert.deepEqual(added.source.exclude, ["docs/design.md"]);
+  assert.deepEqual(
+    added.documents
+      .filter((d) => !d.path.startsWith(".pymtheg-imports/"))
+      .map((d) => d.path),
+    ["package.json"],
+  );
+  const review = page.getByRole("region", { name: "Import preview" });
+  await expect(review).toBeVisible();
+  await exclude.clear();
+  await expect(review).toBeHidden();
   console.log(
     "Studio folder refresh respects the init selection, preserves CLI source location and creates no unnecessary checkpoint.",
   );
