@@ -4,24 +4,8 @@
 // find-references navigation.
 import { useMemo } from "react";
 import type { Span } from "../../src/shared/identity";
-import { lineOf } from "../../src/shared/lines";
+import { sourceOffsets } from "../../src/studio/editor-offsets";
 import type { SymbolView } from "../../src/studio/protocol";
-
-// Only CRLF changes the distance between a CodeMirror position and a source
-// offset. Index the position just after each such break in editor coordinates.
-function sourceOffsets(value: string) {
-  const starts = [0];
-  let removed = 0;
-  for (
-    let i = value.indexOf("\r\n");
-    i >= 0;
-    i = value.indexOf("\r\n", i + 2)
-  ) {
-    removed++;
-    starts.push(i + 2 - removed);
-  }
-  return (position: number) => position + (lineOf(starts, position) - 1);
-}
 
 export function useSymbolNavigation({
   symbols,

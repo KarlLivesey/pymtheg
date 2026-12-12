@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { ChangeSet, Text } from "@codemirror/state";
+import { sourceOffsets } from "./editor-offsets.js";
 import type { SymbolView } from "./protocol.js";
 
 export interface CompletionSite {
@@ -8,7 +9,13 @@ export interface CompletionSite {
 }
 /** Bounded, persistent-document history. Never guess a mapping after eviction. */
 export interface CompletionPositions {
-  baseline: { source: string; doc: Text } | undefined;
+  baseline:
+    | {
+        source: string;
+        doc: Text;
+        sourceOffset: (position: number) => number;
+      }
+    | undefined;
   steps: {
     before: Text;
     after: Text;
@@ -48,9 +55,14 @@ export function site(
 ): CompletionSite | undefined {
   if (checked === undefined) return undefined;
   if (positions.baseline?.source !== checked)
-    positions.baseline = { source: checked, doc: Text.of(checked.split("\n")) };
-  const baseline = positions.baseline.doc;
-  if (current.eq(baseline)) return { offset, changes: [] };
+    positions.baseline = {
+      source: checked,
+      doc: Text.of(checked.split(/\r\n?|\n/)),
+      sourceOffset: sourceOffsets(checked),
+    };
+  const { doc: baseline, sourceOffset } = positions.baseline;
+  if (current.eq(baseline))
+    return { offset: sourceOffset(offset), changes: [] };
   const start = positions.steps.findLastIndex((step) =>
     step.before.eq(baseline),
   );
@@ -67,8 +79,14 @@ export function site(
   }
   if (!positions.steps.at(-1)!.after.eq(current)) return undefined;
   const changes: CompletionSite["changes"] = [];
-  composed.iterChangedRanges((from, to) => changes.push({ from, to }));
-  return { offset: composed.invertedDesc.mapPos(offset, -1), changes };
+  // Undo the edits in editor coordinates before mapping back to checked spans.
+  composed.iterChangedRanges((from, to) =>
+    changes.push({ from: sourceOffset(from), to: sourceOffset(to) }),
+  );
+  return {
+    offset: sourceOffset(composed.invertedDesc.mapPos(offset, -1)),
+    changes,
+  };
 }
 
 export function completionCaller(
