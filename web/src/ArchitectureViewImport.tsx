@@ -8,6 +8,7 @@ import type {
 } from "../../src/architecture/import-policy";
 import { AnalysisList } from "./AnalysisList";
 import { ImportConflicts } from "./ImportConflicts";
+import { ImportPaths } from "./ImportPaths";
 import type { ArchitectureImport } from "./ArchitectureViewImportData";
 
 const skipLabels: Record<SkipReason, string> = {
@@ -378,16 +379,11 @@ export function ArchitectureViewImport({
           ).map(
             ([title, paths]) =>
               paths.length > 0 && (
-                <details key={title}>
-                  <summary>
-                    {title} ({paths.length})
-                  </summary>
-                  <ul>
-                    {paths.map((path) => (
-                      <li key={path}>{path}</li>
-                    ))}
-                  </ul>
-                </details>
+                <ImportPaths
+                  key={importPreview.token + title}
+                  title={title}
+                  paths={paths}
+                />
               ),
           )}
           <button
