@@ -93,9 +93,14 @@ export function CodeGraphView({
       { level: planAsk, ...(planVersion ? { version: planVersion } : {}) },
       abort.signal,
     )
-      .then((p) =>
-        setPlanRead({ key: planKey, shape: planShape, plan: p as PlanStatus }),
-      )
+      .then((p) => {
+        if (!abort.signal.aborted)
+          setPlanRead({
+            key: planKey,
+            shape: planShape,
+            plan: p as PlanStatus,
+          });
+      })
       .catch((e) => {
         // The graph stands without its plan; the error says why.
         if (!abort.signal.aborted) {
@@ -107,15 +112,26 @@ export function CodeGraphView({
   }, [planAsk, planKey, planShape, planVersion]);
 
   useEffect(() => {
-    void api("code-graph/status")
-      .then((s) => setStatus(s as Status))
-      .catch((e) => setError(String(e)));
-  }, []);
+    const abort = new AbortController();
+    void api("code-graph/status", undefined, abort.signal)
+      .then((s) => {
+        if (!abort.signal.aborted) setStatus(s as Status);
+      })
+      .catch((e) => {
+        if (!abort.signal.aborted) setError(String(e));
+      });
+    return () => abort.abort();
+  }, [codeChanges]);
   useEffect(() => {
     if (!status?.indexExists) return;
     const abort = new AbortController();
     const fail = (e: unknown) => {
       if (!abort.signal.aborted) setError(String(e));
+    };
+    // Keep the current level mounted while it refreshes, including any
+    // planning form the user is editing.
+    const show = (data: LevelData) => {
+      if (!abort.signal.aborted) setLoaded({ key: levelKey, data });
     };
     // A planned item's parts come from the plan the view already has.
     if (level.type === "plan") return;
@@ -127,7 +143,7 @@ export function CodeGraphView({
         undefined,
         abort.signal,
       )
-        .then((d) => setLoaded({ key: levelKey, data: d as FocusView }))
+        .then((d) => show(d as FocusView))
         .catch(fail);
     else if (level.type === "file")
       api(
@@ -135,7 +151,7 @@ export function CodeGraphView({
         undefined,
         abort.signal,
       )
-        .then((d) => setLoaded({ key: levelKey, data: d as FileView }))
+        .then((d) => show(d as FileView))
         .catch(fail);
     else {
       // Nodes first; the links between them follow when counted.
@@ -152,32 +168,26 @@ export function CodeGraphView({
       );
       nodes
         .then((n) =>
-          setLoaded({
-            key: levelKey,
-            data: {
-              ...(n as FolderNodes),
-              edges: [],
-              open: [],
-              linksReady: false,
-            },
+          show({
+            ...(n as FolderNodes),
+            edges: [],
+            open: [],
+            linksReady: false,
           }),
         )
         .catch(fail);
       Promise.all([nodes, links])
         .then(([n, l]) =>
-          setLoaded({
-            key: levelKey,
-            data: {
-              ...(n as FolderNodes),
-              ...(l as FolderLinks),
-              linksReady: true,
-            },
+          show({
+            ...(n as FolderNodes),
+            ...(l as FolderLinks),
+            linksReady: true,
           }),
         )
         .catch(fail);
     }
     return () => abort.abort();
-  }, [level, levelKey, status]);
+  }, [level, levelKey, status?.indexExists, codeChanges]);
   const overlay = useMemo(
     () =>
       data && showPlan && planRead?.shape === planShape && plan?.version
@@ -198,7 +208,7 @@ export function CodeGraphView({
         <p>
           Index the project first: run <code>pymtheg graph index</code> in the
           project folder, or ask your agent to use the <code>code_graph</code>{" "}
-          tool. Then reopen this view.
+          tool. The graph will appear here.
         </p>
       </section>
     );
@@ -423,6 +433,7 @@ export function CodeGraphView({
         )}
         <OneAction>
           <CodeGraphPanel
+            codeChanges={codeChanges}
             selected={panelNode}
             nodes={drawn?.nodes ?? []}
             edges={drawn?.edges ?? []}
