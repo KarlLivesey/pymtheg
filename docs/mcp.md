@@ -152,18 +152,24 @@ work estimates present in both runs, including unchanged estimates.
 does not mean zero work. `difference` is the current upper bound minus the
 previous one as an exact integer string, or `null` with `reasons` when the
 estimates are incomplete or their units, input bounds or assumptions differ.
+Use `section: "unmatched_costs"` to list current-only estimates first, then
+previous-only estimates. Pass an item's `runId` and `propertyId` to
+`section: "costs"` for its evidence.
 
 ```js
 // verified-mcp
-const estimate = (calls) =>
+const estimate = (calls, extra = "") =>
   call("check_design", {
     file: "work.pym",
     buffers: {
       "work.pym": `op read() -> Unit cost calls exact 1;
-        flow load() -> Unit { ${calls} }`,
+        flow load() -> Unit { ${calls} } ${extra}`,
     },
   });
-const twice = await estimate("call read(); call read();");
+const twice = await estimate(
+  "call read(); call read();",
+  "op write() -> Unit cost calls exact 2;",
+);
 const once = await estimate("call read();");
 const work = await call("read_run", {
   section: "cost_comparison",
@@ -171,6 +177,16 @@ const work = await call("read_run", {
   previousRunId: twice.runId,
 });
 expect(work.items.some((item) => item.difference === "-1"));
+const unmatched = await call("read_run", {
+  section: "unmatched_costs",
+  runId: once.runId,
+  previousRunId: twice.runId,
+});
+expect(
+  unmatched.total === 1 &&
+    unmatched.items[0].runId === twice.runId &&
+    unmatched.items[0].propertyId === "work.pym#write/cost/calls",
+);
 ```
 
 Use **try_inputs** to evaluate one deterministic structured-flow example. No run
