@@ -87,6 +87,7 @@ g AS (
  * Runs `use` with each row's group (`groups`) in the temp table
  * `design_groups`, keyed by place and indexed by ID and by group, made once
  * for the level: joined as a CTE instead, each link would scan every record.
+ * Include the group in the ID index so link targets need no table lookup.
  * Made and dropped inside one `try`, with nothing awaited in between, so no
  * other read of the connection sees it and a failure leaves none behind.
  */
@@ -96,7 +97,7 @@ function withGroups<T>(db: DatabaseSync, use: () => T): T {
       `DROP TABLE IF EXISTS temp.design_groups;
        CREATE TEMP TABLE design_groups (document TEXT, position INTEGER, id TEXT NOT NULL, grp TEXT NOT NULL, PRIMARY KEY (document, position)) WITHOUT ROWID;
        ${groups} INSERT OR IGNORE INTO temp.design_groups SELECT document, position, id, grp FROM g;
-       CREATE INDEX temp.design_groups_id ON design_groups (id);
+       CREATE INDEX temp.design_groups_id ON design_groups (id, grp);
        CREATE INDEX temp.design_groups_grp ON design_groups (grp);`,
     );
     return use();
@@ -245,6 +246,8 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
   const folded = groups - shown.length;
   const edges = new Map<string, DesignEdge>();
   let among = 0;
+  // The overview scans all links. Collect ambiguous IDs once instead of
+  // counting definitions for every target. design_groups.id is never null.
   for (const r of db
     .prepare(
       `SELECT COALESCE(sa.grp, '${OTHERS}') AS source,
@@ -254,7 +257,10 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
        JOIN temp.design_groups t ON substr(l.target, 1, 5) = 'plan:' AND t.id = substr(l.target, 6)
        LEFT JOIN temp.design_shown sa ON sa.grp = a.grp
        LEFT JOIN temp.design_shown st ON st.grp = t.grp
-       WHERE a.grp <> t.grp AND ${onceDefined} GROUP BY 1, 2, 3`,
+       WHERE a.grp <> t.grp AND t.id NOT IN (
+         SELECT id FROM temp.design_groups GROUP BY id HAVING COUNT(*) > 1
+       )
+       GROUP BY 1, 2, 3`,
     )
     .all()) {
     const from = String(r.source),
