@@ -36,14 +36,36 @@ import {
 import type { ArchitectureDocument } from "./schema.js";
 import {
   readStoreDocument,
-  readStoreView,
+  readStoreRowsView,
   storeActiveRevisionId,
   storeDocumentHashes,
   type ArchitectureStore,
 } from "./store.js";
+import { chunks } from "./view.js";
+
+/** Look up only the targets in this read or write, including records of
+ * imported plans. As in index order, skip conflicting definitions. */
+async function reviewOwners(
+  store: ArchitectureStore,
+  revision: string,
+  targets: readonly string[],
+) {
+  const owners = new Map<string, string>();
+  if (!revision || !targets.length) return owners;
+  const view = await readStoreRowsView(store, revision);
+  if (!view) return owners;
+  for (const batch of chunks(targets)) {
+    const records = view.withIdMany(batch.map((target) => `plan:${target}`));
+    for (const [id, entries] of records) {
+      const record = entries.find((entry) => !entry.conflictOf);
+      if (record) owners.set(id.slice(5), record.owner);
+    }
+  }
+  return owners;
+}
 
 /** What the head holds for review: its revision, every gate, the content
- * hash of a set of inputs, each record's owner, and the documents only
+ * hash of a set of inputs, and the documents only
  * private sources hold. */
 function headReview(store: ArchitectureStore) {
   const revision = storeActiveRevisionId(store) ?? "";
@@ -51,17 +73,6 @@ function headReview(store: ArchitectureStore) {
     ? storeDocumentHashes(store, revision)
     : new Map<string, string>();
   const read = (path: string) => readStoreDocument(store, revision, path).text;
-  // Records of every plan document (the native plan and any other
-  // `pymtheg.plan/v1` document), as the design indexes them.
-  const owners = new Map<string, string>();
-  if (revision)
-    for (const entity of readStoreView(store, revision)?.entities() ?? [])
-      if (
-        entity.id.startsWith("plan:") &&
-        !entity.conflictOf &&
-        !owners.has(entity.id.slice(5))
-      )
-        owners.set(entity.id.slice(5), entity.owner);
   const local = localPaths(
     sourceRegistry(
       hashes.has(sourceRegistryPath)
@@ -82,7 +93,7 @@ function headReview(store: ArchitectureStore) {
     ),
     missing: paths.filter((p) => !hashes.has(p)),
   });
-  return { revision, gates, input, owners, local };
+  return { revision, gates, input, local };
 }
 
 /** Every gate's status, or one gate's (`gate`). */
@@ -94,7 +105,7 @@ export async function reviewStatus(
     root,
     false,
     input.writer,
-    (store) => {
+    async (store) => {
       if (!store) return { gates: [] };
       const head = headReview(store);
       const chosen = input.gate
@@ -105,6 +116,11 @@ export async function reviewStatus(
           "invalid-input",
           `No review gate ${input.gate}. Define it first (review define).`,
         );
+      const owners = await reviewOwners(
+        store,
+        head.revision,
+        chosen.flatMap(({ gate }) => gate.targets),
+      );
       return {
         gates: chosen.map(({ path, gate }) => {
           const now = head.input(gate.inputs);
@@ -113,8 +129,8 @@ export async function reviewStatus(
             path,
             now.hash,
             now.missing,
-            (t) => head.owners.get(t),
-            (t) => head.owners.has(t),
+            (t) => owners.get(t),
+            (t) => owners.has(t),
           );
         }),
       };
@@ -248,7 +264,7 @@ function prepare(
   path: string,
 ) {
   const change = input.change;
-  return withStore(root, false, input.writer, (store) => {
+  return withStore(root, false, input.writer, async (store) => {
     if (!store)
       throw new PlanVersionError(
         "no-plan",
@@ -264,7 +280,8 @@ function prepare(
     let gate: ReviewGate;
     switch (change.op) {
       case "define": {
-        const unknown = change.targets.filter((t) => !head.owners.has(t));
+        const owners = await reviewOwners(store, head.revision, change.targets);
+        const unknown = change.targets.filter((t) => !owners.has(t));
         if (unknown.length)
           throw new PlanVersionError(
             "item-not-found",
@@ -304,8 +321,11 @@ function prepare(
         gate = freezeRound(before!, now.hash, head.revision);
         break;
       }
-      case "score":
-        if (!head.owners.has(change.target))
+      case "score": {
+        const owners = await reviewOwners(store, head.revision, [
+          change.target,
+        ]);
+        if (!owners.has(change.target))
           throw new PlanVersionError(
             "item-not-found",
             `No planning record ${change.target}; a gate scores only records the plan holds. Define gate ${change.id} again with the records it reviews.`,
@@ -320,11 +340,12 @@ function prepare(
             evidence: change.evidence ?? "",
             revision: head.revision,
           },
-          head.owners.get(change.target),
+          owners.get(change.target),
           head.input(before!.inputs).hash,
           change.round,
         );
         break;
+      }
       case "reconcile":
         gate = reconcile(before!, {
           target: change.target,
