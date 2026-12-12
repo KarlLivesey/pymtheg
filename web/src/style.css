@@ -2547,6 +2547,14 @@ select {
 .architecture-import input {
   margin-left: 10px;
 }
+.document-import {
+  overflow-wrap: anywhere;
+}
+.document-import input[type="file"] {
+  display: block;
+  max-width: 100%;
+  margin: 6px 0 0;
+}
 .architecture-import textarea {
   display: block;
   width: 100%;
