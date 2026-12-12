@@ -85,6 +85,7 @@ function App() {
   const [codeGraph, setCodeGraph] = useState<GraphStart | null>(
     openingView === "code-graph" ? "project" : null,
   );
+  const [codeChanges, setCodeChanges] = useState(0);
   const codeGraphOpen = codeGraph !== null;
   const [designGraphOpen, setDesignGraphOpen] = useState(false);
   const graphOpen = codeGraphOpen || designGraphOpen;
@@ -389,12 +390,14 @@ function App() {
       })),
     // A new code index reads code links and graph views again, as a
     // planning change does.
-    observeCode: () =>
+    observeCode: () => {
+      setCodeChanges((count) => count + 1);
       setPlanningChange((old) => ({
         ...old,
         count: old.count + 1,
         at: performance.now(),
-      })),
+      }));
+    },
   });
   // Edits, not file switches or unfreezing, start an automatic check.
   const editNeedsCheck = useEffectEvent(
@@ -618,6 +621,7 @@ function App() {
         {codeGraphOpen && (
           <CodeGraphView
             start={codeGraph}
+            codeChanges={codeChanges}
             planningChanges={planningChange.count}
             onOpenRecord={(item) => {
               workspaceViewChosen.current = true;

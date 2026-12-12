@@ -27,10 +27,12 @@ interface Status {
 
 export function CodeGraphView({
   start,
+  codeChanges = 0,
   planningChanges = 0,
   onOpenRecord,
 }: {
   start?: GraphStart;
+  codeChanges?: number;
   /** Counts planning store changes by any process, so the plan is read again. */
   planningChanges?: number;
   /** Opens a planning record (`R1`) in the architecture view. */
@@ -281,6 +283,7 @@ export function CodeGraphView({
           )}
         </div>
         <CodeGraphSearch
+          codeChanges={codeChanges}
           onOpen={(hit) => {
             if (hit.node.type === "file")
               setLevel({ type: "file", path: hit.node.path });
