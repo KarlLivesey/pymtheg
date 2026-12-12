@@ -411,13 +411,7 @@ function prepare(
         break;
       }
       case "freeze": {
-        const now = head.input(before!.inputs);
-        if (now.missing.length)
-          throw new PlanVersionError(
-            "invalid-input",
-            `Input ${now.missing.join(", ")} of gate ${change.id} is no longer in the design; define the gate again with its inputs now.`,
-          );
-        gate = freezeRound(before!, now.hash, head.revision);
+        gate = freezeRound(before!, head.input(before!.inputs), head.revision);
         break;
       }
       case "score":
@@ -468,7 +462,7 @@ function prepare(
             revision: head.revision,
           },
           owner,
-          input.hash,
+          input,
           change.round,
           change.expectedFrozenAt,
         );

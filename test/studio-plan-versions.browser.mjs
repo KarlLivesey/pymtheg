@@ -654,6 +654,13 @@ try {
   await reopen();
   await expect(gate.getByRole("status")).toContainText("requirements.md");
   await expect(gate).not.toContainText(/freeze a new round/i);
+  const missing = await reviewAnswer(
+    options,
+    { op: "status", gate: "design" },
+    { offset: 0, limit: 10 },
+  );
+  assert.match(missing.gates[0].next, /Restore .*requirements\.md/);
+  assert.doesNotMatch(missing.gates[0].next, /freeze|redefine/i);
   await document("# Design\n\nStart counting, then stop.\n");
   await reopen();
   await gate.getByRole("button", { name: "Freeze a new round" }).click();
