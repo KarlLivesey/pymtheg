@@ -215,9 +215,6 @@ export function ReviewGates({ reads }: { reads: number }) {
                 <small>
                   {" "}
                   · needs {t.threshold}
-                  {t.reconciled !== undefined
-                    ? ` · reconciled ${t.reconciled}`
-                    : ""}
                   {t.reviewersNeeded
                     ? ` · ${t.reviewersNeeded} more reviewer${t.reviewersNeeded === 1 ? "" : "s"}`
                     : ""}
@@ -229,6 +226,7 @@ export function ReviewGates({ reads }: { reads: number }) {
                     path={g.path}
                     target={t.target}
                     totals={t.totals}
+                    reconciled={t.reconciled}
                     criteria={g.criteria}
                     refresh={() => setRefresh((n) => n + 1)}
                   />

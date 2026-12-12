@@ -579,6 +579,7 @@ try {
   await scoring.getByLabel("Reviewer").fill("carol");
   await scoring.getByLabel("Complete (0–5)").fill("1");
   await scoring.getByRole("button", { name: "Save scores" }).click();
+  await expect(gate.getByRole("listitem")).toContainText("reviewers disagree");
   await gate.getByRole("button", { name: "bob 5" }).click();
   await expect(
     gate.getByRole("group", { name: "Review by bob" }),
@@ -592,6 +593,10 @@ try {
   await expect(gate.getByRole("listitem")).toContainText(
     "R1 accepted after reconciliation",
   );
+  await gate.getByRole("button", { name: "Reconciled 4" }).click();
+  await expect(
+    gate.getByRole("group", { name: "Reconciliation for R1" }),
+  ).toContainText("Reconciled by dana · Checked the design together");
   await document("# Design\n\nStart counting, then stop.\n");
   await reopen();
   await gate.getByRole("button", { name: "Freeze a new round" }).click();

@@ -143,14 +143,14 @@ export async function reviewStatus(
   );
 }
 
-/** One counted score from the round Studio showed. The ordinal belongs
+/** One counted score or decision from the round Studio showed. An ordinal belongs
  * to that revision's totals, after excluding the target's owner. */
 export async function reviewScore(
   input: RecordWriteInput & {
     revision: string;
     path: string;
     target: string;
-    index: number;
+    index: number | "decision";
   },
 ) {
   const { path, target, revision, index } = input;
@@ -165,18 +165,34 @@ export async function reviewScore(
     )
       throw new PlanVersionError("invalid-input", "No such review gate.");
     const gate = parseGate(path, readStoreDocument(store, revision, path).text);
+    if (!gate.targets.includes(target))
+      throw new PlanVersionError("invalid-input", "No such review target.");
     const owners = await reviewOwners(store, revision, [target]);
-    const total = targetStatus(gate, target, owners.get(target)).totals[index];
+    const status = targetStatus(
+      gate,
+      target,
+      owners.get(target),
+      owners.has(target),
+    );
+    const round = gate.rounds.at(-1)!;
+    if (index === "decision") {
+      const decision = round.reconciliations.find((r) => r.target === target);
+      if (status.reconciled === undefined || !decision)
+        throw new PlanVersionError(
+          "invalid-input",
+          "No reconciliation for this target.",
+        );
+      return { by: decision.by, reason: decision.reason };
+    }
+    const total = status.totals[index];
     const score =
       total &&
-      gate.rounds
-        .at(-1)!
-        .scores.findLast(
-          (s) =>
-            s.target === target &&
-            reviewerKey(s.reviewer) === reviewerKey(total.reviewer),
-        );
-    if (!score || !gate.targets.includes(target))
+      round.scores.findLast(
+        (s) =>
+          s.target === target &&
+          reviewerKey(s.reviewer) === reviewerKey(total.reviewer),
+      );
+    if (!score)
       throw new PlanVersionError("invalid-input", "No such review score.");
     return { points: score.points, evidence: score.evidence };
   });
