@@ -48,7 +48,7 @@ const total = (edge: DrawnEdge) =>
 export function CodeGraphCanvas({
   nodes,
   edges,
-  selected,
+  selected: selection,
   shown = null,
   showOpen,
   planOnly,
@@ -83,6 +83,10 @@ export function CodeGraphCanvas({
       ),
     [nodes, strong],
   );
+  // The panel can show a declaration folded into another node. Only dim
+  // unrelated nodes and links when the selection has a place on this canvas.
+  const selected =
+    selection && placed.positions.has(selection) ? selection : null;
   const drawn = selected
     ? [
         ...strong,
