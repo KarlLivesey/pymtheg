@@ -23,9 +23,11 @@ const stateLabel: Record<string, string> = {
 
 /** A planning record's requirement links to code (made with `pymtheg link` or MCP). */
 export function RecordCodeLinks({
+  onOpenCode,
   record,
   changes = 0,
 }: {
+  onOpenCode: (file: string, id: string) => void;
   record: string;
   /** Counts planning store changes made anywhere; each one reads again. */
   changes?: number;
@@ -231,7 +233,16 @@ export function RecordCodeLinks({
                     label={`linked ${link.name} in ${link.path}`}
                     open={preview === link}
                     onToggle={() => setPreview(preview === link ? null : link)}
-                  />
+                  >
+                    <button
+                      type="button"
+                      className="text-link"
+                      aria-label={`Open in code graph (${link.name} in ${link.path})`}
+                      onClick={() => onOpenCode(link.path, link.ref!)}
+                    >
+                      Open in code graph
+                    </button>{" "}
+                  </CodeLinkActions>
                 )}
                 {confirming === link.id ? (
                   <span

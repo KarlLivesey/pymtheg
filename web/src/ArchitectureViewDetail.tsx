@@ -39,6 +39,7 @@ export function ArchitectureViewDetail({
   inspect,
   openDocument,
   onOpenSource,
+  onOpenCode,
   planningChanges,
   planBlocked,
   editBlocked,
@@ -57,6 +58,7 @@ export function ArchitectureViewDetail({
   setImpactCount: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
   openDocument: (path: string, fragment?: string) => Promise<void>;
+  onOpenCode: (file: string, id: string) => void;
   onOpenSource: ((file: string) => void) | undefined;
   /** Counts planning store changes, so linked code is read again. */
   planningChanges: number;
@@ -200,6 +202,7 @@ export function ArchitectureViewDetail({
                 inspect={inspect}
               />
               <RecordCodeLinks
+                onOpenCode={onOpenCode}
                 record={detail.entity.id}
                 changes={planningChanges}
               />
