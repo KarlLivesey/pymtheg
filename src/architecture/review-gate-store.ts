@@ -381,16 +381,44 @@ function prepare(
         gate = freezeRound(before!, now.hash, head.revision);
         break;
       }
-      case "score": {
+      case "score":
+      case "reconcile": {
+        // Check again on every rebase. Another round or another score can
+        // leave the same target disputed for a different reason.
+        if (
+          change.op === "reconcile" &&
+          change.expectedRevision &&
+          change.expectedRevision !== head.revision
+        )
+          throw new PlanVersionError(
+            "conflict",
+            "The design changed. Review the current scores before reconciling.",
+          );
         const owners = await reviewOwners(store, head.revision, [
           change.target,
         ]);
         if (!owners.has(change.target))
           throw new PlanVersionError(
             "item-not-found",
-            `No planning record ${change.target}; a gate scores only records the plan holds. Define gate ${change.id} again with the records it reviews.`,
+            `No planning record ${change.target}; a gate reviews only records the plan holds. Define gate ${change.id} again with the records it reviews.`,
             [change.target],
           );
+        const owner = owners.get(change.target);
+        const input = head.input(before!.inputs);
+        if (change.op === "reconcile") {
+          gate = reconcile(
+            before!,
+            {
+              target: change.target,
+              total: change.total,
+              reason: change.reason,
+              by: change.by,
+            },
+            owner,
+            input,
+          );
+          break;
+        }
         gate = addScore(
           before!,
           {
@@ -400,31 +428,13 @@ function prepare(
             evidence: change.evidence ?? "",
             revision: head.revision,
           },
-          owners.get(change.target),
-          head.input(before!.inputs).hash,
+          owner,
+          input.hash,
           change.round,
           change.expectedFrozenAt,
         );
         break;
       }
-      case "reconcile":
-        // Check again on every rebase. Another round or another score can
-        // leave the same target disputed for a different reason.
-        if (
-          change.expectedRevision &&
-          change.expectedRevision !== head.revision
-        )
-          throw new PlanVersionError(
-            "conflict",
-            "The design changed. Review the current scores before reconciling.",
-          );
-        gate = reconcile(before!, {
-          target: change.target,
-          total: change.total,
-          reason: change.reason,
-          by: change.by,
-        });
-        break;
     }
     return { revision: head.revision, gate };
   });
