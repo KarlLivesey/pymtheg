@@ -343,6 +343,21 @@ try {
     design.getByRole("navigation", { name: "Graph level" }),
   ).toContainText("Pricing");
   await expect(designList).toContainText("Compute the total");
+  await design.getByLabel("Search the design graph").fill("Check the refund");
+  await design.getByRole("button", { name: /R3 Check the refund/ }).click();
+  await design
+    .getByRole("region", { name: "Incoming" })
+    .getByRole("button", { name: /Refunds/ })
+    .click();
+  await expect(design).toContainText("Refund the full amount once.");
+  await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
+    "Check the refund",
+  );
+  await design.getByRole("button", { name: "← Back" }).click();
+  await expect(
+    design.getByRole("heading", { name: "Check the refund" }),
+  ).toBeVisible();
+  await design.getByRole("button", { name: "Return to Pricing" }).click();
   await page.screenshot({
     path: browserEvidence("product-audit/design-graph-group.png"),
     fullPage: true,
