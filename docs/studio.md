@@ -74,7 +74,9 @@ a time: the folders and files in a folder, then the declarations of a file.
 Search by declaration, file or note. Use ↑ and ↓ to choose a result, Enter to
 open it and Esc to clear the search.
 Double-click a node (or press Enter) to open it; the path above the graph goes
-back out. Arrows count the links between two nodes by kind; dashed arrows are
+back out. Back and Forward retrace your last 50 graph views, including the
+selected node, until you leave the code graph. Arrows count the links between
+two nodes by kind; dashed arrows are
 links to all of several targets. Unresolved and library-only links are counted
 on each node. Select a node to see its links in and out, its documentation
 comment where its language records one, and a declaration's stored source.

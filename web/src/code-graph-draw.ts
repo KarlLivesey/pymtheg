@@ -15,7 +15,7 @@ import type { PanelNode } from "./CodeGraphPanel";
 
 export type Level =
   | { type: "folder"; dir: string }
-  | { type: "file"; path: string; select?: string }
+  | { type: "file"; path: string }
   | {
       type: "focus";
       id: string;

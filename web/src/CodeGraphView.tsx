@@ -9,6 +9,7 @@ import type {
   FolderLinks,
   FolderNodes,
 } from "../../src/studio/code-graph-folders";
+import { useGraphHistory } from "./code-graph-history";
 import { CodeGraphSearch } from "./CodeGraphSearch";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
@@ -33,7 +34,8 @@ export function CodeGraphView({
   onOpenRecord?: ((item: string) => void) | undefined;
 } = {}) {
   const [status, setStatus] = useState<Status | null>(null);
-  const [level, setLevel] = useState<Level>({ type: "folder", dir: "" });
+  const { level, setLevel, selected, setSelected, back, forward } =
+    useGraphHistory();
   const levelKey = JSON.stringify(level);
   // Each answer and selection belongs to the level it was made on.
   const [loaded, setLoaded] = useState<{
@@ -50,21 +52,6 @@ export function CodeGraphView({
           : null,
     [planItem, loaded, levelKey],
   );
-  const [choice, setChoice] = useState<{
-    key: string;
-    id: string | null;
-  } | null>(null);
-  const selected =
-    choice?.key === levelKey
-      ? choice.id
-      : level.type === "file"
-        ? (level.select ?? null)
-        : level.type === "focus"
-          ? level.id
-          : level.type === "path"
-            ? level.from
-            : null;
-  const setSelected = (id: string | null) => setChoice({ key: levelKey, id });
   const [kinds, setKinds] = useState(
     () => new Set(KIND_GROUPS.map((g) => g.id)),
   );
@@ -252,7 +239,25 @@ export function CodeGraphView({
     <section className="code-graph-view" aria-label="Code graph">
       <header className="code-graph-header">
         <div>
-          <h1 className="view-title">Code graph</h1>
+          <div className="code-graph-heading">
+            <h1 className="view-title">Code graph</h1>
+            <div role="group" aria-label="Graph history">
+              <button
+                className="button secondary"
+                disabled={!back}
+                onClick={back ?? undefined}
+              >
+                ← Back
+              </button>
+              <button
+                className="button secondary"
+                disabled={!forward}
+                onClick={forward ?? undefined}
+              >
+                Forward →
+              </button>
+            </div>
+          </div>
           <nav aria-label="Graph level" className="code-graph-crumbs">
             {crumbs.map((crumb, i) => (
               <span key={i}>
@@ -280,12 +285,9 @@ export function CodeGraphView({
         </div>
         <CodeGraphSearch
           onOpen={(hit) => {
-            setChoice(null);
-            setLevel(
-              hit.node.type === "file"
-                ? { type: "file", path: hit.node.path }
-                : { type: "file", path: hit.file, select: hit.node.id },
-            );
+            if (hit.node.type === "file")
+              setLevel({ type: "file", path: hit.node.path });
+            else setLevel({ type: "file", path: hit.file }, hit.node.id);
           }}
         />
       </header>
