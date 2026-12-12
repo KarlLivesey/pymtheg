@@ -515,8 +515,9 @@ try {
   // Review gates: a reviewer scores a target on the gate's criteria, and a
   // change to the design under review is frozen as a new round.
   const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
+  await mkdir(join(root, "design"), { recursive: true });
+  await writeFile(join(root, "design/notes,extra.md"), "Review notes.");
   const document = async (text) => {
-    await mkdir(join(root, "design"), { recursive: true });
     await writeFile(join(root, "design/requirements.md"), text);
     execFileSync(process.execPath, [
       cli,
@@ -564,7 +565,7 @@ try {
   await thresholdTarget.selectOption("R1");
   await adding
     .getByLabel("Design documents under review")
-    .fill("requirements.md");
+    .fill('requirements.md, "notes,extra.md"');
   const addGate = adding.getByRole("button", { name: "Add review gate" });
   await addGate.click();
   await expect(thresholdTarget).toHaveValue("R2");
@@ -605,7 +606,10 @@ try {
     { offset: 0, limit: 10 },
   );
   assert.equal(overMcp.gates[0].title, "Design review");
-  assert.deepEqual(overMcp.gates[0].inputs, ["requirements.md"]);
+  assert.deepEqual(overMcp.gates[0].inputs, [
+    "requirements.md",
+    "notes,extra.md",
+  ]);
   await gate.getByRole("button", { name: "Score" }).click();
   const scoring = gate.getByRole("form", { name: "Score R1" });
   await scoring.getByLabel("Reviewer").fill("bob");

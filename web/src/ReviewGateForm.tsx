@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { RecordPicker } from "./RecordPicker";
+import { readReviewList, reviewListText } from "./review-list";
 
 /** A gate's definition as `define` takes it (plan_versions review). */
 export interface GateDefinition {
@@ -15,17 +16,13 @@ export interface GateDefinition {
   inputs: string[];
 }
 
-const list = (text: string) =>
-  text
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+const invalidList =
+  "Use double quotes around each ID or path containing a comma.";
 
 /** Search independently of the form so typing a query needn't rebuild the
  * threshold choices for a large gate. */
 function TargetSearch({ add }: { add: (id: string) => void }) {
   const [query, setQuery] = useState("");
-  const [message, setMessage] = useState("");
   return (
     <div
       onKeyDown={(e) => {
@@ -38,22 +35,12 @@ function TargetSearch({ add }: { add: (id: string) => void }) {
         label="Find a review target"
         scope="planning"
         value={query}
-        onChange={(text) => {
-          setQuery(text);
-          setMessage("");
-        }}
+        onChange={setQuery}
         onPick={(record) => {
-          const id = record.id.replace(/^plan:/, "");
-          if (id.trim() !== id || /[,\r\n]/.test(id)) {
-            setMessage("This ID cannot be added to a comma-separated list.");
-            return;
-          }
-          add(id);
+          add(record.id.replace(/^plan:/, ""));
           setQuery("");
-          setMessage("");
         }}
       />
-      {message && <p role="alert">{message}</p>}
     </div>
   );
 }
@@ -78,7 +65,7 @@ export function ReviewGateForm({
 }) {
   const [id, setId] = useState(gate?.id ?? ""),
     [title, setTitle] = useState(gate?.title ?? ""),
-    [targets, setTargets] = useState(gate?.targets.join(", ") ?? ""),
+    [targets, setTargets] = useState(() => reviewListText(gate?.targets ?? [])),
     [criteria, setCriteria] = useState(
       (gate?.criteria ?? [{ id: "", title: "", max: 5 }]).map((c) => ({
         ...c,
@@ -87,7 +74,7 @@ export function ReviewGateForm({
     ),
     [threshold, setThreshold] = useState(String(gate?.threshold ?? "")),
     [reviewers, setReviewers] = useState(String(gate?.reviewers ?? 1)),
-    [inputs, setInputs] = useState(gate?.inputs.join(", ") ?? "");
+    [inputs, setInputs] = useState(() => reviewListText(gate?.inputs ?? []));
   const [selected, setSelected] = useState("");
   const [overrides, setOverrides] = useState(
     () =>
@@ -98,12 +85,14 @@ export function ReviewGateForm({
         ]),
       ),
   );
-  const targetIds = list(targets);
+  const targetIds = readReviewList(targets);
+  const paths = readReviewList(inputs);
   const choices = new Set(targetIds);
   const target = choices.has(selected) ? selected : "";
   const most = criteria.reduce((sum, c) => sum + Number(c.max), 0);
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!targetIds || !paths) return;
     // Keep drafts while the target list is being typed, but only save the
     // thresholds of records still in the gate.
     const thresholds = new Map<string, number>();
@@ -132,7 +121,7 @@ export function ReviewGateForm({
         ? { targetThresholds: Object.fromEntries(thresholds) }
         : {}),
       reviewers: Number(reviewers),
-      inputs: list(inputs),
+      inputs: paths,
     });
   };
   const setCriterion = (i: number, field: "id" | "title" | "max", v: string) =>
@@ -164,19 +153,24 @@ export function ReviewGateForm({
       </label>
       <fieldset disabled={busy}>
         <legend>Review targets</legend>
+        <p>Use double quotes around IDs or document paths containing commas.</p>
         <label>
           Planning records reviewed (IDs, comma-separated){" "}
           <input
             required
+            ref={(el) => el?.setCustomValidity(targetIds ? "" : invalidList)}
             value={targets}
             onChange={(e) => setTargets(e.target.value)}
           />
         </label>
-        <TargetSearch
-          add={(key) => {
-            if (!choices.has(key)) setTargets([...targetIds, key].join(", "));
-          }}
-        />
+        {targetIds && (
+          <TargetSearch
+            add={(key) => {
+              if (!choices.has(key))
+                setTargets(reviewListText([...targetIds, key]));
+            }}
+          />
+        )}
       </fieldset>
       <fieldset disabled={busy}>
         <legend>Criteria</legend>
@@ -295,6 +289,7 @@ export function ReviewGateForm({
         <input
           required
           disabled={busy}
+          ref={(el) => el?.setCustomValidity(paths ? "" : invalidList)}
           value={inputs}
           onChange={(e) => setInputs(e.target.value)}
         />

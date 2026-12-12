@@ -245,7 +245,9 @@ Return to **Plan versions** to resume at the same build-order page with
 your filter and unfinished forms. A new open version starts with empty
 version forms.
 In **Review gates**, enter target IDs or search by ID or title and choose a
-record to add it to the list. Use **Individual thresholds** to set how many points
+record to add it to the list. Put double quotes around IDs or document
+paths containing commas, such as `"notes,extra.md"`.
+Use **Individual thresholds** to set how many points
 a particular target needs. Clear its points to use the gate default.
 Filter a gate with several targets by part of an ID
 or by status. Filtering keeps unfinished scores and decisions and leaves the
