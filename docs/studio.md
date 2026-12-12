@@ -34,8 +34,9 @@ Studio build work.
 5. Choose a flow or machine and open Scenario. Select a saved scenario or specify
    finite inputs/results, seed, steps and sample count. Simulate uses the built-in
    seeded sampler; Verify uses the built-in exhaustive search on the same
-   source-derived model. Explore a counterexample
-   in Trace. A sampled no-counterexample result does not become an exhaustive one.
+   source-derived model. Explore a counterexample in Trace. For long traces,
+   enter a step number and press Enter to jump there. Step 0 is the initial
+   state. A sampled no-counterexample result does not become an exhaustive one.
 
 The interface preserves unsaved edits across file switches. A run freezes all
 buffers, so later edits make its evidence historical. Use “Back to editing” to

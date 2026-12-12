@@ -7,6 +7,8 @@ import type { Span } from "../../src/shared/identity";
 import { object, short } from "./app-helpers";
 import { displayValue } from "./display";
 
+const visibleSteps = 11;
+
 export function TraceView({
   report,
   selectedResult,
@@ -48,6 +50,13 @@ export function TraceView({
   const index = Math.min(traceIndex, Math.max(0, states.length - 1)),
     state = states[index],
     previous = states[index - 1];
+  const first = Math.max(
+    0,
+    Math.min(
+      index - Math.floor(visibleSteps / 2),
+      states.length - visibleSteps,
+    ),
+  );
   function traceStep(next: number) {
     onTraceIndex(next);
     const event =
@@ -119,9 +128,11 @@ export function TraceView({
             >
               ← Previous
             </button>
-            <strong>
-              Step {index} of {states.length - 1}
-            </strong>
+            <output>
+              <strong>
+                Step {index} of {states.length - 1}
+              </strong>
+            </output>
             <button
               className="button primary"
               disabled={index === states.length - 1}
@@ -130,18 +141,56 @@ export function TraceView({
               Next →
             </button>
           </div>
-          <div className="trace-timeline">
-            {states.map((_, i) => (
-              <button
-                key={i}
-                aria-label={`Go to trace step ${i}`}
-                aria-current={index === i ? "step" : undefined}
-                className={i === index ? "selected" : ""}
-                onClick={() => traceStep(i)}
-              >
-                {i}
+          {states.length > visibleSteps && (
+            <form
+              className="trace-jump"
+              key={traceResult?.propertyId}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const step = Number(new FormData(form).get("step"));
+                if (
+                  Number.isInteger(step) &&
+                  step >= 0 &&
+                  step < states.length
+                ) {
+                  traceStep(step);
+                  form.reset();
+                }
+              }}
+            >
+              <label>
+                Trace step
+                <input
+                  className="text-input"
+                  name="step"
+                  type="number"
+                  min={0}
+                  max={states.length - 1}
+                  required
+                  placeholder={`0–${states.length - 1}`}
+                />
+              </label>
+              <button className="button secondary" type="submit">
+                Go to step
               </button>
-            ))}
+            </form>
+          )}
+          <div className="trace-timeline">
+            {states.slice(first, first + visibleSteps).map((_, offset) => {
+              const i = first + offset;
+              return (
+                <button
+                  key={i}
+                  aria-label={`Go to trace step ${i}`}
+                  aria-current={index === i ? "step" : undefined}
+                  className={i === index ? "selected" : ""}
+                  onClick={() => traceStep(i)}
+                >
+                  {i}
+                </button>
+              );
+            })}
           </div>
           <div className="trace-event">
             <span className="eyebrow">

@@ -957,10 +957,23 @@ select {
 }
 .trace-controls {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   justify-content: space-between;
   align-items: center;
   margin: 20px 0 14px;
   font-size: 14px;
+}
+.trace-jump,
+.trace-jump label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 14px;
+}
+.trace-jump .text-input {
+  width: 8rem;
 }
 .trace-timeline {
   display: flex;
@@ -972,16 +985,17 @@ select {
 .trace-timeline button {
   border: 1px solid #dce6e9;
   background: white;
-  color: #8b9fa9;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+  color: #435f6d;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 3px 6px;
+  border-radius: 16px;
   font-size: 14px;
 }
 .trace-timeline button.selected {
-  background: #218d7f;
+  background: #0e786c;
   color: #fff;
-  border-color: #218d7f;
+  border-color: #0e786c;
 }
 .trace-event {
   padding: 18px 0;
