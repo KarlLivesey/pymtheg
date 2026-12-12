@@ -8,6 +8,7 @@ import type { PlanVersionItem } from "../../src/architecture/plan-versions-store
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { GraphReadError } from "./GraphReadError";
 import { CopyId } from "./CopyId";
 import { DeclarationSource } from "./DeclarationSource";
 import { CallPathActions } from "./CodeGraphPath";
@@ -29,6 +30,42 @@ export interface FocusTarget {
 }
 
 const SUMMARY_TIES = 6;
+
+/** Keep the last answer for the same node during a code refresh. A retry
+ * reissues only the failed request, without changing the selection. */
+function usePanelRead<T>(path: string, codeChanges: number, revision = "") {
+  const [attempt, setAttempt] = useState(0);
+  const [read, setRead] = useState<{
+    path: string;
+    revision: string;
+    codeChanges: number;
+    attempt: number;
+    data?: T;
+    error?: string;
+  }>();
+  useEffect(() => {
+    if (!path) return;
+    const abort = new AbortController();
+    const request = { path, revision, codeChanges, attempt };
+    api(path, undefined, abort.signal)
+      .then((answer) => {
+        if (!abort.signal.aborted) setRead({ ...request, data: answer as T });
+      })
+      .catch((e: unknown) => {
+        if (!abort.signal.aborted) setRead({ ...request, error: String(e) });
+      });
+    return () => abort.abort();
+  }, [path, revision, codeChanges, attempt]);
+  const last = read?.path === path && read.revision === revision ? read : null;
+  const current =
+    last?.codeChanges === codeChanges && last.attempt === attempt ? last : null;
+  return {
+    last: last?.data,
+    data: current?.data,
+    error: current?.error ?? "",
+    retry: () => setAttempt((n) => n + 1),
+  };
+}
 
 export function CodeGraphPanel({
   linksPending,
@@ -74,39 +111,16 @@ export function CodeGraphPanel({
     onOpenRecord?: ((item: string) => void) | undefined;
   };
 }) {
-  const key =
+  const details = usePanelRead<NodeDetail>(
     selected?.type === "symbol"
-      ? "id=" + encodeURIComponent(selected.id)
+      ? "code-graph/detail?id=" + encodeURIComponent(selected.id) + "&source=1"
       : selected?.type === "file"
-        ? "path=" + encodeURIComponent(selected.path)
-        : "";
-  // Answers belong to the node they were read for.
-  const [read, setRead] = useState<{
-    key: string;
-    codeChanges: number;
-    detail?: NodeDetail;
-    error?: string;
-  }>({ key: "", codeChanges });
-  const sameNode = read.key === key ? read : null;
-  const current = sameNode?.codeChanges === codeChanges ? sameNode : null;
-  const detail = current?.detail ?? null,
-    source = detail?.source ?? null,
-    error = current?.error ?? "";
-  useEffect(() => {
-    if (!key) return;
-    const abort = new AbortController();
-    const query = key.startsWith("id=") ? key + "&source=1" : key;
-    api("code-graph/detail?" + query, undefined, abort.signal)
-      .then((detail) => {
-        if (!abort.signal.aborted)
-          setRead({ key, codeChanges, detail: detail as NodeDetail });
-      })
-      .catch((e: unknown) => {
-        if (!abort.signal.aborted)
-          setRead({ key, codeChanges, error: String(e) });
-      });
-    return () => abort.abort();
-  }, [key, codeChanges]);
+        ? "code-graph/detail?path=" + encodeURIComponent(selected.path)
+        : "",
+    codeChanges,
+  );
+  const { data: detail, error } = details;
+  const source = detail?.source;
   // Records linked to this code in any version: a version that finished
   // keeps its planned items and notes beside the code it built.
   // Keep their forms mounted while the same declaration refreshes.
@@ -114,56 +128,33 @@ export function CodeGraphPanel({
     selected?.type === "file"
       ? selected.path
       : selected?.type === "symbol"
-        ? sameNode?.detail?.file
+        ? details.last?.file
         : selected?.type === "group"
           ? selected.path
           : undefined;
-  const linkedKey = codePath
-    ? planning.revision +
-      " path=" +
-      encodeURIComponent(codePath) +
-      (selected?.type === "symbol"
-        ? "&id=" + encodeURIComponent(selected.id)
-        : "")
-    : "";
-  const [linked, setLinked] = useState<{
-    key: string;
-    items: string[];
-    total: number;
-  }>({ key: "", items: [], total: 0 });
-  useEffect(() => {
-    if (!linkedKey) return;
-    const abort = new AbortController();
-    api(
-      "code-graph/planned-for?" + linkedKey.slice(linkedKey.indexOf(" ") + 1),
-      undefined,
-      abort.signal,
-    )
-      .then((answer) => {
-        if (!abort.signal.aborted)
-          setLinked({
-            key: linkedKey,
-            ...(answer as { items: string[]; total: number }),
-          });
-      })
-      .catch(() => {
-        // The version's own items still show; the panel's reads report errors.
-        if (!abort.signal.aborted)
-          setLinked({ key: linkedKey, items: [], total: 0 });
-      });
-    return () => abort.abort();
-  }, [linkedKey, codeChanges]);
-  // Until the lookup answers, "nothing links here" would be a guess.
+  const linked = usePanelRead<{ items: string[]; total: number }>(
+    codePath
+      ? "code-graph/planned-for?path=" +
+          encodeURIComponent(codePath) +
+          (selected?.type === "symbol"
+            ? "&id=" + encodeURIComponent(selected.id)
+            : "")
+      : "",
+    codeChanges,
+    planning.revision,
+  );
+  // A failed lookup cannot establish that nothing links here. For a
+  // declaration the detail read supplies the path the lookup needs.
+  const failed = linked.error || (selected?.type === "symbol" && error);
   const linkedPending =
-    (selected?.type === "symbol" ||
-      selected?.type === "file" ||
-      (selected?.type === "group" && selected.path !== undefined)) &&
-    !error &&
-    (codePath === undefined || (!!codePath && linked.key !== linkedKey));
-  const linkedNow = linked.key === linkedKey ? linked : { items: [], total: 0 };
+    !failed &&
+    ((selected?.type === "symbol" && !codePath) ||
+      (!!codePath && !linked.data));
+  const linkedNow = linked.last ?? { items: [], total: 0 };
   const plannedHere = [
     ...new Set([...planItems.map((i) => i.item), ...linkedNow.items]),
   ];
+  const showPlanned = plannedHere.length > 0 || (!!plan?.version && !failed);
   // The lookup sends a first page: its total counts the rest.
   const plannedTotal = Math.max(
     plannedHere.length,
@@ -343,12 +334,13 @@ export function CodeGraphPanel({
           />
         </div>
       )}
-      <div
-        className={
-          plan?.version || plannedHere.length ? "code-graph-notes" : undefined
-        }
-      >
-        {(plan?.version || plannedHere.length > 0) && (
+      <GraphReadError
+        error={linked.error}
+        label="Retry linked records"
+        retry={linked.retry}
+      />
+      <div className={showPlanned ? "code-graph-notes" : undefined}>
+        {showPlanned && (
           <PlannedNotes
             items={plannedHere}
             onOpen={planning.onOpenRecord}
@@ -383,7 +375,11 @@ export function CodeGraphPanel({
         )}
       </div>
       {fan && <FanTable fan={fan} />}
-      {error && <p className="message error-message">{error}</p>}
+      <GraphReadError
+        error={error}
+        label="Retry details"
+        retry={details.retry}
+      />
       {source && <DeclarationSource source={source} />}
     </section>
   );

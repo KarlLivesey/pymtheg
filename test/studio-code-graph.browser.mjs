@@ -349,10 +349,18 @@ try {
     path: browserEvidence("product-audit/code-graph-finished.png"),
     fullPage: true,
   });
-  // And on the folder that holds it.
+  // A failed lookup on the folder must not say that no record links to it.
   await crumbs.getByRole("button", { name: "Project" }).click();
+  await page.route(
+    "**/api/code-graph/planned-for?*",
+    (route) => route.fulfill({ status: 503, json: { error: "Lookup failed" } }),
+    { times: 1 },
+  );
   await node("service").focus();
   await page.keyboard.press(" ");
+  await expect(panel).toContainText("Lookup failed");
+  await expect(panel).not.toContainText("No planned record links");
+  await panel.getByRole("button", { name: "Retry linked records" }).click();
   await expect(planned).toContainText("Compute the total");
   // The planned item opens as its record in the architecture view.
   await planned.getByRole("button", { name: "Open record TOTAL" }).click();
