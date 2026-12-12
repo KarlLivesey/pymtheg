@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { api } from "./api";
+import { usePanelRead } from "./usePanelRead";
 
 const attachmentSchema = z.object({
   path: z.string(),
@@ -23,7 +24,6 @@ const pageSchema = z.object({
   nextByteOffset: z.number().nullable().optional(),
 });
 type Attachment = z.infer<typeof attachmentSchema>;
-type Page = z.infer<typeof pageSchema>;
 
 const stateText = {
   present: "present",
@@ -39,7 +39,10 @@ const stateText = {
  */
 export function AttachmentsPanel({ revision }: { revision: string }) {
   const [attachments, setAttachments] = useState<Attachment[] | null>(null);
-  const [page, setPage] = useState<Page | null>(null);
+  const [selection, select] = useState<{
+    attachment: Attachment;
+    offset: number;
+  }>();
   const [error, setError] = useState("");
   useEffect(() => {
     // A new revision mounts a new panel (keyed by revision), so the list
@@ -57,28 +60,27 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
       });
     return () => request.abort();
   }, [revision]);
-  // An attachment is its import source plus its path: two sources may keep
-  // files at the same path.
-  async function read(source: string, path: string, offset: number) {
-    try {
-      setPage(
-        pageSchema.parse(
-          await api(
-            "architecture/attachment?revision=" +
-              encodeURIComponent(revision) +
-              "&source=" +
-              encodeURIComponent(source) +
-              "&path=" +
-              encodeURIComponent(path) +
-              "&offset=" +
-              offset,
-          ),
-        ),
-      );
-    } catch (e) {
-      setError(String(e));
-    }
-  }
+  // Keep the current page while paging within one file. Picking the same
+  // attachment again starts a fresh read because its contents can change.
+  const file = selection
+    ? "architecture/attachment?" +
+      new URLSearchParams({
+        revision,
+        source: selection.attachment.sourceId,
+        path: selection.attachment.path,
+      }).toString()
+    : "";
+  const read = usePanelRead<unknown>(
+    selection ? file + "&offset=" + selection.offset : "",
+    selection ?? revision,
+    revision,
+    file,
+  );
+  const busy = !!selection && read.data === undefined && !read.error;
+  const data = busy && selection.offset ? read.last : read.data;
+  const result = data === undefined ? undefined : pageSchema.safeParse(data);
+  const page = result?.data;
+  const pageError = read.error || (!busy && result?.error?.message);
   if (!attachments?.length) return error ? <p role="alert">{error}</p> : null;
   return (
     <details>
@@ -92,7 +94,8 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
           <button
             key={a.sourceId + "\0" + a.path}
             className="architecture-row"
-            onClick={() => void read(a.sourceId, a.path, 0)}
+            aria-current={selection?.attachment === a || undefined}
+            onClick={() => select({ attachment: a, offset: 0 })}
           >
             <strong>{a.path}</strong>
             <small>
@@ -101,7 +104,8 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
             </small>
           </button>
         ))}
-        {page && (
+        {busy && <p role="status">Reading attachment…</p>}
+        {selection && page && (
           <section className="attachment-page" aria-label="Attachment page">
             <h3>
               {page.path} <small>from {page.source}</small>
@@ -120,9 +124,11 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
                 {page.nextByteOffset != null && (
                   <button
                     className="button secondary"
-                    onClick={() =>
-                      void read(page.sourceId, page.path, page.nextByteOffset!)
-                    }
+                    aria-disabled={busy}
+                    onClick={() => {
+                      if (!busy && page.nextByteOffset != null)
+                        select({ ...selection, offset: page.nextByteOffset });
+                    }}
                   >
                     Next page
                   </button>
@@ -131,7 +137,14 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
             )}
           </section>
         )}
-        {error && <p role="alert">{error}</p>}
+        {pageError && (
+          <p role="alert">
+            {pageError}{" "}
+            <button className="text-link" onClick={read.retry}>
+              Retry attachment
+            </button>
+          </p>
+        )}
       </section>
     </details>
   );
