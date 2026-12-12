@@ -3660,7 +3660,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // A review gate accepts a target only on enough independent scores at
     // its threshold, of the design as frozen; a change accepts nothing.
     const review = (change) => changeReview({ ...options, change });
-    await review({
+    const gateDefinition = {
       op: "define",
       id: "design",
       targets: ["Q1", "D1"],
@@ -3668,7 +3668,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       threshold: 4,
       reviewers: 2,
       inputs: ["requirements.md"],
-    });
+    };
+    await review({ ...gateDefinition, expectedGateHash: null });
     const score = (target, reviewer, n, round = 1) =>
       review({
         op: "score",
@@ -3731,6 +3732,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // A score made in round 1 is refused once round 2 is frozen, and a
     // blank reviewer is no reviewer.
     await review({ op: "freeze", id: "design" });
+    // An edit begun before the freeze cannot overwrite the new round.
+    await assert.rejects(
+      review({
+        ...gateDefinition,
+        expectedGateHash: disputed.gates[0].gateHash,
+      }),
+      { code: "conflict" },
+    );
     const refused = (change) =>
       change.then(
         () => "saved",

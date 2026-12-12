@@ -17,6 +17,7 @@ type State =
 interface Gate {
   id: string;
   path: string;
+  gateHash: string;
   title: string;
   round: number;
   frozenAt: string;
@@ -74,6 +75,7 @@ export function ReviewGates({ reads }: { reads: number }) {
   // The gate being added (null) or edited, and the gate asked to be removed.
   const [defining, setDefining] = useState<{
     gate: GateDefinition | null;
+    expectedGateHash: string | null;
   } | null>(null);
   const [removing, setRemoving] = useState("");
   useEffect(() => {
@@ -143,8 +145,14 @@ export function ReviewGates({ reads }: { reads: number }) {
           gate={defining.gate}
           busy={busy}
           onSave={({ id, ...rest }) =>
-            void change({ op: "define", gate: id, ...rest }, () =>
-              setDefining(null),
+            void change(
+              {
+                op: "define",
+                gate: id,
+                ...rest,
+                expectedGateHash: defining.expectedGateHash,
+              },
+              () => setDefining(null),
             )
           }
           onCancel={() => setDefining(null)}
@@ -153,7 +161,7 @@ export function ReviewGates({ reads }: { reads: number }) {
         <button
           className="button secondary"
           disabled={busy}
-          onClick={() => setDefining({ gate: null })}
+          onClick={() => setDefining({ gate: null, expectedGateHash: null })}
         >
           New review gate
         </button>
@@ -186,7 +194,12 @@ export function ReviewGates({ reads }: { reads: number }) {
             <p>
               <button
                 disabled={busy || !!defining}
-                onClick={() => setDefining({ gate: definition(g) })}
+                onClick={() =>
+                  setDefining({
+                    gate: definition(g),
+                    expectedGateHash: g.gateHash,
+                  })
+                }
               >
                 Edit gate
               </button>{" "}

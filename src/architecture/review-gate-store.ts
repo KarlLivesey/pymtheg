@@ -91,7 +91,11 @@ function headReview(store: ArchitectureStore) {
   const gates = [...hashes.keys()]
     .filter((p) => p.startsWith(reviewGateFolder) && p.endsWith(".json"))
     .sort()
-    .map((path) => ({ path, gate: parseGate(path, read(path)) }));
+    .map((path) => ({
+      path,
+      gateHash: hashes.get(path)!,
+      gate: parseGate(path, read(path)),
+    }));
   const input = (paths: readonly string[]) => ({
     hash: documentSetHash(
       paths
@@ -103,10 +107,12 @@ function headReview(store: ArchitectureStore) {
   return { revision, gates, input, local };
 }
 
+type StoredGateStatus = GateStatus & { gateHash: string };
+
 /** Every gate's status, or one gate's (`gate`). */
 export async function reviewStatus(
   input: RecordWriteInput & { gate?: string | undefined },
-): Promise<{ revision: string; gates: GateStatus[] }> {
+): Promise<{ revision: string; gates: StoredGateStatus[] }> {
   const root = await projectRoot(input.root);
   return withStore(
     root,
@@ -130,9 +136,9 @@ export async function reviewStatus(
       const owners = await reviewOwners(store, head.revision, [...targets]);
       return {
         revision: head.revision,
-        gates: chosen.map(({ path, gate }) => {
+        gates: chosen.map(({ path, gate, gateHash }) => {
           const now = head.input(gate.inputs);
-          return gateStatus(
+          const status = gateStatus(
             gate,
             path,
             now.hash,
@@ -140,6 +146,7 @@ export async function reviewStatus(
             (t) => owners.get(t),
             (t) => owners.has(t),
           );
+          return { ...status, gateHash };
         }),
       };
     },
@@ -204,7 +211,11 @@ export async function reviewScore(
 }
 
 export type ReviewChange =
-  | ({ op: "define" } & GateDefinition)
+  | ({
+      op: "define";
+      /** The gate document when the edit began, or null to create only. */
+      expectedGateHash?: string | null | undefined;
+    } & GateDefinition)
   | { op: "freeze"; id: string }
   | {
       op: "score";
@@ -231,7 +242,7 @@ export type ReviewChange =
  * the gate's status after it. */
 export async function changeReview(
   input: RecordWriteInput & { change: ReviewChange },
-): Promise<GateStatus & { checkpoint: string }> {
+): Promise<StoredGateStatus & { checkpoint: string }> {
   const change = input.change;
   const nameProblem = fileNameProblem(change.id, "The gate name");
   if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
@@ -336,7 +347,8 @@ function prepare(
         "This project has no design yet: plan its records first.",
       );
     const head = headReview(store);
-    const before = head.gates.find((g) => g.path === path)?.gate ?? null;
+    const stored = head.gates.find((g) => g.path === path);
+    const before = stored?.gate ?? null;
     if (change.op !== "define" && !before)
       throw new PlanVersionError(
         "invalid-input",
@@ -345,6 +357,16 @@ function prepare(
     let gate: ReviewGate;
     switch (change.op) {
       case "define": {
+        if (
+          change.expectedGateHash !== undefined &&
+          change.expectedGateHash !== (stored?.gateHash ?? null)
+        )
+          throw new PlanVersionError(
+            "conflict",
+            change.expectedGateHash === null
+              ? `Gate ${change.id} already exists. Choose another name or edit the existing gate.`
+              : `Gate ${change.id} changed or was removed. Check the current gates before editing again.`,
+          );
         const owners = await reviewOwners(store, head.revision, change.targets);
         const unknown = change.targets.filter((t) => !owners.has(t));
         if (unknown.length)
