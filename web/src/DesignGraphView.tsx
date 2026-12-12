@@ -14,7 +14,7 @@ import {
   type DesignPosition,
   type Stop,
 } from "./design-position";
-import { canAddFunction } from "./useGraphFunction";
+import { canAddFunction, type RecordAction } from "./useGraphCreate";
 import { DesignFocusView, useDesignFocus } from "./DesignFocus";
 import { RecordPicker } from "./RecordPicker";
 import "./design-graph.css";
@@ -110,13 +110,8 @@ export function DesignGraphView({
   dependencies: Report["dependencies"];
   /** Opens a design file declaration in the design editor. */
   onOpenDeclaration: (span: Span) => void;
-  /** Opens a record (its entity ID, `plan:R1`, or `plan:R1@…` for one of
-   * several definitions) in Architecture. */
-  onOpenRecord: (
-    entity: string,
-    position: DesignPosition,
-    action?: "add-function",
-  ) => void;
+  /** Open or create a planning record and keep the way back to the graph. */
+  onOpenRecord: (action: RecordAction, position: DesignPosition) => void;
   /** Opens the code graph (for a record's code links). */
   onOpenCode: () => void;
 }) {
@@ -146,8 +141,8 @@ export function DesignGraphView({
     };
     rememberView("design-graph", true, { designPosition });
   }, [level, network, trail, selectedId]);
-  const inspect = (id: string, action?: "add-function") =>
-    onOpenRecord(id, { level, network, trail, selectedId }, action);
+  const inspect = (action: RecordAction) =>
+    onOpenRecord(action, { level, network, trail, selectedId });
   const key = `${level.group}\u0000${level.offset}\u0000${planningChanges}`;
   const declared = useMemo(
     () => symbols.filter((s) => s.kind !== "type"),
@@ -250,7 +245,7 @@ export function DesignGraphView({
     if (node.type === "group")
       setLevel({ group: node.id, label: node.label, offset: 0 });
     else if (node.type === "record") {
-      if (node.conflict) inspect(node.id);
+      if (node.conflict) inspect({ id: node.id });
       else follow(node.id);
     } else if (node.type === "declaration") {
       const symbol = declared.find((s) => s.id === id);
@@ -274,6 +269,35 @@ export function DesignGraphView({
   const shownId = choice ?? data?.nodes[0]?.id ?? null;
   const groupTitle = focus ? focusRead.last?.rootTitle : data?.rootTitle;
   const label = groupTitle ?? level.label;
+  const addModule = !focus &&
+    !level.group &&
+    shown &&
+    (!shown.planned || shown.current) && (
+      <button
+        className={data ? "button secondary" : "button primary"}
+        onClick={() => inspect({ add: "module" })}
+      >
+        Add module
+      </button>
+    );
+
+  if (addModule && !data)
+    return (
+      <section
+        className="code-graph-view design-graph"
+        aria-label="Design graph"
+      >
+        <h1 className="view-title">Design graph</h1>
+        <div className="design-start">
+          <h2>Start with a module</h2>
+          <p>
+            Give one part of your application a name. Then add its functions and
+            connect them to show which ones call each other.
+          </p>
+          {addModule}
+        </div>
+      </section>
+    );
 
   return (
     <section className="code-graph-view design-graph" aria-label="Design graph">
@@ -311,14 +335,17 @@ export function DesignGraphView({
             <p className="muted">
               {level.group
                 ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
-                : `${data.total} groups`}
+                : data.total === 1
+                  ? "1 group"
+                  : `${data.total} groups`}
             </p>
           )}
         </div>
+        {addModule}
         {!focus && canAddFunction(data?.rootKind) && (
           <button
             className="button primary"
-            onClick={() => inspect(level.group, "add-function")}
+            onClick={() => inspect({ id: level.group, add: "function" })}
           >
             Add function
           </button>
@@ -347,12 +374,6 @@ export function DesignGraphView({
       )}
       <div className="design-map" hidden={!!focus}>
         {error && <p className="message error-message">{error}</p>}
-        {shown && !shown.planned && (
-          <p className="message notice-message">
-            This project has no planning records yet. Plan records in
-            Architecture, or with an agent, to see them here.
-          </p>
-        )}
         {shown && shown.planned && !shown.current && (
           <p className="message notice-message">
             The plan's stored rows are being brought up to date; they are read

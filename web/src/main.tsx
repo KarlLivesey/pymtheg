@@ -30,7 +30,7 @@ import {
   scenarioLimits,
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
-import type { RecordRequest } from "./useGraphFunction";
+import type { RecordAction, RecordRequest } from "./useGraphCreate";
 import { CodeGraphView } from "./CodeGraphView";
 import type { GraphStart } from "./code-graph-history";
 import { DesignGraphView } from "./DesignGraphView";
@@ -158,17 +158,15 @@ function App() {
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
   // Each request to open a record in Architecture, even the same one again.
   const [openRecord, setOpenRecord] = useState<RecordRequest>();
-  function requestRecord(id: string, action?: "add-function") {
+  function requestRecord(action: RecordAction) {
     setOpenRecord((ask) => ({
-      id,
+      ...action,
       count: (ask?.count ?? 0) + 1,
-      addFunction: action === "add-function",
     }));
   }
   // Leaving while a save is in flight must not pull the user back.
   const activeRequest =
-    openRecord?.addFunction &&
-    (!architectureOpen || graphOpen || !designPosition)
+    openRecord?.add && (!architectureOpen || graphOpen || !designPosition)
       ? undefined
       : openRecord;
   const adding = useRef<RecordRequest | undefined>(undefined);
@@ -643,7 +641,7 @@ function App() {
                 openDesignGraph();
                 return;
               }
-              if (target.to === "record") requestRecord(target.id);
+              if (target.to === "record") requestRecord({ id: target.id });
               else
                 setOpenView((ask) => ({
                   view: target.view,
@@ -665,7 +663,7 @@ function App() {
               // Opening a specific record is a new destination.
               graphOpener.current = null;
               workspaceViewChosen.current = true;
-              requestRecord("plan:" + item);
+              requestRecord({ id: "plan:" + item });
               setCodeGraph(null);
               setArchitectureVisited(true);
               openArchitectureScreen();
@@ -684,9 +682,9 @@ function App() {
               setArchitectureOpen(false);
               jump(span);
             }}
-            onOpenRecord={(entity, position, action) => {
+            onOpenRecord={(action, position) => {
               workspaceViewChosen.current = true;
-              requestRecord(entity, action);
+              requestRecord(action);
               leaveDesignGraph(position);
               setArchitectureVisited(true);
               setArchitectureOpen(true);
@@ -700,7 +698,7 @@ function App() {
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || graphOpen}>
             <ArchitectureView
-              onFunctionClosed={(request, id) => {
+              onGraphEditorClosed={(request, id) => {
                 if (adding.current !== request) return;
                 if (id)
                   setDesignPosition((position) =>
@@ -723,7 +721,7 @@ function App() {
               refresh={architectureRefresh}
               planningChange={planningChange}
               openRecord={activeRequest}
-              onOpenPlanRecord={(item) => requestRecord("plan:" + item)}
+              onOpenPlanRecord={(item) => requestRecord({ id: "plan:" + item })}
               openView={openView}
               onOpenSource={(file) => {
                 void openFile(file);

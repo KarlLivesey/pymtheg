@@ -2,7 +2,7 @@
 import type { OpenCode } from "./CodeLinkActions";
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
-import { useGraphFunction, type RecordRequest } from "./useGraphFunction";
+import { useGraphCreate, type RecordRequest } from "./useGraphCreate";
 import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
 import { lookupEntity, useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
@@ -52,7 +52,7 @@ export function ArchitectureView({
   planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
   onReturnToDesign,
-  onFunctionClosed,
+  onGraphEditorClosed,
   onRecordEdited,
   onOpenCode,
   openRecord,
@@ -64,7 +64,7 @@ export function ArchitectureView({
   planningChange?: { count: number; revision: string | null; at: number };
   onOpenCode: OpenCode;
   onReturnToDesign?: (() => void) | undefined;
-  onFunctionClosed: (request: RecordRequest, id?: string) => void;
+  onGraphEditorClosed: (request: RecordRequest, id?: string) => void;
   onRecordEdited: (original: string, id: string, title: string) => void;
   onOpenSource?: ((file: string) => void) | undefined;
   onOpenPlanRecord: (item: string) => void;
@@ -105,6 +105,7 @@ export function ArchitectureView({
     index,
     summary,
     overviewPending,
+    overviewLoaded,
     revisions,
     revisionSummary,
     loadOlderRevisions,
@@ -144,7 +145,7 @@ export function ArchitectureView({
   if (useChanged([query, owner, kind, stateFilter, view, index?.id]))
     setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
-  const [functionRequest, setFunctionRequest] = useState<RecordRequest>();
+  const [graphRequest, setGraphRequest] = useState<RecordRequest>();
   const [planning, setPlanning] = useState(false),
     [planInitial, setPlanInitial] = useState<PlanItem | undefined>(),
     [planRecovered, setPlanRecovered] = useState(false);
@@ -231,7 +232,7 @@ export function ArchitectureView({
     recovered = false,
     request?: RecordRequest,
   ) {
-    setFunctionRequest(request);
+    setGraphRequest(request);
     setDraftBase(base);
     setPlanInitial(initial);
     setPlanRecovered(recovered);
@@ -383,13 +384,18 @@ export function ArchitectureView({
   // A second Add waits for that revision. Only an existing edit takes priority.
   const blockedByEdit = editOpen || !!draft.restored;
   const shownNotice =
-    openRecord?.addFunction && busy && !blockedByEdit
-      ? "Opening the function editor after the design refreshes…"
+    openRecord?.add && busy && !blockedByEdit
+      ? `Opening the ${openRecord.add} editor after the design refreshes…`
       : notice;
-  useGraphFunction(
+  useGraphCreate(
     openRecord,
-    atHead && !behind && !overviewPending && !busy && draft.ready
-      ? indexId
+    atHead &&
+      !behind &&
+      overviewLoaded &&
+      !overviewPending &&
+      !busy &&
+      draft.ready
+      ? (indexId ?? "")
       : undefined,
     blockedByEdit,
     (request, revision, item) => {
@@ -399,14 +405,20 @@ export function ArchitectureView({
     setError,
   );
   const showAsked = useEffectEvent(() => {
-    if (!openRecord || openRecord.count === openedAsk.current || !index) return;
+    if (
+      !openRecord ||
+      openRecord.add ||
+      openRecord.count === openedAsk.current ||
+      !index
+    )
+      return;
     openedAsk.current = openRecord.count;
     clearFilters();
     setView("records");
     void inspect(openRecord.id, index);
   });
   useEffect(() => {
-    if (!openRecord?.addFunction && !editOpen && atHead) showAsked();
+    if (!editOpen && atHead) showAsked();
   }, [openRecord, index, editOpen, atHead]);
   // A tab another screen asked for (the Overview), with its filters:
   // applied as the ask arrives, once no edit is open.
@@ -422,7 +434,7 @@ export function ArchitectureView({
     setDocument(null);
     setView(openView.view);
   }
-  const graphForm = planning && !!functionRequest;
+  const graphForm = planning && !!graphRequest;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>
@@ -575,7 +587,7 @@ export function ArchitectureView({
           onCancel={() => {
             draft.keep();
             setPlanning(false);
-            if (functionRequest) onFunctionClosed(functionRequest);
+            if (graphRequest) onGraphEditorClosed(graphRequest);
           }}
           onDraft={(item) =>
             draft.persist(
@@ -590,7 +602,7 @@ export function ArchitectureView({
           onSaved={(id, title) => {
             if (planTarget)
               onRecordEdited("plan:" + planTarget.originalId, id, title);
-            if (functionRequest) onFunctionClosed(functionRequest, id);
+            if (graphRequest) onGraphEditorClosed(graphRequest, id);
             return finishSavedEdit(
               "Planning record saved in a new revision.",
               id,

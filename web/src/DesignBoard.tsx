@@ -107,7 +107,9 @@ export function DesignBoard({
               <strong>{n.label}</strong>{" "}
               <span className="muted">
                 {n.type === "group" && n.rootKind
-                  ? n.records + " records · " + n.rootKind
+                  ? (n.records === 1 ? "1 record" : n.records + " records") +
+                    " · " +
+                    n.rootKind
                   : n.type === "more"
                     ? ""
                     : n.detail}

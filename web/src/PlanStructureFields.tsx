@@ -103,9 +103,13 @@ export function PlanStructureFields({
   );
   return (
     <>
-      {fromGraph && item.parent ? (
+      {fromGraph ? (
         <details className="graph-parent">
-          <summary>Part of {parent?.name ?? item.parent}</summary>
+          <summary>
+            {item.parent
+              ? `Part of ${parent?.name ?? item.parent}`
+              : "Top level"}
+          </summary>
           {parentFields}
         </details>
       ) : (

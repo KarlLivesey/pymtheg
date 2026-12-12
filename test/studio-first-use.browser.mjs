@@ -127,6 +127,21 @@ try {
   await expect(
     page.getByRole("heading", { name: "Architecture workspace", exact: true }),
   ).toBeVisible();
+  // A module is a named group from the first save, before it has any parts.
+  await page.getByRole("button", { name: "Design graph", exact: true }).click();
+  const graph = page.getByRole("region", { name: "Design graph" });
+  await graph.getByRole("button", { name: "Add module" }).click();
+  const editor = page.getByRole("region", { name: "Planning record" });
+  await editor.getByLabel("Short title").fill("Pricing");
+  await editor.getByRole("button", { name: "Save module" }).click();
+  await expect(graph.getByRole("heading", { name: "Pricing" })).toBeFocused();
+  await expect(
+    graph.getByRole("button", { name: "Add function" }),
+  ).toBeInViewport();
+  await graph.getByRole("button", { name: "← Back" }).click();
+  await expect(
+    graph.getByRole("button", { name: "Open Pricing" }),
+  ).toBeVisible();
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",
   );

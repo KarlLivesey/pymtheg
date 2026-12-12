@@ -71,7 +71,8 @@ export function useArchitectureOverview({
   const [privateConflicts, setPrivateConflicts] = useState<
     { path: string; source: string }[]
   >([]);
-  const [index, setIndex] = useState<ArchitectureIndex | null>(null),
+  // Undefined until the first successful read. Null means a new project.
+  const [index, setIndex] = useState<ArchitectureIndex | null>(),
     // The overview's counts: `index` comes without its records and edges,
     // which views page or look up by ID.
     [summary, setSummary] = useState<OverviewSummary | null>(null),
@@ -325,7 +326,8 @@ export function useArchitectureOverview({
     }));
   }
   return {
-    index,
+    index: index ?? null,
+    overviewLoaded: index !== undefined,
     summary,
     overviewPending,
     revisions,

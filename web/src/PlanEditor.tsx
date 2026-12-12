@@ -182,6 +182,10 @@ export function PlanEditor({
   useEffect(() => {
     head.current?.scrollIntoView({ block: fromGraph ? "start" : "nearest" });
   }, [fromGraph]);
+  const graphKind =
+    fromGraph && (item.kind === "function" || item.kind === "module")
+      ? item.kind
+      : null;
   return (
     <section
       className={`architecture-import plan-editor${fromGraph ? " graph-editor" : ""}`}
@@ -195,8 +199,8 @@ export function PlanEditor({
         <h2>
           {editing
             ? "Edit planning record"
-            : item.kind === "function"
-              ? "Add function"
+            : graphKind
+              ? `Add ${graphKind}`
               : "What does this design need?"}
         </h2>
         <div className="plan-editor-actions">
@@ -260,8 +264,8 @@ export function PlanEditor({
           >
             {busy
               ? "Saving record…"
-              : fromGraph && item.kind === "function"
-                ? "Save function"
+              : graphKind
+                ? `Save ${graphKind}`
                 : "Save planning record"}
           </button>
           <button
@@ -295,12 +299,14 @@ export function PlanEditor({
           }}
         />
       )}
-      {item.kind !== "function" && item.kind !== "method" && (
-        <p>
-          Keep one requirement, decision or open question here. Link it to the
-          parts it affects. Saving keeps the previous revision.
-        </p>
-      )}
+      {item.kind !== "module" &&
+        item.kind !== "function" &&
+        item.kind !== "method" && (
+          <p>
+            Keep one requirement, decision or open question here. Link it to the
+            parts it affects. Saving keeps the previous revision.
+          </p>
+        )}
       {item.originRevision && (
         <p>
           Proposal based on stored revision{" "}
