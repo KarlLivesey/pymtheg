@@ -4,6 +4,13 @@ import type {
   OverviewSummary,
 } from "../../src/architecture/schema";
 
+function closeOverview(button: HTMLButtonElement) {
+  const details = button.closest("details");
+  if (!details) return;
+  details.open = false;
+  details.querySelector("summary")?.focus({ preventScroll: true });
+}
+
 /** What the stored design holds: counts, planning categories and imports. */
 export function ArchitectureViewOverview({
   index,
@@ -82,9 +89,7 @@ export function ArchitectureViewOverview({
                   <button
                     className="text-link"
                     onClick={(event) => {
-                      event.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open");
+                      closeOverview(event.currentTarget);
                       setView("records");
                       void inspect(section.id);
                     }}
@@ -97,7 +102,7 @@ export function ArchitectureViewOverview({
             <button
               className="button secondary"
               onClick={(event) => {
-                event.currentTarget.closest("details")?.removeAttribute("open");
+                closeOverview(event.currentTarget);
                 clearFilters();
                 setKind("heading");
                 setView("records");

@@ -2304,7 +2304,6 @@ select {
   flex-wrap: wrap;
   gap: 8px 24px;
   align-items: center;
-  justify-content: space-between;
 }
 .architecture-heading h1 {
   font-size: 23px;
@@ -2316,6 +2315,10 @@ select {
   max-width: 700px;
 }
 .architecture-actions {
+  /* The More menu arrives with the saved design. Keep the same starting
+     position and wrap point for actions already under the pointer. */
+  flex: 1 1 34rem;
+  min-width: 0;
   display: flex;
   gap: 8px;
   flex-wrap: wrap;

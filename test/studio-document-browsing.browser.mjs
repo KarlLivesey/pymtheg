@@ -70,7 +70,8 @@ try {
   const rows = page.locator(".architecture-rows .architecture-row");
   await expect(rows.filter({ hasText: "design.md" })).toBeVisible();
   await expect(rows.first()).toBeInViewport({ ratio: 1 });
-  await page.getByText("Design counts and imported sections").click();
+  const counts = page.getByText("Design counts and imported sections");
+  await counts.click();
   // Imported sections are links; "Add planning record" stays the page's
   // one primary action.
   await expect(
@@ -89,7 +90,8 @@ try {
   const rule = "0 <= width*height*depth < limit";
   await page
     .getByRole("button", { name: "Browse all imported sections" })
-    .click();
+    .press("Enter");
+  await expect(counts).toBeFocused();
   const sections = page
     .getByRole("list", { name: "Design records" })
     .getByRole("listitem");
