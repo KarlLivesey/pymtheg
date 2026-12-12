@@ -4,22 +4,10 @@
 // and plan versions, the same ones the design documents and MCP tools use.
 import { useState } from "react";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
+import { planKinds } from "../../src/architecture/schema";
 import { Connect, connectionInput, type Choice } from "./GraphConnection";
 import { api } from "./api";
 import { useOneAction } from "./OneAction";
-
-/** What a planned item is: the code it will be, or what the design states. */
-const KINDS = [
-  ["module", "Module"],
-  ["type", "Type"],
-  ["interface", "Interface"],
-  ["function", "Function"],
-  ["method", "Method"],
-  ["constant", "Constant"],
-  ["requirement", "Requirement"],
-  ["decision", "Decision"],
-  ["test", "Test"],
-] as const;
 
 export function PlanHereForm({
   group,
@@ -85,9 +73,10 @@ export function PlanHereForm({
             value={form.kind}
             onChange={(e) => setForm({ ...form, kind: e.target.value })}
           >
-            {KINDS.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
+            {planKinds.map((kind) => (
+              <option key={kind} value={kind}>
+                {kind.charAt(0).toUpperCase() +
+                  kind.slice(1).replaceAll("-", " ")}
               </option>
             ))}
           </select>
