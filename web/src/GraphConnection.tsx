@@ -31,6 +31,8 @@ export function Connect({
 }) {
   const [searching, setSearching] = useState(false);
   const select = useRef<HTMLSelectElement>(null);
+  // A search left open on submit must not reclaim focus after the save.
+  if (disabled && searching) setSearching(false);
   // A record linked to several children still has just one ID.
   const choices = new Map(items.map((i) => [i.item, i.title]));
   if (value.picked && !choices.has(value.to))
@@ -77,7 +79,7 @@ export function Connect({
       >
         {searching ? "Close search" : "Search all planning records"}
       </button>
-      {searching && !disabled && (
+      {searching && (
         <div
           className="code-graph-target-search"
           onKeyDown={(e) => {
