@@ -10,6 +10,9 @@ import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
+import { DesignFocusView, type Stop } from "./DesignFocus";
+import { RecordPicker } from "./RecordPicker";
+import "./design-graph.css";
 import {
   CodeGraphCanvas,
   type DrawnEdge,
@@ -22,6 +25,7 @@ interface DesignNode {
   detail: string;
   type: "group" | "record" | "more" | "declaration";
   records: number;
+  conflict?: boolean;
   codeLinks: number;
 }
 interface DesignLevel {
@@ -124,6 +128,13 @@ export function DesignGraphView({
   /** Opens the code graph (for a record's code links). */
   onOpenCode: () => void;
 }) {
+  const [trail, setTrail] = useState<Stop[]>([]);
+  const focus = trail.at(-1);
+  const follow = (id: string) =>
+    setTrail((history) => [
+      ...history.slice(-49),
+      { id, incoming: 0, outgoing: 0 },
+    ]);
   const [level, setLevel] = useState<Level>(top);
   const [answer, setAnswer] = useState<{ key: string; value: Answer } | null>(
     null,
@@ -223,8 +234,10 @@ export function DesignGraphView({
     setSelected(null);
     if (node.type === "group")
       setLevel({ group: node.id, label: node.label, offset: 0 });
-    else if (node.type === "record") onOpenRecord(node.id);
-    else if (node.type === "declaration") {
+    else if (node.type === "record") {
+      if (node.conflict) onOpenRecord(node.id);
+      else follow(node.id);
+    } else if (node.type === "declaration") {
       const symbol = declared.find((s) => s.id === id);
       if (symbol) onOpenDeclaration(symbol.span);
     } else if (node.id === OTHERS)
@@ -240,29 +253,46 @@ export function DesignGraphView({
   const page = `${level.group}\u0000${level.offset}`;
   const choice =
     selected?.at === page && byId.has(selected.id) ? selected.id : null;
-  const choose = (id: string | null) =>
+  const choose = (id: string | null) => {
     setSelected(id === null ? null : { at: page, id });
+    const node = id ? byId.get(id) : undefined;
+    if (node?.type === "record" && !node.conflict) follow(node.id);
+  };
   const shownId = choice ?? data?.nodes[0]?.id ?? null;
   const chosen = shownId === null ? undefined : byId.get(shownId);
   return (
-    <section className="code-graph-view" aria-label="Design graph">
+    <section className="code-graph-view design-graph" aria-label="Design graph">
       <header className="code-graph-header">
         <div>
           <h1 className="view-title">Design graph</h1>
-          <nav aria-label="Graph level" className="code-graph-crumbs">
-            {level.group ? (
-              <>
-                <button className="text-link" onClick={() => setLevel(top)}>
-                  {top.label}
-                </button>
-                {" / "}
-                <strong aria-current="location">{level.label}</strong>
-              </>
-            ) : (
-              <strong aria-current="location">{top.label}</strong>
-            )}
-          </nav>
-          {data && (
+          {focus ? (
+            <nav aria-label="Graph history" className="design-history">
+              <button
+                className="text-link"
+                onClick={() => setTrail((t) => t.slice(0, -1))}
+              >
+                ← Back
+              </button>
+              <button className="text-link" onClick={() => setTrail([])}>
+                Return to {level.label}
+              </button>
+            </nav>
+          ) : (
+            <nav aria-label="Graph level" className="code-graph-crumbs">
+              {level.group ? (
+                <>
+                  <button className="text-link" onClick={() => setLevel(top)}>
+                    {top.label}
+                  </button>
+                  {" / "}
+                  <strong aria-current="location">{level.label}</strong>
+                </>
+              ) : (
+                <strong aria-current="location">{top.label}</strong>
+              )}
+            </nav>
+          )}
+          {!focus && data && (
             <p className="muted">
               {level.group
                 ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
@@ -270,109 +300,152 @@ export function DesignGraphView({
             </p>
           )}
         </div>
+        <DesignSearch follow={follow} />
       </header>
-      {error && <p className="message error-message">{error}</p>}
-      {shown && !shown.planned && (
-        <p className="message notice-message">
-          This project has no planning records yet. Plan records in
-          Architecture, or with an agent, to see them here.
-        </p>
+      {focus && (
+        <DesignFocusView
+          key={JSON.stringify(focus)}
+          stop={focus}
+          refresh={planningChanges}
+          follow={follow}
+          move={(next) => setTrail((t) => [...t.slice(0, -1), next])}
+          open={onOpenRecord}
+        />
       )}
-      {shown && shown.planned && !shown.current && (
-        <p className="message notice-message">
-          The plan's stored rows are being brought up to date; they are read
-          again after the next planning change.
-        </p>
-      )}
-      <div className="code-graph-body">
-        {drawn ? (
-          <CodeGraphCanvas
-            nodes={drawn.nodes}
-            edges={drawn.edges}
-            selected={choice}
-            shown={shownId}
-            showOpen={false}
-            planOnly={false}
-            onSelect={choose}
-            onOpen={open}
-          />
-        ) : (
-          !error &&
-          !(shown && (!shown.planned || !shown.current)) && (
-            <p className="code-graph-canvas muted" aria-busy="true">
-              Loading this level…
-            </p>
-          )
+      <div className="design-map" hidden={!!focus}>
+        {error && <p className="message error-message">{error}</p>}
+        {shown && !shown.planned && (
+          <p className="message notice-message">
+            This project has no planning records yet. Plan records in
+            Architecture, or with an agent, to see them here.
+          </p>
         )}
-        <div
-          className="code-graph-panel"
-          role="region"
-          aria-label="Design graph nodes"
-        >
-          {chosen && (
-            <div className="code-graph-selected">
-              <h2>{chosen.label}</h2>
-              <p className="muted">{chosen.detail}</p>
-              {chosen.codeLinks > 0 && (
-                <p>
-                  {chosen.codeLinks} code links{" "}
-                  <button className="text-link" onClick={onOpenCode}>
-                    Open the code graph
-                  </button>
-                </p>
-              )}
-              <button
-                className="button primary"
-                onClick={() => open(chosen.id)}
-              >
-                {chosen.type === "group"
-                  ? "Show its records"
-                  : chosen.type === "record"
-                    ? "Open in Architecture"
-                    : chosen.type === "declaration"
-                      ? "Open in the design editor"
-                      : "Show more"}
-              </button>
-            </div>
+        {shown && shown.planned && !shown.current && (
+          <p className="message notice-message">
+            The plan's stored rows are being brought up to date; they are read
+            again after the next planning change.
+          </p>
+        )}
+        <div className="code-graph-body">
+          {drawn ? (
+            <CodeGraphCanvas
+              nodes={drawn.nodes}
+              edges={drawn.edges}
+              selected={choice}
+              shown={shownId}
+              showOpen={false}
+              planOnly={false}
+              onSelect={choose}
+              onOpen={open}
+            />
+          ) : (
+            !error &&
+            !(shown && (!shown.planned || !shown.current)) && (
+              <p className="code-graph-canvas muted" aria-busy="true">
+                Loading this level…
+              </p>
+            )
           )}
-          <ul className="code-graph-list">
-            {(data?.nodes ?? []).map((n) => (
-              <li key={n.id}>
+          <div
+            className="code-graph-panel"
+            role="region"
+            aria-label="Design graph nodes"
+          >
+            {chosen && (
+              <div className="code-graph-selected">
+                <h2>{chosen.label}</h2>
+                <p className="muted">{chosen.detail}</p>
+                {chosen.codeLinks > 0 && (
+                  <p>
+                    {chosen.codeLinks} code links{" "}
+                    <button className="text-link" onClick={onOpenCode}>
+                      Open the code graph
+                    </button>
+                  </p>
+                )}
                 <button
-                  aria-pressed={shownId === n.id}
-                  onClick={() => choose(n.id)}
-                  onDoubleClick={() => open(n.id)}
+                  className="button primary"
+                  onClick={() => open(chosen.id)}
                 >
-                  <strong>{n.label}</strong>{" "}
-                  <span className="muted">
-                    {n.type === "group"
-                      ? `${n.records} records`
-                      : n.type === "more"
-                        ? ""
-                        : n.detail}
-                  </span>
+                  {chosen.type === "group"
+                    ? "Show its records"
+                    : chosen.type === "record"
+                      ? chosen.conflict
+                        ? "Open in Architecture"
+                        : "Explore record"
+                      : chosen.type === "declaration"
+                        ? "Open in the design editor"
+                        : "Show more"}
                 </button>
-              </li>
-            ))}
-          </ul>
-          {data && data.nextOffset !== null && (
-            <button
-              className="quiet-action"
-              onClick={() => setLevel({ ...level, offset: data.nextOffset! })}
-            >
-              {level.group ? "Next records" : "Next groups"}
-            </button>
-          )}
-          {data && data.offset > 0 && (
-            <button
-              className="quiet-action"
-              onClick={() => setLevel({ ...level, offset: 0 })}
-            >
-              Back to the first page
-            </button>
-          )}
+              </div>
+            )}
+            <ul className="code-graph-list">
+              {(data?.nodes ?? []).map((n) => (
+                <li key={n.id}>
+                  <button
+                    aria-pressed={shownId === n.id}
+                    onClick={() => choose(n.id)}
+                    onDoubleClick={() => open(n.id)}
+                  >
+                    <strong>{n.label}</strong>{" "}
+                    <span className="muted">
+                      {n.type === "group"
+                        ? `${n.records} records`
+                        : n.type === "more"
+                          ? ""
+                          : n.detail}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {data && data.nextOffset !== null && (
+              <button
+                className="quiet-action"
+                onClick={() => setLevel({ ...level, offset: data.nextOffset! })}
+              >
+                {level.group ? "Next records" : "Next groups"}
+              </button>
+            )}
+            {data && data.offset > 0 && (
+              <button
+                className="quiet-action"
+                onClick={() => setLevel({ ...level, offset: 0 })}
+              >
+                Back to the first page
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </section>
+  );
+}
+
+function DesignSearch({ follow }: { follow: (id: string) => void }) {
+  const [query, setQuery] = useState("");
+  return (
+    <div
+      className="design-search"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setQuery("");
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setQuery("");
+      }}
+    >
+      <RecordPicker
+        requireQuery
+        label="Search the design graph"
+        scope="planning"
+        placeholder="Find a function, module or type…"
+        value={query}
+        onChange={setQuery}
+        onPick={(record) => {
+          setQuery("");
+          follow(record.id);
+        }}
+      />
+    </div>
   );
 }

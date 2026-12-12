@@ -24,6 +24,7 @@ import type {
 } from "../shared/record-code-links.js";
 import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
+import { designFocus } from "./design-focus.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import {
   studioOverview,
@@ -39,6 +40,24 @@ export async function architectureReadRoutes({
   service,
   send,
 }: StudioRoute): Promise<boolean> {
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/design-focus"
+  ) {
+    const id = url.searchParams.get("id") ?? "";
+    const incoming = Number(url.searchParams.get("incoming") ?? 0);
+    const outgoing = Number(url.searchParams.get("outgoing") ?? 0);
+    if (
+      !id.startsWith("plan:") ||
+      id.length <= 5 ||
+      id.length > 125 ||
+      ![incoming, outgoing].every((n) => Number.isSafeInteger(n) && n >= 0)
+    )
+      throw new StudioError(400, "Invalid design graph record or page");
+    return send(
+      await designFocus(service.architecture, id, incoming, outgoing),
+    );
+  }
   if (
     req.method === "GET" &&
     url.pathname === "/api/architecture/design-graph"

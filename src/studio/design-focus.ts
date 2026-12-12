@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: MIT
+import { planRecord, readFresh } from "../architecture/plan-rows.js";
+import { StudioError } from "./errors.js";
+import {
+  open,
+  type ArchitectureAccess,
+} from "./service-architecture-access.js";
+
+export interface Neighbour {
+  id: string;
+  title: string;
+  kind: string;
+  relation: string;
+  unresolved: boolean;
+}
+
+const pageSize = 20;
+
+/** Resolve the selected record and one page on each side from one snapshot.
+ * A link can cross any number of group pages. Never infer callers from impact. */
+export async function designFocus(
+  access: ArchitectureAccess,
+  id: string,
+  incoming: number,
+  outgoing: number,
+) {
+  const store = await open(access);
+  if (!store) throw new StudioError(404, "No saved design.");
+  const db = store.db;
+  return readFresh(db, (fresh) => {
+    if (!fresh) throw new StudioError(409, "The design index is out of date.");
+    const lookup = db.prepare(
+      "SELECT title, kind FROM plan_records WHERE id = ? LIMIT 2",
+    );
+    const resolve = (key: string, relation: string): Neighbour => {
+      const rows = lookup.all(key.slice(5));
+      const found = rows.length === 1 ? rows[0] : undefined;
+      return {
+        id: key,
+        title: String(found?.title ?? key.slice(5)),
+        kind: String(found?.kind ?? "missing or ambiguous"),
+        relation,
+        unresolved: !found,
+      };
+    };
+    const item = planRecord(db, id.slice(5));
+    if (!item || resolve(id, "").unresolved)
+      throw new StudioError(
+        404,
+        "This record is missing or has several definitions. Open Architecture to check it.",
+      );
+    function page(query: string, offset: number) {
+      const rows = db
+        .prepare(
+          query + " ORDER BY priority, relation, neighbour LIMIT ? OFFSET ?",
+        )
+        .all({ id }, pageSize + 1, offset);
+      return {
+        previous: offset ? Math.max(0, offset - pageSize) : null,
+        items: rows
+          .slice(0, pageSize)
+          .map((r) => resolve(String(r.neighbour), String(r.relation))),
+        next: rows.length > pageSize ? offset + pageSize : null,
+      };
+    }
+    return {
+      id,
+      title: item.title,
+      kind: item.kind,
+      signature: item.location?.signature,
+      detail: item.detail,
+      parent: item.parent ? resolve(item.parent, "part of") : null,
+      incoming: page(
+        `SELECT source AS neighbour, kind AS relation, kind <> 'calls' AS priority
+        FROM plan_record_links WHERE target = $id`,
+        incoming,
+      ),
+      outgoing: page(
+        `SELECT target AS neighbour, kind AS relation, kind <> 'calls' AS priority
+        FROM plan_record_links WHERE source = $id AND substr(target,1,5)='plan:'
+        UNION ALL SELECT 'plan:' || id, 'contains', 0 FROM plan_records WHERE parent = $id`,
+        outgoing,
+      ),
+    };
+  });
+}
+
+export type DesignFocus = Awaited<ReturnType<typeof designFocus>>;

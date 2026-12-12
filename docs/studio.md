@@ -67,6 +67,12 @@ type/event-machine cards now edit existing field/payload types, state values,
 event conditions/updates and invariants. Structural additions/removals and finite
 state bounds still use Text.
 
+## Explore a planned function
+
+In **Design graph**, search for a function or select it inside a group.
+Follow **Called by** or **Calls** across modules. **Back** retraces your steps.
+Choose **Open in Architecture** to edit the record or inspect its evidence.
+
 ## See the code as a graph
 
 **Code graph** shows the last `pymtheg graph index` of the project one level at
