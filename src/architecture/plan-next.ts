@@ -12,6 +12,7 @@
  * it waits for, and each member names its cycle; a record that only waits
  * for a cycle is not in it. The cycles are listed, never hidden. Progress is the version's own (as status
  * judges it); the list is paged. */
+import { createHash } from "node:crypto";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
 import { batchedReads } from "./plan-status.js";
@@ -70,6 +71,8 @@ export interface NextItem {
 export interface PlanNext {
   schema: typeof planVersionsSchema;
   revision: string;
+  /** The full sequence of IDs, when Studio browses more than one page. */
+  orderDigest?: string;
   /** The open version, or null when none is open. */
   version: string | null;
   total: number;
@@ -83,6 +86,7 @@ export interface PlanNext {
 export interface PlanNextInput extends CodeLinkOptions {
   offset?: number;
   limit?: number;
+  includeOrderDigest?: boolean;
 }
 
 /**
@@ -184,7 +188,14 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
             order.push({ item: entry.item, group: entry.group, state });
         }
       }
-      return buildOrder(plan, open.id, order, offset, limit);
+      return buildOrder(
+        plan,
+        open.id,
+        order,
+        offset,
+        limit,
+        input.includeOrderDigest,
+      );
     }),
   );
 }
@@ -206,6 +217,7 @@ export function buildOrder(
   order: readonly ToBuild[],
   offset: number,
   limit: number,
+  includeOrderDigest = false,
 ): PlanNext {
   const empty: PlanNext = {
     schema: planVersionsSchema,
@@ -335,6 +347,12 @@ export function buildOrder(
     .sort((x, y) => position.get(x[0]!)! - position.get(y[0]!)!);
   for (const part of cycles) for (const item of part) cycleOf.set(item, part);
   const sequence = [...placed, ...leftOrder];
+  // Code edits can swap records across a page boundary without changing
+  // the plan revision or how many records are left to build.
+  const digest =
+    includeOrderDigest && sequence.length > limit ? createHash("sha256") : null;
+  if (digest)
+    for (const item of sequence) digest.update(JSON.stringify(item) + "\n");
   const title = (item: string) => plan.records.record(item)?.title ?? "";
   const items = sequence.slice(offset, offset + limit).map((item) => {
     const record = plan.records.record(item);
@@ -367,6 +385,7 @@ export function buildOrder(
   });
   return {
     ...empty,
+    ...(digest ? { orderDigest: digest.digest("hex").slice(0, 16) } : {}),
     total: sequence.length,
     ready: order.filter((o) => !waits.get(o.item)!.size).length,
     items,
