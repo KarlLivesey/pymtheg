@@ -67,6 +67,9 @@ test("C: read_source says it reads design files only and refuses code with that 
     assert.match(message, /your own file tools/);
     const ok = await s.call("read_source", { file: "d.pym", limit: 1 });
     assert.deepEqual(ok.lines, ["machine Counter {"]);
+    assert.equal(ok.totalLines, 6);
+    const tail = await s.call("read_source", { file: "d.pym", startLine: 5 });
+    assert.deepEqual(tail.lines, ["}", ""]);
   }));
 
 test("D and H: refusals name the accepted arguments; project_info says files are design files", async () =>
