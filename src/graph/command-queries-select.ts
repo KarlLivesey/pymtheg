@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { SqliteGraphStore } from "./store.js";
+import { canSuggestSelector } from "../shared/selector-suggestions.js";
 import { lineOffset, lineRange, type Located } from "./command-locations.js";
 import type { GraphSymbol } from "./types.js";
 import type { QueryView } from "./command-queries-view.js";
@@ -182,7 +183,7 @@ export function nearMatches(
   { located }: QueryView,
   input: string,
 ): (GraphSymbol & Located)[] {
-  if (/^symbol:/.test(input) || /:\d+(?::\d+)?$/.test(input)) return [];
+  if (!canSuggestSelector(input)) return [];
   const parts = (value: string) => {
     let text = value.trim();
     for (let before = ""; before !== text; ) {
