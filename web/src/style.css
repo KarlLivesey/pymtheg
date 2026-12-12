@@ -3376,6 +3376,15 @@ select {
   overflow-wrap: anywhere;
 }
 
+.attachment-files {
+  max-height: 12rem;
+  overflow: auto;
+  padding: 4px;
+}
+.attachment-page h3 {
+  scroll-margin-bottom: 9rem;
+  overflow-wrap: anywhere;
+}
 .attachment-page pre {
   max-height: 24rem;
   overflow: auto;

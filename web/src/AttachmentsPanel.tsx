@@ -135,24 +135,17 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
           ) : (
             <p role="status">Checking attachments…</p>
           ))}
-        {attachments?.map((a) => (
-          <button
-            key={a.sourceId + "\0" + a.path}
-            className="architecture-row"
-            aria-current={selection?.attachment === a || undefined}
-            onClick={() => select({ attachment: a })}
-          >
-            <strong>{a.path}</strong>
-            <small>
-              {a.bytes.toLocaleString()} bytes · {stateText[a.state]} · from{" "}
-              {a.source}
-            </small>
-          </button>
-        ))}
+        {attachments && (
+          <AttachmentList
+            attachments={attachments}
+            selected={selection?.attachment}
+            onSelect={(attachment) => select({ attachment })}
+          />
+        )}
         {busy && <p role="status">Reading attachment…</p>}
         {selection && page && (
           <section className="attachment-page" aria-label="Attachment page">
-            <h3>
+            <h3 ref={revealAttachment}>
               {page.path} <small>from {page.source}</small>
             </h3>
             {page.text === null ? (
@@ -199,5 +192,105 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         )}
       </section>
     </details>
+  );
+}
+
+const filesPerPage = 25;
+
+// Leave the reader where they are if they moved on while the file loaded.
+function revealAttachment(heading: HTMLHeadingElement | null) {
+  const selected = heading
+    ?.closest("details")
+    ?.querySelector(".attachment-files [aria-current]");
+  if (heading && selected === document.activeElement)
+    heading.scrollIntoView({ block: "nearest" });
+}
+
+function AttachmentList({
+  attachments,
+  selected,
+  onSelect,
+}: {
+  attachments: Attachment[];
+  selected: Attachment | undefined;
+  onSelect: (attachment: Attachment) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  const term = query.trim().toLowerCase();
+  const matches = term
+    ? attachments.filter((a) =>
+        [a.path, a.source, a.sourceId].some((value) =>
+          value.toLowerCase().includes(term),
+        ),
+      )
+    : attachments;
+  const end = Math.min(offset + filesPerPage, matches.length);
+  return (
+    <>
+      {attachments.length > 1 && (
+        <label>
+          Filter attachments by path or source
+          <input
+            type="search"
+            className="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOffset(0);
+            }}
+          />
+        </label>
+      )}
+      {(term || matches.length > filesPerPage) && (
+        <div className="attachment-pager">
+          <span className="muted" role="status">
+            {matches.length
+              ? `${offset + 1}–${end} of ${matches.length}`
+              : "No matching attachments"}
+          </span>
+          {matches.length > filesPerPage && (
+            <>
+              <button
+                className="text-link"
+                aria-disabled={!offset}
+                onClick={() => offset && setOffset(offset - filesPerPage)}
+              >
+                Previous files
+              </button>
+              <button
+                className="text-link"
+                aria-disabled={end === matches.length}
+                onClick={() => end < matches.length && setOffset(end)}
+              >
+                Next files
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <ul
+        key={offset + ":" + term}
+        className="architecture-rows attachment-files"
+        role="list"
+        aria-label="Attachment files"
+      >
+        {matches.slice(offset, end).map((a) => (
+          <li key={a.sourceId + "\0" + a.path}>
+            <button
+              className="architecture-row"
+              aria-current={selected === a || undefined}
+              onClick={() => onSelect(a)}
+            >
+              <strong>{a.path}</strong>
+              <small>
+                {a.bytes.toLocaleString()} bytes · {stateText[a.state]} · from{" "}
+                {a.source}
+              </small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
