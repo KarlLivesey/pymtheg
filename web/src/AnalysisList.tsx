@@ -2,22 +2,29 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useChanged } from "./useChanged";
 
-// Pass the report's array or a memoised selection. A new selection resets the page.
+// A new selection resets to the page containing initialRow, normally the first.
 export function useAnalysisPage<T>({
   label,
   rows,
   pageSize,
+  initialRow = 0,
   onMove,
   showLabel,
 }: {
   label: string;
   rows: readonly T[];
   pageSize: number;
+  initialRow?: number;
   onMove?: () => void;
   showLabel?: boolean;
 }) {
-  const [start, setStart] = useState(0);
-  if (useChanged([rows]) && start) setStart(0);
+  const initialStart =
+    initialRow > 0 && initialRow < rows.length
+      ? Math.floor(initialRow / pageSize) * pageSize
+      : 0;
+  const [start, setStart] = useState(initialStart);
+  if (useChanged([rows, initialRow, pageSize]) && start !== initialStart)
+    setStart(initialStart);
   const end = Math.min(start + pageSize, rows.length);
   function move(to: number) {
     if (to < 0 || to >= rows.length) return;
