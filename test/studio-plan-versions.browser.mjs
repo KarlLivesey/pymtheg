@@ -553,6 +553,8 @@ try {
   await adding.getByLabel("Criterion title").fill("Complete");
   await adding.getByLabel("Most points").fill("5");
   await adding.getByLabel("Points a target needs").fill("4");
+  await adding.getByLabel("Threshold target").selectOption("R2");
+  await adding.getByLabel("Points for this target").fill("5");
   await adding
     .getByLabel("Design documents under review")
     .fill("requirements.md");
@@ -563,7 +565,7 @@ try {
   );
   await gate.getByLabel("Target ID").fill("r2");
   await expect(gate.getByRole("listitem")).toContainText(
-    "R2 waiting for reviewers",
+    "R2 waiting for reviewers · needs 5",
   );
   await gate.getByLabel("Target status").selectOption("disputed");
   await expect(gate.getByRole("status")).toHaveText("No matching targets");
@@ -584,6 +586,7 @@ try {
   const folderGate = await inFolder();
   assert.equal(folderGate?.title, "Design review");
   assert.equal(folderGate?.threshold, 4);
+  assert.equal(folderGate?.targetThresholds, undefined);
   const overMcp = await reviewAnswer(
     options,
     { op: "status", gate: "design" },

@@ -49,21 +49,40 @@ export function ReviewGateForm({
     [threshold, setThreshold] = useState(String(gate?.threshold ?? "")),
     [reviewers, setReviewers] = useState(String(gate?.reviewers ?? 1)),
     [inputs, setInputs] = useState(gate?.inputs.join(", ") ?? "");
+  const [selected, setSelected] = useState("");
+  const [overrides, setOverrides] = useState(
+    () =>
+      new Map(
+        Object.entries(gate?.targetThresholds ?? {}).map(([key, n]) => [
+          key,
+          String(n),
+        ]),
+      ),
+  );
+  const targetIds = list(targets);
+  const choices = new Set(targetIds);
+  const target = choices.has(selected) ? selected : "";
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // Keep drafts while the target list is being typed, but only save the
+    // thresholds of records still in the gate.
+    const thresholds = [...overrides].filter(([key]) => choices.has(key));
     onSave({
       id: id.trim(),
       title: title.trim(),
-      targets: list(targets),
+      targets: targetIds,
       criteria: criteria.map((c) => ({
         id: c.id.trim(),
         title: c.title.trim(),
         max: Number(c.max),
       })),
       threshold: Number(threshold),
-      // Kept as they are: per-target thresholds are set over MCP.
-      ...(gate?.targetThresholds
-        ? { targetThresholds: gate.targetThresholds }
+      ...(thresholds.length
+        ? {
+            targetThresholds: Object.fromEntries(
+              thresholds.map(([key, points]) => [key, Number(points)]),
+            ),
+          }
         : {}),
       reviewers: Number(reviewers),
       inputs: list(inputs),
@@ -170,6 +189,38 @@ export function ReviewGateForm({
           onChange={(e) => setThreshold(e.target.value)}
         />
       </label>{" "}
+      <fieldset disabled={busy || !choices.size}>
+        <legend>Individual thresholds (optional)</legend>
+        <label>
+          Threshold target{" "}
+          <select value={target} onChange={(e) => setSelected(e.target.value)}>
+            <option value="">Choose a target</option>
+            {[...choices].map((key) => (
+              <option key={key} value={key}>
+                {key}
+                {overrides.has(key) ? ` (${overrides.get(key)} points)` : ""}
+              </option>
+            ))}
+          </select>
+        </label>{" "}
+        <label>
+          Points for this target{" "}
+          <input
+            type="number"
+            min={0}
+            step={1}
+            disabled={!target}
+            value={overrides.get(target) ?? ""}
+            onChange={(e) => {
+              const next = new Map(overrides);
+              if (e.target.value === "") next.delete(target);
+              else next.set(target, e.target.value);
+              setOverrides(next);
+            }}
+          />
+        </label>{" "}
+        Leave blank to use the gate default.
+      </fieldset>
       <label>
         Independent reviewers{" "}
         <input
