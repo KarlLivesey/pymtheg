@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 import { useMemo, useState } from "react";
-import { compareCost, compareReports } from "../../src/reporting/compare";
+import {
+  compareCost,
+  compareReports,
+  costMaximum,
+  matchCosts,
+} from "../../src/reporting/compare";
+import type { AnalysisResult } from "../../src/reporting/report";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { AnalysisList } from "./AnalysisList";
 import { ComparisonFiles } from "./ComparisonFiles";
-import { comparisonLabel } from "./app-helpers";
+import { comparisonLabel, relativePath } from "./app-helpers";
 export function CompareView({
   root,
   current,
@@ -42,18 +48,18 @@ export function CompareView({
     current?.request.file !== previous?.request.file;
   const differentEntry =
     a?.session.entry && b?.session.entry && a.session.entry !== b.session.entry;
-  const work = useMemo(() => {
-    if (!a || !b) return [];
-    const previousCosts = new Map(
-      b.results
-        .filter((r) => r.analysisKind === "cost")
-        .map((r) => [r.propertyId, r]),
-    );
-    return a.results
-      .filter(
-        (r) => r.analysisKind === "cost" && previousCosts.has(r.propertyId),
-      )
-      .map((r) => ({ r, c: compareCost(r, previousCosts.get(r.propertyId)!) }));
+  const { work, singles } = useMemo(() => {
+    const work: { r: AnalysisResult; c: ReturnType<typeof compareCost> }[] = [];
+    const singles: { result: AnalysisResult; side: "current" | "previous" }[] =
+      [];
+    if (a && b)
+      matchCosts(
+        a,
+        b,
+        (r, prior) => work.push({ r, c: compareCost(r, prior) }),
+        (result, side) => singles.push({ result, side }),
+      );
+    return { work, singles };
   }, [a, b]);
   const changes = useMemo(
     () => work.filter(({ c }) => !c.comparable || c.difference !== "0"),
@@ -168,7 +174,7 @@ export function CompareView({
             <p>
               {!work.length
                 ? "No matching work estimates are available in both runs."
-                : "No changed work bounds under matching assumptions."}
+                : "The paired work estimates have unchanged bounds."}
             </p>
           )}
           <AnalysisList label="Work comparison pages" rows={shown}>
@@ -209,6 +215,37 @@ export function CompareView({
               );
             }}
           </AnalysisList>
+          {singles.length > 0 && (
+            <section aria-label="Work estimates in one run">
+              <h3>Work estimates in one run ({singles.length})</h3>
+              <p>
+                A missing estimate can reflect different check coverage. It does
+                not mean zero work.
+              </p>
+              <AnalysisList label="Unpaired work pages" rows={singles}>
+                {({ result, side }, i) => (
+                  <article className="comparison-file" key={i}>
+                    <strong>
+                      {relativePath(root, result.propertyId).replace(
+                        /\/cost\/([^/]+)$/,
+                        " · $1",
+                      )}
+                    </strong>
+                    <span>
+                      {side === "current"
+                        ? "Current run only"
+                        : "Previous run only"}{" "}
+                      · {result.completion}
+                    </span>
+                    <span>
+                      Reported maximum:{" "}
+                      {costMaximum(result)?.toString() ?? "unknown"}
+                    </span>
+                  </article>
+                )}
+              </AnalysisList>
+            </section>
+          )}
           <h3>New findings</h3>
           {comparison.added.length ? (
             <AnalysisList label="New finding pages" rows={comparison.added}>

@@ -14,6 +14,16 @@ const stable = (v: unknown): string =>
           )
         : value,
   );
+export function costMaximum(result: AnalysisResult) {
+  const value = object(result.witnessOrDerivation)
+    ? result.witnessOrDerivation.maximum
+    : null;
+  return typeof value === "bigint"
+    ? value
+    : typeof value === "string" && /^\d+$/.test(value)
+      ? BigInt(value)
+      : null;
+}
 export function compareCost(current: AnalysisResult, previous: AnalysisResult) {
   const a = object(current.witnessOrDerivation)
       ? current.witnessOrDerivation
@@ -34,14 +44,8 @@ export function compareCost(current: AnalysisResult, previous: AnalysisResult) {
     stable([...previous.assumptions].sort())
   )
     reasons.push("Different cost assumptions");
-  const integer = (v: unknown) =>
-    typeof v === "bigint"
-      ? v
-      : typeof v === "string" && /^\d+$/.test(v)
-        ? BigInt(v)
-        : null;
-  const av = integer(a.maximum),
-    bv = integer(b.maximum);
+  const av = costMaximum(current),
+    bv = costMaximum(previous);
   if (av === null || bv === null)
     reasons.push("A numeric work bound is unavailable");
   return {
@@ -58,6 +62,35 @@ export function compareCost(current: AnalysisResult, previous: AnalysisResult) {
         : null,
   };
 }
+/** Match in current report order. A missing estimate has no numeric difference. */
+export function matchCosts(
+  current: Report,
+  previous: Report,
+  pair: (result: AnalysisResult, prior: AnalysisResult, index: number) => void,
+  single?: (result: AnalysisResult, side: "current" | "previous") => void,
+) {
+  const unmatched = new Map<string, AnalysisResult>();
+  for (const result of previous.results)
+    if (result.analysisKind === "cost")
+      unmatched.set(result.propertyId, result);
+  let total = 0;
+  let currentOnly = 0;
+  for (const result of current.results) {
+    if (result.analysisKind !== "cost") continue;
+    const prior = unmatched.get(result.propertyId);
+    if (!prior) {
+      currentOnly++;
+      single?.(result, "current");
+      continue;
+    }
+    unmatched.delete(result.propertyId);
+    pair(result, prior, total++);
+  }
+  if (single)
+    for (const result of unmatched.values()) single(result, "previous");
+  return { total, currentOnly, previousOnly: unmatched.size };
+}
+
 export function compareReports(current: Report, previous: Report) {
   return {
     ...compareReportContext(current, previous),
