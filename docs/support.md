@@ -527,6 +527,9 @@ Select a reviewer's total in Studio to see the points for each criterion and
 the supporting evidence. When reviewers disagree, choose **Reconcile** to record
 the agreed total. Select that total to see who made the decision and why.
 The original scores remain visible.
+Over MCP, use `review` with `op: detail`, the revision and gate path from status,
+the target and a zero-based index in its totals (or `decision` for the agreed
+total). For longer evidence or reasons, pass `nextOffset` as the next `offset`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 

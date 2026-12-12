@@ -23,7 +23,11 @@ import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder } from "../architecture/plan-next.js";
 import { driftTitles } from "../studio/drift-titles.js";
 import { driftView } from "./plan-drift-view.js";
-import { reviewAnswer, reviewInputSchema } from "./plan-reviews.js";
+import {
+  isReviewRead,
+  reviewAnswer,
+  reviewInputSchema,
+} from "./plan-reviews.js";
 import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
@@ -416,10 +420,9 @@ export function registerPlanVersionTools(
     },
     async (a, ctx) => {
       // Changes run in the connection's planning-write order (item 11).
-      // A review change writes like the other changes; its status reads.
       const writes =
         changing.has(a.action) ||
-        (a.action === "review" && !!a.review && a.review.op !== "status");
+        (a.action === "review" && !!a.review && !isReviewRead(a.review));
       const slot = writes
         ? agentWorkspace.reservePlanningWrite(workspace)
         : null;

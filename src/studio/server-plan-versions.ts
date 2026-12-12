@@ -12,7 +12,7 @@ import {
   reviewStatus,
   reviewScore,
 } from "../architecture/review-gate-store.js";
-import { reviewInputSchema } from "../mcp/plan-reviews.js";
+import { isReviewRead, reviewInputSchema } from "../mcp/plan-reviews.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
@@ -197,7 +197,7 @@ export function planVersionRoutes(
         url.pathname === "/api/plan-versions/reviews"
       ) {
         const parsed = reviewInputSchema.safeParse(await body(req));
-        if (!parsed.success || parsed.data.op === "status")
+        if (!parsed.success || isReviewRead(parsed.data))
           throw new StudioError(
             400,
             parsed.success
