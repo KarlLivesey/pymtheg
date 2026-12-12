@@ -31,6 +31,9 @@ export interface DesignNode {
   type: "group" | "record" | "more";
   /** Records in the group (1 for a record). */
   records: number;
+  conflict?: boolean;
+  /** The root record kind of a group, if it has one. */
+  rootKind?: string;
   /** Active code links of its records. */
   codeLinks: number;
 }
@@ -43,6 +46,9 @@ export interface DesignEdge {
 export interface DesignLevel {
   /** The group shown, or null for the top level. */
   group: string | null;
+  /** A unique root, even on a page that does not include its record. */
+  rootKind?: string;
+  rootTitle?: string;
   nodes: DesignNode[];
   edges: DesignEdge[];
   /** Groups (top level) or records (a group) in all. */
@@ -54,24 +60,24 @@ export interface DesignLevel {
 
 /**
  * Each plan row's group (`g`: `document`, `position`, `id`, `grp`): its
- * top-level record's `plan:<id>` when that record has parts, otherwise
+ * top-level record's `plan:<id>` for a module or a record with parts, otherwise
  * `folder:<the plan folder>`. A record whose parent is not a record starts
  * its own tree. Rows and trees are kept by place (`at`, `place`: the root's
  * document and position), so two definitions of one ID both count.
  */
 const groups = `WITH RECURSIVE
-up(document, position, id, root, at, place) AS (
-  SELECT p.document, p.position, p.id, 'plan:' || p.id, p.document, p.position
+up(document, position, id, root, at, place, is_module) AS (
+  SELECT p.document, p.position, p.id, 'plan:' || p.id, p.document, p.position, p.kind = 'module'
   FROM plan_records p
   WHERE p.parent IS NULL
     OR NOT EXISTS (SELECT 1 FROM plan_records q WHERE q.id = substr(p.parent, 6))
   UNION
-  SELECT p.document, p.position, p.id, up.root, up.at, up.place
+  SELECT p.document, p.position, p.id, up.root, up.at, up.place, up.is_module
   FROM up JOIN plan_records p ON p.parent = 'plan:' || up.id
 ),
 g AS (
   SELECT document, position, id,
-    CASE WHEN COUNT(*) OVER (PARTITION BY at, place) > 1 THEN root
+    CASE WHEN is_module OR COUNT(*) OVER (PARTITION BY at, place) > 1 THEN root
       ELSE 'folder:' || rtrim(document, replace(document, '/', '')) END AS grp
   FROM up
 )`;
@@ -141,6 +147,14 @@ function codeLinksBy(
   );
 }
 
+function groupRoot(db: DatabaseSync, group: string) {
+  if (!group.startsWith("plan:")) return;
+  const rows = db
+    .prepare("SELECT kind, title FROM plan_records WHERE id = ? LIMIT 2")
+    .all(group.slice(5));
+  return rows.length === 1 ? rows[0] : undefined;
+}
+
 /** A group's name and what it holds. */
 function groupNode(
   db: DatabaseSync,
@@ -148,24 +162,24 @@ function groupNode(
   records: number,
   codeLinks: number,
 ): DesignNode {
+  const count = records === 1 ? "1 record" : records + " records";
   if (grp.startsWith("folder:")) {
     const folder = grp.slice(7).replace(/\/$/, "") || "(top)";
     return {
       id: grp,
       label: `Loose records in ${folder}`,
-      detail: `${records} records without parts`,
+      detail: `${count} without parts`,
       type: "group",
       records,
       codeLinks,
     };
   }
-  const root = db
-    .prepare("SELECT kind, title FROM plan_records WHERE id = ? LIMIT 1")
-    .get(grp.slice(5));
+  const root = groupRoot(db, grp);
   return {
     id: grp,
     label: root ? String(root.title) : grp.slice(5),
-    detail: `${root ? String(root.kind) : "record"} ${grp.slice(5)} · ${records} records`,
+    ...(root ? { rootKind: String(root.kind) } : {}),
+    detail: `${root ? String(root.kind) : "record"} ${grp.slice(5)} · ${count}`,
     type: "group",
     records,
     codeLinks,
@@ -331,6 +345,7 @@ function groupLevel(
       label: String(r.title),
       detail: `${String(r.kind)} ${String(r.id)}`,
       type: "record",
+      ...(Number(r.repeated) === 1 ? { conflict: true } : {}),
       records: 1,
       codeLinks: 0,
     };
@@ -483,8 +498,12 @@ function groupLevel(
       records: Math.max(0, total - page.length),
       codeLinks: code.get(MORE) ?? 0,
     });
+  const root = total ? groupRoot(db, group) : undefined;
   return {
     group,
+    ...(root
+      ? { rootKind: String(root.kind), rootTitle: String(root.title) }
+      : {}),
     nodes,
     edges: [...edges.values()],
     total,

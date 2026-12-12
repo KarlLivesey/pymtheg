@@ -133,6 +133,7 @@ const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
   note: "detail",
   kind: "kind",
   acceptance: "acceptance",
+  functionDesign: "functionDesign",
   owner: "owner",
   parent: "parent",
   requires: "requires",

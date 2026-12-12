@@ -4,6 +4,7 @@
  * added or removed, applied to the native plan's items in the same
  * checkpoint as the version change. */
 import { newPlanItem } from "./planning.js";
+import { functionDesignOf, type FunctionDesign } from "./function-design.js";
 import { parentLoops } from "./planning-integrity.js";
 import { refusedStatus } from "./plan-status.js";
 import { PlanVersionError } from "./plan-versions.js";
@@ -21,6 +22,7 @@ export interface PlanRecordInput {
   kind?: PlanItem["kind"] | undefined;
   /** How we will know it is done; replaces the old text. */
   acceptance?: string | undefined;
+  functionDesign?: FunctionDesign | null | undefined;
   owner?: string | undefined;
   /** The record this one is part of (`R1` or `plan:R1`); null removes it. */
   parent?: string | null | undefined;
@@ -64,6 +66,7 @@ const changesRecord = (input: PlanRecordInput) =>
   input.note !== undefined ||
   input.kind !== undefined ||
   input.acceptance !== undefined ||
+  input.functionDesign !== undefined ||
   input.owner !== undefined ||
   input.parent !== undefined ||
   input.requires !== undefined ||
@@ -215,6 +218,16 @@ export function planRecords(
     if (input.title?.trim()) record.title = input.title.trim();
     if (input.note !== undefined) record.detail = input.note;
     if (input.acceptance !== undefined) record.acceptance = input.acceptance;
+    if (input.functionDesign !== undefined) {
+      if (record.functionDesign !== undefined && !functionDesignOf(record))
+        throw new PlanVersionError(
+          "invalid-input",
+          `${id} already uses functionDesign for other data. Nothing was saved.`,
+          [id],
+        );
+      if (input.functionDesign === null) delete record.functionDesign;
+      else record.functionDesign = input.functionDesign;
+    }
     if (input.owner?.trim()) record.owner = input.owner.trim();
     if (input.fromHeading) record.fromHeading = input.fromHeading;
     for (const gone of input.disconnect ?? []) {

@@ -3,44 +3,34 @@
 // parts, and each plan folder's loose records) with their connections
 // counted by kind, then one group's records a page at a time; beside them
 // the design files' declarations (machines, interfaces, flows, …) with the
-// dependencies the latest check found. Drawn by the code graph's canvas;
-// the same nodes are listed beside it.
+// dependencies the latest check found. Both layouts use the same level.
 import { useEffect, useMemo, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { SymbolView } from "../../src/studio/protocol";
-import { api } from "./api";
+import { api, rememberView } from "./api";
+import {
+  followRecord,
+  type DesignPosition,
+  type Stop,
+} from "./design-position";
+import { canAddFunction, type RecordAction } from "./useGraphEditor";
+import { DesignFocusView, useDesignFocus } from "./DesignFocus";
+import { RecordPicker } from "./RecordPicker";
+import "./design-graph.css";
 import {
   CodeGraphCanvas,
   type DrawnEdge,
   type DrawnNode,
 } from "./CodeGraphCanvas";
 
-interface DesignNode {
-  id: string;
-  label: string;
-  detail: string;
-  type: "group" | "record" | "more" | "declaration";
-  records: number;
-  codeLinks: number;
-}
-interface DesignLevel {
-  group: string | null;
-  nodes: DesignNode[];
-  edges: { from: string; to: string; kinds: Record<string, number> }[];
-  total: number;
-  offset: number;
-  nextOffset: number | null;
-}
+import { DesignBoard, type DesignLevel, type DesignNode } from "./DesignBoard";
+
 type Answer =
   | { planned: false }
   | { planned: true; current: false }
   | { planned: true; current: true; level: DesignLevel };
-interface Level {
-  group: string;
-  label: string;
-  offset: number;
-}
+type Level = DesignPosition["level"];
 const top: Level = { group: "", label: "All groups", offset: 0 };
 /** The group of the design files' declarations, made here from the run. */
 const DESIGN = "design:files";
@@ -104,6 +94,7 @@ function designFilesLevel(
 }
 
 export function DesignGraphView({
+  start,
   planningChanges,
   symbols,
   dependencies,
@@ -111,6 +102,7 @@ export function DesignGraphView({
   onOpenCode,
   onOpenDeclaration,
 }: {
+  start: DesignPosition | null;
   /** Counts planning store changes: a change reads the level again. */
   planningChanges: number;
   /** The design files' declarations and dependencies, from the latest run. */
@@ -118,29 +110,49 @@ export function DesignGraphView({
   dependencies: Report["dependencies"];
   /** Opens a design file declaration in the design editor. */
   onOpenDeclaration: (span: Span) => void;
-  /** Opens a record (its entity ID, `plan:R1`, or `plan:R1@…` for one of
-   * several definitions) in Architecture. */
-  onOpenRecord: (entity: string) => void;
+  /** Open or create a planning record and keep the way back to the graph. */
+  onOpenRecord: (action: RecordAction, position: DesignPosition) => void;
   /** Opens the code graph (for a record's code links). */
   onOpenCode: () => void;
 }) {
-  const [level, setLevel] = useState<Level>(top);
+  const [network, setNetwork] = useState(start?.network ?? false);
+  const [trail, setTrail] = useState<Stop[]>(start?.trail ?? []);
+  const focus = trail.at(-1);
+  const follow = (id: string) =>
+    setTrail((history) => followRecord(history, id));
+  const [level, setLevel] = useState<Level>(start?.level ?? top);
+  const focusRead = useDesignFocus(focus, level.group, planningChanges);
   const [answer, setAnswer] = useState<{ key: string; value: Answer } | null>(
     null,
   );
   const [error, setError] = useState("");
   // The node a user chose, with the level and page it was chosen on.
-  const [selected, setSelected] = useState<{
-    at: string;
-    id: string;
-  } | null>(null);
+  const page = `${level.group}\u0000${level.offset}`;
+  const [selected, setSelected] = useState<{ at: string; id: string } | null>(
+    start?.selectedId ? { at: page, id: start.selectedId } : null,
+  );
+  const selectedId = selected?.at === page ? selected.id : null;
+  useEffect(() => {
+    const designPosition: DesignPosition = {
+      level,
+      network,
+      trail,
+      selectedId,
+    };
+    rememberView("design-graph", true, { designPosition });
+  }, [level, network, trail, selectedId]);
+  const inspect = (action: RecordAction) =>
+    onOpenRecord(action, { level, network, trail, selectedId });
   const key = `${level.group}\u0000${level.offset}\u0000${planningChanges}`;
   const declared = useMemo(
     () => symbols.filter((s) => s.kind !== "type"),
     [symbols],
   );
+  // Grouping walks the whole plan. Wait until the map is visible and
+  // reuse its current page when returning from an unchanged record.
+  const needsPage = !focus && level.group !== DESIGN && answer?.key !== key;
   useEffect(() => {
-    if (level.group === DESIGN) return;
+    if (!needsPage) return;
     const cancel = new AbortController();
     const query = new URLSearchParams({
       group: level.group,
@@ -156,7 +168,7 @@ export function DesignGraphView({
           setError(e instanceof Error ? e.message : String(e));
       });
     return () => cancel.abort();
-  }, [key, level]);
+  }, [key, level, needsPage]);
   const shown = answer?.key === key ? answer.value : null;
   const data = useMemo((): DesignLevel | null => {
     if (level.group === DESIGN)
@@ -164,7 +176,16 @@ export function DesignGraphView({
     const planLevel =
       shown && shown.planned && shown.current ? shown.level : null;
     // At the top, the design files are one group beside the plan's.
-    if (level.group || !declared.length) return planLevel;
+    if (level.group) return planLevel;
+    // Lead with the application's modules. Keep every group on its original page.
+    const groups = planLevel && {
+      ...planLevel,
+      nodes: [...planLevel.nodes].sort(
+        (a, b) =>
+          Number(b.rootKind === "module") - Number(a.rootKind === "module"),
+      ),
+    };
+    if (!declared.length) return groups;
     if (!planLevel && !(shown && !shown.planned)) return null;
     const files: DesignNode = {
       id: DESIGN,
@@ -174,11 +195,11 @@ export function DesignGraphView({
       records: declared.length,
       codeLinks: 0,
     };
-    return planLevel
+    return groups
       ? {
-          ...planLevel,
-          nodes: [files, ...planLevel.nodes],
-          total: planLevel.total + 1,
+          ...groups,
+          nodes: [...groups.nodes, files],
+          total: groups.total + 1,
         }
       : {
           group: null,
@@ -190,7 +211,7 @@ export function DesignGraphView({
         };
   }, [level, declared, dependencies, shown]);
   const drawn = useMemo(() => {
-    if (!data) return null;
+    if (!data || !network) return null;
     const nodes: DrawnNode[] = data.nodes.map((n) => ({
       id: n.id,
       label: n.label,
@@ -212,7 +233,7 @@ export function DesignGraphView({
       planned: true,
     }));
     return { nodes, edges };
-  }, [data]);
+  }, [data, network]);
   const byId = useMemo(
     () => new Map((data?.nodes ?? []).map((n) => [n.id, n])),
     [data],
@@ -223,8 +244,10 @@ export function DesignGraphView({
     setSelected(null);
     if (node.type === "group")
       setLevel({ group: node.id, label: node.label, offset: 0 });
-    else if (node.type === "record") onOpenRecord(node.id);
-    else if (node.type === "declaration") {
+    else if (node.type === "record") {
+      if (node.conflict) inspect({ id: node.id });
+      else follow(node.id);
+    } else if (node.type === "declaration") {
       const symbol = declared.find((s) => s.id === id);
       if (symbol) onOpenDeclaration(symbol.span);
     } else if (node.id === OTHERS)
@@ -237,142 +260,185 @@ export function DesignGraphView({
   };
   // The node the panel shows: the one chosen on this level and page, else
   // the page's first, so the panel always offers its node's next step.
-  const page = `${level.group}\u0000${level.offset}`;
-  const choice =
-    selected?.at === page && byId.has(selected.id) ? selected.id : null;
-  const choose = (id: string | null) =>
+  const choice = selectedId && byId.has(selectedId) ? selectedId : null;
+  const choose = (id: string | null) => {
     setSelected(id === null ? null : { at: page, id });
+    const node = id ? byId.get(id) : undefined;
+    if (node?.type === "record" && !node.conflict) follow(node.id);
+  };
   const shownId = choice ?? data?.nodes[0]?.id ?? null;
-  const chosen = shownId === null ? undefined : byId.get(shownId);
+  const groupTitle = focus ? focusRead.last?.rootTitle : data?.rootTitle;
+  const label = groupTitle ?? level.label;
+  const addModule = !focus &&
+    !level.group &&
+    shown &&
+    (!shown.planned || shown.current) && (
+      <button
+        className={data ? "button secondary" : "button primary"}
+        onClick={() => inspect({ action: "add-module" })}
+      >
+        Add module
+      </button>
+    );
+
+  if (addModule && !data)
+    return (
+      <section
+        className="code-graph-view design-graph"
+        aria-label="Design graph"
+      >
+        <h1 className="view-title">Design graph</h1>
+        <div className="design-start">
+          <h2>Start with a module</h2>
+          <p>
+            Give one part of your application a name. Then add its functions and
+            connect them to show which ones call each other.
+          </p>
+          {addModule}
+        </div>
+      </section>
+    );
+
   return (
-    <section className="code-graph-view" aria-label="Design graph">
+    <section className="code-graph-view design-graph" aria-label="Design graph">
       <header className="code-graph-header">
-        <div>
+        <div className="design-heading">
           <h1 className="view-title">Design graph</h1>
-          <nav aria-label="Graph level" className="code-graph-crumbs">
-            {level.group ? (
-              <>
-                <button className="text-link" onClick={() => setLevel(top)}>
-                  {top.label}
-                </button>
-                {" / "}
-                <strong aria-current="location">{level.label}</strong>
-              </>
-            ) : (
-              <strong aria-current="location">{top.label}</strong>
-            )}
-          </nav>
-          {data && (
+          {focus ? (
+            <nav aria-label="Graph history" className="design-history">
+              <button
+                className="text-link"
+                onClick={() => setTrail((t) => t.slice(0, -1))}
+              >
+                ← Back
+              </button>
+              <button className="text-link" onClick={() => setTrail([])}>
+                Return to {label}
+              </button>
+            </nav>
+          ) : (
+            <nav aria-label="Graph level" className="code-graph-crumbs">
+              {level.group ? (
+                <>
+                  <button className="text-link" onClick={() => setLevel(top)}>
+                    {top.label}
+                  </button>
+                  {" / "}
+                  <strong aria-current="location">{label}</strong>
+                </>
+              ) : (
+                <strong aria-current="location">{top.label}</strong>
+              )}
+            </nav>
+          )}
+          {!focus && data && (
             <p className="muted">
               {level.group
                 ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
-                : `${data.total} groups`}
+                : data.total === 1
+                  ? "1 group"
+                  : `${data.total} groups`}
             </p>
           )}
         </div>
+        {addModule}
+        {!focus && canAddFunction(data?.rootKind) && (
+          <button
+            className="button primary"
+            onClick={() => inspect({ id: level.group, action: "add-function" })}
+          >
+            Add function
+          </button>
+        )}
+        {!focus && (
+          <div role="group" aria-label="Graph layout" className="design-layout">
+            <button aria-pressed={!network} onClick={() => setNetwork(false)}>
+              Browse
+            </button>
+            <button aria-pressed={network} onClick={() => setNetwork(true)}>
+              Network
+            </button>
+          </div>
+        )}
+        <DesignSearch follow={follow} />
       </header>
-      {error && <p className="message error-message">{error}</p>}
-      {shown && !shown.planned && (
-        <p className="message notice-message">
-          This project has no planning records yet. Plan records in
-          Architecture, or with an agent, to see them here.
-        </p>
+      {focus && (
+        <DesignFocusView
+          key={focus.id}
+          stop={focus}
+          read={focusRead}
+          follow={follow}
+          move={(next) => setTrail((t) => [...t.slice(0, -1), next])}
+          open={inspect}
+        />
       )}
-      {shown && shown.planned && !shown.current && (
-        <p className="message notice-message">
-          The plan's stored rows are being brought up to date; they are read
-          again after the next planning change.
-        </p>
-      )}
-      <div className="code-graph-body">
-        {drawn ? (
-          <CodeGraphCanvas
-            nodes={drawn.nodes}
-            edges={drawn.edges}
-            selected={choice}
-            shown={shownId}
-            showOpen={false}
-            planOnly={false}
-            onSelect={choose}
-            onOpen={open}
+      <div className="design-map" hidden={!!focus}>
+        {error && <p className="message error-message">{error}</p>}
+        {shown && shown.planned && !shown.current && (
+          <p className="message notice-message">
+            The plan's stored rows are being brought up to date; they are read
+            again after the next planning change.
+          </p>
+        )}
+        {data ? (
+          <DesignBoard
+            key={page}
+            data={data}
+            shownId={shownId}
+            choose={choose}
+            open={open}
+            onOpenCode={onOpenCode}
+            move={(offset) => setLevel({ ...level, offset })}
+            canvas={
+              drawn && (
+                <CodeGraphCanvas
+                  nodes={drawn.nodes}
+                  edges={drawn.edges}
+                  selected={choice}
+                  shown={shownId}
+                  showOpen={false}
+                  planOnly={false}
+                  onSelect={choose}
+                  onOpen={open}
+                />
+              )
+            }
           />
         ) : (
           !error &&
           !(shown && (!shown.planned || !shown.current)) && (
-            <p className="code-graph-canvas muted" aria-busy="true">
-              Loading this level…
-            </p>
+            <p aria-busy="true">Loading this level…</p>
           )
         )}
-        <div
-          className="code-graph-panel"
-          role="region"
-          aria-label="Design graph nodes"
-        >
-          {chosen && (
-            <div className="code-graph-selected">
-              <h2>{chosen.label}</h2>
-              <p className="muted">{chosen.detail}</p>
-              {chosen.codeLinks > 0 && (
-                <p>
-                  {chosen.codeLinks} code links{" "}
-                  <button className="text-link" onClick={onOpenCode}>
-                    Open the code graph
-                  </button>
-                </p>
-              )}
-              <button
-                className="button primary"
-                onClick={() => open(chosen.id)}
-              >
-                {chosen.type === "group"
-                  ? "Show its records"
-                  : chosen.type === "record"
-                    ? "Open in Architecture"
-                    : chosen.type === "declaration"
-                      ? "Open in the design editor"
-                      : "Show more"}
-              </button>
-            </div>
-          )}
-          <ul className="code-graph-list">
-            {(data?.nodes ?? []).map((n) => (
-              <li key={n.id}>
-                <button
-                  aria-pressed={shownId === n.id}
-                  onClick={() => choose(n.id)}
-                  onDoubleClick={() => open(n.id)}
-                >
-                  <strong>{n.label}</strong>{" "}
-                  <span className="muted">
-                    {n.type === "group"
-                      ? `${n.records} records`
-                      : n.type === "more"
-                        ? ""
-                        : n.detail}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {data && data.nextOffset !== null && (
-            <button
-              className="quiet-action"
-              onClick={() => setLevel({ ...level, offset: data.nextOffset! })}
-            >
-              {level.group ? "Next records" : "Next groups"}
-            </button>
-          )}
-          {data && data.offset > 0 && (
-            <button
-              className="quiet-action"
-              onClick={() => setLevel({ ...level, offset: 0 })}
-            >
-              Back to the first page
-            </button>
-          )}
-        </div>
       </div>
     </section>
+  );
+}
+
+function DesignSearch({ follow }: { follow: (id: string) => void }) {
+  const [query, setQuery] = useState("");
+  return (
+    <div
+      className="design-search"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setQuery("");
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setQuery("");
+      }}
+    >
+      <RecordPicker
+        requireQuery
+        label="Search the design graph"
+        scope="planning"
+        placeholder="Find a function, module or type…"
+        value={query}
+        onChange={setQuery}
+        onPick={(record) => {
+          setQuery("");
+          follow(record.id);
+        }}
+      />
+    </div>
   );
 }

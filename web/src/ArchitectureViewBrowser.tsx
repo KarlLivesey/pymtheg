@@ -9,6 +9,7 @@ import {
   searchPageSchema,
   type ArchitectureIndex,
 } from "../../src/architecture/schema";
+import { useRecordNavigation } from "./useRecordNavigation";
 import { useRecordsPage } from "./useRecordsPage";
 import { status, type Detail } from "./ArchitectureViewData";
 import { proseSummary, TextGist } from "./TextGist";
@@ -139,6 +140,8 @@ export function useDocumentSearch({
  * one selected.
  */
 export function ArchitectureViewBrowser({
+  selected,
+  onBack,
   index,
   view,
   query,
@@ -177,6 +180,8 @@ export function ArchitectureViewBrowser({
   setQuery: (query: string) => void;
   owner: string;
   setOwner: (owner: string) => void;
+  selected: string | undefined;
+  onBack: () => void;
   kind: string;
   setKind: (kind: string) => void;
   stateFilter: string;
@@ -201,6 +206,10 @@ export function ArchitectureViewBrowser({
   /** The detail of the selected record or document. */
   children: React.ReactNode;
 }) {
+  const { back, search, remember, returnToList } = useRecordNavigation(
+    selected,
+    onBack,
+  );
   // Rows, owners and statuses page from Studio; the overview has no records.
   const { page: records } = useRecordsPage(
     index.id,
@@ -239,6 +248,15 @@ export function ArchitectureViewBrowser({
     <div
       className={`architecture-browser ${view === "documents" ? "documents-mode" : ""}`}
     >
+      {selected !== undefined && (
+        <button
+          className="button secondary architecture-back"
+          ref={back}
+          onClick={returnToList}
+        >
+          {view === "records" ? "← Back to records" : "← Back to documents"}
+        </button>
+      )}
       {view === "records" && (
         <nav className="architecture-owners" aria-label="Architecture owners">
           <h2>Owners</h2>
@@ -267,10 +285,11 @@ export function ArchitectureViewBrowser({
         <div className="filter-bar">
           <input
             className="search"
+            ref={search}
             aria-label="Search architecture"
             placeholder={
               view === "records"
-                ? "Find a requirement, decision or contract…"
+                ? "Search design records…"
                 : "Search document contents…"
             }
             value={query}
@@ -348,7 +367,11 @@ export function ArchitectureViewBrowser({
                 <li key={e.id}>
                   <button
                     className="architecture-row"
-                    onClick={() => void inspect(e.id)}
+                    aria-current={selected === e.id ? "true" : undefined}
+                    onClick={(event) => {
+                      remember(event.currentTarget);
+                      void inspect(e.id);
+                    }}
                   >
                     {/* A declared ID's heading keeps its title after the ID. */}
                     <strong>
@@ -376,7 +399,11 @@ export function ArchitectureViewBrowser({
                 <li key={d.path}>
                   <button
                     className="architecture-row"
-                    onClick={() => void openDocument(d.path)}
+                    aria-current={selected === d.path ? "true" : undefined}
+                    onClick={(event) => {
+                      remember(event.currentTarget);
+                      void openDocument(d.path);
+                    }}
                   >
                     <strong>
                       {d.path}
@@ -433,7 +460,10 @@ export function ArchitectureViewBrowser({
                 <button
                   key={d.path}
                   className="button secondary workspace-file-row"
-                  onClick={() => void openDocument(d.path)}
+                  onClick={(event) => {
+                    remember(event.currentTarget);
+                    void openDocument(d.path);
+                  }}
                 >
                   {d.path}
                 </button>

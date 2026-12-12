@@ -26,7 +26,14 @@ try {
   await expect(coach).toContainText("600 external calls");
   await page.locator(".cm-content").press("ControlOrMeta+End");
   await page.keyboard.press("Enter");
-  await page.getByText("Add a block", { exact: true }).click();
+  const add = page.getByRole("button", { name: "Add a block" });
+  await add.click();
+  await expect(
+    page.getByRole("button", { name: /Leave a visible question/ }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  await add.click();
   await page.getByRole("button", { name: /Name a reusable decision/ }).click();
   await expect(page.locator(".cm-content")).toContainText(">= 0;");
   await page.getByRole("button", { name: /Check design/ }).click();

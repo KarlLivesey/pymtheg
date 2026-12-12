@@ -94,6 +94,14 @@ function withoutId(raw: unknown) {
   return rest;
 }
 
+export interface PlanEditTarget {
+  document: string;
+  originalId: string;
+  itemIndex?: number | undefined;
+  /** A graph connection depends on both records as the user saw them. */
+  requireCurrent?: boolean;
+}
+
 export async function savePlanItem(
   architecture: ArchitectureAccess,
   sources: SourceCatalogues,
@@ -102,11 +110,7 @@ export async function savePlanItem(
   raw: unknown,
   label: string,
   signal: AbortSignal,
-  target?: {
-    document: string;
-    originalId: string;
-    itemIndex?: number | undefined;
-  },
+  target?: PlanEditTarget,
 ) {
   // A new record sent with an empty ID gets the first free readable one
   // (R1, R2, …), chosen inside the write so two saves cannot both take it.
@@ -125,10 +129,15 @@ export async function savePlanItem(
   );
   async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
-      headId = storeActiveRevisionId(store) ?? null,
-      // The head's records: the plan's from the rows while they are
-      // current, the rest from its other documents (store.ts).
-      side = headId ? storeRecordSide(store, headId)?.side : undefined,
+      headId = storeActiveRevisionId(store) ?? null;
+    if (target?.requireCurrent && revision !== headId)
+      throw new StudioError(
+        409,
+        "The design changed. Close this dialog and check the current design before trying again.",
+      );
+    // The head's records: the plan's from the rows while they are
+    // current, the rest from its other documents (store.ts).
+    const side = headId ? storeRecordSide(store, headId)?.side : undefined,
       head = side?.view ?? null;
     const taken = side ? takenIds(side) : () => () => false;
     // Chosen again on each attempt: a rebased save sees the newer head.

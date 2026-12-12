@@ -17,8 +17,11 @@ import { RemovePlanRecord } from "./RemovePlanRecord";
 import { proseSummary, TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
+import { FunctionDesignSummary } from "./FunctionDesign";
+import { functionDesignOf } from "../../src/architecture/function-design";
 import {
   object,
+  planEdit,
   status,
   type Detail,
   type OpenedDocument,
@@ -30,6 +33,7 @@ import {
  * impact, or the selected document.
  */
 export function ArchitectureViewDetail({
+  onReturnToDesign,
   index,
   view,
   detail,
@@ -49,6 +53,7 @@ export function ArchitectureViewDetail({
   editDocument,
   onRecordRemoved,
 }: {
+  onReturnToDesign: (() => void) | undefined;
   index: ArchitectureIndex;
   view: string;
   detail: Detail | null;
@@ -97,7 +102,15 @@ export function ArchitectureViewDetail({
     ]);
   }, [detail, impactCount, need]);
   return (
-    <div className="architecture-detail">
+    <div
+      className="architecture-detail"
+      key={detail?.entity.id ?? openedDocument?.path}
+    >
+      {onReturnToDesign && (detail || openedDocument) && (
+        <button className="text-link" onClick={onReturnToDesign}>
+          ← Back to design graph
+        </button>
+      )}
       {detail ? (
         <>
           <span className="eyebrow">
@@ -154,16 +167,10 @@ export function ArchitectureViewDetail({
               <button
                 className="button primary"
                 disabled={planBlocked}
-                onClick={() =>
-                  startPlanning(planItemSchema.parse(detail.data), {
-                    document: detail.entity.document,
-                    originalId: planItemSchema.parse(detail.data).id,
-                    itemIndex:
-                      typeof detail.entity.pointer[1] === "number"
-                        ? detail.entity.pointer[1]
-                        : undefined,
-                  })
-                }
+                onClick={() => {
+                  const { item, target } = planEdit(detail);
+                  startPlanning(item, target);
+                }}
               >
                 Edit planning record
               </button>
@@ -174,6 +181,7 @@ export function ArchitectureViewDetail({
                   proposal, not a rewritten imported contract.
                 </p>
               )}
+              <FunctionDesignSummary design={functionDesignOf(data)} />
               <h3>Done when</h3>
               <p>
                 {(typeof data.acceptance === "string" && data.acceptance) ||

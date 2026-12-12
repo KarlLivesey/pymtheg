@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Item detail and the status and answer maps shown alongside planning records. */
 import * as graphStore from "../graph/store.js";
+import { functionDesignOf, type FunctionDesign } from "./function-design.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
 import { bare, type PlanRecords } from "./plan-records-read.js";
@@ -38,6 +39,7 @@ export interface PlanItemDetail {
   /** What the item is for (the record's detail text). */
   note: string;
   acceptance: string;
+  functionDesign?: FunctionDesign;
   /** Where the item is meant to live in code, when the plan says. */
   location?: PlanItem["location"];
   /** A question's answer: the settled records (an accepted decision) that
@@ -204,6 +206,7 @@ export async function planItemDetail(
       pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
       Math.max(1, pageArgument(input.limit, 100, 1000)),
     );
+    const functionDesign = functionDesignOf(record);
     return {
       schema: planVersionsSchema,
       revision: snapshot.revision,
@@ -219,6 +222,7 @@ export async function planItemDetail(
         : record.status,
       note: record.detail,
       acceptance: record.acceptance,
+      ...(functionDesign ? { functionDesign } : {}),
       ...(record.location ? { location: record.location } : {}),
       ...(record.kind === "question"
         ? {

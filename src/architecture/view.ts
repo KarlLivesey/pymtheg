@@ -45,6 +45,12 @@ export interface ArchitectureView {
   withId(id: string): readonly Entity[];
   /** `withId` of each of `ids`, read together. */
   withIdMany(ids: readonly string[]): ReadonlyMap<string, readonly Entity[]>;
+  /** Records with these IDs, including conflicting definitions, in index
+   * order. Only exact source IDs contribute outgoing edges. */
+  recordsById(ids: ReadonlySet<string>): {
+    entities: readonly Entity[];
+    edges: readonly Edge[];
+  };
   /** Every record, in index order. */
   entities(): Iterable<Entity>;
   /** The records whose ID is among `ids`, in index order (`entities`
@@ -138,6 +144,12 @@ export function indexView(index: FrozenIndex): ArchitectureView {
       byId ??= group(index.entities, (e) => e.id);
       return new Map(ids.map((id) => [id, byId!.get(id) ?? []]));
     },
+    recordsById: (ids) => ({
+      entities: index.entities.filter(
+        (e) => ids.has(e.id) || (e.conflictOf && ids.has(e.conflictOf)),
+      ),
+      edges: index.edges.filter((e) => ids.has(e.from)),
+    }),
     entities: () => index.entities,
     entitiesWithIds: (ids) => index.entities.filter((e) => ids.has(e.id)),
     listing: () => index.entities,

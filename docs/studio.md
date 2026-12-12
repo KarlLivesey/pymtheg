@@ -67,6 +67,32 @@ type/event-machine cards now edit existing field/payload types, state values,
 event conditions/updates and invariants. Structural additions/removals and finite
 state bounds still use Text.
 
+## Explore a planned function
+
+In **Design graph**, choose **Add module** and give it a short title.
+Saving opens the module with **Add function** ready. **Back** shows all groups.
+Select a group to see its incoming and outgoing links.
+Use the arrow beside its name to open it. **Network** shows the same page
+as a diagram. Search for a function or select it inside a group.
+On a module or component card, choose **Edit module** or **Edit component**
+to change its name or purpose. Saving returns to the same card.
+**Add function** fills in **Kind** and **Part of**.
+Saving opens the new function in the graph. **Back** returns to the module.
+Its card shows the planned signature, path, symbol and **Done when**
+criteria when recorded.
+Choose **Edit function** or **Edit method** on its card to describe
+what a function or method does, why it exists, its inputs and outputs,
+what can go wrong and how to recover. Saving returns to the same card and
+page of links.
+Use **Back to design graph** in Architecture to reopen the function with
+its saved changes and keep your path through the module.
+Choose **Add call** on the caller, select a function or method by name or ID,
+then **Save call**. Follow **Called by** or **Calls** across modules.
+To undo a planned call, choose **Remove call** under **Calls** on the caller
+and confirm the destination. You can also remove a call by its stored ID
+when the destination is missing or ambiguous. **Back** retraces your steps.
+Reloading the tab keeps your place in the graph and reads the latest design.
+
 ## See the code as a graph
 
 **Code graph** shows the last `pymtheg graph index` of the project one level at

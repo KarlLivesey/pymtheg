@@ -324,13 +324,20 @@ test("imported records, documents, versions, search and plans round-trip through
     });
     const plan = (items) =>
       JSON.stringify({ schema: "pymtheg.plan/v1", items });
-    await ok("architecture/import", {
+    const imported = await ok("architecture/import", {
       label: "Imported plans",
       documents: [
         {
           path: "imported/plan.json",
           text: plan([
             odd("D", "Imported D"),
+            odd("C", "Caller", {
+              kind: "function",
+              links: [
+                { kind: "calls", target: "plan:D" },
+                { kind: "depends-on", target: "plan:D" },
+              ],
+            }),
             odd("U1", "ÉCLAIR at 3\u212a", {
               detail: "ΟΔΟΣ",
               status: "accepted",
@@ -343,6 +350,27 @@ test("imported records, documents, versions, search and plans round-trip through
         { path: "odd/plan.json", text: plan([odd("S1", "Lone \ud800 one")]) },
       ],
     });
+    // D has two definitions. Removing the call needs neither of them.
+    const change = { revision: imported.id, from: "plan:C", to: "plan:D" };
+    const repaired = await ok("architecture/design-call", {
+      ...change,
+      action: "remove",
+    });
+    const caller = await ok(
+      `architecture/record?revision=${repaired.id}&id=plan%3AC`,
+    );
+    assert.deepEqual(caller.data.links, [
+      { kind: "depends-on", target: "plan:D" },
+    ]);
+    assert.equal(
+      (
+        await call("architecture/design-call", {
+          ...change,
+          revision: repaired.id,
+        })
+      ).status,
+      409,
+    );
     const { view } = await revisionView(app.service.architecture);
     const records = planningRecordsFor(
       await openArchitecture(app.service.architecture),

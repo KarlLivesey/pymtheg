@@ -92,15 +92,19 @@ export function overlayView(
     const named = renamedTo.get(id);
     return named?.length ? renamed.get(named[0]!)!.conflictOf : undefined;
   };
-  const nativeWithIds = (ids: readonly string[]) => {
+  const declaredIds = (ids: Iterable<string>) => {
     const declared = new Set<string>();
     for (const id of ids) {
       const conflictOf = conflictOfId(id);
       if (conflictOf) declared.add(conflictOf.slice(5));
       if (id.startsWith("plan:")) declared.add(id.slice(5));
     }
-    const found = declared.size
-      ? native.withIds([...declared])
+    return [...declared];
+  };
+  const nativeWithIds = (ids: readonly string[]) => {
+    const declared = declaredIds(ids);
+    const found = declared.length
+      ? native.withIds(declared)
       : new Map<string, readonly NativeRecord[]>();
     const of = (bare: string) => found.get(bare) ?? [];
     return new Map(
@@ -259,6 +263,35 @@ export function overlayView(
       ]),
     );
   };
+  // Place the requested rows among the resident records in index order.
+  // A conflicting definition may be shown without its outgoing edges.
+  const combine = (
+    own: ReturnType<ArchitectureView["recordsById"]>,
+    records: readonly NativeRecord[],
+    sources = records,
+  ) => {
+    const lists = edgesOfAll(sources);
+    return {
+      entities: inOrder([
+        ...residentEntities(own.entities),
+        ...nativeEntities(records),
+      ]),
+      edges: inOrder([
+        ...residentEdges(own.edges),
+        ...sources.flatMap((r, k) =>
+          lists[k]!.map((value, edge) => ({
+            value,
+            at: [
+              edgePlacement.get(r.path)! - 0.5,
+              order.get(r.path)!,
+              r.position,
+              edge,
+            ] as At,
+          })),
+        ),
+      ]),
+    };
+  };
   // Counted over every native record: only when asked for.
   let measurements: ArchitectureView["measurements"] | undefined;
   return {
@@ -277,6 +310,21 @@ export function overlayView(
     entity: (id) => withId(id)[0],
     withId,
     withIdMany,
+    recordsById: (ids) => {
+      // A row can match by the ID it declared or the one a conflict gave
+      // it. Fetch each declaration once even when both IDs were requested.
+      const declared = declaredIds(ids);
+      const records = declared.length
+        ? [...native.withIds(declared).values()]
+            .flat()
+            .filter((r) => ids.has("plan:" + r.item.id) || ids.has(idOf(r)))
+        : [];
+      return combine(
+        base.recordsById(ids),
+        records,
+        records.filter((r) => ids.has(idOf(r))),
+      );
+    },
     entities: () => placed(entityOf),
     entitiesWithIds: (ids) => placed(entityOf, (id) => ids.has(id)),
     listing: () => placed((r) => nativeListing(r, renamed)),
@@ -366,42 +414,13 @@ export function overlayView(
       const own = base.inDocument(path, ids);
       // The native records asked for: those declaring `plan:<ID>` or
       // renamed to one of `ids`, read by the IDs they declare.
-      const declared = ids && [
-        ...new Set(
-          [...ids].flatMap((id) => [
-            ...(id.startsWith("plan:") ? [id.slice(5)] : []),
-            ...(renamedTo.has(id)
-              ? [renamed.get(renamedTo.get(id)![0]!)!.conflictOf.slice(5)]
-              : []),
-          ]),
-        ),
-      ];
+      const declared = ids && declaredIds(ids);
       const records = !order.has(path)
         ? []
         : declared
           ? native.inDocument(path, declared).filter((r) => ids.has(idOf(r)))
           : [...native.ofDocument(path)];
-      const lists = edgesOfAll(records);
-      return {
-        entities: inOrder([
-          ...residentEntities(own.entities),
-          ...nativeEntities(records),
-        ]),
-        edges: inOrder([
-          ...residentEdges(own.edges),
-          ...records.flatMap((r, k) =>
-            lists[k]!.map((value, edge) => ({
-              value,
-              at: [
-                edgePlacement.get(r.path)! - 0.5,
-                order.get(r.path)!,
-                r.position,
-                edge,
-              ] as At,
-            })),
-          ),
-        ]),
-      };
+      return combine(own, records);
     },
     present: (ids) => {
       const has = existing(ids);

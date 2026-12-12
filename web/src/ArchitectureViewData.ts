@@ -10,6 +10,7 @@ import {
   overviewSchema,
   differenceSchema,
   entitySchema,
+  planItemSchema,
   edgeSchema,
   documentSchema,
   type ArchitectureEntity,
@@ -39,6 +40,56 @@ export type PlanTarget = {
   originalId: string;
   itemIndex?: number | undefined;
 };
+export function planEdit(detail: Detail) {
+  const item = planItemSchema.parse(detail.data);
+  const { document, pointer } = detail.entity;
+  const target: PlanTarget = {
+    document,
+    originalId: item.id,
+    itemIndex: typeof pointer[1] === "number" ? pointer[1] : undefined,
+  };
+  return { item, target };
+}
+
+export async function readRecord(
+  revision: string,
+  id: string,
+  signal: AbortSignal,
+): Promise<Detail> {
+  const raw = await api(
+    "architecture/record?revision=" +
+      revision +
+      "&id=" +
+      encodeURIComponent(id),
+    undefined,
+    signal,
+  );
+  if (
+    !object(raw) ||
+    !Object.hasOwn(raw, "data") ||
+    !Array.isArray(raw.dependents) ||
+    !raw.dependents.every((v) => typeof v === "string")
+  )
+    throw Error("Invalid architecture record response");
+  return {
+    entity: entitySchema.parse(raw.entity),
+    data: raw.data,
+    dependents: raw.dependents,
+    impact: impactSchema.parse(raw.impact),
+    edges: edgeSchema.array().parse(raw.edges ?? []),
+    parts: Array.isArray(raw.parts)
+      ? raw.parts.filter((p): p is string => typeof p === "string")
+      : [],
+    ...(Array.isArray(raw.answeredBy)
+      ? {
+          answeredBy: raw.answeredBy.filter(
+            (a): a is string => typeof a === "string",
+          ),
+        }
+      : {}),
+  };
+}
+
 export interface OpenedDocument {
   path: string;
   text: string;
@@ -71,7 +122,8 @@ export function useArchitectureOverview({
   const [privateConflicts, setPrivateConflicts] = useState<
     { path: string; source: string }[]
   >([]);
-  const [index, setIndex] = useState<ArchitectureIndex | null>(null),
+  // Undefined until the first successful read. Null means a new project.
+  const [index, setIndex] = useState<ArchitectureIndex | null>(),
     // The overview's counts: `index` comes without its records and edges,
     // which views page or look up by ID.
     [summary, setSummary] = useState<OverviewSummary | null>(null),
@@ -215,40 +267,10 @@ export function useArchitectureOverview({
     selection.current = request;
     try {
       setError("");
-      const raw = await api(
-        "architecture/record?revision=" +
-          selectedIndex.id +
-          "&id=" +
-          encodeURIComponent(id),
-        undefined,
-        request.signal,
-      );
-      if (
-        !object(raw) ||
-        !Object.hasOwn(raw, "data") ||
-        !Array.isArray(raw.dependents) ||
-        !raw.dependents.every((v) => typeof v === "string")
-      )
-        throw Error("Invalid architecture record response");
+      const record = await readRecord(selectedIndex.id, id, request.signal);
       if (request.signal.aborted) return;
       setImpactCount(30);
-      setDetail({
-        entity: entitySchema.parse(raw.entity),
-        data: raw.data,
-        dependents: raw.dependents,
-        impact: impactSchema.parse(raw.impact),
-        edges: edgeSchema.array().parse(raw.edges ?? []),
-        parts: Array.isArray(raw.parts)
-          ? raw.parts.filter((p): p is string => typeof p === "string")
-          : [],
-        ...(Array.isArray(raw.answeredBy)
-          ? {
-              answeredBy: raw.answeredBy.filter(
-                (a): a is string => typeof a === "string",
-              ),
-            }
-          : {}),
-      });
+      setDetail(record);
       setDocument(null);
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
@@ -325,7 +347,8 @@ export function useArchitectureOverview({
     }));
   }
   return {
-    index,
+    index: index ?? null,
+    overviewLoaded: index !== undefined,
     summary,
     overviewPending,
     revisions,

@@ -290,6 +290,12 @@ try {
         title: "Compute the total",
         kind: "function",
         parent: "PRICING",
+        functionDesign: { inputs: "Line amounts", outputs: "Their sum" },
+        location: {
+          path: "service/pricing/total.go",
+          symbol: "ComputeTotal",
+          signature: "func ComputeTotal(items []int) int",
+        },
       },
     ],
   });
@@ -335,6 +341,14 @@ try {
     await pressed.locator("strong").innerText(),
   );
   await expect(design.locator(".button.primary")).toHaveCount(1);
+  await designList.getByRole("button", { name: /^Refund handler / }).click();
+  await design
+    .getByRole("region", { name: "Incoming" })
+    .getByRole("button", { name: /Called by × 1/ })
+    .click();
+  await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
+    "Refund handler",
+  );
   await designList
     .getByRole("button", { name: /^Pricing\s+2 records/ })
     .click();
@@ -343,6 +357,51 @@ try {
     design.getByRole("navigation", { name: "Graph level" }),
   ).toContainText("Pricing");
   await expect(designList).toContainText("Compute the total");
+  const addFunction = design.getByRole("button", {
+    name: "Add function",
+    disabled: false,
+  });
+  await expect(addFunction).toBeInViewport({ ratio: 1 });
+  await designList.getByRole("button", { name: /^Compute the total / }).click();
+  const record = design.getByRole("article");
+  await expect(
+    record.getByText("service/pricing/total.go", { exact: true }),
+  ).toBeVisible();
+  await expect(record.getByText("ComputeTotal", { exact: true })).toBeVisible();
+  await expect(record).toContainText("func ComputeTotal(items []int) int");
+  await expect(record).toContainText("Line amounts");
+  await expect(record).toContainText("Their sum");
+  await design.getByRole("button", { name: "← Back" }).click();
+  await design.getByLabel("Search the design graph").fill("Check the refund");
+  await design.getByRole("button", { name: /R3 Check the refund/ }).click();
+  await design
+    .getByRole("region", { name: "Incoming" })
+    .getByRole("button", { name: /Refunds/ })
+    .click();
+  await expect(design).toContainText("Refund the full amount once.");
+  await expect(record).toContainText("Only one refund is issued.");
+  await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
+    "Check the refund",
+  );
+  await record.getByRole("button", { name: "Open in Architecture" }).click();
+  await expect(page.locator(".architecture-detail h2")).toHaveText("Refunds");
+  await page.getByRole("button", { name: "Back to design graph" }).click();
+  await expect(record.getByRole("heading", { name: "Refunds" })).toBeFocused();
+  await design.getByRole("button", { name: "← Back" }).click();
+  await expect(
+    design.getByRole("heading", { name: "Check the refund" }),
+  ).toBeVisible();
+  // A group rename also reaches a record outside that group.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "PRICING", title: "Pricing rules" }],
+  });
+  await design.getByRole("button", { name: "Return to Pricing rules" }).click();
+  await expect(
+    design.getByRole("navigation", { name: "Graph level" }),
+  ).toContainText("Pricing rules");
   await page.screenshot({
     path: browserEvidence("product-audit/design-graph-group.png"),
     fullPage: true,
@@ -571,6 +630,28 @@ try {
   assert.match(nowRow, /function · built/);
   assert.match(nowEyebrow, /STATUS FROM LINKED CODE/);
   assert.equal(nowBadge, "built");
+  await page
+    .getByRole("button", { name: "Edit planning record", exact: true })
+    .click();
+  const editor = page.getByRole("region", {
+    name: "Planning record",
+    exact: true,
+  });
+  await expect(editor.getByRole("textbox", { name: "Inputs" })).toHaveValue(
+    "Line amounts",
+  );
+  await editor
+    .getByRole("textbox", { name: "Recovery" })
+    .fill("Ask for revised amounts.");
+  await editor.getByRole("button", { name: "Save planning record" }).click();
+  await expect(editor).toHaveCount(0);
+  await page
+    .getByRole("button", { name: /^Compute the total/ })
+    .first()
+    .click();
+  await expect(page.locator(".architecture-detail")).toContainText(
+    "Ask for revised amounts.",
+  );
   // With more groups than a page holds, the design graph's other groups
   // open the next page of groups.
   await changePlanVersion({
@@ -581,7 +662,12 @@ try {
       const n = String(i + 1).padStart(2, "0");
       return [
         { item: `Z${n}`, title: `Zone ${n}`, kind: "component" },
-        { item: `ZP${n}`, title: `Zone part ${n}`, parent: `Z${n}` },
+        {
+          item: `ZP${n}`,
+          title: `Zone part ${n}`,
+          parent: `Z${n}`,
+          connections: [{ kind: "depends-on", to: "TOTAL" }],
+        },
       ];
     }).flat(),
   });
@@ -591,18 +677,121 @@ try {
     .locator(".code-graph-list");
   await expect(zones).toContainText("Zone 01");
   await expect(zones).not.toContainText("Zone 61");
+  await page.setViewportSize({ width: 390, height: 844 });
   await zones.getByRole("button", { name: /^\d+ other groups/ }).click();
+  await expect(
+    design.getByRole("button", { name: "Show more", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await page
     .getByRole("region", { name: "Design graph" })
     .getByRole("button", { name: "Show more" })
     .click();
   await expect(zones).toContainText("Zone 61");
+  await expect(
+    zones.getByRole("button", { name: /^Zone 61 / }),
+  ).toBeInViewport();
+  const network = design.getByRole("button", { name: "Network", exact: true });
+  await network.click();
+  await expect(network).toBeInViewport({ ratio: 1 });
+  // Paging through a function's links keeps the keyboard in the list.
+  await design.getByLabel("Search the design graph").fill("Compute the total");
+  await design.getByRole("button", { name: /TOTAL Compute the total/ }).click();
+  const incoming = design.getByRole("region", { name: "Incoming" });
+  const nextLinks = incoming.getByRole("button", { name: "Next" });
+  await nextLinks.press("Enter");
+  await expect(incoming.getByText("Zone part 21")).toBeInViewport();
+  await expect(nextLinks).toBeFocused();
+  // Reload the same function on the same page of its callers.
+  await page.reload();
+  await expect(
+    record.getByRole("heading", { name: "Compute the total" }),
+  ).toBeVisible();
+  await expect(incoming.getByText("Zone part 21")).toBeVisible();
+  // Edit in place without resetting the current page of links.
+  // A refresh keeps the card visible. A key press on a disabled button is lost.
+  await record
+    .getByRole("button", { name: "Edit function", disabled: false })
+    .press("Enter");
+  const description = editor.getByLabel("What it does");
+  await expect(description).toBeInViewport({ ratio: 1 });
+  await description.fill("Sum all amounts after tax.");
+  await editor.getByRole("button", { name: "Save function" }).click();
+  await expect(
+    record.getByRole("heading", { name: "Compute the total" }),
+  ).toBeFocused();
+  await expect(record).toContainText("Sum all amounts after tax.");
+  await expect(record).toContainText("Ask for revised amounts.");
+  await expect(incoming.getByText("Zone part 21")).toBeVisible();
+  // Create a part from a module without searching for its parent again.
+  await record.getByRole("button", { name: "Pricing" }).click();
+  await addFunction.press("Enter");
+  await expect(editor.getByLabel("Kind", { exact: true })).toHaveValue(
+    "function",
+  );
+  await expect(editor.getByLabel("Short title")).toBeFocused();
+  await editor.getByLabel("Short title").fill("Round the total");
+  await editor.getByLabel("Location signature").fill("round(total: number)");
+  const saveFunction = editor.getByRole("button", { name: "Save function" });
+  await expect(saveFunction).toBeInViewport({ ratio: 1 });
+  // Hold Architecture's background read while adding the next function.
+  const refresh = Promise.withResolvers();
+  await page.route(
+    "**/api/architecture/record?*",
+    async (route) => {
+      await refresh.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await saveFunction.click();
+  await expect(
+    record.getByRole("heading", { name: "Round the total" }),
+  ).toBeFocused();
+  await expect(record).toContainText("round(total: number)");
+  await expect(record.getByRole("button", { name: "Pricing" })).toBeVisible();
+  await design.getByRole("button", { name: "← Back" }).click();
+  await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
+  await addFunction.click();
+  await expect(
+    page.getByText("Opening the function editor after the design refreshes…"),
+  ).toBeVisible();
+  refresh.resolve();
+  await expect(editor.getByLabel("Short title")).toBeFocused();
+  await expect(editor.getByLabel("Short title")).toHaveValue("");
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
+  // Record a call on the caller and follow it to see the reverse link.
+  const outgoing = design.getByRole("region", { name: "Outgoing" });
+  await outgoing.getByRole("button", { name: /Round the total/ }).click();
+  await record
+    .getByRole("button", { name: "Add call", disabled: false })
+    .press("Enter");
+  const call = page.getByRole("dialog", { name: "Add call" });
+  await call.getByLabel("Function or method").fill("TAX");
+  await call.getByRole("button", { name: /TAX Tax/ }).click();
+  await call.getByRole("button", { name: "Save call" }).click();
+  await expect(outgoing).toContainText("Calls");
+  await outgoing.getByRole("button", { name: /^Tax / }).click();
+  await expect(incoming).toContainText("Called by");
+  await expect(incoming).toContainText("Round the total");
+  await design.getByRole("button", { name: "← Back" }).click();
+  await outgoing.getByRole("button", { name: /Remove call to Tax/ }).click();
+  const removeCall = page.getByRole("dialog", { name: "Remove call" });
+  await expect(
+    removeCall.getByRole("button", { name: "Cancel" }),
+  ).toBeFocused();
+  await removeCall.getByRole("button", { name: "Remove call" }).click();
+  await expect(
+    record.getByRole("heading", { name: "Round the total" }),
+  ).toBeFocused();
+  await expect(outgoing).toContainText("No outgoing plan links");
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).
   for (const view of ["Code graph", "Design graph"])
     for (const width of [360, 390, 425, 460]) {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.getByRole("button", { name: view, exact: true }).click();
+      if (view === "Design graph") await network.click();
       await expect(page.locator(".code-graph-canvas")).toBeVisible();
       await page.setViewportSize({ width, height: 844 });
       const fit = await page.evaluate(() => {

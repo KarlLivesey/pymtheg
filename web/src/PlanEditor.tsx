@@ -7,6 +7,8 @@ import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { PlanStructureFields } from "./PlanStructureFields";
+import { FunctionDesignFields } from "./FunctionDesign";
+import { graphEditable } from "./useGraphEditor";
 import {
   codeKinds,
   keptCodeStatuses,
@@ -46,6 +48,7 @@ function planValue(item: object) {
 }
 
 export function PlanEditor({
+  fromGraph = false,
   revision,
   entitiesRevision,
   revisions,
@@ -59,6 +62,7 @@ export function PlanEditor({
   onBaseChanged,
   onOpenSource,
 }: {
+  fromGraph?: boolean;
   revision: string;
   entitiesRevision: string;
   revisions: { id: string; label: string; created: string }[];
@@ -71,7 +75,7 @@ export function PlanEditor({
   targetRecord?:
     | { document: string; originalId: string; itemIndex?: number | undefined }
     | undefined;
-  onSaved: (id: string) => Promise<void>;
+  onSaved: (id: string, title: string) => Promise<void>;
   onCancel: () => void;
   /** The record while it differs from the one opened; null once it is
    * changed back. */
@@ -91,6 +95,10 @@ export function PlanEditor({
     recovered ? null : planValue(item),
   );
   const changed = storedValue === null || planValue(item) !== storedValue;
+  const description =
+    item.kind === "function" || item.kind === "method"
+      ? "What it does"
+      : "What and why";
   // A code item's (or built component's) status comes from its code links:
   // show it read-only beside the design status this form records.
   const shownStatus = useCodeStatus(entitiesRevision)({
@@ -172,10 +180,42 @@ export function PlanEditor({
   // The title takes focus as the form opens, which shows the title alone:
   // its header row, with Save and Cancel, is brought into view with it.
   const head = useRef<HTMLDivElement>(null);
-  useEffect(() => head.current?.scrollIntoView({ block: "nearest" }), []);
+  useEffect(() => {
+    head.current?.scrollIntoView({ block: fromGraph ? "start" : "nearest" });
+  }, [fromGraph]);
+  const graphKind = fromGraph && graphEditable(item.kind) ? item.kind : null;
+  const titleField = (
+    <label>
+      Short title
+      <input
+        className="text-input"
+        autoFocus
+        value={item.title}
+        onChange={(e) => change("title", e.target.value)}
+      />
+    </label>
+  );
+  const behaviour = (
+    <>
+      <label>
+        {description}
+        <textarea
+          aria-label={description}
+          rows={3}
+          value={item.detail}
+          onChange={(e) => change("detail", e.target.value)}
+          placeholder="Describe the intended behaviour, reason or question."
+        />
+      </label>
+      <FunctionDesignFields
+        item={item}
+        onChange={(value) => change("functionDesign", value)}
+      />
+    </>
+  );
   return (
     <section
-      className="architecture-import"
+      className={`architecture-import plan-editor${fromGraph ? " graph-editor" : ""}`}
       aria-label="Planning record"
       inert={busy}
       aria-busy={busy}
@@ -184,7 +224,11 @@ export function PlanEditor({
           any width; a refused save says why beside them. */}
       <div className="plan-editor-head" ref={head}>
         <h2>
-          {editing ? "Edit planning record" : "What does this design need?"}
+          {graphKind
+            ? `${editing ? "Edit" : "Add"} ${graphKind}`
+            : editing
+              ? "Edit planning record"
+              : "What does this design need?"}
         </h2>
         <div className="plan-editor-actions">
           <button
@@ -230,7 +274,9 @@ export function PlanEditor({
                   (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
                 answer: "saved",
               })
-                .then((raw) => onSaved((raw as { record: string }).record))
+                .then((raw) =>
+                  onSaved((raw as { record: string }).record, item.title),
+                )
                 .catch((e) => {
                   setError(String(e));
                   if (
@@ -243,7 +289,11 @@ export function PlanEditor({
                 .finally(() => setBusy(false));
             }}
           >
-            {busy ? "Saving record…" : "Save planning record"}
+            {busy
+              ? "Saving record…"
+              : graphKind
+                ? `Save ${graphKind}`
+                : "Save planning record"}
           </button>
           <button
             className="button secondary"
@@ -276,10 +326,18 @@ export function PlanEditor({
           }}
         />
       )}
-      <p>
-        Keep one requirement, decision or open question here. Link it to the
-        parts it affects. Saving keeps the previous revision.
-      </p>
+      {fromGraph && (
+        <div className="graph-purpose">
+          {titleField}
+          {behaviour}
+        </div>
+      )}
+      {!graphEditable(item.kind) && (
+        <p>
+          Keep one requirement, decision or open question here. Link it to the
+          parts it affects. Saving keeps the previous revision.
+        </p>
+      )}
       {item.originRevision && (
         <p>
           Proposal based on stored revision{" "}
@@ -363,15 +421,7 @@ export function PlanEditor({
             is not set here; the status above is its design status.
           </p>
         )}
-        <label>
-          Short title
-          <input
-            className="text-input"
-            autoFocus
-            value={item.title}
-            onChange={(e) => change("title", e.target.value)}
-          />
-        </label>
+        {!fromGraph && titleField}
         <label>
           Owner or team
           <input
@@ -382,21 +432,13 @@ export function PlanEditor({
         </label>
       </div>
       <PlanStructureFields
+        fromGraph={fromGraph}
         item={item}
         byId={byId}
         revision={revision}
         onChange={setItem}
       />
-      <label>
-        What and why
-        <textarea
-          aria-label="What and why"
-          rows={3}
-          value={item.detail}
-          onChange={(e) => change("detail", e.target.value)}
-          placeholder="Describe the intended behaviour, reason or question."
-        />
-      </label>
+      {!fromGraph && behaviour}
       <label>
         How will we know it is done?
         <textarea

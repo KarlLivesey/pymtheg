@@ -6,6 +6,7 @@
 import { useEffect, useId, useState } from "react";
 import { api } from "./api";
 import { shownRecordId } from "./display";
+import type { PickerScope } from "../../src/studio/service-record-picker";
 
 export interface PickedRecord {
   id: string;
@@ -32,9 +33,10 @@ export function RecordPicker({
   onPick,
   placeholder,
   autoFocus = false,
+  requireQuery = false,
 }: {
   label: string;
-  scope: "plan" | "planning" | "targets";
+  scope: PickerScope;
   revision?: string | undefined;
   notInVersion?: string | undefined;
   exclude?: readonly string[];
@@ -43,11 +45,13 @@ export function RecordPicker({
   onPick: (record: PickedRecord) => void;
   placeholder?: string;
   autoFocus?: boolean;
+  requireQuery?: boolean;
 }) {
   const [own, setOwn] = useState("");
   const text = value ?? own;
   const setText = (next: string) => (onChange ? onChange(next) : setOwn(next));
   const [open, setOpen] = useState(false);
+  const showing = open && (!requireQuery || !!text.trim());
   const list = useId();
   const params = new URLSearchParams({ scope, q: text, limit: "20" });
   if (revision) params.set("revision", revision);
@@ -61,7 +65,7 @@ export function RecordPicker({
         autoFocus={autoFocus}
         aria-label={label}
         // Only while the matches are shown: a reference to no element is invalid.
-        aria-controls={open ? list : undefined}
+        aria-controls={showing ? list : undefined}
         value={text}
         placeholder={placeholder ?? "Search records by ID or title"}
         onFocus={() => setOpen(true)}
@@ -70,7 +74,7 @@ export function RecordPicker({
           setOpen(true);
         }}
       />
-      {open && (
+      {showing && (
         <Matches
           key={search}
           list={list}

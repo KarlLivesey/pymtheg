@@ -24,6 +24,7 @@ import type {
 } from "../shared/record-code-links.js";
 import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
+import { designFocus } from "./design-focus.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import {
   studioOverview,
@@ -39,6 +40,26 @@ export async function architectureReadRoutes({
   service,
   send,
 }: StudioRoute): Promise<boolean> {
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/design-focus"
+  ) {
+    const id = url.searchParams.get("id") ?? "";
+    const group = url.searchParams.get("group") ?? "";
+    const incoming = Number(url.searchParams.get("incoming") ?? 0);
+    const outgoing = Number(url.searchParams.get("outgoing") ?? 0);
+    const planId = (key: string) =>
+      key.startsWith("plan:") && key.length > 5 && key.length <= 125;
+    if (
+      !planId(id) ||
+      (group && !planId(group)) ||
+      ![incoming, outgoing].every((n) => Number.isSafeInteger(n) && n >= 0)
+    )
+      throw new StudioError(400, "Invalid design graph record or page");
+    return send(
+      await designFocus(service.architecture, id, incoming, outgoing, group),
+    );
+  }
   if (
     req.method === "GET" &&
     url.pathname === "/api/architecture/design-graph"
@@ -231,8 +252,16 @@ export async function architectureReadRoutes({
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/records") {
     const scope = url.searchParams.get("scope") ?? "targets";
-    if (scope !== "plan" && scope !== "planning" && scope !== "targets")
-      throw new StudioError(400, "Choose the plan, planning or targets scope");
+    if (
+      scope !== "plan" &&
+      scope !== "planning" &&
+      scope !== "functions" &&
+      scope !== "targets"
+    )
+      throw new StudioError(
+        400,
+        "Choose the plan, planning, functions or targets scope",
+      );
     const notInVersion = url.searchParams.get("notInVersion");
     return send(
       await recordPickerPage(service.architecture, {
