@@ -223,7 +223,7 @@ export function defineGate(
   if (before && current(before).scores.length)
     throw new PlanVersionError(
       "invalid-input",
-      `Gate ${definition.id} already has scores in its current round; its definition is fixed while they count. Freeze a new round first (review freeze), then define it again.`,
+      `Gate ${definition.id} already has scores in its current round. Check the gate status and restore any missing review documents before changing the definition in a new round.`,
     );
   const gate: ReviewGate = {
     schema: reviewGateSchema,
@@ -256,14 +256,37 @@ export function defineGate(
   return gate;
 }
 
+type ReviewInput = { hash: string; missing: string[] };
+
+function missingInputAdvice(gate: ReviewGate, missing: string[]) {
+  const first = missing[0];
+  if (first === undefined) return;
+  const restore =
+    missing.length === 1
+      ? `Restore the missing review document ${JSON.stringify(first)}`
+      : `Restore the missing review documents, starting with ${JSON.stringify(first)}`;
+  return (
+    `${restore} for gate ${gate.id}.` +
+    (current(gate).scores.length
+      ? " Then check the gate status again."
+      : " This round has no scores, so you can also redefine the gate with the current documents.")
+  );
+}
+
+function requireDocuments(gate: ReviewGate, input: ReviewInput) {
+  const advice = missingInputAdvice(gate, input.missing);
+  if (advice) throw new PlanVersionError("invalid-input", advice);
+}
+
 /** A new round reviewing the inputs as they are now; earlier rounds keep
  * their scores. Refused when nothing changed since the current round. */
 export function freezeRound(
   gate: ReviewGate,
-  input: string,
+  input: ReviewInput,
   revision: string,
 ): ReviewGate {
-  if (current(gate).input === input)
+  requireDocuments(gate, input);
+  if (current(gate).input === input.hash)
     throw new PlanVersionError(
       "invalid-input",
       `The inputs of gate ${gate.id} have not changed since its current round was frozen; nothing to freeze.`,
@@ -272,7 +295,12 @@ export function freezeRound(
     ...gate,
     rounds: [
       ...gate.rounds,
-      { input, frozenAt: revision, scores: [], reconciliations: [] },
+      {
+        input: input.hash,
+        frozenAt: revision,
+        scores: [],
+        reconciliations: [],
+      },
     ],
   };
 }
@@ -284,7 +312,7 @@ export function addScore(
   gate: ReviewGate,
   score: z.infer<typeof scoreSchema>,
   owner: string | undefined,
-  input: string,
+  input: ReviewInput,
   /** The round the reviewer scored (as their read of the gate showed it). */
   scoredRound: number,
   expectedFrozenAt?: string,
@@ -317,7 +345,8 @@ export function addScore(
       `${score.target} is not a target of gate ${gate.id}.`,
       [score.target],
     );
-  if (current(gate).input !== input)
+  requireDocuments(gate, input);
+  if (current(gate).input !== input.hash)
     throw new PlanVersionError(
       "invalid-input",
       `The design under gate ${gate.id} changed since its current round was frozen, so a score would not be of the frozen input. Freeze a new round (review freeze), then score.`,
@@ -363,19 +392,16 @@ export function addScore(
   });
 }
 
-function inputMatches(gate: ReviewGate, hash: string, missing: string[]) {
-  return current(gate).input === hash && !missing.length;
-}
-
 /** An agreed total for a target whose reviewers disagree, in the current
  * round; it decides the target in place of their scores. */
 export function reconcile(
   gate: ReviewGate,
   reconciliation: z.infer<typeof reconciliationSchema>,
   owner: string | undefined,
-  input: { hash: string; missing: string[] },
+  input: ReviewInput,
 ): ReviewGate {
-  if (!inputMatches(gate, input.hash, input.missing))
+  requireDocuments(gate, input);
+  if (current(gate).input !== input.hash)
     throw new PlanVersionError(
       "invalid-input",
       `The design under gate ${gate.id} changed since the review. Freeze a new round (review freeze) and score it before reconciling.`,
@@ -562,7 +588,7 @@ export function gateStatus(
   present: (target: string) => boolean = () => true,
 ): GateStatus {
   const round = current(gate);
-  const inputCurrent = inputMatches(gate, input, missingInputs);
+  const inputCurrent = round.input === input && !missingInputs.length;
   const scores = byTarget(round.scores);
   const decisions = byTarget(round.reconciliations);
   // Scores of a round whose input changed since its freeze decide nothing:
@@ -613,7 +639,8 @@ export function gateStatus(
     counts,
     items,
     next: !inputCurrent
-      ? "The design under review changed since this round was frozen, so nothing in it is accepted. Freeze a new round (review freeze) and review the change; earlier rounds keep their scores."
+      ? (missingInputAdvice(gate, missingInputs) ??
+        "The design under review changed since this round was frozen, so nothing in it is accepted. Freeze a new round (review freeze) and review the change; earlier rounds keep their scores.")
       : counts.missing
         ? "Some targets are no longer planning records (missing): define the gate again with the records it reviews."
         : counts.disputed
