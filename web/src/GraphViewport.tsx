@@ -4,10 +4,22 @@ import { NODE_HEIGHT, NODE_WIDTH, type layout } from "./code-graph-layout";
 
 type Layout = ReturnType<typeof layout>;
 
-function fitted(area: HTMLDivElement, graph: Layout, whole: boolean) {
+function fitted(
+  area: HTMLDivElement,
+  graph: Layout,
+  controls?: HTMLDivElement | null,
+) {
   const width = area.clientWidth || graph.width;
-  const height = area.clientHeight || graph.height;
-  const k = Math.min(1, width / graph.width, whole ? height / graph.height : 1);
+  let k = Math.min(1, width / graph.width);
+  if (controls && area.clientHeight) {
+    k = Math.min(k, area.clientHeight / graph.height);
+    // Narrow, centred graphs can use the full height beside the buttons.
+    if (
+      (width + graph.width * k) / 2 > controls.offsetLeft &&
+      controls.offsetTop > 0
+    )
+      k = Math.min(k, controls.offsetTop / graph.height);
+  }
   return { x: (width - graph.width * k) / 2, y: 0, k };
 }
 
@@ -26,11 +38,12 @@ export function GraphViewport({
 }) {
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const box = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const panned = useRef(false);
   // Open at a readable width. Fit gives an overview even for a long chain.
   useEffect(() => {
-    if (box.current) setView(fitted(box.current, placed, false));
+    if (box.current) setView(fitted(box.current, placed));
   }, [placed]);
 
   function zoom(factor: number, point?: { x: number; y: number }) {
@@ -38,7 +51,7 @@ export function GraphViewport({
     if (!area) return;
     // Buttons follow the top-centred layout. Wheel zoom follows the pointer.
     const anchor = point ?? { x: area.clientWidth / 2, y: 0 };
-    const minimum = Math.min(0.2, fitted(area, placed, true).k);
+    const minimum = Math.min(0.2, fitted(area, placed, controls.current).k);
     setView((v) => {
       // After a resize, zooming out must never enlarge a previously fitted graph.
       const k = Math.min(3, Math.max(Math.min(minimum, v.k), v.k * factor));
@@ -134,7 +147,7 @@ export function GraphViewport({
           {children}
         </g>
       </svg>
-      <div className="code-graph-zoom">
+      <div ref={controls} className="code-graph-zoom">
         <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)}>
           +
         </button>
@@ -148,7 +161,8 @@ export function GraphViewport({
         <button
           type="button"
           onClick={() => {
-            if (box.current) setView(fitted(box.current, placed, true));
+            if (box.current)
+              setView(fitted(box.current, placed, controls.current));
           }}
         >
           Fit
