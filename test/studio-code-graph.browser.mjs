@@ -258,6 +258,10 @@ try {
       hasText: "Refund handler",
     }),
   ).toHaveCount(0);
+  // An untouched edit field follows the note saved outside Studio.
+  await node("plan:R1").press("Space");
+  const refundNote = panel.getByLabel("Note: what it is for");
+  await expect(refundNote).toHaveValue("Refund once, in full.");
   // A component built through its parts (no code of its own) stays drawn,
   // and opening it lists them.
   const writer = {
@@ -269,6 +273,7 @@ try {
     writer,
     action: "plan",
     items: [
+      { item: "R1", note: "Refund the full amount once." },
       { item: "PRICING", title: "Pricing", kind: "component" },
       {
         item: "TOTAL",
@@ -278,6 +283,7 @@ try {
       },
     ],
   });
+  await expect(refundNote).toHaveValue("Refund the full amount once.");
   await createCodeLink({
     root,
     writer,
@@ -367,7 +373,14 @@ try {
   await page.keyboard.press(" ");
   await expect(panel).toContainText("Lookup failed");
   await expect(panel).not.toContainText("No planned record links");
+  await page.route(
+    "**/api/code-graph/plan-item?item=TOTAL*",
+    (route) => route.fulfill({ status: 503, json: { error: "Note failed" } }),
+    { times: 1 },
+  );
   await panel.getByRole("button", { name: "Retry linked records" }).click();
+  await expect(planned).toContainText("Note failed");
+  await planned.getByRole("button", { name: "Retry note TOTAL" }).click();
   await expect(planned).toContainText("Compute the total");
   // The planned item opens as its record in the architecture view.
   await planned.getByRole("button", { name: "Open record TOTAL" }).click();

@@ -179,7 +179,9 @@ export function PlannedEdit({
   onSaved: () => void;
 }) {
   const action = useOneAction();
-  const [text, setText] = useState(note);
+  // An untouched field follows the latest read. Once typing starts, keep
+  // the note that was actually edited for the server's conflict check.
+  const [draft, setDraft] = useState<{ text: string; base: string }>();
   const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
   const [state, setState] = useState<{ busy: boolean; error: string }>({
     busy: false,
@@ -193,7 +195,7 @@ export function PlannedEdit({
       // showed, so a stale form never reverts a note saved elsewhere.
       await api("code-graph/plan-edit", {
         item,
-        ...(text !== note ? { note: text, noteBase: note } : {}),
+        ...(draft ? { note: draft.text, noteBase: draft.base } : {}),
         ...(connect.to ? { connect } : {}),
       });
       setConnect({ kind: "depends-on", to: "" });
@@ -216,8 +218,12 @@ export function PlannedEdit({
           Note: what it is for
           <textarea
             rows={4}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            value={draft?.text ?? note}
+            onChange={(e) => {
+              const text = e.target.value;
+              const base = draft?.base ?? note;
+              setDraft(text === base ? undefined : { text, base });
+            }}
           />
         </label>
         <Connect

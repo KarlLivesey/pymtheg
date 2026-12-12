@@ -8,6 +8,8 @@ import type {
   PlanVersionItem,
 } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
+import { GraphReadError } from "./GraphReadError";
+import { usePanelRead } from "./usePanelRead";
 import { PlannedEdit } from "./CodeGraphPlanForms";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { useOneAction } from "./OneAction";
@@ -71,23 +73,9 @@ export function PlanProgress({
   );
 }
 
-/** The planned notes of up to three items, read one by one. */
-export function PlannedNotes({
-  items,
-  onOpen,
-  total = items.length,
-  pending = false,
-  version,
-  revision,
-  edit,
-}: {
-  items: string[];
+type NoteOptions = {
   /** Opens an item's planning record, where offered. */
   onOpen?: ((item: string) => void) | undefined;
-  /** How many there are, when `items` is a first page. */
-  total?: number;
-  /** More items may yet be found: no "nothing links here" until then. */
-  pending?: boolean;
   /** The version viewed and the versions' titles: an item outside it says
    * which version last held it. */
   version?: { id: string; titles: Record<string, string> } | undefined;
@@ -95,114 +83,113 @@ export function PlannedNotes({
   revision: string;
   /** Editing, where offered: the version's items and what to do once saved. */
   edit?: { items: PlanVersionItem[]; onSaved: () => void };
+};
+
+/** A failed note leaves the other notes and their edit forms in place. */
+export function PlannedNotes({
+  items,
+  total = items.length,
+  pending = false,
+  ...options
+}: NoteOptions & {
+  items: string[];
+  /** How many there are, when `items` is a first page. */
+  total?: number;
+  /** More items may yet be found: no "nothing links here" until then. */
+  pending?: boolean;
 }) {
-  // Notes as the viewed version shaped them.
-  const asOf = version ? "&version=" + encodeURIComponent(version.id) : "";
-  const shown = items.slice(0, 3).join(" ");
-  const key = items.length ? revision + asOf + " " + shown : "";
-  const [read, setRead] = useState<{
-    key: string;
-    /** The items read, so a re-read of the same ones keeps them on screen. */
-    shown: string;
-    details: (PlanItemDetail & { connectionsTotal?: number })[];
-    error?: string;
-  }>({ key: "", shown: "", details: [] });
-  useEffect(() => {
-    if (!key) return;
-    const abort = new AbortController();
-    Promise.all(
-      key
-        .split(" ")
-        .slice(1)
-        .map((item) =>
-          api(
-            "code-graph/plan-item?item=" + encodeURIComponent(item) + asOf,
-            undefined,
-            abort.signal,
-          ),
-        ),
-    )
-      .then((details) =>
-        setRead({
-          key,
-          shown,
-          details: details as (PlanItemDetail & {
-            connectionsTotal?: number;
-          })[],
-        }),
-      )
-      .catch((e) => {
-        if (!abort.signal.aborted)
-          setRead({ key, shown, details: [], error: String(e) });
-      });
-    return () => abort.abort();
-  }, [key, asOf, shown]);
-  // A new revision reads the same items again: their notes stay on screen
-  // meanwhile instead of giving way to "Loading…".
-  const current =
-    read.key === key || (read.shown === shown && !read.error) ? read : null;
   return (
-    <section aria-label="Planned" aria-busy={!!key && read.key !== key}>
+    <section aria-label="Planned" aria-busy={pending}>
       <h3>Planned</h3>
-      {!items.length && !pending && (
-        <p className="muted">No planned record links to this code.</p>
+      {!items.length && (
+        <p className="muted">
+          {pending ? "Loading…" : "No planned record links to this code."}
+        </p>
       )}
-      {((items.length > 0 && !current) || (!items.length && pending)) && (
-        <p className="muted">Loading…</p>
-      )}
-      {current?.error && (
-        <p className="message error-message">{current.error}</p>
-      )}
-      {current?.details.map((d) => (
-        <article key={d.item} className="code-graph-planned">
-          <strong>{d.title || d.item}</strong>{" "}
-          {onOpen && (
-            <button className="text-link" onClick={() => onOpen(d.item)}>
-              Open record {d.item}
-            </button>
-          )}{" "}
-          <span className="muted">
-            {d.kind} · {d.status}
-            {outside(d, version)}
-          </span>
-          <p className={d.note ? "code-graph-note" : "muted"}>
-            {d.note || "No planned note."}
-          </p>
-          {d.acceptance && (
-            <p className="code-graph-note">
-              <em>Done when:</em> {d.acceptance}
-            </p>
-          )}
-          {d.connections.length > 0 && (
-            <p className="muted">
-              Planned connections:{" "}
-              {d.connections
-                .slice(0, 6)
-                .map(
-                  (c) =>
-                    `${c.direction === "out" ? "→" : "←"} ${c.target} (${c.kind})`,
-                )
-                .join(", ")}
-              {(d.connectionsTotal ?? d.connections.length) > 6
-                ? ` and ${(d.connectionsTotal ?? d.connections.length) - 6} more`
-                : ""}
-            </p>
-          )}
-          {edit && (
-            <PlannedEdit
-              key={revision}
-              item={d.item}
-              note={d.note}
-              items={edit.items}
-              onSaved={edit.onSaved}
-            />
-          )}
-        </article>
+      {items.slice(0, 3).map((item) => (
+        <PlannedNote key={item} item={item} {...options} />
       ))}
       {total > 3 && (
         <p className="muted">and {total - 3} more planned items.</p>
       )}
     </section>
+  );
+}
+
+function PlannedNote({
+  item,
+  onOpen,
+  version,
+  revision,
+  edit,
+}: NoteOptions & { item: string }) {
+  // Keep a note during a refresh of the same version. Changing the
+  // version changes the request path, so its old note is never shown.
+  const asOf = version ? "&version=" + encodeURIComponent(version.id) : "";
+  const read = usePanelRead<PlanItemDetail & { connectionsTotal?: number }>(
+    "code-graph/plan-item?item=" + encodeURIComponent(item) + asOf,
+    revision,
+  );
+  if (read.error)
+    return (
+      <GraphReadError
+        error={read.error}
+        label={`Retry note ${item}`}
+        retry={read.retry}
+      />
+    );
+  const d = read.last;
+  if (!d)
+    return (
+      <p className="muted" aria-busy="true">
+        Loading…
+      </p>
+    );
+  return (
+    <article aria-busy={!read.data} className="code-graph-planned">
+      <strong>{d.title || d.item}</strong>{" "}
+      {onOpen && (
+        <button className="text-link" onClick={() => onOpen(d.item)}>
+          Open record {d.item}
+        </button>
+      )}{" "}
+      <span className="muted">
+        {d.kind} · {d.status}
+        {outside(d, version)}
+      </span>
+      <p className={d.note ? "code-graph-note" : "muted"}>
+        {d.note || "No planned note."}
+      </p>
+      {d.acceptance && (
+        <p className="code-graph-note">
+          <em>Done when:</em> {d.acceptance}
+        </p>
+      )}
+      {d.connections.length > 0 && (
+        <p className="muted">
+          Planned connections:{" "}
+          {d.connections
+            .slice(0, 6)
+            .map(
+              (c) =>
+                `${c.direction === "out" ? "→" : "←"} ${c.target} (${c.kind})`,
+            )
+            .join(", ")}
+          {(d.connectionsTotal ?? d.connections.length) > 6
+            ? ` and ${(d.connectionsTotal ?? d.connections.length) - 6} more`
+            : ""}
+        </p>
+      )}
+      {edit && (
+        <PlannedEdit
+          key={revision}
+          item={d.item}
+          note={d.note}
+          items={edit.items}
+          onSaved={edit.onSaved}
+        />
+      )}
+    </article>
   );
 }
 
