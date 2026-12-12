@@ -11,6 +11,7 @@ import {
 import { CatalogueCompare } from "./CatalogueCompare";
 import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
+import { QuestionAnswer } from "./QuestionAnswer";
 import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { proseSummary, TextBody } from "./TextGist";
@@ -462,33 +463,5 @@ export function ArchitectureViewDetail({
         </p>
       )}
     </div>
-  );
-}
-
-/** A question's answer as the record read gives it (the satisfiers that
- * make it answered, by the rule its status reads); open until there is one. */
-function QuestionAnswer({
-  answers,
-  byId,
-  inspect,
-}: {
-  answers: string[];
-  byId: Map<string, ArchitectureIndex["entities"][number]>;
-  inspect: (id: string) => void | Promise<void>;
-}) {
-  if (!answers.length)
-    return <p>Open: nothing that satisfies this question is settled yet.</p>;
-  return (
-    <p>
-      Answered by:{" "}
-      {answers.map((id, i) => (
-        <span key={id}>
-          {i > 0 && ", "}
-          <button className="text-link" onClick={() => void inspect(id)}>
-            {byId.get(id)?.name ?? id}
-          </button>
-        </span>
-      ))}
-    </p>
   );
 }

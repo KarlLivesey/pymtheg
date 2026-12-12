@@ -10,6 +10,7 @@ import type {
 import { api } from "./api";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
+import { QuestionAnswer } from "./QuestionAnswer";
 import { PlannedEdit } from "./CodeGraphPlanForms";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { useOneAction } from "./OneAction";
@@ -168,6 +169,13 @@ function PlannedNote({
         <p className="code-graph-note">
           <em>Done when:</em> {d.acceptance}
         </p>
+      )}
+      {d.answeredBy && d.status !== "superseded" && (
+        <QuestionAnswer
+          answers={d.answeredBy}
+          inspect={onOpen ? (id) => onOpen(id.slice(5)) : undefined}
+          limit={6}
+        />
       )}
       {d.connections.length > 0 && (
         <p className="muted">
