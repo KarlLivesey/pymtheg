@@ -277,6 +277,12 @@ export function CodeGraphView({
               />{" "}
               Only planned code
             </label>
+            {overlay && plan.plannedTotal > overlay.planned.length && (
+              <span role="status">
+                Showing the first {overlay.planned.length} of{" "}
+                {plan.plannedTotal} planned nodes at this level.
+              </span>
+            )}
             {plan.versions.length > 1 && (
               <label>
                 As of{" "}
