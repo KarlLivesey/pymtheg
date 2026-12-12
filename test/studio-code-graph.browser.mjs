@@ -106,6 +106,13 @@ try {
   const manual = graph.getByLabel("Copy manually");
   await expect(manual).toBeFocused();
   const selector = await manual.inputValue();
+  assert.deepEqual(
+    await manual.evaluate((field) => [
+      field.selectionStart,
+      field.selectionEnd,
+    ]),
+    [0, selector.length],
+  );
   assert.match(selector, /^symbol:[a-f0-9]{64}$/);
   await back.click();
   await search.fill(selector);
