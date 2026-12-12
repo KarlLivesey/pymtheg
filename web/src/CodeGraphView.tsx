@@ -15,7 +15,8 @@ import type { FocusView } from "../../src/studio/code-graph-focus";
 import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
 import { api } from "./api";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
-import { CodeGraphPanel } from "./CodeGraphPanel";
+import { CallPathStart } from "./CodeGraphPath";
+import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 
@@ -74,11 +75,7 @@ export function CodeGraphView({
   const [planVersion, setPlanVersion] = useState("");
   const [error, setError] = useState("");
   // The declaration a call path starts from, chosen in the panel.
-  const [pathStart, setPathStart] = useState<{
-    id: string;
-    name: string;
-    file: string;
-  } | null>(null);
+  const [pathStart, setPathStart] = useState<FocusTarget | null>(null);
   const planAsk = useMemo(() => planRequest(level, data), [level, data]);
   const planShape = JSON.stringify([planAsk, planVersion]);
   const planKey = JSON.stringify([planShape, planTick, planningChanges]);
@@ -201,10 +198,7 @@ export function CodeGraphView({
         </p>
       </section>
     );
-  const focusOn = (
-    node: { id: string; name: string; file: string },
-    direction: "out" | "in",
-  ) =>
+  const focusOn = (node: FocusTarget, direction: "out" | "in") =>
     setLevel({
       type: "focus",
       ...node,
@@ -292,6 +286,15 @@ export function CodeGraphView({
           }}
         />
       </header>
+      {pathStart && (
+        <CallPathStart
+          start={pathStart}
+          onShow={() =>
+            setLevel({ type: "file", path: pathStart.file }, pathStart.id)
+          }
+          onClear={() => setPathStart(null)}
+        />
+      )}
       <div className="code-graph-legend" role="group" aria-label="Link kinds">
         {KIND_GROUPS.map((g) => (
           <label key={g.id} className={`kind-${g.id}`}>

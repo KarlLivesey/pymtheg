@@ -8,6 +8,7 @@ import type { PlanVersionItem } from "../../src/architecture/plan-versions-store
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { CallPathActions } from "./CodeGraphPath";
 import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
 
@@ -303,29 +304,12 @@ export function CodeGraphPanel({
               Show in file
             </button>
           )}
-          {pathStart && pathStart.id !== selected.id ? (
-            <button
-              className="button secondary"
-              onClick={() => onPath(selected.id)}
-            >
-              Call path from {pathStart.name} to here
-            </button>
-          ) : (
-            <button
-              className="text-link"
-              onClick={() =>
-                onPathStart({
-                  id: selected.id,
-                  name: detail.name,
-                  file: detail.file,
-                })
-              }
-            >
-              {pathStart?.id === selected.id
-                ? "Call path starts here: select another declaration"
-                : "Start a call path here"}
-            </button>
-          )}
+          <CallPathActions
+            start={pathStart}
+            selected={{ id: selected.id, name: detail.name, file: detail.file }}
+            onStart={onPathStart}
+            onPath={onPath}
+          />
         </div>
       )}
       <div

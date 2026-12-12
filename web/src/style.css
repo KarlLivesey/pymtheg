@@ -4390,6 +4390,16 @@ select {
 .code-graph-list button[aria-pressed="true"] {
   background: #e5f2ef;
 }
+.code-graph-start {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--accent);
+  background: var(--surface-subtle);
+}
+.code-graph-start .text-link {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.code-graph-start,
 .code-graph-legend {
   display: flex;
   flex-wrap: wrap;
