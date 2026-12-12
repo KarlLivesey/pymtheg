@@ -28,8 +28,22 @@ export function EvidenceView({
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all");
   const needle = query.toLowerCase();
+  const results = report?.results;
+  const ordered = useMemo(
+    () =>
+      [...(results ?? [])].sort(
+        (a, b) =>
+          Number(b.outcome === "counterexample") -
+            Number(a.outcome === "counterexample") ||
+          Number(a.completion === "complete") -
+            Number(b.completion === "complete") ||
+          a.propertyId.localeCompare(b.propertyId),
+      ),
+    [results],
+  );
   const rows = useMemo(() => {
-    const list = (report?.results ?? []).filter(
+    if (filter === "all" && !needle) return ordered;
+    return ordered.filter(
       (r) =>
         (filter === "all" ||
           (filter === "unresolved" && r.completion !== "complete") ||
@@ -40,15 +54,7 @@ export function EvidenceView({
             .toLowerCase()
             .includes(needle)),
     );
-    return [...list].sort(
-      (a, b) =>
-        Number(b.outcome === "counterexample") -
-          Number(a.outcome === "counterexample") ||
-        Number(a.completion === "complete") -
-          Number(b.completion === "complete") ||
-        a.propertyId.localeCompare(b.propertyId),
-    );
-  }, [report, needle, filter]);
+  }, [ordered, needle, filter]);
   const owners = useMemo(
     () => new Map(symbols.map((s) => [s.id, s])),
     [symbols],
