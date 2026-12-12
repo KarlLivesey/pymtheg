@@ -6,7 +6,12 @@ import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
-import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import {
+  PlanDrift,
+  PlannedNotes,
+  PlanProgress,
+  type NoteVersion,
+} from "./CodeGraphPlan";
 import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
 import { GraphReadError } from "./GraphReadError";
 import { CopyId } from "./CopyId";
@@ -69,7 +74,7 @@ export function CodeGraphPanel({
     group: string;
     parent?: { item: string; title: string } | undefined;
     revision: string;
-    version?: { id: string; titles: Record<string, string> } | undefined;
+    version?: NoteVersion | undefined;
     items: PlanVersionItem[];
     onChanged: (select?: string) => void;
     /** Opens a planning record (`R1`) in the architecture view, where offered. */
