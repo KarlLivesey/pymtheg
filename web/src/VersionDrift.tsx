@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { useRef, useState } from "react";
-import type { PlanDrift } from "../../src/architecture/plan-drift";
+import type { DriftPair, PlanDrift } from "../../src/architecture/plan-drift";
 import { GraphReadError } from "./GraphReadError";
+import { PlannedNotes } from "./PlannedNotes";
 import { usePanelRead } from "./usePanelRead";
 
 type Drift = PlanDrift & { titles: Record<string, string> };
@@ -87,6 +88,32 @@ export function VersionDrift({ reads }: { reads: number }) {
 }
 
 function DriftRows({ drift }: { drift: Drift }) {
+  const [selected, setSelected] = useState<DriftPair | null>(null);
+  // Read only the expanded pair. Drift always compares the current plan.
+  function compare(pair: DriftPair) {
+    const open = selected === pair;
+    return (
+      <>
+        {" "}
+        <button
+          type="button"
+          className="text-link"
+          aria-expanded={open}
+          aria-label={`Compare records ${pair.from} and ${pair.to}`}
+          onClick={() => setSelected(open ? null : pair)}
+        >
+          Compare records
+        </button>
+        {open && (
+          <PlannedNotes
+            heading="Current planning records"
+            items={[pair.from, pair.to]}
+            revision={drift.revision}
+          />
+        )}
+      </>
+    );
+  }
   const named = (id: string) => drift.titles[id] ?? id.replace(/^plan:/, "");
   return (
     <>
@@ -105,22 +132,24 @@ function DriftRows({ drift }: { drift: Drift }) {
       ) : (
         <ul aria-label="Drift">
           {drift.unplanned.map((d) => (
-            <li key={"u" + d.from + d.to}>
+            <li key={JSON.stringify(["u", d.from, d.to])}>
               Not in the plan: {named(d.from)} – {named(d.to)} (
               {d.via.map((x) => `${x.kind}: ${x.from} → ${x.to}`).join("; ")})
+              {compare(d)}
             </li>
           ))}
           {drift.missing.map((d) => (
-            <li key={"m" + d.from + d.to}>
+            <li key={JSON.stringify(["m", d.from, d.to, d.kind])}>
               Not in the code: {named(d.from)} {d.kind} {named(d.to)}
               {d.codeKinds &&
                 ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
+              {compare(d)}
             </li>
           ))}
           {drift.unconfirmed.map((d) => (
-            <li key={"c" + d.from + d.to}>
+            <li key={JSON.stringify(["c", d.from, d.to, d.kind])}>
               Cannot confirm: {named(d.from)} {d.kind} {named(d.to)} ({d.reason}
-              )
+              ){compare(d)}
             </li>
           ))}
         </ul>
