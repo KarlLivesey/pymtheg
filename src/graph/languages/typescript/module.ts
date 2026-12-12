@@ -24,21 +24,13 @@ import type { KeptParses } from "./project-parses.js";
 import { checkSummaries, summarized } from "./stored-summary.js";
 import { count } from "../../work.js";
 
-/**
- * What a light input's scoped analysis reads of the files that name an
- * asked path (an edited file, or a failed one), by analysis context
- * (`linkedRecords`).
- */
+/** Complete records available to a scoped analysis with light input. */
 const namedRecords = new WeakMap<object, Named>();
 
 /**
- * Which files' stored summaries name an edited file or a failed one (the
- * paths a scoped analysis asks about: targets to move, `quiet`), found
- * in one pass over the light records. Only the complete records `quiet`
- * may read are read: an edited file's importers are not (its keys do not
- * move; scopedAnalysis declines if they do), so an edit to a widely
- * imported module reads none of them. Under the test suite, every light
- * record's summary is checked against its complete record first.
+ * Only `quiet` needs complete records, for files that still fail to parse.
+ * Other paths must return undefined so a scoped edit that moves declaration
+ * keys falls back to full analysis.
  */
 async function linkedRecords(
   context: {
@@ -48,9 +40,6 @@ async function linkedRecords(
   },
   paths: ReadonlySet<string>,
 ): Promise<Named> {
-  const asked = new Set(context.changedFiles);
-  for (const file of context.files)
-    if (file.result.status === "failed") asked.add(file.path);
   // The paths `quiet` may read the namers' links for: as `quiet` decides,
   // a file failed as invalid code whose text still does not parse.
   const failing = new Set(
@@ -64,7 +53,11 @@ async function linkedRecords(
       )
       .map((file) => file.path),
   );
-  if (process.env.PYMTHEG_TEST === "1")
+  if (process.env.PYMTHEG_TEST === "1") {
+    // Check all edited and failed paths, even when no records are needed.
+    const asked = new Set(context.changedFiles);
+    for (const file of context.files)
+      if (file.result.status === "failed") asked.add(file.path);
     checkSummaries(
       context.files.filter(
         (file) =>
@@ -75,8 +68,12 @@ async function linkedRecords(
       paths,
       asked,
     );
-  // Each file's recorded names are looked up once; a record that holds its
-  // links (a held one) is searched for each asked path.
+  }
+  if (!failing.size) {
+    count("analyze.typescript.namedRecords", 0);
+    return { records: () => undefined };
+  }
+  // A held record may have links instead of a stored summary.
   const namers = new Map<string, string[]>();
   const add = (path: string, namer: string) => {
     const list = namers.get(path);
@@ -86,10 +83,10 @@ async function linkedRecords(
   for (const file of context.files) {
     const recorded = recordedPaths(file);
     if (recorded) {
-      for (const path of recorded) if (asked.has(path)) add(path, file.path);
+      for (const path of recorded) if (failing.has(path)) add(path, file.path);
     } else if (file.result.links.length) {
       const links = JSON.stringify(file.result.links);
-      for (const path of asked)
+      for (const path of failing)
         if (links.includes(JSON.stringify(path))) add(path, file.path);
     }
   }
