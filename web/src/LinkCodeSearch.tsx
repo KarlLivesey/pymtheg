@@ -23,16 +23,16 @@ export function LinkCodeSearch({
   onOpenCode: OpenCode;
   onLinked: () => void;
 }) {
-  // A new search or index replaces the hits, closing the old preview.
-  const [preview, setPreview] = useState<Hit | null>(null);
   const [bySelector, setBySelector] = useState(false);
   const scope = bySelector ? "selector" : "declarations";
   const [query, setQuery] = useState(""),
     [found, setFound] = useState<{
+      record: string;
       readKey: string;
       scope: typeof scope;
       text: string;
       hits: Hit[];
+      preview?: Hit | undefined;
       error?: string;
     } | null>(null),
     [message, setMessage] = useState(""),
@@ -48,21 +48,30 @@ export function LinkCodeSearch({
         abort.signal,
       )
         .then((value) => {
-          if (!abort.signal.aborted)
-            setFound({
-              readKey,
-              scope,
-              text,
-              hits: Array.isArray(value)
-                ? (value as SearchHit[]).filter(
-                    (h): h is Hit => h.node.type === "symbol",
-                  )
-                : [],
-            });
+          if (abort.signal.aborted) return;
+          const hits = Array.isArray(value)
+            ? (value as SearchHit[]).filter(
+                (h): h is Hit => h.node.type === "symbol",
+              )
+            : [];
+          // A refresh unmounts the old source. Read it afresh only if the
+          // same declaration is still among this record's search results.
+          setFound((previous) => ({
+            record,
+            readKey,
+            scope,
+            text,
+            hits,
+            preview:
+              previous?.record === record && previous.preview
+                ? hits.find((hit) => hit.node.id === previous.preview?.node.id)
+                : undefined,
+          }));
         })
         .catch((e: unknown) => {
           if (!abort.signal.aborted)
             setFound({
+              record,
               readKey,
               scope,
               text,
@@ -75,9 +84,12 @@ export function LinkCodeSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text, readKey, scope]);
+  }, [record, text, readKey, scope]);
   const current =
-    found?.readKey === readKey && found.scope === scope && found.text === text
+    found?.record === record &&
+    found.readKey === readKey &&
+    found.scope === scope &&
+    found.text === text
       ? found
       : null;
   const hits = current?.hits ?? [];
@@ -134,7 +146,7 @@ export function LinkCodeSearch({
         Use a graph selector
       </label>
       <SelectorLimit hits={hits} />
-      {!!hits.length && (
+      {current && !!hits.length && (
         <ul aria-label="Code to link">
           {hits.map((hit) => (
             <li key={hit.node.id}>
@@ -144,8 +156,13 @@ export function LinkCodeSearch({
                 id={hit.node.id}
                 onOpenCode={onOpenCode}
                 label={`${hit.name} in ${hit.at ?? hit.file}`}
-                open={preview === hit}
-                onToggle={() => setPreview(preview === hit ? null : hit)}
+                open={current.preview === hit}
+                onToggle={() =>
+                  setFound({
+                    ...current,
+                    preview: current.preview === hit ? undefined : hit,
+                  })
+                }
               >
                 <button
                   type="button"
