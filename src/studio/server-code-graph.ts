@@ -80,6 +80,7 @@ function request(url: URL): CodeGraphRequest | null {
         scope !== "files" &&
         scope !== "names" &&
         scope !== "selector" &&
+        scope !== "suggestions" &&
         scope !== "notes"
       )
         throw new StudioError(400, "Unknown code graph search scope");

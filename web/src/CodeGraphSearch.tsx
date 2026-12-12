@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useId, useRef, useState } from "react";
+import { canSuggestSelector } from "../../src/shared/selector-suggestions";
 import type {
   SearchHit,
   GraphSearchScope,
@@ -25,14 +26,19 @@ export function CodeGraphSearch({
   onOpen: (hit: SearchHit) => void;
 }) {
   const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLLIElement>(null);
   const [scope, setScope] = useState<GraphSearchScope>("all");
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [highlight, setHighlight] = useState<SearchHit>();
+  // Ask for suggestions only on demand. A new index tries the selector again.
+  const [suggestAt, setSuggestAt] = useState<number>();
+  const suggesting = suggestAt === codeChanges;
+  const lookup = suggesting ? "suggestions" : scope;
   const [answer, setAnswer] = useState<{
     codeChanges: number;
-    scope: GraphSearchScope;
+    scope: typeof lookup;
     text: string;
     hits: SearchHit[];
     error?: string;
@@ -41,7 +47,7 @@ export function CodeGraphSearch({
   const current =
     answer?.codeChanges === codeChanges &&
     answer.text === text &&
-    answer.scope === scope
+    answer.scope === lookup
       ? answer
       : undefined;
   const hits = current?.hits ?? [];
@@ -52,9 +58,11 @@ export function CodeGraphSearch({
   useEffect(() => {
     if (!text) return;
     const abort = new AbortController();
+    const delay = lookup === "suggestions" ? 0 : 200;
     const timer = setTimeout(() => {
       api(
-        "code-graph/search?" + new URLSearchParams({ text, scope }).toString(),
+        "code-graph/search?" +
+          new URLSearchParams({ text, scope: lookup }).toString(),
         undefined,
         abort.signal,
       )
@@ -62,7 +70,7 @@ export function CodeGraphSearch({
           if (!abort.signal.aborted)
             setAnswer({
               codeChanges,
-              scope,
+              scope: lookup,
               text,
               hits: result as SearchHit[],
             });
@@ -71,18 +79,18 @@ export function CodeGraphSearch({
           if (!abort.signal.aborted)
             setAnswer({
               codeChanges,
-              scope,
+              scope: lookup,
               text,
               hits: [],
               error: e instanceof Error ? e.message : String(e),
             });
         });
-    }, 200);
+    }, delay);
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text, scope, codeChanges]);
+  }, [text, lookup, codeChanges]);
 
   useEffect(() => {
     selected.current?.scrollIntoView({ block: "nearest" });
@@ -90,6 +98,7 @@ export function CodeGraphSearch({
 
   function change(value: string) {
     setQuery(value);
+    setSuggestAt(undefined);
     setHighlight(undefined);
     if (value.trim() !== text) setAnswer(undefined);
   }
@@ -114,6 +123,7 @@ export function CodeGraphSearch({
           value={scope}
           onChange={(e) => {
             setScope(e.target.value as GraphSearchScope);
+            setSuggestAt(undefined);
             setAnswer(undefined);
             setHighlight(undefined);
           }}
@@ -125,6 +135,7 @@ export function CodeGraphSearch({
           ))}
         </select>
         <input
+          ref={input}
           type="search"
           role="combobox"
           className="search"
@@ -165,7 +176,8 @@ export function CodeGraphSearch({
                 else setHighlight(hits[active <= 0 ? last : active - 1]);
               } else if (e.key === "Enter") {
                 e.preventDefault();
-                open(hits[Math.max(active, 0)]!);
+                if (!suggesting || active >= 0)
+                  open(hits[Math.max(active, 0)]!);
               }
             }
           }}
@@ -181,7 +193,22 @@ export function CodeGraphSearch({
       )}
       {focused && current && !current.error && !hits.length && (
         <p role="status" className="muted">
-          Nothing matches “{text}”.
+          {suggesting ? "No suggestions for" : "Nothing matches"} “{text}”.
+          {lookup === "selector" && canSuggestSelector(text) && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  input.current?.focus();
+                  setSuggestAt(codeChanges);
+                }}
+              >
+                Show suggestions
+              </button>
+            </>
+          )}
         </p>
       )}
       {expanded && (
@@ -190,11 +217,18 @@ export function CodeGraphSearch({
           onMouseDown={(e) => e.preventDefault()}
         >
           <SelectorLimit hits={hits} />
+          {suggesting && (
+            <p role="status" className="muted">
+              No exact match. Choose a suggested declaration to open it.
+            </p>
+          )}
           <ul
             id={listId}
             role="listbox"
             className="code-graph-hits"
-            aria-label="Search results"
+            aria-label={
+              suggesting ? "Suggested declarations" : "Search results"
+            }
           >
             {hits.map((hit, i) => (
               <li

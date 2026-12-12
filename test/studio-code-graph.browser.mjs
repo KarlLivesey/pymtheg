@@ -85,6 +85,13 @@ try {
   await search.fill("sums item prices");
   await expect(results).toContainText("ComputeTotal");
   await scope.selectOption("selector");
+  await search.fill("old.ComputeTotal");
+  await graph.getByRole("button", { name: "Show suggestions" }).click();
+  await expect(
+    graph.getByRole("listbox", { name: "Suggested declarations" }),
+  ).toContainText("ComputeTotal");
+  await search.press("Enter");
+  await expect(search).toHaveValue("old.ComputeTotal");
   await search.fill("service/pricing/total.go:4:6");
   await expect(results).toContainText("ComputeTotal");
   await search.press("Enter");
