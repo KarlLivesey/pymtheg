@@ -548,7 +548,7 @@ try {
   await panel.getByRole("button", { name: "New review gate" }).click();
   const adding = panel.getByRole("form", { name: "Add review gate" });
   await adding.getByLabel("Gate name").fill("design");
-  await adding.getByLabel("Planning records reviewed").fill("R1");
+  await adding.getByLabel("Planning records reviewed").fill("R1, R2");
   await adding.getByLabel("Criterion ID").fill("C1");
   await adding.getByLabel("Criterion title").fill("Complete");
   await adding.getByLabel("Most points").fill("5");
@@ -559,17 +559,23 @@ try {
   await adding.getByRole("button", { name: "Add review gate" }).click();
   const gate = panel.getByRole("region", { name: "Review gate design" });
   await expect(gate.getByRole("heading")).toHaveText(
-    "design: 0 of 1 accepted · round 1",
+    "design: 0 of 2 accepted · round 1",
   );
+  await gate.getByLabel("Target ID").fill("r2");
+  await expect(gate.getByRole("listitem")).toContainText(
+    "R2 waiting for reviewers",
+  );
+  await gate.getByLabel("Target status").selectOption("disputed");
+  await expect(gate.getByRole("status")).toHaveText("No matching targets");
   assert.deepEqual((await inFolder())?.criteria, [
     { id: "C1", title: "Complete", max: 5 },
   ]);
   await gate.getByRole("button", { name: "Edit gate" }).click();
   const editing = panel.getByRole("form", { name: "Edit review gate design" });
   await expect(editing.getByLabel("Gate name")).toBeDisabled();
-  await expect(editing.getByLabel("Planning records reviewed")).toHaveValue(
-    "R1",
-  );
+  const targets = editing.getByLabel("Planning records reviewed");
+  await expect(targets).toHaveValue("R1, R2");
+  await targets.fill("R1");
   await editing.getByLabel("Title", { exact: true }).fill("Design review");
   await editing.getByRole("button", { name: "Save review gate" }).click();
   await expect(gate.getByRole("heading")).toHaveText(
