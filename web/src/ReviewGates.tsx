@@ -65,7 +65,13 @@ const stateText: Record<State, string> = {
  * over MCP; each is a design document, so it travels with the design. Read
  * again whenever the panel reads (`reads`) and after each change here.
  */
-export function ReviewGates({ reads }: { reads: number }) {
+export function ReviewGates({
+  reads,
+  onOpenRecord,
+}: {
+  reads: number;
+  onOpenRecord: (item: string) => void;
+}) {
   const [reviews, setReviews] = useState<Reviews | null>(null);
   const [error, setError] = useState("");
   const [readError, setReadError] = useState("");
@@ -248,7 +254,19 @@ export function ReviewGates({ reads }: { reads: number }) {
           <ul aria-label={"Targets of " + g.id}>
             {g.items.map((t) => (
               <li key={t.target}>
-                <strong>{t.target}</strong> {stateText[t.state]}
+                {t.state === "missing" ? (
+                  <strong>{t.target}</strong>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-link"
+                    aria-label={"Open record " + t.target}
+                    onClick={() => onOpenRecord(t.target)}
+                  >
+                    {t.target}
+                  </button>
+                )}{" "}
+                {stateText[t.state]}
                 <small>
                   {" "}
                   · needs {t.threshold}

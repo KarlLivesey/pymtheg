@@ -244,6 +244,8 @@ named after **waits for**, even if it appears on another page.
 Return to **Plan versions** to resume at the same build-order page with
 your filter and unfinished forms. A new open version starts with empty
 version forms.
+In **Review gates**, choose a target ID to open its current record in
+**Design records**. Return to **Plan versions** to continue scoring.
 **Drift** compares the plan with the code. Use **Next drift page** and
 **Previous drift page** to browse up to 100 results of each kind per page.
 Choose **Compare records** to read both current notes and their acceptance
