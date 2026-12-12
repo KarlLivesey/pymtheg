@@ -73,6 +73,7 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     assert.deepEqual(preview.summary.changed, ["one.md"]);
     assert.deepEqual(preview.summary.removed, ["two.md"]);
     assert.ok(preview.summary.keptNative.includes(planPath));
+    assert.equal(app.architecture.indexCache.has(current.id), false);
     current = await studioService.editArchitectureDocument(
       app,
       current.id,

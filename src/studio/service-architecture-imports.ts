@@ -15,6 +15,7 @@ import {
 } from "../architecture/import-merge.js";
 import { removedRecordsInUse } from "../architecture/planning-integrity.js";
 import type { validateHistory } from "../architecture/history.js";
+import type { ArchitectureView } from "../architecture/view.js";
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { historyInWorker } from "../architecture/runner.js";
 import { importRuns } from "../mcp/run-history.js";
@@ -34,9 +35,10 @@ import { invalidPlanIn } from "../architecture/plan-text.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import {
+  checkStoredDocuments,
   commitStoreHistory,
   readStoreDocument,
-  readStoreIndexKeptAsync,
+  readStoreRowsView,
   saveStoreCheckpoint,
   type ArchitectureStore,
 } from "../architecture/store.js";
@@ -59,7 +61,7 @@ export interface ArchitectureImports {
  * an edit may not. Null when it removes none of them. */
 export function importRemovesRecordsInUse(
   store: ArchitectureStore,
-  head: FrozenIndex | null | undefined,
+  head: ArchitectureView | null | undefined,
   index: FrozenIndex,
 ): string | null {
   const used = head ? removedRecordsInUse(store, head, index) : null;
@@ -135,7 +137,7 @@ export async function previewArchitectureImport(
       if (mode !== "add" && mode !== "refresh")
         throw new StudioError(400, "Choose add or refresh");
       const store = await architectureAccess.open(imports.architecture),
-        head = store ? await readStoreIndexKeptAsync(store) : undefined;
+        head = store ? await readStoreRowsView(store) : undefined;
       const current = head
         ? head.documents.map((d) => readStoreDocument(store!, head.id, d.path))
         : [];
@@ -208,11 +210,8 @@ export async function commitPreparedArchitectureImport(
         true,
       ))!;
       if (owned.aborted) throw new StudioError(409, "Import cancelled");
-      const inUse = importRemovesRecordsInUse(
-        store,
-        await readStoreIndexKeptAsync(store),
-        plan.index,
-      );
+      const head = await checkedHead(store);
+      const inUse = importRemovesRecordsInUse(store, head, plan.index);
       if (inUse) throw new ArchitectureConflict(inUse);
       const result = await saveStoreCheckpoint(
         store,
@@ -244,7 +243,7 @@ async function commitArchitectureImport(
     invalidPlanIn(documents);
   if (problem) throw new StudioError(400, problem);
   const store = (await architectureAccess.open(imports.architecture, true))!,
-    head = await readStoreIndexKeptAsync(store),
+    head = await readStoreRowsView(store),
     current = head
       ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))
       : [];
@@ -330,6 +329,15 @@ export async function importArchitectureBundle(
   );
 }
 
+/** Where an import does not read the current documents to merge them,
+ * verify their content here. A rows view can leave plan pages unread. */
+async function checkedHead(store: ArchitectureStore | null) {
+  if (!store) return null;
+  const head = await readStoreRowsView(store);
+  if (head?.nativeRows) checkStoredDocuments(store, head.id);
+  return head;
+}
+
 export async function previewArchitectureHistory(
   imports: ArchitectureImports,
   raw: unknown,
@@ -357,9 +365,7 @@ export async function previewArchitectureHistory(
         );
       }
       const store = await architectureAccess.open(imports.architecture),
-        head =
-          (store ? await readStoreIndexKeptAsync(store) : undefined)?.id ??
-          null;
+        head = (await checkedHead(store))?.id ?? null;
       if (owned.aborted)
         throw new StudioError(409, "History preview cancelled");
       const token = randomUUID();

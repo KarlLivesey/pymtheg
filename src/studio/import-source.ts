@@ -22,7 +22,7 @@ import {
 import {
   readArchitectureFolder,
   readStoreDocument,
-  readStoreIndexKept,
+  readStoreRowsView,
   saveStoreCheckpoint,
   type ArchitectureStore,
 } from "../architecture/store.js";
@@ -207,7 +207,7 @@ export async function importArchitectureFolder(
     sameFolder = (recorded: unknown) =>
       recorded === sourceRoot ||
       (sharedRoot !== externalSourceLabel && recorded === sharedRoot);
-  const head = store ? readStoreIndexKept(store) : null,
+  const head = store ? await readStoreRowsView(store) : null,
     current =
       store && head
         ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))

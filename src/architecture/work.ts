@@ -609,9 +609,11 @@ export function newlyBrokenAuthoredLinks(
   const authored = authoredDocuments(after, documents),
     key = (e: FrozenEdge) => JSON.stringify([e.from, e.kind, e.targetName]),
     alreadyBroken = new Set<string>();
-  if (before)
-    for (const e of asView(before).edges())
+  if (before) {
+    const previous = asView(before);
+    for (const e of previous.unresolvedEdges?.() ?? previous.edges())
       if (e.unresolved) alreadyBroken.add(key(e));
+  }
   const broken: { id: string; name: string; target: string }[] = [];
   for (const e of after.edges())
     if (
