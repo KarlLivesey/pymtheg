@@ -11,9 +11,9 @@ import {
   changePlanVersion,
   planToChange,
   planVersionStatus,
-  requirePlanSnapshot,
   saveRecords,
 } from "../architecture/plan-versions-store.js";
+import { nativePlanEditBase } from "../architecture/plan-snapshot.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { driftHints } from "../architecture/plan-drift-hints.js";
 import { planRecords } from "../architecture/plan-records.js";
@@ -179,16 +179,11 @@ export async function editPlanned(
   input: PlanEdit,
   signal: AbortSignal,
 ): Promise<{ item: string }> {
-  const { snapshot } = await requirePlanSnapshot({
-    root: service.root,
-    noSync: true,
-  });
-  const record = snapshot.plan.items.find((i) => i.id === input.item);
-  // The document and the edit base must come from the same revision.
-  const pages = snapshot.layout?.filter((page) =>
-    page.ids?.includes(input.item),
+  const { revision, record, pages } = await nativePlanEditBase(
+    { root: service.root, noSync: true },
+    input.item,
   );
-  if (!record || !pages?.length)
+  if (!record || !pages.length)
     throw new PlanVersionError(
       "item-not-found",
       `No planning record ${input.item}.`,
@@ -228,7 +223,7 @@ export async function editPlanned(
     });
   await studio.savePlanItem(
     service,
-    snapshot.revision,
+    revision,
     {
       ...record,
       ...(input.note !== undefined ? { detail: input.note } : {}),
@@ -239,7 +234,7 @@ export async function editPlanned(
     },
     `Edit planned ${record.kind} ${record.id} from the code graph`,
     signal,
-    { document: pages[0]!.path, originalId: record.id },
+    { document: pages[0]!, originalId: record.id },
   );
   return { item: record.id };
 }
