@@ -10,13 +10,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import { planRowsFresh } from "../architecture/plan-rows.js";
 import { hash } from "../shared/identity.js";
+import { designPageSize } from "./protocol.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 
 /** Groups shown at the top level; the others are one `OTHERS` node. */
-export const GROUP_LIMIT = 60;
+export const GROUP_LIMIT = designPageSize;
 /** Records shown of one group at a time. */
-export const PAGE = 60;
+export const PAGE = designPageSize;
 /** Other groups a page draws on their own; the rest are one `OTHERS` node. */
 export const LINKED_GROUPS = 30;
 /** The group's records on other pages. */
