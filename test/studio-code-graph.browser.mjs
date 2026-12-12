@@ -79,6 +79,12 @@ try {
   await expect(
     graph.locator(".code-graph-node.dim, .code-graph-edge.dim"),
   ).toHaveCount(0);
+  // Zoom controls leave the selected declaration and its source open.
+  await graph.getByRole("button", { name: "Zoom in" }).click();
+  await graph.getByRole("button", { name: "Fit", exact: true }).click();
+  await expect(graph.locator(".code-graph-source")).toContainText(
+    "items []int",
+  );
   await back.click();
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
