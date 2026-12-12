@@ -27,7 +27,10 @@ import { ScaffoldView } from "./ScaffoldView";
 import { Structure } from "./Structure";
 import { TraceView } from "./TraceView";
 import { TryInputs } from "./TryInputs";
-import type { AnalysisSelection } from "./useAnalysisSelection";
+import {
+  useComparisonSettings,
+  type AnalysisSelection,
+} from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
 
 export function AnalysisPane({
@@ -100,6 +103,11 @@ export function AnalysisPane({
     includeSource,
     setIncludeSource,
   } = selection;
+  const comparisonSettings = useComparisonSettings(
+    tab === "compare",
+    current?.id,
+    baseline,
+  );
   const report = current?.report ?? null;
   const { findings, issues, pending, estimates } = useMemo(
     () => reportCounts(report),
@@ -291,6 +299,7 @@ export function AnalysisPane({
         )}
         {tab === "compare" && (
           <CompareView
+            settings={comparisonSettings}
             root={project?.root}
             current={current}
             runs={runs}

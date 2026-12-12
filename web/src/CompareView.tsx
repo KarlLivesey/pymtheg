@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   compareCost,
   compareReports,
@@ -13,11 +13,13 @@ import { AnalysisList } from "./AnalysisList";
 import { ComparisonFiles } from "./ComparisonFiles";
 import { comparisonLabel, relativePath } from "./app-helpers";
 import { useWorkSource } from "./useWorkSource";
+import type { useComparisonSettings } from "./useAnalysisSelection";
 export function CompareView({
   root,
   current,
   runs,
   baseline,
+  settings,
   onBaseline,
   onInspect,
 }: {
@@ -25,11 +27,11 @@ export function CompareView({
   current: StudioRun | null;
   runs: StudioRun[];
   baseline: string;
+  settings: ReturnType<typeof useComparisonSettings>;
   onBaseline: (id: string) => void;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
-  const [showUnchanged, setShowUnchanged] = useState(false);
-  const [showFiles, setShowFiles] = useState(false);
+  const { showUnchanged, setShowUnchanged, showFiles, setShowFiles } = settings;
   const previous = runs.find((r) => r.id === baseline && r.id !== current?.id),
     a = current?.report,
     b = previous?.report;
@@ -168,6 +170,8 @@ export function CompareView({
                   key={current.id + ":" + previous.id}
                   root={root}
                   files={comparison.changedFiles}
+                  query={settings.fileQuery}
+                  setQuery={settings.setFileQuery}
                   current={current}
                   previous={previous}
                   onInspect={onInspect}
