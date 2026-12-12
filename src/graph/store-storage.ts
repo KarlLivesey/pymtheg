@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
   close,
+  commandDataVersion,
   writeBatch,
   type SqliteGraphStore,
 } from "./store-connection.js";
@@ -47,6 +48,31 @@ import {
   writeMark,
 } from "./store.js";
 import type { GraphStorage } from "./types.js";
+
+/**
+ * Share counts between the index report and its command metadata. SQLite's
+ * data_version tracks commits by other connections, total_changes tracks
+ * writes on this one. Never keep a count from a transaction that may roll
+ * back. Read the counters first so a concurrent commit forces a recount.
+ */
+export function indexCounts(store: SqliteGraphStore) {
+  let last:
+    | { version: number; changes: number; counts: ReturnType<typeof counts> }
+    | undefined;
+  return () => {
+    if (store.db.isTransaction) return counts(store);
+    const version = commandDataVersion(store);
+    const changes = Number(
+      store.db.prepare("SELECT total_changes() AS n").get()!.n,
+    );
+    if (last?.version === version && last.changes === changes) {
+      store.readCheckpoint?.();
+      return last.counts;
+    }
+    last = { version, changes, counts: counts(store) };
+    return last.counts;
+  };
+}
 
 /**
  * The store as the indexer's `GraphStorage`: each operation is the store

@@ -37,6 +37,7 @@ import {
 } from "./session.js";
 import { loadSaved, placeSaved, saveKept } from "./session-saved.js";
 import type { SourceFilter } from "./source-filter.js";
+import { indexCounts } from "./store-storage.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
@@ -130,7 +131,10 @@ export async function runCommandIndex(
     parseTotal,
     () => rustRefresh,
   );
-  const adapter = new Proxy(graphStore.graphStorage(currentStore), {
+  const readCounts = indexCounts(currentStore);
+  const storage = graphStore.graphStorage(currentStore);
+  storage.counts = readCounts;
+  const adapter = new Proxy(storage, {
     get(target, key) {
       const value: unknown = Reflect.get(target, key);
       if (!isMethod(value)) return value;
@@ -276,7 +280,7 @@ export async function runCommandIndex(
       ),
     );
     metadata = await stage("command.metadata", () =>
-      readMetadata(currentStore),
+      readMetadata(currentStore, readCounts),
     );
     const { stale } = staleFilesOf(root, inventory, metadata, registry);
     if (
