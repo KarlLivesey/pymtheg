@@ -937,6 +937,12 @@ select {
   overflow-wrap: anywhere;
   margin: 0 0 12px;
 }
+.evidence-items {
+  scroll-margin-top: 4rem;
+}
+.evidence-items .analysis-pager {
+  position: static;
+}
 .obligations {
   background: #fffaed;
   padding: 10px 10px 10px 25px;

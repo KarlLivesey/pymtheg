@@ -1,12 +1,53 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { displayProjectPaths } from "../../src/shared/display-paths";
-import { AnalysisList } from "./AnalysisList";
+import { AnalysisList, useAnalysisPage } from "./AnalysisList";
 import { propertyOwnerId } from "./app-helpers";
+
+function EvidenceItems({
+  rows,
+  kind,
+  propertyId,
+  projectRoot,
+  query,
+}: {
+  rows: string[];
+  kind: "Assumptions" | "Obligations";
+  propertyId: string;
+  projectRoot: string;
+  query: string;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const pageSize = kind === "Assumptions" ? 30 : 20;
+  const initialRow = useMemo(
+    () =>
+      query && rows.length > pageSize
+        ? rows.findIndex((item) => item.toLowerCase().includes(query))
+        : 0,
+    [rows, query, pageSize],
+  );
+  const { page, pager, start } = useAnalysisPage({
+    rows,
+    pageSize,
+    initialRow,
+    label: `${kind} for ${displayProjectPaths(propertyId, projectRoot)}`,
+    onMove: () => list.current?.scrollIntoView({ block: "start" }),
+  });
+  return (
+    <div ref={list} className="evidence-items">
+      {pager}
+      <ul className={kind === "Obligations" ? "obligations" : undefined}>
+        {page.map((item, i) => (
+          <li key={start + i}>{displayProjectPaths(item, projectRoot)}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function EvidenceView({
   report,
@@ -21,6 +62,7 @@ export function EvidenceView({
 }) {
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all");
+  const needle = query.toLowerCase();
   const rows = useMemo(() => {
     const list = (report?.results ?? []).filter(
       (r) =>
@@ -28,9 +70,10 @@ export function EvidenceView({
           (filter === "unresolved" && r.completion !== "complete") ||
           (filter === "problems" && r.outcome === "counterexample") ||
           (filter === "finished" && r.completion === "complete")) &&
-        `${r.propertyId} ${r.analysisKind} ${r.outstandingObligations.join(" ")} ${r.assumptions.join(" ")}`
-          .toLowerCase()
-          .includes(query.toLowerCase()),
+        (!needle ||
+          `${r.propertyId} ${r.analysisKind} ${r.outstandingObligations.join(" ")} ${r.assumptions.join(" ")}`
+            .toLowerCase()
+            .includes(needle)),
     );
     return [...list].sort(
       (a, b) =>
@@ -40,7 +83,7 @@ export function EvidenceView({
           Number(b.completion === "complete") ||
         a.propertyId.localeCompare(b.propertyId),
     );
-  }, [report, query, filter]);
+  }, [report, needle, filter]);
   const owners = useMemo(
     () => new Map(symbols.map((s) => [s.id, s])),
     [symbols],
@@ -116,14 +159,14 @@ export function EvidenceView({
               {r.outstandingObligations.length > 0 && (
                 <>
                   <h4>Still to resolve</h4>
-                  <ul className="obligations">
-                    {r.outstandingObligations.slice(0, 20).map((o, i) => (
-                      <li key={i}>{displayProjectPaths(o, projectRoot)}</li>
-                    ))}
-                  </ul>
-                  {r.outstandingObligations.length > 20 && (
-                    <p>More obligations are retained in the exported report.</p>
-                  )}
+                  <EvidenceItems
+                    key={needle}
+                    kind="Obligations"
+                    rows={r.outstandingObligations}
+                    propertyId={r.propertyId}
+                    projectRoot={projectRoot}
+                    query={needle}
+                  />
                 </>
               )}
               <details>
@@ -133,13 +176,15 @@ export function EvidenceView({
                 </p>
                 <pre>{JSON.stringify(r.scope.bounds ?? {}, null, 2)}</pre>
                 {r.scope.seed && <p>Seed: {r.scope.seed}</p>}
-                <ul>
-                  {r.assumptions.slice(0, 30).map((a, i) => (
-                    <li key={i}>{displayProjectPaths(a, projectRoot)}</li>
-                  ))}
-                </ul>
-                {r.assumptions.length > 30 && (
-                  <p>More assumptions are retained in the exported report.</p>
+                {r.assumptions.length > 0 && (
+                  <EvidenceItems
+                    key={needle}
+                    kind="Assumptions"
+                    rows={r.assumptions}
+                    propertyId={r.propertyId}
+                    projectRoot={projectRoot}
+                    query={needle}
+                  />
                 )}
                 <p>
                   {Object.entries(r.toolVersions)

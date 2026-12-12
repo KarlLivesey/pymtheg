@@ -26,8 +26,9 @@ Studio build work.
    lines while retaining tokens and comments. Save is Ctrl/⌘ S in either editor.
 4. Look at Work for multiplied calls and assumptions; Structure for declarations,
    lifecycle transitions and reverse dependencies; Evidence for each property's
-   completion, method and remaining obligations. Costs count declared metrics,
-   not elapsed time.
+   completion, method and remaining obligations. Search Evidence to go to the
+   first matching page of assumptions or obligations in each check. Costs
+   count declared metrics, not elapsed time.
 5. Choose a flow or machine and open Scenario. Select a saved scenario or specify
    finite inputs/results, seed, steps and sample count. Simulate uses the built-in
    seeded sampler; Verify uses the built-in exhaustive search on the same
