@@ -30,6 +30,14 @@ export function CompareView({
     !!a &&
     !!b &&
     (current?.status !== "completed" || previous?.status !== "completed");
+  // An imported report uses the first snapshot file for display. It does
+  // not record which file the user selected.
+  const differentFile =
+    current?.request.clientId !== "imported" &&
+    previous?.request.clientId !== "imported" &&
+    current?.request.file !== previous?.request.file;
+  const differentEntry =
+    a?.session.entry && b?.session.entry && a.session.entry !== b.session.entry;
   const work = useMemo(() => {
     if (!a || !b) return [];
     const previousCosts = new Map(
@@ -95,6 +103,8 @@ export function CompareView({
           {(comparison.hasIncomplete ||
             unfinished ||
             comparison.requestChanged ||
+            differentFile ||
+            differentEntry ||
             comparison.coverageChanged ||
             comparison.scopeChanged) && (
             <p className="comparison-warning">
@@ -103,6 +113,12 @@ export function CompareView({
                 : ""}
               {comparison.requestChanged
                 ? "The requested kinds of analysis differ. "
+                : ""}
+              {differentFile
+                ? "The runs selected different design files. "
+                : ""}
+              {differentEntry
+                ? "The runs checked different behaviour entry points. "
                 : ""}
               {comparison.coverageChanged
                 ? "Different design files were checked. "
