@@ -166,6 +166,14 @@ export function checkFolderSelection(count: number, bytes: number) {
     );
   checkDocumentCount(count);
 }
+export function checkAttachment(path: string, bytes: number, count: number) {
+  if (bytes > architectureLimits.attachmentBytes)
+    throw Error(
+      `${path} is larger than the 1 GiB limit for an attachment; exclude it to import the rest.`,
+    );
+  if (count >= architectureLimits.maxDocuments)
+    throw Error("Architecture import attachment limit exceeded");
+}
 
 export function folderInventory(
   entries: readonly { path: string; bytes: number }[],
@@ -173,6 +181,7 @@ export function folderInventory(
   options: DocumentSelection = {},
 ) {
   const included: string[] = [],
+    attachments: string[] = [],
     excluded = exclusionLedger();
   const skipped = skippedDocuments();
   let bytes = 0;
@@ -195,6 +204,17 @@ export function folderInventory(
       options,
       selection !== "project-documents" || projectDocumentationPath(entry.path),
     );
+    // Named attachments may be outside the text selection. Exclusions win.
+    if (
+      (reason !== "excluded" && attachedByPattern(entry.path, options)) ||
+      (!reason &&
+        options.attachLarge &&
+        entry.bytes > architectureLimits.documentBytes)
+    ) {
+      checkAttachment(entry.path, entry.bytes, attachments.length);
+      attachments.push(entry.path);
+      continue;
+    }
     if (reason) {
       recordSkipped(skipped, entry.path, reason);
       // The saved ledger predates detailed reasons: preserve its scope-first
@@ -226,6 +246,7 @@ export function folderInventory(
   checkFolderSelection(included.length, bytes);
   return {
     included,
+    attachments,
     excluded: [...excluded.labels],
     excludedOmitted: excluded.omitted,
     bytes,

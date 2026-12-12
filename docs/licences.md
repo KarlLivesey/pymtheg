@@ -17,11 +17,11 @@ All shipped third-party components are declared under MIT, Apache-2.0, BSD-3-Cla
 
 ## Summary
 
-103 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 86 packages bundled into `dist-web/`, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), and 2 vendored grammars. Dev-only packages are not shipped and are listed separately at the end.
+104 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), and 2 vendored grammars. Dev-only packages are not shipped and are listed separately at the end.
 
 | Licence (as declared) | Components | What it asks of a redistributor |
 |---|---:|---|
-| MIT | 98 | keep the copyright notice and licence text with copies |
+| MIT | 99 | keep the copyright notice and licence text with copies |
 | Apache-2.0 | 3 | keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work |
 | BSD-3-Clause | 1 | keep the copyright notice, conditions and disclaimer; do not use the authors' names to endorse |
 | ISC | 1 | keep the copyright notice and licence text with copies |
@@ -156,6 +156,7 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 | @lezer/common | 1.5.5 | bundled in dist-web | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/lezer/common |
 | @lezer/highlight | 1.2.5 | bundled in dist-web | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/lezer/highlight |
 | @marijn/find-cluster-break | 1.0.4 | bundled in dist-web | MIT | Copyright (C) 2024 by Marijn Haverbeke <marijn@haverbeke.berlin> | https://code.haverbeke.berlin/marijn/find-cluster-break |
+| @noble/hashes | 2.5.0 | bundled in dist-web | MIT | Copyright (c) 2022 Paul Miller (https://paulmillr.com) | https://github.com/paulmillr/noble-hashes |
 | @rollup/plugin-commonjs | 28.0.6 | build-tool code in dist-web | MIT | Copyright (c) 2019 RollupJS Plugin Contributors (https://github.com/rollup/plugins/graphs/contributors) | https://github.com/rollup/plugins |
 | Node.js lib/path.js (embedded in vfile@6.0.3) | - | embedded in a bundled package | MIT | Copyright Joyent, Inc. and other Node contributors. | https://github.com/nodejs/node/blob/main/lib/path.js |
 | ajv | 8.18.0 | dependency (direct) | MIT | Copyright (c) 2015-2021 Evgeny Poberezkin | https://github.com/ajv-validator/ajv |
