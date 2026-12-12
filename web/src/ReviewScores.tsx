@@ -5,6 +5,7 @@ import { usePanelRead } from "./usePanelRead";
 
 type Detail =
   | { changed: true }
+  | { by: string; reason: string }
   | { points: Record<string, number>; evidence: string };
 
 export function ReviewScores({
@@ -12,6 +13,7 @@ export function ReviewScores({
   path,
   target,
   totals,
+  reconciled,
   criteria,
   refresh,
 }: {
@@ -19,10 +21,11 @@ export function ReviewScores({
   path: string;
   target: string;
   totals: { reviewer: string; total: number }[];
+  reconciled: number | undefined;
   criteria: GateDefinition["criteria"];
   refresh: () => void;
 }) {
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | "decision" | null>(null);
   const query =
     selected === null
       ? ""
@@ -49,10 +52,26 @@ export function ReviewScores({
           </button>
         </span>
       ))}{" "}
+      {reconciled !== undefined && (
+        <button
+          type="button"
+          className="text-link"
+          aria-expanded={selected === "decision"}
+          onClick={() =>
+            setSelected(selected === "decision" ? null : "decision")
+          }
+        >
+          Reconciled {reconciled}
+        </button>
+      )}{" "}
       {selected !== null && (
         <div
           role="group"
-          aria-label={`Review by ${totals[selected]!.reviewer}`}
+          aria-label={
+            selected === "decision"
+              ? `Reconciliation for ${target}`
+              : `Review by ${totals[selected]!.reviewer}`
+          }
         >
           {error ? (
             <p role="alert">
@@ -67,11 +86,22 @@ export function ReviewScores({
             </p>
           ) : (
             <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-              {criteria
-                .map((c) => `${c.title} ${data.points[c.id] ?? "–"}/${c.max}`)
-                .join(", ")}
-              {" · "}
-              {data.evidence || "No evidence recorded"}
+              {"by" in data ? (
+                <>
+                  Reconciled by {data.by} ·{" "}
+                  {data.reason || "No reason recorded"}
+                </>
+              ) : (
+                <>
+                  {criteria
+                    .map(
+                      (c) => `${c.title} ${data.points[c.id] ?? "–"}/${c.max}`,
+                    )
+                    .join(", ")}
+                  {" · "}
+                  {data.evidence || "No evidence recorded"}
+                </>
+              )}
             </p>
           )}
         </div>

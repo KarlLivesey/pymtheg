@@ -175,11 +175,14 @@ export function planVersionRoutes(
             revision: z.string().min(1).max(128),
             path: z.string().min(1).max(4096),
             target: z.string().min(1).max(120),
-            index: z
-              .string()
-              .regex(/^\d+$/)
-              .transform(Number)
-              .pipe(z.number().int().nonnegative()),
+            index: z.union([
+              z.literal("decision"),
+              z
+                .string()
+                .regex(/^\d+$/)
+                .transform(Number)
+                .pipe(z.number().int().nonnegative()),
+            ]),
           })
           .safeParse(Object.fromEntries(url.searchParams));
         if (!query.success)
