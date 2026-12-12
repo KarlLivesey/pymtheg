@@ -251,6 +251,7 @@ A planning record's **Linked code** lists its requirement links (made with
 last code index. Choose **Preview** to read the indexed source for a linked
 declaration, a suggestion or a **Link code** search result. For changed or
 moved code, the preview shows the current declaration without accepting it.
+Choose **Copy selector** in the preview to reuse its exact symbol ID.
 To explore a declaration's file and calls, choose **Open in code graph**
 on a linked declaration or in a preview. Opening a preview does not create
 a link. Return to **Architecture** to continue with the same record.
