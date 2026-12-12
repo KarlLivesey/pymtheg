@@ -2,7 +2,7 @@
 import { NestingLimit, parsedWithinLimit } from "./nesting-limit.js";
 import ts from "typescript";
 import { createBuiltins, MODULE } from "./rename-builtins.js";
-import { findDynamicScope, reassignedWrapperParams } from "./rename-dynamic.js";
+import { scanModuleNames } from "./rename-dynamic.js";
 import {
   NAMES,
   contains,
@@ -66,8 +66,6 @@ export interface Renamed {
 }
 
 const isJs = (path: string) => /\.(c|m)?jsx?$/.test(path);
-const isName = (value: string): value is Name =>
-  (NAMES as readonly string[]).includes(value);
 const LETTERS = "fghjkqvwxzbcdpuyamnorstlei";
 
 /** Fresh same-length names that occur in none of the given texts. */
@@ -135,8 +133,7 @@ export function classify(
 
   const scope = createScope(file, esm);
   const { isStrict, resolve, varScopeOf } = scope;
-  const { directEvals, withs } = findDynamicScope(file);
-  const reassigned = reassignedWrapperParams(scope);
+  const { directEvals, withs, reassigned, names } = scanModuleNames(scope);
   const { isBuiltin, tamperedWith, baseIsThisFile } = createBuiltins(
     scope,
     reassigned,
@@ -249,42 +246,38 @@ export function classify(
     );
   };
   const occurrences: Occurrence[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isIdentifier(node) && isName(node.text) && !isPropertyName(node)) {
-      const parent = node.parent;
-      const name = node.text;
-      const start = node.getStart(file);
-      // An ES import/export specifier NAME (not a local reference) is renamed
-      // uniformly in every JS file, so exporter and importer agree.
-      const exportName =
-        (ts.isImportSpecifier(parent) && parent.propertyName === node) ||
-        (ts.isExportSpecifier(parent) &&
-          (parent.parent.parent.moduleSpecifier
-            ? true
-            : parent.name === node && !!parent.propertyName));
-      let kind: Classification;
-      if (exportName) kind = "local";
-      else {
-        kind = classification(node, name);
-        // A declaration's own name never stays "real" and never takes the
-        // undeclared uncertain name (that name must stay undeclared).
-        if (isDeclarationName(node) && kind !== "local") kind = "local";
-        if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent))
-          if (kind === "uncertain") kind = "local";
-      }
-      const reason = kind === "uncertain" ? reasons.get(node) : undefined;
-      occurrences.push({
-        name,
-        start,
-        end: node.end,
-        classification: kind,
-        ...(reason ? { reason } : {}),
-        ...(kind === "real" && assumed.has(node) ? { assumed: true } : {}),
-      });
+  for (const { node, name } of names) {
+    if (isPropertyName(node)) continue;
+    const parent = node.parent;
+    const start = node.getStart(file);
+    // An ES import/export specifier NAME (not a local reference) is renamed
+    // uniformly in every JS file, so exporter and importer agree.
+    const exportName =
+      (ts.isImportSpecifier(parent) && parent.propertyName === node) ||
+      (ts.isExportSpecifier(parent) &&
+        (parent.parent.parent.moduleSpecifier
+          ? true
+          : parent.name === node && !!parent.propertyName));
+    let kind: Classification;
+    if (exportName) kind = "local";
+    else {
+      kind = classification(node, name);
+      // A declaration's own name never stays "real" and never takes the
+      // undeclared uncertain name (that name must stay undeclared).
+      if (isDeclarationName(node) && kind !== "local") kind = "local";
+      if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent))
+        if (kind === "uncertain") kind = "local";
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
+    const reason = kind === "uncertain" ? reasons.get(node) : undefined;
+    occurrences.push({
+      name,
+      start,
+      end: node.end,
+      classification: kind,
+      ...(reason ? { reason } : {}),
+      ...(kind === "real" && assumed.has(node) ? { assumed: true } : {}),
+    });
+  }
   return occurrences;
 }
 
