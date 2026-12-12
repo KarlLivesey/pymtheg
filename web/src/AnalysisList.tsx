@@ -46,7 +46,11 @@ export function useAnalysisPage<T>({
       </button>
     </nav>
   );
-  return { pager, start, page: rows.slice(start, end) };
+  function showRow(index: number) {
+    if (index >= 0 && index < rows.length)
+      move(Math.floor(index / pageSize) * pageSize);
+  }
+  return { pager, start, page: rows.slice(start, end), showRow };
 }
 
 export function AnalysisList<T>({
