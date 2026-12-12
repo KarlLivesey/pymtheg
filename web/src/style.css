@@ -1701,10 +1701,11 @@ select {
   font-size: 14px;
   color: #506774;
 }
-.map-note {
+.dependency-map .analysis-pager {
+  position: static;
   color: #526a76;
   font-size: 14px;
-  line-height: 1.6;
+  padding: 6px 0;
 }
 .map-heading p {
   margin: 7px 0 18px;
