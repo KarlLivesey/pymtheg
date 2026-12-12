@@ -4,6 +4,21 @@ import { NODE_HEIGHT, NODE_WIDTH, type layout } from "./code-graph-layout";
 
 type Layout = ReturnType<typeof layout>;
 
+function sameLayout(a: Layout, b: Layout) {
+  if (a === b) return true;
+  if (
+    a.width !== b.width ||
+    a.height !== b.height ||
+    a.positions.size !== b.positions.size
+  )
+    return false;
+  for (const [id, point] of a.positions) {
+    const next = b.positions.get(id);
+    if (!next || next.x !== point.x || next.y !== point.y) return false;
+  }
+  return true;
+}
+
 function fitted(
   area: HTMLDivElement,
   graph: Layout,
@@ -41,10 +56,9 @@ export function GraphViewport({
   const controls = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const panned = useRef(false);
-  // Open at a readable width. Fit gives an overview even for a long chain.
-  useEffect(() => {
-    if (box.current) setView(fitted(box.current, placed));
-  }, [placed]);
+  const previous = useRef<{ placed: Layout; selected: string | null } | null>(
+    null,
+  );
 
   function zoom(factor: number, point?: { x: number; y: number }) {
     const area = box.current;
@@ -63,11 +77,20 @@ export function GraphViewport({
     });
   }
 
-  // A node chosen elsewhere (search, ranking) is brought into view.
   useEffect(() => {
-    const p = selected ? placed.positions.get(selected) : undefined;
     const area = box.current;
-    if (!p || !area) return;
+    if (!area) return;
+    // A refresh can replace the data without moving any nodes. Keep the
+    // user's zoom and pan, even if they panned away from the selection.
+    const last = previous.current;
+    previous.current = { placed, selected };
+    if (!last || !sameLayout(last.placed, placed))
+      setView(fitted(area, placed));
+    else if (last.selected === selected) return;
+
+    // Bring a new selection into view, also after fitting a new layout.
+    const p = selected ? placed.positions.get(selected) : undefined;
+    if (!p) return;
     setView((v) => {
       const x = v.x + p.x * v.k,
         y = v.y + p.y * v.k;
