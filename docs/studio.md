@@ -244,7 +244,8 @@ named after **waits for**, even if it appears on another page.
 Return to **Plan versions** to resume at the same build-order page with
 your filter and unfinished forms. A new open version starts with empty
 version forms.
-In **Review gates**, use **Individual thresholds** to set how many points
+In **Review gates**, enter target IDs or search by ID or title and choose a
+record to add it to the list. Use **Individual thresholds** to set how many points
 a particular target needs. Clear its points to use the gate default.
 Filter a gate with several targets by part of an ID
 or by status. Filtering keeps unfinished scores and decisions and leaves the
