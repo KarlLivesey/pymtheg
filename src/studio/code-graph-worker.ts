@@ -104,7 +104,7 @@ function read(
     case "path":
       return pathView(store, request.from, request.to, 6);
     case "search":
-      return searchNodes(store, request.text);
+      return searchNodes(store, request.text, request.scope);
   }
 }
 

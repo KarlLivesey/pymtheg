@@ -44,6 +44,7 @@ export interface SymbolSource {
   text: string;
   truncated: boolean;
 }
+export type SearchScope = "all" | "files" | "names" | "notes";
 export interface SearchHit {
   node: NodeRef;
   name: string;
@@ -248,12 +249,26 @@ function excerpt(
   };
 }
 
-/** Declarations by name (the graph's own search order), then files by path. */
+/** Search only the requested index. In the combined view a name match
+ * takes precedence over a note on that same declaration. */
 export function searchNodes(
   store: SqliteGraphStore,
   text: string,
+  scope: SearchScope = "all",
 ): SearchHit[] {
   if (!text.trim()) return [];
+  if (scope === "files") return matchingFiles(store, text);
+  if (scope === "notes") return matchingNotes(store, text);
+  const names = matchingNames(store, text);
+  if (scope === "names") return [...names.values()];
+  return [
+    ...matchingFiles(store, text),
+    ...names.values(),
+    ...matchingNotes(store, text, names),
+  ];
+}
+
+function matchingNames(store: SqliteGraphStore, text: string) {
   const db = store.db;
   // Declarations in tiers, each a bounded read that stops at the limit:
   // the exact name or identity and names starting with the text (through
@@ -310,9 +325,12 @@ export function searchNodes(
           .all(JSON.stringify(ids)),
       );
   }
-  const symbols = [...found.values()];
+  return found;
+}
+
+function matchingFiles(store: SqliteGraphStore, text: string) {
   store.readCheckpoint?.();
-  const files = db
+  return store.db
     .prepare(
       "SELECT path FROM graph_files WHERE instr(lower(path),lower(?))>0 LIMIT ?",
     )
@@ -328,14 +346,22 @@ export function searchNodes(
     .sort(
       (a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name),
     );
-  // Then declarations whose note mentions the text (the first found):
+}
+
+function matchingNotes(
+  store: SqliteGraphStore,
+  text: string,
+  names?: ReadonlyMap<string, SearchHit>,
+) {
+  const db = store.db;
+  // Declarations whose note mentions the text (the first found):
   // through the notes index when the store has one and the text has a
   // trigram (any characters: the phrase is quoted), else by a pass that
   // skips most bodies first. Both keep the same rule: the note contains the
   // text, ignoring ASCII case.
   store.readCheckpoint?.();
   const indexed = hasNotes(db) && [...text].length >= 3;
-  const noted = db
+  return db
     .prepare(
       indexed
         ? `SELECT s.id AS id,s.name AS name,s.kind AS kind,s.file AS file
@@ -353,7 +379,7 @@ export function searchNodes(
         : { like: "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%" }),
       limit: SEARCH_LIMIT / 2,
     })
-    .filter((row) => !found.has(row.id as string))
+    .filter((row) => !names?.has(row.id as string))
     .map(
       (row): SearchHit => ({
         node: { type: "symbol", id: row.id as string },
@@ -362,5 +388,4 @@ export function searchNodes(
         file: row.file as string,
       }),
     );
-  return [...files, ...symbols, ...noted];
 }

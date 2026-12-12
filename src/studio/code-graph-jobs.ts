@@ -2,7 +2,7 @@
 // Studio's side of the code graph worker: one worker per Studio server,
 // started on the first read, answering one request at a time in order.
 import { Worker } from "node:worker_threads";
-import type { NodeRef } from "./code-graph-detail.js";
+import type { NodeRef, SearchScope } from "./code-graph-detail.js";
 
 export type CodeGraphRequest =
   | { op: "status" }
@@ -11,7 +11,7 @@ export type CodeGraphRequest =
   | { op: "file"; path: string }
   | { op: "source"; id: string }
   | { op: "detail"; node: NodeRef; includeSource?: boolean }
-  | { op: "search"; text: string }
+  | { op: "search"; text: string; scope: SearchScope }
   | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
   | { op: "path"; from: string; to: string };
 
