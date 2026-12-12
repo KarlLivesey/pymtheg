@@ -287,11 +287,23 @@ export function addScore(
   input: string,
   /** The round the reviewer scored (as their read of the gate showed it). */
   scoredRound: number,
+  expectedFrozenAt?: string,
 ): ReviewGate {
   if (scoredRound !== gate.rounds.length)
     throw new PlanVersionError(
       "conflict",
       `This score was made in round ${scoredRound} of gate ${gate.id}, which is now in round ${gate.rounds.length}: the design under review was frozen again since. Read the gate again (review) and score the current round.`,
+      [score.target],
+    );
+  // Editing a gate before its first score replaces the definition but
+  // keeps the round number. Other reviewers' scores leave the freeze alone.
+  if (
+    expectedFrozenAt !== undefined &&
+    expectedFrozenAt !== current(gate).frozenAt
+  )
+    throw new PlanVersionError(
+      "conflict",
+      "The review gate changed. Review the current criteria before scoring.",
       [score.target],
     );
   if (!reviewerKey(score.reviewer))
