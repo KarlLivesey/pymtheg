@@ -171,7 +171,7 @@ export async function withPlan<T>(
         const answered = await withPlanCode(
           root,
           store.db,
-          (record) => !!plan.records.record(record),
+          (record) => plan.records.documentOf(record) !== undefined,
           input,
           // A read runs in one read transaction, the head plan read at its
           // start (`readPlanAt`): a save cannot land between its queries,

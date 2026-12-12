@@ -374,17 +374,19 @@ export async function recordsLinkedAt(
     for (const record of recordsWithCodeAt(store.db, input.path)) {
       const id = bare(record);
       if (id === record) continue;
-      const item = plan.records.record(id);
       if (
-        !item ||
-        (input.symbol !== undefined &&
-          !code.linksOf(id).some((link) => link.graphId === input.symbol))
+        input.symbol !== undefined &&
+        !code.linksOf(id).some((link) => link.graphId === input.symbol)
       )
         continue;
+      // Only this page needs titles. The document lookup applies the same
+      // visibility rules without reading a whole record just to count it.
       if (total >= offset && items.length < limit) {
+        const item = plan.records.record(id);
+        if (!item) continue;
         items.push(id);
         titles.set(id, item.title);
-      }
+      } else if (plan.records.documentOf(id) === undefined) continue;
       total++;
     }
     return { total, items, titles: Object.fromEntries(titles) };
