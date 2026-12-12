@@ -699,6 +699,16 @@ try {
   await editor.getByLabel("Location signature").fill("round(total: number)");
   const saveFunction = editor.getByRole("button", { name: "Save function" });
   await expect(saveFunction).toBeInViewport({ ratio: 1 });
+  // Hold Architecture's background read while adding the next function.
+  const refresh = Promise.withResolvers();
+  await page.route(
+    "**/api/architecture/record?*",
+    async (route) => {
+      await refresh.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await saveFunction.click();
   await expect(
     record.getByRole("heading", { name: "Round the total" }),
@@ -706,6 +716,15 @@ try {
   await expect(record).toContainText("round(total: number)");
   await expect(record.getByRole("button", { name: "Pricing" })).toBeVisible();
   await design.getByRole("button", { name: "← Back" }).click();
+  await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
+  await addFunction.click();
+  await expect(
+    page.getByText("Opening the function editor after the design refreshes…"),
+  ).toBeVisible();
+  refresh.resolve();
+  await expect(editor.getByLabel("Short title")).toBeFocused();
+  await expect(editor.getByLabel("Short title")).toHaveValue("");
+  await editor.getByRole("button", { name: "Cancel" }).click();
   await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).

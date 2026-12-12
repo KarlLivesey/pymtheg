@@ -379,10 +379,19 @@ export function ArchitectureView({
   // A record another screen asked for: shown once the current records are
   // loaded and no edit is open.
   const openedAsk = useRef(0);
+  // A graph save returns to the graph before this view finishes refreshing.
+  // A second Add waits for that revision. Only an existing edit takes priority.
+  const blockedByEdit = editOpen || !!draft.restored;
+  const shownNotice =
+    openRecord?.addFunction && busy && !blockedByEdit
+      ? "Opening the function editor after the design refreshes…"
+      : notice;
   useGraphFunction(
     openRecord,
-    atHead && !behind && !overviewPending && draft.ready ? indexId : undefined,
-    editOpen || busy || !!draft.restored,
+    atHead && !behind && !overviewPending && !busy && draft.ready
+      ? indexId
+      : undefined,
+    blockedByEdit,
     (request, revision, item) => {
       setNotice("");
       openPlanEditor(revision, item, undefined, false, request);
@@ -490,9 +499,9 @@ export function ArchitectureView({
           </button>
         </p>
       )}
-      {notice && (
+      {shownNotice && (
         <p className="message notice-message" role="status">
-          {notice}
+          {shownNotice}
         </p>
       )}
       {recoveryWarning && (
