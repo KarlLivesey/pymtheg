@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   useVersionItems,
   versionItemsPath,
@@ -111,12 +111,28 @@ export function PlanVersionsPanel({
   const [reason, setReason] = useState("");
   const [adding, setAdding] = useState<PickedRecord | null>(null);
   const [addGroup, setAddGroup] = useState("");
+  // Looking at a record or an older version keeps the open version's
+  // drafts. A new open version must not inherit them.
+  const [draftVersion, setDraftVersion] = useState<string>();
+  const openId = status?.versions.find((v) => v.status === "open")?.id;
+  if (draftVersion !== openId) {
+    setDraftVersion(openId);
+    setNextId("");
+    setNextTitle("");
+    setMarking(null);
+    setReason("");
+    setAdding(null);
+    setAddGroup("");
+  }
 
   // Completed reads of the versions: the code-index notice reads with each.
   const [reads, setReads] = useState(0);
   // This panel's own saves (and refused stale ones): the record picker starts
   // again with each, so a change made elsewhere keeps what is typed in it.
   const [saves, setSaves] = useState(0);
+  // On return, wait for a fresh status before showing actions or starting
+  // child reads. Keep their state while the request is pending or retried.
+  const [loaded, setLoaded] = useState(false);
   const shownFor = useRef({ selected, toBuildOnly });
   const versions = useRef(coalescedRead());
   const read = async () => {
@@ -126,12 +142,13 @@ export function PlanVersionsPanel({
         versionItemsPath(choice.selected, choice.toBuildOnly),
       );
       // A version or filter change during the read supersedes this result.
-      if (choice !== shownFor.current) return false;
+      if (versions.current.closed || choice !== shownFor.current) return false;
       setStatus({ ...(result as Status), toBuildOnly: choice.toBuildOnly });
+      setLoaded(true);
       setReads((r) => r + 1);
       setReadError("");
     } catch (e) {
-      if (choice !== shownFor.current) return false;
+      if (versions.current.closed || choice !== shownFor.current) return false;
       setReadError(e instanceof Error ? e.message : String(e));
     }
     return true;
@@ -149,6 +166,7 @@ export function PlanVersionsPanel({
     state.closed = false;
     return () => {
       state.closed = true;
+      setLoaded(false);
     };
   }, []);
   useEffect(() => readSelected(), [selected, toBuildOnly]);
@@ -215,29 +233,8 @@ export function PlanVersionsPanel({
   );
   const stale = status?.graph?.staleFiles ?? [];
   const codeIndex = useCodeIndex(reads);
-  return (
-    <section className="plan-versions" aria-labelledby="plan-versions-heading">
-      <h2 id="plan-versions-heading">Plan versions</h2>
-      {error && <p role="alert">{error}</p>}
-      {readError && (
-        <p role="alert">
-          {readError}{" "}
-          <button
-            type="button"
-            className="text-link"
-            onClick={() => {
-              setReadError("");
-              versionSelect.current?.focus();
-              readNow(versions.current, read);
-            }}
-          >
-            Retry plan versions
-          </button>
-        </p>
-      )}
-      {!status && !error && !readError ? (
-        <p role="status">Reading plan versions…</p>
-      ) : null}
+  const content = (
+    <Activity mode={loaded ? "visible" : "hidden"}>
       <CodeIndexNotice
         index={codeIndex}
         staleFiles={stale.length}
@@ -562,7 +559,7 @@ export function PlanVersionsPanel({
               }}
             >
               <RecordPicker
-                key={saves}
+                key={`${v.id}:${saves}`}
                 label="Add a record"
                 scope="plan"
                 notInVersion={v.id}
@@ -644,6 +641,32 @@ export function PlanVersionsPanel({
       )}
       <ReviewGates reads={reads} />
       {status && <VersionDrift reads={reads} onOpenRecord={onOpenRecord} />}
+    </Activity>
+  );
+  return (
+    <section className="plan-versions" aria-labelledby="plan-versions-heading">
+      <h2 id="plan-versions-heading">Plan versions</h2>
+      {error && <p role="alert">{error}</p>}
+      {readError && (
+        <p role="alert">
+          {readError}{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              setReadError("");
+              versionSelect.current?.focus();
+              readNow(versions.current, read);
+            }}
+          >
+            Retry plan versions
+          </button>
+        </p>
+      )}
+      {!loaded && !readError ? (
+        <p role="status">Reading plan versions…</p>
+      ) : null}
+      {content}
     </section>
   );
 }

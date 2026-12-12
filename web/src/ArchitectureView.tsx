@@ -2,7 +2,7 @@
 import type { OpenCode } from "./CodeLinkActions";
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
@@ -687,7 +687,9 @@ export function ArchitectureView({
               setDocument={setDocument}
             />
           )}
-          {view === "versions" ? (
+          {/* Keep drafts and page positions while inspecting a record. The
+              panel's read effects stop while hidden and restart on return. */}
+          <Activity mode={view === "versions" ? "visible" : "hidden"}>
             <PlanVersionsPanel
               onOpenRecord={onOpenPlanRecord}
               changes={planningChange.count}
@@ -696,7 +698,8 @@ export function ArchitectureView({
                 void load().catch((e) => setError(String(e)));
               }}
             />
-          ) : view === "work" ? (
+          </Activity>
+          {view === "versions" ? null : view === "work" ? (
             <ArchitectureViewWork
               work={work}
               byId={byId}
