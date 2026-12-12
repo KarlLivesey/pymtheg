@@ -24,13 +24,20 @@ function* findingResults(report: Report) {
   if (report.consumers?.diagnostics.length) yield* report.consumers.results;
 }
 
-export function findingPresenter(report: Report) {
+function findingSources(report: Report) {
   // A page can refer to just a few files in a large snapshot.
   const sources = new Map<string, { text: string; starts?: number[] }>();
   for (const { file, text } of report.snapshot.files)
     sources.set(file, { text });
+  return (span: Span) => sources.get(span.file);
+}
+
+export function findingPresenter(
+  report: Report,
+  sourceAt = findingSources(report),
+) {
   function location(span: Span): SourceLocation {
-    const source = sources.get(span.file);
+    const source = sourceAt(span);
     if (!source) return { ...span, line: null, column: null, excerpt: null };
     const starts = (source.starts ??= lineStarts(source.text));
     const line = lineOf(starts, span.start);
@@ -77,9 +84,10 @@ export function findingPresenter(report: Report) {
         "Inspect the source, related declarations and property evidence before changing the design.",
     };
     if (finding.code === "E001") {
-      const expression = sources
-        .get(finding.span.file)
-        ?.text.slice(finding.span.start, finding.span.end);
+      const expression = sourceAt(finding.span)?.text.slice(
+        finding.span.start,
+        finding.span.end,
+      );
       if (
         expression &&
         expression.length <= 400 &&

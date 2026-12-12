@@ -69,6 +69,9 @@ try {
   await expect(page.locator(".snapshot-banner")).toContainText(
     "Imported report. Its recorded evidence has not been rerun in this session.",
   );
+  await expect(
+    page.getByRole("button", { name: /T002.*main\.pym:2:10/ }),
+  ).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,

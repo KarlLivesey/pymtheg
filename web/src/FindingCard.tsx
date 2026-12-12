@@ -4,8 +4,13 @@ import type {
   SourceLocation,
 } from "../../src/reporting/explain";
 import type { Span } from "../../src/shared/identity";
-const place = (s: SourceLocation) =>
-  `${s.file.split("/").at(-1)}${s.line === null ? " (location not recorded)" : ":" + s.line}${s.column === null ? "" : ":" + s.column}`;
+function place(s: SourceLocation) {
+  const file = s.file.split("/").at(-1);
+  return s.line === null
+    ? `${file} · offset ${s.start} · source unavailable`
+    : `${file}:${s.line}:${s.column}`;
+}
+
 export function FindingCard({
   finding,
   onJump,
@@ -13,6 +18,29 @@ export function FindingCard({
   finding: ExplainedFinding;
   onJump: (span: Span) => void;
 }) {
+  const summary = (
+    <>
+      <span className="finding-topline">
+        <b>{finding.code}</b>
+        <span>
+          {finding.severity === "error"
+            ? "Needs attention"
+            : finding.severity === "warning"
+              ? "Worth reviewing"
+              : "Information"}
+        </span>
+      </span>
+      <strong>{finding.title}</strong>
+      <span className="finding-problem">{finding.message}</span>
+      <small>
+        {place(finding.location)}
+        {finding.path.length
+          ? " · " + finding.path.map((s) => s.split("#").at(-1)).join(" → ")
+          : ""}
+        {finding.location.line !== null && " ↗"}
+      </small>
+    </>
+  );
   return (
     <article className={`finding-card ${finding.severity}`}>
       <span className="finding-symbol" aria-hidden="true">
@@ -23,27 +51,13 @@ export function FindingCard({
             : "i"}
       </span>
       <div className="finding-body">
-        <button className="finding-open" onClick={() => onJump(finding.span)}>
-          <span className="finding-topline">
-            <b>{finding.code}</b>
-            <span>
-              {finding.severity === "error"
-                ? "Needs attention"
-                : finding.severity === "warning"
-                  ? "Worth reviewing"
-                  : "Information"}
-            </span>
-          </span>
-          <strong>{finding.title}</strong>
-          <span className="finding-problem">{finding.message}</span>
-          <small>
-            {place(finding.location)}
-            {finding.path.length
-              ? " · " + finding.path.map((s) => s.split("#").at(-1)).join(" → ")
-              : ""}{" "}
-            ↗
-          </small>
-        </button>
+        {finding.location.line === null ? (
+          <div className="finding-open">{summary}</div>
+        ) : (
+          <button className="finding-open" onClick={() => onJump(finding.span)}>
+            {summary}
+          </button>
+        )}
         <p className="finding-why">{finding.why}</p>
         <details className="finding-details">
           <summary>What to do next &amp; evidence</summary>
@@ -61,9 +75,13 @@ export function FindingCard({
               <ul>
                 {finding.relatedLocations.slice(0, 10).map((s, i) => (
                   <li key={i}>
-                    <button className="text-link" onClick={() => onJump(s)}>
-                      {place(s)} ↗
-                    </button>
+                    {s.line === null ? (
+                      place(s)
+                    ) : (
+                      <button className="text-link" onClick={() => onJump(s)}>
+                        {place(s)} ↗
+                      </button>
+                    )}
                     {s.excerpt && <pre>{s.excerpt}</pre>}
                   </li>
                 ))}
