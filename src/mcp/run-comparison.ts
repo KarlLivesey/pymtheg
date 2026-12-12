@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: MIT
+import { relative } from "node:path";
 import { compareReports } from "../reporting/compare.js";
 import { findingPresenter } from "../reporting/explain.js";
-import { interfaceOutput } from "./identities.js";
+import { agentSource, interfaceOutput } from "./identities.js";
 import type { AgentRun } from "./workspace.js";
 
-function facts({ id, report }: AgentRun) {
+function facts(root: string, { id, file, report, analysed }: AgentRun) {
+  const { entry } = report.session;
   return {
     runId: id,
+    file: relative(root, file),
+    entry: entry ? agentSource(root, entry) : undefined,
+    checkScope:
+      analysed?.kind === "check"
+        ? (analysed.checkScope ?? "related")
+        : undefined,
     snapshotId: report.snapshot.id,
     requested: report.session.requested,
     state: report.session.state,
@@ -46,10 +54,17 @@ export function compareRunFindings(
       finding: interfaceOutput(root, { ...explain(d) }),
     }));
   }
+  const now = facts(root, current);
+  const before = facts(root, previous);
   return {
-    current: facts(current),
-    previous: facts(previous),
+    current: now,
+    previous: before,
     ...flags,
+    requestChanged:
+      flags.requestChanged ||
+      now.file !== before.file ||
+      now.entry !== before.entry ||
+      now.checkScope !== before.checkScope,
     changedFiles: changedFiles.length,
     added: added.length,
     notReported: notReported.length,
