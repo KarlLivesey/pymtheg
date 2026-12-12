@@ -104,7 +104,12 @@ function atPathAnswer(
   const page = plan.records.atPath(path, offset, limit, exact);
   const rows = inVersionRows(store, plan, code, versionId, page.items);
   const counts = emptyCounts();
-  if (rows.version && withCounts) {
+  // A complete page already holds the state of every match. A partial
+  // page still needs counts over the whole path, even past the last row.
+  if (withCounts && rows.items.length === page.total) {
+    for (const item of rows.items)
+      if (item.inVersion) countProgress(counts, item.state);
+  } else if (rows.version && withCounts) {
     const versionName = rows.version;
     const judge = progressContext(plan.records, code.linksOf, (id) =>
       table.versionEntry(store.db, versionName, id),
