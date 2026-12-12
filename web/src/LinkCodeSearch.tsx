@@ -12,20 +12,28 @@ interface Hit {
 /** Find a declaration in the code graph and link it to a planning record. */
 export function LinkCodeSearch({
   record,
+  readKey,
   indexed = true,
   onLinked,
 }: {
   record: string;
+  /** Refresh open searches together with the record's linked code. */
+  readKey: string;
   /** Whether the code has been indexed; with no index nothing can match. */
   indexed?: boolean;
   onLinked: () => void;
 }) {
   const [query, setQuery] = useState(""),
-    [found, setFound] = useState<{ text: string; hits: Hit[] } | null>(null),
+    [found, setFound] = useState<{
+      readKey: string;
+      text: string;
+      hits: Hit[];
+      error?: string;
+    } | null>(null),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
+  const text = query.trim();
   useEffect(() => {
-    const text = query.trim();
     if (!text) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
@@ -34,23 +42,34 @@ export function LinkCodeSearch({
         undefined,
         abort.signal,
       )
-        .then((value) =>
-          setFound({
-            text,
-            hits: Array.isArray(value) ? (value as Hit[]) : [],
-          }),
-        )
-        .catch(() => {});
+        .then((value) => {
+          if (!abort.signal.aborted)
+            setFound({
+              readKey,
+              text,
+              hits: Array.isArray(value)
+                ? (value as Hit[]).filter((h) => h.node.type === "symbol")
+                : [],
+            });
+        })
+        .catch((e: unknown) => {
+          if (!abort.signal.aborted)
+            setFound({
+              readKey,
+              text,
+              hits: [],
+              error: e instanceof Error ? e.message : String(e),
+            });
+        });
     }, 200);
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [query]);
-  const hits =
-    found && found.text === query.trim()
-      ? found.hits.filter((h) => h.node.type === "symbol")
-      : [];
+  }, [text, readKey]);
+  const current =
+    found?.readKey === readKey && found.text === text ? found : null;
+  const hits = current?.hits ?? [];
   async function link(hit: Hit) {
     setBusy(true);
     setMessage("");
@@ -61,6 +80,7 @@ export function LinkCodeSearch({
       })) as { status: string; message: string };
       setMessage(result.message);
       if (result.status === "created") {
+        setFound(null);
         setQuery("");
         onLinked();
       }
@@ -80,7 +100,10 @@ export function LinkCodeSearch({
           value={query}
           placeholder="Search the code graph by name"
           disabled={busy}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            if (e.target.value.trim() !== text) setFound(null);
+            setQuery(e.target.value);
+          }}
         />
       </label>
       {!!hits.length && (
@@ -100,7 +123,13 @@ export function LinkCodeSearch({
           ))}
         </ul>
       )}
-      {query.trim() && found?.text === query.trim() && !hits.length && (
+      {text && !current && (
+        <p role="status" className="muted">
+          Searching…
+        </p>
+      )}
+      {current?.error && <p role="alert">Search failed: {current.error}</p>}
+      {current && !current.error && !hits.length && (
         <p className="muted">
           {indexed
             ? "No declaration matches. The code graph answers from its last index."

@@ -798,11 +798,19 @@ try {
       linked.getByRole("button", { name: "Re-index code" }),
     ).toHaveCount(0);
     await expect(linked).not.toContainText("code changed");
+    const search = linked.getByRole("textbox", { name: "Find code to link" });
+    await search.fill("start");
+    const matches = linked.getByRole("list", { name: "Code to link" });
+    await expect(matches).toContainText("start (function)");
     await writeFile(
       join(root, "app.ts"),
-      "export function start(n: number) { return n + 1; }\nexport function total() { return start(2); }\n",
+      "export function startFresh(n: number) { return n + 1; }\nexport function total() { return startFresh(2); }\n",
     );
     await expect(linked).toContainText("code changed");
+    await expect(matches).toContainText("startFresh (function)");
+    await expect(
+      matches.getByRole("button", { name: "Link start", exact: true }),
+    ).toHaveCount(0);
     // Closing Studio leaves nothing writing: the daemon it was the last
     // client of (no linger here) has released its lease and its socket.
     await app.close();

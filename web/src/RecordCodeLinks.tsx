@@ -314,6 +314,7 @@ export function RecordCodeLinks({
       <ReindexCode onIndexed={reload} />
       {previous && (
         <LinkCodeSearch
+          readKey={key}
           record={record}
           indexed={codeIndex?.indexExists ?? true}
           onLinked={() => setVersion((v) => v + 1)}
