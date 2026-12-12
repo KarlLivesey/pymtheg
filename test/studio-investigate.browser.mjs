@@ -12,7 +12,7 @@ import { join } from "node:path";
 import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-investigate-"));
-let app, browser;
+let app, browser, context;
 try {
   await cp("examples/workbench", root, { recursive: true });
   app = await startStudio({ path: join(root, "system.pym") });
@@ -20,7 +20,7 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const context = await browser.newContext({
+  context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
   const page = await context.newPage();
@@ -83,8 +83,11 @@ try {
   await page.keyboard.insertText(changed);
   await page.getByRole("button", { name: /Check design/ }).click();
   await completed(requested);
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
-  await page.getByLabel("Previous run").selectOption(baseline);
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page
+    .getByRole("button", { name: /Compare with current: quote\.pym/ })
+    .click();
+  await expect(page.getByLabel("Previous run")).toHaveValue(baseline);
   await expect(
     page.locator(".comparison-cost").filter({
       has: page.getByRole("heading", {
@@ -172,6 +175,7 @@ try {
     "Investigation: multi-file search, independent evidence, transitive impact and scope-aware work comparisons passed.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

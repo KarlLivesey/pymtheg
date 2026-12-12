@@ -303,6 +303,7 @@ export function AnalysisPane({
             runs={runs}
             current={current}
             onInspect={onHistoryInspect}
+            onCompare={selection.compareWith}
             includeSource={includeSource}
             onIncludeSource={setIncludeSource}
             onExport={onExportReport}

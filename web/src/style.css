@@ -1112,7 +1112,17 @@ select {
   font-size: 14px;
   line-height: 1.9;
 }
+.history-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+}
 .history-card {
+  flex: 1 1 18rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -1122,7 +1132,6 @@ select {
   padding: 13px;
   width: 100%;
   text-align: left;
-  margin-bottom: 8px;
 }
 .history-card.selected {
   border-color: #72b1a6;
