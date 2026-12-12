@@ -2,6 +2,11 @@
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useVersionItems,
+  type VersionPage,
+  type VersionItem,
+} from "./useVersionItems";
 import { ReviewGates } from "./ReviewGates";
 import { api, ApiError } from "./api";
 import {
@@ -26,48 +31,23 @@ interface Counts {
   /** Optional entries switched off: not in `total`. */
   disabled?: number;
 }
-interface Item {
-  item: string;
+interface Version extends VersionPage {
   title: string;
-  kind: string;
-  group: string;
-  state: string;
-  reason?: string;
-  /** The stored entry as shown; sent back with a drop, carry or replan. */
-  entry?: string;
-  /** Linked already when planned, and that code has not changed since. */
-  unchangedSincePlanned?: true;
-  links: { id: string; state: string; identity: string; path: string }[];
-  builtThrough?: {
-    item: string;
-    title: string;
-    links: { identity: string; path: string }[];
-  }[];
-  /** Not built yet: the parts (clauses) it still waits on. */
-  missingParts?: { item: string; title: string; state: string }[];
-  missingPartsTotal?: number;
-  /** Only all its live parts build it. */
-  requires?: "parts";
+  note: string;
+  status: "open" | "finished";
+  /** Every entry as read: sent back with a finish. */
+  entriesDigest?: string;
+  progress: Counts;
+  groups: { group: string; progress: Counts }[];
+  /** Open version: records in the current plan whose linked code is gone. */
+  missingCode: Omit<VersionItem, "group" | "state" | "reason">[];
+  missingCodeTotal: number;
+  itemsTotal: number;
 }
 interface Status {
   revision: string;
   versions: { id: string; title: string; status: string; items: number }[];
-  version: {
-    id: string;
-    title: string;
-    note: string;
-    status: "open" | "finished";
-    /** Every entry as read: sent back with a finish. */
-    entriesDigest?: string;
-    progress: Counts;
-    groups: { group: string; progress: Counts }[];
-    /** Open version: records in the current plan whose linked code is gone. */
-    missingCode: Omit<Item, "group" | "state" | "reason">[];
-    missingCodeTotal: number;
-    items: Item[];
-    itemsTotal: number;
-    nextOffset: number | null;
-  } | null;
+  version: Version | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
 }
 /** The open version's records still to build, in build order. */
@@ -156,9 +136,6 @@ export function PlanVersionsPanel({
   } | null>(null);
   const [reason, setReason] = useState("");
   const [adding, setAdding] = useState<PickedRecord | null>(null);
-  // Items after the first page of the version, read with "Show more records".
-  const [moreItems, setMoreItems] = useState<Item[]>([]);
-  const [nextItems, setNextItems] = useState<number | null>(null);
   const [addGroup, setAddGroup] = useState("");
 
   // Completed reads of the versions: the code-index notice reads with each.
@@ -182,8 +159,6 @@ export function PlanVersionsPanel({
       // Another version was chosen meanwhile: read that one.
       if (version !== shownFor.current) return false;
       setStatus(s as Status);
-      setMoreItems([]);
-      setNextItems((s as Status).version?.nextOffset ?? null);
       setDrift(d as Drift);
       setToBuild(n as NextToBuild);
       setReads((r) => r + 1);
@@ -266,23 +241,7 @@ export function PlanVersionsPanel({
       ];
   const open = v?.status === "open";
   const bare = (id: string) => id.replace(/^plan:/, "");
-  const showMore = () => {
-    if (!v || nextItems === null) return;
-    api(
-      "plan-versions?version=" +
-        encodeURIComponent(v.id) +
-        "&offset=" +
-        nextItems,
-    )
-      .then((raw) => {
-        const page = (raw as Status).version;
-        setMoreItems((old) => [...old, ...(page?.items ?? [])]);
-        setNextItems(page?.nextOffset ?? null);
-      })
-      .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : String(e)),
-      );
-  };
+  const records = useVersionItems(switching ? null : v);
   const stale = status?.graph?.staleFiles ?? [];
   const codeIndex = useCodeIndex(reads);
   return (
@@ -376,7 +335,7 @@ export function PlanVersionsPanel({
               </tr>
             </thead>
             <tbody>
-              {[...v.items, ...moreItems].map((i) => (
+              {records.items.map((i) => (
                 <tr key={i.item}>
                   <td>
                     {shownRecordId(i.item)} {i.title}
@@ -565,9 +524,14 @@ export function PlanVersionsPanel({
               ))}
             </tbody>
           </table>
-          {nextItems !== null ? (
-            <button className="button secondary" onClick={showMore}>
-              Show more records ({nextItems} of {v.itemsTotal} shown)
+          {records.error && <p role="alert">{records.error}</p>}
+          {records.nextOffset !== null ? (
+            <button
+              className="button secondary"
+              onClick={records.showMore}
+              disabled={records.loading}
+            >
+              Show more records ({records.items.length} of {v.itemsTotal} shown)
             </button>
           ) : null}
           {open ? (
