@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { useState } from "react";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { importSourceSchema } from "../../src/architecture/schema";
 import type {
@@ -108,6 +109,7 @@ export function ArchitectureViewImport({
     commitImport,
     commitHistory,
   } = imports;
+  const [percent, setPercent] = useState(0);
   return (
     <section className="architecture-import document-import">
       <h2>Bring the existing design with you</h2>
@@ -259,7 +261,7 @@ export function ArchitectureViewImport({
               (!folderSelection.selected.length &&
                 !folderSelection.attachments.length)))
         }
-        onClick={() => void importFiles()}
+        onClick={() => void importFiles(setPercent)}
       >
         {imports.cancelPreview
           ? "Checking attachments…"
@@ -268,9 +270,19 @@ export function ArchitectureViewImport({
             : "Preview import"}
       </button>
       {imports.cancelPreview && (
-        <button className="button secondary" onClick={imports.cancelPreview}>
-          Cancel preview
-        </button>
+        <>
+          <button className="button secondary" onClick={imports.cancelPreview}>
+            Cancel preview
+          </button>
+          <p>
+            <progress
+              aria-label="Attachment bytes checked"
+              value={percent}
+              max={100}
+            />{" "}
+            {percent}% of attachment bytes checked
+          </p>
+        </>
       )}
       {historyPreview && (
         <section aria-label="History import preview">
@@ -310,7 +322,7 @@ export function ArchitectureViewImport({
               key={importPreview.token}
               conflicts={importPreview.conflicts}
               busy={busy}
-              onReview={(choices) => void importFiles(choices)}
+              onReview={(choices) => void importFiles(setPercent, choices)}
             />
           )}
           <p>
