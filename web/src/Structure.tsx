@@ -6,7 +6,8 @@ import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { SymbolView } from "../../src/studio/protocol";
 import { short } from "./app-helpers";
-import { DependencyMap } from "./DependencyMap";
+import { AnalysisList } from "./AnalysisList";
+import { DependencyMap, type DependencyGraph } from "./DependencyMap";
 
 export function Structure({
   symbols,
@@ -18,53 +19,93 @@ export function Structure({
   onJump: (span: Span) => void;
 }) {
   const [query, setQuery] = useState(""),
-    [focus, setFocus] = useState("");
-  const edges = useMemo(() => report?.dependencies ?? [], [report]);
-  const filtered = symbols.filter((s) =>
-    `${s.name} ${s.kind}`.toLowerCase().includes(query.toLowerCase()),
-  );
+    [focus, setFocus] = useState(""),
+    [dependentQuery, setDependentQuery] = useState<string | null>(null);
+  function select(id: string) {
+    setFocus(id);
+    setDependentQuery(null);
+  }
+  const graph = useMemo<DependencyGraph>(() => {
+    const incoming = new Map<string, Set<string>>(),
+      outgoing = new Map<string, Set<string>>();
+    for (const edge of report?.dependencies ?? []) {
+      const a = incoming.get(edge.to) ?? new Set<string>();
+      a.add(edge.from);
+      incoming.set(edge.to, a);
+      const b = outgoing.get(edge.from) ?? new Set<string>();
+      b.add(edge.to);
+      outgoing.set(edge.from, b);
+    }
+    return {
+      incoming,
+      outgoing,
+      nodes: new Map(symbols.map((s) => [s.id, s])),
+    };
+  }, [report, symbols]);
+  const selected = graph.nodes.get(focus);
   const affected = useMemo(() => {
     const seen = new Set<string>(),
-      queue = focus ? [focus] : [];
-    const reverse = new Map<string, string[]>();
-    for (const e of edges) {
-      const list = reverse.get(e.to) ?? [];
-      list.push(e.from);
-      reverse.set(e.to, list);
-    }
+      queue = selected ? [selected.id] : [];
     for (let i = 0; i < queue.length; i++)
-      for (const from of reverse.get(queue[i]!) ?? [])
+      for (const from of graph.incoming.get(queue[i]!) ?? [])
         if (!seen.has(from) && from !== focus) {
           seen.add(from);
           queue.push(from);
         }
     return seen;
-  }, [focus, edges]);
-  const resource = symbols.find((s) => s.id === focus && s.kind === "resource");
+  }, [focus, selected, graph]);
+  const dependentsOnly = dependentQuery !== null && affected.size > 0;
+  const search = dependentsOnly ? dependentQuery : query;
+  const scope = dependentsOnly ? affected : null;
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return symbols.filter(
+      (s) =>
+        (!scope || scope.has(s.id)) &&
+        `${s.name} ${s.kind}`.toLowerCase().includes(needle),
+    );
+  }, [symbols, search, scope]);
+  const resource = selected?.kind === "resource" ? selected : undefined;
   return (
     <>
       <div className="view-intro">
         <h2>Structure</h2>
         <input
           className="search"
-          aria-label="Search components"
-          placeholder="Search components, rules or resources…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          aria-label={
+            dependentsOnly ? "Search dependent components" : "Search components"
+          }
+          placeholder={
+            dependentsOnly
+              ? "Search dependent components…"
+              : "Search components, rules or resources…"
+          }
+          value={search}
+          onChange={(e) =>
+            (dependentsOnly ? setDependentQuery : setQuery)(e.target.value)
+          }
         />
       </div>
       <DependencyMap
         symbols={symbols}
-        edges={edges}
+        graph={graph}
         selected={focus}
-        onSelect={setFocus}
+        onSelect={select}
         onOpen={(symbol) => onJump(symbol.span)}
       />
-      {focus && (
+      {selected && (
         <div className="impact-summary">
           <b>{short(focus)}</b>
           <span>{affected.size} dependent components</span>
-          <button className="text-link" onClick={() => setFocus("")}>
+          {affected.size > 0 && (
+            <button
+              className="text-link"
+              onClick={() => setDependentQuery(dependentsOnly ? null : "")}
+            >
+              {dependentsOnly ? "Show all components" : "Show dependents"}
+            </button>
+          )}
+          <button className="text-link" onClick={() => select("")}>
             Clear selection
           </button>
         </div>
@@ -97,34 +138,40 @@ export function Structure({
           </p>
         </article>
       )}
-      {filtered.slice(0, 200).map((s) => (
-        <article
-          key={s.id}
-          className={`symbol-card ${affected.has(s.id) ? "affected" : ""} ${focus === s.id ? "focused" : ""}`}
-        >
-          <button className="symbol-main" onClick={() => setFocus(s.id)}>
-            <span className="symbol-kind">{s.kind}</span>
-            <span>
-              <strong>{s.name}</strong>
-              <small>{s.signature}</small>
-            </span>
-            {affected.has(s.id) && (
-              <span className="badge pending">affected</span>
-            )}
-          </button>
-          <button
-            className="source-link"
-            aria-label={`Go to definition of ${s.name}`}
-            onClick={() => onJump(s.span)}
+      <AnalysisList label="Component pages" rows={filtered}>
+        {(s) => (
+          <article
+            key={s.id}
+            className={`symbol-card ${affected.has(s.id) ? "affected" : ""} ${focus === s.id ? "focused" : ""}`}
           >
-            ↗
-          </button>
-        </article>
-      ))}
+            <button className="symbol-main" onClick={() => select(s.id)}>
+              <span className="symbol-kind">{s.kind}</span>
+              <span>
+                <strong>{s.name}</strong>
+                <small>{s.signature}</small>
+              </span>
+              {affected.has(s.id) && (
+                <span className="badge pending">affected</span>
+              )}
+            </button>
+            <button
+              className="source-link"
+              aria-label={`Go to definition of ${s.name}`}
+              onClick={() => onJump(s.span)}
+            >
+              ↗
+            </button>
+          </article>
+        )}
+      </AnalysisList>
       {!filtered.length && (
         <div className="empty-state">
           <h2>No components in this view</h2>
-          <p>Run a local check to load the typed structure of this file.</p>
+          <p>
+            {symbols.length
+              ? "Try a different component name or kind."
+              : "Run a local check to load the typed structure of this file."}
+          </p>
         </div>
       )}
     </>
