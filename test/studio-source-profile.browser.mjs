@@ -10,7 +10,7 @@ import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-source-profile-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
-let app, browser;
+let app, browser, context;
 try {
   await mkdir(join(root, "docs"));
   await mkdir(join(root, "src"));
@@ -38,28 +38,33 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const context = await browser.newContext({
+  context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
   const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Import documents", exact: true })
-    .click();
-  await page.getByLabel("Import action").selectOption(overview.sources[0].id);
-  await page.getByLabel("Choose a folder", { exact: true }).check();
-  await page
-    .getByLabel("Architecture folder", { exact: true })
-    .setInputFiles(root);
-  const response = page.waitForResponse((r) =>
-    r.url().endsWith("/api/architecture/import-preview"),
-  );
-  await page
-    .getByRole("button", { name: "Preview import", exact: true })
-    .click();
-  const received = await response;
+  async function previewFolder(id) {
+    await page
+      .getByRole("button", { name: "Import documents", exact: true })
+      .click();
+    await page.getByLabel("Import action").selectOption(id);
+    const folder = page.getByLabel("Choose a folder");
+    if (id === "scoped") await expect(folder).toBeChecked();
+    else await folder.check();
+    await page
+      .getByLabel("Architecture folder", { exact: true })
+      .setInputFiles(root);
+    const response = page.waitForResponse((r) =>
+      r.url().endsWith("/api/architecture/import-preview"),
+    );
+    await page
+      .getByRole("button", { name: "Preview import", exact: true })
+      .click();
+    return response;
+  }
+  const received = await previewFolder(overview.sources[0].id);
   const preview = await received.json();
   if (preview.summary.changed.length) {
     const incoming = JSON.parse(received.request().postData());
@@ -93,10 +98,38 @@ try {
     (await studio.architectureOverview(app.service)).activeRevision,
     initial.documentation.revision,
   );
+  // Reuse the folder to check that saved patterns filter the upload itself.
+  await studio.importArchitecture(
+    app.service,
+    "Scoped",
+    [{ path: "package.json", text: '{"private":true}' }],
+    new AbortController().signal,
+    {
+      mode: "add",
+      source: {
+        id: "scoped",
+        label: "Scoped",
+        kind: "folder",
+        include: ["*.json", "docs/**"],
+        exclude: ["docs/design.md"],
+      },
+    },
+  );
+  await page.reload();
+  const scoped = await previewFolder("scoped");
+  assert.ok(scoped.ok(), await scoped.text());
+  const uploaded = scoped.request().postDataJSON().documents;
+  assert.deepEqual(
+    uploaded
+      .map((d) => d.path)
+      .filter((path) => !path.startsWith(".pymtheg-imports/")),
+    ["package.json"],
+  );
   console.log(
     "Studio folder refresh respects the init selection, preserves CLI source location and creates no unnecessary checkpoint.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

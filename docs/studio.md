@@ -352,6 +352,8 @@ retains incoming material in a separate imported document. Full versions can be
 downloaded when the inline preview is truncated. A later edit invalidates the
 choice and requires another review. Give new sources recognisable names in the
 import form; refresh selects the stored identity even if a folder moved.
+Studio selects **Choose a folder** automatically for sources with saved include
+or exclude patterns and applies them before reading document contents.
 
 Needs attention shows **Your planning work** first. Imported records and mapping
 gaps are expandable separately. Import preview highlights newly broken native

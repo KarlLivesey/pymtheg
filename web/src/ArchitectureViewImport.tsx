@@ -92,13 +92,14 @@ export function ArchitectureViewImport({
         <input
           type="checkbox"
           checked={folderMode}
+          disabled={imports.requiresFolder}
           onChange={(e) => {
             setFolderMode(e.target.checked);
-            setFiles([]);
             setError("");
           }}
         />{" "}
         Choose a folder
+        {imports.requiresFolder && " (required for saved file patterns)"}
       </label>
       <label>
         {folderMode ? "Architecture folder" : "Architecture files"}
