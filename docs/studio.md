@@ -165,7 +165,7 @@ opened after an index; every view reads a bounded page of it or of the graph.
       "maxSteps": 30,
       "maxSamples": 1000,
       "timeoutMs": 45000,
-      "scope": {"inputs":{"N":["0","1","2"]},"maxStates":5000}
+      "scope": { "inputs": { "N": ["0", "1", "2"] }, "maxStates": 5000 }
     }
   }
 }
@@ -243,8 +243,10 @@ coverage. Long forms retain their Apply action while scrolling.
 For imported designs, filter the file list, select a component in Structure and
 follow its direct dependencies. The impact count includes transitive consumers.
 Evidence filters isolate incomplete claims without hiding independent completed
-ones. Compare retains each run’s frozen source; identical findings are counted
-individually. Work reductions are shown only for compatible bounds and cost
+ones. In Compare, use **Browse changed files** to search by path and open
+either run’s recorded source when available. A file in only one run can reflect
+different check coverage. Identical findings are counted individually.
+Work reductions are shown only for compatible bounds and cost
 assumptions. Missing findings in an incomplete or different-coverage run are not
 proofs of a fix. See `examples/workbench/system.pym` for a seven-file example.
 
@@ -432,4 +434,3 @@ Install it with `node node_modules/playwright/cli.js install chromium`, or provi
 `PYM_CHROMIUM` with an explicit executable. `PLAYWRIGHT_BROWSERS_PATH` supports
 an isolated installation directory. The full runner forwards its resolved path
 through `pc-tools headless`; no GUI correctness assertion uses elapsed time.
-
