@@ -250,6 +250,40 @@ export type CodeAtAnswer = {
   counts: ProgressCounts;
   items: PlanVersionItem[];
 };
+/** Version entries with code at this path, in record order. */
+function* entriesWithCodeAt(
+  store: ArchitectureStore,
+  plan: PlanReading,
+  code: PlanCode,
+  version: PlanVersion | null,
+  path: string,
+) {
+  if (!version) return;
+  const judge = progressContext(plan.records, code.linksOf, (id) =>
+    table.versionEntry(store.db, version.id, id),
+  );
+  for (const record of recordsWithCodeAt(store.db, path)) {
+    const entry = table.versionEntry(store.db, version.id, bare(record));
+    if (entry) yield { entry, state: judge.state(entry.item) };
+  }
+}
+
+/** Visit every linked item for each path in one snapshot. A record
+ * linked in several files appears once per matching path. */
+export async function visitItemsWithCodeAtPaths(
+  input: CodeLinkOptions & { paths: string[]; version: string },
+  visit: (item: PlanVersionItem) => void,
+): Promise<void> {
+  await withPlan(input, false, (store, current, code) => {
+    const { version, plan } = versionShape(store, current, input.version);
+    for (const path of new Set(input.paths)) {
+      const entries = entriesWithCodeAt(store, plan, code, version, path);
+      for (const { entry, state } of entries)
+        visit(itemRow(plan.records, entry, state, code.linksOf(entry.item)));
+    }
+  });
+}
+
 /** One path's answer for `planItemsWithCodeAt`. */
 function codeAtAnswer(
   store: ArchitectureStore,
@@ -261,16 +295,10 @@ function codeAtAnswer(
   limit: number,
 ): CodeAtAnswer {
   const counts = emptyCounts();
-  if (!version) return { total: 0, counts, items: [] };
-  const judge = progressContext(plan.records, code.linksOf, (id) =>
-    table.versionEntry(store.db, version.id, id),
-  );
   let total = 0;
   const items: PlanVersionItem[] = [];
-  for (const record of recordsWithCodeAt(store.db, path)) {
-    const entry = table.versionEntry(store.db, version.id, bare(record));
-    if (!entry) continue;
-    const state = judge.state(entry.item);
+  const entries = entriesWithCodeAt(store, plan, code, version, path);
+  for (const { entry, state } of entries) {
     countProgress(counts, state);
     if (total >= offset && items.length < limit)
       items.push(itemRow(plan.records, entry, state, code.linksOf(entry.item)));
