@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { usePanelRead } from "./usePanelRead";
-import { canAddFunction } from "./useGraphFunction";
+import { canAddFunction, type RecordAction } from "./useGraphCreate";
 import { FunctionDesignSummary } from "./FunctionDesign";
 import type { Stop } from "./design-position";
 
@@ -152,7 +152,7 @@ export function DesignFocusView({
   read: ReturnType<typeof useDesignFocus>;
   follow: Follow;
   move: (next: Stop) => void;
-  open: (id: string, action?: "add-function") => void;
+  open: (action: RecordAction) => void;
 }) {
   const record = read.last;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -166,7 +166,7 @@ export function DesignFocusView({
         <button className="text-link" onClick={read.retry}>
           Retry
         </button>{" "}
-        <button className="text-link" onClick={() => open(stop.id)}>
+        <button className="text-link" onClick={() => open({ id: stop.id })}>
           Open in Architecture
         </button>
       </div>
@@ -188,7 +188,7 @@ export function DesignFocusView({
           <span>
             {record.kind} · {record.id.slice(5)}
           </span>
-          <button className="text-link" onClick={() => open(record.id)}>
+          <button className="text-link" onClick={() => open({ id: record.id })}>
             Open in Architecture
           </button>
         </div>
@@ -199,7 +199,7 @@ export function DesignFocusView({
           <button
             className="button primary"
             disabled={!read.data}
-            onClick={() => open(record.id, "add-function")}
+            onClick={() => open({ id: record.id, add: "function" })}
           >
             Add function
           </button>

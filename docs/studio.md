@@ -69,7 +69,9 @@ state bounds still use Text.
 
 ## Explore a planned function
 
-In **Design graph**, select a group to see its incoming and outgoing links.
+In **Design graph**, choose **Add module** and give it a short title.
+Saving opens the module with **Add function** ready. **Back** shows all groups.
+Select a group to see its incoming and outgoing links.
 Use the arrow beside its name to open it. **Network** shows the same page
 as a diagram. Search for a function or select it inside a group.
 In a module or component, **Add function** fills in **Kind** and **Part of**.

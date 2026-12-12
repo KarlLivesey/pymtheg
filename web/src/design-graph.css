@@ -54,6 +54,23 @@
     grid-column: 1 / -1;
   }
 }
+.design-start {
+  align-self: center;
+  width: min(100%, 460px);
+  margin: clamp(8px, 8vh, 80px) 0;
+  padding: clamp(16px, 4vw, 32px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
+  border-radius: 10px;
+}
+.design-start h2 {
+  margin: 0;
+}
+.design-start p {
+  margin: 12px 0 20px;
+  line-height: 1.5;
+}
 .design-map:not([hidden]) {
   display: contents;
 }

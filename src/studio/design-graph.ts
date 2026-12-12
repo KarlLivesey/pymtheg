@@ -60,24 +60,24 @@ export interface DesignLevel {
 
 /**
  * Each plan row's group (`g`: `document`, `position`, `id`, `grp`): its
- * top-level record's `plan:<id>` when that record has parts, otherwise
+ * top-level record's `plan:<id>` for a module or a record with parts, otherwise
  * `folder:<the plan folder>`. A record whose parent is not a record starts
  * its own tree. Rows and trees are kept by place (`at`, `place`: the root's
  * document and position), so two definitions of one ID both count.
  */
 const groups = `WITH RECURSIVE
-up(document, position, id, root, at, place) AS (
-  SELECT p.document, p.position, p.id, 'plan:' || p.id, p.document, p.position
+up(document, position, id, root, at, place, is_module) AS (
+  SELECT p.document, p.position, p.id, 'plan:' || p.id, p.document, p.position, p.kind = 'module'
   FROM plan_records p
   WHERE p.parent IS NULL
     OR NOT EXISTS (SELECT 1 FROM plan_records q WHERE q.id = substr(p.parent, 6))
   UNION
-  SELECT p.document, p.position, p.id, up.root, up.at, up.place
+  SELECT p.document, p.position, p.id, up.root, up.at, up.place, up.is_module
   FROM up JOIN plan_records p ON p.parent = 'plan:' || up.id
 ),
 g AS (
   SELECT document, position, id,
-    CASE WHEN COUNT(*) OVER (PARTITION BY at, place) > 1 THEN root
+    CASE WHEN is_module OR COUNT(*) OVER (PARTITION BY at, place) > 1 THEN root
       ELSE 'folder:' || rtrim(document, replace(document, '/', '')) END AS grp
   FROM up
 )`;
@@ -162,12 +162,13 @@ function groupNode(
   records: number,
   codeLinks: number,
 ): DesignNode {
+  const count = records === 1 ? "1 record" : records + " records";
   if (grp.startsWith("folder:")) {
     const folder = grp.slice(7).replace(/\/$/, "") || "(top)";
     return {
       id: grp,
       label: `Loose records in ${folder}`,
-      detail: `${records} records without parts`,
+      detail: `${count} without parts`,
       type: "group",
       records,
       codeLinks,
@@ -178,7 +179,7 @@ function groupNode(
     id: grp,
     label: root ? String(root.title) : grp.slice(5),
     ...(root ? { rootKind: String(root.kind) } : {}),
-    detail: `${root ? String(root.kind) : "record"} ${grp.slice(5)} · ${records} records`,
+    detail: `${root ? String(root.kind) : "record"} ${grp.slice(5)} · ${count}`,
     type: "group",
     records,
     codeLinks,
