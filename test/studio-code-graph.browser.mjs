@@ -721,11 +721,11 @@ try {
   ).toBeVisible();
   await expect(incoming.getByText("Zone part 21")).toBeVisible();
   // Edit in place without resetting the current page of links.
-  // A refresh keeps the card visible. A key press on a disabled button is lost.
   await record
     .getByRole("button", { name: "Edit function", disabled: false })
     .press("Enter");
   const description = editor.getByLabel("What it does");
+  await expect(description).toHaveValue("Sum the lines, then the tax.");
   await expect(description).toBeInViewport({ ratio: 1 });
   await description.fill("Sum all amounts after tax.");
   await editor.getByRole("button", { name: "Save function" }).click();

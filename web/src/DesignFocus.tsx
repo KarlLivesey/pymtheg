@@ -240,14 +240,14 @@ export function DesignFocusView({
                 Add function
               </button>
             )}
+            {/* Edit and Change parent pass only identity and kind. The editor
+                checks both at its own revision, so a card refresh need not
+                interrupt a keyboard activation. Calls use the card's data. */}
             <button
               className={
                 showAddFunction ? "button secondary" : "button primary"
               }
-              aria-disabled={!read.data}
-              onClick={() => {
-                if (read.data) open({ id, kind, action: "edit" });
-              }}
+              onClick={() => open({ id, kind, action: "edit" })}
             >
               Edit {kind}
             </button>
@@ -267,11 +267,9 @@ export function DesignFocusView({
                 </button>
                 <button
                   className="button secondary"
-                  aria-disabled={!read.data}
-                  onClick={() => {
-                    if (read.data)
-                      open({ id, kind, action: "edit", focus: "parent" });
-                  }}
+                  onClick={() =>
+                    open({ id, kind, action: "edit", focus: "parent" })
+                  }
                 >
                   {record.parent ? "Change parent" : "Set parent"}
                 </button>
