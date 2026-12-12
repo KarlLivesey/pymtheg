@@ -13,7 +13,7 @@ import { useGraphHistory, type GraphStart } from "./code-graph-history";
 import { CodeGraphSearch } from "./CodeGraphSearch";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
-import { api } from "./api";
+import { api, apiJson } from "./api";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
@@ -87,9 +87,20 @@ export function CodeGraphView({
   const levelError = levelFailed?.key === levelKey ? levelFailed.error : "";
   // The declaration a call path starts from, chosen in the panel.
   const [pathStart, setPathStart] = useState<FocusTarget | null>(null);
-  const planAsk = useMemo(() => planRequest(level, data), [level, data]);
-  const planShape = JSON.stringify([planAsk, planVersion]);
-  const planKey = JSON.stringify([planShape, planTick, planningChanges]);
+  // Folder nodes and links arrive separately. Read the plan once for the
+  // same nodes and version, even when a refresh replaces their objects.
+  const planShape = useMemo(() => {
+    const ask = planRequest(level, data);
+    return (
+      ask && JSON.stringify({ level: ask, version: planVersion || undefined })
+    );
+  }, [level, data, planVersion]);
+  const planKey = JSON.stringify([
+    planShape,
+    planTick,
+    planningChanges,
+    codeChanges,
+  ]);
   const [planFailed, setPlanFailed] = useState<{
     key: string;
     error: string;
@@ -97,13 +108,9 @@ export function CodeGraphView({
   const planError = planFailed?.key === planKey ? planFailed.error : "";
   useEffect(() => {
     // The plan over the nodes on screen (none when the project has no plan).
-    if (!planAsk) return;
+    if (!planShape) return;
     const abort = new AbortController();
-    api(
-      "code-graph/plan-level",
-      { level: planAsk, ...(planVersion ? { version: planVersion } : {}) },
-      abort.signal,
-    )
+    apiJson("code-graph/plan-level", { body: planShape }, abort.signal)
       .then((p) => {
         if (abort.signal.aborted) return;
         setPlanFailed(null);
@@ -115,7 +122,7 @@ export function CodeGraphView({
           setPlanFailed({ key: planKey, error: String(e) });
       });
     return () => abort.abort();
-  }, [planAsk, planKey, planShape, planVersion]);
+  }, [planKey, planShape]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -357,7 +364,7 @@ export function CodeGraphView({
           />{" "}
           Show unresolved and library-only counts
         </label>
-        {planAsk && planRead?.key !== planKey && !planError && (
+        {planShape && planRead?.key !== planKey && !planError && (
           <span className="muted" role="status">
             Reading the plan…
           </span>

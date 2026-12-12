@@ -210,13 +210,26 @@ export async function api(
   data?: unknown,
   signal?: AbortSignal,
 ): Promise<unknown> {
+  return apiJson(
+    path,
+    data === undefined ? undefined : { body: JSON.stringify(data) },
+    signal,
+  );
+}
+
+/** Send a GET or a POST with an already serialized JSON body. */
+export async function apiJson(
+  path: string,
+  post: { body: string } | undefined,
+  signal?: AbortSignal,
+): Promise<unknown> {
   const response = await fetch("/api/" + path, {
-    method: data === undefined ? "GET" : "POST",
+    method: post ? "POST" : "GET",
     headers: {
       Authorization: "Bearer " + session,
-      ...(data === undefined ? {} : { "Content-Type": "application/json" }),
+      ...(post ? { "Content-Type": "application/json" } : {}),
     },
-    ...(data === undefined ? {} : { body: JSON.stringify(data) }),
+    ...(post ? { body: post.body } : {}),
     ...(signal ? { signal } : {}),
   });
   const value: unknown = await response.json();
