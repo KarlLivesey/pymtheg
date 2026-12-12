@@ -258,6 +258,10 @@ try {
       hasText: "Refund handler",
     }),
   ).toHaveCount(0);
+  // An untouched edit field follows the note saved outside Studio.
+  await node("plan:R1").press("Space");
+  const refundNote = panel.getByLabel("Note: what it is for");
+  await expect(refundNote).toHaveValue("Refund once, in full.");
   // A component built through its parts (no code of its own) stays drawn,
   // and opening it lists them.
   const writer = {
@@ -269,6 +273,7 @@ try {
     writer,
     action: "plan",
     items: [
+      { item: "R1", note: "Refund the full amount once." },
       { item: "PRICING", title: "Pricing", kind: "component" },
       {
         item: "TOTAL",
@@ -278,6 +283,7 @@ try {
       },
     ],
   });
+  await expect(refundNote).toHaveValue("Refund the full amount once.");
   await createCodeLink({
     root,
     writer,
