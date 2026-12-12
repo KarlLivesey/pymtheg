@@ -69,7 +69,7 @@ export const reviewInputSchema = z
       .strict(),
   ])
   .describe(
-    "review: {op: status, gate?} | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by}",
+    "review: {op: status, gate?} | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
   );
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 
@@ -88,11 +88,12 @@ export async function reviewAnswer(
   page: { offset: number; limit: number },
 ): Promise<Record<string, unknown>> {
   if (review.op === "status") {
-    const { gates } = await reviewStatus({
+    const { gates, revision } = await reviewStatus({
       ...options,
       ...(review.gate ? { gate: review.gate } : {}),
     });
     return {
+      revision,
       gates: gates.map((g) => paged(g, page.offset, page.limit)),
       next: gates.length
         ? "Each gate's accepted counts only targets accepted in its current round of a design that has not changed since it was frozen."
