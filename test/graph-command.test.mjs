@@ -61,9 +61,15 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     );
     broken(index);
     assert.deepEqual(
-      index.modules.map((m) => m.id),
-      ["go", "rust", "typescript"],
+      index.modules.map((m) => [m.id, m.files]),
+      [
+        ["go", 2],
+        ["rust", 1],
+        ["typescript", 1],
+      ],
     );
+    for (const m of index.modules)
+      assert.deepEqual(m.indexedVersions, [m.version]);
     assert.ok(index.counts.symbols > 0);
     assert.equal(typeof index.sync.durationMs, "number"); // field presence only; timings are observations
     assert.ok(
@@ -77,6 +83,7 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     const run = (command, ...args) => executeGraph({ command, args, root });
     const status = await run("status");
     broken(status);
+    assert.deepEqual(status.modules, index.modules);
     assert.deepEqual(status.staleFiles, []);
     const search = await run("search", "Leaf");
     broken(search);

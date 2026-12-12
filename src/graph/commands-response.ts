@@ -100,16 +100,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       report,
       complete: trusted,
     },
-    modules: registry.modules.map((m) => ({
-      id: m.id,
-      version: m.version,
-      indexedVersions: [
-        ...new Set(
-          files.filter((f) => f.module === m.id).map((f) => f.version),
-        ),
-      ].sort(),
-      files: files.filter((f) => f.module === m.id).length,
-    })),
+    modules: moduleSummaries(registry, files),
     // The completion record is kept for later reads (keptCheckpoint): the
     // answer copies what it takes from it, so no caller can change it.
     counts: { ...metadata.counts },
@@ -370,6 +361,30 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     response.exitCode = 2;
   }
   return response;
+}
+
+/** Count and collect versions together, without a file list per module. */
+function moduleSummaries(
+  registry: LanguageRegistry,
+  files: CommandMetadata["files"],
+): GraphResponse["modules"] {
+  const byModule = new Map(
+    registry.modules.map(({ id }) => [
+      id,
+      { count: 0, versions: new Set<string>() },
+    ]),
+  );
+  for (const file of files) {
+    const summary = byModule.get(file.module);
+    // A stale index can include a module no longer in the registry.
+    if (!summary) continue;
+    summary.count++;
+    summary.versions.add(file.version);
+  }
+  return registry.modules.map(({ id, version }) => {
+    const { count, versions } = byModule.get(id)!;
+    return { id, version, indexedVersions: [...versions].sort(), files: count };
+  });
 }
 
 /** The report of an explicit index that verified the stored graph unchanged. */
