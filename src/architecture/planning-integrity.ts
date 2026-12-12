@@ -27,7 +27,7 @@ export function removedRecordsInUse(
 export function removedRecords(before: Source, after: Source): string[] {
   const ids = (source: Source) => {
     const found = new Set<string>();
-    for (const e of asView(source).entities())
+    for (const e of asView(source).listing())
       if (e.id.startsWith("plan:") && !e.conflictOf) found.add(e.id);
     return found;
   };
