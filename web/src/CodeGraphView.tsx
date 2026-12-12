@@ -4,26 +4,16 @@
 // declarations. Links between nodes are counted per pair, never drawn one
 // by one, so a large project stays responsive.
 import { useEffect, useMemo, useState } from "react";
-import type { FileView } from "../../src/studio/code-graph";
-import type {
-  FolderLinks,
-  FolderNodes,
-} from "../../src/studio/code-graph-folders";
 import { useGraphHistory, type GraphStart } from "./code-graph-history";
 import { CodeGraphSearch } from "./CodeGraphSearch";
-import type { FocusView } from "../../src/studio/code-graph-focus";
-import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
-import { api, apiJson } from "./api";
+import { draw, panelFor, type Level } from "./code-graph-draw";
+import { apiJson } from "./api";
+import { useGraphLevel } from "./useGraphLevel";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
-
-interface Status {
-  indexExists: boolean;
-  counts?: { files: number; symbols: number; links: number };
-}
 
 export function CodeGraphView({
   start,
@@ -38,25 +28,10 @@ export function CodeGraphView({
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
 } = {}) {
-  const [status, setStatus] = useState<Status | null>(null);
   const { level, setLevel, selected, setSelected, back, forward } =
     useGraphHistory(start);
-  const levelKey = JSON.stringify(level);
-  // Each answer and selection belongs to the level it was made on.
-  const [loaded, setLoaded] = useState<{
-    key: string;
-    data: LevelData;
-  } | null>(null);
-  const planItem = level.type === "plan" ? level.item : null;
-  const data = useMemo<LevelData | null>(
-    () =>
-      planItem !== null
-        ? { planItem }
-        : loaded?.key === levelKey
-          ? loaded.data
-          : null,
-    [planItem, loaded, levelKey],
-  );
+  const { status, statusError, retryStatus, data, levelError, retryLevel } =
+    useGraphLevel(level, codeChanges);
   const [kinds, setKinds] = useState(
     () => new Set(KIND_GROUPS.map((g) => g.id)),
   );
@@ -77,14 +52,6 @@ export function CodeGraphView({
   const [planTick, setPlanTick] = useState(0);
   // The version shown: the open one (or the latest) unless one is chosen.
   const [planVersion, setPlanVersion] = useState("");
-  // Status, level and plan reads can finish in any order. A successful
-  // read only clears its own error.
-  const [statusError, setStatusError] = useState("");
-  const [levelFailed, setLevelFailed] = useState<{
-    key: string;
-    error: string;
-  } | null>(null);
-  const levelError = levelFailed?.key === levelKey ? levelFailed.error : "";
   // The declaration a call path starts from, chosen in the panel.
   const [pathStart, setPathStart] = useState<FocusTarget | null>(null);
   // Folder nodes and links arrive separately. Read the plan once for the
@@ -124,89 +91,6 @@ export function CodeGraphView({
     return () => abort.abort();
   }, [planKey, planShape]);
 
-  useEffect(() => {
-    const abort = new AbortController();
-    void api("code-graph/status", undefined, abort.signal)
-      .then((s) => {
-        if (abort.signal.aborted) return;
-        setStatusError("");
-        setStatus(s as Status);
-      })
-      .catch((e) => {
-        if (!abort.signal.aborted) setStatusError(String(e));
-      });
-    return () => abort.abort();
-  }, [codeChanges]);
-  useEffect(() => {
-    if (!status?.indexExists) return;
-    const abort = new AbortController();
-    const fail = (e: unknown) => {
-      if (!abort.signal.aborted)
-        setLevelFailed({ key: levelKey, error: String(e) });
-    };
-    // Keep the current level mounted while it refreshes, including any
-    // planning form the user is editing.
-    const show = (data: LevelData) => {
-      if (abort.signal.aborted) return;
-      // Nodes can arrive after the folder's links have already failed.
-      if (!("linksReady" in data) || data.linksReady) setLevelFailed(null);
-      setLoaded({ key: levelKey, data });
-    };
-    // A planned item's parts come from the plan the view already has.
-    if (level.type === "plan") return;
-    if (level.type === "focus" || level.type === "path")
-      api(
-        level.type === "focus"
-          ? `code-graph/focus?id=${encodeURIComponent(level.id)}&direction=${level.direction}&depth=${level.depth}`
-          : `code-graph/path?from=${encodeURIComponent(level.from)}&to=${encodeURIComponent(level.to)}`,
-        undefined,
-        abort.signal,
-      )
-        .then((d) => show(d as FocusView))
-        .catch(fail);
-    else if (level.type === "file")
-      api(
-        "code-graph/file?path=" + encodeURIComponent(level.path),
-        undefined,
-        abort.signal,
-      )
-        .then((d) => show(d as FileView))
-        .catch(fail);
-    else {
-      // Nodes first; the links between them follow when counted.
-      const dir = encodeURIComponent(level.dir);
-      const nodes = api(
-        "code-graph/folder?dir=" + dir,
-        undefined,
-        abort.signal,
-      );
-      const links = api(
-        "code-graph/folder-links?dir=" + dir,
-        undefined,
-        abort.signal,
-      );
-      nodes
-        .then((n) =>
-          show({
-            ...(n as FolderNodes),
-            edges: [],
-            open: [],
-            linksReady: false,
-          }),
-        )
-        .catch(fail);
-      Promise.all([nodes, links])
-        .then(([n, l]) =>
-          show({
-            ...(n as FolderNodes),
-            ...(l as FolderLinks),
-            linksReady: true,
-          }),
-        )
-        .catch(fail);
-    }
-    return () => abort.abort();
-  }, [level, levelKey, status?.indexExists, codeChanges]);
   const overlay = useMemo(
     () =>
       data && showPlan && planRead?.shape === planShape && plan?.version
@@ -219,11 +103,15 @@ export function CodeGraphView({
     [data, kinds, overlay],
   );
   const crumbs = useMemo(() => crumbsOf(level), [level]);
+  const statusFailure = (
+    <ReadError error={statusError} label="Retry status" retry={retryStatus} />
+  );
   if (status && !status.indexExists)
     return (
       <section className="code-graph-view empty-state" aria-label="Code graph">
         <h1 className="view-title">Code graph</h1>
         <h2>No code graph yet</h2>
+        {statusFailure}
         <p>
           Index the project first: run <code>pymtheg graph index</code> in the
           project folder, or ask your agent to use the <code>code_graph</code>{" "}
@@ -407,9 +295,13 @@ export function CodeGraphView({
           </>
         )}
       </div>
-      {statusError && <p className="message error-message">{statusError}</p>}
-      {levelError && <p className="message error-message">{levelError}</p>}
-      {planError && <p className="message error-message">{planError}</p>}
+      {statusFailure}
+      <ReadError error={levelError} label="Retry level" retry={retryLevel} />
+      <ReadError
+        error={planError}
+        label="Retry plan"
+        retry={() => setPlanTick((tick) => tick + 1)}
+      />
       {level.type === "focus" && (
         <label className="code-graph-depth">
           Links away{" "}
@@ -525,6 +417,26 @@ export function CodeGraphView({
         </p>
       )}
     </section>
+  );
+}
+
+function ReadError({
+  error,
+  label,
+  retry,
+}: {
+  error: string;
+  label: string;
+  retry: () => void;
+}) {
+  if (!error) return null;
+  return (
+    <p className="message error-message">
+      {error}{" "}
+      <button type="button" className="text-link" onClick={retry}>
+        {label}
+      </button>
+    </p>
   );
 }
 
