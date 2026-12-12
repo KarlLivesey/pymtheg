@@ -1,10 +1,37 @@
 // SPDX-License-Identifier: MIT
+import { useMemo } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
+import { useAnalysisPage } from "./AnalysisList";
+
 export interface DependencyGraph {
   incoming: Map<string, Set<string>>;
   outgoing: Map<string, Set<string>>;
   nodes: Map<string, SymbolView>;
 }
+
+function useMapColumn(
+  graph: DependencyGraph,
+  root: string | undefined,
+  direction: "incoming" | "outgoing",
+) {
+  const rows = useMemo(() => {
+    const links: SymbolView[] = [];
+    if (root) {
+      for (const id of graph[direction].get(root) ?? []) {
+        const symbol = graph.nodes.get(id);
+        if (symbol && id !== root) links.push(symbol);
+      }
+    }
+    return links;
+  }, [graph, root, direction]);
+  return useAnalysisPage({
+    rows,
+    pageSize: 6,
+    showLabel: true,
+    label: direction === "incoming" ? "Incoming" : "Outgoing",
+  });
+}
+
 export function DependencyMap({
   symbols,
   graph,
@@ -22,15 +49,17 @@ export function DependencyMap({
     graph.nodes.get(selected) ??
     symbols.find((s) => s.kind === "flow") ??
     symbols[0];
+  const { page: left, pager: incoming } = useMapColumn(
+    graph,
+    root?.id,
+    "incoming",
+  );
+  const { page: right, pager: outgoing } = useMapColumn(
+    graph,
+    root?.id,
+    "outgoing",
+  );
   if (!root) return null;
-  const incoming = [...(graph.incoming.get(root.id) ?? [])].filter(
-    (id) => id !== root.id && graph.nodes.has(id),
-  );
-  const outgoing = [...(graph.outgoing.get(root.id) ?? [])].filter(
-    (id) => id !== root.id && graph.nodes.has(id),
-  );
-  const left = incoming.slice(0, 6).map((id) => graph.nodes.get(id)!);
-  const right = outgoing.slice(0, 6).map((id) => graph.nodes.get(id)!);
   const height = Math.max(left.length, right.length, 1) * 64 + 24;
   const y = (index: number, count: number) =>
     (height - count * 64) / 2 + index * 64 + 32;
@@ -74,6 +103,8 @@ export function DependencyMap({
           Open {root.name} source ↗
         </button>
       </div>
+      {incoming}
+      {outgoing}
       <div className="map-column-labels">
         <span>Depends on {root.name}</span>
         <span>Selected component</span>
@@ -122,18 +153,6 @@ export function DependencyMap({
           {!right.length && <p className="no-relations">None</p>}
         </div>
       </div>
-      {(incoming.length > 6 || outgoing.length > 6) && (
-        <p className="map-note">
-          Showing{" "}
-          {[
-            incoming.length > 6 && `6 of ${incoming.length} incoming`,
-            outgoing.length > 6 && `6 of ${outgoing.length} outgoing`,
-          ]
-            .filter(Boolean)
-            .join(" and ")}
-          .
-        </p>
-      )}
     </section>
   );
 }
