@@ -6,6 +6,7 @@ import type {
   folderInventory,
   SkipReason,
 } from "../../src/architecture/import-policy";
+import { AnalysisList } from "./AnalysisList";
 import { ImportConflicts } from "./ImportConflicts";
 import type { ArchitectureImport } from "./ArchitectureViewImportData";
 
@@ -338,9 +339,12 @@ export function ArchitectureViewImport({
           {importPreview.warnings.length > 0 && (
             <section aria-label="Import identity warnings">
               <h4>Identity and coverage notices</h4>
-              {importPreview.warnings.slice(0, 100).map((warning, i) => (
-                <p key={i}>{warning}</p>
-              ))}
+              <AnalysisList
+                label="Import notices"
+                rows={importPreview.warnings}
+              >
+                {(warning, i) => <p key={i}>{warning}</p>}
+              </AnalysisList>
             </section>
           )}
           {importPreview.newlyBrokenAuthoredLinks.length > 0 && (
