@@ -2,17 +2,28 @@
 import ts from "typescript";
 import {
   LEXICAL,
+  NAMES,
+  type Name,
   WRAPPER_PARAMS,
   bindingNames,
   listOf,
   type Scope,
 } from "./rename-scope.js";
 
-/** Direct `eval` calls and `with` statements: scope decided at run time. */
-export function findDynamicScope(file: ts.SourceFile) {
+const isName = (value: string): value is Name =>
+  (NAMES as readonly string[]).includes(value);
+
+/** Collect module names in source order. A later write, direct eval or with
+ * can affect an earlier use, so classify only after the scan finishes. */
+export function scanModuleNames(scope: Scope) {
+  const names: { node: ts.Identifier; name: Name }[] = [];
+  const reassigned = new Set<string>();
+  const checkWrite = scope.esm ? undefined : wrapperWrites(scope, reassigned);
   const directEvals: ts.CallExpression[] = [];
   const withs: ts.WithStatement[] = [];
-  const findDynamic = (node: ts.Node): void => {
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && isName(node.text))
+      names.push({ node, name: node.text });
     if (ts.isCallExpression(node)) {
       let callee: ts.Expression = node.expression;
       while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
@@ -22,10 +33,11 @@ export function findDynamicScope(file: ts.SourceFile) {
         directEvals.push(node);
     }
     if (ts.isWithStatement(node)) withs.push(node);
-    ts.forEachChild(node, findDynamic);
+    checkWrite?.(node);
+    ts.forEachChild(node, visit);
   };
-  findDynamic(file);
-  return { directEvals, withs };
+  visit(scope.file);
+  return { names, directEvals, withs, reassigned };
 }
 
 /** A target of assignment, update or deletion (including destructuring). */
@@ -70,9 +82,9 @@ export const isWriteTarget = (node: ts.Node): boolean => {
   return false;
 };
 
-/** CommonJS wrapper parameters this file may reassign (empty in ES modules). */
-export function reassignedWrapperParams(scope: Scope): Set<string> {
-  const { file, esm, isStrict, resolve, varScopeOf } = scope;
+/** Record possible writes to CommonJS wrapper parameters at each node. */
+function wrapperWrites(scope: Scope, reassigned: Set<string>) {
+  const { file, isStrict, resolve, varScopeOf } = scope;
   // ----- `arguments` -----
   /** Whether an `arguments` occurrence denotes the CommonJS wrapper's own. */
   const wrapperArguments = (id: ts.Identifier): boolean => {
@@ -156,76 +168,68 @@ export function reassignedWrapperParams(scope: Scope): Set<string> {
   };
 
   // ----- reassignment of the CommonJS wrapper's parameters -----
-  const reassigned = new Set<string>();
-  if (!esm) {
-    const mark = (target: ts.Node): void => {
-      if (ts.isIdentifier(target)) {
-        if (
-          WRAPPER_PARAMS.has(target.text) &&
-          resolve(target, target.text).wrapper
-        )
-          reassigned.add(target.text);
-      } else if (ts.isParenthesizedExpression(target)) mark(target.expression);
-      else if (ts.isArrayLiteralExpression(target))
-        target.elements.forEach(mark);
-      else if (ts.isObjectLiteralExpression(target))
-        for (const property of target.properties) {
-          if (ts.isPropertyAssignment(property)) mark(property.initializer);
-          else if (ts.isShorthandPropertyAssignment(property))
-            mark(property.name);
-          else if (ts.isSpreadAssignment(property)) mark(property.expression);
-        }
-      else if (ts.isSpreadElement(target)) mark(target.expression);
-      else if (
-        ts.isBinaryExpression(target) &&
-        target.operatorToken.kind === ts.SyntaxKind.EqualsToken
-      )
-        mark(target.left);
-    };
-    const scan = (node: ts.Node): void => {
+  const mark = (target: ts.Node): void => {
+    if (ts.isIdentifier(target)) {
       if (
-        ts.isBinaryExpression(node) &&
-        node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-        node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+        WRAPPER_PARAMS.has(target.text) &&
+        resolve(target, target.text).wrapper
       )
-        mark(node.left);
-      else if (
-        (ts.isPrefixUnaryExpression(node) ||
-          ts.isPostfixUnaryExpression(node)) &&
-        (node.operator === ts.SyntaxKind.PlusPlusToken ||
-          node.operator === ts.SyntaxKind.MinusMinusToken)
-      )
-        mark(node.operand);
-      else if (
-        (ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
-        !ts.isVariableDeclarationList(node.initializer)
-      )
-        mark(node.initializer);
-      if (
-        ts.isVariableDeclaration(node) &&
-        ts.isVariableDeclarationList(node.parent)
-      ) {
-        const list = node.parent;
-        const loop =
-          ts.isForInStatement(list.parent) || ts.isForOfStatement(list.parent);
-        if (!(list.flags & LEXICAL) && (node.initializer || loop))
-          for (const id of bindingNames(node.name))
-            if (WRAPPER_PARAMS.has(id.text) && resolve(id, id.text).wrapper)
-              reassigned.add(id.text);
+        reassigned.add(target.text);
+    } else if (ts.isParenthesizedExpression(target)) mark(target.expression);
+    else if (ts.isArrayLiteralExpression(target)) target.elements.forEach(mark);
+    else if (ts.isObjectLiteralExpression(target))
+      for (const property of target.properties) {
+        if (ts.isPropertyAssignment(property)) mark(property.initializer);
+        else if (ts.isShorthandPropertyAssignment(property))
+          mark(property.name);
+        else if (ts.isSpreadAssignment(property)) mark(property.expression);
       }
-      // Sloppy wrapper code: its `arguments` object is mapped to the
-      // parameters, so anything but a plain read can replace `require`.
-      if (
-        ts.isIdentifier(node) &&
-        node.text === "arguments" &&
-        !isStrict(file) &&
-        wrapperArguments(node) &&
-        !harmlessRead(node)
-      )
-        for (const name of WRAPPER_PARAMS) reassigned.add(name);
-      ts.forEachChild(node, scan);
-    };
-    scan(file);
-  }
-  return reassigned;
+    else if (ts.isSpreadElement(target)) mark(target.expression);
+    else if (
+      ts.isBinaryExpression(target) &&
+      target.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    )
+      mark(target.left);
+  };
+  return (node: ts.Node): void => {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    )
+      mark(node.left);
+    else if (
+      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+      (node.operator === ts.SyntaxKind.PlusPlusToken ||
+        node.operator === ts.SyntaxKind.MinusMinusToken)
+    )
+      mark(node.operand);
+    else if (
+      (ts.isForInStatement(node) || ts.isForOfStatement(node)) &&
+      !ts.isVariableDeclarationList(node.initializer)
+    )
+      mark(node.initializer);
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isVariableDeclarationList(node.parent)
+    ) {
+      const list = node.parent;
+      const loop =
+        ts.isForInStatement(list.parent) || ts.isForOfStatement(list.parent);
+      if (!(list.flags & LEXICAL) && (node.initializer || loop))
+        for (const id of bindingNames(node.name))
+          if (WRAPPER_PARAMS.has(id.text) && resolve(id, id.text).wrapper)
+            reassigned.add(id.text);
+    }
+    // Sloppy wrapper code: its `arguments` object is mapped to the
+    // parameters, so anything but a plain read can replace `require`.
+    if (
+      ts.isIdentifier(node) &&
+      node.text === "arguments" &&
+      !isStrict(file) &&
+      wrapperArguments(node) &&
+      !harmlessRead(node)
+    )
+      for (const name of WRAPPER_PARAMS) reassigned.add(name);
+  };
 }
