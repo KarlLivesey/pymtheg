@@ -5,6 +5,12 @@
 import { useMemo } from "react";
 import { GraphViewport } from "./GraphViewport";
 import { layout, NODE_HEIGHT, NODE_WIDTH } from "./code-graph-layout";
+import {
+  addTie,
+  keepStrongest,
+  weightOf,
+  type WeightedTie,
+} from "./code-graph-ties";
 
 export interface DrawnNode {
   id: string;
@@ -43,8 +49,18 @@ export const KIND_GROUPS: { id: string; label: string; kinds: string[] }[] = [
 export const groupOf = (kind: string) =>
   KIND_GROUPS.find((g) => g.kinds.includes(kind))?.id ?? "references";
 const EDGE_LIMIT = 120;
-const total = (edge: DrawnEdge) =>
-  Object.values(edge.kinds).reduce((t, n) => t + n, 0);
+
+function canvasTies(edges: DrawnEdge[]) {
+  const strong: WeightedTie[] = [];
+  let heaviest = 1;
+  for (const edge of edges) {
+    const weight = addTie(strong, edge, EDGE_LIMIT);
+    heaviest = Math.max(heaviest, weight);
+  }
+  // Keep the original drawing order when all ties fit.
+  if (strong.length > EDGE_LIMIT) keepStrongest(strong, EDGE_LIMIT);
+  return { strong, heaviest };
+}
 
 export function CodeGraphCanvas({
   nodes,
@@ -68,19 +84,16 @@ export function CodeGraphCanvas({
   onSelect: (id: string | null) => void;
   onOpen: (id: string) => void;
 }) {
-  // A dense level draws its strongest ties; a selected node shows all of its own.
-  const strong = useMemo(
-    () =>
-      edges.length <= EDGE_LIMIT
-        ? edges
-        : [...edges].sort((a, b) => total(b) - total(a)).slice(0, EDGE_LIMIT),
-    [edges],
-  );
+  const { strong, heaviest } = useMemo(() => canvasTies(edges), [edges]);
   const placed = useMemo(
     () =>
       layout(
         nodes.map((n) => n.id),
-        strong.map((e) => ({ from: e.from, to: e.to, weight: total(e) })),
+        strong.map(({ edge, weight }) => ({
+          from: edge.from,
+          to: edge.to,
+          weight,
+        })),
       ),
     [nodes, strong],
   );
@@ -88,25 +101,18 @@ export function CodeGraphCanvas({
   // unrelated nodes and links when the selection has a place on this canvas.
   const selected =
     selection && placed.positions.has(selection) ? selection : null;
-  const drawn = selected
-    ? [
-        ...strong,
-        ...edges.filter(
-          (e) =>
-            (e.from === selected || e.to === selected) && !strong.includes(e),
-        ),
-      ]
-    : strong;
-  // A loop, not a spread: a level may have more edges than a call takes.
-  let heaviest = 1;
-  for (const e of edges) heaviest = Math.max(heaviest, total(e));
-  const near = new Set(
-    selected
-      ? edges
-          .filter((e) => e.from === selected || e.to === selected)
-          .flatMap((e) => [e.from, e.to])
-      : [],
-  );
+  // A selected node also shows its weaker ties, in input order.
+  const drawn = [...strong];
+  const near = new Set<string>();
+  if (selected) {
+    const shownEdges = new Set(strong.map(({ edge }) => edge));
+    for (const edge of edges) {
+      if (edge.from !== selected && edge.to !== selected) continue;
+      near.add(edge.from);
+      near.add(edge.to);
+      if (!shownEdges.has(edge)) drawn.push({ edge, weight: weightOf(edge) });
+    }
+  }
   const position = (id: string) => placed.positions.get(id)!;
   return (
     <div className="code-graph-stage">
@@ -121,11 +127,10 @@ export function CodeGraphCanvas({
         selected={selected}
         onClear={() => onSelect(null)}
       >
-        {drawn.map((edge) => {
+        {drawn.map(({ edge, weight: count }) => {
           const a = position(edge.from),
             b = position(edge.to);
           if (!a || !b) return null;
-          const count = total(edge);
           const x1 = a.x + NODE_WIDTH / 2,
             x2 = b.x + NODE_WIDTH / 2;
           const down = b.y > a.y;
