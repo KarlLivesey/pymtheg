@@ -185,7 +185,19 @@ export function ReviewGates({
               </button>
             </p>
           )}
-          {!g.inputCurrent && (
+          {g.missingInputs.length > 0 ? (
+            <div role="status" className="message notice-message">
+              Restore the missing review documents before continuing. No target
+              counts as accepted while a document is missing.
+              <ul>
+                {[...new Set(g.missingInputs)].map((path) => (
+                  <li key={path}>
+                    <code>{path}</code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : !g.inputCurrent ? (
             <p role="status" className="message notice-message">
               The design under review changed since this round was frozen, so
               nothing in it counts as accepted until a new round is frozen and
@@ -203,7 +215,7 @@ export function ReviewGates({
                 Freeze a new round
               </button>
             </p>
-          )}
+          ) : null}
           <ReviewTargets
             gate={g}
             revision={reviews.revision}
