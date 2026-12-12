@@ -6,13 +6,19 @@ import { snapshotPath } from "./inside-project.js";
 import { keptRun, type AgentWorkspace } from "./workspace.js";
 
 function page(file: string, text: string, startLine: number, limit: number) {
-  const lines = text.split("\n");
-  return {
-    file,
-    startLine,
-    lines: lines.slice(startLine - 1, startLine - 1 + limit),
-    totalLines: lines.length,
-  };
+  // Count every line, including an empty final line, but only copy the page.
+  const lines: string[] = [];
+  let totalLines = 0;
+  let start = 0;
+  for (;;) {
+    const end = text.indexOf("\n", start);
+    totalLines++;
+    if (totalLines >= startLine && lines.length < limit)
+      lines.push(text.slice(start, end < 0 ? text.length : end));
+    if (end < 0) break;
+    start = end + 1;
+  }
+  return { file, startLine, lines, totalLines };
 }
 
 export async function readSource(
