@@ -4,7 +4,11 @@ import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { DeclarationSource } from "./DeclarationSource";
 import { api } from "./api";
 
-type OpenCode = (file: string, id: string) => void;
+export type OpenCode = (
+  file: string,
+  id: string,
+  opener: HTMLButtonElement,
+) => void;
 
 /** Preview the indexed declaration without applying the link. */
 export function CodeLinkActions({
@@ -78,7 +82,7 @@ function SourcePreview({
           type="button"
           className="text-link"
           aria-label={`Open in code graph (${source.file}:${source.line})`}
-          onClick={() => onOpenCode(source.file, source.id)}
+          onClick={(e) => onOpenCode(source.file, source.id, e.currentTarget)}
         >
           Open in code graph
         </button>

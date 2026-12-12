@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { OpenCode } from "./CodeLinkActions";
 import { useEffect } from "react";
 import { proposeContractChange } from "../../src/architecture/planning";
 import {
@@ -58,7 +59,7 @@ export function ArchitectureViewDetail({
   setImpactCount: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
   openDocument: (path: string, fragment?: string) => Promise<void>;
-  onOpenCode: (file: string, id: string) => void;
+  onOpenCode: OpenCode;
   onOpenSource: ((file: string) => void) | undefined;
   /** Counts planning store changes, so linked code is read again. */
   planningChanges: number;

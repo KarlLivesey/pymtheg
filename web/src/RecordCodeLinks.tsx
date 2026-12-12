@@ -8,7 +8,7 @@ import {
 } from "../../src/shared/record-code-links";
 import { api, ApiError } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
-import { CodeLinkActions } from "./CodeLinkActions";
+import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { ReindexCode, useCodeIndex } from "./ReindexCode";
 
@@ -27,7 +27,7 @@ export function RecordCodeLinks({
   record,
   changes = 0,
 }: {
-  onOpenCode: (file: string, id: string) => void;
+  onOpenCode: OpenCode;
   record: string;
   /** Counts planning store changes made anywhere; each one reads again. */
   changes?: number;
@@ -239,7 +239,9 @@ export function RecordCodeLinks({
                       type="button"
                       className="text-link"
                       aria-label={`Open in code graph (${link.name} in ${link.path})`}
-                      onClick={() => onOpenCode(link.path, link.ref!)}
+                      onClick={(e) =>
+                        onOpenCode(link.path, link.ref!, e.currentTarget)
+                      }
                     >
                       Open in code graph
                     </button>{" "}
