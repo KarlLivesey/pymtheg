@@ -127,16 +127,20 @@ test("MCP trace retrieval preserves native integer states", async () => {
     assert.equal(r.isError, undefined);
     const trace = await client.callTool({
       name: "read_run",
-      arguments: { runId: r.structuredContent.runId, section: "trace" },
+      arguments: {
+        runId: r.structuredContent.runId,
+        section: "trace",
+        offset: 2,
+        limit: 1,
+      },
     });
     assert.equal(trace.isError, undefined, JSON.stringify(trace));
-    assert.equal(trace.structuredContent.steps.at(-1).values.n, "2");
+    assert.equal(trace.structuredContent.total, 3);
+    assert.equal(trace.structuredContent.steps[0].values.n, "2");
     assert.ok(
-      trace.structuredContent.steps
-        .at(-1)
-        .changes.some(
-          (c) => c.name === "n" && c.before === "1" && c.after === "2",
-        ),
+      trace.structuredContent.steps[0].changes.some(
+        (c) => c.name === "n" && c.before === "1" && c.after === "2",
+      ),
     );
   } finally {
     await client.close();
