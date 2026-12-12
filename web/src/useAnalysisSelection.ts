@@ -20,6 +20,7 @@ export function useComparisonSettings(
     showUnchanged: false,
     showFiles: false,
     fileQuery: "",
+    workQuery: "",
   };
   const [settings, setSettings] = useState(defaults);
   if (
@@ -35,6 +36,8 @@ export function useComparisonSettings(
       setSettings({ ...settings, showFiles }),
     setFileQuery: (fileQuery: string) =>
       setSettings({ ...settings, fileQuery }),
+    setWorkQuery: (workQuery: string) =>
+      setSettings({ ...settings, workQuery }),
   };
 }
 
