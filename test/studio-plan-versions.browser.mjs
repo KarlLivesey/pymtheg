@@ -214,6 +214,12 @@ try {
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
     "Not in the plan: Total – Start (calls: total → start)",
   );
+  const compare = panel.getByRole("button", { name: /^Compare records/ });
+  await compare.click();
+  const pair = panel.getByRole("region", { name: "Current planning records" });
+  await expect(pair.getByRole("article")).toHaveText([/Total/, /Start/]);
+  await compare.click();
+  await expect(pair).toHaveCount(0);
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
   const mark = async (row, action, reason) => {
     await items

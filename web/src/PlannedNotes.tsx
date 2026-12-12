@@ -32,19 +32,21 @@ type NoteOptions = {
 /** A failed note leaves the other notes and their edit forms in place. */
 export function PlannedNotes({
   items,
+  heading = "Planned",
   moreLinks = false,
   pending = false,
   ...options
 }: NoteOptions & {
   items: string[];
+  heading?: string;
   /** The linked list has more pages. */
   moreLinks?: boolean;
   /** More items may yet be found: no "nothing links here" until then. */
   pending?: boolean;
 }) {
   return (
-    <section aria-label="Planned" aria-busy={pending}>
-      <h3>Planned</h3>
+    <section aria-label={heading} aria-busy={pending}>
+      <h3>{heading}</h3>
       {items.length > 0 && options.version?.finished && (
         <p className="muted">
           Notes in a finished version are read-only.{" "}
