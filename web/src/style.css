@@ -1982,6 +1982,7 @@ select {
   font: 16px monospace;
 }
 .comparison-finding {
+  overflow-wrap: anywhere;
   scroll-margin-top: 4rem;
   width: 100%;
   display: block;
