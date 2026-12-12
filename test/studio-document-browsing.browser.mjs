@@ -126,6 +126,17 @@ try {
     .locator(".architecture-detail")
     .evaluate((e) => [e.scrollWidth, e.clientWidth]);
   assert.ok(wide <= shown, `the detail panel is ${wide} px wide in ${shown}`);
+  // The phone reader replaces the results and returns to the opening row.
+  const back = page.getByRole("button", { name: "← Back to records" });
+  await back.click();
+  await rows.nth(1).press("Enter");
+  await expect(back).toBeFocused();
+  await expect(
+    page.locator(".architecture-detail h2").first(),
+  ).toBeInViewport();
+  await back.press("Enter");
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(rows.nth(1)).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1440, height: 1000 });
   // A summary from structured source is its text exactly: a catalogue
   // rule's "*" is multiplication, never emphasis.
