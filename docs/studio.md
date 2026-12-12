@@ -74,7 +74,8 @@ a time: the folders and files in a folder, then the declarations of a file.
 Search everything or choose Names, Files or Notes to narrow the search.
 Choose **Selector** to paste a `symbol:` ID, an exact or qualified name,
 or a project-relative `path:line[:column]` from a graph command. The first
-line and column are both 1. Studio lists up to 40 matching declarations.
+line and column are both 1. Studio shows the first 40 matching declarations
+and tells you when more match.
 Use **Copy selector** in a declaration's panel to reuse its exact symbol ID
 in this search, a graph command or an MCP request.
 An exact project-relative path comes first. Files shows up to 40 matching

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { SearchHit } from "../../src/studio/code-graph-detail";
 import { CodeLinkActions } from "./CodeLinkActions";
 import { api } from "./api";
+import { SelectorLimit } from "./SelectorLimit";
 
 type Hit = SearchHit & { node: { type: "symbol"; id: string } };
 
@@ -132,6 +133,7 @@ export function LinkCodeSearch({
         />{" "}
         Use a graph selector
       </label>
+      <SelectorLimit hits={hits} />
       {!!hits.length && (
         <ul aria-label="Code to link">
           {hits.map((hit) => (
