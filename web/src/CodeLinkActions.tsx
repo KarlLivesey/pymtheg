@@ -16,7 +16,7 @@ export function CodeLinkActions({
   label: string;
   open: boolean;
   onToggle: () => void;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <>

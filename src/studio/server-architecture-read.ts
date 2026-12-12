@@ -384,6 +384,7 @@ export async function architectureReadRoutes({
       },
       links: listed.links.map((r) => ({
         id: r.link.id,
+        ref: r.current?.graphId ?? null,
         target: linkTargetDigest(r.link),
         state: r.state,
         recordChanged: r.recordChanged ?? false,

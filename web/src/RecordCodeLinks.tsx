@@ -88,9 +88,11 @@ export function RecordCodeLinks({
       );
     return () => request.abort();
   }, [record, key]);
-  // Replacing the suggestions closes the preview even if the id is unchanged.
+  // Replacing a row closes its preview even if the id is unchanged.
   const [preview, setPreview] = useState<
-    Links["proposal"] | RecordCandidates["candidates"][number]
+    | Links["links"][number]
+    | Links["proposal"]
+    | RecordCandidates["candidates"][number]
   >(null);
   const [notice, setNotice] = useState("");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -223,6 +225,14 @@ export function RecordCodeLinks({
                 {link.recordChanged && (
                   <> · this record changed since the link was reviewed</>
                 )}{" "}
+                {!reading && link.ref && (
+                  <CodeLinkActions
+                    id={link.ref}
+                    label={`linked ${link.name} in ${link.path}`}
+                    open={preview === link}
+                    onToggle={() => setPreview(preview === link ? null : link)}
+                  />
+                )}
                 {confirming === link.id ? (
                   <span
                     role="group"
