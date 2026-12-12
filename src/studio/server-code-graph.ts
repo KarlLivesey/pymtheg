@@ -172,20 +172,28 @@ export function codeGraphRoutes(
           parameter(url, "id") || undefined,
         ),
       );
-    if (url.pathname === "/api/code-graph/plan-item")
-      return send(
-        listedConnections(
-          await planItemDetail({
-            root: jobs.root,
-            item: parameter(url, "item"),
-            ...(parameter(url, "version")
-              ? { version: parameter(url, "version") }
-              : {}),
-            storedGraph: true,
-            limit: 20,
-          }),
-        ),
-      );
+    if (url.pathname === "/api/code-graph/plan-item") {
+      const version = parameter(url, "version");
+      try {
+        const detail = await planItemDetail({
+          root: jobs.root,
+          item: parameter(url, "item"),
+          ...(version ? { version } : {}),
+          storedGraph: true,
+          limit: 20,
+        });
+        return send(listedConnections(detail));
+      } catch (error) {
+        // Code links span versions. A linked record can be newer than this snapshot.
+        if (
+          version &&
+          error instanceof PlanVersionError &&
+          error.code === "item-not-found"
+        )
+          return send({ absentFromVersion: version });
+        throw planVersionStudioError(error);
+      }
+    }
     const read = request(url);
     if (!read) return false;
     try {
