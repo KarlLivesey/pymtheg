@@ -3,13 +3,19 @@
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
   planItemDetail,
+  planVersionsPage,
   recordsLinkedAt,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { driftTitles } from "./drift-titles.js";
 import { driftHints } from "../architecture/plan-drift-hints.js";
-import { planLevel, type PlanLevelRequest } from "./code-graph-plan.js";
+import {
+  graphVersionsPerPage,
+  planLevel,
+  type PlanLevelRequest,
+} from "./code-graph-plan.js";
+import { pageArgument } from "../architecture/plan-version-status.js";
 import { StudioError } from "./service.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 import { planVersionStudioError } from "./server-plan-versions.js";
@@ -163,6 +169,24 @@ export function codeGraphRoutes(
     if (req.method !== "GET") return false;
     if (url.pathname === "/api/code-graph/drift")
       return send(await drift(jobs.root));
+    if (url.pathname === "/api/code-graph/versions") {
+      try {
+        const offset = pageArgument(
+          Number(parameter(url, "offset")),
+          0,
+          Number.MAX_SAFE_INTEGER,
+        );
+        return send(
+          await planVersionsPage(
+            { root: jobs.root },
+            offset,
+            graphVersionsPerPage,
+          ),
+        );
+      } catch (error) {
+        throw planVersionStudioError(error);
+      }
+    }
     if (url.pathname === "/api/code-graph/planned-for")
       return send(
         await plannedFor(

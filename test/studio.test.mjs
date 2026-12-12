@@ -487,6 +487,11 @@ test("the code graph shows a folder's children with their links counted, a file'
       selector: "ComputeTotal",
     });
     const plan = await level(pricing);
+    assert.equal(plan.versionsTotal, 1);
+    assert.deepEqual(await get("versions?offset=1"), {
+      versions: [],
+      versionsTotal: 1,
+    });
     assert.deepEqual(
       [plan.version.progress.total, plan.version.progress.built],
       [2, 1],

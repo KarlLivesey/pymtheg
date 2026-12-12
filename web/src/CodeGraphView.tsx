@@ -12,6 +12,7 @@ import { useGraphLevel } from "./useGraphLevel";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CallPathResult, CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
+import { GraphVersions } from "./GraphVersions";
 import { GraphReadError } from "./GraphReadError";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
@@ -306,21 +307,13 @@ export function CodeGraphView({
                 {plan.plannedTotal} planned nodes at this level.
               </span>
             )}
-            {plan.versions.length > 1 && (
-              <label>
-                As of{" "}
-                <select
-                  ref={versionSelect}
-                  value={viewedVersion}
-                  onChange={(e) => setPlanVersion(e.target.value)}
-                >
-                  {plan.versions.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.title || v.id} ({v.status})
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {plan.versions.length > 1 && viewedVersion && (
+              <GraphVersions
+                plan={plan}
+                selected={viewedVersion}
+                select={versionSelect}
+                onChoose={setPlanVersion}
+              />
             )}
           </>
         )}

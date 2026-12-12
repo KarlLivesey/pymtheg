@@ -95,6 +95,8 @@ comment where its language records one, and a declaration's stored source.
 Choose **Plan something here**. Under **What it is**, choose any record kind
 available in Architecture, such as a component, field or question. Use **Done
 when** to describe how you will know the work is complete.
+Use **Older versions** and **Newer versions** to browse long histories.
+Choose a version under **As of** to show it on the graph.
 Notes in finished versions are read-only. Choose **Switch to open version**
 to see the current text, then **Edit note, criteria or connection** in the
 record’s panel. To connect a new or existing item to one
