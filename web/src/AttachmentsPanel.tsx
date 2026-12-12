@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { z } from "zod";
-import { api } from "./api";
 import { usePanelRead } from "./usePanelRead";
 
+const summarySchema = z.object({ count: z.number().int().nonnegative() });
 const attachmentSchema = z.object({
   path: z.string(),
   source: z.string(),
@@ -42,28 +42,22 @@ const stateText = {
  * content; one is read a 64 KiB page at a time while it does.
  */
 export function AttachmentsPanel({ revision }: { revision: string }) {
-  const [attachments, setAttachments] = useState<Attachment[] | null>(null);
+  const path =
+    "architecture/attachments?revision=" + encodeURIComponent(revision);
+  const summary = usePanelRead<unknown>(path + "&summary=1", revision);
+  const count = summarySchema.safeParse(summary.data).data?.count;
+  // Keep the list and selected page when collapsed. A new revision mounts
+  // a new panel, so it starts with only the recorded count again.
+  const [opened, setOpened] = useState(false);
+  const list = usePanelRead<unknown>(opened ? path : "", revision);
+  const attachments = useMemo(
+    () => attachmentSchema.array().safeParse(list.data).data,
+    [list.data],
+  );
   const [selection, select] = useState<{
     attachment: Attachment;
     position?: PagePosition;
   }>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    // A new revision mounts a new panel (keyed by revision), so the list
-    // starts empty without resetting it here.
-    const request = new AbortController();
-    api(
-      "architecture/attachments?revision=" + encodeURIComponent(revision),
-      undefined,
-      request.signal,
-    )
-      .then((value) => setAttachments(attachmentSchema.array().parse(value)))
-      .catch((e: unknown) => {
-        if (!(e instanceof Error && e.name === "AbortError"))
-          setError(String(e));
-      });
-    return () => request.abort();
-  }, [revision]);
   // Keep the current page while paging within one file. Picking the same
   // attachment again starts a fresh read because its contents can change.
   const file = selection
@@ -94,16 +88,41 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
       select({ ...selection, position: target });
   }
   const pageError = read.error || (!busy && result?.error?.message);
-  if (!attachments?.length) return error ? <p role="alert">{error}</p> : null;
+  if (summary.error || (summary.data !== undefined && count === undefined))
+    return (
+      <p role="alert">
+        {summary.error || "Unexpected attachment count."}{" "}
+        <button className="text-link" onClick={summary.retry}>
+          Retry attachment count
+        </button>
+      </p>
+    );
+  if (!count) return null;
   return (
-    <details>
-      <summary>Attachments ({attachments.length})</summary>
+    <details
+      onToggle={(event) => {
+        if (event.currentTarget.open) setOpened(true);
+      }}
+    >
+      <summary>Attachments ({count})</summary>
       <section aria-label="Attachments">
         <p>
           Large files a folder import kept by path, size and SHA-256. Their
           content stays in the source folder and is never stored or parsed.
         </p>
-        {attachments.map((a) => (
+        {opened &&
+          !attachments &&
+          (list.error || list.data !== undefined ? (
+            <p role="alert">
+              {list.error || "Unexpected attachment list."}{" "}
+              <button className="text-link" onClick={list.retry}>
+                Retry attachment list
+              </button>
+            </p>
+          ) : (
+            <p role="status">Checking attachments…</p>
+          ))}
+        {attachments?.map((a) => (
           <button
             key={a.sourceId + "\0" + a.path}
             className="architecture-row"

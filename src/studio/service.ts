@@ -471,6 +471,13 @@ export async function architectureDocument(
   return queries.architectureDocument(service.architecture, revision, path);
 }
 
+export async function architectureAttachmentCount(
+  service: StudioService,
+  revision: string,
+) {
+  return queries.architectureAttachmentCount(service.architecture, revision);
+}
+
 export async function architectureAttachments(
   service: StudioService,
   revision: string,
