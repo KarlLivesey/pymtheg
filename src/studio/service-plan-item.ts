@@ -133,7 +133,7 @@ export async function savePlanItem(
     if (target?.requireCurrent && revision !== headId)
       throw new StudioError(
         409,
-        "The design changed. Reopen Add call and choose the destination again.",
+        "The design changed. Close this dialog and check the current design before trying again.",
       );
     // The head's records: the plan's from the rows while they are
     // current, the rest from its other documents (store.ts).

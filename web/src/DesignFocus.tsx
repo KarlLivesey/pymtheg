@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { usePanelRead } from "./usePanelRead";
 import { isFunctionKind } from "../../src/architecture/function-design";
-import { DesignCall } from "./DesignCall";
+import { DesignCall, type CallChange } from "./DesignCall";
 import { canAddFunction, type RecordAction } from "./useGraphEditor";
 import { FunctionDesignSummary } from "./FunctionDesign";
 import type { Stop } from "./design-position";
@@ -40,6 +40,7 @@ function Connections({
   page,
   offset,
   busy,
+  removeCall,
   follow,
   move,
 }: {
@@ -47,6 +48,7 @@ function Connections({
   page: DesignFocus["incoming"];
   offset: number;
   busy: boolean;
+  removeCall: { ready: boolean; open: (node: Neighbour) => void } | undefined;
   follow: Follow;
   move: (offset: number) => void;
 }) {
@@ -115,7 +117,25 @@ function Connections({
         <div key={name} inert={busy}>
           <h3>{name}</h3>
           {items.map((node, i) => (
-            <LinkCard key={i} node={node} follow={follow} />
+            <Fragment key={`${i}:${node.id}`}>
+              <LinkCard node={node} follow={follow} />
+              {removeCall &&
+                node.relation === "calls" &&
+                !node.unresolved &&
+                isFunctionKind(node.kind) && (
+                  <button
+                    className="text-link design-remove-call"
+                    aria-label={`Remove call to ${node.title} (${node.id.slice(5)})`}
+                    aria-haspopup="dialog"
+                    aria-disabled={!removeCall.ready}
+                    onClick={() => {
+                      if (removeCall.ready) removeCall.open(node);
+                    }}
+                  >
+                    Remove call
+                  </button>
+                )}
+            </Fragment>
           ))}
         </div>
       ))}
@@ -157,6 +177,8 @@ export function DesignFocusView({
   open: (action: RecordAction) => void;
 }) {
   const record = read.last;
+  const [change, setChange] = useState<CallChange>();
+  const [notice, setNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -215,11 +237,19 @@ export function DesignFocusView({
             >
               Edit {record.kind}
             </button>
-            <DesignCall
-              record={record}
-              ready={!!read.data}
-              refresh={read.retry}
-            />
+            <button
+              className="button secondary"
+              aria-haspopup="dialog"
+              aria-disabled={!read.data}
+              onClick={() => {
+                if (!read.data) return;
+                setNotice("");
+                setChange({ caller: record });
+              }}
+            >
+              Add call
+            </button>
+            {notice && <span role="status">{notice}</span>}
           </div>
         )}
         {record.signature && <code>{record.signature}</code>}
@@ -266,10 +296,42 @@ export function DesignFocusView({
           page={record[side]}
           offset={stop[side]}
           busy={!read.previous}
+          removeCall={
+            side === "outgoing" && isFunctionKind(record.kind)
+              ? {
+                  ready: !!read.data,
+                  open: (remove) => {
+                    setNotice("");
+                    setChange({ caller: record, remove });
+                  },
+                }
+              : undefined
+          }
           follow={follow}
           move={(offset) => move({ ...stop, [side]: offset })}
         />
       ))}
+      {change && (
+        <DesignCall
+          change={change}
+          close={() => setChange(undefined)}
+          refresh={read.retry}
+          saved={(message) => {
+            setNotice(message);
+            if (change.remove) {
+              heading.current?.focus();
+              const page = record.outgoing;
+              if (
+                page.items.length === 1 &&
+                page.next === null &&
+                page.previous !== null
+              )
+                move({ ...stop, outgoing: page.previous });
+            }
+            read.retry();
+          }}
+        />
+      )}
     </div>
   );
 }

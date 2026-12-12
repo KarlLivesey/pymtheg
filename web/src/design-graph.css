@@ -266,6 +266,11 @@
   border-color: var(--accent);
   background: #f4fcfa;
 }
+.design-remove-call {
+  font-size: var(--font-caption);
+  padding: 4px 0;
+  margin-bottom: 8px;
+}
 @media (min-width: 901px) {
   .design-focus article {
     position: sticky;

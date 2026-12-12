@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { revisionIndex } from "./service-revision-index.js";
-import { addDesignCall } from "./design-call.js";
+import { changeDesignCall } from "./design-call.js";
 import {
   CodeLinkError,
   createCodeLink,
@@ -223,7 +223,9 @@ export async function architectureWriteRoutes({
       );
     }
     if (url.pathname === "/api/architecture/design-call")
-      return send(await addDesignCall(service, data, abortOnClose(res).signal));
+      return send(
+        await changeDesignCall(service, data, abortOnClose(res).signal),
+      );
     if (!object(data) || typeof data.label !== "string")
       throw new StudioError(400, "Name this architecture revision");
     const cancel = abortOnClose(res);

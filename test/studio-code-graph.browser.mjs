@@ -774,6 +774,17 @@ try {
   await outgoing.getByRole("button", { name: /^Tax / }).click();
   await expect(incoming).toContainText("Called by");
   await expect(incoming).toContainText("Round the total");
+  await design.getByRole("button", { name: "← Back" }).click();
+  await outgoing.getByRole("button", { name: /Remove call to Tax/ }).click();
+  const removeCall = page.getByRole("dialog", { name: "Remove call" });
+  await expect(
+    removeCall.getByRole("button", { name: "Cancel" }),
+  ).toBeFocused();
+  await removeCall.getByRole("button", { name: "Remove call" }).click();
+  await expect(
+    record.getByRole("heading", { name: "Round the total" }),
+  ).toBeFocused();
+  await expect(outgoing).toContainText("No outgoing plan links");
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).
   for (const view of ["Code graph", "Design graph"])
