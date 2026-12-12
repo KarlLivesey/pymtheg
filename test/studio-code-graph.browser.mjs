@@ -647,7 +647,12 @@ try {
       const n = String(i + 1).padStart(2, "0");
       return [
         { item: `Z${n}`, title: `Zone ${n}`, kind: "component" },
-        { item: `ZP${n}`, title: `Zone part ${n}`, parent: `Z${n}` },
+        {
+          item: `ZP${n}`,
+          title: `Zone part ${n}`,
+          parent: `Z${n}`,
+          connections: [{ kind: "depends-on", to: "TOTAL" }],
+        },
       ];
     }).flat(),
   });
@@ -673,6 +678,14 @@ try {
   const network = design.getByRole("button", { name: "Network", exact: true });
   await network.click();
   await expect(network).toBeInViewport({ ratio: 1 });
+  // Paging through a function's links keeps the keyboard in the list.
+  await design.getByLabel("Search the design graph").fill("Compute the total");
+  await design.getByRole("button", { name: /TOTAL Compute the total/ }).click();
+  const incoming = design.getByRole("region", { name: "Incoming" });
+  const nextLinks = incoming.getByRole("button", { name: "Next" });
+  await nextLinks.press("Enter");
+  await expect(incoming.getByText("Zone part 21")).toBeInViewport();
+  await expect(nextLinks).toBeFocused();
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).
   for (const view of ["Code graph", "Design graph"])
