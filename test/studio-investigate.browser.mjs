@@ -26,6 +26,10 @@ try {
   const page = await context.newPage();
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
+  const systemRun = await page
+    .locator(".statusbar")
+    .getAttribute("data-run-id");
+  assert.ok(systemRun);
   await page.getByLabel("Check as I edit").uncheck();
   async function completed(response) {
     const received = await response;
@@ -119,6 +123,10 @@ try {
       }),
     }),
   ).toContainText("Different input bounds");
+  await page.getByLabel("Previous run").selectOption(systemRun);
+  await expect(
+    page.locator(".comparison-summary + .comparison-warning"),
+  ).toContainText("selected different design files");
   // Cancel at the production coordinator's typed-partial event, independently of speed.
   let cancelled;
   const stopped = new Promise((resolve) => {
