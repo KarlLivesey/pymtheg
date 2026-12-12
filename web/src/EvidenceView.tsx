@@ -6,6 +6,7 @@ import type { Span } from "../../src/shared/identity";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { displayProjectPaths } from "../../src/shared/display-paths";
 import { AnalysisList } from "./AnalysisList";
+import { propertyOwnerId } from "./app-helpers";
 
 export function EvidenceView({
   report,
@@ -91,11 +92,7 @@ export function EvidenceView({
       <p className="muted">{rows.length} matching checks</p>
       <AnalysisList label="Evidence pages" rows={rows}>
         {(r) => {
-          const hash = r.propertyId.lastIndexOf("#"),
-            end = r.propertyId.indexOf("/", hash),
-            owner = owners.get(
-              end < 0 ? r.propertyId : r.propertyId.slice(0, end),
-            ),
+          const owner = owners.get(propertyOwnerId(r.propertyId)),
             span = r.diagnostics[0]?.span ?? owner?.span;
           return (
             <article className="evidence-card" key={r.propertyId}>
