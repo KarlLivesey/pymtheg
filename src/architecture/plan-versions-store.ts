@@ -69,6 +69,7 @@ export {
   plannedUnplaced,
   planVersionConnections,
   recordsLinkedAt,
+  visitUnplaced,
   type AtPathAnswer,
   type CodeAtAnswer,
   type PlannedRow,
