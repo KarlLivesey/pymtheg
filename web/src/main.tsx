@@ -49,6 +49,7 @@ import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
 import type { RecipeDraft } from "./RecipeForm";
 import { exportReport, readReportUpload } from "./report-files";
+import { runNavigation, type SourceRange } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
 import { SourcePane } from "./SourcePane";
 import { StatusBar } from "./StatusBar";
@@ -76,6 +77,7 @@ import {
 import { WorkspaceNotices } from "./WorkspaceNotices";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
 import "./style.css";
+
 function App() {
   const [editorMode, setEditorMode] = useState<"text" | "blocks">("text");
   const [tryOpen, setTryOpen] = useState(false);
@@ -183,7 +185,7 @@ function App() {
   const [runs, setRuns] = useState<StudioRun[]>([]),
     [selectedRun, setSelectedRun] = useState(""),
     [frozen, setFrozen] = useState(false),
-    [range, setRange] = useState<{ start: number; end: number } | null>(null),
+    [range, setRange] = useState<SourceRange | null>(null),
     [preferredEntry, setEntry] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -260,6 +262,19 @@ function App() {
   const root = project?.root;
   const absolute = (name: string) => absolutePath(root, name);
   const relative = (name: string) => relativePath(root, name);
+  const navigation = runNavigation(
+    runs,
+    { runId: current?.id ?? "", file, frozen },
+    range,
+    selection,
+    relative,
+    (view, location) => {
+      setSelectedRun(view.runId);
+      setFile(view.file);
+      setFrozen(view.frozen);
+      setRange(location);
+    },
+  );
   const symbols = useMemo(() => current?.symbols ?? [], [current?.symbols]);
   const entries = symbols.filter(
     (s) =>
@@ -734,7 +749,10 @@ function App() {
         {!overviewOpen && !architectureOpen && !graphOpen && (
           <>
             {(!!file || !project || project.files.length > 0) && (
-              <AnalysisTabs selection={selection} />
+              <AnalysisTabs
+                selection={selection}
+                backToComparison={navigation.backToComparison}
+              />
             )}
             {file && (
               <WorkspaceToolbar
@@ -878,19 +896,7 @@ function App() {
                   runCheck={runCheck}
                   edit={edit}
                   onJump={jump}
-                  onHistoryInspect={(r) => {
-                    setSelectedRun(r.id);
-                    setFile(r.request.file);
-                    setFrozen(true);
-                    setRange(null);
-                  }}
-                  onCompareInspect={(run, span) => {
-                    setSelectedRun(run.id);
-                    setFile(relative(span.file));
-                    setFrozen(true);
-                    setRange({ start: span.start, end: span.end });
-                    setTab("findings");
-                  }}
+                  {...navigation}
                   onExportReport={() =>
                     exportReport(
                       report,

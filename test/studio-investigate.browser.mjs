@@ -196,6 +196,20 @@ try {
     page.getByLabel("Run source snapshot").locator(".source-finding").first(),
   ).toBeVisible();
   await expect(page.locator(".cm-content")).toContainText("<= 400");
+  const back = page.getByRole("button", { name: "Back to comparison" });
+  await back.click();
+  await page.getByLabel("Previous run").selectOption(baseline);
+  await page
+    .getByRole("button", {
+      name: "Previous declaration: quote.pym#quote/cost/remote_calls",
+    })
+    .click();
+  await expect(page.locator(".cm-content")).toContainText("<= 200");
+  await back.press("Enter");
+  await expect(page.getByLabel("Previous run")).toHaveValue(baseline);
+  await expect(
+    page.getByLabel("Source editor").locator(".cm-content"),
+  ).toContainText("<= 400");
   console.log(
     "Investigation: multi-file search, independent evidence, transitive impact and scope-aware work comparisons passed.",
   );
