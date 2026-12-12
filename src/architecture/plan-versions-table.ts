@@ -14,6 +14,7 @@ import {
   recordChange,
   type RecordedHistory,
 } from "../storage/recorded-history.js";
+import { chunks } from "./view.js";
 import { activeRevisionId } from "./store-records.js";
 import { ensureCodeLinkIndex } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
@@ -148,6 +149,39 @@ export function versionEntry(
   const row = statement.get(version, item);
   return row ? toEntry(row) : undefined;
 }
+/** Keep records outside the version in their original order. Ask about
+ * a bounded batch of candidates at a time, all in one read snapshot. */
+export function* outsideVersion<T extends { id: string }>(
+  db: Database,
+  version: string,
+  records: Iterable<T>,
+): Generator<T> {
+  if (!hasPlanVersionTables(db)) {
+    yield* records;
+    return;
+  }
+  const matches = db.prepare(
+    "SELECT item FROM plan_version_entries WHERE version = ? AND item IN (SELECT value FROM json_each(?))",
+  );
+  const own = !db.isTransaction;
+  if (own) db.exec("BEGIN");
+  try {
+    for (const batch of chunks(records)) {
+      const ids = batch
+        .filter((r) => r.id.startsWith("plan:"))
+        .map((r) => r.id.slice(5));
+      const members = new Set(
+        matches
+          .all(version, JSON.stringify(ids))
+          .map((r) => "plan:" + String(r.item)),
+      );
+      for (const r of batch) if (!members.has(r.id)) yield r;
+    }
+  } finally {
+    if (own) db.exec("COMMIT");
+  }
+}
+
 /** A version's entries in plan order, one row at a time. */
 export function* versionEntries(
   db: Database,
