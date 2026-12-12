@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 
 /** A gate's definition as `define` takes it (plan_versions review). */
 export interface GateDefinition {
@@ -62,11 +63,23 @@ export function ReviewGateForm({
   const targetIds = list(targets);
   const choices = new Set(targetIds);
   const target = choices.has(selected) ? selected : "";
-  const submit = (e: FormEvent) => {
+  const most = criteria.reduce((sum, c) => sum + Number(c.max), 0);
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     // Keep drafts while the target list is being typed, but only save the
     // thresholds of records still in the gate.
-    const thresholds = [...overrides].filter(([key]) => choices.has(key));
+    const thresholds = new Map<string, number>();
+    for (const [key, raw] of overrides) {
+      if (!choices.has(key)) continue;
+      const points = Number(raw);
+      if (!Number.isInteger(points) || points < 0 || points > most) {
+        // The browser can only validate the target currently in the field.
+        flushSync(() => setSelected(key));
+        e.currentTarget.reportValidity();
+        return;
+      }
+      thresholds.set(key, points);
+    }
     onSave({
       id: id.trim(),
       title: title.trim(),
@@ -77,12 +90,8 @@ export function ReviewGateForm({
         max: Number(c.max),
       })),
       threshold: Number(threshold),
-      ...(thresholds.length
-        ? {
-            targetThresholds: Object.fromEntries(
-              thresholds.map(([key, points]) => [key, Number(points)]),
-            ),
-          }
+      ...(thresholds.size
+        ? { targetThresholds: Object.fromEntries(thresholds) }
         : {}),
       reviewers: Number(reviewers),
       inputs: list(inputs),
@@ -183,6 +192,7 @@ export function ReviewGateForm({
           type="number"
           required
           min={0}
+          max={most}
           step={1}
           disabled={busy}
           value={threshold}
@@ -208,6 +218,7 @@ export function ReviewGateForm({
           <input
             type="number"
             min={0}
+            max={most}
             step={1}
             disabled={!target}
             value={overrides.get(target) ?? ""}
