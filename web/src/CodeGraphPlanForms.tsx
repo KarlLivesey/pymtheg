@@ -181,18 +181,22 @@ export function PlanHereForm({
 export function PlannedEdit({
   item,
   note,
+  acceptance,
   items,
   onSaved,
 }: {
   item: string;
   note: string;
+  acceptance: string;
   items: PlanVersionItem[];
   onSaved: () => void;
 }) {
   const action = useOneAction();
-  // An untouched field follows the latest read. Once typing starts, keep
-  // the note that was actually edited for the server's conflict check.
-  const [draft, setDraft] = useState<{ text: string; base: string }>();
+  // Each field follows the latest read until edited. Keep its original
+  // text for the server's conflict check, independent of the other field.
+  type Field = "note" | "acceptance";
+  type Draft = { text: string; base: string };
+  const [drafts, setDrafts] = useState<Partial<Record<Field, Draft>>>({});
   const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
   const [state, setState] = useState<{ busy: boolean; error: string }>({
     busy: false,
@@ -204,20 +208,62 @@ export function PlannedEdit({
     if (state.busy || missing) return;
     setState({ busy: true, error: "" });
     try {
-      // The note only when it was changed here, with the note this form
-      // showed, so a stale form never reverts a note saved elsewhere.
+      const { note, acceptance } = drafts;
       await api("code-graph/plan-edit", {
         item,
-        ...(draft ? { note: draft.text, noteBase: draft.base } : {}),
+        ...(note && { note: note.text, noteBase: note.base }),
+        ...(acceptance && {
+          acceptance: acceptance.text,
+          acceptanceBase: acceptance.base,
+        }),
         ...(connect.to ? { connect } : {}),
       });
-      setDraft(undefined);
+      setDrafts({});
       setConnect({ kind: "depends-on", to: "" });
       setState({ busy: false, error: "" });
       onSaved();
     } catch (error) {
       setState({ busy: false, error: String(error) });
     }
+  }
+  function field(name: Field, saved: string) {
+    const draft = drafts[name];
+    const base = draft?.base ?? saved;
+    const what = name === "note" ? "note" : "criteria";
+    return (
+      <div>
+        <label>
+          {name === "note" ? "Note: what it is for" : "Done when"}
+          <textarea
+            disabled={state.busy}
+            rows={name === "note" ? 4 : 2}
+            value={draft?.text ?? saved}
+            onChange={(e) => {
+              const text = e.target.value;
+              setDrafts({
+                ...drafts,
+                [name]: text === base ? undefined : { text, base },
+              });
+            }}
+          />
+        </label>
+        {base !== saved && !state.busy && (
+          <p className="message notice-message">
+            The saved {what} changed while you were editing.{" "}
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                setDrafts({ ...drafts, [name]: undefined });
+                setState({ busy: false, error: "" });
+              }}
+            >
+              Use saved {what}
+            </button>
+          </p>
+        )}
+      </div>
+    );
   }
   return (
     <details
@@ -226,36 +272,10 @@ export function PlannedEdit({
         e.currentTarget.open ? action.claim() : action.release()
       }
     >
-      <summary>Write the note or connect it</summary>
+      <summary>Edit note, criteria or connection</summary>
       <form onSubmit={(e) => void save(e)}>
-        <label>
-          Note: what it is for
-          <textarea
-            disabled={state.busy}
-            rows={4}
-            value={draft?.text ?? note}
-            onChange={(e) => {
-              const text = e.target.value;
-              const base = draft?.base ?? note;
-              setDraft(text === base ? undefined : { text, base });
-            }}
-          />
-        </label>
-        {draft && draft.base !== note && !state.busy && (
-          <p className="message notice-message">
-            The saved note changed while you were editing.{" "}
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => {
-                setDraft(undefined);
-                setState({ busy: false, error: "" });
-              }}
-            >
-              Use saved note
-            </button>
-          </p>
-        )}
+        {field("note", note)}
+        {field("acceptance", acceptance)}
         <Connect
           missing={missing}
           disabled={state.busy}

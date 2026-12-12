@@ -262,7 +262,9 @@ try {
   await node("plan:R1").press("Space");
   const refundNote = panel.getByLabel("Note: what it is for");
   await expect(refundNote).toHaveValue("Refund once, in full.");
-  await panel.getByText("Write the note or connect it").click();
+  await panel.getByText("Edit note, criteria or connection").click();
+  const criteria = panel.getByLabel("Done when");
+  await criteria.fill("Only one refund is issued.");
   await refundNote.focus();
   // A component built through its parts (no code of its own) stays drawn,
   // and opening it lists them.
@@ -287,6 +289,9 @@ try {
   });
   await expect(refundNote).toHaveValue("Refund the full amount once.");
   await expect(refundNote).toBeFocused();
+  await expect(criteria).toHaveValue("Only one refund is issued.");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(panel).toContainText("Done when: Only one refund is issued.");
   await createCodeLink({
     root,
     writer,
