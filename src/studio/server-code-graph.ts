@@ -79,6 +79,7 @@ function request(url: URL): CodeGraphRequest | null {
         scope !== "declarations" &&
         scope !== "files" &&
         scope !== "names" &&
+        scope !== "selector" &&
         scope !== "notes"
       )
         throw new StudioError(400, "Unknown code graph search scope");
@@ -195,7 +196,7 @@ export function codeGraphRoutes(
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new StudioError(
-        /project-relative/.test(message) ? 400 : 500,
+        /project-relative|^Selector line and column/.test(message) ? 400 : 500,
         message,
       );
     }

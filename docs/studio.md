@@ -72,6 +72,9 @@ state bounds still use Text.
 **Code graph** shows the last `pymtheg graph index` of the project one level at
 a time: the folders and files in a folder, then the declarations of a file.
 Search everything or choose Names, Files or Notes to narrow the search.
+Choose **Selector** to paste a `symbol:` ID, an exact or qualified name,
+or a project-relative `path:line[:column]` from a graph command. The first
+line and column are both 1. Studio lists up to 40 matching declarations.
 An exact project-relative path comes first. Files shows up to 40 matching
 paths. File graph opens the diagram. Where available, File source opens
 the stored code.
