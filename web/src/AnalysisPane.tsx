@@ -281,6 +281,7 @@ export function AnalysisPane({
         {tab === "trace" && (
           <TraceView
             report={report}
+            root={project?.root}
             selectedResult={selectedResult}
             onSelectResult={setSelectedResult}
             traceIndex={traceIndex}
