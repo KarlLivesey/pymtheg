@@ -22,6 +22,7 @@ import { PlanVersionError } from "../architecture/plan-versions.js";
 import {
   planConnectionKinds,
   planKindSchema,
+  planTextLimit,
   type PlanItem,
 } from "../architecture/schema.js";
 import { StudioError, type StudioService } from "./service.js";
@@ -67,7 +68,9 @@ const text = (value: unknown, name: string, max: number, required = false) => {
   )
     throw new StudioError(
       400,
-      `${name} is required (at most ${max} characters)`,
+      required
+        ? `${name} is required (at most ${max} characters)`
+        : `${name} must be text of at most ${max} characters.`,
     );
   return value;
 };
@@ -91,8 +94,8 @@ export function planHereInput(raw: unknown): PlanHere {
   return {
     title: text(v.title, "A title", 240, true)!.trim(),
     kind: kind.data,
-    note: text(v.note, "The note", 20000) ?? "",
-    acceptance: text(v.acceptance, "Done when", 20000) ?? "",
+    note: text(v.note, "The note", planTextLimit) ?? "",
+    acceptance: text(v.acceptance, "Done when", planTextLimit) ?? "",
     group: text(v.group, "The group", 240) ?? "",
     path: text(v.path, "The place", 4096) || undefined,
     parent:
@@ -108,10 +111,10 @@ export function planEditInput(raw: unknown): PlanEdit {
   const v = (raw ?? {}) as Record<string, unknown>;
   return {
     item: text(v.item, "The planned item", 120, true)!.replace(/^plan:/, ""),
-    note: text(v.note, "The note", 20000),
-    noteBase: text(v.noteBase, "The note", 20000),
-    acceptance: text(v.acceptance, "Done when", 20000),
-    acceptanceBase: text(v.acceptanceBase, "Done when", 20000),
+    note: text(v.note, "The note", planTextLimit),
+    noteBase: text(v.noteBase, "The note", planTextLimit),
+    acceptance: text(v.acceptance, "Done when", planTextLimit),
+    acceptanceBase: text(v.acceptanceBase, "Done when", planTextLimit),
     connect: connection(v.connect),
   };
 }

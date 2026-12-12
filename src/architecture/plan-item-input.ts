@@ -21,9 +21,7 @@ export const plannedItemSchema = z
         .max(240)
         .optional()
         .describe("required to create a new record"),
-      note: z
-        .string()
-        .max(10000)
+      note: planItemSchema.shape.detail
         .optional()
         .describe("what the item is for; replaces the record's note"),
       kind: planKindSchema
@@ -31,9 +29,7 @@ export const plannedItemSchema = z
         .describe(
           "a new record's kind (default requirement), or a changed kind. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code; actor, external-system, data-store and event name things around it; a question is an open design question (its options in the note), answered by a decision that satisfies it once that decision is accepted.",
         ),
-      acceptance: z
-        .string()
-        .max(10000)
+      acceptance: planItemSchema.shape.acceptance
         .optional()
         .describe("how we will know it is done; replaces the old text"),
       owner: z.string().min(1).max(120).optional(),

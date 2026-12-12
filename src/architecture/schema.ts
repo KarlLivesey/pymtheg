@@ -541,6 +541,7 @@ export const planLocationSchema = z
     "Give a path, a symbol or a signature",
   );
 export type PlanLocation = z.infer<typeof planLocationSchema>;
+export const planTextLimit = 100_000;
 export const planItemSchema = z
   .object({
     id: z.string().min(1).max(120),
@@ -555,8 +556,8 @@ export const planItemSchema = z
       "reviewed",
       "superseded",
     ]),
-    detail: z.string().max(100000),
-    acceptance: z.string().max(100000),
+    detail: z.string().max(planTextLimit),
+    acceptance: z.string().max(planTextLimit),
     evidence: z.string().max(100000),
     evidenceRevision: z.string().max(120),
     originRevision: z.string().max(120).optional(),
