@@ -21,7 +21,9 @@ export function VersionDrift({
     "plan-versions/drift" + (offset ? "?offset=" + offset : ""),
     reads,
   );
-  const page = read.data;
+  // Keep this page mounted during a refresh. A different offset has a
+  // different request path, so it never inherits the previous page.
+  const page = read.last;
   // Each kind has its own list, all paged at the same offset.
   const pages = page
     ? Math.ceil(
@@ -41,7 +43,10 @@ export function VersionDrift({
     setOffset(start);
   }
   return (
-    <section aria-labelledby="plan-drift-heading">
+    <section
+      aria-labelledby="plan-drift-heading"
+      aria-busy={!!page && !read.data}
+    >
       <h3 id="plan-drift-heading" ref={heading} tabIndex={-1}>
         Drift
       </h3>
@@ -93,6 +98,12 @@ export function VersionDrift({
   );
 }
 
+type DriftList = "unplanned" | "missing" | "unconfirmed";
+
+function pairKey(pair: DriftPair & { kind?: string }) {
+  return JSON.stringify([pair.from, pair.to, pair.kind]);
+}
+
 function DriftRows({
   drift,
   onOpenRecord,
@@ -100,10 +111,18 @@ function DriftRows({
   drift: Drift;
   onOpenRecord: (item: string) => void;
 }) {
-  const [selected, setSelected] = useState<DriftPair | null>(null);
-  // Read only the expanded pair. Drift always compares the current plan.
-  function compare(pair: DriftPair) {
-    const open = selected === pair;
+  const [selected, setSelected] = useState<{
+    list: DriftList;
+    key: string;
+  } | null>(null);
+  // Use the refreshed pair. Once it leaves the list, it stays closed even
+  // if the same connection appears again later.
+  const active =
+    selected && drift[selected.list].find((d) => pairKey(d) === selected.key);
+  if (selected && !active) setSelected(null);
+
+  function compare(list: DriftList, pair: DriftPair) {
+    const open = active === pair;
     return (
       <>
         {" "}
@@ -112,7 +131,9 @@ function DriftRows({
           className="text-link"
           aria-expanded={open}
           aria-label={`Compare records ${pair.from} and ${pair.to}`}
-          onClick={() => setSelected(open ? null : pair)}
+          onClick={() =>
+            setSelected(open ? null : { list, key: pairKey(pair) })
+          }
         >
           Compare records
         </button>
@@ -152,24 +173,24 @@ function DriftRows({
       ) : (
         <ul aria-label="Drift">
           {drift.unplanned.map((d) => (
-            <li key={JSON.stringify(["u", d.from, d.to])}>
+            <li key={"u" + pairKey(d)}>
               Not in the plan: {named(d.from)} – {named(d.to)} (
               {d.via.map((x) => `${x.kind}: ${x.from} → ${x.to}`).join("; ")})
-              {compare(d)}
+              {compare("unplanned", d)}
             </li>
           ))}
           {drift.missing.map((d) => (
-            <li key={JSON.stringify(["m", d.from, d.to, d.kind])}>
+            <li key={"m" + pairKey(d)}>
               Not in the code: {named(d.from)} {d.kind} {named(d.to)}
               {d.codeKinds &&
                 ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
-              {compare(d)}
+              {compare("missing", d)}
             </li>
           ))}
           {drift.unconfirmed.map((d) => (
-            <li key={JSON.stringify(["c", d.from, d.to, d.kind])}>
+            <li key={"c" + pairKey(d)}>
               Cannot confirm: {named(d.from)} {d.kind} {named(d.to)} ({d.reason}
-              ){compare(d)}
+              ){compare("unconfirmed", d)}
             </li>
           ))}
         </ul>
