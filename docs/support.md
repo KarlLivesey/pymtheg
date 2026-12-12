@@ -556,7 +556,11 @@ with its stable ID as `item`; running the same file again changes nothing:
 `pymtheg plan start v1`, then `pymtheg plan add --file records.json` (MCP:
 `plan_versions` `plan` with the same `items`). Fields: `item`, `group`, `title`,
 `kind`, `note`, `status`, `acceptance`, `owner`, `parent`, `location`,
-`connections`. Record fields `note` and `acceptance` can each hold up to
+`functionDesign`, `connections`. For a function or method, `functionDesign`
+holds optional text fields `why`, `inputs`, `outputs`, `failures` and `recovery`.
+Supply at least one. Sending the object replaces it, omitting it keeps it,
+and `null` clears it. Read it with `plan item` or MCP `item`.
+Record fields `note` and `acceptance` can each hold up to
 100,000 characters, including when editing them in Studio's code graph.
 Imported documents stay as retained sources; only records planned
 this way take part in versions and progress. `--from-document PATH` on `plan

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { planRecord, readFresh } from "../architecture/plan-rows.js";
+import { functionDesignOf } from "../architecture/function-design.js";
 import { StudioError } from "./errors.js";
 import {
   open,
@@ -71,6 +72,7 @@ export async function designFocus(
       symbol: item.location?.symbol,
       signature: item.location?.signature,
       detail: item.detail,
+      functionDesign: functionDesignOf(item),
       acceptance: item.acceptance,
       parent: item.parent ? resolve(item.parent, "part of") : null,
       incoming: page(

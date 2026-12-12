@@ -2,6 +2,7 @@
 /** One record planned into a version, as MCP's plan_versions and the CLI's
  * `plan add --file` take it (src/architecture/plan-records.ts applies it). */
 import { z } from "zod";
+import { functionDesignSchema } from "./function-design.js";
 import {
   planConnectionKinds,
   planItemSchema,
@@ -32,6 +33,12 @@ export const plannedItemSchema = z
       acceptance: planItemSchema.shape.acceptance
         .optional()
         .describe("how we will know it is done; replaces the old text"),
+      functionDesign: functionDesignSchema
+        .nullable()
+        .optional()
+        .describe(
+          "Why a function or method exists, its inputs, outputs, failures and recovery in plain text. Replaces the whole description. null removes it.",
+        ),
       owner: z.string().min(1).max(120).optional(),
       parent: id
         .nullable()

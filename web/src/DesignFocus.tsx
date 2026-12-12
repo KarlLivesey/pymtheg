@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { usePanelRead } from "./usePanelRead";
+import { FunctionDesignSummary } from "./FunctionDesign";
 
 export interface Stop {
   id: string;
@@ -171,11 +172,14 @@ export function DesignFocusView({
             )}
           </dl>
         )}
-        <h3>What and why</h3>
+        <h3>
+          {record.functionDesign?.why?.trim() ? "What it does" : "What and why"}
+        </h3>
         <div className="design-note">
           {record.detail || "No description recorded yet."}
         </div>
-        {record.acceptance && (
+        <FunctionDesignSummary design={record.functionDesign} />
+        {record.acceptance?.trim() && (
           <>
             <h3>Done when</h3>
             <div className="design-note">{record.acceptance}</div>
