@@ -353,9 +353,19 @@ export function buildOrder(
     includeOrderDigest && sequence.length > limit ? createHash("sha256") : null;
   if (digest)
     for (const item of sequence) digest.update(JSON.stringify(item) + "\n");
-  const title = (item: string) => plan.records.record(item)?.title ?? "";
+  // Several rows can wait on the same record. Keep only titles for this
+  // page, including those of records already read to display their rows.
+  const titles = new Map<string, string>();
+  function title(item: string) {
+    const known = titles.get(item);
+    if (known !== undefined) return known;
+    const name = plan.records.record(item)?.title ?? "";
+    titles.set(item, name);
+    return name;
+  }
   const items = sequence.slice(offset, offset + limit).map((item) => {
     const record = plan.records.record(item);
+    titles.set(item, record?.title ?? "");
     const waitsFor = [...waits.get(item)!].map(([on, because]) => ({
       item: on,
       title: title(on),
