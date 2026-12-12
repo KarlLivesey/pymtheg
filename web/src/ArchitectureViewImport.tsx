@@ -1,8 +1,68 @@
 // SPDX-License-Identifier: MIT
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { importSourceSchema } from "../../src/architecture/schema";
+import type {
+  folderInventory,
+  SkipReason,
+} from "../../src/architecture/import-policy";
 import { ImportConflicts } from "./ImportConflicts";
 import type { ArchitectureImport } from "./ArchitectureViewImportData";
+
+const skipLabels: Record<SkipReason, string> = {
+  "unsupported-type": "Hidden file or unsupported format",
+  excluded: "Excluded by a saved pattern",
+  "too-large": "Over the document size limit",
+  "outside-selection": "Outside the selected scope",
+  "generated-private": "Generated or private folder",
+  "symbolic-link": "Symbolic link",
+  "special-file": "Special file",
+};
+
+function FolderSummary({
+  inventory,
+}: {
+  inventory: ReturnType<typeof folderInventory>;
+}) {
+  // The saved inventory groups directories and limits its list of paths.
+  // The browser's discovery report counts every skipped file.
+  const { included, attachments, skipped, bytes } = inventory;
+  const examples = skipped.paths.slice(0, 50);
+  return (
+    <>
+      <p>
+        {included.length.toLocaleString()}{" "}
+        {included.length === 1 ? "document" : "documents"} selected ·{" "}
+        {skipped.total.toLocaleString()}{" "}
+        {skipped.total === 1 ? "file" : "files"} skipped
+      </p>
+      {attachments.length > 0 && (
+        <p>
+          Attachments ({attachments.length}) stay in the source folder. Only
+          their paths, sizes and SHA-256 hashes will be saved.
+        </p>
+      )}
+      <details>
+        <summary>Review folder selection</summary>
+        <p>
+          {bytes.toLocaleString()} {bytes === 1 ? "byte" : "bytes"} of document
+          content.
+        </p>
+        {skipped.total > examples.length && (
+          <p>Showing the first {examples.length} skipped files.</p>
+        )}
+        {examples.length > 0 && (
+          <ul>
+            {examples.map(({ path, reason }) => (
+              <li key={path}>
+                {path} — {skipLabels[reason]}
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+    </>
+  );
+}
 
 /** Chooses documents or a folder to import and reviews the preview. */
 export function ArchitectureViewImport({
@@ -37,12 +97,12 @@ export function ArchitectureViewImport({
     commitHistory,
   } = imports;
   return (
-    <section className="architecture-import">
+    <section className="architecture-import document-import">
       <h2>Bring the existing design with you</h2>
       <p>
         Select a catalogue and any supporting Markdown, JSON or text documents.
-        All selected content is retained, including fields this tool does not
-        understand. Existing revisions remain available.
+        Imported documents keep all their fields. Existing revisions remain
+        available.
       </p>
       <label>
         Import action
@@ -125,40 +185,7 @@ export function ArchitectureViewImport({
       {folderMode && folderSelection?.kind === "error" ? (
         <p role="alert">{folderSelection.message}</p>
       ) : folderMode && folderSelection?.kind === "ready" ? (
-        <>
-          <p>
-            {folderSelection.inventory.included.length} documents will be
-            retained · {folderSelection.inventory.excluded.length} file entries
-            excluded. The complete inventory will be stored alongside the
-            documents.
-          </p>
-          {folderSelection.attachments.length > 0 && (
-            <p>
-              Attachments ({folderSelection.attachments.length}) stay in the
-              source folder. Only their paths, sizes and SHA-256 hashes will be
-              saved.
-            </p>
-          )}
-          <details>
-            <summary>Review folder selection</summary>
-            <p>
-              {folderSelection.inventory.bytes.toLocaleString()} bytes of
-              document content. Generated/private directories and unsupported
-              file formats are excluded.
-            </p>
-            <ul>
-              {folderSelection.inventory.excluded.slice(0, 50).map((path) => (
-                <li key={path}>{path}</li>
-              ))}
-            </ul>
-            {folderSelection.inventory.excluded.length > 50 && (
-              <p>
-                Showing the first 50 exclusions; all entries are retained in the
-                inventory.
-              </p>
-            )}
-          </details>
-        </>
+        <FolderSummary inventory={folderSelection.inventory} />
       ) : (
         <p>
           {files.length} {files.length === 1 ? "file" : "files"} selected

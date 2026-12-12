@@ -120,6 +120,16 @@ try {
   await page.reload();
   const scoped = await previewFolder("scoped");
   assert.ok(scoped.ok(), await scoped.text());
+  // Only the document and attachment are kept, even when many skipped
+  // files share one directory entry in the saved inventory.
+  const picked = await page
+    .getByLabel("Architecture folder")
+    .evaluate((input) => input.files.length);
+  await expect(
+    page.getByText(
+      `1 document selected · ${(picked - 2).toLocaleString()} files skipped`,
+    ),
+  ).toBeVisible();
   const uploaded = scoped.request().postDataJSON().documents;
   const inventory = uploaded.find((d) =>
     d.path.startsWith(".pymtheg-imports/"),
