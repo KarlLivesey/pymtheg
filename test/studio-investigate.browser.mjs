@@ -167,6 +167,9 @@ try {
     false,
   );
   await page.getByLabel("Previous run").selectOption(partialId);
+  await expect(
+    page.getByRole("region", { name: "Work estimates in one run" }),
+  ).toContainText("Current run only");
   await expect(page.locator(".comparison-warning")).toContainText(
     "incomplete checks",
   );

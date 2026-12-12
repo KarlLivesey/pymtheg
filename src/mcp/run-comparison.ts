@@ -5,8 +5,8 @@ import {
   compareFindings,
   compareReportContext,
   compareSourceFiles,
+  matchCosts,
 } from "../reporting/compare.js";
-import type { AnalysisResult } from "../reporting/report.js";
 import { findingPresenter } from "../reporting/explain.js";
 import { agentSource, interfaceOutput } from "./identities.js";
 import type { AgentRun } from "./workspace.js";
@@ -134,33 +134,20 @@ function workEstimates(
   offset: number,
   limit: number,
 ) {
-  const unmatched = new Map<string, AnalysisResult>();
-  for (const result of previous.report.results)
-    if (result.analysisKind === "cost")
-      unmatched.set(result.propertyId, result);
-
-  const items = [];
-  let total = 0;
-  let currentOnly = 0;
-  for (const result of current.report.results) {
-    if (result.analysisKind !== "cost") continue;
-    const prior = unmatched.get(result.propertyId);
-    if (!prior) {
-      currentOnly++;
-      continue;
-    }
-    unmatched.delete(result.propertyId);
-    if (total >= offset && items.length < limit)
-      items.push({
-        propertyId: agentSource(root, result.propertyId),
-        ...compareCost(result, prior),
-      });
-    total++;
-  }
+  const items: (ReturnType<typeof compareCost> & { propertyId: string })[] = [];
+  const counts = matchCosts(
+    current.report,
+    previous.report,
+    (result, prior, index) => {
+      if (index >= offset && items.length < limit)
+        items.push({
+          propertyId: agentSource(root, result.propertyId),
+          ...compareCost(result, prior),
+        });
+    },
+  );
   return {
-    total,
-    currentOnly,
-    previousOnly: unmatched.size,
+    ...counts,
     items,
     meaning:
       "Only estimates present in both runs are paired. A difference is the current upper bound minus the previous one. Missing estimates do not mean zero work.",
