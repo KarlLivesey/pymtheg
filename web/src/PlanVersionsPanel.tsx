@@ -639,7 +639,7 @@ export function PlanVersionsPanel({
           onOpenRecord={onOpenRecord}
         />
       )}
-      <ReviewGates reads={reads} />
+      <ReviewGates reads={reads} onOpenRecord={onOpenRecord} />
       {status && <VersionDrift reads={reads} onOpenRecord={onOpenRecord} />}
     </Activity>
   );

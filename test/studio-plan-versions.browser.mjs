@@ -590,6 +590,13 @@ try {
   await scoring.getByLabel("Reviewer").fill("bob");
   await scoring.getByLabel("Complete (0–5)").fill("5");
   await scoring.getByLabel("Evidence").fill("Checked both steps");
+  await gate.getByRole("button", { name: "Open record R1" }).press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Start", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
   await scoring.getByRole("button", { name: "Save scores" }).click();
   await expect(gate.getByRole("listitem")).toContainText("R1 accepted");
   await expect(gate.getByRole("listitem")).toContainText("bob 5");
