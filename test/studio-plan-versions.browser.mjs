@@ -832,10 +832,6 @@ try {
     const previewTotal = linked.getByRole("button", {
       name: "Preview source for linked total in app.ts",
     });
-    await previewTotal.click();
-    await expect(linked.getByRole("region", { name: "Source" })).toContainText(
-      "return start(1);",
-    );
     const search = linked.getByRole("textbox", { name: "Find code to link" });
     await search.fill("start");
     const matches = linked.getByRole("list", { name: "Code to link" });
@@ -845,6 +841,17 @@ try {
       .click();
     const preview = matches.getByRole("region", { name: "Source" });
     await expect(preview).toContainText("return n + 1;");
+    // A planning refresh replaces the hits. The same declaration stays
+    // open with a fresh excerpt, but a renamed one below does not.
+    const refreshed = page.waitForResponse(/\/api\/code-graph\/source\?/);
+    await createRequirement({ ...options, id: "R91", title: "Another record" });
+    await refreshed;
+    await expect(preview).toContainText("return n + 1;");
+    await previewTotal.click();
+    await expect(linked.getByRole("region", { name: "Source" })).toContainText([
+      "return start(1);",
+      "return n + 1;",
+    ]);
     await writeFile(
       join(root, "app.ts"),
       "export function startFresh(n: number) { return n + 1; }\nexport function total() { return startFresh(2); }\n",
