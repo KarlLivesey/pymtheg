@@ -388,7 +388,15 @@ try {
     "return n + 1;",
   );
   await expect(candidate.locator("small")).toHaveText("name has start");
+  const selector = await candidate
+    .getByRole("button", { name: "Copy selector (app.ts:1)" })
+    .getAttribute("title");
+  assert.match(selector, /^symbol:[a-f0-9]{64}$/);
   await candidate.getByRole("button", { name: /Open in code graph/ }).click();
+  await expect(graph.locator(".code-graph-node.selected")).toHaveAttribute(
+    "data-node",
+    selector,
+  );
   await expect(graph.getByRole("region", { name: "Source" })).toContainText(
     "return n + 1;",
   );

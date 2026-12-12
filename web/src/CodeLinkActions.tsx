@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState, type ReactNode } from "react";
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
+import { CopyId } from "./CopyId";
 import { DeclarationSource } from "./DeclarationSource";
 import { api } from "./api";
 
@@ -77,16 +78,23 @@ function SourcePreview({
   if (!source) return <p role="status">Loading source…</p>;
   return (
     <div>
-      {onOpenCode && (
-        <button
-          type="button"
-          className="text-link"
-          aria-label={`Open in code graph (${source.file}:${source.line})`}
-          onClick={(e) => onOpenCode(source.file, source.id, e.currentTarget)}
-        >
-          Open in code graph
-        </button>
-      )}
+      <div className="code-graph-actions">
+        {onOpenCode && (
+          <button
+            type="button"
+            className="text-link"
+            aria-label={`Open in code graph (${source.file}:${source.line})`}
+            onClick={(e) => onOpenCode(source.file, source.id, e.currentTarget)}
+          >
+            Open in code graph
+          </button>
+        )}
+        <CopyId
+          id={source.id}
+          label="Copy selector"
+          accessibleName={`Copy selector (${source.file}:${source.line})`}
+        />
+      </div>
       <DeclarationSource source={source} />
     </div>
   );
