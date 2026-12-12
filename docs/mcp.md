@@ -54,7 +54,10 @@ To compare two reports, set `section: "comparison"` and give the earlier
 `previousRunId`. Page through added findings followed by those no longer
 reported. Each points to its own run and source snapshot. Check
 `hasIncomplete`, `requestChanged`, `coverageChanged` and `scopeChanged`
-before interpreting a difference. A missing finding alone cannot prove a fix.
+before interpreting a difference. `requestChanged` covers the run kind,
+selected file, behaviour entry and check scope. Compare `current` and
+`previous` to see which changed, even when both runs read the same files.
+A missing finding alone cannot prove a fix.
 The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
 read_run. Full findings stay immutable there. `results.unresolvedClaims` names
@@ -79,7 +82,10 @@ const source = await call("read_source", {
   limit: 1,
 });
 expect(source.lines[0].includes("n - 1"));
-const bad = await call("check_design", { file: "counter.pym" });
+const bad = await call("check_design", {
+  file: "counter.pym",
+  checkScope: "entry",
+});
 expect(bad.findings.errors > 0);
 expect(
   bad.findings.items.some((d) => d.code === "T002" && d.nextStep && d.location),
@@ -101,6 +107,7 @@ const changes = await call("read_run", {
   previousRunId: bad.runId,
 });
 expect(changes.changedFiles === 1 && changes.previous.stale);
+expect(changes.requestChanged && changes.current.checkScope === "related");
 expect(
   changes.items.some(
     (item) =>
