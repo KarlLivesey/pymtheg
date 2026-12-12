@@ -222,6 +222,9 @@ try {
     .click();
   await page.getByText("Plan something here").click();
   const form = page.locator(".code-graph-plan-form form").first();
+  await form
+    .getByRole("combobox", { name: "What it is" })
+    .selectOption("component");
   await form.getByLabel("Name").fill("Refunds");
   await form.getByLabel("Note: what it is for").fill("Refund once, in full.");
   await form.getByLabel("Done when").fill("The balance is restored.");
@@ -229,6 +232,7 @@ try {
   await expect(
     graph.locator(".code-graph-node.type-planned", { hasText: "Refunds" }),
   ).toBeVisible();
+  await expect(panel).toContainText("component · proposed");
   await expect(panel).toContainText("Refund once, in full.");
   await expect(panel).toContainText("Done when: The balance is restored.");
   await page.screenshot({
