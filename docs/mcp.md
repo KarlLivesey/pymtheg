@@ -118,6 +118,33 @@ expect(
 );
 ```
 
+Use `section: "cost_comparison"` with the same two run IDs to page through
+work estimates present in both runs, including unchanged estimates.
+`currentOnly` and `previousOnly` count unmatched estimates. A missing estimate
+does not mean zero work. `difference` is the current upper bound minus the
+previous one as an exact integer string, or `null` with `reasons` when the
+estimates are incomplete or their units, input bounds or assumptions differ.
+
+```js
+// verified-mcp
+const estimate = (calls) =>
+  call("check_design", {
+    file: "work.pym",
+    buffers: {
+      "work.pym": `op read() -> Unit cost calls exact 1;
+        flow load() -> Unit { ${calls} }`,
+    },
+  });
+const twice = await estimate("call read(); call read();");
+const once = await estimate("call read();");
+const work = await call("read_run", {
+  section: "cost_comparison",
+  runId: once.runId,
+  previousRunId: twice.runId,
+});
+expect(work.items.some((item) => item.difference === "-1"));
+```
+
 Use **try_inputs** to evaluate one deterministic structured-flow example. No run
 ID is needed: supply `file`, optionally `buffers`; this checks a new snapshot
 first. Alternatively supply only `runId` to reuse its immutable model. Parse/type

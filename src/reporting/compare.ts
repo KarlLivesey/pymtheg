@@ -59,6 +59,12 @@ export function compareCost(current: AnalysisResult, previous: AnalysisResult) {
   };
 }
 export function compareReports(current: Report, previous: Report) {
+  return {
+    ...compareReportContext(current, previous),
+    ...compareFindings(current, previous),
+  };
+}
+export function compareFindings(current: Report, previous: Report) {
   const key = (d: Report["diagnostics"][number]) =>
     JSON.stringify([d.span.file, d.code, d.message]);
   const difference = (
@@ -77,6 +83,12 @@ export function compareReports(current: Report, previous: Report) {
       return true;
     });
   };
+  return {
+    added: difference(current.diagnostics, previous.diagnostics),
+    notReported: difference(previous.diagnostics, current.diagnostics),
+  };
+}
+export function compareReportContext(current: Report, previous: Report) {
   const before = new Map(previous.snapshot.files.map((f) => [f.file, f.hash])),
     after = new Map(current.snapshot.files.map((f) => [f.file, f.hash]));
   const changedFiles = [...new Set([...before.keys(), ...after.keys()])].filter(
@@ -101,8 +113,6 @@ export function compareReports(current: Report, previous: Report) {
       .sort((a, b) => a.id.localeCompare(b.id));
   return {
     scopeChanged: stable(scopes(current)) !== stable(scopes(previous)),
-    added: difference(current.diagnostics, previous.diagnostics),
-    notReported: difference(previous.diagnostics, current.diagnostics),
     changedFiles,
     hasIncomplete:
       current.session.state !== "Completed" ||

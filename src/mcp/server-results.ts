@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { agentLimits } from "./limits.js";
-import { compareRunFindings } from "./run-comparison.js";
+import { compareRuns } from "./run-comparison.js";
 import { emissionSections } from "./emissions.js";
 import { interfaceOutput, agentSource, propertyOutput } from "./identities.js";
 import { contractDocument } from "../contracts/document.js";
@@ -223,7 +223,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace. For section comparison, supply previousRunId to see findings added or no longer reported in runId.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace. Supply previousRunId with section comparison for findings added or no longer reported, or cost_comparison for matching work estimates and reasons they may differ in scope.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -237,6 +237,7 @@ export function registerResultTools(
               "consumer_findings",
               "consumer_properties",
               "comparison",
+              "cost_comparison",
               "plan_impact",
             ])
             .default("summary"),
@@ -253,22 +254,31 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
-      if (a.section === "comparison") {
+      if (a.section === "comparison" || a.section === "cost_comparison") {
         if (!a.previousRunId || a.previousRunId === a.runId)
           throw Error("Supply a different previousRunId to compare runs.");
         if (a.propertyId !== undefined)
-          throw Error("A comparison covers all findings. Omit propertyId.");
+          throw Error("Omit propertyId when comparing runs.");
         const previous = await agentWorkspace.get(
           workspace,
           a.previousRunId,
           ctx.mcpReq.signal,
         );
         return output(
-          compareRunFindings(workspace.root, run, previous, a.offset, a.limit),
+          compareRuns(
+            workspace.root,
+            run,
+            previous,
+            a.section,
+            a.offset,
+            a.limit,
+          ),
         );
       }
       if (a.previousRunId !== undefined)
-        throw Error("Use previousRunId only with section comparison.");
+        throw Error(
+          "Use previousRunId only with comparison or cost_comparison.",
+        );
       const summary = agentWorkspace.summary(workspace, run);
       if (a.section === "summary") return output(summary);
       if (a.section === "plan_impact") {

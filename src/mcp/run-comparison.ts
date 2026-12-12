@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { relative } from "node:path";
-import { compareReports } from "../reporting/compare.js";
+import {
+  compareCost,
+  compareFindings,
+  compareReportContext,
+} from "../reporting/compare.js";
+import type { AnalysisResult } from "../reporting/report.js";
 import { findingPresenter } from "../reporting/explain.js";
 import { agentSource, interfaceOutput } from "./identities.js";
 import type { AgentRun } from "./workspace.js";
@@ -22,15 +27,87 @@ function facts(root: string, { id, file, report, analysed }: AgentRun) {
   };
 }
 
-/** Match Studio's report comparison. Each finding belongs to its own snapshot. */
-export function compareRunFindings(
+export function compareRuns(
+  root: string,
+  current: AgentRun,
+  previous: AgentRun,
+  section: "comparison" | "cost_comparison",
+  offset: number,
+  limit: number,
+) {
+  const { changedFiles, ...flags } = compareReportContext(
+    current.report,
+    previous.report,
+  );
+  const now = facts(root, current);
+  const before = facts(root, previous);
+  const page = section === "comparison" ? findingChanges : workEstimates;
+  const result = page(root, current, previous, offset, limit);
+  return {
+    current: now,
+    previous: before,
+    ...flags,
+    requestChanged:
+      flags.requestChanged ||
+      now.file !== before.file ||
+      now.entry !== before.entry ||
+      now.checkScope !== before.checkScope,
+    changedFiles: changedFiles.length,
+    ...result,
+    offset,
+    nextOffset: offset + limit < result.total ? offset + limit : null,
+  };
+}
+
+function workEstimates(
   root: string,
   current: AgentRun,
   previous: AgentRun,
   offset: number,
   limit: number,
 ) {
-  const { added, notReported, changedFiles, ...flags } = compareReports(
+  const unmatched = new Map<string, AnalysisResult>();
+  for (const result of previous.report.results)
+    if (result.analysisKind === "cost")
+      unmatched.set(result.propertyId, result);
+
+  const items = [];
+  let total = 0;
+  let currentOnly = 0;
+  for (const result of current.report.results) {
+    if (result.analysisKind !== "cost") continue;
+    const prior = unmatched.get(result.propertyId);
+    if (!prior) {
+      currentOnly++;
+      continue;
+    }
+    unmatched.delete(result.propertyId);
+    if (total >= offset && items.length < limit)
+      items.push({
+        propertyId: agentSource(root, result.propertyId),
+        ...compareCost(result, prior),
+      });
+    total++;
+  }
+  return {
+    total,
+    currentOnly,
+    previousOnly: unmatched.size,
+    items,
+    meaning:
+      "Only estimates present in both runs are paired. A difference is the current upper bound minus the previous one. Missing estimates do not mean zero work.",
+  };
+}
+
+/** Each finding belongs to its own snapshot. */
+function findingChanges(
+  root: string,
+  current: AgentRun,
+  previous: AgentRun,
+  offset: number,
+  limit: number,
+) {
+  const { added, notReported } = compareFindings(
     current.report,
     previous.report,
   );
@@ -54,27 +131,14 @@ export function compareRunFindings(
       finding: interfaceOutput(root, { ...explain(d) }),
     }));
   }
-  const now = facts(root, current);
-  const before = facts(root, previous);
   return {
-    current: now,
-    previous: before,
-    ...flags,
-    requestChanged:
-      flags.requestChanged ||
-      now.file !== before.file ||
-      now.entry !== before.entry ||
-      now.checkScope !== before.checkScope,
-    changedFiles: changedFiles.length,
     added: added.length,
     notReported: notReported.length,
     total,
-    offset,
     items: [
       ...page(current, added, "added", 0),
       ...page(previous, notReported, "notReported", added.length),
     ],
-    nextOffset: end < total ? end : null,
     meaning:
       "Compares the two captured reports. A finding can disappear when checks, scope or coverage change. Its absence alone does not prove a fix.",
   };
