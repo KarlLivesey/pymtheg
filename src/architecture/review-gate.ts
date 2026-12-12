@@ -363,18 +363,29 @@ export function addScore(
   });
 }
 
+function inputMatches(gate: ReviewGate, hash: string, missing: string[]) {
+  return current(gate).input === hash && !missing.length;
+}
+
 /** An agreed total for a target whose reviewers disagree, in the current
  * round; it decides the target in place of their scores. */
 export function reconcile(
   gate: ReviewGate,
   reconciliation: z.infer<typeof reconciliationSchema>,
+  owner: string | undefined,
+  input: { hash: string; missing: string[] },
 ): ReviewGate {
+  if (!inputMatches(gate, input.hash, input.missing))
+    throw new PlanVersionError(
+      "invalid-input",
+      `The design under gate ${gate.id} changed since the review. Freeze a new round (review freeze) and score it before reconciling.`,
+    );
   if (!reviewerKey(reconciliation.by))
     throw new PlanVersionError(
       "invalid-input",
       "Name who reconciled: a blank name is not a person.",
     );
-  const status = targetStatus(gate, reconciliation.target, undefined);
+  const status = targetStatus(gate, reconciliation.target, owner);
   if (status.state !== "disputed" && status.state !== "reconciled")
     throw new PlanVersionError(
       "invalid-input",
@@ -543,7 +554,7 @@ export function gateStatus(
   present: (target: string) => boolean = () => true,
 ): GateStatus {
   const round = current(gate);
-  const inputCurrent = round.input === input && !missingInputs.length;
+  const inputCurrent = inputMatches(gate, input, missingInputs);
   const scores = byTarget(round.scores);
   const decisions = byTarget(round.reconciliations);
   // Scores of a round whose input changed since its freeze decide nothing:

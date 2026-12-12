@@ -3705,6 +3705,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ],
       [1, 1, false, 0, 0, 2, ["stale", "stale"]],
     );
+    await assert.rejects(
+      review({
+        op: "reconcile",
+        id: "design",
+        target: "D1",
+        total: 4,
+        by: "dana",
+        reason: "Agreed",
+      }),
+      /Freeze a new round/,
+    );
     // A score made in round 1 is refused once round 2 is frozen, and a
     // blank reviewer is no reviewer.
     await review({ op: "freeze", id: "design" });
