@@ -748,6 +748,9 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       { document: "notes/copied-plan.json", originalId: "REQ-1" },
     );
     assert.equal(await conflicts(), 0);
+    assert.deepEqual(await page("planning", "DATA plan:req-1"), [
+      ["plan:REQ-1", "Keep accepted writes", planPath],
+    ]);
     const fixedIndex = await indexAt(app, state.id);
     assert.ok(
       ["plan:REQ-1", "plan:REQ-2"].every((id) =>
