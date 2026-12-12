@@ -1,15 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { useRef, useState } from "react";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
+import { planConnectionKinds } from "../../src/architecture/schema";
 import { RecordPicker } from "./RecordPicker";
-
-const CONNECTIONS = [
-  ["depends-on", "depends on"],
-  ["supports", "supports"],
-  ["implements", "implements"],
-  ["satisfies", "satisfies"],
-  ["tests", "tests"],
-] as const;
 
 export interface Choice {
   kind: string;
@@ -50,9 +43,9 @@ export function Connect({
         value={value.kind}
         onChange={(e) => onChange({ ...value, kind: e.target.value })}
       >
-        {CONNECTIONS.map(([id, label]) => (
-          <option key={id} value={id}>
-            {label}
+        {planConnectionKinds.map((kind) => (
+          <option key={kind} value={kind}>
+            {kind.replaceAll("-", " ")}
           </option>
         ))}
       </select>

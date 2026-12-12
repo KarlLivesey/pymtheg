@@ -298,9 +298,10 @@ try {
     .click();
   await panel.getByLabel("Search planning records").fill("R3");
   await panel.getByRole("button", { name: /R3 Check the refund/ }).click();
+  await panel.getByLabel("How it connects").selectOption("calls");
   await panel.getByRole("button", { name: "Save", exact: true }).click();
   await expect(panel).toContainText("Done when: Only one refund is issued.");
-  await expect(panel).toContainText("plan:R3 (depends-on)");
+  await expect(panel).toContainText("plan:R3 (calls)");
   await createCodeLink({
     root,
     writer,
