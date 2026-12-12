@@ -252,8 +252,16 @@ export async function architectureReadRoutes({
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/records") {
     const scope = url.searchParams.get("scope") ?? "targets";
-    if (scope !== "plan" && scope !== "planning" && scope !== "targets")
-      throw new StudioError(400, "Choose the plan, planning or targets scope");
+    if (
+      scope !== "plan" &&
+      scope !== "planning" &&
+      scope !== "functions" &&
+      scope !== "targets"
+    )
+      throw new StudioError(
+        400,
+        "Choose the plan, planning, functions or targets scope",
+      );
     const notInVersion = url.searchParams.get("notInVersion");
     return send(
       await recordPickerPage(service.architecture, {

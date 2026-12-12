@@ -760,6 +760,20 @@ try {
   await expect(editor.getByLabel("Short title")).toHaveValue("");
   await editor.getByRole("button", { name: "Cancel" }).click();
   await expect(record.getByRole("heading", { name: "Pricing" })).toBeFocused();
+  // Record a call on the caller and follow it to see the reverse link.
+  const outgoing = design.getByRole("region", { name: "Outgoing" });
+  await outgoing.getByRole("button", { name: /Round the total/ }).click();
+  await record
+    .getByRole("button", { name: "Add call", disabled: false })
+    .press("Enter");
+  const call = page.getByRole("dialog", { name: "Add call" });
+  await call.getByLabel("Function or method").fill("TAX");
+  await call.getByRole("button", { name: /TAX Tax/ }).click();
+  await call.getByRole("button", { name: "Save call" }).click();
+  await expect(outgoing).toContainText("Calls");
+  await outgoing.getByRole("button", { name: /^Tax / }).click();
+  await expect(incoming).toContainText("Called by");
+  await expect(incoming).toContainText("Round the total");
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).
   for (const view of ["Code graph", "Design graph"])

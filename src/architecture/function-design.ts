@@ -2,6 +2,10 @@
 import { z } from "zod";
 import { planTextLimit } from "./schema.js";
 
+export function isFunctionKind(kind: string) {
+  return kind === "function" || kind === "method";
+}
+
 const text = z.string().min(1).max(planTextLimit).optional();
 export const functionDesignSchema = z
   .object({

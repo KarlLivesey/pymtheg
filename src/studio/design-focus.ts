@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { planRecord, readFresh } from "../architecture/plan-rows.js";
+import { storeActiveRevisionId } from "../architecture/store.js";
 import { functionDesignOf } from "../architecture/function-design.js";
 import { StudioError } from "./errors.js";
 import {
@@ -30,7 +31,9 @@ export async function designFocus(
   if (!store) throw new StudioError(404, "No saved design.");
   const db = store.db;
   return readFresh(db, (fresh) => {
-    if (!fresh) throw new StudioError(409, "The design index is out of date.");
+    const revision = storeActiveRevisionId(store);
+    if (!fresh || !revision)
+      throw new StudioError(409, "The design index is out of date.");
     const lookup = db.prepare(
       "SELECT title, kind FROM plan_records WHERE id = ? LIMIT 2",
     );
@@ -67,6 +70,7 @@ export async function designFocus(
     }
     return {
       id,
+      revision,
       // The return destination can be unrelated to the current record.
       // Look it up in the same snapshot, even after crossing module boundaries.
       rootTitle: group ? resolve(group, "").title : undefined,

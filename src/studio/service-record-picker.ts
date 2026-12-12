@@ -3,6 +3,7 @@
  * match a search, so a picker never lists a whole plan. The revision's index
  * is kept per Studio (`service-revision-index.ts`). */
 import { nativePlanDocuments } from "../architecture/plan-pages.js";
+import { isFunctionKind } from "../architecture/function-design.js";
 import { sourceRegistryPath } from "../architecture/import-merge.js";
 import { readStoreDocument } from "../architecture/store.js";
 import { outsideVersion } from "../architecture/plan-versions-table.js";
@@ -21,9 +22,10 @@ export interface PickerRecord {
 }
 /** Which records a picker offers: the native plan's records, the ones a
  * version plans (`plan`); every planning record with its own identity, the
- * ones a record can be part of (`planning`); or any record a link can name
+ * ones a record can be part of (`planning`), just its functions and methods
+ * (`functions`); or any record a link can name
  * (`targets`: not owners or retained source). */
-export type PickerScope = "plan" | "planning" | "targets";
+export type PickerScope = "plan" | "planning" | "functions" | "targets";
 export interface PickerQuery {
   revision?: string;
   query: string;
@@ -85,7 +87,9 @@ export async function recordPickerPage(
       const planned = r.id.startsWith("plan:");
       if (q.scope !== "targets" && !planned) continue;
       if (native && !native.has(r.document)) continue;
-      if (q.scope === "planning" && r.conflictOf) continue;
+      if ((q.scope === "planning" || q.scope === "functions") && r.conflictOf)
+        continue;
+      if (q.scope === "functions" && !isFunctionKind(r.kind)) continue;
       if (leftOut.has(r.id)) continue;
       if (words.length) {
         const text = `${r.id} ${r.name} ${r.summary}`.toLowerCase();

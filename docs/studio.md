@@ -84,7 +84,9 @@ what can go wrong and how to recover. Saving returns to the same card and
 page of links.
 Use **Back to design graph** in Architecture to reopen the function with
 its saved changes and keep your path through the module.
-Follow **Called by** or **Calls** across modules. **Back** retraces your steps.
+Choose **Add call** on the caller, select a function or method by name or ID,
+then **Save call**. Follow **Called by** or **Calls** across modules.
+**Back** retraces your steps.
 Reloading the tab keeps your place in the graph and reads the latest design.
 
 ## See the code as a graph
