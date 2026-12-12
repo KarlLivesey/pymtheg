@@ -4,6 +4,7 @@ import {
   compareCost,
   compareFindings,
   compareReportContext,
+  compareSourceFiles,
 } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
 import { findingPresenter } from "../reporting/explain.js";
@@ -27,22 +28,33 @@ function facts(root: string, { id, file, report, analysed }: AgentRun) {
   };
 }
 
-function reportSummary(current: AgentRun, previous: AgentRun) {
+type FileChanges = ReturnType<typeof compareSourceFiles>;
+
+function reportSummary(
+  current: AgentRun,
+  previous: AgentRun,
+  files?: FileChanges,
+) {
   const { changedFiles, ...flags } = compareReportContext(
     current.report,
     previous.report,
+    files,
   );
   return { ...flags, changedFiles: changedFiles.length };
 }
 
-// Both page types share the same captured checks and source hashes. Keep
+// All pages share the same captured checks and source hashes. Keep
 // only counts and flags, without retaining either run after eviction.
 const summaries = new WeakMap<
   AgentRun,
   WeakMap<AgentRun, ReturnType<typeof reportSummary>>
 >();
 
-function comparisonSummary(current: AgentRun, previous: AgentRun) {
+function comparisonSummary(
+  current: AgentRun,
+  previous: AgentRun,
+  files?: FileChanges,
+) {
   let baselines = summaries.get(current);
   if (!baselines) {
     baselines = new WeakMap();
@@ -50,7 +62,7 @@ function comparisonSummary(current: AgentRun, previous: AgentRun) {
   }
   let summary = baselines.get(previous);
   if (!summary) {
-    summary = reportSummary(current, previous);
+    summary = reportSummary(current, previous, files);
     baselines.set(previous, summary);
   }
   return summary;
@@ -60,16 +72,23 @@ export function compareRuns(
   root: string,
   current: AgentRun,
   previous: AgentRun,
-  section: "comparison" | "cost_comparison",
+  section: "comparison" | "cost_comparison" | "file_comparison",
   offset: number,
   limit: number,
 ) {
-  const flags = comparisonSummary(current, previous);
+  const files =
+    section === "file_comparison"
+      ? compareSourceFiles(current.report, previous.report)
+      : undefined;
+  const flags = comparisonSummary(current, previous, files);
   // Staleness reflects the disk at the time each page is requested.
   const now = facts(root, current);
   const before = facts(root, previous);
-  const page = section === "comparison" ? findingChanges : workEstimates;
-  const result = page(root, current, previous, offset, limit);
+  const result = files
+    ? fileChanges(root, files, offset, limit)
+    : section === "comparison"
+      ? findingChanges(root, current, previous, offset, limit)
+      : workEstimates(root, current, previous, offset, limit);
   return {
     current: now,
     previous: before,
@@ -82,6 +101,29 @@ export function compareRuns(
     ...result,
     offset,
     nextOffset: offset + limit < result.total ? offset + limit : null,
+  };
+}
+
+function fileChanges(
+  root: string,
+  { before, after, changedFiles }: FileChanges,
+  offset: number,
+  limit: number,
+) {
+  return {
+    total: changedFiles.length,
+    items: changedFiles.slice(offset, offset + limit).map((file) => ({
+      file: relative(root, file),
+      change: !before.has(file)
+        ? "currentOnly"
+        : !after.has(file)
+          ? "previousOnly"
+          : "changed",
+      previousHash: before.get(file) ?? null,
+      currentHash: after.get(file) ?? null,
+    })),
+    meaning:
+      "A file captured by only one run can reflect different check coverage. Use read_source with the file and a runId whose hash is present.",
   };
 }
 
