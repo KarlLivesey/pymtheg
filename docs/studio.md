@@ -241,8 +241,9 @@ Closing a form keeps its unfinished draft.
 
 A planning record's **Linked code** lists its requirement links (made with
 `pymtheg link add` or MCP `requirement_links`) and each link's state from the
-last code index. Under **Link code**, search names and notes, then choose
-**Preview** to read a declaration's indexed source before linking it.
+last code index. Choose **Preview** beside a suggestion or a **Link code**
+search result to read the indexed source before linking a declaration.
+You can search by name or by a phrase in a note.
 `pymtheg link check` re-indexes.
 
 Needs attention lists missing acceptance checks, broken targets and evidence

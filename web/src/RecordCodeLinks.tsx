@@ -8,6 +8,7 @@ import {
 } from "../../src/shared/record-code-links";
 import { api, ApiError } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
+import { CodeLinkActions } from "./CodeLinkActions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { ReindexCode, useCodeIndex } from "./ReindexCode";
 
@@ -87,6 +88,10 @@ export function RecordCodeLinks({
       );
     return () => request.abort();
   }, [record, key]);
+  // Replacing the suggestions closes the preview even if the id is unchanged.
+  const [preview, setPreview] = useState<
+    Links["proposal"] | RecordCandidates["candidates"][number]
+  >(null);
   const [notice, setNotice] = useState("");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const codeIndex = useCodeIndex(changes + version);
@@ -149,6 +154,8 @@ export function RecordCodeLinks({
     shownLinks = (current ?? previous)?.links ?? null,
     links = reading && !shownLinks?.links.length ? null : shownLinks,
     error = current?.error ?? "";
+  const proposal = links?.proposal;
+  const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
   return (
     <section aria-labelledby="record-code-links">
       <h3 id="record-code-links">Linked code</h3>
@@ -163,34 +170,40 @@ export function RecordCodeLinks({
             <code>pymtheg link add</code> or with the MCP tool{" "}
             <code>requirement_links</code>.
           </p>
-          {links.proposal?.status === "proposed" && links.proposal.ref ? (
-            <p>
-              Proposed from the planned location: the {links.proposal.kind}{" "}
-              <code>{links.proposal.name}</code> in{" "}
+          {proposal && proposedId ? (
+            <div>
+              Proposed from the planned location: the {proposal.kind}{" "}
+              <code>{proposal.name}</code> in{" "}
               <code>
-                {links.proposal.path}
-                {links.proposal.line ? ":" + links.proposal.line : ""}
+                {proposal.path}
+                {proposal.line ? ":" + proposal.line : ""}
               </code>
-              . <span className="muted">{links.proposal.reason}</span>{" "}
-              <button
-                type="button"
-                onClick={() =>
-                  void linkSymbol(
-                    links.proposal!.ref!,
-                    links.proposal!.name ?? links.proposal!.ref!,
-                  )
+              . <span className="muted">{proposal.reason}</span>{" "}
+              <CodeLinkActions
+                id={proposedId}
+                label={`${proposal.name ?? "the proposal"} in ${proposal.path ?? "the planned location"}`}
+                open={preview === proposal}
+                onToggle={() =>
+                  setPreview(preview === proposal ? null : proposal)
                 }
               >
-                Link {links.proposal.kind} {links.proposal.name}
-              </button>
-            </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void linkSymbol(proposedId, proposal.name ?? proposedId)
+                  }
+                >
+                  Link {proposal.kind} {proposal.name}
+                </button>
+              </CodeLinkActions>
+            </div>
           ) : (
-            links.proposal && (
+            proposal && (
               <p className="muted">
-                {links.proposal.status === "present"
+                {proposal.status === "present"
                   ? "Planned location present: "
                   : "No link proposed: "}
-                {links.proposal.reason}
+                {proposal.reason}
               </p>
             )
           )}
@@ -290,16 +303,23 @@ export function RecordCodeLinks({
                     {c.path}
                     {c.line ? ":" + c.line : ""}
                   </code>{" "}
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => void linkSymbol(c.ref, c.name)}
+                  <CodeLinkActions
+                    id={c.ref}
+                    label={`${c.identity} in ${c.path}`}
+                    open={preview === c}
+                    onToggle={() => setPreview(preview === c ? null : c)}
                   >
-                    Link {c.name}
-                  </button>
-                  {/* Why it is suggested, apart from where it is. */}
-                  <br />
-                  <small className="muted">{c.reason}</small>
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => void linkSymbol(c.ref, c.name)}
+                    >
+                      Link {c.name}
+                    </button>
+                    {/* Why it is suggested, apart from where it is. */}
+                    <br />
+                    <small className="muted">{c.reason}</small>
+                  </CodeLinkActions>
                 </li>
               ))}
             </ul>

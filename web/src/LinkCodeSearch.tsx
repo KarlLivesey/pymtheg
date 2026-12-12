@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
-import type { SymbolSource } from "../../src/studio/code-graph-detail";
-import { DeclarationSource } from "./DeclarationSource";
+import { CodeLinkActions } from "./CodeLinkActions";
 import { api } from "./api";
 
 interface Hit {
@@ -115,24 +114,21 @@ export function LinkCodeSearch({
           {hits.map((hit) => (
             <li key={hit.node.id}>
               <code>{hit.name}</code> ({hit.kind}) in <code>{hit.file}</code>{" "}
-              <button
-                type="button"
-                className="text-link"
-                aria-expanded={preview === hit}
-                aria-label={`${preview === hit ? "Hide" : "Preview"} source for ${hit.name} in ${hit.file}`}
-                onClick={() => setPreview(preview === hit ? null : hit)}
+              <CodeLinkActions
+                id={hit.node.id}
+                label={`${hit.name} in ${hit.file}`}
+                open={preview === hit}
+                onToggle={() => setPreview(preview === hit ? null : hit)}
               >
-                {preview === hit ? "Hide source" : "Preview"}
-              </button>{" "}
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() => void link(hit)}
-              >
-                Link {hit.name}
-              </button>
-              {preview === hit && <SourcePreview id={hit.node.id} />}
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() => void link(hit)}
+                >
+                  Link {hit.name}
+                </button>
+              </CodeLinkActions>
             </li>
           ))}
         </ul>
@@ -153,32 +149,4 @@ export function LinkCodeSearch({
       {message && <p role="status">{message}</p>}
     </div>
   );
-}
-
-/** Mounted only for the open result, inside the row keyed by symbol id. */
-function SourcePreview({ id }: { id: string }) {
-  const [source, setSource] = useState<SymbolSource>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const request = new AbortController();
-    api(
-      "code-graph/source?id=" + encodeURIComponent(id),
-      undefined,
-      request.signal,
-    )
-      .then((value) => {
-        if (request.signal.aborted) return;
-        const excerpt = value as SymbolSource | null;
-        if (excerpt?.id === id && excerpt.text) setSource(excerpt);
-        else setError("No source is available in the current index.");
-      })
-      .catch((e: unknown) => {
-        if (!request.signal.aborted)
-          setError(e instanceof Error ? e.message : String(e));
-      });
-    return () => request.abort();
-  }, [id]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!source) return <p role="status">Loading source…</p>;
-  return <DeclarationSource source={source} />;
 }
