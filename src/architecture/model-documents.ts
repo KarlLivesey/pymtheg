@@ -157,19 +157,21 @@ export function indexSourceCatalogue(
   );
 }
 
-/** Retained `pymtheg.plan/v1` planning records and their links. */
+/** Whether this is a valid plan. Index its records unless read elsewhere. */
 export function indexPlan(
   build: ArchitectureBuild,
   path: string,
   raw: unknown,
-): void {
+  heldElsewhere: boolean,
+): boolean {
   const plan = planSchema.safeParse(raw);
   if (!plan.success) {
     build.warnings.push(
       `${path}: planning records are retained but have an unsupported schema. ${errorMessage(plan.error)}`,
     );
-    return;
+    return false;
   }
+  if (heldElsewhere) return true;
   plan.data.items.forEach((item, i) => {
     build.visit();
     build.owners.add(item.owner);
@@ -178,6 +180,7 @@ export function indexPlan(
     for (const edge of planEdges(item, path, i))
       build.pendingEdges.push({ owner: entity, edge });
   });
+  return true;
 }
 
 /** The edges of the planning record at `items[position]` of `path`: its

@@ -13,6 +13,7 @@ import {
   withImportInventory,
 } from "../dist/architecture/import-policy.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
+import { storedDocument } from "../dist/architecture/stored-document.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import {
   openArchitectureWork,
@@ -277,6 +278,23 @@ test("a folder import takes text documents, records exclusions and enforces size
     many.excludedOmitted,
   );
   const big = 16 * 1024 * 1024;
+  // A full import still leaves room for the native plan. Use stored
+  // document sizes so the check needs none of the 64 MiB of text.
+  const full = Array.from({ length: 4 }, (_, i) =>
+    storedDocument(i + ".txt", "a".repeat(64), big, () => assert.fail()),
+  );
+  const page = doc(
+    "architecture/plan/00001.json",
+    plans([{ ...newPlanItem("F1"), title: "Compute" }]).text,
+  );
+  assert.equal(
+    indexArchitecture([...full, page]).measurements.bytes,
+    4 * big + Buffer.byteLength(page.text),
+  );
+  assert.throws(
+    () => indexArchitecture([...full, doc(page.path, "{}")]),
+    /64 MiB/,
+  );
   assert.throws(
     () => folderInventory([{ path: "huge.md", bytes: big + 1 }]),
     /16 MiB/,

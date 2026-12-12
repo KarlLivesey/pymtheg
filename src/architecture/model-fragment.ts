@@ -21,14 +21,13 @@ import {
   indexPlan,
   indexSourceCatalogue,
 } from "./model-documents.js";
-import {
-  planSchema,
-  type ArchitectureDocument,
-  type ArchitectureEntity,
-} from "./schema.js";
+import type { ArchitectureDocument, ArchitectureEntity } from "./schema.js";
 
 /** A build's collections from one document, and the visits they took. */
-type Fragment = Omit<ArchitectureBuild, "visit"> & { visits: number };
+type Fragment = Omit<ArchitectureBuild, "visit"> & {
+  visits: number;
+  validPlan: boolean;
+};
 
 export const visitBudgetError = (maxVisits: number) =>
   Error(
@@ -47,6 +46,7 @@ function documentFragment(
   planRead?: { exactNumbers: number },
 ): Fragment {
   let visits = 0;
+  let validPlan = false;
   const build = newArchitectureBuild(() => {
     if (++visits > maxVisits) throw visitBudgetError(maxVisits);
   });
@@ -54,6 +54,7 @@ function documentFragment(
   // A plan whose records are read where they are kept, read as a plan
   // already: what its text gives here is that read's warning, if any.
   if (heldElsewhere && planRead) {
+    validPlan = true;
     if (planRead.exactNumbers)
       build.warnings.push(exactNumbersWarning(d.path, planRead.exactNumbers));
   } else if (d.path.toLowerCase().endsWith(".json")) {
@@ -79,13 +80,12 @@ function documentFragment(
     } else if (record(raw) && raw.schema === "pymtheg.source-contracts/v1")
       indexSourceCatalogue(build, d.path, raw);
     else if (record(raw) && raw.schema === "pymtheg.plan/v1") {
-      if (!heldElsewhere || !planSchema.safeParse(raw).success)
-        indexPlan(build, d.path, raw);
+      validPlan = indexPlan(build, d.path, raw, heldElsewhere);
     } else indexCatalogue(build, d.path, raw);
   }
   const { visit, ...collections } = build;
   void visit;
-  return { ...collections, visits };
+  return { ...collections, visits, validPlan };
 }
 
 const exactNumbersWarning = (path: string, count: number) =>
@@ -141,11 +141,12 @@ function copyFragment(f: Fragment): Fragment {
     revisionFamilies: new Map(f.revisionFamilies),
     otherRevisionOnly: new Map(f.otherRevisionOnly),
     visits: f.visits,
+    validPlan: f.validPlan,
   };
 }
 
 /** Adds one document's fragment to `build` (a copy of the kept one: the
- * build's later steps change its entities) and returns its visits. */
+ * build's later steps change its entities) and returns its indexing facts. */
 export function addDocument(
   build: ArchitectureBuild,
   d: ArchitectureDocument,
@@ -157,7 +158,7 @@ export function addDocument(
   /** Reading it as a plan (with the content hash read), when it was read
    * so already: a text of that hash is not read again. */
   planRead?: { hash: string; exactNumbers: number },
-): number {
+): Pick<Fragment, "visits" | "validPlan"> {
   const key = hashParts(
     "fragment",
     d.path,
@@ -191,5 +192,5 @@ export function addDocument(
   for (const [k, noted] of f.otherRevisionOnly)
     build.otherRevisionOnly.set(k, noted);
   for (const id of f.sharedAcrossDocuments) build.sharedAcrossDocuments.add(id);
-  return f.visits;
+  return { visits: f.visits, validPlan: f.validPlan };
 }
