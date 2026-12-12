@@ -233,7 +233,13 @@ export function ReviewGates({ reads }: { reads: number }) {
               reviewed.{" "}
               <button
                 disabled={busy}
-                onClick={() => void change({ op: "freeze", gate: g.id })}
+                onClick={() =>
+                  void change({
+                    op: "freeze",
+                    gate: g.id,
+                    expectedGateHash: g.gateHash,
+                  })
+                }
               >
                 Freeze a new round
               </button>

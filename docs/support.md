@@ -528,8 +528,9 @@ the supporting evidence. When reviewers disagree, choose **Reconcile** to record
 the agreed total. Select that total to see who made the decision and why.
 The original scores remain visible.
 Studio refuses to overwrite or remove a gate changed since you opened the
-editor or removal prompt. Over MCP, pass the gate's `gateHash` from review
-status as `expectedGateHash` on `define` or `remove` for the same check.
+editor or removal prompt. It also refuses to freeze a new round if the gate
+changed since Studio displayed it. Over MCP, pass the gate's `gateHash` from
+review status as `expectedGateHash` on `define`, `remove` or `freeze` for the same check.
 Pass `null` on `define` to create a new gate only.
 Over MCP, use `review` with `op: detail`, the revision and gate path from status,
 the target and a zero-based index in its totals (or `decision` for the agreed

@@ -3731,7 +3731,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     );
     // A score made in round 1 is refused once round 2 is frozen, and a
     // blank reviewer is no reviewer.
-    await review({ op: "freeze", id: "design" });
+    const freeze = {
+      op: "freeze",
+      id: "design",
+      expectedGateHash: disputed.gates[0].gateHash,
+    };
+    await review(freeze);
+    await assert.rejects(review(freeze), { code: "conflict" });
     // An edit or removal begun before the freeze cannot discard the new round.
     await assert.rejects(
       reviewAnswer(

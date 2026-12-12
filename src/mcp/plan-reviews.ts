@@ -53,7 +53,13 @@ export const reviewInputSchema = z
         inputs: z.array(z.string().min(1).max(4096)).min(1).max(4096),
       })
       .strict(),
-    z.object({ op: z.literal("freeze"), gate }).strict(),
+    z
+      .object({
+        op: z.literal("freeze"),
+        gate,
+        expectedGateHash: gateHash.optional(),
+      })
+      .strict(),
     z
       .object({
         op: z.literal("remove"),
@@ -88,7 +94,7 @@ export const reviewInputSchema = z
       .strict(),
   ])
   .describe(
-    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?, expectedGateHash? (gateHash from status to edit, null to create only)} | {op: freeze, gate} | {op: remove, gate, expectedGateHash? (gateHash from status)} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
+    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?, expectedGateHash? (gateHash from status to edit, null to create only)} | {op: freeze, gate, expectedGateHash? (gateHash from status)} | {op: remove, gate, expectedGateHash? (gateHash from status)} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
   );
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 
