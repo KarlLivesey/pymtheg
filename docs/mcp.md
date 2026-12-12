@@ -254,6 +254,11 @@ qualify, false otherwise, and null without behaviour results. A complete, clean
 simulate means sampling finished without finding a counterexample; it is not a
 proof. Its summary explicitly says the run is not exhaustive.
 
+For a failed `eventually` rule, each `read_run` page with `section: "trace"`
+includes the recorded ending. `stops: true` means no event is enabled at the
+end. `loopsTo` gives the zero-based step the final state returns to. Pass that
+number as `offset` to inspect the start of the loop.
+
 ```js
 // verified-mcp
 const verified = await call("explore_behaviour", {
