@@ -26,10 +26,11 @@ function LinkCard({ node, follow }: { node: Neighbour; follow: Follow }) {
   );
 }
 
-function connectionLabel(relation: string, incoming: boolean) {
+export function connectionLabel(relation: string, incoming: boolean) {
   if (relation === "calls") return incoming ? "Called by" : "Calls";
   if (relation === "uses-type") return incoming ? "Used by" : "Types used";
   if (relation === "depends-on") return incoming ? "Needed by" : "Depends on";
+  if (relation === "part of") return incoming ? "Contains" : "Part of";
   if (relation === "contains") return "Contains";
   return (incoming ? "Incoming · " : "") + relation.replaceAll("-", " ");
 }

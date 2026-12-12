@@ -335,6 +335,14 @@ try {
     await pressed.locator("strong").innerText(),
   );
   await expect(design.locator(".button.primary")).toHaveCount(1);
+  await designList.getByRole("button", { name: /^Refund handler / }).click();
+  await design
+    .getByRole("region", { name: "Incoming" })
+    .getByRole("button", { name: /Called by × 1/ })
+    .click();
+  await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
+    "Refund handler",
+  );
   await designList
     .getByRole("button", { name: /^Pricing\s+2 records/ })
     .click();
@@ -606,18 +614,29 @@ try {
     .locator(".code-graph-list");
   await expect(zones).toContainText("Zone 01");
   await expect(zones).not.toContainText("Zone 61");
+  await page.setViewportSize({ width: 390, height: 844 });
   await zones.getByRole("button", { name: /^\d+ other groups/ }).click();
+  await expect(
+    design.getByRole("button", { name: "Show more", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
   await page
     .getByRole("region", { name: "Design graph" })
     .getByRole("button", { name: "Show more" })
     .click();
   await expect(zones).toContainText("Zone 61");
+  await expect(
+    zones.getByRole("button", { name: /^Zone 61 / }),
+  ).toBeInViewport();
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).
   for (const view of ["Code graph", "Design graph"])
     for (const width of [360, 390, 425, 460]) {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.getByRole("button", { name: view, exact: true }).click();
+      if (view === "Design graph")
+        await design
+          .getByRole("button", { name: "Network", exact: true })
+          .click();
       await expect(page.locator(".code-graph-canvas")).toBeVisible();
       await page.setViewportSize({ width, height: 844 });
       const fit = await page.evaluate(() => {

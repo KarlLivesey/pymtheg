@@ -3,8 +3,7 @@
 // parts, and each plan folder's loose records) with their connections
 // counted by kind, then one group's records a page at a time; beside them
 // the design files' declarations (machines, interfaces, flows, …) with the
-// dependencies the latest check found. Drawn by the code graph's canvas;
-// the same nodes are listed beside it.
+// dependencies the latest check found. Both layouts use the same level.
 import { useEffect, useMemo, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
@@ -19,23 +18,8 @@ import {
   type DrawnNode,
 } from "./CodeGraphCanvas";
 
-interface DesignNode {
-  id: string;
-  label: string;
-  detail: string;
-  type: "group" | "record" | "more" | "declaration";
-  records: number;
-  conflict?: boolean;
-  codeLinks: number;
-}
-interface DesignLevel {
-  group: string | null;
-  nodes: DesignNode[];
-  edges: { from: string; to: string; kinds: Record<string, number> }[];
-  total: number;
-  offset: number;
-  nextOffset: number | null;
-}
+import { DesignBoard, type DesignLevel, type DesignNode } from "./DesignBoard";
+
 type Answer =
   | { planned: false }
   | { planned: true; current: false }
@@ -128,6 +112,7 @@ export function DesignGraphView({
   /** Opens the code graph (for a record's code links). */
   onOpenCode: () => void;
 }) {
+  const [network, setNetwork] = useState(false);
   const [trail, setTrail] = useState<Stop[]>([]);
   const focus = trail.at(-1);
   const follow = (id: string) =>
@@ -175,7 +160,16 @@ export function DesignGraphView({
     const planLevel =
       shown && shown.planned && shown.current ? shown.level : null;
     // At the top, the design files are one group beside the plan's.
-    if (level.group || !declared.length) return planLevel;
+    if (level.group) return planLevel;
+    // Lead with the application's modules. Keep every group on its original page.
+    const groups = planLevel && {
+      ...planLevel,
+      nodes: [...planLevel.nodes].sort(
+        (a, b) =>
+          Number(b.rootKind === "module") - Number(a.rootKind === "module"),
+      ),
+    };
+    if (!declared.length) return groups;
     if (!planLevel && !(shown && !shown.planned)) return null;
     const files: DesignNode = {
       id: DESIGN,
@@ -185,11 +179,11 @@ export function DesignGraphView({
       records: declared.length,
       codeLinks: 0,
     };
-    return planLevel
+    return groups
       ? {
-          ...planLevel,
-          nodes: [files, ...planLevel.nodes],
-          total: planLevel.total + 1,
+          ...groups,
+          nodes: [...groups.nodes, files],
+          total: groups.total + 1,
         }
       : {
           group: null,
@@ -201,7 +195,7 @@ export function DesignGraphView({
         };
   }, [level, declared, dependencies, shown]);
   const drawn = useMemo(() => {
-    if (!data) return null;
+    if (!data || !network) return null;
     const nodes: DrawnNode[] = data.nodes.map((n) => ({
       id: n.id,
       label: n.label,
@@ -223,7 +217,7 @@ export function DesignGraphView({
       planned: true,
     }));
     return { nodes, edges };
-  }, [data]);
+  }, [data, network]);
   const byId = useMemo(
     () => new Map((data?.nodes ?? []).map((n) => [n.id, n])),
     [data],
@@ -259,11 +253,11 @@ export function DesignGraphView({
     if (node?.type === "record" && !node.conflict) follow(node.id);
   };
   const shownId = choice ?? data?.nodes[0]?.id ?? null;
-  const chosen = shownId === null ? undefined : byId.get(shownId);
+
   return (
     <section className="code-graph-view design-graph" aria-label="Design graph">
       <header className="code-graph-header">
-        <div>
+        <div className="design-heading">
           <h1 className="view-title">Design graph</h1>
           {focus ? (
             <nav aria-label="Graph history" className="design-history">
@@ -300,6 +294,16 @@ export function DesignGraphView({
             </p>
           )}
         </div>
+        {!focus && (
+          <div role="group" aria-label="Graph layout" className="design-layout">
+            <button aria-pressed={!network} onClick={() => setNetwork(false)}>
+              Browse
+            </button>
+            <button aria-pressed={network} onClick={() => setNetwork(true)}>
+              Network
+            </button>
+          </div>
+        )}
         <DesignSearch follow={follow} />
       </header>
       {focus && (
@@ -326,97 +330,36 @@ export function DesignGraphView({
             again after the next planning change.
           </p>
         )}
-        <div className="code-graph-body">
-          {drawn ? (
-            <CodeGraphCanvas
-              nodes={drawn.nodes}
-              edges={drawn.edges}
-              selected={choice}
-              shown={shownId}
-              showOpen={false}
-              planOnly={false}
-              onSelect={choose}
-              onOpen={open}
-            />
-          ) : (
-            !error &&
-            !(shown && (!shown.planned || !shown.current)) && (
-              <p className="code-graph-canvas muted" aria-busy="true">
-                Loading this level…
-              </p>
-            )
-          )}
-          <div
-            className="code-graph-panel"
-            role="region"
-            aria-label="Design graph nodes"
-          >
-            {chosen && (
-              <div className="code-graph-selected">
-                <h2>{chosen.label}</h2>
-                <p className="muted">{chosen.detail}</p>
-                {chosen.codeLinks > 0 && (
-                  <p>
-                    {chosen.codeLinks} code links{" "}
-                    <button className="text-link" onClick={onOpenCode}>
-                      Open the code graph
-                    </button>
-                  </p>
-                )}
-                <button
-                  className="button primary"
-                  onClick={() => open(chosen.id)}
-                >
-                  {chosen.type === "group"
-                    ? "Show its records"
-                    : chosen.type === "record"
-                      ? chosen.conflict
-                        ? "Open in Architecture"
-                        : "Explore record"
-                      : chosen.type === "declaration"
-                        ? "Open in the design editor"
-                        : "Show more"}
-                </button>
-              </div>
-            )}
-            <ul className="code-graph-list">
-              {(data?.nodes ?? []).map((n) => (
-                <li key={n.id}>
-                  <button
-                    aria-pressed={shownId === n.id}
-                    onClick={() => choose(n.id)}
-                    onDoubleClick={() => open(n.id)}
-                  >
-                    <strong>{n.label}</strong>{" "}
-                    <span className="muted">
-                      {n.type === "group"
-                        ? `${n.records} records`
-                        : n.type === "more"
-                          ? ""
-                          : n.detail}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {data && data.nextOffset !== null && (
-              <button
-                className="quiet-action"
-                onClick={() => setLevel({ ...level, offset: data.nextOffset! })}
-              >
-                {level.group ? "Next records" : "Next groups"}
-              </button>
-            )}
-            {data && data.offset > 0 && (
-              <button
-                className="quiet-action"
-                onClick={() => setLevel({ ...level, offset: 0 })}
-              >
-                Back to the first page
-              </button>
-            )}
-          </div>
-        </div>
+        {data ? (
+          <DesignBoard
+            key={page}
+            data={data}
+            shownId={shownId}
+            choose={choose}
+            open={open}
+            onOpenCode={onOpenCode}
+            move={(offset) => setLevel({ ...level, offset })}
+            canvas={
+              drawn && (
+                <CodeGraphCanvas
+                  nodes={drawn.nodes}
+                  edges={drawn.edges}
+                  selected={choice}
+                  shown={shownId}
+                  showOpen={false}
+                  planOnly={false}
+                  onSelect={choose}
+                  onOpen={open}
+                />
+              )
+            }
+          />
+        ) : (
+          !error &&
+          !(shown && (!shown.planned || !shown.current)) && (
+            <p aria-busy="true">Loading this level…</p>
+          )
+        )}
       </div>
     </section>
   );

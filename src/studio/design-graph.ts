@@ -32,6 +32,8 @@ export interface DesignNode {
   /** Records in the group (1 for a record). */
   records: number;
   conflict?: boolean;
+  /** The root record kind of a group, if it has one. */
+  rootKind?: string;
   /** Active code links of its records. */
   codeLinks: number;
 }
@@ -166,6 +168,7 @@ function groupNode(
   return {
     id: grp,
     label: root ? String(root.title) : grp.slice(5),
+    ...(root ? { rootKind: String(root.kind) } : {}),
     detail: `${root ? String(root.kind) : "record"} ${grp.slice(5)} · ${records} records`,
     type: "group",
     records,
