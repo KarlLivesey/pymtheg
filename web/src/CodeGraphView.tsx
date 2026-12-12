@@ -243,6 +243,7 @@ export function CodeGraphView({
     } else if (id.startsWith("file:"))
       setLevel({ type: "file", path: id.slice(5) });
   };
+  const linksPending = !!data && "linksReady" in data && !data.linksReady;
   const panelNode = drawn && selected ? panelFor(data!, drawn, selected) : null;
   return (
     <section className="code-graph-view" aria-label="Code graph">
@@ -410,7 +411,7 @@ export function CodeGraphView({
           (definite calls only).
         </p>
       )}
-      {data && "linksReady" in data && !data.linksReady && (
+      {linksPending && (
         <p className="muted" role="status">
           Counting the links between these nodes…
         </p>
@@ -433,6 +434,7 @@ export function CodeGraphView({
         )}
         <OneAction>
           <CodeGraphPanel
+            linksPending={linksPending}
             codeChanges={codeChanges}
             selected={panelNode}
             nodes={drawn?.nodes ?? []}
