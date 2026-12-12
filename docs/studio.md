@@ -69,7 +69,9 @@ state bounds still use Text.
 
 ## Explore a planned function
 
-In **Design graph**, search for a function or select it inside a group.
+In **Design graph**, select a group to see its incoming and outgoing links.
+Use the arrow beside its name to open it. **Network** shows the same page
+as a diagram. Search for a function or select it inside a group.
 Follow **Called by** or **Calls** across modules. **Back** retraces your steps.
 Choose **Open in Architecture** to edit the record or inspect its evidence.
 
