@@ -553,12 +553,20 @@ try {
   await adding.getByLabel("Criterion title").fill("Complete");
   await adding.getByLabel("Most points").fill("5");
   await adding.getByLabel("Points a target needs").fill("4");
-  await adding.getByLabel("Threshold target").selectOption("R2");
-  await adding.getByLabel("Points for this target").fill("5");
+  const thresholdTarget = adding.getByLabel("Threshold target");
+  const targetPoints = adding.getByLabel("Points for this target");
+  await thresholdTarget.selectOption("R2");
+  await targetPoints.fill("6");
+  await thresholdTarget.selectOption("R1");
   await adding
     .getByLabel("Design documents under review")
     .fill("requirements.md");
-  await adding.getByRole("button", { name: "Add review gate" }).click();
+  const addGate = adding.getByRole("button", { name: "Add review gate" });
+  await addGate.click();
+  await expect(thresholdTarget).toHaveValue("R2");
+  await expect(targetPoints).toBeFocused();
+  await targetPoints.fill("5");
+  await addGate.click();
   const gate = panel.getByRole("region", { name: "Review gate design" });
   await expect(gate.getByRole("heading")).toHaveText(
     "design: 0 of 2 accepted · round 1",
