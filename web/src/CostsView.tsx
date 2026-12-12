@@ -43,7 +43,12 @@ export function CostsView({
       ),
     );
   }, [costs, query]);
-  const oldReport = runs.find((r) => r.id === baseline)?.report;
+  const choices = useMemo(
+    () => runs.filter((r) => r.id !== current?.id && r.report),
+    [runs, current?.id],
+  );
+  const previous = choices.find((r) => r.id === baseline);
+  const oldReport = previous?.report;
   const oldCosts = useMemo(
     () =>
       new Map(
@@ -61,17 +66,15 @@ export function CostsView({
         </h2>
         <select
           aria-label="Compare work with run"
-          value={baseline}
+          value={previous?.id ?? ""}
           onChange={(e) => onBaseline(e.target.value)}
         >
           <option value="">Choose a previous run to compare</option>
-          {runs
-            .filter((r) => r.id !== current?.id && r.report)
-            .map((r) => (
-              <option key={r.id} value={r.id}>
-                {basename(r.request.file)} · revision {r.request.revision}
-              </option>
-            ))}
+          {choices.map((r) => (
+            <option key={r.id} value={r.id}>
+              {basename(r.request.file)} · revision {r.request.revision}
+            </option>
+          ))}
         </select>
       </div>
       {costs.length > 0 && (
