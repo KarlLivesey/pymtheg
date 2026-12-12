@@ -10,7 +10,7 @@ export type CodeGraphRequest =
   | { op: "folder-links"; dir: string }
   | { op: "file"; path: string }
   | { op: "source"; id: string }
-  | { op: "detail"; node: NodeRef }
+  | { op: "detail"; node: NodeRef; includeSource?: boolean }
   | { op: "search"; text: string }
   | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
   | { op: "path"; from: string; to: string };
