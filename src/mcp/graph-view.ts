@@ -625,6 +625,17 @@ export function bytes(view: GraphView) {
   return bytes;
 }
 
+// Consecutive pages of a detail share its full-text digest. Keep only the
+// last one per view, using the same string already held in its details.
+const lastDetail = new WeakMap<GraphView, { text: string; hash: string }>();
+function detailHash(view: GraphView, text: string): string {
+  const last = lastDetail.get(view);
+  if (last?.text === text) return last.hash;
+  const hash = createHash("sha256").update(text).digest("hex");
+  lastDetail.set(view, { text, hash });
+  return hash;
+}
+
 export function page(
   view: GraphView,
   section: GraphSection,
@@ -642,7 +653,7 @@ export function page(
       ...textPage(text, offset, Math.min(limit, 16384)),
       ref,
       totalCharacters: text.length,
-      contentHash: createHash("sha256").update(text).digest("hex"),
+      contentHash: detailHash(view, text),
     };
   }
   // An ordinary page can slice the stored rows without copying the section.

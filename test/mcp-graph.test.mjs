@@ -225,6 +225,17 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
         limit: 100,
       });
       assert.equal(detail.nextOffset, 100);
+      const more = await q.page("detail", {
+        ref: page.items[0].ref,
+        offset: detail.nextOffset,
+        limit: 100,
+      });
+      assert.equal(more.contentHash, detail.contentHash);
+      const other = await q.page("detail", {
+        ref: page.items[1].ref,
+        limit: 100,
+      });
+      assert.notEqual(other.contentHash, detail.contentHash);
       for (const entry of s.log) assert.ok(entry.bytes <= 65536);
     }
   }));
