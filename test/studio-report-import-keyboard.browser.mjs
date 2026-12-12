@@ -11,23 +11,27 @@ import { json } from "../dist/shared/identity.js";
 import { browserEvidence } from "./browser-evidence.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-keyboard-import-"));
-let app, browser;
+let app, browser, context;
 try {
   const file = join(root, "main.pym");
-  await writeFile(file, "flow main() -> Bool { return true; }");
+  await writeFile(file, "flow main() -> Bool {\r\n  return 3;\r\n}");
   const report = analyseFile(file).report;
+  await writeFile(file, "flow main() -> Bool { return true; }");
   app = await startStudio({ path: root });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await browser.newPage({ viewport: { width: 390, height: 900 } });
+  context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await context.newPage();
   page.setDefaultTimeout(0);
   // Enable interception before navigation/keyboard interaction. waitForEvent
   // alone subscribes asynchronously and can lose the native chooser under load.
   page.on("filechooser", () => {});
   await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+  const baseline = await page.locator(".statusbar").getAttribute("data-run-id");
+  assert.ok(baseline);
   console.log("Initial source check is ready.");
   // The project menu opens from the keyboard on its first action; the
   // arrow key moves to report import.
@@ -69,10 +73,19 @@ try {
     path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,
   });
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await page.getByLabel("Previous run").selectOption(baseline);
+  await page
+    .getByRole("button", { name: /main\.pym:2:10 · View current source/ })
+    .press("Enter");
+  await expect(
+    page.getByLabel("Run source snapshot").locator(".source-finding"),
+  ).toHaveText("3");
   console.log(
     "At 390px, Tab reaches report import, Enter opens the chooser, and a real report imports as historical evidence.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

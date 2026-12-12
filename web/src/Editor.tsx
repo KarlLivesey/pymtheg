@@ -7,6 +7,7 @@ import {
   Compartment,
   StateEffect,
   StateField,
+  Text,
 } from "@codemirror/state";
 import {
   EditorView,
@@ -88,6 +89,23 @@ const language = StreamLanguage.define({
     return null;
   },
 });
+// Source spans count both characters in CRLF. CodeMirror counts one break.
+function editorRange(text: string, length: number, start: number, end: number) {
+  let from = start,
+    to = end;
+  if (text.length !== length) {
+    for (
+      let i = text.indexOf("\r\n");
+      i >= 0 && i < end;
+      i = text.indexOf("\r\n", i + 2)
+    ) {
+      if (i < start) from--;
+      to--;
+    }
+  }
+  return { from: Math.min(from, length), to: Math.min(to, length) };
+}
+
 // Serialized editor state with its history, keyed by document.
 type SavedEditor = { doc: string } & Record<string, unknown>;
 const historyCache = new Map<string, SavedEditor>();
@@ -123,13 +141,13 @@ export function Editor(props: {
     if (!parent.current) return;
     // The editor is created once; later documents and text arrive as updates.
     const { documentId, value } = latest.current;
+    const doc = value.includes("\r\n")
+      ? Text.of(value.split(/\r\n?|\n/))
+      : value;
     const config = {
-      doc: latest.current.value,
+      doc,
       selection: {
-        anchor: Math.min(
-          latest.current.initialCursor ?? 0,
-          latest.current.value.length,
-        ),
+        anchor: Math.min(latest.current.initialCursor ?? 0, doc.length),
       },
       extensions: [
         lineNumbers(),
@@ -376,10 +394,12 @@ export function Editor(props: {
     const editor = view.current;
     if (!editor) return;
     const range = props.range
-      ? {
-          from: Math.min(props.range.start, editor.state.doc.length),
-          to: Math.min(props.range.end, editor.state.doc.length),
-        }
+      ? editorRange(
+          props.value,
+          editor.state.doc.length,
+          props.range.start,
+          props.range.end,
+        )
       : null;
     editor.dispatch({
       effects: [

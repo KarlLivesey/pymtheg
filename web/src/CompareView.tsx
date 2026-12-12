@@ -4,7 +4,7 @@ import { compareReports } from "../../src/reporting/compare";
 import { ComparisonWork } from "./ComparisonWork";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
-import { AnalysisList } from "./AnalysisList";
+import { ComparisonFindings } from "./ComparisonFindings";
 import { ComparisonFiles } from "./ComparisonFiles";
 import { comparisonLabel } from "./app-helpers";
 import type { useComparisonSettings } from "./useAnalysisSelection";
@@ -152,37 +152,26 @@ export function CompareView({
             />
           )}
           <h3>New findings</h3>
-          {comparison.added.length ? (
-            <AnalysisList label="New finding pages" rows={comparison.added}>
-              {(d, i) => (
-                <button
-                  key={i}
-                  className="comparison-finding"
-                  onClick={() => onInspect(current!, d.span)}
-                >
-                  {d.code}: {d.message} <span>View current source ↗</span>
-                </button>
-              )}
-            </AnalysisList>
+          {comparison.added.length && current ? (
+            <ComparisonFindings
+              root={root}
+              run={current}
+              side="current"
+              findings={comparison.added}
+              onInspect={onInspect}
+            />
           ) : (
             <p>No new findings in this report.</p>
           )}
           <h3>No longer reported</h3>
-          {comparison.notReported.length ? (
-            <AnalysisList
-              label="No longer reported pages"
-              rows={comparison.notReported}
-            >
-              {(d, i) => (
-                <button
-                  key={i}
-                  className="comparison-finding"
-                  onClick={() => onInspect(previous!, d.span)}
-                >
-                  {d.code}: {d.message} <span>View previous source ↗</span>
-                </button>
-              )}
-            </AnalysisList>
+          {comparison.notReported.length && previous ? (
+            <ComparisonFindings
+              root={root}
+              run={previous}
+              side="previous"
+              findings={comparison.notReported}
+              onInspect={onInspect}
+            />
           ) : (
             <p>No findings disappeared from this report.</p>
           )}
