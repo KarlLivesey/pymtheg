@@ -43,7 +43,8 @@ select {
 button {
   cursor: pointer;
 }
-button:disabled {
+button:disabled,
+.attachment-pager button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.45;
 }
@@ -3380,6 +3381,11 @@ select {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-all;
+}
+.attachment-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .workspace-file-row {
   display: block;
