@@ -401,6 +401,16 @@ export function CodeGraphView({
                   ? { item: level.item, title: level.title }
                   : undefined,
               revision: plan && "revision" in plan ? String(plan.revision) : "",
+              // Keep the requested version while its overlay is loading.
+              version:
+                showPlan && plan?.version
+                  ? {
+                      id: planVersion || plan.version.id,
+                      titles: Object.fromEntries(
+                        plan.versions.map((v) => [v.id, v.title]),
+                      ),
+                    }
+                  : undefined,
               // Items this level shows, to connect a new or edited one to.
               items: overlay
                 ? [
@@ -410,7 +420,15 @@ export function CodeGraphView({
                 : [],
               onChanged: (select) => {
                 setPlanTick((n) => n + 1);
-                if (select) setSelected(select);
+                if (select) {
+                  // A new item belongs to the open version, even when
+                  // planning from a finished one. Follow the open plan again.
+                  if (plan?.version?.status === "finished") {
+                    setPlanRead(null);
+                    setPlanVersion("");
+                  }
+                  setSelected(select);
+                }
               },
               onOpenRecord,
             }}

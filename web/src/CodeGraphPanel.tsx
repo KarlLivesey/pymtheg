@@ -69,6 +69,7 @@ export function CodeGraphPanel({
     group: string;
     parent?: { item: string; title: string } | undefined;
     revision: string;
+    version?: { id: string; titles: Record<string, string> } | undefined;
     items: PlanVersionItem[];
     onChanged: (select?: string) => void;
     /** Opens a planning record (`R1`) in the architecture view, where offered. */
@@ -214,6 +215,7 @@ export function CodeGraphPanel({
         </p>
         <PlannedNotes
           items={[selected.item]}
+          version={planning.version}
           onOpen={planning.onOpenRecord}
           revision={planning.revision}
           edit={{ items: planning.items, onSaved: () => planning.onChanged() }}
@@ -311,16 +313,7 @@ export function CodeGraphPanel({
             onOpen={planning.onOpenRecord}
             moreLinks={moreLinks}
             pending={linkedPending}
-            version={
-              plan?.version
-                ? {
-                    id: plan.version.id,
-                    titles: Object.fromEntries(
-                      plan.versions.map((v) => [v.id, v.title]),
-                    ),
-                  }
-                : undefined
-            }
+            version={planning.version}
             revision={planning.revision}
             edit={{
               items: planning.items,
