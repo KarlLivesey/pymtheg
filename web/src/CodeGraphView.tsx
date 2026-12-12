@@ -77,13 +77,24 @@ export function CodeGraphView({
   const [planTick, setPlanTick] = useState(0);
   // The version shown: the open one (or the latest) unless one is chosen.
   const [planVersion, setPlanVersion] = useState("");
-  const [error, setError] = useState("");
+  // Status, level and plan reads can finish in any order. A successful
+  // read only clears its own error.
+  const [statusError, setStatusError] = useState("");
+  const [levelFailed, setLevelFailed] = useState<{
+    key: string;
+    error: string;
+  } | null>(null);
+  const levelError = levelFailed?.key === levelKey ? levelFailed.error : "";
   // The declaration a call path starts from, chosen in the panel.
   const [pathStart, setPathStart] = useState<FocusTarget | null>(null);
   const planAsk = useMemo(() => planRequest(level, data), [level, data]);
   const planShape = JSON.stringify([planAsk, planVersion]);
   const planKey = JSON.stringify([planShape, planTick, planningChanges]);
-  const [planFailed, setPlanFailed] = useState("");
+  const [planFailed, setPlanFailed] = useState<{
+    key: string;
+    error: string;
+  } | null>(null);
+  const planError = planFailed?.key === planKey ? planFailed.error : "";
   useEffect(() => {
     // The plan over the nodes on screen (none when the project has no plan).
     if (!planAsk) return;
@@ -94,19 +105,14 @@ export function CodeGraphView({
       abort.signal,
     )
       .then((p) => {
-        if (!abort.signal.aborted)
-          setPlanRead({
-            key: planKey,
-            shape: planShape,
-            plan: p as PlanStatus,
-          });
+        if (abort.signal.aborted) return;
+        setPlanFailed(null);
+        setPlanRead({ key: planKey, shape: planShape, plan: p as PlanStatus });
       })
       .catch((e) => {
         // The graph stands without its plan; the error says why.
-        if (!abort.signal.aborted) {
-          setPlanFailed(planKey);
-          setError(String(e));
-        }
+        if (!abort.signal.aborted)
+          setPlanFailed({ key: planKey, error: String(e) });
       });
     return () => abort.abort();
   }, [planAsk, planKey, planShape, planVersion]);
@@ -115,10 +121,12 @@ export function CodeGraphView({
     const abort = new AbortController();
     void api("code-graph/status", undefined, abort.signal)
       .then((s) => {
-        if (!abort.signal.aborted) setStatus(s as Status);
+        if (abort.signal.aborted) return;
+        setStatusError("");
+        setStatus(s as Status);
       })
       .catch((e) => {
-        if (!abort.signal.aborted) setError(String(e));
+        if (!abort.signal.aborted) setStatusError(String(e));
       });
     return () => abort.abort();
   }, [codeChanges]);
@@ -126,12 +134,16 @@ export function CodeGraphView({
     if (!status?.indexExists) return;
     const abort = new AbortController();
     const fail = (e: unknown) => {
-      if (!abort.signal.aborted) setError(String(e));
+      if (!abort.signal.aborted)
+        setLevelFailed({ key: levelKey, error: String(e) });
     };
     // Keep the current level mounted while it refreshes, including any
     // planning form the user is editing.
     const show = (data: LevelData) => {
-      if (!abort.signal.aborted) setLoaded({ key: levelKey, data });
+      if (abort.signal.aborted) return;
+      // Nodes can arrive after the folder's links have already failed.
+      if (!("linksReady" in data) || data.linksReady) setLevelFailed(null);
+      setLoaded({ key: levelKey, data });
     };
     // A planned item's parts come from the plan the view already has.
     if (level.type === "plan") return;
@@ -345,7 +357,7 @@ export function CodeGraphView({
           />{" "}
           Show unresolved and library-only counts
         </label>
-        {planAsk && planRead?.key !== planKey && planFailed !== planKey && (
+        {planAsk && planRead?.key !== planKey && !planError && (
           <span className="muted" role="status">
             Reading the plan…
           </span>
@@ -388,7 +400,9 @@ export function CodeGraphView({
           </>
         )}
       </div>
-      {error && <p className="message error-message">{error}</p>}
+      {statusError && <p className="message error-message">{statusError}</p>}
+      {levelError && <p className="message error-message">{levelError}</p>}
+      {planError && <p className="message error-message">{planError}</p>}
       {level.type === "focus" && (
         <label className="code-graph-depth">
           Links away{" "}
@@ -411,7 +425,7 @@ export function CodeGraphView({
           (definite calls only).
         </p>
       )}
-      {linksPending && (
+      {linksPending && !levelError && (
         <p className="muted" role="status">
           Counting the links between these nodes…
         </p>
@@ -427,7 +441,7 @@ export function CodeGraphView({
             onSelect={setSelected}
             onOpen={open}
           />
-        ) : (
+        ) : levelError || statusError ? null : (
           <p className="code-graph-canvas muted" aria-busy="true">
             Loading this level…
           </p>
