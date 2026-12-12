@@ -38,6 +38,7 @@ export interface NodePlan {
 export interface PlanLevel {
   version: Omit<NonNullable<PlanVersionStatus["version"]>, "items"> | null;
   versions: PlanVersionStatus["versions"];
+  versionsTotal: number;
   revision: string;
   /** Planned items each node holds, by node key: a child's first path
    * segment, `@file` or a declaration's identity, or `file\u0000identity`. */
@@ -54,6 +55,7 @@ export interface PlanLevel {
   toBuild: { item: string; title: string; drawn: boolean }[];
 }
 
+export const graphVersionsPerPage = 20;
 const PAGE = 1000,
   NODE_LIST = 12,
   PLANNED_LIMIT = 100,
@@ -73,6 +75,7 @@ const CODE_KINDS = new Set([
 const empty = (): PlanLevel => ({
   version: null,
   versions: [],
+  versionsTotal: 0,
   revision: "",
   nodes: {},
   planned: [],
@@ -100,6 +103,7 @@ export async function planLevel(
         designLoaded: true,
         toBuildOnly: true,
         limit: TO_BUILD_LISTED,
+        versionsLimit: graphVersionsPerPage,
         ...(chosen ? { version: chosen } : {}),
       });
     first = await status(version);
@@ -113,7 +117,11 @@ export async function planLevel(
       return empty();
     throw error;
   }
-  if (!first.version) return { ...empty(), versions: first.versions };
+  const history = {
+    versions: first.versions,
+    versionsTotal: first.versionsTotal,
+  };
+  if (!first.version) return { ...empty(), ...history };
   const asked = {
     root,
     storedGraph: true,
@@ -353,7 +361,7 @@ export async function planLevel(
   return {
     ...result,
     version: totals as PlanLevel["version"],
-    versions: first.versions,
+    ...history,
     revision: first.revision,
     toBuild: first.version.items.map((item) => ({
       item: item.item,
