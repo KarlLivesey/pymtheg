@@ -168,6 +168,7 @@ export function codeGraphRoutes(
         await plannedFor(
           jobs.root,
           parameter(url, "path"),
+          Number(parameter(url, "offset")),
           parameter(url, "id") || undefined,
         ),
       );
@@ -204,28 +205,27 @@ export function codeGraphRoutes(
   };
 }
 
-/**
- * The plan version the graph overlays: its items, their state now and the
- * code they link to. It never indexes or walks the project (it reads the
- * graph as last indexed); a project without
- * planning records has no version.
- */
-/** Where plan and code disagree about connections; none without a plan. */
 /** The records linked to a file's code, or to one declaration in it, in
  * any version: none without a plan. */
-async function plannedFor(root: string, path: string, symbol?: string) {
+async function plannedFor(
+  root: string,
+  path: string,
+  offset: number,
+  symbol?: string,
+) {
   try {
     return await recordsLinkedAt({
       root,
       path,
       ...(symbol === undefined ? {} : { symbol }),
       storedGraph: true,
+      offset,
       limit: LINKED_LISTED,
     });
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
-      return { total: 0, items: [] };
-    throw error;
+      return { total: 0, items: [], titles: {} };
+    throw planVersionStudioError(error);
   }
 }
 

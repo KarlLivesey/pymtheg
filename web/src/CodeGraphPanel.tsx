@@ -7,6 +7,7 @@ import type { PlanVersionItem } from "../../src/architecture/plan-versions-store
 import { usePanelRead } from "./usePanelRead";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
 import { GraphReadError } from "./GraphReadError";
 import { CopyId } from "./CopyId";
 import { DeclarationSource } from "./DeclarationSource";
@@ -95,14 +96,15 @@ export function CodeGraphPanel({
         : selected?.type === "group"
           ? selected.path
           : undefined;
-  const linked = usePanelRead<{ items: string[]; total: number }>(
-    codePath
-      ? "code-graph/planned-for?path=" +
-          encodeURIComponent(codePath) +
-          (selected?.type === "symbol"
-            ? "&id=" + encodeURIComponent(selected.id)
-            : "")
-      : "",
+  const linkedPath = codePath
+    ? "code-graph/planned-for?path=" +
+      encodeURIComponent(codePath) +
+      (selected?.type === "symbol"
+        ? "&id=" + encodeURIComponent(selected.id)
+        : "")
+    : "";
+  const linked = usePanelRead<LinkedPage>(
+    linkedPath,
     codeChanges,
     planning.revision,
   );
@@ -118,11 +120,9 @@ export function CodeGraphPanel({
     ...new Set([...planItems.map((i) => i.item), ...linkedNow.items]),
   ];
   const showPlanned = plannedHere.length > 0 || (!!plan?.version && !failed);
-  // The lookup sends a first page: its total counts the rest.
-  const plannedTotal = Math.max(
-    plannedHere.length,
-    plannedHere.length - linkedNow.items.length + linkedNow.total,
-  );
+  // Items from the overlay can also occur on a later linked page.
+  // Only the complete union has an exact count.
+  const moreLinks = linkedNow.items.length < linkedNow.total;
   if (!selected) {
     const degree = new Map<string, number>();
     // Code links only: planned connections are not links in the code.
@@ -307,7 +307,7 @@ export function CodeGraphPanel({
           <PlannedNotes
             items={plannedHere}
             onOpen={planning.onOpenRecord}
-            total={plannedTotal}
+            moreLinks={moreLinks}
             pending={linkedPending}
             version={
               plan?.version
@@ -337,6 +337,14 @@ export function CodeGraphPanel({
           </section>
         )}
       </div>
+      {linked.data && planning.onOpenRecord && plannedHere.length > 3 && (
+        <LinkedRecords
+          key={linkedPath}
+          path={linkedPath}
+          first={linked.data}
+          onOpen={planning.onOpenRecord}
+        />
+      )}
       {fan && <FanTable fan={fan} />}
       <GraphReadError
         error={error}

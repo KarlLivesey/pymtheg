@@ -2685,6 +2685,14 @@ test("a planning record shows its requirement links to code and their state afte
       Object.values(focus.nodes).flatMap((n) => n.list.map((i) => i.item)),
       ["D0"],
     );
+    // Linked records are ordered by ID, including the final short page.
+    const lastLinks = await ok(
+      "code-graph/planned-for?path=drift.ts&offset=100",
+    );
+    assert.deepEqual(
+      [lastLinks.total, lastLinks.items, lastLinks.titles],
+      [102, ["D98", "D99"], { D98: "d98", D99: "d99" }],
+    );
     const revision = (await ok("architecture")).index.id;
     // Needs attention is read a page at a time, each origin's with every
     // kind's count and shared advice; MCP's work pages are the same list.

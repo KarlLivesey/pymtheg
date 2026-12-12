@@ -88,13 +88,13 @@ type NoteOptions = {
 /** A failed note leaves the other notes and their edit forms in place. */
 export function PlannedNotes({
   items,
-  total = items.length,
+  moreLinks = false,
   pending = false,
   ...options
 }: NoteOptions & {
   items: string[];
-  /** How many there are, when `items` is a first page. */
-  total?: number;
+  /** The linked list has more pages. */
+  moreLinks?: boolean;
   /** More items may yet be found: no "nothing links here" until then. */
   pending?: boolean;
 }) {
@@ -109,8 +109,12 @@ export function PlannedNotes({
       {items.slice(0, 3).map((item) => (
         <PlannedNote key={item} item={item} {...options} />
       ))}
-      {total > 3 && (
-        <p className="muted">and {total - 3} more planned items.</p>
+      {items.length > 3 && (
+        <p className="muted">
+          {moreLinks
+            ? "Showing the first 3 planned notes."
+            : `and ${items.length - 3} more planned items.`}
+        </p>
       )}
     </section>
   );
