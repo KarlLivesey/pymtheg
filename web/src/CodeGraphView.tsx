@@ -12,6 +12,7 @@ import { useGraphLevel } from "./useGraphLevel";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CallPathResult, CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
+import { GraphReadError } from "./GraphReadError";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 
@@ -111,7 +112,11 @@ export function CodeGraphView({
   );
   const crumbs = useMemo(() => crumbsOf(level), [level]);
   const statusFailure = (
-    <ReadError error={statusError} label="Retry status" retry={retryStatus} />
+    <GraphReadError
+      error={statusError}
+      label="Retry status"
+      retry={retryStatus}
+    />
   );
   if (status && !status.indexExists)
     return (
@@ -317,8 +322,12 @@ export function CodeGraphView({
         )}
       </div>
       {statusFailure}
-      <ReadError error={levelError} label="Retry level" retry={retryLevel} />
-      <ReadError
+      <GraphReadError
+        error={levelError}
+        label="Retry level"
+        retry={retryLevel}
+      />
+      <GraphReadError
         error={planError}
         label="Retry plan"
         retry={() => setPlanTick((tick) => tick + 1)}
@@ -427,26 +436,6 @@ export function CodeGraphView({
         </p>
       )}
     </section>
-  );
-}
-
-function ReadError({
-  error,
-  label,
-  retry,
-}: {
-  error: string;
-  label: string;
-  retry: () => void;
-}) {
-  if (!error) return null;
-  return (
-    <p className="message error-message">
-      {error}{" "}
-      <button type="button" className="text-link" onClick={retry}>
-        {label}
-      </button>
-    </p>
   );
 }
 
