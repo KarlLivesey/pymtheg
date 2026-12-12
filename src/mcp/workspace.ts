@@ -33,7 +33,7 @@ import type { ProjectTrust } from "../shared/config.js";
 import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
-import { traceSteps } from "../reporting/trace.js";
+import { tracePage } from "../reporting/trace.js";
 import { agentSource } from "./identities.js";
 import {
   closeOutputRegistry,
@@ -724,7 +724,7 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
         (p) =>
           p.outcome === "counterexample" &&
           (p.witnessValidation === "source_replayed" ||
-            (p.analysisKind === "behaviour" && traceSteps(p).length > 0)),
+            (p.analysisKind === "behaviour" && tracePage(p, 0, 0).total > 0)),
       ).length,
       structuralFindings: r.results.filter(
         (p) =>

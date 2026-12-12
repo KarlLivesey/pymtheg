@@ -11,13 +11,23 @@ export interface TraceStep {
   changes: { name: string; before: unknown; after: unknown }[];
 }
 export function traceSteps(result: AnalysisResult): TraceStep[] {
+  return tracePage(result, 0, Infinity).steps;
+}
+
+/** Validate the whole witness, but compute changes only for the requested steps. */
+export function tracePage(
+  result: AnalysisResult,
+  offset: number,
+  limit: number,
+) {
   const witness = result.witnessOrDerivation;
+  const steps: TraceStep[] = [];
   if (
     !object(witness) ||
     !Array.isArray(witness.states) ||
     !Array.isArray(witness.events)
   )
-    return [];
+    return { total: 0, steps };
   const events: unknown[] = witness.events;
   const equal = (a: unknown, b: unknown) =>
     JSON.stringify(a, (_, v: unknown) =>
@@ -27,8 +37,8 @@ export function traceSteps(result: AnalysisResult): TraceStep[] {
       typeof v === "bigint" ? v.toString() : v,
     );
   let eventIndex = 0;
-  let previous: Record<string, unknown> = {};
-  return witness.states.map((raw, index) => {
+  let values: Record<string, unknown> = {};
+  witness.states.forEach((raw, index) => {
     if (!object(raw) || !object(raw.values))
       throw Error("Malformed stored trace state");
     const event = index === 0 || raw.event === -1 ? null : events[eventIndex++];
@@ -40,16 +50,18 @@ export function traceSteps(result: AnalysisResult): TraceStep[] {
         !object(event.span))
     )
       throw Error("Stored trace is missing a source event");
-    const values = raw.values,
-      changes = Object.keys({ ...previous, ...values })
-        .filter((key) => !equal(previous[key], values[key]))
-        .map((name) => ({
-          name,
-          before: previous[name] ?? null,
-          after: values[name] ?? null,
-        }));
-    previous = values;
-    return {
+    // The first step on a page still compares against its actual predecessor.
+    const previous = values;
+    values = raw.values;
+    if (index < offset || index >= offset + limit) return;
+    const changes = Object.keys({ ...previous, ...values })
+      .filter((key) => !equal(previous[key], values[key]))
+      .map((name) => ({
+        name,
+        before: previous[name] ?? null,
+        after: values[name] ?? null,
+      }));
+    steps.push({
       index,
       operation:
         index === 0
@@ -65,6 +77,7 @@ export function traceSteps(result: AnalysisResult): TraceStep[] {
           : null,
       values,
       changes,
-    };
+    });
   });
+  return { total: witness.states.length, steps };
 }

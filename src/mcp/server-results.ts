@@ -22,7 +22,7 @@ import {
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { json } from "../shared/identity.js";
-import { traceSteps } from "../reporting/trace.js";
+import { tracePage } from "../reporting/trace.js";
 import { findingPresenter } from "../reporting/explain.js";
 import type { AgentWorkspace } from "./workspace.js";
 import { page, output, annotations } from "./server-shared.js";
@@ -341,14 +341,14 @@ export function registerResultTools(
           throw Error(
             "No counterexample trace is available for this selection",
           );
-        const steps = traceSteps(property);
+        const { total, steps } = tracePage(property, a.offset, a.limit);
         return output({
           summary,
           propertyId: agentSource(workspace.root, property.propertyId),
           witnessValidation: property.witnessValidation,
-          total: steps.length,
+          total,
           offset: a.offset,
-          steps: steps.slice(a.offset, a.offset + a.limit).map((step) => ({
+          steps: steps.map((step) => ({
             ...step,
             span: step.span
               ? {
@@ -357,8 +357,7 @@ export function registerResultTools(
                 }
               : null,
           })),
-          nextOffset:
-            a.offset + a.limit < steps.length ? a.offset + a.limit : null,
+          nextOffset: a.offset + a.limit < total ? a.offset + a.limit : null,
         });
       }
       const end = a.offset + a.limit;
