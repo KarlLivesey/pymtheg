@@ -293,18 +293,25 @@ test("oversized documents are rejected with a too-large discovery reason", async
     // An attachment is its source plus its path: a path two sources keep
     // is refused without a source, never read from the first.
     assert.equal(recorded.sourceId, "folder:docs");
-    const twin = {
-      ...recorded,
-      source: "other",
-      sourceId: "folder:other",
-      sha256: "0".repeat(64),
-    };
+    // A numeric ending is part of the ID unless the inventory had to
+    // take a different name because the first one was already occupied.
+    const [twin] = revisionAttachments(
+      withImportInventory(
+        [],
+        "other",
+        [],
+        "folder:docs-2",
+        0,
+        kept.attachments,
+      ),
+    );
+    assert.equal(twin.sourceId, "folder:docs-2");
     assert.throws(
       () => selectAttachment([recorded, twin], "large.rst"),
-      /large.rst is kept by 2 import sources; choose one with source: "folder:docs", "folder:other"/,
+      /large.rst is kept by 2 import sources; choose one with source: "folder:docs", "folder:docs-2"/,
     );
     assert.equal(
-      selectAttachment([recorded, twin], "large.rst", "folder:other"),
+      selectAttachment([recorded, twin], "large.rst", "folder:docs-2"),
       twin,
     );
     assert.equal(

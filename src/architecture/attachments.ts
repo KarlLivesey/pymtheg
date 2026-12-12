@@ -12,6 +12,7 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { compareText } from "../shared/order.js";
 import { externalSourceLabel } from "../storage/paths.js";
 import { importLocation } from "./import-locations.js";
+import { availableInventoryPath } from "./import-policy.js";
 
 export interface Attachment {
   path: string;
@@ -32,6 +33,7 @@ const record = (v: unknown): v is Record<string, unknown> =>
 /** The attachments the revision's import inventories record. */
 export function revisionAttachments(
   documents: readonly { path: string; text: string }[],
+  ownsInventory?: (sourceId: string, path: string) => boolean,
 ): Attachment[] {
   const found: Attachment[] = [];
   for (const document of documents) {
@@ -42,12 +44,6 @@ export function revisionAttachments(
     } catch {
       continue;
     }
-    // The inventory's name is its source's ID (withImportInventory).
-    const sourceId = decodeURIComponent(
-      document.path
-        .slice(".pymtheg-imports/".length)
-        .replace(/(?:-\d+)?\.json$/, ""),
-    );
     if (
       !record(inventory) ||
       inventory.schema !== "pymtheg.import/v1" ||
@@ -55,6 +51,20 @@ export function revisionAttachments(
       !Array.isArray(inventory.attachments)
     )
       continue;
+    // A numeric ending can be part of the ID. withImportInventory adds
+    // -2, -3, ... only when the imported paths already occupy earlier names.
+    const name = document.path.replace(/\.json$/, "");
+    const base = name.replace(/-\d+$/, "");
+    const prefix = ".pymtheg-imports/".length;
+    let sourceId = decodeURIComponent(name.slice(prefix));
+    if (
+      base !== name &&
+      Array.isArray(inventory.included) &&
+      availableInventoryPath(base, new Set(inventory.included)) ===
+        document.path &&
+      !ownsInventory?.(sourceId, document.path)
+    )
+      sourceId = decodeURIComponent(base.slice(prefix));
     for (const entry of inventory.attachments)
       if (
         record(entry) &&
