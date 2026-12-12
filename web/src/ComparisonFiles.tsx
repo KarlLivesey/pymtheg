@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
@@ -13,17 +13,20 @@ function sources(run: StudioRun) {
 export function ComparisonFiles({
   root,
   files,
+  query,
+  setQuery,
   current,
   previous,
   onInspect,
 }: {
   root: string | undefined;
   files: string[];
+  query: string;
+  setQuery: (query: string) => void;
   current: StudioRun;
   previous: StudioRun;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
-  const [query, setQuery] = useState("");
   const before = useMemo(() => sources(previous), [previous]);
   const after = useMemo(() => sources(current), [current]);
   const matches = useMemo(() => {
@@ -36,7 +39,7 @@ export function ComparisonFiles({
   }, [files, query, root]);
   return (
     <section aria-label="Changed files">
-      {files.length > 1 && (
+      {(files.length > 1 || query) && (
         <input
           type="search"
           className="search"

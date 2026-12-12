@@ -7,6 +7,37 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
+// Inspecting a previous snapshot temporarily selects that run. Reset the
+// controls only when Compare itself displays a different pair.
+export function useComparisonSettings(
+  active: boolean,
+  current: string | undefined,
+  baseline: string,
+) {
+  const defaults = {
+    current,
+    baseline,
+    showUnchanged: false,
+    showFiles: false,
+    fileQuery: "",
+  };
+  const [settings, setSettings] = useState(defaults);
+  if (
+    active &&
+    (current !== settings.current || baseline !== settings.baseline)
+  )
+    setSettings(defaults);
+  return {
+    ...settings,
+    setShowUnchanged: (showUnchanged: boolean) =>
+      setSettings({ ...settings, showUnchanged }),
+    setShowFiles: (showFiles: boolean) =>
+      setSettings({ ...settings, showFiles }),
+    setFileQuery: (fileQuery: string) =>
+      setSettings({ ...settings, fileQuery }),
+  };
+}
+
 export function useAnalysisSelection() {
   const contentRef = useRef<HTMLDivElement>(null);
   const revealAnalysis = useRef(false);
