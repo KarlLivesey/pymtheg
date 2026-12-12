@@ -84,6 +84,7 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     const status = await run("status");
     broken(status);
     assert.deepEqual(status.modules, index.modules);
+    assert.deepEqual(status.counts, index.counts);
     assert.deepEqual(status.staleFiles, []);
     const search = await run("search", "Leaf");
     broken(search);
@@ -324,6 +325,8 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       );
       const filtered = await executeGraph({ command: "index", root });
       assert.deepEqual(filtered.failedFiles, []);
+      assert.equal(filtered.counts.failed, 0);
+      assert.equal(filtered.counts.files, 2);
       const added = await executeGraph({
         command: "search",
         args: ["Added"],

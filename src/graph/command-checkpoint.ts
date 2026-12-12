@@ -32,11 +32,14 @@ export const zeroCounts = () => ({
   unresolved: 0,
   library: 0,
 });
-export function readMetadata(store: SqliteGraphStore | null): CommandMetadata {
+export function readMetadata(
+  store: SqliteGraphStore | null,
+  readCounts = graphStore.counts,
+): CommandMetadata {
   return {
     files: store ? graphStore.fileInventory(store) : [],
     contexts: store ? graphStore.contextInventory(store) : [],
-    counts: store ? graphStore.counts(store) : zeroCounts(),
+    counts: store ? readCounts(store) : zeroCounts(),
   };
 }
 /** Only a small metadata record is read on the warm path, never graph_files.body. */
