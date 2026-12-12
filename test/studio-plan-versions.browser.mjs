@@ -804,6 +804,13 @@ try {
       linked.getByRole("button", { name: "Re-index code" }),
     ).toHaveCount(0);
     await expect(linked).not.toContainText("code changed");
+    const previewTotal = linked.getByRole("button", {
+      name: "Preview source for linked total in app.ts",
+    });
+    await previewTotal.click();
+    await expect(linked.getByRole("region", { name: "Source" })).toContainText(
+      "return start(1);",
+    );
     const search = linked.getByRole("textbox", { name: "Find code to link" });
     await search.fill("start");
     const matches = linked.getByRole("list", { name: "Code to link" });
@@ -820,6 +827,11 @@ try {
     await expect(linked).toContainText("code changed");
     await expect(matches).toContainText("startFresh (function)");
     await expect(preview).toHaveCount(0);
+    await previewTotal.click();
+    await expect(linked.getByRole("region", { name: "Source" })).toContainText(
+      "return startFresh(2);",
+    );
+    await expect(linked).toContainText("code changed");
     await expect(
       matches.getByRole("button", { name: "Link start", exact: true }),
     ).toHaveCount(0);
