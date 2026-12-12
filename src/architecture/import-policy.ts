@@ -87,7 +87,7 @@ export function recordExclusion(ledger: ExclusionLedger, label: string) {
   if (ledger.labels.size < exclusionSample) ledger.labels.add(label);
   else ledger.omitted++;
 }
-function matches(path: string, pattern: string): boolean {
+function compilePattern(pattern: string) {
   const normalized = pattern.replace(/^\.\//, "").replace(/\/$/, "");
   if (
     !normalized ||
@@ -108,37 +108,28 @@ function matches(path: string, pattern: string): boolean {
     else if (character === "?") expression += "[^/]";
     else expression += character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
-  return new RegExp("^(?:" + expression + ")(?:/.*)?$").test(path);
+  return new RegExp("^(?:" + expression + ")(?:/.*)?$");
 }
-/** Whether a file is kept as an attachment by an attach pattern (every
- * pattern is checked, so an invalid one is reported). */
-export function attachedByPattern(path: string, options: DocumentSelection) {
+
+/** Compile and validate every pattern once per import, even if a file
+ * matches the first one or a folder is empty. */
+export function folderSelector(options: DocumentSelection) {
+  const excluded = options.exclude?.map(compilePattern);
+  const included = options.include?.map(compilePattern);
+  const attached = options.attach?.map(compilePattern);
   return (
-    options.attach?.map((pattern) => matches(path, pattern)).some(Boolean) ??
-    false
-  );
-}
-export function documentSkipReason(
-  path: string,
-  options: DocumentSelection = {},
-  defaultSelected = true,
-): SkipReason | undefined {
-  // Validate every pattern even when an earlier one matches.
-  const excluded = options.exclude
-    ?.map((pattern) => matches(path, pattern))
-    .some(Boolean);
-  const included = options.include
-    ?.map((pattern) => matches(path, pattern))
-    .some(Boolean);
-  if (excluded) return "excluded";
-  if (!textDocument(path)) return "unsupported-type";
-  if (
-    options.include !== undefined
-      ? !included
-      : !defaultSelected || options.file?.(path) === false
-  )
-    return "outside-selection";
-  return undefined;
+    path: string,
+    defaultSelected = true,
+  ): "document" | "attachment" | SkipReason => {
+    if (excluded?.some((pattern) => pattern.test(path))) return "excluded";
+    // Named attachments can be outside the text selection or of any type.
+    if (attached?.some((pattern) => pattern.test(path))) return "attachment";
+    if (!textDocument(path)) return "unsupported-type";
+    const selected = included
+      ? included.some((pattern) => pattern.test(path))
+      : defaultSelected && options.file?.(path) !== false;
+    return selected ? "document" : "outside-selection";
+  };
 }
 /** Private/runtime paths vary by transport and never belong to imported content. */
 function sourceExclusions(paths: readonly string[]) {
@@ -180,6 +171,7 @@ export function folderInventory(
   selection: "all-text" | "project-documents" = "all-text",
   options: DocumentSelection = {},
 ) {
+  const select = folderSelector(options);
   const included: string[] = [],
     attachments: string[] = [],
     excluded = exclusionLedger();
@@ -199,15 +191,13 @@ export function folderInventory(
       );
       continue;
     }
-    const reason = documentSkipReason(
+    const choice = select(
       entry.path,
-      options,
       selection !== "project-documents" || projectDocumentationPath(entry.path),
     );
-    // Named attachments may be outside the text selection. Exclusions win.
     if (
-      (reason !== "excluded" && attachedByPattern(entry.path, options)) ||
-      (!reason &&
+      choice === "attachment" ||
+      (choice === "document" &&
         options.attachLarge &&
         entry.bytes > architectureLimits.documentBytes)
     ) {
@@ -215,8 +205,8 @@ export function folderInventory(
       attachments.push(entry.path);
       continue;
     }
-    if (reason) {
-      recordSkipped(skipped, entry.path, reason);
+    if (choice !== "document") {
+      recordSkipped(skipped, entry.path, choice);
       // The saved ledger predates detailed reasons: preserve its scope-first
       // directory collapse and format label independently of the new report.
       const outsideFolder =

@@ -210,7 +210,7 @@ test("glob matching supports zero-depth **, ?, literals, and rejects escaping pa
   assert.throws(
     () =>
       folderInventory([{ path: "docs/legacy.md", bytes: 1 }], "all-text", {
-        include: ["../*"],
+        include: ["**/*.md", "../*"],
       }),
     /relative paths/,
   );

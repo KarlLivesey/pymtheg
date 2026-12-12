@@ -7,12 +7,11 @@ import { join, relative } from "node:path";
 import { compareText } from "../shared/order.js";
 import { decodeUtf8 } from "../shared/text.js";
 import {
-  attachedByPattern,
   checkAttachment,
   checkFolderSelection,
-  documentSkipReason,
   excludedDirectory,
   exclusionLedger,
+  folderSelector,
   recordExclusion,
   recordSkipped,
   skippedDocuments,
@@ -27,9 +26,7 @@ export async function readArchitectureFolder(
   selection: DocumentSelection = {},
 ) {
   selection.signal?.throwIfAborted();
-  // Validate patterns before discovery, including an empty source.
-  documentSkipReason("", selection);
-  attachedByPattern("", selection);
+  const select = folderSelector(selection);
   const root = await realpath(input).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT")
         throw Error(
@@ -64,19 +61,17 @@ export async function readArchitectureFolder(
   }
   let bytes = 0;
   async function readDocument(path: string, name: string) {
-    const reason = documentSkipReason(name, selection);
-    // Named as an attachment: kept by path, size and hash whatever its size
-    // or type; an excluded file stays out.
-    if (reason !== "excluded" && attachedByPattern(name, selection)) {
+    const choice = select(name);
+    if (choice === "attachment") {
       await attach(path, name, await stat(path));
       return;
     }
-    if (reason) {
+    if (choice !== "document") {
       skip(
         name,
-        reason,
+        choice,
         "file",
-        reason === "outside-selection" || reason === "excluded"
+        choice === "outside-selection" || choice === "excluded"
           ? "outside text-document import formats"
           : undefined,
       );
