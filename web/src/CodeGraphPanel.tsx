@@ -31,6 +31,7 @@ const sum = (edge: DrawnEdge) =>
   Object.values(edge.kinds).reduce((t, n) => t + n, 0);
 
 export function CodeGraphPanel({
+  linksPending,
   codeChanges,
   selected,
   nodes,
@@ -46,6 +47,7 @@ export function CodeGraphPanel({
   planItems,
   planning,
 }: {
+  linksPending: boolean;
   codeChanges: number;
   selected: PanelNode | null;
   nodes: DrawnNode[];
@@ -183,7 +185,9 @@ export function CodeGraphPanel({
       .filter((e) => e.from !== e.to)
       .sort((a, b) => sum(b) - sum(a))
       .slice(0, 6);
-    const isolated = ranked.filter((n) => !degree.get(n.id));
+    const isolated = linksPending
+      ? []
+      : ranked.filter((n) => !degree.get(n.id));
     return (
       <section className="code-graph-panel" aria-label="Level summary">
         {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
@@ -194,7 +198,7 @@ export function CodeGraphPanel({
           items={planning.items}
           onPlanned={(item) => planning.onChanged("plan:" + item)}
         />
-        <h2>Most connected</h2>
+        {!linksPending && <h2>Most connected</h2>}
         <ol className="code-graph-ranking">
           {ranked
             .filter((n) => degree.get(n.id))
@@ -268,11 +272,23 @@ export function CodeGraphPanel({
         <p role="status">This declaration is no longer in the code index.</p>
       </section>
     );
-  const fan = selected.type === "group" ? selected.fan : (detail?.fan ?? []);
+  // Folder counts arrive after the nodes. Files and declarations get
+  // their counts separately, with their detail. Only a known empty list
+  // means the selection is isolated.
+  const fan =
+    selected.type === "group"
+      ? linksPending
+        ? undefined
+        : selected.fan
+      : detail?.fan;
   const title =
     selected.type === "group"
       ? selected.node.label
-      : (detail?.name ?? (selected.type === "file" ? selected.path : ""));
+      : selected.type === "file"
+        ? (detail?.name ?? selected.path)
+        : (detail?.name ??
+          nodes.find((node) => node.id === selected.id)?.label ??
+          "Declaration");
   return (
     <section className="code-graph-panel" aria-label={`About ${title}`}>
       <h2>{title}</h2>
@@ -356,7 +372,7 @@ export function CodeGraphPanel({
             }}
           />
         )}
-        {selected.type !== "group" && (
+        {selected.type !== "group" && !error && (
           <section aria-label="Note">
             <h3>In the code</h3>
             <p className={detail?.note ? "code-graph-note" : "muted"}>
@@ -367,7 +383,7 @@ export function CodeGraphPanel({
           </section>
         )}
       </div>
-      <FanTable fan={fan} />
+      {fan && <FanTable fan={fan} />}
       {error && <p className="message error-message">{error}</p>}
       {source && <DeclarationSource source={source} />}
     </section>
