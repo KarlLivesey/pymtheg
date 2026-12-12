@@ -627,16 +627,16 @@ try {
   await expect(
     zones.getByRole("button", { name: /^Zone 61 / }),
   ).toBeInViewport();
+  const network = design.getByRole("button", { name: "Network", exact: true });
+  await network.click();
+  await expect(network).toBeInViewport({ ratio: 1 });
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).
   for (const view of ["Code graph", "Design graph"])
     for (const width of [360, 390, 425, 460]) {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.getByRole("button", { name: view, exact: true }).click();
-      if (view === "Design graph")
-        await design
-          .getByRole("button", { name: "Network", exact: true })
-          .click();
+      if (view === "Design graph") await network.click();
       await expect(page.locator(".code-graph-canvas")).toBeVisible();
       await page.setViewportSize({ width, height: 844 });
       const fit = await page.evaluate(() => {

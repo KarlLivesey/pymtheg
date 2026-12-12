@@ -374,11 +374,11 @@
 }
 @media (max-width: 700px) {
   /* Keep the selected group and its actions in view while the cards scroll. */
-  .app-shell:has(.design-board) {
+  .app-shell:has(.design-map:not([hidden]) .design-board) {
     height: 100dvh;
     min-height: 0;
   }
-  .main-workspace:has(.design-board) {
+  .main-workspace:has(.design-map:not([hidden]) .design-board) {
     flex: 1;
   }
 }

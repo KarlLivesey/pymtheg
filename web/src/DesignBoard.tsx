@@ -84,7 +84,9 @@ export function DesignBoard({
   const active = useRef<HTMLButtonElement>(null);
   const network = !!canvas;
   useEffect(() => {
-    if (!network) panel.current?.scrollTo(0, 0);
+    // In Network the node list can be below the canvas on a phone.
+    if (network) return;
+    panel.current?.scrollTo(0, 0);
     active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [shownId, network]);
 
