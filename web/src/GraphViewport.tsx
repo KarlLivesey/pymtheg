@@ -2,9 +2,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NODE_HEIGHT, NODE_WIDTH, type layout } from "./code-graph-layout";
 
-function fitted(width: number, graphWidth: number) {
-  const k = Math.min(1, width / graphWidth);
-  return { x: (width - graphWidth * k) / 2, y: 0, k };
+type Layout = ReturnType<typeof layout>;
+
+function fitted(area: HTMLDivElement, graph: Layout, whole: boolean) {
+  const width = area.clientWidth || graph.width;
+  const height = area.clientHeight || graph.height;
+  const k = Math.min(1, width / graph.width, whole ? height / graph.height : 1);
+  return { x: (width - graph.width * k) / 2, y: 0, k };
 }
 
 /** Pan and zoom change the transform. The parent supplies the drawing as
@@ -15,7 +19,7 @@ export function GraphViewport({
   onClear,
   children,
 }: {
-  placed: ReturnType<typeof layout>;
+  placed: Layout;
   selected: string | null;
   onClear: () => void;
   children: ReactNode;
@@ -24,11 +28,28 @@ export function GraphViewport({
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const panned = useRef(false);
-  // A new level starts fitted to the panel.
+  // Open at a readable width. Fit gives an overview even for a long chain.
   useEffect(() => {
-    const width = box.current?.clientWidth ?? placed.width;
-    setView(fitted(width, placed.width));
+    if (box.current) setView(fitted(box.current, placed, false));
   }, [placed]);
+
+  function zoom(factor: number, point?: { x: number; y: number }) {
+    const area = box.current;
+    if (!area) return;
+    // Buttons follow the top-centred layout. Wheel zoom follows the pointer.
+    const anchor = point ?? { x: area.clientWidth / 2, y: 0 };
+    const minimum = Math.min(0.2, fitted(area, placed, true).k);
+    setView((v) => {
+      // After a resize, zooming out must never enlarge a previously fitted graph.
+      const k = Math.min(3, Math.max(Math.min(minimum, v.k), v.k * factor));
+      return {
+        k,
+        x: anchor.x - ((anchor.x - v.x) * k) / v.k,
+        y: anchor.y - ((anchor.y - v.y) * k) / v.k,
+      };
+    });
+  }
+
   // A node chosen elsewhere (search, ranking) is brought into view.
   useEffect(() => {
     const p = selected ? placed.positions.get(selected) : undefined;
@@ -56,17 +77,10 @@ export function GraphViewport({
       ref={box}
       className="code-graph-canvas"
       onWheel={(e) => {
-        const rect = box.current!.getBoundingClientRect();
-        const k = Math.min(
-          3,
-          Math.max(0.2, view.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15)),
-        );
-        const px = e.clientX - rect.left,
-          py = e.clientY - rect.top;
-        setView({
-          k,
-          x: px - ((px - view.x) * k) / view.k,
-          y: py - ((py - view.y) * k) / view.k,
+        const rect = e.currentTarget.getBoundingClientRect();
+        zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
         });
       }}
       onPointerDown={(e) => {
@@ -121,25 +135,20 @@ export function GraphViewport({
         </g>
       </svg>
       <div className="code-graph-zoom">
-        <button
-          type="button"
-          aria-label="Zoom in"
-          onClick={() => setView({ ...view, k: Math.min(3, view.k * 1.25) })}
-        >
+        <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)}>
           +
         </button>
         <button
           type="button"
           aria-label="Zoom out"
-          onClick={() => setView({ ...view, k: Math.max(0.2, view.k / 1.25) })}
+          onClick={() => zoom(1 / 1.25)}
         >
           −
         </button>
         <button
           type="button"
           onClick={() => {
-            const width = box.current?.clientWidth ?? placed.width;
-            setView(fitted(width, placed.width));
+            if (box.current) setView(fitted(box.current, placed, true));
           }}
         >
           Fit
