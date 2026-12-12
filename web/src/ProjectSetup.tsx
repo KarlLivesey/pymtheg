@@ -7,8 +7,25 @@ import {
 import type { WorkspaceIdentity } from "../../src/shared/workspace";
 import { api, ApiError } from "./api";
 import { ImportConflicts } from "./ImportConflicts";
+import { ImportPaths } from "./ImportPaths";
 import type { z } from "zod";
 import type { importResolutionSchema } from "../../src/architecture/schema";
+
+function SetupPaths({ title, paths }: { title: string; paths: string[] }) {
+  if (!paths.length) return null;
+  if (paths.length > 20) return <ImportPaths title={title} paths={paths} />;
+  return (
+    <div>
+      <strong>{title}</strong>
+      <ul>
+        {paths.map((path) => (
+          <li key={path}>{path}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ProjectSetup({
   name,
   workspace,
@@ -147,7 +164,10 @@ export function ProjectSetup({
         )}
         {error && <p role="alert">{error}</p>}
         {docs && (
-          <section aria-label="Existing documentation">
+          <section
+            aria-label="Existing documentation"
+            key={docs.previewToken ?? docs.revision}
+          >
             {docs.status === "none" ? (
               <p>
                 Your workspace is ready. There are no existing design documents
@@ -183,48 +203,29 @@ export function ProjectSetup({
                         ? `${docs.changes.added.length} added, ${docs.changes.changed.length} changed, ${docs.changes.removed.length} removed.`
                         : `Importing would add ${docs.changes.added.length}, change ${docs.changes.changed.length} and remove ${docs.changes.removed.length}.`}
                     </p>
-                    {(["added", "changed", "removed"] as const).map(
-                      (kind) =>
-                        docs.changes![kind].length > 0 && (
-                          <div key={kind}>
-                            <strong>
-                              {
-                                (docs.status === "imported"
-                                  ? {
-                                      added: "Added",
-                                      changed: "Changed",
-                                      removed: "Removed",
-                                    }
-                                  : {
-                                      added: "Would add",
-                                      changed: "Would change",
-                                      removed: "Would remove",
-                                    })[kind]
-                              }
-                            </strong>
-                            <ul>
-                              {docs.changes![kind].slice(0, 20).map((path) => (
-                                <li key={path}>{path}</li>
-                              ))}
-                            </ul>
-                            {docs.changes![kind].length > 20 && (
-                              <p>
-                                {docs.changes![kind].length - 20} more {kind}{" "}
-                                paths; the full preview retains them.
-                              </p>
-                            )}
-                          </div>
-                        ),
-                    )}
+                    <SetupPaths
+                      title={docs.status === "imported" ? "Added" : "Would add"}
+                      paths={docs.changes.added}
+                    />
+                    <SetupPaths
+                      title={
+                        docs.status === "imported" ? "Changed" : "Would change"
+                      }
+                      paths={docs.changes.changed}
+                    />
+                    <SetupPaths
+                      title={
+                        docs.status === "imported" ? "Removed" : "Would remove"
+                      }
+                      paths={docs.changes.removed}
+                    />
                   </section>
                 )}
-                <ul>
-                  {docs.files?.slice(0, 20).map((file) => (
-                    <li key={file}>{file}</li>
-                  ))}
-                </ul>
-                {(docs.total ?? 0) > 20 && (
-                  <p>Showing the first 20 document paths.</p>
+                {docs.files && (
+                  <SetupPaths title="Discovered documents" paths={docs.files} />
+                )}
+                {docs.filesTruncated && (
+                  <p>Showing the first {docs.files?.length} document paths.</p>
                 )}
                 {docs.warnings?.map((warning, i) => (
                   <p key={i}>{warning}</p>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
 import { workspaceSchema } from "./workspace.js";
+import { architectureLimits } from "../architecture/limits.js";
 import { importPreviewSchema } from "../architecture/schema.js";
 export const projectSetupSchema = z.object({
   root: z.string(),
@@ -23,7 +24,7 @@ export const projectSetupSchema = z.object({
     previewToken: z.string().optional(),
     review: importPreviewSchema.optional(),
     total: z.number().int().nonnegative().optional(),
-    files: z.array(z.string()).max(100).optional(),
+    files: z.array(z.string()).max(architectureLimits.maxDocuments).optional(),
     filesTruncated: z.boolean().optional(),
     message: z.string().optional(),
     warnings: z.array(z.string()).optional(),
