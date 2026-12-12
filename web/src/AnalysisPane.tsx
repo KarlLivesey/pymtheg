@@ -258,6 +258,7 @@ export function AnalysisPane({
         )}
         {tab === "findings" && (
           <FindingsView
+            root={project?.root}
             report={report}
             file={file}
             filter={filter}

@@ -202,8 +202,9 @@ History exports a versioned report, optionally including source text. Paths,
 assumptions and trace values remain in source-free exports; review them before
 sharing. Imported reports are labelled historical/imported; they have not been
 rerun or authenticated by this workspace. Invalid report schemas are rejected.
-Evidence links show the file, line and column. If a recorded location cannot
-be opened, Evidence shows the file and offset with “source unavailable”.
+Findings and Evidence links show the file, line and column. If a recorded
+location cannot be opened, both views show the file and offset with
+“source unavailable”.
 A completed session means that the tool finished, not that every design property
 was proved. Engine failures, unsupported features, cancellation and timeouts
 remain explicit in Evidence. The GUI and CLI use the same compiler and built-in

@@ -8,6 +8,7 @@ import type { Span } from "../../src/shared/identity";
 import { basename } from "./app-helpers";
 import { FindingCard } from "./FindingCard";
 import { AnalysisList } from "./AnalysisList";
+import { snapshotSource } from "./useSnapshotLocation";
 
 function FindingList({
   label,
@@ -34,6 +35,7 @@ function FindingList({
 }
 
 export function FindingsView({
+  root,
   report,
   file,
   filter,
@@ -43,6 +45,7 @@ export function FindingsView({
   onJump,
   onCheck,
 }: {
+  root: string | undefined;
   report: Report | null;
   file: string;
   filter: string;
@@ -70,8 +73,11 @@ export function FindingsView({
     [report, filter, query],
   );
   const explain = useMemo(
-    () => (report ? findingPresenter(report) : null),
-    [report],
+    () =>
+      report
+        ? findingPresenter(report, snapshotSource(root, report.snapshot.files))
+        : null,
+    [report, root],
   );
   return (
     <>
