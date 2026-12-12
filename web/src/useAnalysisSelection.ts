@@ -33,11 +33,18 @@ export function useAnalysisSelection() {
     }
     setTab(id);
   }
+  function compareWith(runId: string) {
+    setBaseline(runId);
+    // The History action disappears on navigation, so move focus on desktop too.
+    revealAnalysis.current = true;
+    setTab("compare");
+  }
   return {
     contentRef,
     tab,
     setTab,
     selectTab,
+    compareWith,
     query,
     setQuery,
     filter,

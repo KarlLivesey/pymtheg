@@ -8,6 +8,7 @@ export function HistoryView({
   runs,
   current,
   onInspect,
+  onCompare,
   includeSource,
   onIncludeSource,
   onExport,
@@ -15,6 +16,7 @@ export function HistoryView({
   runs: StudioRun[];
   current: StudioRun | null;
   onInspect: (run: StudioRun) => void;
+  onCompare: (runId: string) => void;
   includeSource: boolean;
   onIncludeSource: (include: boolean) => void;
   onExport: () => void;
@@ -33,6 +35,7 @@ export function HistoryView({
           <li key={r.id}>
             <button
               className={`history-card ${r.id === current?.id ? "selected" : ""}`}
+              aria-current={r.id === current?.id || undefined}
               onClick={() => onInspect(r)}
             >
               <span className="history-icon">◷</span>
@@ -45,6 +48,15 @@ export function HistoryView({
               </span>
               <span className="badge">{r.status}</span>
             </button>
+            {report && r.report && r.id !== current?.id && (
+              <button
+                className="text-link"
+                aria-label={`Compare with current: ${basename(r.request.file)}, ${r.request.kind}, revision ${r.request.revision}`}
+                onClick={() => onCompare(r.id)}
+              >
+                Compare with current
+              </button>
+            )}
           </li>
         ))}
       </ul>
