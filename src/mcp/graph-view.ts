@@ -624,15 +624,18 @@ export function page(
       contentHash: createHash("sha256").update(text).digest("hex"),
     };
   }
-  const all = view.tables[section]!.filter(
-    (r) =>
-      !ref ||
-      r.link === ref ||
-      r.frontier === ref ||
-      r.symbol === ref ||
-      r.ref === ref ||
-      r.code === ref,
-  );
+  // An ordinary page can slice the stored rows without copying the section.
+  const rows = view.tables[section]!;
+  const all = ref
+    ? rows.filter(
+        (r) =>
+          r.link === ref ||
+          r.frontier === ref ||
+          r.symbol === ref ||
+          r.ref === ref ||
+          r.code === ref,
+      )
+    : rows;
   if (offset > all.length)
     throw Error("Offset exceeds this section; use nextOffset.");
   const items = [];

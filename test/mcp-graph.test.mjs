@@ -46,6 +46,12 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
     const search = await s.graph("search", "leaf");
     const symbols = await search.page("symbols");
     assert.equal(symbols.items.length, 3);
+    const middle = await search.page("symbols", { offset: 1, limit: 1 });
+    assert.deepEqual(middle.items, [symbols.items[1]]);
+    assert.equal(middle.nextOffset, 2);
+    const byRef = await search.page("symbols", { ref: symbols.items[1].ref });
+    assert.deepEqual(byRef.items, middle.items);
+    assert.equal(byRef.nextOffset, null);
     for (const symbol of symbols.items) {
       assert.match(symbol.at, /:\d+:\d+$/);
       assert.match(symbol.ref, /^symbol:[a-f0-9]{64}$/);
