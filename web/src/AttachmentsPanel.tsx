@@ -25,6 +25,10 @@ const pageSchema = z.object({
 });
 type Attachment = z.infer<typeof attachmentSchema>;
 
+// A page can end early to avoid splitting a UTF-8 character. Keep only
+// the offsets we visited so going back checks the file again.
+type PagePosition = { offset: number; previous?: PagePosition };
+
 const stateText = {
   present: "present",
   changed: "changed since the import",
@@ -41,7 +45,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
   const [attachments, setAttachments] = useState<Attachment[] | null>(null);
   const [selection, select] = useState<{
     attachment: Attachment;
-    offset: number;
+    position?: PagePosition;
   }>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -70,16 +74,25 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         path: selection.attachment.path,
       }).toString()
     : "";
+  const position: PagePosition = selection?.position ?? { offset: 0 };
   const read = usePanelRead<unknown>(
-    selection ? file + "&offset=" + selection.offset : "",
+    selection ? file + "&offset=" + position.offset : "",
     selection ?? revision,
     revision,
     file,
   );
   const busy = !!selection && read.data === undefined && !read.error;
-  const data = busy && selection.offset ? read.last : read.data;
+  const data = busy && selection.position ? read.last : read.data;
   const result = data === undefined ? undefined : pageSchema.safeParse(data);
   const page = result?.data;
+  const next =
+    page?.nextByteOffset == null
+      ? undefined
+      : { offset: page.nextByteOffset, previous: position };
+  function move(target?: PagePosition) {
+    if (selection && target && !busy)
+      select({ ...selection, position: target });
+  }
   const pageError = read.error || (!busy && result?.error?.message);
   if (!attachments?.length) return error ? <p role="alert">{error}</p> : null;
   return (
@@ -95,7 +108,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
             key={a.sourceId + "\0" + a.path}
             className="architecture-row"
             aria-current={selection?.attachment === a || undefined}
-            onClick={() => select({ attachment: a, offset: 0 })}
+            onClick={() => select({ attachment: a })}
           >
             <strong>{a.path}</strong>
             <small>
@@ -117,21 +130,27 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
               </p>
             ) : (
               <>
-                <p className="muted">
+                <p className="muted" role="status">
                   From byte {(page.byteOffset ?? 0).toLocaleString()}
                 </p>
-                <pre>{page.text}</pre>
-                {page.nextByteOffset != null && (
-                  <button
-                    className="button secondary"
-                    aria-disabled={busy}
-                    onClick={() => {
-                      if (!busy && page.nextByteOffset != null)
-                        select({ ...selection, offset: page.nextByteOffset });
-                    }}
-                  >
-                    Next page
-                  </button>
+                <pre key={page.byteOffset}>{page.text}</pre>
+                {(!!page.byteOffset || next) && (
+                  <div className="attachment-pager">
+                    <button
+                      className="button secondary"
+                      aria-disabled={busy || !position.previous}
+                      onClick={() => move(position.previous)}
+                    >
+                      Previous page
+                    </button>
+                    <button
+                      className="button secondary"
+                      aria-disabled={busy || !next}
+                      onClick={() => move(next)}
+                    >
+                      Next page
+                    </button>
+                  </div>
                 )}
               </>
             )}
