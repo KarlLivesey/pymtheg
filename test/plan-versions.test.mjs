@@ -3682,6 +3682,12 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     await score("Q1", "carol", 4);
     await score("D1", "bob", 5);
     const gated = await score("D1", "carol", 1);
+    const disputed = await reviewAnswer(
+      options,
+      { op: "status", gate: "design" },
+      { offset: 0, limit: 10 },
+    );
+    assert.equal(disputed.revision, gated.checkpoint);
     await design("# Design\n\n## R14 Keep data {#keep-data}\n\nChanged.\n");
     await imported("--allow-broken-links");
     const [after] = (await reviewStatus({ ...options, gate: "design" })).gates;
