@@ -241,7 +241,22 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
         settleDependencies: settle,
         signal,
         session,
-        progress: (progress) => port.post({ kind: "progress", id, progress }),
+        progress: (progress) => {
+          // Auto-sync keeps only the latest progress for polling. Comparing
+          // even unchanged files sends a message each, so report the first
+          // file, every 64th and the last on large inventories.
+          const { phase, done, total } = progress;
+          if (
+            request.command === "sync" &&
+            phase === "inventory" &&
+            total > 64 &&
+            done > 1 &&
+            done < total &&
+            done % 64 !== 0
+          )
+            return;
+          port.post({ kind: "progress", id, progress });
+        },
         onModuleCall: (inside) => {
           Atomics.store(
             control,
