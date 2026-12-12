@@ -7,6 +7,7 @@ import {
   type VersionPage,
   type VersionItem,
 } from "./useVersionItems";
+import { VersionDrift } from "./VersionDrift";
 import { NextToBuild } from "./NextToBuild";
 import { PlanVersionPicker } from "./PlanVersionPicker";
 import { ReviewGates } from "./ReviewGates";
@@ -53,18 +54,6 @@ interface Status {
   version: Version | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
 }
-interface Drift {
-  compared: number;
-  unplanned: {
-    from: string;
-    to: string;
-    via: { from: string; to: string; kind: string }[];
-  }[];
-  missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
-  unconfirmed: { from: string; to: string; kind: string; reason: string }[];
-  /** The listed records' titles, by record ID. */
-  titles?: Record<string, string>;
-}
 
 /** A question is answered (built) by the decision that satisfies it. */
 const questionLabel: Record<string, string> = {
@@ -106,9 +95,6 @@ export function PlanVersionsPanel({
 }) {
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
-  const [drift, setDrift] = useState<Drift | null>(null);
-  // Drift names records by title (by ID when the record has none).
-  const named = (id: string) => drift?.titles?.[id] ?? id.replace(/^plan:/, "");
   const [error, setError] = useState("");
   // A failed read can be retried separately from a failed save.
   const [readError, setReadError] = useState("");
@@ -134,17 +120,13 @@ export function PlanVersionsPanel({
   const read = async () => {
     const version = shownFor.current;
     try {
-      const [s, d] = await Promise.all([
-        api(
-          "plan-versions" +
-            (version ? "?version=" + encodeURIComponent(version) : ""),
-        ),
-        api("plan-versions/drift"),
-      ]);
+      const result = await api(
+        "plan-versions" +
+          (version ? "?version=" + encodeURIComponent(version) : ""),
+      );
       // Another version was chosen meanwhile: read that one.
       if (version !== shownFor.current) return false;
-      setStatus(s as Status);
-      setDrift(d as Drift);
+      setStatus(result as Status);
       setReads((r) => r + 1);
       setReadError("");
     } catch (e) {
@@ -633,49 +615,7 @@ export function PlanVersionsPanel({
         />
       )}
       <ReviewGates reads={reads} />
-      {drift ? (
-        <section aria-labelledby="plan-drift-heading">
-          <h3 id="plan-drift-heading">Drift</h3>
-          <p className="muted">
-            {drift.compared} planned connection
-            {drift.compared === 1 ? "" : "s"} between built records compared.
-          </p>
-          {!drift.unplanned.length &&
-          !drift.missing.length &&
-          !drift.unconfirmed.length ? (
-            <p>
-              {drift.compared
-                ? "No drift: the code and the plan connect the same records."
-                : "Nothing to compare yet: drift needs planned connections between built records."}
-            </p>
-          ) : (
-            <ul aria-label="Drift">
-              {drift.unplanned.map((d) => (
-                <li key={"u" + d.from + d.to}>
-                  Not in the plan: {named(d.from)} – {named(d.to)} (
-                  {d.via
-                    .map((x) => `${x.kind}: ${x.from} → ${x.to}`)
-                    .join("; ")}
-                  )
-                </li>
-              ))}
-              {drift.missing.map((d) => (
-                <li key={"m" + d.from + d.to}>
-                  Not in the code: {named(d.from)} {d.kind} {named(d.to)}
-                  {d.codeKinds &&
-                    ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
-                </li>
-              ))}
-              {drift.unconfirmed.map((d) => (
-                <li key={"c" + d.from + d.to}>
-                  Cannot confirm: {named(d.from)} {d.kind} {named(d.to)} (
-                  {d.reason})
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
+      {status && <VersionDrift reads={reads} />}
     </section>
   );
 }
