@@ -1,37 +1,23 @@
 // SPDX-License-Identifier: MIT
-import { useMemo } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
-import type { Report } from "../../src/reporting/report";
+export interface DependencyGraph {
+  incoming: Map<string, Set<string>>;
+  outgoing: Map<string, Set<string>>;
+  nodes: Map<string, SymbolView>;
+}
 export function DependencyMap({
   symbols,
-  edges,
+  graph,
   selected,
   onSelect,
   onOpen,
 }: {
   symbols: SymbolView[];
-  edges: Report["dependencies"];
+  graph: DependencyGraph;
   selected: string;
   onSelect: (id: string) => void;
   onOpen: (symbol: SymbolView) => void;
 }) {
-  const graph = useMemo(() => {
-    const incoming = new Map<string, Set<string>>(),
-      outgoing = new Map<string, Set<string>>();
-    for (const edge of edges) {
-      const a = incoming.get(edge.to) ?? new Set<string>();
-      a.add(edge.from);
-      incoming.set(edge.to, a);
-      const b = outgoing.get(edge.from) ?? new Set<string>();
-      b.add(edge.to);
-      outgoing.set(edge.from, b);
-    }
-    return {
-      incoming,
-      outgoing,
-      nodes: new Map(symbols.map((s) => [s.id, s])),
-    };
-  }, [edges, symbols]);
   const root =
     graph.nodes.get(selected) ??
     symbols.find((s) => s.kind === "flow") ??
