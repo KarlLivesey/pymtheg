@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
+import type { SearchHit } from "../../src/studio/code-graph-detail";
 import { CodeLinkActions } from "./CodeLinkActions";
 import { api } from "./api";
 
-interface Hit {
-  node: { type: string; id: string };
-  name: string;
-  kind: string;
-  file: string;
-}
+type Hit = SearchHit & { node: { type: "symbol"; id: string } };
 
 /** Find a declaration in the code graph and link it to a planning record. */
 export function LinkCodeSearch({
@@ -26,9 +22,12 @@ export function LinkCodeSearch({
 }) {
   // A new search or index replaces the hits, closing the old preview.
   const [preview, setPreview] = useState<Hit | null>(null);
+  const [bySelector, setBySelector] = useState(false);
+  const scope = bySelector ? "selector" : "declarations";
   const [query, setQuery] = useState(""),
     [found, setFound] = useState<{
       readKey: string;
+      scope: typeof scope;
       text: string;
       hits: Hit[];
       error?: string;
@@ -41,7 +40,7 @@ export function LinkCodeSearch({
     const abort = new AbortController();
     const timer = setTimeout(() => {
       api(
-        "code-graph/search?scope=declarations&text=" + encodeURIComponent(text),
+        `code-graph/search?scope=${scope}&text=${encodeURIComponent(text)}`,
         undefined,
         abort.signal,
       )
@@ -49,9 +48,12 @@ export function LinkCodeSearch({
           if (!abort.signal.aborted)
             setFound({
               readKey,
+              scope,
               text,
               hits: Array.isArray(value)
-                ? (value as Hit[]).filter((h) => h.node.type === "symbol")
+                ? (value as SearchHit[]).filter(
+                    (h): h is Hit => h.node.type === "symbol",
+                  )
                 : [],
             });
         })
@@ -59,6 +61,7 @@ export function LinkCodeSearch({
           if (!abort.signal.aborted)
             setFound({
               readKey,
+              scope,
               text,
               hits: [],
               error: e instanceof Error ? e.message : String(e),
@@ -69,9 +72,11 @@ export function LinkCodeSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text, readKey]);
+  }, [text, readKey, scope]);
   const current =
-    found?.readKey === readKey && found.text === text ? found : null;
+    found?.readKey === readKey && found.scope === scope && found.text === text
+      ? found
+      : null;
   const hits = current?.hits ?? [];
   async function link(hit: Hit) {
     setBusy(true);
@@ -101,7 +106,11 @@ export function LinkCodeSearch({
           className="text-input"
           aria-label="Find code to link"
           value={query}
-          placeholder="Search names and notes"
+          placeholder={
+            bySelector
+              ? "Symbol ID, name or path:line:column"
+              : "Search names and notes"
+          }
           disabled={busy}
           onChange={(e) => {
             if (e.target.value.trim() !== text) setFound(null);
@@ -109,20 +118,36 @@ export function LinkCodeSearch({
           }}
         />
       </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={bySelector}
+          disabled={busy}
+          onChange={(e) => {
+            setFound(null);
+            setBySelector(e.target.checked);
+          }}
+        />{" "}
+        Use a graph selector
+      </label>
       {!!hits.length && (
         <ul aria-label="Code to link">
           {hits.map((hit) => (
             <li key={hit.node.id}>
-              <code>{hit.name}</code> ({hit.kind}) in <code>{hit.file}</code>{" "}
+              <code>{hit.name}</code> ({hit.kind}) in{" "}
+              <code>{hit.at ?? hit.file}</code>{" "}
               <CodeLinkActions
                 id={hit.node.id}
-                label={`${hit.name} in ${hit.file}`}
+                label={`${hit.name} in ${hit.at ?? hit.file}`}
                 open={preview === hit}
                 onToggle={() => setPreview(preview === hit ? null : hit)}
               >
                 <button
                   type="button"
                   className="button secondary"
+                  aria-label={
+                    hit.at ? `Link ${hit.name} in ${hit.at}` : undefined
+                  }
                   disabled={busy}
                   onClick={() => void link(hit)}
                 >

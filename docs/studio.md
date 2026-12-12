@@ -251,7 +251,9 @@ declaration, a suggestion or a **Link code** search result. For changed or
 moved code, the preview shows the current declaration without accepting it.
 Choose **Open in code graph** on a linked declaration to explore its file
 and calls. Return to **Architecture** to continue with the same record.
-You can search by name or by a phrase in a note.
+In **Link code**, search names and notes or check **Use a graph selector**
+to paste a copied symbol ID, qualified name or `path:line[:column]`.
+Choose **Link** on the matching declaration to add it.
 `pymtheg link check` re-indexes.
 
 Needs attention lists missing acceptance checks, broken targets and evidence
