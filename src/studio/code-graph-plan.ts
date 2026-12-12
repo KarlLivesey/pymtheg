@@ -123,7 +123,10 @@ export async function planLevel(
   const result = empty();
   /** Where each item shown here is: its node key, or `plan:<id>`. */
   const holder = new Map<string, string>();
-  let folderOf: ((paths: string[]) => string | undefined) | undefined;
+  type PathsOf = (item: string) => string[];
+  let folderOf:
+    | ((item: string, pathsOf: PathsOf) => string | undefined)
+    | undefined;
   const tag = (node: string, item: PlanVersionItem) => {
     const entry = (result.nodes[node] ??= { items: 0, built: 0, list: [] });
     if (entry.list.length < NODE_LIST) entry.list.push(item);
@@ -198,14 +201,21 @@ export async function planLevel(
     // unlisted one, the last matching child wins, just as in tag().
     if (overflow) {
       const order = new Map(level.nodes.map((node, i) => [node, i]));
-      folderOf = (files) => {
+      // Connections often share endpoints. Within this scan, remember one
+      // page of answers, including items outside the visible folders.
+      const folders = new Map<string, string | undefined>();
+      folderOf = (item, pathsOf) => {
+        if (folders.has(item)) return folders.get(item);
         let last = -1;
-        for (const file of files) {
+        for (const file of pathsOf(item)) {
           if (!file.startsWith(prefix)) continue;
           const node = file.slice(prefix.length).split("/")[0]!;
           if (result.nodes[node]) last = Math.max(last, order.get(node) ?? -1);
         }
-        return level.nodes[last];
+        const node = level.nodes[last];
+        if (folders.size >= PAGE) folders.clear();
+        folders.set(item, node);
+        return node;
       };
     } else {
       for (const [item, node] of extra)
@@ -322,12 +332,12 @@ export async function planLevel(
     source: string,
     target: string,
     kind: string,
-    pathsOf: (item: string) => string[],
+    pathsOf: PathsOf,
   ) => {
     if (kind === "part-of") return;
-    const from = holder.get(source) ?? folderOf?.(pathsOf(source));
+    const from = holder.get(source) ?? folderOf?.(source, pathsOf);
     if (!from) return;
-    const to = holder.get(target) ?? folderOf?.(pathsOf(target));
+    const to = holder.get(target) ?? folderOf?.(target, pathsOf);
     if (!to || from === to) return;
     const key = from + "\u0000" + to;
     const edge = joined.get(key) ?? { from, to, kinds: {} };
