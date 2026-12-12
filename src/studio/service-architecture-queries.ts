@@ -659,10 +659,22 @@ async function recordedAttachments(
   if (!store) throw new StudioError(404, "No architecture has been imported");
   if (!storeHasRevision(store, revision))
     throw new StudioError(404, "Architecture revision not found");
+  // Only a possible inventory name collision needs the source registry.
+  let registry: ReturnType<typeof sourceRegistry> | undefined;
   return revisionAttachments(
     storeDocumentPaths(store, revision)
       .filter((path) => path.startsWith(".pymtheg-imports/"))
       .map((path) => readStoreDocument(store, revision, path)),
+    (id, path) => {
+      registry ??= sourceRegistry(
+        storeHasDocument(store, sourceRegistryPath, revision)
+          ? [readStoreDocument(store, revision, sourceRegistryPath)]
+          : [],
+      );
+      return registry.sources.some(
+        (s) => s.id === id && s.documents.some((d) => d.path === path),
+      );
+    },
   );
 }
 /** A collapsed attachment list needs only the revision's recorded count. */

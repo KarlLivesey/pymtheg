@@ -243,6 +243,16 @@ export function folderInventory(
     skipped,
   };
 }
+/** First unused inventory name for an encoded source path without .json. */
+export function availableInventoryPath(
+  base: string,
+  used: ReadonlySet<string>,
+) {
+  let path = base + ".json",
+    suffix = 2;
+  while (used.has(path)) path = `${base}-${suffix++}.json`;
+  return path;
+}
 export function withImportInventory(
   documents: ArchitectureDocument[],
   source: string,
@@ -257,9 +267,7 @@ export function withImportInventory(
   const base = `.pymtheg-imports/${encodeURIComponent(sourceId)}`;
   if (base.length + 5 > 4096)
     throw Error("Source identifier is too long for an inventory path");
-  let path = base + ".json",
-    suffix = 2;
-  while (used.has(path)) path = `${base}-${suffix++}.json`;
+  const path = availableInventoryPath(base, used);
   return [
     ...documents,
     {
