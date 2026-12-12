@@ -16,6 +16,13 @@ export interface ExplainedFinding extends Finding {
   location: SourceLocation;
   relatedLocations: SourceLocation[];
 }
+
+// Related files have their own results and share the captured source locations.
+function* findingResults(report: Report) {
+  yield* report.results;
+  if (report.consumers?.diagnostics.length) yield* report.consumers.results;
+}
+
 export function findingPresenter(report: Report) {
   const sources = new Map(
     report.snapshot.files.map((s) => {
@@ -47,7 +54,7 @@ export function findingPresenter(report: Report) {
   const key = (d: Finding) =>
     JSON.stringify([d.code, d.span.file, d.span.start, d.message]);
   const evidence = new Map<string, Set<string>>();
-  for (const result of report.results)
+  for (const result of findingResults(report))
     for (const diagnostic of result.diagnostics) {
       const id = key(diagnostic),
         notes = evidence.get(id) ?? new Set<string>();

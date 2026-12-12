@@ -5,6 +5,7 @@ import { mkdtemp, writeFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyseFile } from "../dist/analysis/index.js";
+import { findingPresenter } from "../dist/reporting/explain.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
 async function fixture(fn) {
   const root = await mkdtemp(join(tmpdir(), "pym-related-"));
@@ -126,6 +127,12 @@ test("selected checks separate real consumer findings from unrelated declaration
     assert.ok(
       run.report.consumers.results.some((p) =>
         p.propertyId.includes("#checkout/"),
+      ),
+    );
+    const explain = findingPresenter(run.report);
+    assert.ok(
+      run.report.consumers.diagnostics.some((d) =>
+        explain(d).evidenceNote.includes("incomplete"),
       ),
     );
     assert.ok(
