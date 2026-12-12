@@ -2,6 +2,8 @@
 // One node of Studio's code graph in detail: its links in and out counted by
 // kind and class, its note, and its stored source. Every count is an indexed
 // SQL aggregate of the node's own links.
+import { selectSymbols } from "../graph/command-queries-select.js";
+import { queryView } from "../graph/command-queries-view.js";
 import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
@@ -44,7 +46,7 @@ export interface SymbolSource {
   text: string;
   truncated: boolean;
 }
-export type GraphSearchScope = "all" | "files" | "names" | "notes";
+export type GraphSearchScope = "all" | "files" | "names" | "notes" | "selector";
 /** Linking code uses both declaration names and notes, without file paths. */
 export type SearchScope = GraphSearchScope | "declarations";
 export interface SearchHit {
@@ -52,6 +54,8 @@ export interface SearchHit {
   name: string;
   kind: string;
   file: string;
+  /** Start of a selector match in the stored source. */
+  at?: string;
 }
 
 const SOURCE_LINES = 400,
@@ -272,6 +276,18 @@ export function searchNodes(
   scope: SearchScope = "all",
 ): SearchHit[] {
   if (!text.trim()) return [];
+  if (scope === "selector") {
+    const view = queryView(store, SEARCH_LIMIT);
+    return selectSymbols(store, view, text, SEARCH_LIMIT)
+      .slice(0, SEARCH_LIMIT)
+      .map((s) => ({
+        node: { type: "symbol", id: s.id },
+        name: s.identity || s.name,
+        kind: s.kind,
+        file: s.file,
+        at: `${s.file}:${s.line}:${s.column}`,
+      }));
+  }
   if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
   if (scope === "notes") return matchingNotes(store, text);
   const names = matchingNames(store, text);

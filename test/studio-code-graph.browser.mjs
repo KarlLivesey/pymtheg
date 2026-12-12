@@ -84,6 +84,14 @@ try {
   await scope.selectOption("notes");
   await search.fill("sums item prices");
   await expect(results).toContainText("ComputeTotal");
+  await scope.selectOption("selector");
+  await search.fill("service/pricing/total.go:4:6");
+  await expect(results).toContainText("ComputeTotal");
+  await search.press("Enter");
+  await expect(graph.locator(".code-graph-source")).toContainText(
+    "func ComputeTotal",
+  );
+  await back.click();
   await scope.selectOption("all");
   // A field folded into its type on the canvas still has its own source.
   await search.fill("items");

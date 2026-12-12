@@ -11,6 +11,7 @@ const scopes: Record<GraphSearchScope, string> = {
   names: "Names",
   files: "Files",
   notes: "Notes",
+  selector: "Selector",
 };
 
 /** Keep typing and navigating results local to the search box. Only
@@ -121,7 +122,9 @@ export function CodeGraphSearch({
           placeholder={
             scope === "all"
               ? "Search names, files and notes…"
-              : "Search " + scopes[scope].toLowerCase() + "…"
+              : scope === "selector"
+                ? "Name, symbol ID or path:line:column…"
+                : "Search " + scopes[scope].toLowerCase() + "…"
           }
           value={query}
           onChange={(e) => change(e.target.value)}
@@ -189,7 +192,7 @@ export function CodeGraphSearch({
                 <span className="muted">
                   {hit.node.type === "file"
                     ? "File graph"
-                    : `${hit.kind === "file" ? "File source" : hit.kind} · ${hit.file}`}
+                    : `${hit.kind === "file" ? "File source" : hit.kind} · ${hit.at ?? hit.file}`}
                 </span>
               </li>
             ))}
