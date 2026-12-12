@@ -50,6 +50,7 @@ export function NextToBuild({
     page &&
     (page.version !== first.version ||
       page.revision !== first.revision ||
+      page.orderDigest !== first.orderDigest ||
       page.total !== first.total);
   const loading = !page && !read.error;
   const next = changed ? null : page?.nextOffset;

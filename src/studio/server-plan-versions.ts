@@ -157,6 +157,7 @@ export function planVersionRoutes(
         return send(
           await planBuildOrder({
             ...options,
+            includeOrderDigest: true,
             limit: 20,
             ...(url.searchParams.has("offset")
               ? { offset: Number(url.searchParams.get("offset")) || 0 }
