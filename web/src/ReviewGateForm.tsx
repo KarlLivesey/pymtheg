@@ -82,7 +82,7 @@ export function ReviewGateForm({
         <input
           required
           maxLength={60}
-          disabled={!!gate}
+          disabled={busy || !!gate}
           value={id}
           onChange={(e) => setId(e.target.value)}
         />
@@ -91,6 +91,7 @@ export function ReviewGateForm({
         Title{" "}
         <input
           maxLength={240}
+          disabled={busy}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
@@ -99,11 +100,12 @@ export function ReviewGateForm({
         Planning records reviewed (IDs, comma-separated){" "}
         <input
           required
+          disabled={busy}
           value={targets}
           onChange={(e) => setTargets(e.target.value)}
         />
       </label>
-      <fieldset>
+      <fieldset disabled={busy}>
         <legend>Criteria</legend>
         {criteria.map((c, i) => (
           <div key={i}>
@@ -163,6 +165,7 @@ export function ReviewGateForm({
           required
           min={0}
           step={1}
+          disabled={busy}
           value={threshold}
           onChange={(e) => setThreshold(e.target.value)}
         />
@@ -175,6 +178,7 @@ export function ReviewGateForm({
           min={1}
           max={20}
           step={1}
+          disabled={busy}
           value={reviewers}
           onChange={(e) => setReviewers(e.target.value)}
         />
@@ -183,6 +187,7 @@ export function ReviewGateForm({
         Design documents under review (paths, comma-separated){" "}
         <input
           required
+          disabled={busy}
           value={inputs}
           onChange={(e) => setInputs(e.target.value)}
         />
@@ -190,7 +195,12 @@ export function ReviewGateForm({
       <button type="submit" className="button primary" disabled={busy}>
         {gate ? "Save review gate" : "Add review gate"}
       </button>{" "}
-      <button type="button" className="button secondary" onClick={onCancel}>
+      <button
+        type="button"
+        className="button secondary"
+        disabled={busy}
+        onClick={onCancel}
+      >
         Cancel
       </button>
     </form>
