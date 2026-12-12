@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { displayProjectPaths } from "../../src/shared/display-paths";
 import { useAnalysisPage } from "./AnalysisList";
 
@@ -8,25 +8,18 @@ export function EvidenceItems({
   kind,
   propertyId,
   projectRoot,
-  query = "",
+  initialRow = 0,
   side,
 }: {
   rows: string[];
   kind: "Assumptions" | "Obligations";
   propertyId: string;
   projectRoot: string;
-  query?: string;
+  initialRow?: number;
   side?: "Previous" | "Current" | undefined;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const pageSize = kind === "Assumptions" ? 30 : 20;
-  const initialRow = useMemo(
-    () =>
-      query && rows.length > pageSize
-        ? rows.findIndex((item) => item.toLowerCase().includes(query))
-        : 0,
-    [rows, query, pageSize],
-  );
   const { page, pager, start } = useAnalysisPage({
     rows,
     pageSize,

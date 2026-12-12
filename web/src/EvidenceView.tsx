@@ -8,6 +8,12 @@ import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
 import { propertyOwnerId } from "./app-helpers";
 
+function firstMatch(items: string[], needle: string) {
+  return needle
+    ? items.findIndex((item) => item.toLowerCase().includes(needle))
+    : -1;
+}
+
 export function EvidenceView({
   report,
   symbols,
@@ -96,6 +102,7 @@ export function EvidenceView({
         {(r) => {
           const owner = owners.get(propertyOwnerId(r.propertyId)),
             span = r.diagnostics[0]?.span ?? owner?.span;
+          const assumption = firstMatch(r.assumptions, needle);
           return (
             <article className="evidence-card" key={r.propertyId}>
               <h3>{propertyLabel(r)}</h3>
@@ -124,11 +131,14 @@ export function EvidenceView({
                     rows={r.outstandingObligations}
                     propertyId={r.propertyId}
                     projectRoot={projectRoot}
-                    query={needle}
+                    initialRow={firstMatch(r.outstandingObligations, needle)}
                   />
                 </>
               )}
-              <details>
+              <details
+                key={assumption >= 0 ? needle : ""}
+                open={assumption >= 0}
+              >
                 <summary>Scope, assumptions and provenance</summary>
                 <p>
                   Snapshot <code>{r.scope.snapshotHash.slice(0, 12)}</code>
@@ -142,7 +152,7 @@ export function EvidenceView({
                     rows={r.assumptions}
                     propertyId={r.propertyId}
                     projectRoot={projectRoot}
-                    query={needle}
+                    initialRow={assumption}
                   />
                 )}
                 <p>
