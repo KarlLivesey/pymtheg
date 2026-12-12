@@ -4,6 +4,7 @@
 // and plan versions, the same ones the design documents and MCP tools use.
 import { useState } from "react";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
+import { Connect, connectionInput, type Choice } from "./GraphConnection";
 import { api } from "./api";
 import { useOneAction } from "./OneAction";
 
@@ -19,62 +20,6 @@ const KINDS = [
   ["decision", "Decision"],
   ["test", "Test"],
 ] as const;
-const CONNECTIONS = [
-  ["depends-on", "depends on"],
-  ["supports", "supports"],
-  ["implements", "implements"],
-  ["satisfies", "satisfies"],
-  ["tests", "tests"],
-] as const;
-
-function Connect({
-  items,
-  value,
-  onChange,
-  disabled = false,
-  missing = false,
-}: {
-  disabled?: boolean;
-  missing?: boolean;
-  items: PlanVersionItem[];
-  value: { kind: string; to: string };
-  onChange: (value: { kind: string; to: string }) => void;
-}) {
-  return (
-    <div className="code-graph-connect">
-      <select
-        disabled={disabled}
-        aria-label="How it connects"
-        value={value.kind}
-        onChange={(e) => onChange({ ...value, kind: e.target.value })}
-      >
-        {CONNECTIONS.map(([id, label]) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <select
-        disabled={disabled}
-        aria-label="Planned record it connects to"
-        value={value.to}
-        onChange={(e) => onChange({ ...value, to: e.target.value })}
-      >
-        <option value="">(nothing)</option>
-        {missing && (
-          <option disabled value={value.to}>
-            {value.to} (unavailable)
-          </option>
-        )}
-        {items.map((i) => (
-          <option key={i.item} value={i.item}>
-            {i.title || i.item}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
 
 export function PlanHereForm({
   group,
@@ -96,7 +41,10 @@ export function PlanHereForm({
     note: "",
     acceptance: "",
   });
-  const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
+  const [connect, setConnect] = useState<Choice>({
+    kind: "depends-on",
+    to: "",
+  });
   const [state, setState] = useState<{ busy: boolean; error: string }>({
     busy: false,
     error: "",
@@ -110,7 +58,7 @@ export function PlanHereForm({
         group,
         ...(group ? { path: group } : {}),
         ...(parent ? { parent: parent.item } : {}),
-        ...(connect.to ? { connect } : {}),
+        ...connectionInput(connect),
       })) as { item: string };
       setForm({ title: "", kind: form.kind, note: "", acceptance: "" });
       setConnect({ kind: "depends-on", to: "" });
@@ -166,9 +114,12 @@ export function PlanHereForm({
             onChange={(e) => setForm({ ...form, acceptance: e.target.value })}
           />
         </label>
-        {items.length > 0 && (
-          <Connect items={items} value={connect} onChange={setConnect} />
-        )}
+        <Connect
+          disabled={state.busy}
+          items={items}
+          value={connect}
+          onChange={setConnect}
+        />
         <p className="muted">
           {parent
             ? `Planned as part of ${parent.title}`
@@ -206,12 +157,18 @@ export function PlannedEdit({
   type Field = "note" | "acceptance";
   type Draft = { text: string; base: string };
   const [drafts, setDrafts] = useState<Partial<Record<Field, Draft>>>({});
-  const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
+  const [connect, setConnect] = useState<Choice>({
+    kind: "depends-on",
+    to: "",
+  });
   const [state, setState] = useState<{ busy: boolean; error: string }>({
     busy: false,
     error: "",
   });
-  const missing = !!connect.to && !items.some((i) => i.item === connect.to);
+  const missing =
+    !!connect.to &&
+    !connect.picked &&
+    !items.some((i) => i.item === connect.to);
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (state.busy || missing) return;
@@ -225,7 +182,7 @@ export function PlannedEdit({
           acceptance: acceptance.text,
           acceptanceBase: acceptance.base,
         }),
-        ...(connect.to ? { connect } : {}),
+        ...connectionInput(connect),
       });
       setDrafts({});
       setConnect({ kind: "depends-on", to: "" });
@@ -286,6 +243,7 @@ export function PlannedEdit({
         {field("note", note)}
         {field("acceptance", acceptance)}
         <Connect
+          self={item}
           missing={missing}
           disabled={state.busy}
           items={items.filter((i) => i.item !== item)}

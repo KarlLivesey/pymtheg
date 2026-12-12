@@ -4660,6 +4660,20 @@ select {
   gap: var(--space-2);
   flex-wrap: wrap;
 }
+.code-graph-connect select {
+  min-width: 0;
+  max-width: 100%;
+}
+.code-graph-target-search {
+  width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.code-graph-target-search ul {
+  max-height: 16rem;
+  overflow: auto;
+  padding-left: 1.25rem;
+}
 .code-graph-edge.planned {
   stroke: #7a4ea3;
   stroke-dasharray: 3 4;

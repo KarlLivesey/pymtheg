@@ -94,7 +94,9 @@ on each node. Select a node to see its links in and out, its documentation
 comment where its language records one, and a declaration's stored source.
 Choose **Plan something here** and use **Done when** to describe how you will
 know the work is complete. To change it later, choose **Edit note, criteria or
-connection** in the record’s panel.
+connection** in the record’s panel. To connect a new or existing item to one
+outside the current view, choose **Search all planning records**, pick a
+result by ID or title, then save the form.
 Where the previews leave out linked records, **Browse linked records** lists
 active links across versions. Choose a record to open it in Architecture.
 To trace calls, choose **Start a call path here** on a declaration, then
