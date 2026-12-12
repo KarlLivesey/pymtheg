@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
+import { useRef } from "react";
 import type {
   ExplainedFinding,
   SourceLocation,
 } from "../../src/reporting/explain";
-import type { Span } from "../../src/shared/identity";
+import type { Finding, Span } from "../../src/shared/identity";
+import { useAnalysisPage } from "./AnalysisList";
+
 function place(s: SourceLocation) {
   const file = s.file.split("/").at(-1);
   return s.line === null
@@ -12,12 +15,25 @@ function place(s: SourceLocation) {
 }
 
 export function FindingCard({
-  finding,
+  diagnostic,
+  explain,
+  relatedLabel,
   onJump,
 }: {
-  finding: ExplainedFinding;
+  diagnostic: Finding;
+  explain: (diagnostic: Finding) => ExplainedFinding;
+  relatedLabel: string;
   onJump: (span: Span) => void;
 }) {
+  const related = useRef<HTMLDivElement>(null);
+  const { page, pager, start } = useAnalysisPage({
+    label: relatedLabel,
+    rows: diagnostic.related,
+    pageSize: 10,
+    onMove: () => related.current?.scrollIntoView({ block: "start" }),
+  });
+  // Only resolve source locations and excerpts for this page.
+  const finding = explain({ ...diagnostic, related: page });
   const summary = (
     <>
       <span className="finding-topline">
@@ -70,11 +86,12 @@ export function FindingCard({
             <p>No source excerpt is available for this location.</p>
           )}
           {finding.relatedLocations.length > 0 && (
-            <>
+            <div ref={related} className="evidence-items">
               <h4>Related declarations</h4>
+              {pager}
               <ul>
-                {finding.relatedLocations.slice(0, 10).map((s, i) => (
-                  <li key={i}>
+                {finding.relatedLocations.map((s, i) => (
+                  <li key={start + i}>
                     {s.line === null ? (
                       place(s)
                     ) : (
@@ -86,7 +103,7 @@ export function FindingCard({
                   </li>
                 ))}
               </ul>
-            </>
+            </div>
           )}
           <h4>What the evidence says</h4>
           <p>{finding.evidenceNote}</p>
