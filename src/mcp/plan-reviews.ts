@@ -31,6 +31,7 @@ export const reviewInputSchema = z
       .object({
         op: z.literal("define"),
         gate,
+        expectedGateHash: z.string().length(64).nullable().optional(),
         title: z.string().max(240).optional(),
         targets: z.array(record).min(1).max(10000),
         criteria: z
@@ -80,7 +81,7 @@ export const reviewInputSchema = z
       .strict(),
   ])
   .describe(
-    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
+    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?, expectedGateHash? (gateHash from status to edit, null to create only)} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
   );
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 
