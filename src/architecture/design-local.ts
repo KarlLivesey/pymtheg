@@ -50,17 +50,23 @@ export function localPaths(
     if (source.private)
       for (const document of source.documents)
         if (!shared.has(document.path)) local.add(document.path);
-  const inventories = registry.sources
-    .filter((s) => s.private)
-    .map((s) => `.pymtheg-imports/${encodeURIComponent(s.id)}`);
+  const privateInventories = new Set<string>();
+  const sharedInventories = new Set<string>();
+  for (const source of registry.sources) {
+    // An unpaired surrogate cannot name an encoded inventory.
+    if (!source.private && /\p{Cs}/u.test(source.id)) continue;
+    const path = `.pymtheg-imports/${encodeURIComponent(source.id)}.json`;
+    if (source.private) privateInventories.add(path);
+    else if (source.documents.some((d) => d.path === path))
+      sharedInventories.add(path);
+  }
+  // An ID ending in a number can look like a private inventory's
+  // collision suffix. Only an exact shared owner rules out that suffix.
   for (const path of paths)
     if (
-      inventories.some(
-        (base) =>
-          path === base + ".json" ||
-          (path.startsWith(base + "-") &&
-            /^-\d+\.json$/.test(path.slice(base.length))),
-      )
+      privateInventories.has(path) ||
+      (!sharedInventories.has(path) &&
+        privateInventories.has(path.replace(/-\d+\.json$/, ".json")))
     )
       local.add(path);
   return local;
