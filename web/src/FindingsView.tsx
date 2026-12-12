@@ -1,12 +1,69 @@
 // SPDX-License-Identifier: MIT
 // The Findings analysis view: caller findings, the severity filter and
 // search, and each finding explained with a link to its source.
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import { findingPresenter } from "../../src/reporting/explain";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { basename } from "./app-helpers";
 import { FindingCard } from "./FindingCard";
+import { useChanged } from "./useChanged";
+
+const pageSize = 25;
+
+function FindingList({
+  label,
+  findings,
+  explain,
+  onJump,
+}: {
+  label: string;
+  findings: Report["diagnostics"];
+  explain: ReturnType<typeof findingPresenter>;
+  onJump: (span: Span) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [start, setStart] = useState(0);
+  if (useChanged([findings]) && start) setStart(0);
+  const end = Math.min(start + pageSize, findings.length);
+  function move(to: number) {
+    if (to < 0 || to >= findings.length) return;
+    list.current?.scrollIntoView({ block: "start" });
+    setStart(to);
+  }
+  return (
+    <div ref={list}>
+      {findings.length > pageSize && (
+        <nav className="finding-pager" aria-label={label}>
+          <button
+            className="text-link"
+            aria-disabled={start === 0}
+            onClick={() => move(start - pageSize)}
+          >
+            Previous
+          </button>
+          <span role="status">
+            {start + 1}–{end} of {findings.length}
+          </span>
+          <button
+            className="text-link"
+            aria-disabled={end === findings.length}
+            onClick={() => move(end)}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+      {findings.slice(start, end).map((d, i) => (
+        <FindingCard
+          key={`${d.code}-${d.span.start}-${start + i}`}
+          finding={explain(d)}
+          onJump={onJump}
+        />
+      ))}
+    </div>
+  );
+}
 
 export function FindingsView({
   report,
@@ -27,66 +84,62 @@ export function FindingsView({
   onJump: (span: Span) => void;
   onCheck: () => void;
 }) {
-  const findings = [...(report?.diagnostics ?? [])]
-    .sort(
-      (a, b) =>
-        ({ error: 0, warning: 1, info: 2 })[a.severity] -
-        { error: 0, warning: 1, info: 2 }[b.severity],
-    )
-    .filter(
-      (d) =>
-        (filter === "all" || d.severity === filter) &&
-        `${d.code} ${d.message} ${d.span.file}`
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-    );
+  const findings = useMemo(
+    () =>
+      [...(report?.diagnostics ?? [])]
+        .sort(
+          (a, b) =>
+            ({ error: 0, warning: 1, info: 2 })[a.severity] -
+            { error: 0, warning: 1, info: 2 }[b.severity],
+        )
+        .filter(
+          (d) =>
+            (filter === "all" || d.severity === filter) &&
+            `${d.code} ${d.message} ${d.span.file}`
+              .toLowerCase()
+              .includes(query.toLowerCase()),
+        ),
+    [report, filter, query],
+  );
   const explain = useMemo(
     () => (report ? findingPresenter(report) : null),
     [report],
   );
   return (
     <>
-      {report?.consumers && report.consumers.diagnostics.length > 0 && (
-        <details className="consumer-findings">
-          <summary>
-            Related-file findings: {report.consumers.diagnostics.length}{" "}
-            {report.consumers.diagnostics.length === 1 ? "finding" : "findings"}
-          </summary>
-          <p>
-            These files import the selected design. This list includes confirmed
-            dependencies and unresolved references. Their findings are separate
-            from this file’s check result.
-          </p>
-          {!!report.consumers.incompleteFiles?.length && (
+      {explain &&
+        report?.consumers &&
+        report.consumers.diagnostics.length > 0 && (
+          <details className="consumer-findings">
+            <summary>
+              Related-file findings: {report.consumers.diagnostics.length}{" "}
+              {report.consumers.diagnostics.length === 1
+                ? "finding"
+                : "findings"}
+            </summary>
             <p>
-              Caller checks are incomplete for{" "}
-              {report.consumers.incompleteFiles
-                .map((file) => basename(file))
-                .join(", ")}
-              . Repair these source files to discover their callers and
-              obligations.
+              These files import the selected design. This list includes
+              confirmed dependencies and unresolved references. Their findings
+              are separate from this file’s check result.
             </p>
-          )}
-          {report.consumers.diagnostics
-            .slice(0, 200)
-            .map(
-              (d, i) =>
-                explain && (
-                  <FindingCard
-                    key={`consumer-${i}`}
-                    finding={explain(d)}
-                    onJump={onJump}
-                  />
-                ),
+            {!!report.consumers.incompleteFiles?.length && (
+              <p>
+                Caller checks are incomplete for{" "}
+                {report.consumers.incompleteFiles
+                  .map((file) => basename(file))
+                  .join(", ")}
+                . Repair these source files to discover their callers and
+                obligations.
+              </p>
             )}
-          {report.consumers.diagnostics.length > 200 && (
-            <p>
-              Showing the first 200 caller findings. Open the affected files to
-              check them directly.
-            </p>
-          )}
-        </details>
-      )}
+            <FindingList
+              label="Related-file findings"
+              findings={report.consumers.diagnostics}
+              explain={explain}
+              onJump={onJump}
+            />
+          </details>
+        )}
       <div className="filter-bar">
         <div className="segments">
           {["all", "error", "warning", "info"].map((x) => (
@@ -113,23 +166,13 @@ export function FindingsView({
           onChange={(e) => onQuery(e.target.value)}
         />
       </div>
-      {findings
-        .slice(0, 200)
-        .map(
-          (d, i) =>
-            explain && (
-              <FindingCard
-                key={`${d.code}-${d.span.start}-${i}`}
-                finding={explain(d)}
-                onJump={onJump}
-              />
-            ),
-        )}
-      {findings.length > 200 && (
-        <p className="muted">
-          Showing 200 of {findings.length} findings. Narrow the search to
-          inspect more.
-        </p>
+      {explain && findings.length > 0 && (
+        <FindingList
+          label="Findings"
+          findings={findings}
+          explain={explain}
+          onJump={onJump}
+        />
       )}
       {!findings.length && (
         <div className="empty-state">
