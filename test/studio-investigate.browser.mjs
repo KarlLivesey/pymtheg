@@ -52,6 +52,13 @@ try {
   await expect(page.locator(".evidence-card")).toContainText(
     "Established for this check",
   );
+  await page.getByLabel("Search evidence").fill("currentPrice: remote_calls");
+  await expect(
+    page
+      .locator(".evidence-card details li")
+      .filter({ hasText: "currentPrice" })
+      .first(),
+  ).toBeVisible();
   console.log("stage: unresolved");
   await page.getByLabel("Search evidence").fill("pay");
   await page.getByLabel("Evidence status").selectOption("unresolved");
