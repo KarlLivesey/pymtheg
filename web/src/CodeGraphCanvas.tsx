@@ -2,7 +2,8 @@
 // One level of the code graph drawn as boxes and weighted arrows, with pan
 // and zoom. Links of one pair of nodes are drawn as one arrow whose width
 // grows with their count; its tooltip lists the counts by kind.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
+import { GraphViewport } from "./GraphViewport";
 import { layout, NODE_HEIGHT, NODE_WIDTH } from "./code-graph-layout";
 
 export interface DrawnNode {
@@ -96,37 +97,6 @@ export function CodeGraphCanvas({
         ),
       ]
     : strong;
-  const [view, setView] = useState({ x: 0, y: 0, k: 1 });
-  const box = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  // A new level starts fitted to the panel.
-  useEffect(() => {
-    const width = box.current?.clientWidth ?? placed.width;
-    const k = Math.min(1, width / placed.width);
-    setView({ x: (width - placed.width * k) / 2, y: 0, k });
-  }, [placed]);
-  // A node chosen elsewhere (search, ranking) is brought into view.
-  useEffect(() => {
-    const p = selected ? placed.positions.get(selected) : undefined;
-    const area = box.current;
-    if (!p || !area) return;
-    setView((v) => {
-      const x = v.x + p.x * v.k,
-        y = v.y + p.y * v.k;
-      const inside =
-        x >= 0 &&
-        y >= 0 &&
-        x + NODE_WIDTH * v.k <= area.clientWidth &&
-        y + NODE_HEIGHT * v.k <= area.clientHeight;
-      return inside
-        ? v
-        : {
-            ...v,
-            x: area.clientWidth / 2 - (p.x + NODE_WIDTH / 2) * v.k,
-            y: area.clientHeight / 2 - (p.y + NODE_HEIGHT / 2) * v.k,
-          };
-    });
-  }, [selected, placed]);
   // A loop, not a spread: a level may have more edges than a call takes.
   let heaviest = 1;
   for (const e of edges) heaviest = Math.max(heaviest, total(e));
@@ -146,188 +116,103 @@ export function CodeGraphCanvas({
           node to see all of its ties.
         </p>
       )}
-      <div
-        ref={box}
-        className="code-graph-canvas"
-        onWheel={(e) => {
-          const rect = box.current!.getBoundingClientRect();
-          const k = Math.min(
-            3,
-            Math.max(0.2, view.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15)),
-          );
-          const px = e.clientX - rect.left,
-            py = e.clientY - rect.top;
-          setView({
-            k,
-            x: px - ((px - view.x) * k) / view.k,
-            y: py - ((py - view.y) * k) / view.k,
-          });
-        }}
-        onPointerDown={(e) => {
-          if ((e.target as Element).closest(".code-graph-node")) return;
-          drag.current = { x: e.clientX - view.x, y: e.clientY - view.y };
-        }}
-        onPointerMove={(e) => {
-          if (drag.current)
-            setView({
-              ...view,
-              x: e.clientX - drag.current.x,
-              y: e.clientY - drag.current.y,
-            });
-        }}
-        onPointerUp={() => (drag.current = null)}
-        onPointerLeave={() => (drag.current = null)}
-        onClick={(e) => {
-          if (!(e.target as Element).closest(".code-graph-node"))
-            onSelect(null);
-        }}
+      <GraphViewport
+        placed={placed}
+        selected={selected}
+        onClear={() => onSelect(null)}
       >
-        <svg
-          width="100%"
-          height="100%"
-          role="group"
-          aria-label="Code graph; the same nodes are listed beside it"
-        >
-          <defs>
-            <marker
-              id="code-graph-arrow"
-              viewBox="0 0 10 10"
-              refX="10"
-              refY="5"
-              markerUnits="userSpaceOnUse"
-              markerWidth="11"
-              markerHeight="11"
-              orient="auto-start-reverse"
+        {drawn.map((edge) => {
+          const a = position(edge.from),
+            b = position(edge.to);
+          if (!a || !b) return null;
+          const count = total(edge);
+          const x1 = a.x + NODE_WIDTH / 2,
+            x2 = b.x + NODE_WIDTH / 2;
+          const down = b.y > a.y;
+          const y1 = down ? a.y + NODE_HEIGHT : a.y,
+            y2 = down ? b.y : b.y + NODE_HEIGHT;
+          const bend = b.y === a.y ? -60 : (y2 - y1) / 2;
+          const kinds = Object.entries(edge.kinds).sort((p, q) => q[1] - p[1]);
+          const dim =
+            selected && edge.from !== selected && edge.to !== selected;
+          return (
+            <path
+              key={
+                (edge.planned ? "plan\u0000" : "") +
+                edge.from +
+                "\u0000" +
+                edge.to
+              }
+              className={`code-graph-edge ${edge.planned ? "planned" : `kind-${groupOf(kinds[0]![0])}`} ${edge.allOf ? "all-of" : ""} ${dim ? "dim" : ""}`}
+              d={`M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`}
+              strokeWidth={1 + 5 * Math.sqrt(count / heaviest)}
+              markerEnd="url(#code-graph-arrow)"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke" />
-            </marker>
-          </defs>
-          <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-            {drawn.map((edge) => {
-              const a = position(edge.from),
-                b = position(edge.to);
-              if (!a || !b) return null;
-              const count = total(edge);
-              const x1 = a.x + NODE_WIDTH / 2,
-                x2 = b.x + NODE_WIDTH / 2;
-              const down = b.y > a.y;
-              const y1 = down ? a.y + NODE_HEIGHT : a.y,
-                y2 = down ? b.y : b.y + NODE_HEIGHT;
-              const bend = b.y === a.y ? -60 : (y2 - y1) / 2;
-              const kinds = Object.entries(edge.kinds).sort(
-                (p, q) => q[1] - p[1],
-              );
-              const dim =
-                selected && edge.from !== selected && edge.to !== selected;
-              return (
-                <path
-                  key={
-                    (edge.planned ? "plan\u0000" : "") +
-                    edge.from +
-                    "\u0000" +
-                    edge.to
-                  }
-                  className={`code-graph-edge ${edge.planned ? "planned" : `kind-${groupOf(kinds[0]![0])}`} ${edge.allOf ? "all-of" : ""} ${dim ? "dim" : ""}`}
-                  d={`M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`}
-                  strokeWidth={1 + 5 * Math.sqrt(count / heaviest)}
-                  markerEnd="url(#code-graph-arrow)"
+              <title>
+                {(edge.planned
+                  ? "Planned: "
+                  : `${count} link${count === 1 ? "" : "s"}${edge.allOf ? " (all of several targets)" : ""}: `) +
+                  kinds.map(([k, n]) => `${n} ${k}`).join(", ")}
+              </title>
+            </path>
+          );
+        })}
+        {nodes.map((node) => {
+          const p = position(node.id);
+          if (!p) return null;
+          const dim = selected && node.id !== selected && !near.has(node.id);
+          const chosen = node.id === (selected ?? shown);
+          return (
+            <g
+              key={node.id}
+              className={`code-graph-node type-${node.type} ${node.plan ? "in-plan" : ""} ${chosen ? "selected" : ""} ${dim || (planOnly && !node.plan && node.type !== "planned") ? "dim" : ""}`}
+              transform={`translate(${p.x} ${p.y})`}
+              role="button"
+              tabIndex={0}
+              aria-pressed={chosen}
+              aria-label={`${node.label}, ${node.detail}`}
+              data-node={node.id}
+              onClick={() => onSelect(node.id)}
+              onDoubleClick={() => onOpen(node.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") onOpen(node.id);
+                if (e.key === " ") {
+                  e.preventDefault();
+                  onSelect(node.id);
+                }
+              }}
+            >
+              <title>{`${node.label}\n${node.detail}${node.note ? "\n\n" + node.note : ""}`}</title>
+              <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx="8" />
+              <text x="10" y="20" className="label">
+                {clip(node.label, node.plan ? 18 : 24)}
+              </text>
+              {node.plan && (
+                <text
+                  x={NODE_WIDTH - 8}
+                  y="20"
+                  className="plan-tag"
+                  textAnchor="end"
                 >
-                  <title>
-                    {(edge.planned
-                      ? "Planned: "
-                      : `${count} link${count === 1 ? "" : "s"}${edge.allOf ? " (all of several targets)" : ""}: `) +
-                      kinds.map(([k, n]) => `${n} ${k}`).join(", ")}
-                  </title>
-                </path>
-              );
-            })}
-            {nodes.map((node) => {
-              const p = position(node.id);
-              if (!p) return null;
-              const dim =
-                selected && node.id !== selected && !near.has(node.id);
-              const chosen = node.id === (selected ?? shown);
-              return (
-                <g
-                  key={node.id}
-                  className={`code-graph-node type-${node.type} ${node.plan ? "in-plan" : ""} ${chosen ? "selected" : ""} ${dim || (planOnly && !node.plan && node.type !== "planned") ? "dim" : ""}`}
-                  transform={`translate(${p.x} ${p.y})`}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={chosen}
-                  aria-label={`${node.label}, ${node.detail}`}
-                  data-node={node.id}
-                  onClick={() => onSelect(node.id)}
-                  onDoubleClick={() => onOpen(node.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") onOpen(node.id);
-                    if (e.key === " ") {
-                      e.preventDefault();
-                      onSelect(node.id);
-                    }
-                  }}
-                >
-                  <title>{`${node.label}\n${node.detail}${node.note ? "\n\n" + node.note : ""}`}</title>
-                  <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx="8" />
-                  <text x="10" y="20" className="label">
-                    {clip(node.label, node.plan ? 18 : 24)}
-                  </text>
-                  {node.plan && (
-                    <text
-                      x={NODE_WIDTH - 8}
-                      y="20"
-                      className="plan-tag"
-                      textAnchor="end"
-                    >
-                      {`plan ${node.plan.built}/${node.plan.items}`}
-                    </text>
-                  )}
-                  <text x="10" y="38" className="detail">
-                    {clip(node.detail, 30)}
-                  </text>
-                  {showOpen && node.unresolved + node.library > 0 && (
-                    <text x="10" y="55" className="open">
-                      {node.unresolved
-                        ? `${short(node.unresolved)} unresolved`
-                        : ""}
-                      {node.unresolved && node.library ? " · " : ""}
-                      {node.library ? `${short(node.library)} library` : ""}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </g>
-        </svg>
-        <div className="code-graph-zoom">
-          <button
-            type="button"
-            aria-label="Zoom in"
-            onClick={() => setView({ ...view, k: Math.min(3, view.k * 1.25) })}
-          >
-            +
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom out"
-            onClick={() =>
-              setView({ ...view, k: Math.max(0.2, view.k / 1.25) })
-            }
-          >
-            −
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const width = box.current?.clientWidth ?? placed.width;
-              const k = Math.min(1, width / placed.width);
-              setView({ x: (width - placed.width * k) / 2, y: 0, k });
-            }}
-          >
-            Fit
-          </button>
-        </div>
-      </div>
+                  {`plan ${node.plan.built}/${node.plan.items}`}
+                </text>
+              )}
+              <text x="10" y="38" className="detail">
+                {clip(node.detail, 30)}
+              </text>
+              {showOpen && node.unresolved + node.library > 0 && (
+                <text x="10" y="55" className="open">
+                  {node.unresolved
+                    ? `${short(node.unresolved)} unresolved`
+                    : ""}
+                  {node.unresolved && node.library ? " · " : ""}
+                  {node.library ? `${short(node.library)} library` : ""}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </GraphViewport>
     </div>
   );
 }
