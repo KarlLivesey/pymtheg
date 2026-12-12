@@ -21,6 +21,7 @@ import { planRecords } from "../architecture/plan-records.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import {
   planConnectionKinds,
+  planItemSchema,
   planKindSchema,
   planTextLimit,
   type PlanItem,
@@ -29,9 +30,11 @@ import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
 
 type Kind = PlanItem["kind"];
-type Connection = PlanItem["links"][number];
-/** Every planned connection kind, as the plan's schema has them. */
-const CONNECTIONS: readonly string[] = planConnectionKinds;
+const connectionSchema = z.object({
+  kind: z.enum(planConnectionKinds),
+  to: planItemSchema.shape.id,
+});
+type Connection = z.infer<typeof connectionSchema>;
 
 export interface PlanHere {
   title: string;
@@ -44,7 +47,7 @@ export interface PlanHere {
   path?: string | undefined;
   /** The planned item it is part of, when planned inside one. */
   parent?: string | undefined;
-  connect?: { kind: Connection["kind"]; to: string } | undefined;
+  connect?: Connection | undefined;
 }
 export interface PlanEdit {
   item: string;
@@ -56,7 +59,7 @@ export interface PlanEdit {
   acceptance?: string | undefined;
   /** The acceptance as the form showed it (as `noteBase`). */
   acceptanceBase?: string | undefined;
-  connect?: { kind: Connection["kind"]; to: string } | undefined;
+  connect?: Connection | undefined;
 }
 
 const text = (value: unknown, name: string, max: number, required = false) => {
@@ -76,14 +79,12 @@ const text = (value: unknown, name: string, max: number, required = false) => {
 };
 const connection = (value: unknown) => {
   if (value === undefined || value === null) return undefined;
-  const v = value as { kind?: unknown; to?: unknown };
-  if (
-    !CONNECTIONS.includes(v.kind as string) ||
-    typeof v.to !== "string" ||
-    !/^R?[\w.-]{1,120}$/.test(v.to)
-  )
+  const parsed = connectionSchema.safeParse(value);
+  // The picker sends bare IDs. Never strip a second prefix and link to a
+  // different record when creating the item.
+  if (!parsed.success || parsed.data.to.startsWith("plan:"))
     throw new StudioError(400, "Choose a planned item and how they connect");
-  return { kind: v.kind as Connection["kind"], to: v.to.replace(/^plan:/, "") };
+  return parsed.data;
 };
 
 export function planHereInput(raw: unknown): PlanHere {
@@ -235,9 +236,7 @@ export async function editPlanned(
   return { item: record.id };
 }
 
-const driftConnection = z
-  .object({ kind: z.enum(planConnectionKinds), to: z.string().min(1).max(120) })
-  .strict();
+const driftConnection = connectionSchema.strict();
 const driftChangeSchema = z
   .object({
     /** The plan revision the drift was read at. */
