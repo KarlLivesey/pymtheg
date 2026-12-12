@@ -44,7 +44,7 @@ export function CodeGraphPanel({
   selected: PanelNode | null;
   nodes: DrawnNode[];
   edges: DrawnEdge[];
-  onOpen: ((id: string) => void) | null;
+  onOpen: (() => void) | null;
   onSelect: (id: string) => void;
   onFocus: (node: FocusTarget, direction: "out" | "in") => void;
   pathStart: FocusTarget | null;
@@ -272,11 +272,8 @@ export function CodeGraphPanel({
         <p className="muted">{selected.node.detail}</p>
       )}
       {onOpen && (
-        <button
-          className="button secondary"
-          onClick={() => onOpen(selectedId(selected))}
-        >
-          Open {selected.type === "symbol" ? "file" : "inside"}
+        <button className="button secondary" onClick={onOpen}>
+          Open inside
         </button>
       )}
       {selected.type === "symbol" && detail?.exists && (
@@ -382,15 +379,6 @@ export function CodeGraphPanel({
     </section>
   );
 }
-
-const selectedId = (node: PanelNode) =>
-  node.type === "group"
-    ? node.node.id
-    : node.type === "file"
-      ? "file:" + node.path
-      : node.type === "plan"
-        ? "plan:" + node.item
-        : node.id;
 
 function FanTable({ fan }: { fan: FanCount[] }) {
   if (!fan.length)

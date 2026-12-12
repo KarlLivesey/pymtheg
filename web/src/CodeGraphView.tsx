@@ -213,6 +213,7 @@ export function CodeGraphView({
     });
   const open = (id: string) => {
     if (!data) return;
+    if (id !== selected) setSelected(id);
     if (id.startsWith("plan:")) {
       // Inside a planned item: its parts.
       const item = id.slice(5);
@@ -459,11 +460,11 @@ export function CodeGraphView({
               })
             }
             onOpen={
-              panelNode && panelNode.type !== "symbol"
-                ? panelNode.type === "group" &&
-                  panelNode.node.type === "elsewhere"
-                  ? null
-                  : open
+              selected &&
+              ((panelNode?.type === "file" &&
+                !(level.type === "file" && selected === "@file")) ||
+                (panelNode?.type === "group" && panelNode.node.type === "dir"))
+                ? () => open(selected)
                 : null
             }
           />
