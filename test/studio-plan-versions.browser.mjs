@@ -175,6 +175,14 @@ try {
   await expect(panel).toContainText(
     "2 of 2 ready now; each later record waits for the ones it names.",
   );
+  await panel.getByRole("button", { name: "Start (R1)", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Start", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
+  await expect(panel.getByLabel("Version progress")).toBeVisible();
   // A record file broken outside Studio is reported here; writing its
   // bytes back clears the report, though the design did not change.
   const recordFile = join(root, ".pymtheg/design/plan/records/R1.json");

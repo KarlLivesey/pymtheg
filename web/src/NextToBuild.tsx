@@ -10,10 +10,12 @@ export function NextToBuild({
   version,
   reads,
   refresh,
+  onOpenRecord,
 }: {
   version: string;
   reads: number;
   refresh: () => void;
+  onOpenRecord: (item: string) => void;
 }) {
   const initial = usePanelRead<PlanNext>("plan-versions/next", reads);
   const first = initial.data;
@@ -100,7 +102,18 @@ export function NextToBuild({
             <ol aria-label="Next to build" start={offset + 1}>
               {page.items.map((n) => (
                 <li key={n.item}>
-                  {n.title || n.item} ({n.item}){" — "}
+                  {n.title ? (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => onOpenRecord(n.item)}
+                    >
+                      {n.title} ({n.item})
+                    </button>
+                  ) : (
+                    n.item
+                  )}
+                  {" — "}
                   {n.ready
                     ? "ready"
                     : `waits for ${n.waitsFor

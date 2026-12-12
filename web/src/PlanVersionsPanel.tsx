@@ -639,6 +639,7 @@ export function PlanVersionsPanel({
           version={v.id}
           reads={reads}
           refresh={() => readNow(versions.current, read)}
+          onOpenRecord={onOpenRecord}
         />
       )}
       <ReviewGates reads={reads} />
