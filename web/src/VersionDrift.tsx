@@ -114,16 +114,23 @@ function DriftRows({ drift }: { drift: Drift }) {
       </>
     );
   }
+  const total =
+    drift.unplannedTotal + drift.missingTotal + drift.unconfirmedTotal;
   const named = (id: string) => drift.titles[id] ?? id.replace(/^plan:/, "");
   return (
     <>
       <p className="muted">
         {drift.compared} planned connection
         {drift.compared === 1 ? "" : "s"} between built records compared.
+        {total > 0 && (
+          <>
+            {" "}
+            {drift.unplannedTotal} not in the plan · {drift.missingTotal} not in
+            the code · {drift.unconfirmedTotal} unconfirmed
+          </>
+        )}
       </p>
-      {!drift.unplanned.length &&
-      !drift.missing.length &&
-      !drift.unconfirmed.length ? (
+      {!total ? (
         <p>
           {drift.compared
             ? "No drift: the code and the plan connect the same records."

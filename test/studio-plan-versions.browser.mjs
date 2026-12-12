@@ -211,6 +211,9 @@ try {
     `The first planned item ends at ${first ? first.y + first.height : "?"} px`,
   );
   // Drift: total calls start, and the plan has no R2–R1 connection.
+  await expect(panel.getByRole("region", { name: "Drift" })).toContainText(
+    "1 not in the plan",
+  );
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
     "Not in the plan: Total – Start (calls: total → start)",
   );
