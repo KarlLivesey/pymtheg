@@ -420,6 +420,11 @@ export function CodeGraphView({
             edges={drawn?.edges ?? []}
             onSelect={setSelected}
             onFocus={focusOn}
+            onShowInFile={
+              level.type === "focus" || level.type === "path"
+                ? (path, id) => setLevel({ type: "file", path }, id)
+                : null
+            }
             plan={overlay ? plan : null}
             planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
             planning={{

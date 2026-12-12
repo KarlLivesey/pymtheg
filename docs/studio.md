@@ -83,6 +83,8 @@ two nodes by kind; dashed arrows are
 links to all of several targets. Unresolved and library-only links are counted
 on each node. Select a node to see its links in and out, its documentation
 comment where its language records one, and a declaration's stored source.
+When tracing links or following a call path, select a declaration and choose
+**Show in file** to see it among its neighbours. Back returns to the trace.
 It does not index; run `pymtheg graph index` to refresh it. Folder levels read
 a rollup Studio rebuilds beside the graph
 (`.pymtheg/rebuildable/code-graph-rollup.sqlite`) the first time the graph is

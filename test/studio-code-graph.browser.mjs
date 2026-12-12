@@ -125,33 +125,39 @@ try {
     "func ComputeTotal",
   );
   await expect(panel.locator(".code-graph-fan")).toContainText("calls");
+  const caller = graph.locator(".code-graph-node.type-symbol", {
+    hasText: "main",
+  });
+  const level = graph.locator(".code-graph-crumbs strong");
   // Focus: what touches ComputeTotal, one click.
   await panel.getByRole("button", { name: "What touches this" }).click();
-  await expect(graph.locator(".code-graph-crumbs")).toContainText(
-    "what touches ComputeTotal",
-  );
-  await expect(
-    graph.locator(".code-graph-node.type-symbol", { hasText: "main" }),
-  ).toBeVisible();
+  await expect(level).toHaveText("what touches ComputeTotal");
+  await expect(caller).toBeVisible();
   // Back restores the selected declaration. Forward returns to its callers.
   await back.click();
   await expect(panel.locator(".code-graph-source")).toContainText(
     "func ComputeTotal",
   );
-  await expect(graph.locator(".code-graph-crumbs strong")).toHaveText(
-    "total.go",
-  );
+  await expect(level).toHaveText("total.go");
   await forward.click();
-  await expect(graph.locator(".code-graph-crumbs")).toContainText(
-    "what touches ComputeTotal",
-  );
-  await expect(
-    graph.locator(".code-graph-node.type-symbol", { hasText: "main" }),
-  ).toBeVisible();
+  await expect(level).toHaveText("what touches ComputeTotal");
+  await expect(caller).toBeVisible();
   await page.screenshot({
     path: browserEvidence("product-audit/code-graph-focus.png"),
     fullPage: true,
   });
+  // The caller lives in a different file from the focused declaration.
+  await caller.press("Space");
+  const showInFile = panel.getByRole("button", { name: "Show in file" });
+  await showInFile.click();
+  await expect(level).toHaveText("main.go");
+  await expect(panel.locator(".code-graph-source")).toContainText(
+    "func main()",
+  );
+  await expect(showInFile).toHaveCount(0);
+  await back.click();
+  await expect(level).toHaveText("what touches ComputeTotal");
+  await expect(caller).toHaveAttribute("aria-pressed", "true");
   // Plan from the graph: a planned item appears as its own node.
   await graph
     .getByRole("navigation", { name: "Graph level" })
