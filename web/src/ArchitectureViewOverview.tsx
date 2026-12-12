@@ -4,6 +4,13 @@ import type {
   OverviewSummary,
 } from "../../src/architecture/schema";
 
+function closeOverview(button: HTMLButtonElement) {
+  const details = button.closest("details");
+  if (!details) return;
+  details.open = false;
+  details.querySelector("summary")?.focus({ preventScroll: true });
+}
+
 /** What the stored design holds: counts, planning categories and imports. */
 export function ArchitectureViewOverview({
   index,
@@ -33,82 +40,79 @@ export function ArchitectureViewOverview({
     (kinds[kind] ?? 0) - (planningKinds[kind] ?? 0);
   const hasContracts = !!contracts("function") || !!contracts("type");
   return (
-    <>
-      {hasContracts && (
-        <div className="architecture-summary">
-          <span>
-            <strong>{designDocumentCount}</strong> source documents
-          </span>
-          <span>
-            <strong>{contracts("function")}</strong> function contracts
-          </span>
-          <span>
-            <strong>{contracts("type")}</strong> type contracts
-          </span>
-          <span>
-            <strong>{summary?.partialBindings ?? 0}</strong> catalogue call
-            relationships with unrecorded or partial argument bindings
-          </span>
-        </div>
-      )}
+    <div className="architecture-overview">
       {planningCount > 0 && (
-        <section className="planning-overview" aria-label="Planning overview">
-          <div>
-            <h2>Planning overview</h2>
-            <p>
-              {planningCount} planning{" "}
-              {planningCount === 1 ? "record" : "records"} alongside{" "}
-              {designDocumentCount} design{" "}
-              {designDocumentCount === 1 ? "document" : "documents"}.
-            </p>
-          </div>
-        </section>
-      )}
-      {sections.total > 0 && (
-        <section
-          className="planning-overview"
-          aria-label="Imported design context"
-        >
-          <h2>Imported design context</h2>
-          <p>
-            {sections.total} document{" "}
-            {sections.total === 1 ? "section" : "sections"} retained: imported
-            claims, not checked plans.
-          </p>
-          {/* The first sections as links, then one way to all of them: the
-              page's main action stays the only button that stands out. */}
-          <ul
-            className="imported-sections"
-            aria-label="First imported sections"
-          >
-            {sections.first.map((section) => (
-              <li key={section.id}>
-                <button
-                  className="text-link"
-                  onClick={() => {
-                    setView("records");
-                    void inspect(section.id);
-                  }}
-                >
-                  {section.name}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button
-            className="button secondary"
-            onClick={() => {
-              clearFilters();
-              setKind("heading");
-              setView("records");
-            }}
-          >
-            Browse all imported sections
-          </button>
+        <section aria-label="Planning overview">
+          {planningCount} planning {planningCount === 1 ? "record" : "records"}{" "}
+          alongside {designDocumentCount} design{" "}
+          {designDocumentCount === 1 ? "document" : "documents"}.
         </section>
       )}
       <details className="architecture-import-scope">
-        <summary>What was retained and what can be checked?</summary>
+        <summary>Design counts and imported sections</summary>
+        {hasContracts && (
+          <div className="architecture-summary">
+            <span>
+              <strong>{designDocumentCount}</strong> source documents
+            </span>
+            <span>
+              <strong>{contracts("function")}</strong> function contracts
+            </span>
+            <span>
+              <strong>{contracts("type")}</strong> type contracts
+            </span>
+            <span>
+              <strong>{summary?.partialBindings ?? 0}</strong> catalogue call
+              relationships with unrecorded or partial argument bindings
+            </span>
+          </div>
+        )}
+        {sections.total > 0 && (
+          <section
+            className="planning-overview"
+            aria-label="Imported design context"
+          >
+            <h2>Imported design context</h2>
+            <p>
+              {sections.total} document{" "}
+              {sections.total === 1 ? "section" : "sections"} retained: imported
+              claims, not checked plans.
+            </p>
+            {/* The first sections as links, then one way to all of them: the
+              page's main action stays the only button that stands out. */}
+            <ul
+              className="imported-sections"
+              aria-label="First imported sections"
+            >
+              {sections.first.map((section) => (
+                <li key={section.id}>
+                  <button
+                    className="text-link"
+                    onClick={(event) => {
+                      closeOverview(event.currentTarget);
+                      setView("records");
+                      void inspect(section.id);
+                    }}
+                  >
+                    {section.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              className="button secondary"
+              onClick={(event) => {
+                closeOverview(event.currentTarget);
+                clearFilters();
+                setKind("heading");
+                setView("records");
+              }}
+            >
+              Browse all imported sections
+            </button>
+          </section>
+        )}
+        <h2>What was retained and what can be checked?</h2>
         <p>
           All {index.documents.length} selected documents are retained in full.
           The structured view indexes supported catalogues and native planning
@@ -121,7 +125,7 @@ export function ArchitectureViewOverview({
           ))}
         </ul>
       </details>
-    </>
+    </div>
   );
 }
 

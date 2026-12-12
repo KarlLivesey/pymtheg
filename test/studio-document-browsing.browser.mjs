@@ -69,6 +69,9 @@ try {
     .click();
   const rows = page.locator(".architecture-rows .architecture-row");
   await expect(rows.filter({ hasText: "design.md" })).toBeVisible();
+  await expect(rows.first()).toBeInViewport({ ratio: 1 });
+  const counts = page.getByText("Design counts and imported sections");
+  await counts.click();
   // Imported sections are links; "Add planning record" stays the page's
   // one primary action.
   await expect(
@@ -87,7 +90,8 @@ try {
   const rule = "0 <= width*height*depth < limit";
   await page
     .getByRole("button", { name: "Browse all imported sections" })
-    .click();
+    .press("Enter");
+  await expect(counts).toBeFocused();
   const sections = page
     .getByRole("list", { name: "Design records" })
     .getByRole("listitem");
@@ -102,6 +106,10 @@ try {
   // A section's detail shows its summary whole, read the same way: its
   // markup rendered, never shown as characters.
   await sections.first().click();
+  await expect(rows.first()).toHaveAttribute("aria-current", "true");
+  await expect(
+    page.locator(".architecture-detail h2").first(),
+  ).toBeInViewport();
   const summary = page.locator(".architecture-detail .record-summary");
   await expect(summary.getByRole("heading")).toHaveText([
     "Project design",

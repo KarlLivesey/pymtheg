@@ -97,7 +97,10 @@ export function ArchitectureViewDetail({
     ]);
   }, [detail, impactCount, need]);
   return (
-    <div className="architecture-detail">
+    <div
+      className="architecture-detail"
+      key={detail?.entity.id ?? openedDocument?.path}
+    >
       {detail ? (
         <>
           <span className="eyebrow">

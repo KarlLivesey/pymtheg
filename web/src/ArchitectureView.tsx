@@ -720,6 +720,7 @@ export function ArchitectureView({
             />
           ) : (
             <ArchitectureViewBrowser
+              selected={detail?.entity.id ?? openedDocument?.path}
               index={index}
               kindCounts={summary?.kinds ?? {}}
               view={view}
