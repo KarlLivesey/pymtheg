@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { agentLimits } from "./limits.js";
+import { compareRunFindings } from "./run-comparison.js";
 import { emissionSections } from "./emissions.js";
 import { interfaceOutput, agentSource, propertyOutput } from "./identities.js";
 import { contractDocument } from "../contracts/document.js";
@@ -222,7 +223,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace. For section comparison, supply previousRunId to see findings added or no longer reported in runId.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -235,10 +236,12 @@ export function registerResultTools(
               "trace",
               "consumer_findings",
               "consumer_properties",
+              "comparison",
               "plan_impact",
             ])
             .default("summary"),
           propertyId: z.string().optional(),
+          previousRunId: z.string().min(1).optional(),
           ...page,
         })
         .strict(),
@@ -246,11 +249,27 @@ export function registerResultTools(
     },
     async (a, ctx) => {
       const run = await agentWorkspace.get(
+        workspace,
+        a.runId,
+        ctx.mcpReq.signal,
+      );
+      if (a.section === "comparison") {
+        if (!a.previousRunId || a.previousRunId === a.runId)
+          throw Error("Supply a different previousRunId to compare runs.");
+        if (a.propertyId !== undefined)
+          throw Error("A comparison covers all findings. Omit propertyId.");
+        const previous = await agentWorkspace.get(
           workspace,
-          a.runId,
+          a.previousRunId,
           ctx.mcpReq.signal,
-        ),
-        summary = agentWorkspace.summary(workspace, run);
+        );
+        return output(
+          compareRunFindings(workspace.root, run, previous, a.offset, a.limit),
+        );
+      }
+      if (a.previousRunId !== undefined)
+        throw Error("Use previousRunId only with section comparison.");
+      const summary = agentWorkspace.summary(workspace, run);
       if (a.section === "summary") return output(summary);
       if (a.section === "plan_impact") {
         if (!run.planImpact)
