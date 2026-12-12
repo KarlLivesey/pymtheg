@@ -233,6 +233,9 @@ requirement, decision, risk, component, milestone, test or evidence note. Give i
 an owner, say how completion will be recognised, and link the parts it affects.
 Its status is a recorded claim; it is not automatically a checker proof.
 
+In **Plan versions**, use **Older versions** and **Newer versions** to browse
+long histories. Choose a **Version** to see its records and progress.
+
 **Import documents** retains selected text documents and unfamiliar fields.
 For a complete design folder, use `pymtheg import-architecture SOURCE --into
 PROJECT --name "Baseline"`; inspect the stored import inventory for exclusions.

@@ -2615,8 +2615,13 @@ select {
   font: 12px/1.7 monospace;
 }
 /* Plan versions: one choice of version. */
+.version-picker label,
+.version-picker select {
+  max-width: 100%;
+}
 .version-picker {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 8px 0 16px;
