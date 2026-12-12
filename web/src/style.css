@@ -1831,6 +1831,7 @@ select {
 }
 .trace-summary {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: start;
   gap: 16px;
@@ -1839,6 +1840,15 @@ select {
   border-radius: 8px;
   margin: 16px 0;
   padding: 14px;
+}
+.trace-summary > :first-child {
+  flex: 1 1 16rem;
+  overflow-wrap: anywhere;
+}
+.trace-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .trace-summary strong {
   font-size: 14px;
