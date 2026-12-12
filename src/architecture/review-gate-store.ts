@@ -216,7 +216,7 @@ export type ReviewChange =
       /** The gate document when the edit began, or null to create only. */
       expectedGateHash?: string | null | undefined;
     } & GateDefinition)
-  | { op: "freeze"; id: string }
+  | { op: "freeze"; id: string; expectedGateHash?: string | undefined }
   | {
       op: "score";
       id: string;
@@ -367,6 +367,8 @@ function prepare(
       );
     const head = headReview(store);
     const stored = head.gates.find((g) => g.path === path);
+    if (change.op === "define" || change.op === "freeze")
+      checkGateHash(change.id, change.expectedGateHash, stored?.gateHash);
     const before = stored?.gate ?? null;
     if (change.op !== "define" && !before)
       throw new PlanVersionError(
@@ -376,7 +378,6 @@ function prepare(
     let gate: ReviewGate;
     switch (change.op) {
       case "define": {
-        checkGateHash(change.id, change.expectedGateHash, stored?.gateHash);
         const owners = await reviewOwners(store, head.revision, change.targets);
         const unknown = change.targets.filter((t) => !owners.has(t));
         if (unknown.length)
