@@ -87,7 +87,11 @@ export function useGraphEditor(
         open(request, revision, item, target);
       })
       .catch((e) => {
-        if (!signal.aborted) setError(String(e));
+        if (signal.aborted) return;
+        // A later revision may reuse the same ID. Only a fresh request
+        // should open it after this one has failed.
+        handled.current = request.count;
+        setError(e instanceof Error ? e.message : String(e));
       });
     return () => controller.abort();
   }, [request, revision, blocked, setError]);
