@@ -805,8 +805,8 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       await studio.savePlanItem(
         app.service,
         await studio.architectureHead(app.service),
-        { ...newPlanItem("R2"), title: "Connection target" },
-        "Add R2",
+        { ...newPlanItem("étape:2"), title: "Connection target" },
+        "Add étape:2",
         new AbortController().signal,
       );
       const noteOf = async () =>
@@ -827,18 +827,20 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         item: "R1",
         note: "Note from tab B",
         noteBase: shown,
-        connect: { kind: "depends-on", to: "R2" },
+        connect: { kind: "depends-on", to: "étape:2" },
       });
       assert.equal(staleNote.status, 409);
       assert.match(staleNote.body.error, /changed elsewhere/);
-      assert.ok(!(await noteOf()).links.some((l) => l.target === "plan:R2"));
+      assert.ok(
+        !(await noteOf()).links.some((l) => l.target === "plan:étape:2"),
+      );
       await ok("code-graph/plan-edit", {
         item: "R1",
-        connect: { kind: "depends-on", to: "R2" },
+        connect: { kind: "depends-on", to: "étape:2" },
       });
       const after = await noteOf();
       assert.equal(after.detail, "New note from tab A");
-      assert.ok(after.links.some((l) => l.target === "plan:R2"));
+      assert.ok(after.links.some((l) => l.target === "plan:étape:2"));
       // Two tabs save from one read while another write holds the design
       // lock: both wait their turn rather than being refused. A different
       // record lands on top of the first; the same record is a conflict.
@@ -881,7 +883,7 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       assert.deepEqual(
         await atOnce([
           ["R1", "Tab A title"],
-          ["R2", "Tab B title"],
+          ["étape:2", "Tab B title"],
         ]),
         [200, 200],
       );
@@ -891,7 +893,7 @@ test("plan saves refuse source choices the user did not review and concurrent pl
           await studio.architectureRecord(
             app.service,
             await studio.architectureHead(app.service),
-            "plan:R2",
+            "plan:étape:2",
           )
         ).data.title,
         "Tab B title",
