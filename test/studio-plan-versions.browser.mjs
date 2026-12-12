@@ -802,12 +802,18 @@ try {
     await search.fill("start");
     const matches = linked.getByRole("list", { name: "Code to link" });
     await expect(matches).toContainText("start (function)");
+    await matches
+      .getByRole("button", { name: "Preview source for start in app.ts" })
+      .click();
+    const preview = matches.getByRole("region", { name: "Source" });
+    await expect(preview).toContainText("return n + 1;");
     await writeFile(
       join(root, "app.ts"),
       "export function startFresh(n: number) { return n + 1; }\nexport function total() { return startFresh(2); }\n",
     );
     await expect(linked).toContainText("code changed");
     await expect(matches).toContainText("startFresh (function)");
+    await expect(preview).toHaveCount(0);
     await expect(
       matches.getByRole("button", { name: "Link start", exact: true }),
     ).toHaveCount(0);

@@ -8,6 +8,7 @@ import type { PlanVersionItem } from "../../src/architecture/plan-versions-store
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { DeclarationSource } from "./DeclarationSource";
 import { CallPathActions } from "./CodeGraphPath";
 import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
@@ -353,24 +354,7 @@ export function CodeGraphPanel({
       </div>
       <FanTable fan={fan} />
       {error && <p className="message error-message">{error}</p>}
-      {source && (
-        <section aria-label="Source">
-          <h3>
-            Source · lines {source.line}–{source.endLine}
-          </h3>
-          <pre className="code-graph-source">
-            {source.text.split("\n").map((line, i) => (
-              <span key={i}>
-                <i>{source.line + i}</i>
-                {line + "\n"}
-              </span>
-            ))}
-          </pre>
-          {source.truncated && (
-            <p className="muted">Showing the first 400 lines.</p>
-          )}
-        </section>
-      )}
+      {source && <DeclarationSource source={source} />}
     </section>
   );
 }
