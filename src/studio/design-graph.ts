@@ -46,6 +46,8 @@ export interface DesignEdge {
 export interface DesignLevel {
   /** The group shown, or null for the top level. */
   group: string | null;
+  /** A unique root, even on a page that does not include its record. */
+  rootKind?: string;
   nodes: DesignNode[];
   edges: DesignEdge[];
   /** Groups (top level) or records (a group) in all. */
@@ -144,6 +146,14 @@ function codeLinksBy(
   );
 }
 
+function groupRoot(db: DatabaseSync, group: string) {
+  if (!group.startsWith("plan:")) return;
+  const rows = db
+    .prepare("SELECT kind, title FROM plan_records WHERE id = ? LIMIT 2")
+    .all(group.slice(5));
+  return rows.length === 1 ? rows[0] : undefined;
+}
+
 /** A group's name and what it holds. */
 function groupNode(
   db: DatabaseSync,
@@ -162,9 +172,7 @@ function groupNode(
       codeLinks,
     };
   }
-  const root = db
-    .prepare("SELECT kind, title FROM plan_records WHERE id = ? LIMIT 1")
-    .get(grp.slice(5));
+  const root = groupRoot(db, grp);
   return {
     id: grp,
     label: root ? String(root.title) : grp.slice(5),
@@ -488,8 +496,10 @@ function groupLevel(
       records: Math.max(0, total - page.length),
       codeLinks: code.get(MORE) ?? 0,
     });
+  const root = total ? groupRoot(db, group) : undefined;
   return {
     group,
+    ...(root ? { rootKind: String(root.kind) } : {}),
     nodes,
     edges: [...edges.values()],
     total,

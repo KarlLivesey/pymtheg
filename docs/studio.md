@@ -72,6 +72,8 @@ state bounds still use Text.
 In **Design graph**, select a group to see its incoming and outgoing links.
 Use the arrow beside its name to open it. **Network** shows the same page
 as a diagram. Search for a function or select it inside a group.
+In a module or component, **Add function** fills in **Kind** and **Part of**.
+Saving opens the new function in the graph. **Back** returns to the module.
 Its card shows the planned signature, path, symbol and **Done when**
 criteria when recorded.
 Choose **Open in Architecture** and **Edit planning record** to describe
