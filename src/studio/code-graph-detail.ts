@@ -6,7 +6,7 @@ import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { hasNotes } from "../graph/store-notes.js";
-import { checkedPath, lineOf, lineStarts, STRUCTURE } from "./code-graph.js";
+import { checkedPath, STRUCTURE } from "./code-graph.js";
 
 export type NodeRef =
   | { type: "symbol"; id: string }
@@ -116,8 +116,7 @@ export function nodeDetail(
         isolated: true,
       };
     const text = graphStore.fileSnapshot(store, symbol.file)?.text ?? "";
-    const starts = lineStarts(text);
-    const line = lineOf(starts, symbol.range.start);
+    const position = declarationLine(text, symbol.range.start);
     const fan = [
       ...fanRows(
         db
@@ -150,8 +149,8 @@ export function nodeDetail(
       file: symbol.file,
       module: symbol.module,
       status: symbol.status,
-      line,
-      ...(includeSource ? { source: excerpt(symbol, text, starts, line) } : {}),
+      line: position.line,
+      ...(includeSource ? { source: excerpt(symbol, text, position) } : {}),
       note: noteOf(symbol.data),
       fan,
       isolated: fan.length === 0,
@@ -222,30 +221,44 @@ export function symbolSource(
   const symbol = graphStore.getSymbol(store, id);
   if (!symbol) return null;
   const text = graphStore.fileSnapshot(store, symbol.file)?.text ?? "";
-  const starts = lineStarts(text);
-  return excerpt(symbol, text, starts, lineOf(starts, symbol.range.start));
+  return excerpt(symbol, text, declarationLine(text, symbol.range.start));
+}
+
+/** A single declaration needs only its line number and the start of that line. */
+function declarationLine(text: string, offset: number) {
+  let line = 1;
+  let start = 0;
+  let next = text.indexOf("\n");
+  while (next >= 0 && next < offset) {
+    line++;
+    start = next + 1;
+    next = text.indexOf("\n", start);
+  }
+  return { line, start, next };
 }
 
 function excerpt(
   symbol: GraphSymbol,
   text: string,
-  starts: number[],
-  line: number,
+  { line, start, next }: ReturnType<typeof declarationLine>,
 ): SymbolSource {
-  const endLine = lineOf(
-    starts,
-    Math.max(symbol.range.start, symbol.range.end - 1),
-  );
-  const last = Math.min(endLine, line + SOURCE_LINES - 1);
+  // Ranges end just past the declaration. Keep counting to its last
+  // character even when only the first SOURCE_LINES lines are shown.
+  let endLine = line;
+  let cut: number | undefined;
+  while (next >= 0 && next < symbol.range.end - 1) {
+    endLine++;
+    if (endLine - line === SOURCE_LINES) cut = next + 1;
+    next = text.indexOf("\n", next + 1);
+  }
+  const end = cut ?? (next < 0 ? text.length : next + 1);
   return {
     id: symbol.id,
     file: symbol.file,
     line,
     endLine,
-    text: text
-      .slice(starts[line - 1], starts[last] ?? text.length)
-      .replace(/\r?\n$/, ""),
-    truncated: last < endLine,
+    text: text.slice(start, end).replace(/\r?\n$/, ""),
+    truncated: cut !== undefined,
   };
 }
 
