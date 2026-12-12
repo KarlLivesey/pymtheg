@@ -30,8 +30,15 @@ export function CodeGraphView({
 } = {}) {
   const { level, setLevel, selected, setSelected, back, forward } =
     useGraphHistory(start);
-  const { status, statusError, retryStatus, data, levelError, retryLevel } =
-    useGraphLevel(level, codeChanges);
+  const {
+    status,
+    statusError,
+    retryStatus,
+    data,
+    levelError,
+    retryLevel,
+    refreshingLinks,
+  } = useGraphLevel(level, codeChanges);
   const [kinds, setKinds] = useState(
     () => new Set(KIND_GROUPS.map((g) => g.id)),
   );
@@ -330,9 +337,11 @@ export function CodeGraphView({
           (definite calls only).
         </p>
       )}
-      {linksPending && !levelError && (
+      {(linksPending || refreshingLinks) && !levelError && (
         <p className="muted" role="status">
-          Counting the links between these nodes…
+          {refreshingLinks
+            ? "Refreshing folder links…"
+            : "Counting the links between these nodes…"}
         </p>
       )}
       <div className="code-graph-body">
