@@ -76,6 +76,7 @@ function request(url: URL): CodeGraphRequest | null {
       const scope = parameter(url, "scope") || "all";
       if (
         scope !== "all" &&
+        scope !== "declarations" &&
         scope !== "files" &&
         scope !== "names" &&
         scope !== "notes"

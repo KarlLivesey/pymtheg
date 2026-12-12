@@ -1909,9 +1909,16 @@ test("a planning record shows its requirement links to code and their state afte
     assert.equal(codeAttentionHooks.made, madeBefore);
     assert.equal(codeAttentionHooks.keyed, keyedBefore);
     // Link from Studio: find the declaration in the code graph, link the hit.
-    const hit = (await ok("code-graph/search?text=total")).find(
-      (h) => h.name === "total",
+    const all = await ok("code-graph/search?text=total");
+    const declarations = await ok(
+      "code-graph/search?scope=declarations&text=total",
     );
+    assert.ok(all.some((h) => h.node.type === "file" && h.file === "total.ts"));
+    assert.deepEqual(
+      declarations,
+      all.filter((h) => h.node.type === "symbol"),
+    );
+    const hit = declarations.find((h) => h.name === "total");
     assert.equal(
       (
         await ok("architecture/code-links/add", {

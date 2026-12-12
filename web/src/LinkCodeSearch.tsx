@@ -38,7 +38,7 @@ export function LinkCodeSearch({
     const abort = new AbortController();
     const timer = setTimeout(() => {
       api(
-        "code-graph/search?text=" + encodeURIComponent(text),
+        "code-graph/search?scope=declarations&text=" + encodeURIComponent(text),
         undefined,
         abort.signal,
       )
@@ -98,7 +98,7 @@ export function LinkCodeSearch({
           className="text-input"
           aria-label="Find code to link"
           value={query}
-          placeholder="Search the code graph by name"
+          placeholder="Search names and notes"
           disabled={busy}
           onChange={(e) => {
             if (e.target.value.trim() !== text) setFound(null);
