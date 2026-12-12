@@ -905,7 +905,7 @@ select {
   border-left: 2px solid #91b9b3;
   padding: 9px;
 }
-.cost-card details,
+.work-derivation,
 .evidence-card details {
   border-top: 1px solid #e9eff2;
   margin-top: 13px;
@@ -915,18 +915,18 @@ select {
   color: #8296a0;
   overflow-wrap: anywhere;
 }
-.cost-card summary,
+.work-derivation summary,
 .evidence-card summary {
   cursor: pointer;
   color: #496573;
   font-weight: 550;
 }
-.cost-card li,
+.work-derivation li,
 .evidence-card li {
   margin: 6px 0;
   overflow-wrap: anywhere;
 }
-.cost-card pre,
+.work-derivation pre,
 .evidence-card pre {
   font-size: 14px;
   white-space: pre-wrap;
@@ -1500,7 +1500,7 @@ select {
   color: #506774;
 }
 .evidence-card details,
-.cost-card details {
+.work-derivation {
   font-size: 14px;
   color: #506774;
 }
@@ -1956,6 +1956,10 @@ select {
   width: 100%;
   overflow-wrap: anywhere;
   color: #263d46;
+}
+.comparison-file .work-derivation {
+  width: 100%;
+  margin-top: 0;
 }
 .comparison-cost {
   border: 1px solid #d7e3e7;

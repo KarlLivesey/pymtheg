@@ -251,6 +251,7 @@ Search new and no longer reported findings by file, code or message.
 Work reductions are shown only for compatible bounds and cost
 assumptions. Compare lists estimates found in only one run separately.
 Search compared work by file, component or metric across both lists.
+Expand either run’s derivation to inspect its contributors, assumptions and input bounds.
 Use **Previous declaration** or **Current declaration** on an estimate to
 open the source when that run recorded it and the declaration's location.
 After inspecting source, **Back to comparison** or the **Compare** tab

@@ -1,53 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
-import { displayProjectPaths } from "../../src/shared/display-paths";
-import { AnalysisList, useAnalysisPage } from "./AnalysisList";
+import { AnalysisList } from "./AnalysisList";
+import { EvidenceItems } from "./EvidenceItems";
 import { propertyOwnerId } from "./app-helpers";
-
-function EvidenceItems({
-  rows,
-  kind,
-  propertyId,
-  projectRoot,
-  query,
-}: {
-  rows: string[];
-  kind: "Assumptions" | "Obligations";
-  propertyId: string;
-  projectRoot: string;
-  query: string;
-}) {
-  const list = useRef<HTMLDivElement>(null);
-  const pageSize = kind === "Assumptions" ? 30 : 20;
-  const initialRow = useMemo(
-    () =>
-      query && rows.length > pageSize
-        ? rows.findIndex((item) => item.toLowerCase().includes(query))
-        : 0,
-    [rows, query, pageSize],
-  );
-  const { page, pager, start } = useAnalysisPage({
-    rows,
-    pageSize,
-    initialRow,
-    label: `${kind} for ${displayProjectPaths(propertyId, projectRoot)}`,
-    onMove: () => list.current?.scrollIntoView({ block: "start" }),
-  });
-  return (
-    <div ref={list} className="evidence-items">
-      {pager}
-      <ul className={kind === "Obligations" ? "obligations" : undefined}>
-        {page.map((item, i) => (
-          <li key={start + i}>{displayProjectPaths(item, projectRoot)}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 export function EvidenceView({
   report,

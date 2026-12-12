@@ -8,21 +8,20 @@ import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
 import { comparisonLabel, object, short } from "./app-helpers";
 import { displayValue } from "./display";
+import { derivation, WorkDerivation } from "./WorkDerivation";
 
 function component(result: AnalysisResult) {
   return short(result.propertyId).split("/cost/")[0]!;
 }
 
-function derivation(result: AnalysisResult) {
-  return object(result.witnessOrDerivation) ? result.witnessOrDerivation : {};
-}
-
 export function CostsView({
+  root,
   current,
   runs,
   baseline,
   onBaseline,
 }: {
+  root: string | undefined;
   current: StudioRun | null;
   runs: StudioRun[];
   baseline: string;
@@ -127,20 +126,7 @@ export function CostsView({
                   </small>
                 </p>
               )}
-              <details>
-                <summary>Derivation & assumptions</summary>
-                <p>
-                  {Array.isArray(w.contributors)
-                    ? w.contributors.join(" → ")
-                    : ""}
-                </p>
-                <ul>
-                  {r.assumptions.map((a) => (
-                    <li key={a}>{a}</li>
-                  ))}
-                </ul>
-                <pre>{JSON.stringify(w.bounds ?? {}, null, 2)}</pre>
-              </details>
+              <WorkDerivation result={r} root={root} />
             </article>
           );
         }}
