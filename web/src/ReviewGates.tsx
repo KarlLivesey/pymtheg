@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
+import { ReconcileScores } from "./ReconcileScores";
 import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
 
 type State =
@@ -35,6 +36,11 @@ interface Gate {
   next: string;
 }
 
+interface Reviews {
+  revision: string;
+  gates: Gate[];
+}
+
 const stateText: Record<State, string> = {
   missing: "no longer a planning record",
   pending: "waiting for reviewers",
@@ -55,7 +61,7 @@ const stateText: Record<State, string> = {
  * again whenever the panel reads (`reads`) and after each change here.
  */
 export function ReviewGates({ reads }: { reads: number }) {
-  const [gates, setGates] = useState<Gate[] | null>(null);
+  const [reviews, setReviews] = useState<Reviews | null>(null);
   const [error, setError] = useState("");
   const [readError, setReadError] = useState("");
   const [refresh, setRefresh] = useState(0);
@@ -80,7 +86,7 @@ export function ReviewGates({ reads }: { reads: number }) {
     api("plan-versions/reviews", undefined, request.signal)
       .then((value) => {
         if (request.signal.aborted) return;
-        setGates((value as { gates: Gate[] }).gates);
+        setReviews(value as Reviews);
         setReadError("");
       })
       .catch((e: unknown) => {
@@ -98,6 +104,7 @@ export function ReviewGates({ reads }: { reads: number }) {
       setRefresh((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      if (e instanceof ApiError && e.status === 409) setRefresh((n) => n + 1);
     } finally {
       setBusy(false);
     }
@@ -155,7 +162,7 @@ export function ReviewGates({ reads }: { reads: number }) {
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      {!gates ? (
+      {!reviews ? (
         !readError && <p role="status">Reading review gates…</p>
       ) : defining ? (
         <ReviewGateForm
@@ -177,7 +184,7 @@ export function ReviewGates({ reads }: { reads: number }) {
           New review gate
         </button>
       )}
-      {gates?.map((g) => (
+      {reviews?.gates.map((g) => (
         <section key={g.id} aria-label={"Review gate " + g.id}>
           <h4>
             {g.title || g.id}: {g.accepted} of {g.targets} accepted
@@ -326,6 +333,25 @@ export function ReviewGates({ reads }: { reads: number }) {
                     Score
                   </button>
                 ) : null}
+                {t.state === "disputed" && g.inputCurrent && (
+                  <ReconcileScores
+                    target={t.target}
+                    revision={reviews.revision}
+                    max={g.criteria.reduce((sum, c) => sum + c.max, 0)}
+                    busy={busy}
+                    onSave={(decision, done) =>
+                      void change(
+                        {
+                          op: "reconcile",
+                          gate: g.id,
+                          target: t.target,
+                          ...decision,
+                        },
+                        done,
+                      )
+                    }
+                  />
+                )}
               </li>
             ))}
           </ul>

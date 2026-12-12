@@ -99,14 +99,14 @@ function headReview(store: ArchitectureStore) {
 /** Every gate's status, or one gate's (`gate`). */
 export async function reviewStatus(
   input: RecordWriteInput & { gate?: string | undefined },
-): Promise<{ gates: GateStatus[] }> {
+): Promise<{ revision: string; gates: GateStatus[] }> {
   const root = await projectRoot(input.root);
   return withStore(
     root,
     false,
     input.writer,
     async (store) => {
-      if (!store) return { gates: [] };
+      if (!store) return { revision: "", gates: [] };
       const head = headReview(store);
       const chosen = input.gate
         ? head.gates.filter((g) => g.gate.id === input.gate)
@@ -122,6 +122,7 @@ export async function reviewStatus(
         chosen.flatMap(({ gate }) => gate.targets),
       );
       return {
+        revision: head.revision,
         gates: chosen.map(({ path, gate }) => {
           const now = head.input(gate.inputs);
           return gateStatus(
@@ -160,6 +161,7 @@ export type ReviewChange =
       total: number;
       reason: string;
       by: string;
+      expectedRevision?: string | undefined;
     };
 
 /** Applies one gate change and saves the gate as a checkpoint; answers with
@@ -347,6 +349,16 @@ function prepare(
         break;
       }
       case "reconcile":
+        // Check again on every rebase. Another round or another score can
+        // leave the same target disputed for a different reason.
+        if (
+          change.expectedRevision &&
+          change.expectedRevision !== head.revision
+        )
+          throw new PlanVersionError(
+            "conflict",
+            "The design changed. Review the current scores before reconciling.",
+          );
         gate = reconcile(before!, {
           target: change.target,
           total: change.total,

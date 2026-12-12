@@ -574,6 +574,19 @@ try {
   await expect(gate.getByRole("heading")).toHaveText(
     "Design review: 1 of 1 accepted · round 1",
   );
+  await gate.getByRole("button", { name: "Score" }).click();
+  await scoring.getByLabel("Reviewer").fill("carol");
+  await scoring.getByLabel("Complete (0–5)").fill("1");
+  await scoring.getByRole("button", { name: "Save scores" }).click();
+  await gate.getByRole("button", { name: "Reconcile" }).click();
+  const agreed = gate.getByRole("form", { name: "Reconcile R1" });
+  await agreed.getByLabel("Reconciled by").fill("dana");
+  await agreed.getByLabel("Agreed total").fill("4");
+  await agreed.getByLabel("Reason").fill("Checked the design together");
+  await agreed.getByRole("button", { name: "Save reconciliation" }).click();
+  await expect(gate.getByRole("listitem")).toContainText(
+    "R1 accepted after reconciliation",
+  );
   await document("# Design\n\nStart counting, then stop.\n");
   await reopen();
   await gate.getByRole("button", { name: "Freeze a new round" }).click();
