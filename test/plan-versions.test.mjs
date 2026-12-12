@@ -69,6 +69,7 @@ import {
   registryDocument,
   sourceRegistry,
 } from "../dist/architecture/import-merge.js";
+import { driftTitles } from "../dist/studio/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder, readyOrder } from "../dist/architecture/plan-next.js";
@@ -4431,6 +4432,7 @@ test("planning records are rows that follow the active revision, filled for an o
     // What plan-version reads answer; the same from rows and from the plan
     // document (the fallback while rows are behind).
     const answers = async () => ({
+      titles: await driftTitles(root, [{ from: "plan:F1", to: "plan:M1" }]),
       title: (await planItemDetail({ ...options, item: "F1" })).title,
       into: (await planItemDetail({ ...options, item: "M1" })).connections,
       parts: (await plannedParts({ ...options, item: "M1" })).items.map(
@@ -4502,6 +4504,7 @@ test("planning records are rows that follow the active revision, filled for an o
     await createCodeLink({ ...options, record: "F1", selector: "start" });
     const fromRows = await answers();
     assert.deepEqual(fromRows, {
+      titles: { "plan:M1": "Pricing", "plan:F1": "Total" },
       title: "Total",
       into: [
         { direction: "in", kind: "depends-on", target: "plan:F1" },
@@ -4578,6 +4581,10 @@ test("planning records are rows that follow the active revision, filled for an o
     } finally {
       closeArchitectureStore(beside);
     }
+    assert.deepEqual(
+      await driftTitles(root, [{ from: "plan:F1", to: "plan:X9" }]),
+      { "plan:F1": "Grand total" },
+    );
     const besideRows = await changePlanVersion({
       ...options,
       action: "plan",

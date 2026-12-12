@@ -3,15 +3,17 @@
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import { planningExists, projectRoot, withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
+import { nativeRecordsOfRows } from "./native-rows.js";
 import { readsCode, withPlanCode, type PlanCode } from "./plan-code.js";
 import {
+  pagesProjected,
   readNativePlan,
   readNativePlanPart,
   storeNativePlan,
   type PlanLayout,
 } from "./plan-pages.js";
 import { planRecordsReader } from "./plan-records-read.js";
-import { planRowsFresh } from "./plan-rows.js";
+import { planRowsFresh, readFresh } from "./plan-rows.js";
 import { planItemsAt, type PlanReading } from "./plan-version-shape.js";
 import { PlanVersionError } from "./plan-versions.js";
 import type { PlanItem } from "./schema.js";
@@ -224,13 +226,56 @@ function noPlan(hasDatabase: boolean) {
 
 /** The head plan (records and revision), without reading code; refuses
  * when there is none. */
-export async function requirePlanSnapshot(input: CodeLinkOptions) {
+export function requirePlanSnapshot(input: CodeLinkOptions) {
+  return requirePlanRead(input, readPlanDocument);
+}
+
+/** Titles in native plan order, including repeated definitions. Only use
+ * the ID index when every page was parsed under the current rule. */
+export async function nativePlanTitles(
+  input: CodeLinkOptions,
+  ids: ReadonlySet<string>,
+) {
+  const { snapshot } = await requirePlanRead(input, (store) =>
+    readFresh(store.db, (fresh) => {
+      const revision = storeActiveRevisionId(store);
+      if (!revision) return null;
+      if (fresh) {
+        const paths = storeNativePlan(store, revision);
+        if (!paths.length) return null;
+        if (pagesProjected(store, revision, paths)) {
+          const rows = nativeRecordsOfRows(store.db, paths).withIds([...ids]);
+          return [...rows.values()]
+            .flat()
+            .sort((a, b) =>
+              a.path === b.path
+                ? a.position - b.position
+                : a.path < b.path
+                  ? -1
+                  : 1,
+            )
+            .map((r) => r.item);
+        }
+      }
+      return readPlanDocument(store)?.plan.items ?? null;
+    }),
+  );
+  const titles: Record<string, string> = {};
+  for (const { id, title } of snapshot)
+    if (ids.has(id) && title) titles["plan:" + id] = title;
+  return titles;
+}
+
+async function requirePlanRead<T>(
+  input: CodeLinkOptions,
+  read: (store: ArchitectureStore) => T | null,
+) {
   const root = await projectRoot(input.root);
   const snapshot = await withStore(
     root,
     false,
     input.writer,
-    (store) => readPlanDocument(store),
+    (store) => (store ? read(store) : null),
     false,
     input.designLoaded,
   );
