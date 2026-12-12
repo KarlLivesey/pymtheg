@@ -17,8 +17,10 @@ const scopes: Record<GraphSearchScope, string> = {
 /** Keep typing and navigating results local to the search box. Only
  * opening a result changes the graph and its selection. */
 export function CodeGraphSearch({
+  codeChanges,
   onOpen,
 }: {
+  codeChanges: number;
   onOpen: (hit: SearchHit) => void;
 }) {
   const listId = useId();
@@ -26,8 +28,9 @@ export function CodeGraphSearch({
   const [scope, setScope] = useState<GraphSearchScope>("all");
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
-  const [active, setActive] = useState(-1);
+  const [highlight, setHighlight] = useState<SearchHit>();
   const [answer, setAnswer] = useState<{
+    codeChanges: number;
     scope: GraphSearchScope;
     text: string;
     hits: SearchHit[];
@@ -35,8 +38,14 @@ export function CodeGraphSearch({
   }>();
   const text = query.trim();
   const current =
-    answer?.text === text && answer.scope === scope ? answer : undefined;
+    answer?.codeChanges === codeChanges &&
+    answer.text === text &&
+    answer.scope === scope
+      ? answer
+      : undefined;
   const hits = current?.hits ?? [];
+  // A refreshed list may have different declarations at the same positions.
+  const active = highlight ? hits.indexOf(highlight) : -1;
   const expanded = focused && hits.length > 0;
 
   useEffect(() => {
@@ -50,11 +59,17 @@ export function CodeGraphSearch({
       )
         .then((result) => {
           if (!abort.signal.aborted)
-            setAnswer({ scope, text, hits: result as SearchHit[] });
+            setAnswer({
+              codeChanges,
+              scope,
+              text,
+              hits: result as SearchHit[],
+            });
         })
         .catch((e: unknown) => {
           if (!abort.signal.aborted)
             setAnswer({
+              codeChanges,
               scope,
               text,
               hits: [],
@@ -66,7 +81,7 @@ export function CodeGraphSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text, scope]);
+  }, [text, scope, codeChanges]);
 
   useEffect(() => {
     selected.current?.scrollIntoView({ block: "nearest" });
@@ -74,7 +89,7 @@ export function CodeGraphSearch({
 
   function change(value: string) {
     setQuery(value);
-    setActive(-1);
+    setHighlight(undefined);
     if (value.trim() !== text) setAnswer(undefined);
   }
   function open(hit: SearchHit) {
@@ -87,7 +102,7 @@ export function CodeGraphSearch({
       className="code-graph-search"
       onFocus={() => setFocused(true)}
       onBlur={(e) => {
-        setActive(-1);
+        setHighlight(undefined);
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
       }}
     >
@@ -99,7 +114,7 @@ export function CodeGraphSearch({
           onChange={(e) => {
             setScope(e.target.value as GraphSearchScope);
             setAnswer(undefined);
-            setActive(-1);
+            setHighlight(undefined);
           }}
         >
           {Object.entries(scopes).map(([value, label]) => (
@@ -145,8 +160,8 @@ export function CodeGraphSearch({
                 e.preventDefault();
                 const last = hits.length - 1;
                 if (e.key === "ArrowDown")
-                  setActive(active === last ? 0 : active + 1);
-                else setActive(active <= 0 ? last : active - 1);
+                  setHighlight(hits[active === last ? 0 : active + 1]);
+                else setHighlight(hits[active <= 0 ? last : active - 1]);
               } else if (e.key === "Enter") {
                 e.preventDefault();
                 open(hits[Math.max(active, 0)]!);

@@ -438,12 +438,20 @@ try {
   assert.deepEqual(offered.items, [
     { item: "TOTAL", connections: [{ kind: "calls", to: "TAX" }] },
   ]);
+  // Keep the search open as the index changes under it.
+  await scope.selectOption("notes");
+  await search.fill("adds tax");
+  await expect(results).toContainText("ComputeTotal");
   const totalFile = join(root, "service/pricing/total.go");
   await writeFile(
     totalFile,
-    (await readFile(totalFile, "utf8")).replace("sum + taxFor(sum)", "sum"),
+    (await readFile(totalFile, "utf8"))
+      .replace(" and adds tax", "")
+      .replace("sum + taxFor(sum)", "sum"),
   );
   await executeGraph({ command: "index", root });
+  await expect(graph.getByText("Nothing matches “adds tax”.")).toBeVisible();
+  await expect(search).toBeFocused();
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,
