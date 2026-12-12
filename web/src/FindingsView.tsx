@@ -26,7 +26,9 @@ function FindingList({
       {(d, i) => (
         <FindingCard
           key={`${d.code}-${d.span.start}-${i}`}
-          finding={explain(d)}
+          diagnostic={d}
+          explain={explain}
+          relatedLabel={`Related declarations for ${d.code} in ${label}, item ${i + 1}`}
           onJump={onJump}
         />
       )}
