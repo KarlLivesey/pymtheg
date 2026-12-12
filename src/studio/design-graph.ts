@@ -364,23 +364,28 @@ function groupLevel(
   // Each link that touches the page, by its page node, its kind, the place
   // of its other end (`there`, which `at` says is a page node, this group's
   // other pages or another group) and whether it leaves the page (`out`).
+  // CROSS JOIN keeps SQLite on the small page first. Look up outgoing
+  // links by document and position, incoming links by target, without
+  // scanning the whole link index for each aggregate below.
+  // Link ordinals start at zero. Giving SQLite the full ordinal range
+  // selects the (document, position, ordinal) key over a document scan.
   const touching = `touch(here, kind, there, at, out) AS (
       SELECT pg.node, l.kind,
         COALESCE(tp.node, CASE WHEN t.grp = ?1 THEN '${MORE}' ELSE t.grp END),
         CASE WHEN tp.node IS NOT NULL THEN 'page'
           WHEN t.grp = ?1 THEN 'more' ELSE 'group' END, 1
-      FROM plan_record_links l
-      JOIN temp.design_page pg ON pg.document = l.document AND pg.position = l.position
-      JOIN temp.design_groups t ON substr(l.target, 1, 5) = 'plan:' AND t.id = substr(l.target, 6)
+      FROM temp.design_page pg
+      CROSS JOIN plan_record_links l
+        ON l.document = pg.document AND l.position = pg.position AND l.ordinal >= 0
+      CROSS JOIN temp.design_groups t ON substr(l.target, 1, 5) = 'plan:' AND t.id = substr(l.target, 6)
       LEFT JOIN temp.design_page tp ON tp.document = t.document AND tp.position = t.position
       WHERE ${onceDefined}
     UNION ALL
-      SELECT tp.node, l.kind, CASE WHEN s.grp = ?1 THEN '${MORE}' ELSE s.grp END,
+      SELECT t.node, l.kind, CASE WHEN s.grp = ?1 THEN '${MORE}' ELSE s.grp END,
         CASE WHEN s.grp = ?1 THEN 'more' ELSE 'group' END, 0
-      FROM temp.design_page tp
-      JOIN temp.design_groups t ON t.document = tp.document AND t.position = tp.position
-      JOIN plan_record_links l ON l.target = 'plan:' || tp.id
-      JOIN temp.design_groups s ON s.document = l.document AND s.position = l.position
+      FROM temp.design_page t
+      CROSS JOIN plan_record_links l ON l.target = 'plan:' || t.id
+      CROSS JOIN temp.design_groups s ON s.document = l.document AND s.position = l.position
       LEFT JOIN temp.design_page sp ON sp.document = s.document AND sp.position = s.position
       WHERE sp.node IS NULL AND ${onceDefined}
   )`;
