@@ -41,8 +41,17 @@ export async function visitVersionConnections(
   await withPlan(input, false, (store, current) => {
     const { version, plan } = versionShape(store, current, input.version);
     if (!version) return;
-    const inVersion = (id: string) =>
-      !!table.versionEntry(store.db, version.id, id);
+    // Many connections share endpoints. Membership is stable for this
+    // read transaction, so keep a bounded batch of answers, including misses.
+    const membership = new Map<string, boolean>();
+    const inVersion = (id: string) => {
+      const known = membership.get(id);
+      if (known !== undefined) return known;
+      const present = !!table.versionEntry(store.db, version.id, id);
+      if (membership.size >= 1000) membership.clear();
+      membership.set(id, present);
+      return present;
+    };
     // Bound the list sent to SQLite. For larger levels stream all rows
     // in the same order and filter them against the existing map.
     const connections =
