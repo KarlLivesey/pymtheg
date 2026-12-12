@@ -6,12 +6,29 @@ import type {
   FolderNodes,
 } from "../../src/studio/code-graph-folders";
 import type { FocusView } from "../../src/studio/code-graph-focus";
-import type { Level, LevelData } from "./code-graph-draw";
+import type { FolderView, Level, LevelData } from "./code-graph-draw";
 import { api } from "./api";
 
 interface Status {
   indexExists: boolean;
   counts?: { files: number; symbols: number; links: number };
+}
+
+/** A folder chain can point somewhere new even when its first segment
+ * (the node ID) is unchanged. Never carry links across that change. */
+function sameChildren(a: FolderNodes, b: FolderNodes) {
+  return (
+    a.more === b.more &&
+    a.nodes.length === b.nodes.length &&
+    a.nodes.every((node, i) => {
+      const next = b.nodes[i]!;
+      return (
+        node.id === next.id &&
+        node.path === next.path &&
+        node.type === next.type
+      );
+    })
+  );
 }
 
 /** Load the current level once an index exists. Retrying a failed read
@@ -25,6 +42,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
   const [loaded, setLoaded] = useState<{
     key: string;
     data: LevelData;
+    refreshingLinks?: boolean;
   } | null>(null);
   const planItem = level.type === "plan" ? level.item : null;
   const data = useMemo<LevelData | null>(
@@ -69,8 +87,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     // planning form the user is editing.
     const show = (data: LevelData) => {
       if (abort.signal.aborted) return;
-      // Nodes can arrive after the folder's links have already failed.
-      if (!("linksReady" in data) || data.linksReady) setLevelFailed(null);
+      setLevelFailed(null);
       setLoaded({ key: levelKey, data });
     };
     // A planned item's parts come from the plan the view already has.
@@ -105,25 +122,35 @@ export function useGraphLevel(level: Level, codeChanges: number) {
         "code-graph/folder-links?dir=" + dir,
         undefined,
         abort.signal,
-      );
+      ).catch((error: unknown) => {
+        fail(error);
+        return null;
+      });
       nodes
-        .then((n) =>
-          show({
-            ...(n as FolderNodes),
+        .then(async (value) => {
+          if (abort.signal.aborted) return;
+          const partial: FolderView = {
+            ...(value as FolderNodes),
             edges: [],
             open: [],
             linksReady: false,
-          }),
-        )
-        .catch(fail);
-      Promise.all([nodes, links])
-        .then(([n, l]) =>
-          show({
-            ...(n as FolderNodes),
-            ...(l as FolderLinks),
-            linksReady: true,
-          }),
-        )
+          };
+          // Retain the whole previous drawing while its links refresh.
+          // A new folder or changed children can show nodes immediately.
+          setLoaded((last) =>
+            last?.key === levelKey &&
+            "linksReady" in last.data &&
+            last.data.linksReady &&
+            sameChildren(last.data, partial)
+              ? { ...last, refreshingLinks: true }
+              : { key: levelKey, data: partial },
+          );
+          const counted = await links;
+          if (abort.signal.aborted) return;
+          if (counted)
+            show({ ...partial, ...(counted as FolderLinks), linksReady: true });
+          else setLoaded({ key: levelKey, data: partial });
+        })
         .catch(fail);
     }
     return () => abort.abort();
@@ -137,5 +164,13 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     setLevelFailed(null);
     setLevelTick((tick) => tick + 1);
   }
-  return { status, statusError, retryStatus, data, levelError, retryLevel };
+  return {
+    status,
+    statusError,
+    retryStatus,
+    data,
+    levelError,
+    retryLevel,
+    refreshingLinks: loaded?.key === levelKey && loaded.refreshingLinks,
+  };
 }
