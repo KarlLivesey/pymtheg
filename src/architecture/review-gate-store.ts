@@ -29,6 +29,8 @@ import {
   reconcile,
   reviewGateFolder,
   reviewGatePath,
+  reviewerKey,
+  targetStatus,
   type GateDefinition,
   type GateStatus,
   type ReviewGate,
@@ -139,6 +141,45 @@ export async function reviewStatus(
     false,
     input.designLoaded,
   );
+}
+
+/** One counted score from the round Studio showed. The ordinal belongs
+ * to that revision's totals, after excluding the target's owner. */
+export async function reviewScore(
+  input: RecordWriteInput & {
+    revision: string;
+    path: string;
+    target: string;
+    index: number;
+  },
+) {
+  const { path, target, revision, index } = input;
+  const root = await projectRoot(input.root);
+  return withStore(root, false, input.writer, async (store) => {
+    if (!store || storeActiveRevisionId(store) !== revision)
+      return { changed: true };
+    if (
+      !path.startsWith(reviewGateFolder) ||
+      !path.endsWith(".json") ||
+      !storeDocumentHashes(store, revision).has(path)
+    )
+      throw new PlanVersionError("invalid-input", "No such review gate.");
+    const gate = parseGate(path, readStoreDocument(store, revision, path).text);
+    const owners = await reviewOwners(store, revision, [target]);
+    const total = targetStatus(gate, target, owners.get(target)).totals[index];
+    const score =
+      total &&
+      gate.rounds
+        .at(-1)!
+        .scores.findLast(
+          (s) =>
+            s.target === target &&
+            reviewerKey(s.reviewer) === reviewerKey(total.reviewer),
+        );
+    if (!score || !gate.targets.includes(target))
+      throw new PlanVersionError("invalid-input", "No such review score.");
+    return { points: score.points, evidence: score.evidence };
+  });
 }
 
 export type ReviewChange =
