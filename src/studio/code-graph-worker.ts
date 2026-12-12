@@ -98,7 +98,7 @@ function read(
     case "source":
       return symbolSource(store, request.id);
     case "detail":
-      return nodeDetail(store, request.node);
+      return nodeDetail(store, request.node, request.includeSource);
     case "focus":
       return focusView(store, request.id, request.direction, request.depth);
     case "path":

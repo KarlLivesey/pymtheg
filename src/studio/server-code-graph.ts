@@ -78,6 +78,7 @@ function request(url: URL): CodeGraphRequest | null {
       const id = url.searchParams.get("id");
       return {
         op: "detail",
+        includeSource: id !== null && url.searchParams.get("source") === "1",
         node:
           id === null
             ? { type: "file", path: parameter(url, "path") }

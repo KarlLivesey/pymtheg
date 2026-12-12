@@ -2,6 +2,7 @@
 // One node of Studio's code graph in detail: its links in and out counted by
 // kind and class, its note, and its stored source. Every count is an indexed
 // SQL aggregate of the node's own links.
+import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { hasNotes } from "../graph/store-notes.js";
@@ -31,6 +32,8 @@ export interface NodeDetail {
   fan: FanCount[];
   /** No links in or out (structure aside). */
   isolated: boolean;
+  /** Included only when the caller asks for a declaration with its source. */
+  source?: SymbolSource;
 }
 export interface SymbolSource {
   id: string;
@@ -88,7 +91,11 @@ const noteOf = (data: unknown): string | null =>
     ? (data as { doc: string }).doc
     : null;
 
-export function nodeDetail(store: SqliteGraphStore, node: NodeRef): NodeDetail {
+export function nodeDetail(
+  store: SqliteGraphStore,
+  node: NodeRef,
+  includeSource = false,
+): NodeDetail {
   const db = store.db;
   store.readCheckpoint?.();
   if (node.type === "symbol") {
@@ -108,6 +115,8 @@ export function nodeDetail(store: SqliteGraphStore, node: NodeRef): NodeDetail {
         isolated: true,
       };
     const text = graphStore.fileSnapshot(store, symbol.file)?.text ?? "";
+    const starts = lineStarts(text);
+    const line = lineOf(starts, symbol.range.start);
     const fan = [
       ...fanRows(
         db
@@ -140,7 +149,8 @@ export function nodeDetail(store: SqliteGraphStore, node: NodeRef): NodeDetail {
       file: symbol.file,
       module: symbol.module,
       status: symbol.status,
-      line: lineOf(lineStarts(text), symbol.range.start),
+      line,
+      ...(includeSource ? { source: excerpt(symbol, text, starts, line) } : {}),
       note: noteOf(symbol.data),
       fan,
       isolated: fan.length === 0,
@@ -212,11 +222,19 @@ export function symbolSource(
   if (!symbol) return null;
   const text = graphStore.fileSnapshot(store, symbol.file)?.text ?? "";
   const starts = lineStarts(text);
-  const line = lineOf(starts, symbol.range.start),
-    endLine = lineOf(
-      starts,
-      Math.max(symbol.range.start, symbol.range.end - 1),
-    );
+  return excerpt(symbol, text, starts, lineOf(starts, symbol.range.start));
+}
+
+function excerpt(
+  symbol: GraphSymbol,
+  text: string,
+  starts: number[],
+  line: number,
+): SymbolSource {
+  const endLine = lineOf(
+    starts,
+    Math.max(symbol.range.start, symbol.range.end - 1),
+  );
   const last = Math.min(endLine, line + SOURCE_LINES - 1);
   return {
     id: symbol.id,

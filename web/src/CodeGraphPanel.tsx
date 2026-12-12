@@ -3,11 +3,7 @@
 // how connected it is (links in and out by kind) and, for a declaration,
 // its source. With nothing selected it ranks this level's nodes and ties.
 import { useEffect, useState } from "react";
-import type {
-  FanCount,
-  NodeDetail,
-  SymbolSource,
-} from "../../src/studio/code-graph-detail";
+import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
@@ -79,38 +75,24 @@ export function CodeGraphPanel({
   const [read, setRead] = useState<{
     key: string;
     detail?: NodeDetail;
-    source?: SymbolSource;
     error?: string;
   }>({ key: "" });
   const current = read.key === key ? read : { key };
   const detail = current.detail ?? null,
-    source = current.source ?? null,
+    source = detail?.source ?? null,
     error = current.error ?? "";
   useEffect(() => {
     if (!key) return;
     const abort = new AbortController();
-    void (async () => {
-      try {
-        const detail = (await api(
-          "code-graph/detail?" + key,
-          undefined,
-          abort.signal,
-        )) as NodeDetail;
-        setRead({ key, detail });
-        if (key.startsWith("id="))
-          setRead({
-            key,
-            detail,
-            source: (await api(
-              "code-graph/source?" + key,
-              undefined,
-              abort.signal,
-            )) as SymbolSource,
-          });
-      } catch (e) {
+    const query = key.startsWith("id=") ? key + "&source=1" : key;
+    api("code-graph/detail?" + query, undefined, abort.signal)
+      .then((detail) => {
+        if (!abort.signal.aborted)
+          setRead({ key, detail: detail as NodeDetail });
+      })
+      .catch((e: unknown) => {
         if (!abort.signal.aborted) setRead({ key, error: String(e) });
-      }
-    })();
+      });
     return () => abort.abort();
   }, [key]);
   // Records linked to this code in any version: a version that finished
