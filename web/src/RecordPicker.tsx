@@ -31,6 +31,7 @@ export function RecordPicker({
   onChange,
   onPick,
   placeholder,
+  autoFocus = false,
 }: {
   label: string;
   scope: "plan" | "planning" | "targets";
@@ -41,6 +42,7 @@ export function RecordPicker({
   onChange?: (text: string) => void;
   onPick: (record: PickedRecord) => void;
   placeholder?: string;
+  autoFocus?: boolean;
 }) {
   const [own, setOwn] = useState("");
   const text = value ?? own;
@@ -56,6 +58,7 @@ export function RecordPicker({
     <div className="record-picker">
       <input
         className="text-input"
+        autoFocus={autoFocus}
         aria-label={label}
         // Only while the matches are shown: a reference to no element is invalid.
         aria-controls={open ? list : undefined}

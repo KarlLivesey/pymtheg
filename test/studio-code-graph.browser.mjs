@@ -292,8 +292,15 @@ try {
   await expect(refundNote).toHaveValue("Refund the full amount once.");
   await expect(refundNote).toBeFocused();
   await expect(criteria).toHaveValue("Only one refund is issued.");
+  // R3 is a part inside the handler, outside this level's preview.
+  await panel
+    .getByRole("button", { name: "Search all planning records" })
+    .click();
+  await panel.getByLabel("Search planning records").fill("R3");
+  await panel.getByRole("button", { name: /R3 Check the refund/ }).click();
   await panel.getByRole("button", { name: "Save", exact: true }).click();
   await expect(panel).toContainText("Done when: Only one refund is issued.");
+  await expect(panel).toContainText("plan:R3 (depends-on)");
   await createCodeLink({
     root,
     writer,
