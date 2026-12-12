@@ -33,6 +33,25 @@ export function traceEnding(
   return {};
 }
 
+function encoded(value: unknown) {
+  return JSON.stringify(value, (_, v: unknown) =>
+    typeof v === "bigint" ? v.toString() : v,
+  );
+}
+
+/** Include values that left scope as well as those present in the new state. */
+export function* traceValues(
+  previous: Record<string, unknown>,
+  current: Record<string, unknown>,
+) {
+  for (const name of Object.keys({ ...previous, ...current })) {
+    const before = Object.hasOwn(previous, name) ? previous[name] : undefined;
+    const after = Object.hasOwn(current, name) ? current[name] : undefined;
+    const changed = before !== after && encoded(before) !== encoded(after);
+    yield { name, before, after, changed };
+  }
+}
+
 /** Validate the whole witness, but compute changes only for the requested steps. */
 export function tracePage(
   result: AnalysisResult,
@@ -48,13 +67,6 @@ export function tracePage(
   )
     return { total: 0, steps };
   const events: unknown[] = witness.events;
-  const equal = (a: unknown, b: unknown) =>
-    JSON.stringify(a, (_, v: unknown) =>
-      typeof v === "bigint" ? v.toString() : v,
-    ) ===
-    JSON.stringify(b, (_, v: unknown) =>
-      typeof v === "bigint" ? v.toString() : v,
-    );
   let eventIndex = 0;
   let values: Record<string, unknown> = {};
   witness.states.forEach((raw, index) => {
@@ -73,13 +85,14 @@ export function tracePage(
     const previous = values;
     values = raw.values;
     if (index < offset || index >= offset + limit) return;
-    const changes = Object.keys({ ...previous, ...values })
-      .filter((key) => !equal(previous[key], values[key]))
-      .map((name) => ({
-        name,
-        before: previous[name] ?? null,
-        after: values[name] ?? null,
-      }));
+    const changes: TraceStep["changes"] = [];
+    for (const { name, before, after, changed } of traceValues(
+      previous,
+      values,
+    )) {
+      if (changed)
+        changes.push({ name, before: before ?? null, after: after ?? null });
+    }
     steps.push({
       index,
       operation:

@@ -8,6 +8,7 @@ import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { object, short } from "./app-helpers";
 import { displayValue } from "./display";
+import { TraceValues } from "./TraceValues";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
 const visibleSteps = 11;
@@ -267,35 +268,7 @@ export function TraceView({
               )
             )}
           </div>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>State</th>
-                <th>Previous</th>
-                <th>Current</th>
-              </tr>
-            </thead>
-            <tbody>
-              {object(state?.values) &&
-                Object.entries(state.values).map(([key, val]) => {
-                  const old = object(previous?.values)
-                    ? previous.values[key]
-                    : undefined;
-                  return (
-                    <tr
-                      key={key}
-                      className={
-                        old !== undefined && old !== val ? "changed" : ""
-                      }
-                    >
-                      <th>{key}</th>
-                      <td>{old === undefined ? "—" : displayValue(old)}</td>
-                      <td>{displayValue(val)}</td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
+          <TraceValues previous={previous?.values} current={state?.values} />
         </>
       ) : (
         <div className="empty-state">
