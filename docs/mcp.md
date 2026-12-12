@@ -62,6 +62,13 @@ before interpreting a difference. `requestChanged` covers the run kind,
 selected file, behaviour entry and check scope. Compare `current` and
 `previous` to see which changed, even when both runs read the same files.
 A missing finding alone cannot prove a fix.
+
+Use `section: "file_comparison"` with the same run IDs to page through
+project-relative paths. Each item is `changed`, `currentOnly` or `previousOnly`.
+A null `currentHash` or `previousHash` means that run did not capture the
+file. Different coverage can explain this. Pass the path and a run ID that
+includes it to `read_source` to inspect that version.
+
 The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
 read_run. Full findings stay immutable there. `results.unresolvedClaims` names
@@ -111,9 +118,17 @@ const changes = await call("read_run", {
   previousRunId: bad.runId,
 });
 expect(changes.changedFiles === 1 && changes.previous.stale);
+const files = await call("read_run", {
+  section: "file_comparison",
+  runId: checked.runId,
+  previousRunId: bad.runId,
+});
+expect(
+  files.items[0].change === "changed" && files.items[0].file === "counter.pym",
+);
 const earlier = await call("read_source", {
-  file: "counter.pym",
-  runId: bad.runId,
+  file: files.items[0].file,
+  runId: files.previous.runId,
   startLine: 2,
   limit: 1,
 });

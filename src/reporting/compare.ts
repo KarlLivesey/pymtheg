@@ -88,12 +88,19 @@ export function compareFindings(current: Report, previous: Report) {
     notReported: difference(previous.diagnostics, current.diagnostics),
   };
 }
-export function compareReportContext(current: Report, previous: Report) {
+export function compareSourceFiles(current: Report, previous: Report) {
   const before = new Map(previous.snapshot.files.map((f) => [f.file, f.hash])),
     after = new Map(current.snapshot.files.map((f) => [f.file, f.hash]));
   const changedFiles = [...new Set([...before.keys(), ...after.keys()])].filter(
     (file) => before.get(file) !== after.get(file),
   );
+  return { before, after, changedFiles };
+}
+export function compareReportContext(
+  current: Report,
+  previous: Report,
+  { changedFiles } = compareSourceFiles(current, previous),
+) {
   const previousIds = new Set(previous.results.map((r) => r.propertyId));
   const common = new Set(
     current.results
