@@ -1036,9 +1036,16 @@ select {
   font-family: monospace;
   font-weight: 500;
 }
+.data-table .changed th small {
+  display: block;
+  font:
+    600 12px/1.5 system-ui,
+    sans-serif;
+  color: #435f6d;
+}
 .data-table .changed td:last-child {
   background: #e7f5ee;
-  color: #237f64;
+  color: #1b6a53;
   font-weight: 650;
 }
 .symbol-card {

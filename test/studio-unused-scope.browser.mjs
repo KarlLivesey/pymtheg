@@ -9,7 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.ts";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-unused-scope-ui-"));
-let app, browser;
+let app, browser, context;
 const source =
   "op mk() -> Int ensures result > 5; op need(v: Int) -> Int requires v > 0; flow main() -> Int { call mk() as c; let k = c - 10; call need(k) as d; return d; }";
 try {
@@ -37,10 +37,10 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const context = await browser.newContext({
-      viewport: { width: 1440, height: 1100 },
-    }),
-    page = await context.newPage();
+  context = await browser.newContext({
+    viewport: { width: 1440, height: 1100 },
+  });
+  const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
@@ -61,11 +61,11 @@ try {
       .filter({ hasText: "Scenario scope entries" }),
   ).toContainText("Unused results scope key need");
   await page.getByRole("button", { name: "Trace", exact: true }).click();
-  await page
-    .getByRole("button", { name: /Go to trace step/ })
-    .last()
-    .click();
+  await page.getByRole("button", { name: "Show where it fails" }).click();
   await expect(page.locator(".trace-summary")).toContainText(/precondition/i);
+  await expect(
+    page.getByRole("row", { name: /violation Added/i }),
+  ).toContainText(/precondition/i);
   await page.screenshot({
     path: browserEvidence("product-audit/unused-scope-trace.png"),
     fullPage: true,
@@ -75,6 +75,7 @@ try {
     "An unused result scope stays visible separately while its real precondition counterexample and final trace remain available.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
