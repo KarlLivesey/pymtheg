@@ -181,6 +181,10 @@ export function CodeGraphCanvas({
               onDoubleClick={() => onOpen(node.id)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") onOpen(node.id);
+                if (e.key === "Escape" && selected !== null) {
+                  e.preventDefault();
+                  onSelect(null);
+                }
                 if (e.key === " ") {
                   e.preventDefault();
                   onSelect(node.id);
