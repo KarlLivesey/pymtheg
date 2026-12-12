@@ -138,9 +138,18 @@ try {
   await expect(
     graph.getByRole("button", { name: "Add function" }),
   ).toBeInViewport();
+  await graph
+    .getByRole("button", { name: "Edit module", disabled: false })
+    .press("Enter");
+  await expect(editor.getByLabel("Short title")).toBeFocused();
+  await editor.getByLabel("Short title").fill("Pricing rules");
+  await editor.getByRole("button", { name: "Save module" }).click();
+  await expect(
+    graph.getByRole("heading", { name: "Pricing rules" }),
+  ).toBeFocused();
   await graph.getByRole("button", { name: "← Back" }).click();
   await expect(
-    graph.getByRole("button", { name: "Open Pricing" }),
+    graph.getByRole("button", { name: "Open Pricing rules" }),
   ).toBeVisible();
   console.log(
     "First-use: inputs/output defined without syntax, automatic real check, guided 600→400 correction, no silent save, visible create error, accessibility passed.",

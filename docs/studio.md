@@ -74,7 +74,9 @@ Saving opens the module with **Add function** ready. **Back** shows all groups.
 Select a group to see its incoming and outgoing links.
 Use the arrow beside its name to open it. **Network** shows the same page
 as a diagram. Search for a function or select it inside a group.
-In a module or component, **Add function** fills in **Kind** and **Part of**.
+On a module or component card, choose **Edit module** or **Edit component**
+to change its name or purpose. Saving returns to the same card.
+**Add function** fills in **Kind** and **Part of**.
 Saving opens the new function in the graph. **Back** returns to the module.
 Its card shows the planned signature, path, symbol and **Done when**
 criteria when recorded.

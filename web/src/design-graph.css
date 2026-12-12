@@ -203,6 +203,10 @@
   min-height: 32px;
   min-width: 44px;
 }
+.design-actions button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
 .design-pager button[aria-disabled="true"] {
   color: var(--ink-muted);
   cursor: default;
