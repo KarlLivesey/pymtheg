@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: MIT
 // The Work analysis view: cost results of the selected run, optionally
 // compared with the same properties in an earlier run.
+import { useMemo, useState } from "react";
 import { compareCost } from "../../src/reporting/compare";
+import type { AnalysisResult } from "../../src/reporting/report";
 import type { StudioRun } from "../../src/studio/protocol";
+import { AnalysisList } from "./AnalysisList";
 import { basename, object, short } from "./app-helpers";
 import { displayValue } from "./display";
+
+function component(result: AnalysisResult) {
+  return short(result.propertyId).split("/cost/")[0]!;
+}
+
+function derivation(result: AnalysisResult) {
+  return object(result.witnessOrDerivation) ? result.witnessOrDerivation : {};
+}
 
 export function CostsView({
   current,
@@ -18,10 +29,29 @@ export function CostsView({
   onBaseline: (runId: string) => void;
 }) {
   const report = current?.report ?? null;
-  const costs = report?.results.filter((r) => r.analysisKind === "cost") ?? [];
+  const [query, setQuery] = useState("");
+  const costs = useMemo(
+    () => report?.results.filter((r) => r.analysisKind === "cost") ?? [],
+    [report],
+  );
+  const matches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return costs;
+    return costs.filter((r) =>
+      [component(r), displayValue(derivation(r).metric ?? "work")].some(
+        (value) => value.toLowerCase().includes(needle),
+      ),
+    );
+  }, [costs, query]);
   const oldReport = runs.find((r) => r.id === baseline)?.report;
-  const oldCosts = new Map(
-    oldReport?.results.map((r) => [r.propertyId, r]) ?? [],
+  const oldCosts = useMemo(
+    () =>
+      new Map(
+        oldReport?.results
+          .filter((r) => r.analysisKind === "cost")
+          .map((r) => [r.propertyId, r]),
+      ),
+    [oldReport],
   );
   return (
     <>
@@ -29,12 +59,6 @@ export function CostsView({
         <h2 title="Structural counters under declared assumptions, not elapsed-time predictions.">
           Work
         </h2>
-        {costs.length > 200 && (
-          <p>
-            Showing the first 200 work results. Export the full report for every
-            property.
-          </p>
-        )}
         <select
           aria-label="Compare work with run"
           value={baseline}
@@ -50,59 +74,74 @@ export function CostsView({
             ))}
         </select>
       </div>
-      {costs.slice(0, 200).map((r) => {
-        const w = object(r.witnessOrDerivation) ? r.witnessOrDerivation : {},
-          old = oldCosts.get(r.propertyId),
-          prior =
-            old && object(old.witnessOrDerivation)
-              ? old.witnessOrDerivation
-              : null;
-        return (
-          <article className="cost-card" key={r.propertyId}>
-            <div>
-              <span className="badge">
-                {displayValue(w.classification ?? "unknown")}
-              </span>
-              <small>{short(r.propertyId).split("/cost/")[0]}</small>
-            </div>
-            <div className="formula">{displayValue(w.expression ?? "?")}</div>
-            <strong>{displayValue(w.metric ?? "work")}</strong>
-            <p>
-              {w.maximum !== null
-                ? `At most ${displayValue(w.maximum)} under the declared bounds.`
-                : "A bound cannot yet be evaluated."}
-            </p>
-            {prior && (
-              <p className="comparison">
-                Previous: {displayValue(prior.expression)} ·{" "}
-                {displayValue(prior.maximum ?? "unknown")}
-                <br />
-                <small>
-                  {old && compareCost(r, old).comparable
-                    ? "Input bounds and cost assumptions match."
-                    : old
-                      ? `Not directly comparable: ${compareCost(r, old).reasons.join("; ")}`
-                      : ""}
-                </small>
-              </p>
-            )}
-            <details>
-              <summary>Derivation & assumptions</summary>
+      {costs.length > 0 && (
+        <div className="filter-bar">
+          <input
+            type="search"
+            className="search"
+            aria-label="Search work by component or metric"
+            placeholder="Search by component or metric…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      )}
+      {costs.length > 0 && !matches.length && (
+        <p role="status">No matching work estimates.</p>
+      )}
+      <AnalysisList label="Work pages" rows={matches}>
+        {(r) => {
+          const w = derivation(r),
+            old = oldCosts.get(r.propertyId),
+            comparison =
+              old && object(old.witnessOrDerivation)
+                ? { prior: old.witnessOrDerivation, ...compareCost(r, old) }
+                : null;
+          return (
+            <article className="cost-card" key={r.propertyId}>
+              <div>
+                <span className="badge">
+                  {displayValue(w.classification ?? "unknown")}
+                </span>
+                <small>{component(r)}</small>
+              </div>
+              <div className="formula">{displayValue(w.expression ?? "?")}</div>
+              <strong>{displayValue(w.metric ?? "work")}</strong>
               <p>
-                {Array.isArray(w.contributors)
-                  ? w.contributors.join(" → ")
-                  : ""}
+                {w.maximum !== null
+                  ? `At most ${displayValue(w.maximum)} under the declared bounds.`
+                  : "A bound cannot yet be evaluated."}
               </p>
-              <ul>
-                {r.assumptions.map((a) => (
-                  <li key={a}>{a}</li>
-                ))}
-              </ul>
-              <pre>{JSON.stringify(w.bounds ?? {}, null, 2)}</pre>
-            </details>
-          </article>
-        );
-      })}
+              {comparison && (
+                <p className="comparison">
+                  Previous: {displayValue(comparison.prior.expression)} ·{" "}
+                  {displayValue(comparison.prior.maximum ?? "unknown")}
+                  <br />
+                  <small>
+                    {comparison.comparable
+                      ? "Input bounds and cost assumptions match."
+                      : `Not directly comparable: ${comparison.reasons.join("; ")}`}
+                  </small>
+                </p>
+              )}
+              <details>
+                <summary>Derivation & assumptions</summary>
+                <p>
+                  {Array.isArray(w.contributors)
+                    ? w.contributors.join(" → ")
+                    : ""}
+                </p>
+                <ul>
+                  {r.assumptions.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+                <pre>{JSON.stringify(w.bounds ?? {}, null, 2)}</pre>
+              </details>
+            </article>
+          );
+        }}
+      </AnalysisList>
       {!costs.length && (
         <div className="empty-state">
           <h2>No work metric in this run</h2>
