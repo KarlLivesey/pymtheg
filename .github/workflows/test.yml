@@ -154,7 +154,19 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: false
       - run: npm ci
-      - run: node node_modules/playwright/cli.js install --with-deps chromium
+      - name: Install Chromium and its Ubuntu dependencies
+        run: |
+          # Playwright updates apt before installing libraries. An unrelated
+          # feed on the runner can fail that update before any journey runs.
+          config=$(sudo mktemp /etc/apt/apt.conf.d/99browser-XXXXXXXX)
+          trap 'sudo rm -f "$config"' EXIT
+          {
+            echo 'Dir::Etc::sourceparts "-";'
+            if [ -s /etc/apt/sources.list.d/ubuntu.sources ]; then
+              echo 'Dir::Etc::sourcelist "sources.list.d/ubuntu.sources";'
+            fi
+          } | sudo tee "$config" >/dev/null
+          node node_modules/playwright/cli.js install --with-deps chromium
       - run: npm run build:outputs
       - name: Browser journeys (shard ${{ matrix.shard }} of 4)
         run: >-
