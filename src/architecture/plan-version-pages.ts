@@ -343,24 +343,29 @@ export async function planItemsWithCodeAtPaths(
  * its planned item and notes beside it. */
 export async function recordsLinkedAt(
   input: PlanPageInput & { path: string; symbol?: string },
-): Promise<{ total: number; items: string[] }> {
+): Promise<{ total: number; items: string[]; titles: Record<string, string> }> {
   const { offset, limit } = pageOf(input);
   return withPlan(input, false, (store, plan, code) => {
     let total = 0;
     const items: string[] = [];
+    const titles = new Map<string, string>();
     for (const record of recordsWithCodeAt(store.db, input.path)) {
       const id = bare(record);
+      if (id === record) continue;
+      const item = plan.records.record(id);
       if (
-        id === record ||
-        !plan.records.record(id) ||
+        !item ||
         (input.symbol !== undefined &&
           !code.linksOf(id).some((link) => link.graphId === input.symbol))
       )
         continue;
-      if (total >= offset && items.length < limit) items.push(id);
+      if (total >= offset && items.length < limit) {
+        items.push(id);
+        titles.set(id, item.title);
+      }
       total++;
     }
-    return { total, items };
+    return { total, items, titles: Object.fromEntries(titles) };
   });
 }
 
