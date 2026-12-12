@@ -158,25 +158,33 @@ export function project(value: unknown): ProjectView {
 const viewKey = "pymtheg-view";
 /** Remembers the screen this tab shows, for a reload; with `address`, in
  * the address too (`#view=`), so the two never disagree. */
-export function rememberView(view: string, address = false) {
+export function rememberView(
+  view: string,
+  address = false,
+  state: unknown = null,
+) {
   try {
     sessionStorage.setItem(viewKey, view);
   } catch {
     // Storage refused: the address keeps it.
   }
-  if (address)
+  if (!address) return;
+  try {
     history.replaceState(
-      history.state,
+      state,
       "",
       location.pathname + location.search + "#view=" + view,
     );
+  } catch {
+    // A browser can throttle history writes during rapid navigation.
+  }
 }
 const addressView = new URLSearchParams(location.hash.slice(1)).get("view");
 // Kept at once: a reload before the first render shows the same screen.
 if (addressView) rememberView(addressView);
 /** The screen the page was opened on: the address's (`#view=editor`,
- * `architecture` or `code-graph`, read before `token` clears it), else the
- * one this tab last showed (a reload stays where it was), else the Overview. */
+ * `architecture`, `design-graph` or `code-graph`, read before `token` clears
+ * it), else the last screen in this tab, else the Overview. */
 export const openingView =
   addressView ??
   (() => {

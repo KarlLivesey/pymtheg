@@ -688,6 +688,12 @@ try {
   await nextLinks.press("Enter");
   await expect(incoming.getByText("Zone part 21")).toBeInViewport();
   await expect(nextLinks).toBeFocused();
+  // Reload the same function on the same page of its callers.
+  await page.reload();
+  await expect(
+    record.getByRole("heading", { name: "Compute the total" }),
+  ).toBeVisible();
+  await expect(incoming.getByText("Zone part 21")).toBeVisible();
   // Create a part from a module without searching for its parent again.
   await record.getByRole("button", { name: "Pricing" }).click();
   await addFunction.press("Enter");

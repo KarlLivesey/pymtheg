@@ -4,12 +4,8 @@ import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { usePanelRead } from "./usePanelRead";
 import { canAddFunction } from "./useGraphFunction";
 import { FunctionDesignSummary } from "./FunctionDesign";
+import type { Stop } from "./design-position";
 
-export interface Stop {
-  id: string;
-  incoming: number;
-  outgoing: number;
-}
 type Follow = (id: string) => void;
 
 function LinkCard({ node, follow }: { node: Neighbour; follow: Follow }) {
