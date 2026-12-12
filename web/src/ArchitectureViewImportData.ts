@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
 import {
@@ -77,6 +77,8 @@ export function useArchitectureImport({
     import("zod").infer<typeof importPreviewSchema> | null
   >(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [attachmentRead, setAttachmentRead] = useState<AbortController>();
+  useEffect(() => () => attachmentRead?.abort(), [attachmentRead]);
   const [chooseFolder, setFolderMode] = useState(false);
   const [filters, setFilters] = useState(emptyFilters);
   const retained = sources.find((source) => source.id === refreshSource);
@@ -138,6 +140,22 @@ export function useArchitectureImport({
       return { kind: "error" as const, message: String(error) };
     }
   }, [files, folderMode, retained, filters]);
+  async function readAttachments(
+    items: Parameters<typeof importAttachments>[0],
+  ) {
+    if (!items.length) return [];
+    const controller = new AbortController();
+    setAttachmentRead(controller);
+    try {
+      return await importAttachments(items, controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+      setNotice("Preview cancelled. Your folder selection is unchanged.");
+      return null;
+    } finally {
+      setAttachmentRead(undefined);
+    }
+  }
   async function importFiles(
     resolutions: import("zod").infer<
       typeof import("../../src/architecture/schema").importResolutionSchema
@@ -145,6 +163,7 @@ export function useArchitectureImport({
   ) {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       if (refreshSource && !retained)
         throw Error("Choose an existing source to refresh.");
@@ -170,15 +189,18 @@ export function useArchitectureImport({
           text: decodeUtf8(await file.arrayBuffer(), file.name),
         })),
       );
-      if (folderMode && folderSelection?.kind === "ready")
+      if (folderMode && folderSelection?.kind === "ready") {
+        const attachments = await readAttachments(folderSelection.attachments);
+        if (!attachments) return;
         documents = withImportInventory(
           documents,
           folderSelection.root,
           folderSelection.inventory.excluded,
           refreshSource || "upload:" + uploadId,
           folderSelection.inventory.excludedOmitted,
-          await importAttachments(folderSelection.attachments),
+          attachments,
         );
+      }
       let bundle: unknown;
       let history: unknown;
       if (
@@ -337,6 +359,7 @@ export function useArchitectureImport({
     filters,
     setFilters,
     folderSelection,
+    cancelPreview: attachmentRead ? () => attachmentRead.abort() : undefined,
     importFiles,
     commitImport,
     commitHistory,

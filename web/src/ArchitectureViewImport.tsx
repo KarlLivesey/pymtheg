@@ -261,8 +261,17 @@ export function ArchitectureViewImport({
         }
         onClick={() => void importFiles()}
       >
-        {busy ? "Preparing preview…" : "Preview import"}
+        {imports.cancelPreview
+          ? "Checking attachments…"
+          : busy
+            ? "Preparing preview…"
+            : "Preview import"}
       </button>
+      {imports.cancelPreview && (
+        <button className="button secondary" onClick={imports.cancelPreview}>
+          Cancel preview
+        </button>
+      )}
       {historyPreview && (
         <section aria-label="History import preview">
           <h3>Review history archive</h3>
