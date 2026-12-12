@@ -115,14 +115,14 @@ export function parseGate(path: string, text: string): ReviewGate {
 function definitionProblem(gate: ReviewGate): string | null {
   const ids = gate.criteria.map((c) => c.id);
   if (new Set(ids).size !== ids.length) return "criterion IDs repeat";
-  if (new Set(gate.targets).size !== gate.targets.length)
-    return "targets repeat";
+  const targets = new Set(gate.targets);
+  if (targets.size !== gate.targets.length) return "targets repeat";
   const most = gate.criteria.reduce((n, c) => n + c.max, 0);
   for (const [target, need] of [
     ["", gate.threshold] as const,
     ...Object.entries(gate.targetThresholds ?? {}),
   ]) {
-    if (target && !gate.targets.includes(target))
+    if (target && !targets.has(target))
       return `a threshold names ${target}, which is not a target`;
     if (need > most)
       return `a threshold of ${need} is above the ${most} points the criteria can give`;
