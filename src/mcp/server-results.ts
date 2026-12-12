@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { agentLimits } from "./limits.js";
+import { evidencePage, selectProperties } from "./run-evidence.js";
 import {
   compareRuns,
   comparisonSections,
@@ -227,7 +228,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace. Supply previousRunId with section comparison for findings added or no longer reported, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace. Sections assumptions and obligations page individual entries even when a full property is too large. Supply previousRunId with section comparison for findings added or no longer reported, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -236,6 +237,8 @@ export function registerResultTools(
               "summary",
               "findings",
               "properties",
+              "assumptions",
+              "obligations",
               "costs",
               "trace",
               "consumer_findings",
@@ -282,6 +285,17 @@ export function registerResultTools(
         throw Error(
           `Use previousRunId only with these sections: ${comparisonSections.join(", ")}.`,
         );
+      if (a.section === "assumptions" || a.section === "obligations")
+        return output(
+          evidencePage(
+            workspace.root,
+            run,
+            a.section,
+            a.propertyId,
+            a.offset,
+            a.limit,
+          ),
+        );
       const summary = agentWorkspace.summary(workspace, run);
       if (a.section === "summary") return output(summary);
       if (a.section === "plan_impact") {
@@ -306,15 +320,11 @@ export function registerResultTools(
         a.section === "consumer_properties"
           ? (run.report.consumers?.results ?? [])
           : run.report.results;
-      const properties = a.propertyId
-        ? allProperties.filter(
-            (r) =>
-              agentSource(workspace.root, r.propertyId) === a.propertyId ||
-              r.propertyId === a.propertyId,
-          )
-        : allProperties;
-      if (a.propertyId && !properties.length)
-        throw Error("Property does not belong to this run");
+      const properties = selectProperties(
+        workspace.root,
+        allProperties,
+        a.propertyId || undefined,
+      );
       if (a.section === "trace") {
         const property = properties.find(
           (r) =>
