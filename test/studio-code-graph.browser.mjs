@@ -103,7 +103,9 @@ try {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
   });
   await graph.getByRole("button", { name: "Copy selector" }).click();
-  const selector = await graph.getByLabel("Copy manually").inputValue();
+  const manual = graph.getByLabel("Copy manually");
+  await expect(manual).toBeFocused();
+  const selector = await manual.inputValue();
   assert.match(selector, /^symbol:[a-f0-9]{64}$/);
   await back.click();
   await search.fill(selector);
