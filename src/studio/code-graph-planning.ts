@@ -36,6 +36,7 @@ export interface PlanHere {
   title: string;
   kind: Kind;
   note: string;
+  acceptance: string;
   /** The version group, e.g. the folder the item was planned in. */
   group: string;
   /** Where it was planned: the folder or file viewed (its planned place). */
@@ -91,6 +92,7 @@ export function planHereInput(raw: unknown): PlanHere {
     title: text(v.title, "A title", 240, true)!.trim(),
     kind: kind.data,
     note: text(v.note, "The note", 20000) ?? "",
+    acceptance: text(v.acceptance, "Done when", 20000) ?? "",
     group: text(v.group, "The group", 240) ?? "",
     path: text(v.path, "The place", 4096) || undefined,
     parent:
@@ -129,6 +131,7 @@ export async function planHere(
     title: input.title,
     kind: input.kind,
     note: input.note,
+    acceptance: input.acceptance,
     ...(input.group ? { group: input.group } : {}),
     ...(input.parent ? { parent: input.parent } : {}),
     ...(input.path ? { location: { path: input.path } } : {}),
