@@ -488,6 +488,9 @@ test("the code graph shows a folder's children with their links counted, a file'
     });
     const plan = await level(pricing);
     assert.equal(plan.versionsTotal, 1);
+    assert.deepEqual(plan.versions, [
+      { id: "v1", title: "", status: "open", items: 2 },
+    ]);
     assert.deepEqual(await get("versions?offset=1"), {
       versions: [],
       versionsTotal: 1,

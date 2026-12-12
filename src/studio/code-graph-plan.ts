@@ -56,6 +56,23 @@ export interface PlanLevel {
 }
 
 export const graphVersionsPerPage = 20;
+
+/** Keep the full note on the selected version only. The store also supplies
+ * notes and starting revisions on every row in the selector's page. */
+export function graphVersionChoices(
+  page: Pick<PlanVersionStatus, "versions" | "versionsTotal">,
+) {
+  return {
+    versions: page.versions.map(({ id, title, status, items }) => ({
+      id,
+      title,
+      status,
+      items,
+    })),
+    versionsTotal: page.versionsTotal,
+  };
+}
+
 const PAGE = 1000,
   NODE_LIST = 12,
   PLANNED_LIMIT = 100,
@@ -117,10 +134,7 @@ export async function planLevel(
       return empty();
     throw error;
   }
-  const history = {
-    versions: first.versions,
-    versionsTotal: first.versionsTotal,
-  };
+  const history = graphVersionChoices(first);
   if (!first.version) return { ...empty(), ...history };
   const asked = {
     root,
