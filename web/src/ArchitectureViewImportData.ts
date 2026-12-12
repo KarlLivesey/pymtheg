@@ -142,12 +142,13 @@ export function useArchitectureImport({
   }, [files, folderMode, retained, filters]);
   async function readAttachments(
     items: Parameters<typeof importAttachments>[0],
+    onProgress: (percent: number) => void,
   ) {
     if (!items.length) return [];
     const controller = new AbortController();
     setAttachmentRead(controller);
     try {
-      return await importAttachments(items, controller.signal);
+      return await importAttachments(items, controller.signal, onProgress);
     } catch (error) {
       if (!controller.signal.aborted) throw error;
       setNotice("Preview cancelled. Your folder selection is unchanged.");
@@ -157,6 +158,7 @@ export function useArchitectureImport({
     }
   }
   async function importFiles(
+    onProgress: (percent: number) => void,
     resolutions: import("zod").infer<
       typeof import("../../src/architecture/schema").importResolutionSchema
     >[] = [],
@@ -190,7 +192,10 @@ export function useArchitectureImport({
         })),
       );
       if (folderMode && folderSelection?.kind === "ready") {
-        const attachments = await readAttachments(folderSelection.attachments);
+        const attachments = await readAttachments(
+          folderSelection.attachments,
+          onProgress,
+        );
         if (!attachments) return;
         documents = withImportInventory(
           documents,

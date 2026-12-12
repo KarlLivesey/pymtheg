@@ -6,7 +6,11 @@ import type { ImportAttachment } from "../../src/architecture/import-policy";
 const chunk = 1024 * 1024;
 const maxBatchFiles = 8;
 
-async function attachmentHash(file: File, signal: AbortSignal) {
+async function attachmentHash(
+  file: File,
+  signal: AbortSignal,
+  hashed: (bytes: number) => void,
+) {
   const hash = sha256.create();
   // FileReader can interrupt a pending slice, including a slow external drive.
   const reader = new FileReader();
@@ -24,6 +28,7 @@ async function attachmentHash(file: File, signal: AbortSignal) {
       if (!(reader.result instanceof ArrayBuffer))
         throw Error("Could not read attachment " + file.name);
       hash.update(new Uint8Array(reader.result));
+      hashed(reader.result.byteLength);
     }
     return bytesToHex(hash.digest());
   } finally {
@@ -36,7 +41,21 @@ async function attachmentHash(file: File, signal: AbortSignal) {
 export async function importAttachments(
   files: readonly { file: File; path: string }[],
   signal: AbortSignal,
+  onProgress: (percent: number) => void,
 ) {
+  // Count each slice after hashing, including files read concurrently.
+  const total = files.reduce((sum, { file }) => sum + file.size, 0);
+  let checked = 0;
+  let percent = 0;
+  onProgress(0);
+  function hashed(bytes: number) {
+    checked += bytes;
+    const next = Math.floor((checked * 100) / total);
+    if (next > percent) {
+      percent = next;
+      onProgress(percent);
+    }
+  }
   const entries: ImportAttachment[] = [];
   for (let start = 0; start < files.length; ) {
     let end = start + 1;
@@ -50,7 +69,7 @@ export async function importAttachments(
     const batch = files.slice(start, end).map(async ({ file, path }) => ({
       path,
       bytes: file.size,
-      sha256: await attachmentHash(file, signal),
+      sha256: await attachmentHash(file, signal, hashed),
     }));
     // Finish outstanding reads before a failed preview can be retried.
     const results = await Promise.allSettled(batch);
