@@ -4,14 +4,17 @@ import { compareCost, compareReports } from "../../src/reporting/compare";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { AnalysisList } from "./AnalysisList";
+import { ComparisonFiles } from "./ComparisonFiles";
 import { comparisonLabel } from "./app-helpers";
 export function CompareView({
+  root,
   current,
   runs,
   baseline,
   onBaseline,
   onInspect,
 }: {
+  root: string | undefined;
   current: StudioRun | null;
   runs: StudioRun[];
   baseline: string;
@@ -19,6 +22,7 @@ export function CompareView({
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
   const [showUnchanged, setShowUnchanged] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
   const previous = runs.find((r) => r.id === baseline && r.id !== current?.id),
     a = current?.report,
     b = previous?.report;
@@ -129,6 +133,27 @@ export function CompareView({
               Treat this as a comparison of reports, not proof that every
               missing finding was fixed.
             </p>
+          )}
+          {comparison.changedFiles.length > 0 && current && previous && (
+            <>
+              <button
+                className="text-link"
+                aria-expanded={showFiles}
+                onClick={() => setShowFiles(!showFiles)}
+              >
+                {showFiles ? "Hide changed files" : "Browse changed files"}
+              </button>
+              {showFiles && (
+                <ComparisonFiles
+                  key={current.id + ":" + previous.id}
+                  root={root}
+                  files={comparison.changedFiles}
+                  current={current}
+                  previous={previous}
+                  onInspect={onInspect}
+                />
+              )}
+            </>
           )}
           <h3>Work changes and scope differences</h3>
           <label className="compare-toggle">

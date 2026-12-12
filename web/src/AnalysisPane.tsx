@@ -284,6 +284,7 @@ export function AnalysisPane({
         )}
         {tab === "compare" && (
           <CompareView
+            root={project?.root}
             current={current}
             runs={runs}
             baseline={baseline}

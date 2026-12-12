@@ -1937,6 +1937,20 @@ select {
   line-height: 1.6;
   font-size: 14px;
 }
+.comparison-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid #d7e3e7;
+  font-size: 14px;
+  color: #526a76;
+}
+.comparison-file strong {
+  width: 100%;
+  overflow-wrap: anywhere;
+  color: #263d46;
+}
 .comparison-cost {
   border: 1px solid #d7e3e7;
   border-radius: 7px;
