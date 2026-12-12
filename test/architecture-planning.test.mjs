@@ -276,6 +276,17 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       id: "v1",
       items: [{ item: "R2" }],
     });
+    const available = await recordPickerPage(app.architecture, {
+      scope: "plan",
+      notInVersion: "v1",
+      query: "",
+      offset: 0,
+      limit: 20,
+    });
+    assert.deepEqual(
+      available.items.map((i) => i.id),
+      ["plan:R1"],
+    );
     const head = (await studioService.architectureOverview(app)).index.id;
     const current = JSON.parse(await planText(app, head));
     current.items = current.items.filter((i) => i.id !== "R2");
