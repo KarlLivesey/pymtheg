@@ -42,6 +42,10 @@ import {
 } from "../dist/architecture/attachments.js";
 import { recordImportLocation } from "../dist/architecture/import-locations.js";
 import {
+  mergeArchitectureImport,
+  sourceRegistry,
+} from "../dist/architecture/import-merge.js";
+import {
   privateConflicts,
   sharedDesign,
   withLocalDesign,
@@ -536,6 +540,20 @@ test("human import preview lists source changes without committing the architect
     const loaded = withLocalDesign(shared, held);
     assert.ok(loaded.some((d) => d.path === "decisions.md"));
     assert.deepEqual(sharedDesign(loaded), shared);
+    // A shared source's own inventory can look like a numbered private one.
+    const id = sourceRegistry(held).sources[0].id + "-2";
+    const inventory = withImportInventory([], "manual", [], id);
+    const combined = mergeArchitectureImport(held, inventory, {
+      id,
+      kind: "folder",
+      label: "Manual",
+    });
+    assert.deepEqual(
+      sharedDesign(combined.documents).filter((d) =>
+        d.path.startsWith(".pymtheg-imports/"),
+      ),
+      inventory,
+    );
     // A pulled shared document at the private path keeps its text: the
     // private one never replaces it, and the collision is named.
     const team = "# Team decision\n";
