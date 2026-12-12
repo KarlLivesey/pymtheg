@@ -75,12 +75,20 @@ try {
   });
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await page.getByLabel("Previous run").selectOption(baseline);
+  const search = page.getByRole("searchbox", {
+    name: "Search compared findings",
+  });
+  await search.fill("missing text");
+  await expect(page.getByText("No matching findings.")).toBeVisible();
+  await search.fill("t002");
   await page
     .getByRole("button", { name: /main\.pym:2:10 · View current source/ })
     .press("Enter");
   await expect(
     page.getByLabel("Run source snapshot").locator(".source-finding"),
   ).toHaveText("3");
+  await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
+  await expect(search).toHaveValue("t002");
   console.log(
     "At 390px, Tab reaches report import, Enter opens the chooser, and a real report imports as historical evidence.",
   );
