@@ -1532,6 +1532,12 @@ test("a planning record shows its requirement links to code and their state afte
         );
         const checks = () => vouchedChecks(app.service.root),
           reads = () => vouchedReads(app.service.root);
+        // Opening the graph uses the same verified folder as the overview.
+        const beforeGraph = reads();
+        await ok("code-graph/plan-level", {
+          level: { type: "folder", dir: "", nodes: ["total.ts"] },
+        });
+        assert.ok(reads() > beforeGraph);
         const [checked, vouchedFor] = [checks(), reads()];
         now = vouchLifetimeMs - 1;
         await ok("architecture/plan", {
