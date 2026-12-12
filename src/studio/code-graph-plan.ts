@@ -142,9 +142,9 @@ export async function planLevel(
     (item.state === "planned" || item.state === "built") &&
     !item.links.length &&
     CODE_KINDS.has(item.kind);
-  /** Every planned item placed exactly at a path (paged). */
-  const placedExactly = async (path: string) => {
-    const found: PlannedRow[] = [];
+  /** Draw exact placements a page at a time. Only the rows and total
+   * are needed here, not a progress count over the path on every page. */
+  const drawPlaced = async (path: string) => {
     for (let offset = 0; ; offset += PAGE) {
       const page = await plannedAtPath({
         ...asked,
@@ -152,9 +152,10 @@ export async function planLevel(
         exact: true,
         offset,
         limit: PAGE,
+        counts: false,
       });
-      found.push(...page.items.filter(plannedCode));
-      if (offset + PAGE >= page.total) return found;
+      for (const item of page.items) if (plannedCode(item)) drawHere(item);
+      if (offset + PAGE >= page.total) return;
     }
   };
   if (level.type === "folder") {
@@ -240,8 +241,7 @@ export async function planLevel(
       }
     }
     // Planned in this folder itself; at the project, the unplaced items.
-    if (level.dir)
-      for (const item of await placedExactly(level.dir)) drawHere(item);
+    if (level.dir) await drawPlaced(level.dir);
     else
       await visitUnplaced(asked, (item) => {
         if (plannedCode(item)) drawHere(item);
@@ -265,7 +265,7 @@ export async function planLevel(
       }
       if (offset + PAGE >= page.total) break;
     }
-    for (const item of await placedExactly(level.path)) drawHere(item);
+    await drawPlaced(level.path);
   } else if (level.type === "declarations") {
     const files = [
       ...new Set(level.nodes.map((key) => key.split("\u0000")[0]!)),
