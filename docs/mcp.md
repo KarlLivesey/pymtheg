@@ -50,6 +50,11 @@ expect(recipe.recipes.some((r) => r.id === "decision"));
 Use **read_source** for bounded lines of a design file (`.pym` only; read code
 with your own file tools), **check_design** after edits, and
 **read_run** for findings, costs, properties, traces or planning impact.
+To compare two reports, set `section: "comparison"` and give the earlier
+`previousRunId`. Page through added findings followed by those no longer
+reported. Each points to its own run and source snapshot. Check
+`hasIncomplete`, `requestChanged`, `coverageChanged` and `scopeChanged`
+before interpreting a difference. A missing finding alone cannot prove a fix.
 The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
 read_run. Full findings stay immutable there. `results.unresolvedClaims` names
@@ -90,6 +95,20 @@ await write(
 );
 const checked = await call("check_design", { file: "counter.pym" });
 expect(checked.exitStatus === 0);
+const changes = await call("read_run", {
+  section: "comparison",
+  runId: checked.runId,
+  previousRunId: bad.runId,
+});
+expect(changes.changedFiles === 1 && changes.previous.stale);
+expect(
+  changes.items.some(
+    (item) =>
+      item.change === "notReported" &&
+      item.runId === bad.runId &&
+      item.finding.code === "T002",
+  ),
+);
 ```
 
 Use **try_inputs** to evaluate one deterministic structured-flow example. No run
