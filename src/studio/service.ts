@@ -821,11 +821,7 @@ export async function savePlanItem(
   raw: unknown,
   label: string,
   signal: AbortSignal,
-  target?: {
-    document: string;
-    originalId: string;
-    itemIndex?: number | undefined;
-  },
+  target?: import("./service-plan-item.js").PlanEditTarget,
 ) {
   return savePlanItemRecord(
     service.architecture,

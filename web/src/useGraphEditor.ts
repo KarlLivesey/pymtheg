@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useEffectEvent, useRef } from "react";
 import { newPlanItem } from "../../src/architecture/planning";
+import { isFunctionKind } from "../../src/architecture/function-design";
 import type { PlanItem } from "../../src/architecture/schema";
 import { planEdit, readRecord, type PlanTarget } from "./ArchitectureViewData";
 import { lookupEntity } from "./useEntityLookup";
@@ -14,10 +15,6 @@ export type RecordRequest = RecordAction & { count: number };
 
 export function canAddFunction(kind: string | undefined) {
   return kind === "module" || kind === "component";
-}
-
-export function canEditFunction(kind: string) {
-  return kind === "function" || kind === "method";
 }
 
 /** Read the edit target or the new function's parent at the editor's
@@ -63,7 +60,7 @@ export function useGraphEditor(
         if (
           entity.id !== id ||
           entity.conflictOf ||
-          !canEditFunction(entity.kind)
+          !isFunctionKind(entity.kind)
         )
           throw Error(
             "This function has changed. Reopen it in the design graph.",

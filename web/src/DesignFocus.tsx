@@ -2,11 +2,9 @@
 import { useEffect, useRef } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { usePanelRead } from "./usePanelRead";
-import {
-  canAddFunction,
-  canEditFunction,
-  type RecordAction,
-} from "./useGraphEditor";
+import { isFunctionKind } from "../../src/architecture/function-design";
+import { DesignCall } from "./DesignCall";
+import { canAddFunction, type RecordAction } from "./useGraphEditor";
 import { FunctionDesignSummary } from "./FunctionDesign";
 import type { Stop } from "./design-position";
 
@@ -208,14 +206,21 @@ export function DesignFocusView({
             Add function
           </button>
         )}
-        {canEditFunction(record.kind) && (
-          <button
-            className="button primary"
-            disabled={!read.data}
-            onClick={() => open({ id: record.id, action: "edit" })}
-          >
-            Edit {record.kind}
-          </button>
+        {isFunctionKind(record.kind) && (
+          <div className="design-actions">
+            <button
+              className="button primary"
+              disabled={!read.data}
+              onClick={() => open({ id: record.id, action: "edit" })}
+            >
+              Edit {record.kind}
+            </button>
+            <DesignCall
+              record={record}
+              ready={!!read.data}
+              refresh={read.retry}
+            />
+          </div>
         )}
         {record.signature && <code>{record.signature}</code>}
         {(record.path || record.symbol) && (
@@ -239,7 +244,7 @@ export function DesignFocusView({
           </dl>
         )}
         <h3>
-          {canEditFunction(record.kind) || record.functionDesign?.why?.trim()
+          {isFunctionKind(record.kind) || record.functionDesign?.why?.trim()
             ? "What it does"
             : "What and why"}
         </h3>

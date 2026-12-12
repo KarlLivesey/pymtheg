@@ -6,6 +6,7 @@
 import { useEffect, useId, useState } from "react";
 import { api } from "./api";
 import { shownRecordId } from "./display";
+import type { PickerScope } from "../../src/studio/service-record-picker";
 
 export interface PickedRecord {
   id: string;
@@ -35,7 +36,7 @@ export function RecordPicker({
   requireQuery = false,
 }: {
   label: string;
-  scope: "plan" | "planning" | "targets";
+  scope: PickerScope;
   revision?: string | undefined;
   notInVersion?: string | undefined;
   exclude?: readonly string[];
