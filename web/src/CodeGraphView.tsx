@@ -3,7 +3,7 @@
 // Folders and files first; open a folder to go down, open a file to see its
 // declarations. Links between nodes are counted per pair, never drawn one
 // by one, so a large project stays responsive.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGraphHistory, type GraphStart } from "./code-graph-history";
 import { CodeGraphSearch } from "./CodeGraphSearch";
 import { draw, panelFor, type Level } from "./code-graph-draw";
@@ -60,6 +60,9 @@ export function CodeGraphView({
   const [planTick, setPlanTick] = useState(0);
   // The version shown: the open one (or the latest) unless one is chosen.
   const [planVersion, setPlanVersion] = useState("");
+  const versionSelect = useRef<HTMLSelectElement>(null);
+  const openVersion = plan?.versions.find((v) => v.status === "open");
+  const viewedVersion = planVersion || plan?.version?.id;
   // The declaration a call path starts from, chosen in the panel.
   const [pathStart, setPathStart] = useState<FocusTarget | null>(null);
   // Folder nodes and links arrive separately. Read the plan once for the
@@ -307,7 +310,8 @@ export function CodeGraphView({
               <label>
                 As of{" "}
                 <select
-                  value={planVersion || plan.version.id}
+                  ref={versionSelect}
+                  value={viewedVersion}
                   onChange={(e) => setPlanVersion(e.target.value)}
                 >
                   {plan.versions.map((v) => (
@@ -403,9 +407,16 @@ export function CodeGraphView({
               revision: plan && "revision" in plan ? String(plan.revision) : "",
               // Keep the requested version while its overlay is loading.
               version:
-                showPlan && plan?.version
+                showPlan && plan && viewedVersion
                   ? {
-                      id: planVersion || plan.version.id,
+                      id: viewedVersion,
+                      finished: viewedVersion !== openVersion?.id,
+                      showOpen: openVersion
+                        ? () => {
+                            setPlanVersion(openVersion.id);
+                            versionSelect.current?.focus();
+                          }
+                        : undefined,
                       titles: Object.fromEntries(
                         plan.versions.map((v) => [v.id, v.title]),
                       ),

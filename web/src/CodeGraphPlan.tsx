@@ -74,12 +74,19 @@ export function PlanProgress({
   );
 }
 
+export interface NoteVersion {
+  id: string;
+  titles: Record<string, string>;
+  finished: boolean;
+  showOpen: (() => void) | undefined;
+}
+
 type NoteOptions = {
   /** Opens an item's planning record, where offered. */
   onOpen?: ((item: string) => void) | undefined;
   /** The version viewed and the versions' titles: an item outside it says
    * which version last held it. */
-  version?: { id: string; titles: Record<string, string> } | undefined;
+  version?: NoteVersion | undefined;
   /** The plan revision read: a new one reads the notes again. */
   revision: string;
   /** Editing, where offered: the version's items and what to do once saved. */
@@ -102,6 +109,20 @@ export function PlannedNotes({
   return (
     <section aria-label="Planned" aria-busy={pending}>
       <h3>Planned</h3>
+      {items.length > 0 && options.version?.finished && (
+        <p className="muted">
+          Notes in a finished version are read-only.{" "}
+          {options.version.showOpen && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={options.version.showOpen}
+            >
+              Switch to open version
+            </button>
+          )}
+        </p>
+      )}
       {!items.length && (
         <p className="muted">
           {pending ? "Loading…" : "No planned record links to this code."}
@@ -192,7 +213,7 @@ function PlannedNote({
             : ""}
         </p>
       )}
-      {edit && (
+      {edit && !version?.finished && (
         <PlannedEdit
           item={d.item}
           note={d.note}
@@ -206,10 +227,7 @@ function PlannedNote({
 }
 
 /** Where an item outside the viewed version was last planned, e.g. " · built in v1". */
-function outside(
-  detail: PlanItemDetail,
-  version: { id: string; titles: Record<string, string> } | undefined,
-) {
+function outside(detail: PlanItemDetail, version: NoteVersion | undefined) {
   if (!version || detail.versions.some((v) => v.version === version.id))
     return "";
   const last = detail.versions.at(-1);

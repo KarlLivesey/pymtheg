@@ -95,8 +95,9 @@ comment where its language records one, and a declaration's stored source.
 Choose **Plan something here**. Under **What it is**, choose any record kind
 available in Architecture, such as a component, field or question. Use **Done
 when** to describe how you will know the work is complete.
-To change it later, choose **Edit note, criteria or
-connection** in the record’s panel. To connect a new or existing item to one
+Notes in finished versions are read-only. Choose **Switch to open version**
+to see the current text, then **Edit note, criteria or connection** in the
+record’s panel. To connect a new or existing item to one
 outside the current view, choose **Search all planning records**, pick a
 result by ID or title, then save the form. **How it connects** offers the
 same relationships as Architecture, including calls, imports and type uses.

@@ -378,7 +378,12 @@ try {
   // with items; choosing the open one says where the item was built.
   const legend = graph.locator(".code-graph-legend");
   await expect(legend).toContainText("Plan v1");
-  await legend.getByLabel("As of").selectOption("v2");
+  await expect(
+    planned.getByText("Edit note, criteria or connection"),
+  ).toHaveCount(0);
+  await planned.getByRole("button", { name: "Switch to open version" }).click();
+  await expect(legend.getByLabel("As of")).toHaveValue("v2");
+  await expect(legend.getByLabel("As of")).toBeFocused();
   await expect(planned).toContainText("built in");
   await page.screenshot({
     path: browserEvidence("product-audit/code-graph-finished.png"),
