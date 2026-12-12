@@ -75,6 +75,8 @@ Search everything or choose Names, Files or Notes to narrow the search.
 Choose **Selector** to paste a `symbol:` ID, an exact or qualified name,
 or a project-relative `path:line[:column]` from a graph command. The first
 line and column are both 1. Studio lists up to 40 matching declarations.
+Use **Copy selector** in a declaration's panel to reuse its exact symbol ID
+in this search, a graph command or an MCP request.
 An exact project-relative path comes first. Files shows up to 40 matching
 paths. File graph opens the diagram. Where available, File source opens
 the stored code.

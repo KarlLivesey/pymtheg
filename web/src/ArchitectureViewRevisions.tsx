@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
+import { CopyId } from "./CopyId";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
 import { BranchWithdrawals } from "./BranchWithdrawals";
@@ -163,7 +164,13 @@ export function ArchitectureViewRevisions({
             ).toLocaleString()}
           </div>
           <div>
-            Stored claims are unverified <CopyRevisionId id={index.id} />
+            Stored claims are unverified{" "}
+            <CopyId
+              key={index.id}
+              id={index.id}
+              label="Copy revision ID"
+              accessibleName={`Copy revision ID ${index.id}`}
+            />
           </div>
           <div>
             {selectedRevision?.parentId === undefined ? (
@@ -380,28 +387,5 @@ export function ArchitectureViewRevisions({
         </details>
       )}
     </>
-  );
-}
-
-/** The revision's ID, for keyboard and touch too: a button that copies it
- * (named with the ID, which its tooltip also shows). */
-function CopyRevisionId({ id }: { id: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      className="text-link"
-      title={id}
-      aria-label={`Copy revision ID ${id}`}
-      onClick={() =>
-        void navigator.clipboard.writeText(id).then(
-          () => setCopied(true),
-          () => setCopied(false),
-        )
-      }
-      onBlur={() => setCopied(false)}
-    >
-      {copied ? "Copied" : "Copy revision ID"}
-    </button>
   );
 }
