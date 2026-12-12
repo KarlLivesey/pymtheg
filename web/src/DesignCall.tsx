@@ -1,29 +1,38 @@
 // SPDX-License-Identifier: MIT
-import { useRef, useState } from "react";
-import type { DesignFocus } from "../../src/studio/design-focus";
+import { useEffect, useRef, useState } from "react";
+import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { api } from "./api";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
-type Caller = Pick<DesignFocus, "id" | "title" | "revision">;
+// Keep both endpoints and the revision as seen when the dialog opened.
+export interface CallChange {
+  caller: Pick<DesignFocus, "id" | "title" | "revision">;
+  remove?: Neighbour;
+}
 
 export function DesignCall({
-  record,
-  ready,
+  change: { caller, remove },
+  close,
+  saved,
   refresh,
 }: {
-  record: Caller;
-  ready: boolean;
+  change: CallChange;
+  close: () => void;
+  saved: (message: string) => void;
   refresh: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  // A refresh behind the dialog must not silently change either endpoint.
-  const [caller, setCaller] = useState<Caller>();
-  const [target, setTarget] = useState<PickedRecord>();
+  const [target, setTarget] = useState<
+    Pick<PickedRecord, "id" | "name"> | undefined
+  >(remove && { id: remove.id, name: remove.title });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState("");
+  const title = remove ? "Remove call" : "Add call";
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
   async function save() {
-    if (!caller || !target || busy) return;
+    if (!target || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -31,10 +40,10 @@ export function DesignCall({
         revision: caller.revision,
         from: caller.id,
         to: target.id,
+        action: remove ? "remove" : "add",
       });
-      setSaved(target.name);
       dialog.current?.close();
-      refresh();
+      saved(`${remove ? "Removed" : "Saved"} call to ${target.name}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       refresh();
@@ -43,88 +52,69 @@ export function DesignCall({
     }
   }
   return (
-    <>
-      <button
-        className="button secondary"
-        aria-haspopup="dialog"
-        aria-disabled={!ready}
-        onClick={() => {
-          if (!ready) return;
-          setSaved("");
-          setError("");
-          setTarget(undefined);
-          setCaller(record);
-          dialog.current?.showModal();
-        }}
-      >
-        Add call
-      </button>
-      {saved && <span role="status">Saved call to {saved}.</span>}
-      <dialog
-        ref={dialog}
-        className="design-call"
-        aria-label="Add call"
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-        }}
-        onClose={(e) => {
-          if (!e.currentTarget.open) setCaller(undefined);
-        }}
-      >
-        {caller && (
-          <>
-            <h2>Add call</h2>
-            <p>
-              <strong>{caller.title}</strong> ({caller.id.slice(5)}) calls
-            </p>
-            {target ? (
-              <p>
-                <strong>{target.name}</strong> ({target.id.slice(5)}){" "}
-                <button
-                  className="text-link"
-                  disabled={busy}
-                  onClick={() => {
-                    setTarget(undefined);
-                    setError("");
-                  }}
-                >
-                  Change destination
-                </button>
-              </p>
-            ) : (
-              <RecordPicker
-                label="Function or method"
-                placeholder="Search functions and methods"
-                autoFocus
-                scope="functions"
-                exclude={[caller.id]}
-                revision={caller.revision}
-                onPick={setTarget}
-              />
-            )}
-            {error && <p role="alert">{error}</p>}
-            <div className="design-actions">
-              {target && (
-                <button
-                  className="button primary"
-                  autoFocus
-                  disabled={busy}
-                  onClick={() => void save()}
-                >
-                  {busy ? "Saving…" : "Save call"}
-                </button>
-              )}
-              <button
-                className="button secondary"
-                disabled={busy}
-                onClick={() => dialog.current?.close()}
-              >
-                Cancel
-              </button>
-            </div>
-          </>
+    <dialog
+      ref={dialog}
+      className="design-call"
+      aria-label={title}
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+      }}
+      onClose={close}
+    >
+      <h2>{title}</h2>
+      <p>
+        <strong>{caller.title}</strong> ({caller.id.slice(5)}) calls
+      </p>
+      {target ? (
+        <p>
+          <strong>{target.name}</strong> ({target.id.slice(5)}){" "}
+          {!remove && (
+            <button
+              className="text-link"
+              disabled={busy}
+              onClick={() => {
+                setTarget(undefined);
+                setError("");
+              }}
+            >
+              Change destination
+            </button>
+          )}
+        </p>
+      ) : (
+        <RecordPicker
+          label="Function or method"
+          placeholder="Search functions and methods"
+          autoFocus
+          scope="functions"
+          exclude={[caller.id]}
+          revision={caller.revision}
+          onPick={setTarget}
+        />
+      )}
+      {remove && (
+        <p>Remove this call from the plan? Both records will remain.</p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="design-actions">
+        <button
+          className="button secondary"
+          disabled={busy}
+          onClick={() => dialog.current?.close()}
+        >
+          Cancel
+        </button>
+        {target && (
+          <button
+            className="button primary"
+            autoFocus={!remove}
+            disabled={busy}
+            onClick={() => void save()}
+          >
+            {busy ? "Saving…" : remove ? "Remove call" : "Save call"}
+          </button>
         )}
-      </dialog>
-    </>
+      </div>
+    </dialog>
   );
 }
