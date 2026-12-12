@@ -280,6 +280,7 @@ export function AnalysisPane({
         )}
         {tab === "trace" && (
           <TraceView
+            key={current?.id}
             report={report}
             root={project?.root}
             selectedResult={selectedResult}
