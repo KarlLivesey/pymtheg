@@ -82,7 +82,8 @@ An exact project-relative path comes first. Files shows up to 40 matching
 paths. File graph opens the diagram. Where available, File source opens
 the stored code.
 Use ↑ and ↓ to choose a result, Enter to open it and Esc to clear the search.
-Double-click a node (or press Enter) to open it; the path above the graph goes
+With a node focused, press Space to select it or Esc to clear the selection.
+Double-click a node or press Enter to open it. The path above the graph goes
 back out. Back and Forward retrace your last 50 graph views, including the
 selected node, until you leave the code graph. Arrows count the links between
 two nodes by kind; dashed arrows are

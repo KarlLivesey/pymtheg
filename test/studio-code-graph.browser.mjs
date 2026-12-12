@@ -183,6 +183,11 @@ try {
   await back.click();
   await expect(level).toHaveText("what touches ComputeTotal");
   await expect(caller).toHaveAttribute("aria-pressed", "true");
+  await caller.press("Escape");
+  await expect(
+    graph.getByRole("region", { name: "Level summary" }),
+  ).toBeVisible();
+  await expect(caller).toBeFocused();
   // Plan from the graph: a planned item appears as its own node.
   await graph
     .getByRole("navigation", { name: "Graph level" })
