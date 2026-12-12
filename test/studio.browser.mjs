@@ -90,10 +90,12 @@ try {
     "Expected real counterexample evidence, received " + readableEvidence,
   );
   await expect(page.locator(".trace-controls")).toBeVisible();
-  const steps = await page.locator(".trace-timeline button").count();
-  await page
-    .getByRole("button", { name: `Go to trace step ${steps - 1}`, exact: true })
-    .click();
+  await page.getByRole("button", { name: "Show where it fails" }).click();
+  await expect(
+    page.getByRole("button", {
+      name: /task-buggy\.pym:11:3 · Open event source/,
+    }),
+  ).toBeVisible();
   await expect(
     page
       .getByRole("row")

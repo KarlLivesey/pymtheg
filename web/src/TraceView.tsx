@@ -7,6 +7,7 @@ import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { object, short } from "./app-helpers";
 import { displayValue } from "./display";
+import { useSnapshotLocation } from "./useSnapshotLocation";
 
 const visibleSteps = 11;
 
@@ -32,6 +33,7 @@ function indexTrace(witness: unknown) {
 
 export function TraceView({
   report,
+  root,
   selectedResult,
   onSelectResult,
   traceIndex,
@@ -39,6 +41,7 @@ export function TraceView({
   onJump,
 }: {
   report: Report | null;
+  root: string | undefined;
   selectedResult: string;
   onSelectResult: (propertyId: string) => void;
   traceIndex: number;
@@ -72,17 +75,26 @@ export function TraceView({
       states.length - visibleSteps,
     ),
   );
+  const locate = useSnapshotLocation(root, report);
+  function eventLocation(step: number) {
+    const raw = byStep[step]?.span;
+    if (
+      !object(raw) ||
+      typeof raw.file !== "string" ||
+      typeof raw.start !== "number" ||
+      typeof raw.end !== "number" ||
+      !Number.isSafeInteger(raw.start) ||
+      !Number.isSafeInteger(raw.end)
+    )
+      return undefined;
+    const span = { file: raw.file, start: raw.start, end: raw.end };
+    return { span, ...locate(span) };
+  }
+  const location = eventLocation(index);
   function traceStep(next: number) {
     onTraceIndex(next);
-    const event = byStep[next];
-    if (
-      event &&
-      object(event.span) &&
-      typeof event.span.file === "string" &&
-      typeof event.span.start === "number" &&
-      typeof event.span.end === "number"
-    )
-      onJump(event.span as unknown as Span);
+    const target = eventLocation(next);
+    if (target?.available) onJump(target.span);
   }
   return (
     <>
@@ -220,6 +232,20 @@ export function TraceView({
                   : displayValue(byStep[index]?.operation ?? "Unmapped event")}
             </h3>
             <span className="badge">{traceResult?.witnessValidation}</span>
+            {location?.available ? (
+              <button
+                className="text-link"
+                onClick={() => onJump(location.span)}
+              >
+                {location.label} · Open event source ↗
+              </button>
+            ) : (
+              byStep[index] && (
+                <p>
+                  {location ? location.label + " · " : ""}source unavailable
+                </p>
+              )
+            )}
           </div>
           <table className="data-table">
             <thead>
