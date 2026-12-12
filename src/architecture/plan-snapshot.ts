@@ -6,6 +6,7 @@ import type { CodeLinkOptions } from "./code-links-types.js";
 import { nativeRecordsOfRows } from "./native-rows.js";
 import { readsCode, withPlanCode, type PlanCode } from "./plan-code.js";
 import {
+  nativeSql,
   pagesProjected,
   readNativePlan,
   readNativePlanPart,
@@ -230,11 +231,12 @@ export function requirePlanSnapshot(input: CodeLinkOptions) {
   return requirePlanRead(input, readPlanDocument);
 }
 
-/** Titles in native plan order, including repeated definitions. Only use
- * the ID index when every page was parsed under the current rule. */
-export async function nativePlanTitles(
+/** Read the native plan at one revision. Use its ID index only when
+ * every page was parsed under the current rule. */
+async function readNativeSelection<T>(
   input: CodeLinkOptions,
-  ids: ReadonlySet<string>,
+  indexed: (store: ArchitectureStore, paths: string[]) => T,
+  fromPlan: (snapshot: PlanSnapshot) => T,
 ) {
   const { snapshot } = await requirePlanRead(input, (store) =>
     readFresh(store.db, (fresh) => {
@@ -243,25 +245,71 @@ export async function nativePlanTitles(
       if (fresh) {
         const paths = storeNativePlan(store, revision);
         if (!paths.length) return null;
-        if (pagesProjected(store, revision, paths)) {
-          const rows = nativeRecordsOfRows(store.db, paths).withIds([...ids]);
-          return [...rows.values()]
-            .flat()
-            .sort((a, b) =>
-              a.path === b.path
-                ? a.position - b.position
-                : a.path < b.path
-                  ? -1
-                  : 1,
-            )
-            .map((r) => r.item);
-        }
+        if (pagesProjected(store, revision, paths))
+          return { revision, value: indexed(store, paths) };
       }
-      return readPlanDocument(store)?.plan.items ?? null;
+      const plan = readPlanDocument(store);
+      return plan && { revision, value: fromPlan(plan) };
     }),
   );
+  return snapshot;
+}
+
+/** A graph edit needs the document, the record and the revision together.
+ * Read the ordinary JSON body used by the save service. The index's exact
+ * body can represent numbers in extra fields as objects. */
+export async function nativePlanEditBase(input: CodeLinkOptions, id: string) {
+  const { revision, value } = await readNativeSelection(
+    input,
+    (store, paths) => {
+      const pages: string[] = [];
+      let record: PlanItem | undefined;
+      const rows = store.db.prepare(
+        `SELECT document, body FROM plan_records WHERE id = ? AND ${nativeSql(paths, "+document")} ORDER BY document, position`,
+      );
+      for (const row of rows.iterate(id)) {
+        const item = JSON.parse(String(row.body)) as PlanItem;
+        if (item.id !== id) continue;
+        record ??= item;
+        if (pages.at(-1) !== row.document) pages.push(String(row.document));
+        if (pages.length > 1) break;
+      }
+      return { record, pages };
+    },
+    (plan) => ({
+      record: plan.plan.items.find((item) => item.id === id),
+      pages: (plan.layout ?? [])
+        .filter((page) => page.ids?.includes(id))
+        .map((page) => page.path),
+    }),
+  );
+  return { revision, ...value };
+}
+
+/** Titles in native plan order, including repeated definitions. */
+export async function nativePlanTitles(
+  input: CodeLinkOptions,
+  ids: ReadonlySet<string>,
+) {
+  const { value } = await readNativeSelection(
+    input,
+    (store, paths) => {
+      const rows = nativeRecordsOfRows(store.db, paths).withIds([...ids]);
+      return [...rows.values()]
+        .flat()
+        .sort((a, b) =>
+          a.path === b.path
+            ? a.position - b.position
+            : a.path < b.path
+              ? -1
+              : 1,
+        )
+        .map((r) => r.item);
+    },
+    (plan) => plan.plan.items,
+  );
   const titles: Record<string, string> = {};
-  for (const { id, title } of snapshot)
+  for (const { id, title } of value)
     if (ids.has(id) && title) titles["plan:" + id] = title;
   return titles;
 }
