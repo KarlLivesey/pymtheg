@@ -290,6 +290,7 @@ try {
         title: "Compute the total",
         kind: "function",
         parent: "PRICING",
+        functionDesign: { inputs: "Line amounts", outputs: "Their sum" },
         location: {
           path: "service/pricing/total.go",
           symbol: "ComputeTotal",
@@ -363,6 +364,8 @@ try {
   ).toBeVisible();
   await expect(record.getByText("ComputeTotal", { exact: true })).toBeVisible();
   await expect(record).toContainText("func ComputeTotal(items []int) int");
+  await expect(record).toContainText("Line amounts");
+  await expect(record).toContainText("Their sum");
   await design.getByRole("button", { name: "← Back" }).click();
   await design.getByLabel("Search the design graph").fill("Check the refund");
   await design.getByRole("button", { name: /R3 Check the refund/ }).click();
@@ -608,6 +611,28 @@ try {
   assert.match(nowRow, /function · built/);
   assert.match(nowEyebrow, /STATUS FROM LINKED CODE/);
   assert.equal(nowBadge, "built");
+  await page
+    .getByRole("button", { name: "Edit planning record", exact: true })
+    .click();
+  const editor = page.getByRole("region", {
+    name: "Planning record",
+    exact: true,
+  });
+  await expect(editor.getByRole("textbox", { name: "Inputs" })).toHaveValue(
+    "Line amounts",
+  );
+  await editor
+    .getByRole("textbox", { name: "Recovery" })
+    .fill("Ask for revised amounts.");
+  await editor.getByRole("button", { name: "Save planning record" }).click();
+  await expect(editor).toHaveCount(0);
+  await page
+    .getByRole("button", { name: /^Compute the total/ })
+    .first()
+    .click();
+  await expect(page.locator(".architecture-detail")).toContainText(
+    "Ask for revised amounts.",
+  );
   // With more groups than a page holds, the design graph's other groups
   // open the next page of groups.
   await changePlanVersion({

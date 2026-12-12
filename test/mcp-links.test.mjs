@@ -456,10 +456,27 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     );
     // A planned item can name its code: created and linked in one change,
     // or, when a selector is refused, neither.
+    const functionDesign = {
+      inputs: "An integer",
+      outputs: "The next integer",
+    };
     const withCode = await call("plan_versions", {
       action: "plan",
-      items: [{ item: "R11", title: "Calls the Go save", code: ["CallerGo"] }],
+      items: [
+        {
+          item: "R11",
+          title: "Calls the Go save",
+          kind: "function",
+          functionDesign,
+          code: ["CallerGo"],
+        },
+      ],
     });
+    assert.deepEqual(
+      (await call("plan_versions", { action: "item", item: "R11" }))
+        .functionDesign,
+      functionDesign,
+    );
     assert.deepEqual(
       withCode.version.items
         .find((i) => i.item === "R11")

@@ -17,6 +17,8 @@ import { RemovePlanRecord } from "./RemovePlanRecord";
 import { proseSummary, TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
+import { FunctionDesignSummary } from "./FunctionDesign";
+import { functionDesignOf } from "../../src/architecture/function-design";
 import {
   object,
   status,
@@ -177,6 +179,7 @@ export function ArchitectureViewDetail({
                   proposal, not a rewritten imported contract.
                 </p>
               )}
+              <FunctionDesignSummary design={functionDesignOf(data)} />
               <h3>Done when</h3>
               <p>
                 {(typeof data.acceptance === "string" && data.acceptance) ||

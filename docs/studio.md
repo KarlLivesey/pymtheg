@@ -74,8 +74,10 @@ Use the arrow beside its name to open it. **Network** shows the same page
 as a diagram. Search for a function or select it inside a group.
 Its card shows the planned signature, path, symbol and **Done when**
 criteria when recorded.
+Choose **Open in Architecture** and **Edit planning record** to describe
+what a function or method does, why it exists, its inputs and outputs,
+what can go wrong and how to recover. The graph shows the details you save.
 Follow **Called by** or **Calls** across modules. **Back** retraces your steps.
-Choose **Open in Architecture** to edit the record or inspect its evidence.
 
 ## See the code as a graph
 

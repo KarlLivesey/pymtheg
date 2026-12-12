@@ -1,0 +1,38 @@
+/* SPDX-License-Identifier: MIT */
+.function-design {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(45%, 220px)), 1fr)
+  );
+  column-gap: 20px;
+  overflow-wrap: anywhere;
+}
+.function-design .function-purpose,
+.function-design > label:first-child {
+  grid-column: 1 / -1;
+}
+.architecture-import .function-design label {
+  margin: 0;
+  min-width: 0;
+}
+.architecture-import .function-design textarea {
+  font: inherit;
+  padding: 8px;
+}
+.architecture-import.plan-editor .text-input {
+  margin-left: 0;
+}
+@media (max-width: 600px) {
+  .architecture-import.plan-editor {
+    padding: 12px;
+  }
+  .architecture-import.plan-editor .button {
+    white-space: normal;
+    max-width: 100%;
+  }
+}
+.design-note {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}

@@ -59,7 +59,7 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          not its own code links
   add --file FILE                        plan several records in one step: a JSON list of
                                          {item, group?, title?, kind?, note?, status?, acceptance?,
-                                         owner?, parent?, requires?, location?, connections?,
+                                         owner?, parent?, requires?, location?, functionDesign?, connections?,
                                          disconnect?}
                                          (MCP plan_versions items); connections may name
                                          records the same file creates
@@ -317,6 +317,9 @@ export async function planCommand(
       lines = [
         `${d.record} ${d.kind} "${d.title}"`,
         ...(d.note ? [`  note: ${d.note}`] : []),
+        ...Object.entries(d.functionDesign ?? {}).map(
+          ([field, value]) => `  ${field}: ${value}`,
+        ),
         ...(d.acceptance ? [`  acceptance: ${d.acceptance}`] : []),
         ...(d.answeredBy
           ? [

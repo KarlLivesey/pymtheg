@@ -7,6 +7,7 @@ import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { PlanStructureFields } from "./PlanStructureFields";
+import { FunctionDesignFields } from "./FunctionDesign";
 import {
   codeKinds,
   keptCodeStatuses,
@@ -91,6 +92,10 @@ export function PlanEditor({
     recovered ? null : planValue(item),
   );
   const changed = storedValue === null || planValue(item) !== storedValue;
+  const description =
+    item.kind === "function" || item.kind === "method"
+      ? "What it does"
+      : "What and why";
   // A code item's (or built component's) status comes from its code links:
   // show it read-only beside the design status this form records.
   const shownStatus = useCodeStatus(entitiesRevision)({
@@ -175,7 +180,7 @@ export function PlanEditor({
   useEffect(() => head.current?.scrollIntoView({ block: "nearest" }), []);
   return (
     <section
-      className="architecture-import"
+      className="architecture-import plan-editor"
       aria-label="Planning record"
       inert={busy}
       aria-busy={busy}
@@ -276,10 +281,12 @@ export function PlanEditor({
           }}
         />
       )}
-      <p>
-        Keep one requirement, decision or open question here. Link it to the
-        parts it affects. Saving keeps the previous revision.
-      </p>
+      {item.kind !== "function" && item.kind !== "method" && (
+        <p>
+          Keep one requirement, decision or open question here. Link it to the
+          parts it affects. Saving keeps the previous revision.
+        </p>
+      )}
       {item.originRevision && (
         <p>
           Proposal based on stored revision{" "}
@@ -388,15 +395,19 @@ export function PlanEditor({
         onChange={setItem}
       />
       <label>
-        What and why
+        {description}
         <textarea
-          aria-label="What and why"
+          aria-label={description}
           rows={3}
           value={item.detail}
           onChange={(e) => change("detail", e.target.value)}
           placeholder="Describe the intended behaviour, reason or question."
         />
       </label>
+      <FunctionDesignFields
+        item={item}
+        onChange={(value) => change("functionDesign", value)}
+      />
       <label>
         How will we know it is done?
         <textarea

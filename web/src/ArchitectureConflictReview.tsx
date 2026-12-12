@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { functionDesignOf } from "../../src/architecture/function-design";
+import { FunctionDesignSummary } from "./FunctionDesign";
 import { useState } from "react";
 import { api } from "./api";
 import {
@@ -126,6 +128,7 @@ export function ArchitectureConflictReview({
     ["owner", "Owner"],
     ["status", "Status"],
     ["detail", "What and why"],
+    ["functionDesign", "Function behaviour"],
     ["acceptance", "Acceptance check"],
     ["evidence", "Supporting evidence"],
     ["evidenceRevision", "Evidence revision"],
@@ -147,6 +150,7 @@ export function ArchitectureConflictReview({
     if (value === null || value === undefined)
       return <p>Not present in this version.</p>;
     const plan = planItemSchema.safeParse(value);
+    const design = plan.success && functionDesignOf(plan.data);
     if (plan.success)
       return (
         <>
@@ -155,15 +159,26 @@ export function ArchitectureConflictReview({
               <div key={key}>
                 <dt>{label}</dt>
                 <dd>
-                  {key === "links"
-                    ? plan.data.links.length
-                      ? plan.data.links.map((link) => (
-                          <p key={link.kind + link.target}>
-                            {link.kind.replaceAll("-", " ")}: {link.target}
-                          </p>
-                        ))
-                      : "No connections"
-                    : String(plan.data[key] || "Not specified")}
+                  {key === "functionDesign" ? (
+                    design ? (
+                      <FunctionDesignSummary design={design} />
+                    ) : (
+                      (JSON.stringify(plan.data.functionDesign) ??
+                      "Not specified")
+                    )
+                  ) : key === "links" ? (
+                    plan.data.links.length ? (
+                      plan.data.links.map((link) => (
+                        <p key={link.kind + link.target}>
+                          {link.kind.replaceAll("-", " ")}: {link.target}
+                        </p>
+                      ))
+                    ) : (
+                      "No connections"
+                    )
+                  ) : (
+                    String(plan.data[key] || "Not specified")
+                  )}
                 </dd>
               </div>
             ))}
