@@ -460,29 +460,37 @@ export function targetStatus(
   );
 }
 
+/** One total per independent reviewer, using the latest score and first
+ * spelling. Most targets in a new round have no scores to group. */
+function reviewerTotals(
+  scores: GateRound["scores"] | undefined,
+  owner: string | undefined,
+): TargetStatus["totals"] {
+  if (!scores?.length) return [];
+  const ownerKey = owner && reviewerKey(owner);
+  const byReviewer = new Map<string, { reviewer: string; total: number }>();
+  for (const s of scores) {
+    const key = reviewerKey(s.reviewer);
+    // Older rounds can contain blank reviewer names.
+    if (!key || key === ownerKey) continue;
+    byReviewer.set(key, {
+      reviewer: byReviewer.get(key)?.reviewer ?? s.reviewer,
+      total: totalOf(s.points),
+    });
+  }
+  return [...byReviewer.values()];
+}
+
 function scoredStatus(
   gate: ReviewGate,
   target: string,
   owner: string | undefined,
   present: boolean,
-  scores: GateRound["scores"],
+  scores: GateRound["scores"] | undefined,
   settled: GateRound["reconciliations"][number] | undefined,
 ): TargetStatus {
   const threshold = gate.targetThresholds?.[target] ?? gate.threshold;
-  const independent = (reviewer: string) =>
-    !owner || reviewerKey(owner) !== reviewerKey(reviewer);
-  // One total per reviewer identity (the latest score, first spelling).
-  const byReviewer = new Map<string, { reviewer: string; total: number }>();
-  // A blank reviewer (saved before names were checked) is no reviewer.
-  for (const s of scores)
-    if (reviewerKey(s.reviewer) && independent(s.reviewer)) {
-      const key = reviewerKey(s.reviewer);
-      byReviewer.set(key, {
-        reviewer: byReviewer.get(key)?.reviewer ?? s.reviewer,
-        total: totalOf(s.points),
-      });
-    }
-  const totals = [...byReviewer.values()];
+  const totals = reviewerTotals(scores, owner);
   const reviewersNeeded = Math.max(0, gate.reviewers - totals.length);
   const base = { target, threshold, totals, reviewersNeeded };
   if (!present) return { ...base, state: "missing" };
@@ -565,7 +573,7 @@ export function gateStatus(
       t,
       owners(t),
       present(t),
-      scores.get(t) ?? [],
+      scores.get(t),
       decisions.get(t)?.[0],
     );
     return !inputCurrent &&
