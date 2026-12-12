@@ -52,6 +52,9 @@ try {
   await expect(page.locator(".evidence-card")).toContainText(
     "Established for this check",
   );
+  await expect(
+    page.getByRole("button", { name: /quote\.pym:3:1 · Open related source/ }),
+  ).toBeVisible();
   await page.getByLabel("Search evidence").fill("currentPrice: remote_calls");
   await expect(
     page

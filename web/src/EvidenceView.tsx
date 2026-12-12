@@ -7,6 +7,7 @@ import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
 import { propertyOwnerId } from "./app-helpers";
+import { useSnapshotLocation } from "./useSnapshotLocation";
 
 function firstMatch(items: string[], needle: string) {
   return needle
@@ -55,10 +56,13 @@ export function EvidenceView({
             .includes(needle)),
     );
   }, [ordered, needle, filter]);
-  const owners = useMemo(
-    () => new Map(symbols.map((s) => [s.id, s])),
-    [symbols],
-  );
+  const locate = useSnapshotLocation(projectRoot, report);
+  const owners = useMemo(() => {
+    const spans = new Map<string, Span | null>();
+    for (const { id, span } of symbols)
+      spans.set(id, spans.has(id) ? null : span);
+    return spans;
+  }, [symbols]);
   return (
     <>
       <div className="view-intro">
@@ -106,8 +110,9 @@ export function EvidenceView({
       <p className="muted">{rows.length} matching checks</p>
       <AnalysisList label="Evidence pages" rows={rows}>
         {(r) => {
-          const owner = owners.get(propertyOwnerId(r.propertyId)),
-            span = r.diagnostics[0]?.span ?? owner?.span;
+          const span =
+            r.diagnostics[0]?.span ?? owners.get(propertyOwnerId(r.propertyId));
+          const location = span && locate(span);
           const assumption = firstMatch(r.assumptions, needle);
           return (
             <article className="evidence-card" key={r.propertyId}>
@@ -123,11 +128,15 @@ export function EvidenceView({
                   <span className="badge pending">sampled, not exhaustive</span>
                 )}
               </div>
-              {span && (
-                <button className="text-link" onClick={() => onJump(span)}>
-                  Open related source ↗
-                </button>
-              )}
+              {span &&
+                location &&
+                (location.available ? (
+                  <button className="text-link" onClick={() => onJump(span)}>
+                    {location.label} · Open related source ↗
+                  </button>
+                ) : (
+                  <p>{location.label} · source unavailable</p>
+                ))}
               {r.outstandingObligations.length > 0 && (
                 <>
                   <h4>Still to resolve</h4>

@@ -931,6 +931,10 @@ select {
   font-size: 14px;
   white-space: pre-wrap;
 }
+.evidence-card > .text-link,
+.evidence-card > p {
+  overflow-wrap: anywhere;
+}
 .evidence-card h3 {
   font-size: 14px;
   font-weight: 600;
