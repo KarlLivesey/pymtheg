@@ -228,7 +228,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace. Sections assumptions and obligations page individual entries even when a full property is too large. Supply previousRunId with section comparison for findings added or no longer reported, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes and evidence counts without full derivations. Use propertyId for one property or its trace. Sections assumptions and obligations page individual entries even when a full property is too large. Supply previousRunId with section comparison for findings added or no longer reported, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -237,6 +237,7 @@ export function registerResultTools(
               "summary",
               "findings",
               "properties",
+              "property_index",
               "assumptions",
               "obligations",
               "costs",
@@ -285,7 +286,11 @@ export function registerResultTools(
         throw Error(
           `Use previousRunId only with these sections: ${comparisonSections.join(", ")}.`,
         );
-      if (a.section === "assumptions" || a.section === "obligations")
+      if (
+        a.section === "property_index" ||
+        a.section === "assumptions" ||
+        a.section === "obligations"
+      )
         return output(
           evidencePage(
             workspace.root,

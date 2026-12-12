@@ -156,6 +156,13 @@ Use `section: "unmatched_costs"` to list current-only estimates first, then
 previous-only estimates. Pass an item's `runId` and `propertyId` to
 `section: "costs"` for its evidence.
 
+Use `read_run` with `section: "property_index"` to browse primary properties in
+report order without loading their derivations. Each row gives the property ID,
+method, outcome, completion, witness validation, exhaustiveness when recorded,
+and counts of assumptions and outstanding obligations. Work estimates include
+the metric and a maximum as an integer string or `null` if unavailable.
+Completion alone does not establish a property.
+
 Use `read_run` with `section: "assumptions"` or `"obligations"` to page through
 individual entries in report order, even when a whole property is too large.
 Each item has a `propertyId`, a zero-based `index` within that property's list
@@ -193,13 +200,22 @@ expect(
     unmatched.items[0].runId === twice.runId &&
     unmatched.items[0].propertyId === "work.pym#write/cost/calls",
 );
+const index = await call("read_run", {
+  runId: twice.runId,
+  section: "property_index",
+});
+const writeCost = index.items.find(
+  (item) => item.propertyId === unmatched.items[0].propertyId,
+);
+expect(writeCost.metric === "calls" && writeCost.maximum === "2");
 const assumptions = await call("read_run", {
   runId: twice.runId,
   section: "assumptions",
-  propertyId: unmatched.items[0].propertyId,
+  propertyId: writeCost.propertyId,
 });
 expect(
-  assumptions.total === 1 &&
+  assumptions.total === writeCost.assumptionCount &&
+    assumptions.total === 1 &&
     assumptions.items[0].text.endsWith("calls exact 2"),
 );
 ```
