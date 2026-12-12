@@ -523,7 +523,8 @@ freeze is refused. Records of any plan document can be targets. A gate's
 inputs are shared documents: a private source's document is refused, since a
 gate is shared with the design and a fresh clone without that document could
 never accept it again. Acceptance is separate from built.
-When reviewers disagree, choose **Reconcile** in Studio to record the agreed
+Select a reviewer’s total in Studio to see the points for each criterion and
+the supporting evidence. When reviewers disagree, choose **Reconcile** to record the agreed
 total, who made the decision and why. The original scores remain visible.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.

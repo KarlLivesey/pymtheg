@@ -568,6 +568,7 @@ try {
   const scoring = gate.getByRole("form", { name: "Score R1" });
   await scoring.getByLabel("Reviewer").fill("bob");
   await scoring.getByLabel("Complete (0–5)").fill("5");
+  await scoring.getByLabel("Evidence").fill("Checked both steps");
   await scoring.getByRole("button", { name: "Save scores" }).click();
   await expect(gate.getByRole("listitem")).toContainText("R1 accepted");
   await expect(gate.getByRole("listitem")).toContainText("bob 5");
@@ -578,6 +579,10 @@ try {
   await scoring.getByLabel("Reviewer").fill("carol");
   await scoring.getByLabel("Complete (0–5)").fill("1");
   await scoring.getByRole("button", { name: "Save scores" }).click();
+  await gate.getByRole("button", { name: "bob 5" }).click();
+  await expect(
+    gate.getByRole("group", { name: "Review by bob" }),
+  ).toContainText("Complete 5/5 · Checked both steps");
   await gate.getByRole("button", { name: "Reconcile" }).click();
   const agreed = gate.getByRole("form", { name: "Reconcile R1" });
   await agreed.getByLabel("Reconciled by").fill("dana");

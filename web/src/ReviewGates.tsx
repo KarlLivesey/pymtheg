@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import { ReviewScores } from "./ReviewScores";
 import { ScoreTarget } from "./ScoreTarget";
 import { ReconcileScores } from "./ReconcileScores";
 import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
@@ -15,6 +16,7 @@ type State =
   | "stale";
 interface Gate {
   id: string;
+  path: string;
   title: string;
   round: number;
   frozenAt: string;
@@ -213,10 +215,6 @@ export function ReviewGates({ reads }: { reads: number }) {
                 <small>
                   {" "}
                   · needs {t.threshold}
-                  {t.totals.length
-                    ? " · " +
-                      t.totals.map((x) => `${x.reviewer} ${x.total}`).join(", ")
-                    : ""}
                   {t.reconciled !== undefined
                     ? ` · reconciled ${t.reconciled}`
                     : ""}
@@ -224,6 +222,17 @@ export function ReviewGates({ reads }: { reads: number }) {
                     ? ` · ${t.reviewersNeeded} more reviewer${t.reviewersNeeded === 1 ? "" : "s"}`
                     : ""}
                 </small>{" "}
+                {t.totals.length > 0 && (
+                  <ReviewScores
+                    key={reviews.revision}
+                    revision={reviews.revision}
+                    path={g.path}
+                    target={t.target}
+                    totals={t.totals}
+                    criteria={g.criteria}
+                    refresh={() => setRefresh((n) => n + 1)}
+                  />
+                )}
                 <ScoreTarget
                   gate={g}
                   target={t.target}

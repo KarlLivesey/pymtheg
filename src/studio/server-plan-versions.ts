@@ -10,6 +10,7 @@ import {
   changeReview,
   removeReview,
   reviewStatus,
+  reviewScore,
 } from "../architecture/review-gate-store.js";
 import { reviewInputSchema } from "../mcp/plan-reviews.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
@@ -165,6 +166,26 @@ export function planVersionRoutes(
       // Design review gates: each one's targets and how many are accepted.
       if (req.method === "GET" && url.pathname === "/api/plan-versions/reviews")
         return send(await reviewStatus(options));
+      if (
+        req.method === "GET" &&
+        url.pathname === "/api/plan-versions/review-score"
+      ) {
+        const query = z
+          .object({
+            revision: z.string().min(1).max(128),
+            path: z.string().min(1).max(4096),
+            target: z.string().min(1).max(120),
+            index: z
+              .string()
+              .regex(/^\d+$/)
+              .transform(Number)
+              .pipe(z.number().int().nonnegative()),
+          })
+          .safeParse(Object.fromEntries(url.searchParams));
+        if (!query.success)
+          throw new StudioError(400, "Choose a review score.");
+        return send(await reviewScore({ ...options, ...query.data }));
+      }
       // A gate added, edited or removed, a reviewer's scores for one
       // target, or a new round after the design under review changed: the
       // same review changes as MCP's plan_versions review.
