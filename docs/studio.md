@@ -20,6 +20,8 @@ Studio build work.
    effects are never executed against production services.
 3. Select a finding to see the relevant source. Definition/F12 and
    References/Shift-F12 use resolved symbols from the current checked snapshot.
+   Search references by file or line (for example, `orders.pym:42`) or page
+   through the list.
    Completion is Ctrl/⌘ Space; Format normalises indentation and excess blank
    lines while retaining tokens and comments. Save is Ctrl/⌘ S in either editor.
 4. Look at Work for multiplied calls and assumptions; Structure for declarations,
