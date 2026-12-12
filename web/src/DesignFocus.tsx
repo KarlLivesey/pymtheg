@@ -121,30 +121,39 @@ function Connections({
   );
 }
 
+export function useDesignFocus(
+  stop: Stop | undefined,
+  group: string,
+  refresh: number,
+) {
+  const query = new URLSearchParams();
+  if (stop) {
+    query.set("id", stop.id);
+    query.set("incoming", String(stop.incoming));
+    query.set("outgoing", String(stop.outgoing));
+    if (group.startsWith("plan:")) query.set("group", group);
+  }
+  return usePanelRead<DesignFocus>(
+    stop ? "architecture/design-focus?" + query.toString() : "",
+    refresh,
+    group,
+    stop?.id,
+  );
+}
+
 export function DesignFocusView({
   stop,
-  refresh,
+  read,
   follow,
   move,
   open,
 }: {
   stop: Stop;
-  refresh: number;
+  read: ReturnType<typeof useDesignFocus>;
   follow: Follow;
   move: (next: Stop) => void;
   open: (id: string, action?: "add-function") => void;
 }) {
-  const query = new URLSearchParams({
-    id: stop.id,
-    incoming: String(stop.incoming),
-    outgoing: String(stop.outgoing),
-  });
-  const read = usePanelRead<DesignFocus>(
-    "architecture/design-focus?" + query.toString(),
-    refresh,
-    "",
-    stop.id,
-  );
   const record = read.last;
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {

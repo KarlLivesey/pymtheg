@@ -45,17 +45,19 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/design-focus"
   ) {
     const id = url.searchParams.get("id") ?? "";
+    const group = url.searchParams.get("group") ?? "";
     const incoming = Number(url.searchParams.get("incoming") ?? 0);
     const outgoing = Number(url.searchParams.get("outgoing") ?? 0);
+    const planId = (key: string) =>
+      key.startsWith("plan:") && key.length > 5 && key.length <= 125;
     if (
-      !id.startsWith("plan:") ||
-      id.length <= 5 ||
-      id.length > 125 ||
+      !planId(id) ||
+      (group && !planId(group)) ||
       ![incoming, outgoing].every((n) => Number.isSafeInteger(n) && n >= 0)
     )
       throw new StudioError(400, "Invalid design graph record or page");
     return send(
-      await designFocus(service.architecture, id, incoming, outgoing),
+      await designFocus(service.architecture, id, incoming, outgoing, group),
     );
   }
   if (

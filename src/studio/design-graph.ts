@@ -48,6 +48,7 @@ export interface DesignLevel {
   group: string | null;
   /** A unique root, even on a page that does not include its record. */
   rootKind?: string;
+  rootTitle?: string;
   nodes: DesignNode[];
   edges: DesignEdge[];
   /** Groups (top level) or records (a group) in all. */
@@ -499,7 +500,9 @@ function groupLevel(
   const root = total ? groupRoot(db, group) : undefined;
   return {
     group,
-    ...(root ? { rootKind: String(root.kind) } : {}),
+    ...(root
+      ? { rootKind: String(root.kind), rootTitle: String(root.title) }
+      : {}),
     nodes,
     edges: [...edges.values()],
     total,

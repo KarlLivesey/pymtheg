@@ -15,7 +15,7 @@ import {
   type Stop,
 } from "./design-position";
 import { canAddFunction } from "./useGraphFunction";
-import { DesignFocusView } from "./DesignFocus";
+import { DesignFocusView, useDesignFocus } from "./DesignFocus";
 import { RecordPicker } from "./RecordPicker";
 import "./design-graph.css";
 import {
@@ -126,6 +126,7 @@ export function DesignGraphView({
   const follow = (id: string) =>
     setTrail((history) => followRecord(history, id));
   const [level, setLevel] = useState<Level>(start?.level ?? top);
+  const focusRead = useDesignFocus(focus, level.group, planningChanges);
   const [answer, setAnswer] = useState<{ key: string; value: Answer } | null>(
     null,
   );
@@ -271,6 +272,8 @@ export function DesignGraphView({
     if (node?.type === "record" && !node.conflict) follow(node.id);
   };
   const shownId = choice ?? data?.nodes[0]?.id ?? null;
+  const groupTitle = focus ? focusRead.last?.rootTitle : data?.rootTitle;
+  const label = groupTitle ?? level.label;
 
   return (
     <section className="code-graph-view design-graph" aria-label="Design graph">
@@ -286,7 +289,7 @@ export function DesignGraphView({
                 ← Back
               </button>
               <button className="text-link" onClick={() => setTrail([])}>
-                Return to {level.label}
+                Return to {label}
               </button>
             </nav>
           ) : (
@@ -297,7 +300,7 @@ export function DesignGraphView({
                     {top.label}
                   </button>
                   {" / "}
-                  <strong aria-current="location">{level.label}</strong>
+                  <strong aria-current="location">{label}</strong>
                 </>
               ) : (
                 <strong aria-current="location">{top.label}</strong>
@@ -336,7 +339,7 @@ export function DesignGraphView({
         <DesignFocusView
           key={focus.id}
           stop={focus}
-          refresh={planningChanges}
+          read={focusRead}
           follow={follow}
           move={(next) => setTrail((t) => [...t.slice(0, -1), next])}
           open={inspect}

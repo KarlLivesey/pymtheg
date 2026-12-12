@@ -388,7 +388,17 @@ try {
   await expect(
     design.getByRole("heading", { name: "Check the refund" }),
   ).toBeVisible();
-  await design.getByRole("button", { name: "Return to Pricing" }).click();
+  // A group rename also reaches a record outside that group.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "PRICING", title: "Pricing rules" }],
+  });
+  await design.getByRole("button", { name: "Return to Pricing rules" }).click();
+  await expect(
+    design.getByRole("navigation", { name: "Graph level" }),
+  ).toContainText("Pricing rules");
   await page.screenshot({
     path: browserEvidence("product-audit/design-graph-group.png"),
     fullPage: true,
