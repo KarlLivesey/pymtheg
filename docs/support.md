@@ -544,7 +544,9 @@ with its stable ID as `item`; running the same file again changes nothing:
 `pymtheg plan start v1`, then `pymtheg plan add --file records.json` (MCP:
 `plan_versions` `plan` with the same `items`). Fields: `item`, `group`, `title`,
 `kind`, `note`, `status`, `acceptance`, `owner`, `parent`, `location`,
-`connections`. Imported documents stay as retained sources; only records planned
+`connections`. Record fields `note` and `acceptance` can each hold up to
+100,000 characters, including when editing them in Studio's code graph.
+Imported documents stay as retained sources; only records planned
 this way take part in versions and progress. `--from-document PATH` on `plan
 start` or `plan add` (MCP `fromDocument`) plans an imported Markdown or RST
 document's headings with an ID of their own (`## R1 Title`) as those records,
