@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: MIT
+import { useMemo } from "react";
+import {
+  compareCost,
+  costMaximum,
+  matchCosts,
+} from "../../src/reporting/compare";
+import type { AnalysisResult } from "../../src/reporting/report";
+import type { StudioRun } from "../../src/studio/protocol";
+import type { Span } from "../../src/shared/identity";
+import { AnalysisList } from "./AnalysisList";
+import { relativePath } from "./app-helpers";
+import { useWorkSource } from "./useWorkSource";
+import type { useComparisonSettings } from "./useAnalysisSelection";
+
+export function ComparisonWork({
+  root,
+  current,
+  previous,
+  settings,
+  onInspect,
+}: {
+  root: string | undefined;
+  current: StudioRun;
+  previous: StudioRun;
+  settings: ReturnType<typeof useComparisonSettings>;
+  onInspect: (run: StudioRun, span: Span) => void;
+}) {
+  const { showUnchanged, setShowUnchanged, workQuery, setWorkQuery } = settings;
+  const a = current.report,
+    b = previous.report;
+  const all = useMemo(() => {
+    const work: { r: AnalysisResult; c: ReturnType<typeof compareCost> }[] = [];
+    const singles: { result: AnalysisResult; side: "current" | "previous" }[] =
+      [];
+    if (a && b)
+      matchCosts(
+        a,
+        b,
+        (r, prior) => work.push({ r, c: compareCost(r, prior) }),
+        (result, side) => singles.push({ result, side }),
+      );
+    return { work, singles };
+  }, [a, b]);
+  const needle = workQuery.trim().toLowerCase();
+  const { work, singles } = useMemo(() => {
+    if (!needle) return all;
+    const matches = (result: AnalysisResult) =>
+      workLabel(root, result).toLowerCase().includes(needle);
+    return {
+      work: all.work.filter(({ r }) => matches(r)),
+      singles: all.singles.filter(({ result }) => matches(result)),
+    };
+  }, [all, root, needle]);
+  const changes = useMemo(
+    () => work.filter(({ c }) => !c.comparable || c.difference !== "0"),
+    [work],
+  );
+  const shown = showUnchanged ? work : changes;
+  const hasWork = all.work.length > 0 || all.singles.length > 0;
+  const currentSource = useWorkSource(
+    root,
+    hasWork ? current : null,
+    "Current",
+    onInspect,
+  );
+  const previousSource = useWorkSource(
+    root,
+    hasWork ? previous : null,
+    "Previous",
+    onInspect,
+  );
+  const count = work.length + singles.length;
+  const hidden = work.length - shown.length;
+  return (
+    <>
+      <h3>Work changes and scope differences</h3>
+      {(hasWork || workQuery) && (
+        <input
+          type="search"
+          className="search"
+          aria-label="Search compared work"
+          placeholder="Search by file, component or metric…"
+          value={workQuery}
+          onChange={(event) => setWorkQuery(event.target.value)}
+        />
+      )}
+      <label className="compare-toggle">
+        <input
+          type="checkbox"
+          checked={showUnchanged}
+          onChange={(e) => setShowUnchanged(e.target.checked)}
+        />{" "}
+        Show unchanged work estimates ({work.length - changes.length})
+      </label>
+      {needle ? (
+        <p role="status">
+          {count === 0
+            ? "No matching work estimates."
+            : `${count} matching work estimate${count === 1 ? "" : "s"}.`}
+          {hidden > 0 &&
+            ` ${hidden} hidden. Select Show unchanged work estimates to see them.`}
+        </p>
+      ) : (
+        !shown.length && (
+          <p>
+            {!work.length
+              ? "No matching work estimates are available in both runs."
+              : "The paired work estimates have unchanged bounds."}
+          </p>
+        )
+      )}
+      <AnalysisList label="Work comparison pages" rows={shown}>
+        {({ r, c }) => {
+          return (
+            <article className="comparison-cost" key={r.propertyId}>
+              <h4>
+                {r.propertyId.split("#").at(-1)?.split("/cost/")[0]} ·{" "}
+                {c.metric}
+              </h4>
+              <div className="compare-values">
+                <span>
+                  <small>Previous</small>
+                  <b>{c.previousExpression}</b>
+                  <span>{c.previousMaximum ?? "unknown"} maximum</span>
+                  {previousSource(r.propertyId)}
+                </span>
+                <span aria-hidden="true">→</span>
+                <span>
+                  <small>Current</small>
+                  <b>{c.currentExpression}</b>
+                  <span>{c.currentMaximum ?? "unknown"} maximum</span>
+                  {currentSource(r.propertyId)}
+                </span>
+              </div>
+              {c.comparable ? (
+                <p>
+                  {c.difference === "0"
+                    ? "The numeric bound is unchanged."
+                    : `The upper bound changed by ${c.difference} ${c.metric}.`}{" "}
+                  Input bounds and cost assumptions match.
+                </p>
+              ) : (
+                <p className="comparison-warning">
+                  Not directly comparable: {c.reasons.join("; ")}. No reduction
+                  is claimed.
+                </p>
+              )}
+            </article>
+          );
+        }}
+      </AnalysisList>
+      {singles.length > 0 && (
+        <section aria-label="Work estimates in one run">
+          <h3>Work estimates in one run ({singles.length})</h3>
+          <p>
+            A missing estimate can reflect different check coverage. It does not
+            mean zero work.
+          </p>
+          <AnalysisList label="Unpaired work pages" rows={singles}>
+            {({ result, side }, i) => (
+              <article className="comparison-file" key={i}>
+                <strong>{workLabel(root, result)}</strong>
+                <span>
+                  {side === "current"
+                    ? "Current run only"
+                    : "Previous run only"}{" "}
+                  · {result.completion}
+                </span>
+                <span>
+                  Reported maximum:{" "}
+                  {costMaximum(result)?.toString() ?? "unknown"}
+                </span>
+                {side === "current"
+                  ? currentSource(result.propertyId)
+                  : previousSource(result.propertyId)}
+              </article>
+            )}
+          </AnalysisList>
+        </section>
+      )}
+    </>
+  );
+}
+
+function workLabel(root: string | undefined, result: AnalysisResult) {
+  return relativePath(root, result.propertyId).replace(
+    /\/cost\/([^/]+)$/,
+    " · $1",
+  );
+}

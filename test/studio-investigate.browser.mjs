@@ -202,6 +202,11 @@ try {
   await page.getByLabel("Previous run").selectOption(baseline);
   const unchanged = page.getByLabel(/Show unchanged work estimates/);
   await unchanged.check();
+  const workSearch = page.getByRole("searchbox", {
+    name: "Search compared work",
+  });
+  await workSearch.fill("QuOtE.pym");
+  await expect(page.locator(".comparison-cost")).toHaveCount(1);
   await page.getByRole("button", { name: "Browse changed files" }).click();
   await page
     .getByRole("button", {
@@ -212,6 +217,7 @@ try {
   await back.press("Enter");
   await expect(page.getByLabel("Previous run")).toHaveValue(baseline);
   await expect(unchanged).toBeChecked();
+  await expect(workSearch).toHaveValue("QuOtE.pym");
   await expect(
     page.getByRole("region", { name: "Changed files" }),
   ).toBeVisible();

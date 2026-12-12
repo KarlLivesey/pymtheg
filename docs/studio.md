@@ -248,6 +248,7 @@ either run’s recorded source when available. A file in only one run can reflec
 different check coverage. Identical findings are counted individually.
 Work reductions are shown only for compatible bounds and cost
 assumptions. Compare lists estimates found in only one run separately.
+Search compared work by file, component or metric across both lists.
 Use **Previous declaration** or **Current declaration** on an estimate to
 open the source when that run recorded it and the declaration's location.
 After inspecting source, **Back to comparison** or the **Compare** tab
