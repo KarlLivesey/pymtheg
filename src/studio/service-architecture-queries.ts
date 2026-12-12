@@ -283,14 +283,17 @@ function overviewOf(
             head.documents
               .filter((d) => d.path === sourceRegistryPath)
               .map((d) => readStoreDocument(store, head.id, d.path)),
-          ).sources.map(({ id, label, kind, selection, include, exclude }) => ({
-            id,
-            label,
-            kind,
-            ...(selection ? { selection } : {}),
-            ...(kind === "folder" && include?.length ? { include } : {}),
-            ...(kind === "folder" && exclude?.length ? { exclude } : {}),
-          }))
+          ).sources.map(
+            ({ id, label, kind, selection, include, exclude, attach }) => ({
+              id,
+              label,
+              kind,
+              ...(selection ? { selection } : {}),
+              ...(kind === "folder" && include?.length ? { include } : {}),
+              ...(kind === "folder" && exclude?.length ? { exclude } : {}),
+              ...(kind === "folder" && attach?.length ? { attach } : {}),
+            }),
+          )
         : [],
   };
 }

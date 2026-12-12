@@ -8,6 +8,7 @@ import { compareText } from "../shared/order.js";
 import { decodeUtf8 } from "../shared/text.js";
 import {
   attachedByPattern,
+  checkAttachment,
   checkFolderSelection,
   documentSkipReason,
   excludedDirectory,
@@ -113,12 +114,7 @@ export async function readArchitectureFolder(
     name: string,
     before: Awaited<ReturnType<typeof stat>>,
   ) {
-    if (before.size > architectureLimits.attachmentBytes)
-      throw Error(
-        `${name} is larger than the 1 GiB limit for an attachment; exclude it to import the rest.`,
-      );
-    if (attachments.length >= architectureLimits.maxDocuments)
-      throw Error("Architecture import attachment limit exceeded");
+    checkAttachment(name, Number(before.size), attachments.length);
     const digest = createHash("sha256");
     for await (const chunk of createReadStream(path, {
       ...(selection.signal ? { signal: selection.signal } : {}),

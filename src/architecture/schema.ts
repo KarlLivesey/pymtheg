@@ -379,6 +379,7 @@ export const overviewSchema = z
         importSourceSchema.extend({
           include: z.array(z.string()).optional(),
           exclude: z.array(z.string()).optional(),
+          attach: z.array(z.string()).optional(),
         }),
       )
       .optional(),

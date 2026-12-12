@@ -51,6 +51,7 @@ export function ArchitectureViewImport({
         <select
           autoFocus
           aria-label="Import action"
+          disabled={busy}
           value={refreshSource}
           onChange={(e) => setRefreshSource(e.target.value)}
         >
@@ -74,6 +75,7 @@ export function ArchitectureViewImport({
           <input
             className="text-input"
             value={sourceName}
+            disabled={busy}
             maxLength={160}
             placeholder="For example: Storage architecture"
             onChange={(e) => setSourceName(e.target.value)}
@@ -85,6 +87,7 @@ export function ArchitectureViewImport({
         <input
           className="text-input"
           value={label}
+          disabled={busy}
           onChange={(e) => setLabel(e.target.value)}
         />
       </label>
@@ -92,7 +95,7 @@ export function ArchitectureViewImport({
         <input
           type="checkbox"
           checked={folderMode}
-          disabled={imports.requiresFolder}
+          disabled={busy || imports.requiresFolder}
           onChange={(e) => {
             setFolderMode(e.target.checked);
             setError("");
@@ -106,6 +109,7 @@ export function ArchitectureViewImport({
         <input
           key={folderMode ? "folder" : "files"}
           type="file"
+          disabled={busy}
           multiple
           {...(folderMode
             ? { webkitdirectory: "" }
@@ -128,6 +132,13 @@ export function ArchitectureViewImport({
             excluded. The complete inventory will be stored alongside the
             documents.
           </p>
+          {folderSelection.attachments.length > 0 && (
+            <p>
+              Attachments ({folderSelection.attachments.length}) stay in the
+              source folder. Only their paths, sizes and SHA-256 hashes will be
+              saved.
+            </p>
+          )}
           <details>
             <summary>Review folder selection</summary>
             <p>
@@ -160,7 +171,8 @@ export function ArchitectureViewImport({
           busy ||
           (folderMode &&
             (folderSelection?.kind !== "ready" ||
-              !folderSelection.inventory.included.length))
+              (!folderSelection.selected.length &&
+                !folderSelection.attachments.length)))
         }
         onClick={() => void importFiles()}
       >

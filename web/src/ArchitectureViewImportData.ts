@@ -12,6 +12,7 @@ import {
 } from "../../src/architecture/schema";
 import { decodeUtf8 } from "../../src/shared/text";
 import { object } from "./ArchitectureViewData";
+import { importAttachments } from "./importAttachments";
 
 /**
  * The chosen import files or folder, its previews and the commits that save
@@ -54,7 +55,9 @@ export function useArchitectureImport({
   const [files, setFiles] = useState<File[]>([]);
   const [chooseFolder, setFolderMode] = useState(false);
   const retained = sources.find((source) => source.id === refreshSource);
-  const requiresFolder = Boolean(retained?.include || retained?.exclude);
+  const requiresFolder = Boolean(
+    retained?.include || retained?.exclude || retained?.attach,
+  );
   const folderMode = requiresFolder || chooseFolder;
   // The file input is replaced whenever its mode changes.
   if (useChanged([folderMode])) setFiles([]);
@@ -86,14 +89,20 @@ export function useArchitectureImport({
           {
             ...(retained?.include ? { include: retained.include } : {}),
             ...(retained?.exclude ? { exclude: retained.exclude } : {}),
+            ...(retained?.attach ? { attach: retained.attach } : {}),
+            attachLarge:
+              retained?.kind === "folder" &&
+              retained.selection !== "project-documents",
           },
         ),
-        included = new Set(inventory.included);
+        included = new Set(inventory.included),
+        attached = new Set(inventory.attachments);
       return {
         kind: "ready" as const,
         root,
         inventory,
         selected: candidates.filter((item) => included.has(item.path)),
+        attachments: candidates.filter((item) => attached.has(item.path)),
       };
     } catch (error) {
       return { kind: "error" as const, message: String(error) };
@@ -138,6 +147,7 @@ export function useArchitectureImport({
           folderSelection.inventory.excluded,
           refreshSource || "upload:" + uploadId,
           folderSelection.inventory.excludedOmitted,
+          await importAttachments(folderSelection.attachments),
         );
       let bundle: unknown;
       let history: unknown;

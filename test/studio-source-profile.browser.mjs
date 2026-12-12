@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { setupProject } from "../dist/project/setup.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
@@ -112,6 +113,7 @@ try {
         kind: "folder",
         include: ["*.json", "docs/**"],
         exclude: ["docs/design.md"],
+        attach: ["README.md", "docs/design.md"],
       },
     },
   );
@@ -119,6 +121,16 @@ try {
   const scoped = await previewFolder("scoped");
   assert.ok(scoped.ok(), await scoped.text());
   const uploaded = scoped.request().postDataJSON().documents;
+  const inventory = uploaded.find((d) =>
+    d.path.startsWith(".pymtheg-imports/"),
+  );
+  assert.deepEqual(JSON.parse(inventory.text).attachments, [
+    {
+      path: "README.md",
+      bytes: 9,
+      sha256: createHash("sha256").update("# Project").digest("hex"),
+    },
+  ]);
   assert.deepEqual(
     uploaded
       .map((d) => d.path)
