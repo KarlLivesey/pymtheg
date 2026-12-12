@@ -11,6 +11,7 @@ import { planDrift } from "../architecture/plan-drift.js";
 import { driftTitles } from "./drift-titles.js";
 import { driftHints } from "../architecture/plan-drift-hints.js";
 import {
+  graphVersionChoices,
   graphVersionsPerPage,
   planLevel,
   type PlanLevelRequest,
@@ -176,13 +177,12 @@ export function codeGraphRoutes(
           0,
           Number.MAX_SAFE_INTEGER,
         );
-        return send(
-          await planVersionsPage(
-            { root: jobs.root },
-            offset,
-            graphVersionsPerPage,
-          ),
+        const page = await planVersionsPage(
+          { root: jobs.root },
+          offset,
+          graphVersionsPerPage,
         );
+        return send(graphVersionChoices(page));
       } catch (error) {
         throw planVersionStudioError(error);
       }
