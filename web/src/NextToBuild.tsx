@@ -4,24 +4,46 @@ import type { PlanNext } from "../../src/architecture/plan-next";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 
-/** The panel already has the first page. A new open version starts over. */
+/** Only the open version needs a build order. Its records remain usable
+ * while the order is loading or if it needs a retry. */
 export function NextToBuild({
-  first,
+  version,
+  reads,
   refresh,
 }: {
-  first: PlanNext;
+  version: string;
+  reads: number;
   refresh: () => void;
 }) {
+  const initial = usePanelRead<PlanNext>("plan-versions/next", reads);
+  const first = initial.data;
   const heading = useRef<HTMLHeadingElement>(null);
   const [start, setStart] = useState(0);
-  const size = first.items.length;
-  const last = size ? Math.floor((first.total - 1) / size) * size : 0;
+  const size = first?.items.length ?? 0;
+  const last = first && size ? Math.floor((first.total - 1) / size) * size : 0;
   const offset = Math.min(start, last);
-  if (start !== offset) setStart(offset);
+  if (first && start !== offset) setStart(offset);
   const read = usePanelRead<PlanNext>(
-    offset ? "plan-versions/next?offset=" + offset : "",
-    first,
+    offset && first?.version === version
+      ? "plan-versions/next?offset=" + offset
+      : "",
+    first ?? reads,
   );
+  if (!first || first.version !== version)
+    return (
+      <section aria-labelledby="plan-next-heading">
+        <h3 id="plan-next-heading">Next to build</h3>
+        {first || initial.error ? (
+          <GraphReadError
+            error={first ? "The plan changed." : initial.error}
+            label={first ? "Refresh plan" : "Retry build order"}
+            retry={first ? refresh : initial.retry}
+          />
+        ) : (
+          <p role="status">Reading build order…</p>
+        )}
+      </section>
+    );
   const page = offset ? read.data : first;
   // The route follows the open version, which can change between requests.
   const changed =
