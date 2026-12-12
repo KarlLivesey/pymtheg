@@ -140,6 +140,16 @@ export function nativePlanDocuments(
   return pages.filter((p) => !imported.has(p));
 }
 
+/** The native plan's documents among the documents of a revision. */
+export function nativeDocumentsOf(
+  documents: readonly ArchitectureDocument[],
+): string[] {
+  return nativePlanDocuments(
+    documents.map((d) => d.path),
+    () => documents.find((d) => d.path === sourceRegistryPath)?.text,
+  );
+}
+
 export function registryDocument(
   registry: z.infer<typeof registrySchema>,
 ): ArchitectureDocument {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { documentSetHash } from "./manifest.js";
+import { nativeDocumentsOf } from "./import-merge.js";
 import { identifiedHeadings } from "./heading-identities.js";
 import {
   architectureLimits,
@@ -114,8 +115,23 @@ function buildIndex(
     return { path: d.path, hash: documentHash(cache, d), bytes };
   });
   const total = documents.reduce((n, d) => n + d.bytes, 0);
+  if (total > architectureLimits.retainedBytes)
+    throw Error("Architecture design exceeds 512 MiB");
+  // Native records share the design folder's storage bound. Check the
+  // other documents before indexing, then charge any invalid plan to
+  // that same import budget as soon as its fragment is available.
+  const candidates = new Set(
+    total > architectureLimits.snapshotBytes ? nativeDocumentsOf(docs) : [],
+  );
+  let imported = 0;
+  function countImport(bytes: number) {
+    imported += bytes;
+    if (imported > architectureLimits.snapshotBytes)
+      throw Error("Architecture import exceeds 64 MiB");
+  }
   if (total > architectureLimits.snapshotBytes)
-    throw Error("Architecture import exceeds 64 MiB");
+    for (const d of documents)
+      if (!candidates.has(d.path)) countImport(d.bytes);
   // A hang backstop in proportion to what is indexed: indexing makes a few
   // visits per record, link or heading, each many bytes of text, so a
   // design of any size stays well within it; the floor covers small ones.
@@ -139,8 +155,8 @@ function buildIndex(
     pendingAt = new Map<string, number>(),
     edgePlacement = new Map<string, number>(),
     renamed = new Map<string, { id: string; conflictOf: string }>();
-  for (const d of docs) {
-    indexVisits += addDocument(
+  for (const [i, d] of docs.entries()) {
+    const fragment = addDocument(
       build,
       d,
       headingIndex.headings.get(d.path) ?? [],
@@ -149,6 +165,9 @@ function buildIndex(
       held.has(d.path),
       held.has(d.path) ? native!.planFacts(d.path) : undefined,
     );
+    indexVisits += fragment.visits;
+    if (!fragment.validPlan && candidates.has(d.path))
+      countImport(documents[i]!.bytes);
     if (held.has(d.path)) {
       placement.set(d.path, entities.length);
       pendingAt.set(d.path, build.pendingEdges.length);

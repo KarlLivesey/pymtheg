@@ -55,11 +55,8 @@ import {
   type NativeRecords,
 } from "./native-records.js";
 import { nativeRecordsOfRows, whileCurrent } from "./native-rows.js";
-import {
-  ArchitectureConflict,
-  nativePlanDocuments,
-  sourceRegistryPath,
-} from "./import-merge.js";
+import { ArchitectureConflict, nativeDocumentsOf } from "./import-merge.js";
+export { nativeDocumentsOf };
 import { hash } from "../shared/identity.js";
 import {
   architectureIndexVersion,
@@ -852,15 +849,6 @@ const rowsAt = (store: ArchitectureStore, snapshot: string) =>
   planRowsFresh(store.db) &&
   snapshotId(store.db, version(store), activeRevisionId(store.db) ?? "") ===
     snapshot;
-/** The native plan's documents among `documents` (plan-pages.ts). */
-export function nativeDocumentsOf(
-  documents: readonly ArchitectureDocument[],
-): string[] {
-  return nativePlanDocuments(
-    documents.map((d) => d.path),
-    () => documents.find((d) => d.path === sourceRegistryPath)?.text,
-  );
-}
 /** A revision's side made from its documents and its native records:
  * the documents other than the native plan's indexed (with the store's
  * kept per-document results), the native records read where they are. */
