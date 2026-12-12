@@ -270,44 +270,20 @@ export function registerResultTools(
             a.offset + a.limit < items.length ? a.offset + a.limit : null,
         });
       }
-      const properties = (
+      const allProperties =
         a.section === "consumer_properties"
           ? (run.report.consumers?.results ?? [])
-          : run.report.results
-      ).filter(
-        (r) =>
-          !a.propertyId ||
-          agentSource(workspace.root, r.propertyId) === a.propertyId ||
-          r.propertyId === a.propertyId,
-      );
+          : run.report.results;
+      const properties = a.propertyId
+        ? allProperties.filter(
+            (r) =>
+              agentSource(workspace.root, r.propertyId) === a.propertyId ||
+              r.propertyId === a.propertyId,
+          )
+        : allProperties;
       if (a.propertyId && !properties.length)
         throw Error("Property does not belong to this run");
-      let items: unknown[];
-      if (a.section === "findings")
-        items = run.report.diagnostics.map((d) =>
-          interfaceOutput(
-            workspace.root,
-            findingPresenter(run.report)(d) as unknown as Record<
-              string,
-              unknown
-            >,
-          ),
-        );
-      else if (a.section === "consumer_findings")
-        items = (run.report.consumers?.diagnostics ?? []).map((d) =>
-          interfaceOutput(
-            workspace.root,
-            findingPresenter(run.report)(d) as unknown as Record<
-              string,
-              unknown
-            >,
-          ),
-        );
-      else if (a.section === "costs")
-        items = properties
-          .filter((r) => r.analysisKind === "cost")
-          .map((r) => propertyOutput(workspace.root, r));
-      else if (a.section === "trace") {
+      if (a.section === "trace") {
         const property = properties.find(
           (r) =>
             r.witnessOrDerivation &&
@@ -337,14 +313,44 @@ export function registerResultTools(
           nextOffset:
             a.offset + a.limit < steps.length ? a.offset + a.limit : null,
         });
-      } else items = properties.map((r) => propertyOutput(workspace.root, r));
+      }
+      const end = a.offset + a.limit;
+      let total: number;
+      let items: unknown[];
+      if (a.section === "findings" || a.section === "consumer_findings") {
+        const diagnostics =
+          a.section === "findings"
+            ? run.report.diagnostics
+            : (run.report.consumers?.diagnostics ?? []);
+        total = diagnostics.length;
+        // Index the snapshot and its evidence once per nonempty page.
+        const present = a.offset < total ? findingPresenter(run.report) : null;
+        items = present
+          ? diagnostics
+              .slice(a.offset, end)
+              .map((d) =>
+                interfaceOutput(
+                  workspace.root,
+                  present(d) as unknown as Record<string, unknown>,
+                ),
+              )
+          : [];
+      } else {
+        const results =
+          a.section === "costs"
+            ? properties.filter((r) => r.analysisKind === "cost")
+            : properties;
+        total = results.length;
+        items = results
+          .slice(a.offset, end)
+          .map((r) => propertyOutput(workspace.root, r));
+      }
       return output({
         summary,
-        total: items.length,
+        total,
         offset: a.offset,
-        items: items.slice(a.offset, a.offset + a.limit),
-        nextOffset:
-          a.offset + a.limit < items.length ? a.offset + a.limit : null,
+        items,
+        nextOffset: end < total ? end : null,
       });
     },
   );
