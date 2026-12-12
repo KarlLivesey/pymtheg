@@ -650,9 +650,8 @@ export async function architectureDocument(
     throw new StudioError(404, "Architecture document not found");
   return readStoreDocument(store, revision, path);
 }
-/** The large files the revision's folder imports keep by path, size and
- * SHA-256, each with whether its file still holds that content. */
-export async function architectureAttachments(
+/** Read recorded metadata without opening files in the source folders. */
+async function recordedAttachments(
   architecture: ArchitectureAccess,
   revision: string,
 ) {
@@ -660,11 +659,18 @@ export async function architectureAttachments(
   if (!store) throw new StudioError(404, "No architecture has been imported");
   if (!storeHasRevision(store, revision))
     throw new StudioError(404, "Architecture revision not found");
-  const attachments = revisionAttachments(
+  return revisionAttachments(
     storeDocumentPaths(store, revision)
       .filter((path) => path.startsWith(".pymtheg-imports/"))
       .map((path) => readStoreDocument(store, revision, path)),
   );
+}
+/** List the recorded attachments and check each file's current state. */
+export async function architectureAttachments(
+  architecture: ArchitectureAccess,
+  revision: string,
+) {
+  const attachments = await recordedAttachments(architecture, revision);
   const listed = [];
   for (const attachment of attachments) {
     const { state, message } = await attachmentState(
@@ -683,7 +689,7 @@ export async function architectureAttachmentPage(
   source: string | undefined,
   byteOffset: number,
 ) {
-  const listed = await architectureAttachments(architecture, revision);
+  const listed = await recordedAttachments(architecture, revision);
   let attachment;
   try {
     // Its identity is its source plus its path (selectAttachment).
