@@ -8,6 +8,7 @@ import type { PlanVersionItem } from "../../src/architecture/plan-versions-store
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { CopyId } from "./CopyId";
 import { DeclarationSource } from "./DeclarationSource";
 import { CallPathActions } from "./CodeGraphPath";
 import { PlanHereForm } from "./CodeGraphPlanForms";
@@ -296,6 +297,7 @@ export function CodeGraphPanel({
               {direction === "out" ? "What this touches" : "What touches this"}
             </button>
           ))}
+          <CopyId key={selected.id} id={selected.id} label="Copy selector" />
           {onShowInFile && (
             <button
               type="button"

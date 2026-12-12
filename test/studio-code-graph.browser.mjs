@@ -91,7 +91,17 @@ try {
   await expect(graph.locator(".code-graph-source")).toContainText(
     "func ComputeTotal",
   );
+  // Clipboard access is optional. The fallback still gives the exact ID.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await graph.getByRole("button", { name: "Copy selector" }).click();
+  const selector = await graph.getByLabel("Copy manually").inputValue();
+  assert.match(selector, /^symbol:[a-f0-9]{64}$/);
   await back.click();
+  await search.fill(selector);
+  await expect(results.getByRole("option")).toContainText("ComputeTotal");
+  await search.press("Escape");
   await scope.selectOption("all");
   // A field folded into its type on the canvas still has its own source.
   await search.fill("items");
