@@ -7,6 +7,7 @@ import type { ProjectView } from "../studio/protocol.js";
 export const inventorySections = [
   "summary",
   "files",
+  "runs",
   "warnings",
   "scenario_names",
   "configuration",
@@ -32,6 +33,7 @@ interface Inventory {
   root: string;
   workspace: ProjectView["workspace"];
   files: File[];
+  runIds: string[];
   warnings: string[];
   names: string[];
   configuration: string;
@@ -78,7 +80,7 @@ function page<T>(
       offset + items.length < rows.length ? offset + items.length : null,
   };
 }
-/** Frozen browsing metadata. Checking and source reads still load their own current snapshots. */
+/** Frozen browsing metadata. Capturing IDs does not extend run retention. */
 export interface ProjectInventories {
   snapshots: Map<string, Inventory>;
   bytes: number;
@@ -100,6 +102,7 @@ export function capture(
     | "config"
     | "configHash"
   >,
+  runIds: string[],
 ) {
   const files = project.files.map(({ path, hash, text, loaded }) =>
     Object.freeze({
@@ -114,7 +117,7 @@ export function capture(
   const configuration = json(project.config),
     scenarioText = json(project.config.scenarios);
   const bytes =
-    Buffer.byteLength(json({ files, warnings, names })) +
+    Buffer.byteLength(json({ files, runIds, warnings, names })) +
     Buffer.byteLength(configuration) +
     Buffer.byteLength(scenarioText);
   if (bytes > agentLimits.inventoryBytes)
@@ -137,6 +140,7 @@ export function capture(
       ? Object.freeze({ ...project.workspace })
       : null,
     files,
+    runIds,
     warnings,
     names,
     configuration,
@@ -173,8 +177,26 @@ export function read(
     configurationHash: inventory.configurationHash,
     configurationFileHash: inventory.configurationFileHash,
     inventoryMeaning:
-      "Captured browsing metadata. read_source and check_design read current source independently.",
+      "Captured browsing metadata. read_source reads from disk unless given a runId. Capturing IDs does not keep runs from expiring.",
   };
+  if (section === "runs") {
+    const selected = page(
+      query
+        ? inventory.runIds.filter((id) => id.toLowerCase().includes(query))
+        : inventory.runIds,
+      offset,
+      limit,
+    );
+    return {
+      ...common,
+      section,
+      runIds: selected.items,
+      totalRuns: inventory.runIds.length,
+      matchingRuns: selected.total,
+      offset,
+      nextOffset: selected.nextOffset,
+    };
+  }
   if (section === "configuration")
     return {
       ...common,

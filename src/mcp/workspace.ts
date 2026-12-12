@@ -303,6 +303,8 @@ export async function openAgentWorkspace(
   return createAgentWorkspace(root, analyseInWorker, outputs);
 }
 
+const retainedRuns = 10;
+
 export async function project(
   workspace: AgentWorkspace,
   options: InventoryQuery & { inventoryId?: string | undefined } = {},
@@ -311,11 +313,16 @@ export async function project(
     throw Error(
       "Continue a page with the inventoryId returned by project_info",
     );
+  const runs = runList(
+    workspace,
+    options.inventoryId ? retainedRuns : historyLimit,
+  );
   const inventoryId =
     options.inventoryId ??
     projectInventories.capture(
       workspace.inventories,
       await studio.project(workspace.access),
+      runs.runIds.toReversed(),
     );
   const page = projectInventories.read(
     workspace.inventories,
@@ -341,9 +348,10 @@ export async function project(
           initialisation: `This project is not initialised: it has no .pymtheg/project.json. Trusted lets the languages' official tools run on it, as building it would; source only: ${sourceOnlyMeaning} ${trustNextStep}`,
         }
       : {}),
-    ...runList(workspace),
+    ...runs,
+    runIds: "runIds" in page ? page.runIds : runs.runIds.slice(-retainedRuns),
     limits: {
-      retainedRuns: 10,
+      retainedRuns,
       keptRuns: historyLimit,
       retainedTypedModels: 3,
       maximumResponseBytes: agentLimits.responseBytes,
@@ -566,7 +574,7 @@ function remember(workspace: AgentWorkspace, run: AgentRun) {
   workspace.runs.delete(run.id);
   workspace.runs.set(run.id, run);
   retainNewest(workspace);
-  while (workspace.runs.size > 10)
+  while (workspace.runs.size > retainedRuns)
     workspace.runs.delete(workspace.runs.keys().next().value!);
 }
 
@@ -836,8 +844,8 @@ export async function close(workspace: AgentWorkspace) {
 
 /** The newest run IDs, oldest first: from the project's kept runs when it
  * keeps them (earlier ones are read by ID), else this connection's. */
-function runList(workspace: AgentWorkspace) {
-  const kept = recentRuns(workspace.history, 10);
+function runList(workspace: AgentWorkspace, limit: number) {
+  const kept = recentRuns(workspace.history, limit);
   return kept
     ? {
         runIds: kept.ids,
