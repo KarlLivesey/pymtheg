@@ -30,7 +30,7 @@ import {
   scenarioLimits,
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
-import type { RecordAction, RecordRequest } from "./useGraphCreate";
+import type { RecordAction, RecordRequest } from "./useGraphEditor";
 import { CodeGraphView } from "./CodeGraphView";
 import type { GraphStart } from "./code-graph-history";
 import { DesignGraphView } from "./DesignGraphView";
@@ -166,12 +166,12 @@ function App() {
   }
   // Leaving while a save is in flight must not pull the user back.
   const activeRequest =
-    openRecord?.add && (!architectureOpen || graphOpen || !designPosition)
+    openRecord?.action && (!architectureOpen || graphOpen || !designPosition)
       ? undefined
       : openRecord;
-  const adding = useRef<RecordRequest | undefined>(undefined);
+  const graphEditor = useRef<RecordRequest | undefined>(undefined);
   useLayoutEffect(() => {
-    adding.current = activeRequest;
+    graphEditor.current = activeRequest;
   }, [activeRequest]);
   // Each planning store change, with the head revision it reported and
   // when it was received (a read started later sees it).
@@ -699,7 +699,7 @@ function App() {
           <div hidden={!architectureOpen || graphOpen}>
             <ArchitectureView
               onGraphEditorClosed={(request, id) => {
-                if (adding.current !== request) return;
+                if (graphEditor.current !== request) return;
                 if (id)
                   setDesignPosition((position) =>
                     position

@@ -183,9 +183,41 @@ export function PlanEditor({
     head.current?.scrollIntoView({ block: fromGraph ? "start" : "nearest" });
   }, [fromGraph]);
   const graphKind =
-    fromGraph && (item.kind === "function" || item.kind === "module")
+    fromGraph &&
+    (item.kind === "function" ||
+      item.kind === "method" ||
+      item.kind === "module")
       ? item.kind
       : null;
+  const titleField = (
+    <label>
+      Short title
+      <input
+        className="text-input"
+        autoFocus
+        value={item.title}
+        onChange={(e) => change("title", e.target.value)}
+      />
+    </label>
+  );
+  const behaviour = (
+    <>
+      <label>
+        {description}
+        <textarea
+          aria-label={description}
+          rows={3}
+          value={item.detail}
+          onChange={(e) => change("detail", e.target.value)}
+          placeholder="Describe the intended behaviour, reason or question."
+        />
+      </label>
+      <FunctionDesignFields
+        item={item}
+        onChange={(value) => change("functionDesign", value)}
+      />
+    </>
+  );
   return (
     <section
       className={`architecture-import plan-editor${fromGraph ? " graph-editor" : ""}`}
@@ -197,10 +229,10 @@ export function PlanEditor({
           any width; a refused save says why beside them. */}
       <div className="plan-editor-head" ref={head}>
         <h2>
-          {editing
-            ? "Edit planning record"
-            : graphKind
-              ? `Add ${graphKind}`
+          {graphKind
+            ? `${editing ? "Edit" : "Add"} ${graphKind}`
+            : editing
+              ? "Edit planning record"
               : "What does this design need?"}
         </h2>
         <div className="plan-editor-actions">
@@ -299,6 +331,12 @@ export function PlanEditor({
           }}
         />
       )}
+      {fromGraph && (
+        <div className="graph-purpose">
+          {titleField}
+          {behaviour}
+        </div>
+      )}
       {item.kind !== "module" &&
         item.kind !== "function" &&
         item.kind !== "method" && (
@@ -390,15 +428,7 @@ export function PlanEditor({
             is not set here; the status above is its design status.
           </p>
         )}
-        <label>
-          Short title
-          <input
-            className="text-input"
-            autoFocus
-            value={item.title}
-            onChange={(e) => change("title", e.target.value)}
-          />
-        </label>
+        {!fromGraph && titleField}
         <label>
           Owner or team
           <input
@@ -415,20 +445,7 @@ export function PlanEditor({
         revision={revision}
         onChange={setItem}
       />
-      <label>
-        {description}
-        <textarea
-          aria-label={description}
-          rows={3}
-          value={item.detail}
-          onChange={(e) => change("detail", e.target.value)}
-          placeholder="Describe the intended behaviour, reason or question."
-        />
-      </label>
-      <FunctionDesignFields
-        item={item}
-        onChange={(value) => change("functionDesign", value)}
-      />
+      {!fromGraph && behaviour}
       <label>
         How will we know it is done?
         <textarea

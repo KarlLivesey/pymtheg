@@ -21,6 +21,7 @@ import { FunctionDesignSummary } from "./FunctionDesign";
 import { functionDesignOf } from "../../src/architecture/function-design";
 import {
   object,
+  planEdit,
   status,
   type Detail,
   type OpenedDocument,
@@ -166,16 +167,10 @@ export function ArchitectureViewDetail({
               <button
                 className="button primary"
                 disabled={planBlocked}
-                onClick={() =>
-                  startPlanning(planItemSchema.parse(detail.data), {
-                    document: detail.entity.document,
-                    originalId: planItemSchema.parse(detail.data).id,
-                    itemIndex:
-                      typeof detail.entity.pointer[1] === "number"
-                        ? detail.entity.pointer[1]
-                        : undefined,
-                  })
-                }
+                onClick={() => {
+                  const { item, target } = planEdit(detail);
+                  startPlanning(item, target);
+                }}
               >
                 Edit planning record
               </button>

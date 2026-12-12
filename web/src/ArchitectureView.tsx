@@ -2,7 +2,7 @@
 import type { OpenCode } from "./CodeLinkActions";
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
-import { useGraphCreate, type RecordRequest } from "./useGraphCreate";
+import { useGraphEditor, type RecordRequest } from "./useGraphEditor";
 import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
 import { lookupEntity, useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
@@ -381,13 +381,13 @@ export function ArchitectureView({
   // loaded and no edit is open.
   const openedAsk = useRef(0);
   // A graph save returns to the graph before this view finishes refreshing.
-  // A second Add waits for that revision. Only an existing edit takes priority.
+  // The next edit waits for that revision. Only an existing edit takes priority.
   const blockedByEdit = editOpen || !!draft.restored;
   const shownNotice =
-    openRecord?.add && busy && !blockedByEdit
-      ? `Opening the ${openRecord.add} editor after the design refreshes…`
+    openRecord?.action && busy && !blockedByEdit
+      ? `Opening the ${openRecord.action === "add-module" ? "module" : "function"} editor after the design refreshes…`
       : notice;
-  useGraphCreate(
+  useGraphEditor(
     openRecord,
     atHead &&
       !behind &&
@@ -398,16 +398,16 @@ export function ArchitectureView({
       ? (indexId ?? "")
       : undefined,
     blockedByEdit,
-    (request, revision, item) => {
+    (request, revision, item, target) => {
       setNotice("");
-      openPlanEditor(revision, item, undefined, false, request);
+      openPlanEditor(revision, item, target, false, request);
     },
     setError,
   );
   const showAsked = useEffectEvent(() => {
     if (
       !openRecord ||
-      openRecord.add ||
+      openRecord.action ||
       openRecord.count === openedAsk.current ||
       !index
     )
@@ -602,7 +602,8 @@ export function ArchitectureView({
           onSaved={(id, title) => {
             if (planTarget)
               onRecordEdited("plan:" + planTarget.originalId, id, title);
-            if (graphRequest) onGraphEditorClosed(graphRequest, id);
+            if (graphRequest)
+              onGraphEditorClosed(graphRequest, planTarget ? undefined : id);
             return finishSavedEdit(
               "Planning record saved in a new revision.",
               id,

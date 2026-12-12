@@ -14,7 +14,7 @@ import {
   type DesignPosition,
   type Stop,
 } from "./design-position";
-import { canAddFunction, type RecordAction } from "./useGraphCreate";
+import { canAddFunction, type RecordAction } from "./useGraphEditor";
 import { DesignFocusView, useDesignFocus } from "./DesignFocus";
 import { RecordPicker } from "./RecordPicker";
 import "./design-graph.css";
@@ -275,7 +275,7 @@ export function DesignGraphView({
     (!shown.planned || shown.current) && (
       <button
         className={data ? "button secondary" : "button primary"}
-        onClick={() => inspect({ add: "module" })}
+        onClick={() => inspect({ action: "add-module" })}
       >
         Add module
       </button>
@@ -345,7 +345,7 @@ export function DesignGraphView({
         {!focus && canAddFunction(data?.rootKind) && (
           <button
             className="button primary"
-            onClick={() => inspect({ id: level.group, add: "function" })}
+            onClick={() => inspect({ id: level.group, action: "add-function" })}
           >
             Add function
           </button>

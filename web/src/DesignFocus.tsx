@@ -2,7 +2,11 @@
 import { useEffect, useRef } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { usePanelRead } from "./usePanelRead";
-import { canAddFunction, type RecordAction } from "./useGraphCreate";
+import {
+  canAddFunction,
+  canEditFunction,
+  type RecordAction,
+} from "./useGraphEditor";
 import { FunctionDesignSummary } from "./FunctionDesign";
 import type { Stop } from "./design-position";
 
@@ -199,9 +203,18 @@ export function DesignFocusView({
           <button
             className="button primary"
             disabled={!read.data}
-            onClick={() => open({ id: record.id, add: "function" })}
+            onClick={() => open({ id: record.id, action: "add-function" })}
           >
             Add function
+          </button>
+        )}
+        {canEditFunction(record.kind) && (
+          <button
+            className="button primary"
+            disabled={!read.data}
+            onClick={() => open({ id: record.id, action: "edit" })}
+          >
+            Edit {record.kind}
           </button>
         )}
         {record.signature && <code>{record.signature}</code>}
@@ -226,7 +239,9 @@ export function DesignFocusView({
           </dl>
         )}
         <h3>
-          {record.functionDesign?.why?.trim() ? "What it does" : "What and why"}
+          {canEditFunction(record.kind) || record.functionDesign?.why?.trim()
+            ? "What it does"
+            : "What and why"}
         </h3>
         <div className="design-note">
           {record.detail || "No description recorded yet."}

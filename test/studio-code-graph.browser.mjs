@@ -704,6 +704,18 @@ try {
     record.getByRole("heading", { name: "Compute the total" }),
   ).toBeVisible();
   await expect(incoming.getByText("Zone part 21")).toBeVisible();
+  // Edit in place without resetting the current page of links.
+  await record.getByRole("button", { name: "Edit function" }).press("Enter");
+  const description = editor.getByLabel("What it does");
+  await expect(description).toBeInViewport({ ratio: 1 });
+  await description.fill("Sum all amounts after tax.");
+  await editor.getByRole("button", { name: "Save function" }).click();
+  await expect(
+    record.getByRole("heading", { name: "Compute the total" }),
+  ).toBeFocused();
+  await expect(record).toContainText("Sum all amounts after tax.");
+  await expect(record).toContainText("Ask for revised amounts.");
+  await expect(incoming.getByText("Zone part 21")).toBeVisible();
   // Create a part from a module without searching for its parent again.
   await record.getByRole("button", { name: "Pricing" }).click();
   await addFunction.press("Enter");
