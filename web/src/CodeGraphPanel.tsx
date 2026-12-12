@@ -13,6 +13,7 @@ import { DeclarationSource } from "./DeclarationSource";
 import { CallPathActions } from "./CodeGraphPath";
 import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
+import { addTie, keepStrongest, type WeightedTie } from "./code-graph-ties";
 
 export type PanelNode =
   | { type: "symbol"; id: string }
@@ -27,8 +28,7 @@ export interface FocusTarget {
   file: string;
 }
 
-const sum = (edge: DrawnEdge) =>
-  Object.values(edge.kinds).reduce((t, n) => t + n, 0);
+const SUMMARY_TIES = 6;
 
 export function CodeGraphPanel({
   linksPending,
@@ -172,19 +172,18 @@ export function CodeGraphPanel({
   if (!selected) {
     const degree = new Map<string, number>();
     // Code links only: planned connections are not links in the code.
-    const code = edges.filter((e) => !e.planned);
-    for (const e of code)
-      if (e.from !== e.to)
-        for (const id of [e.from, e.to])
-          degree.set(id, (degree.get(id) ?? 0) + sum(e));
+    const ties: WeightedTie[] = [];
+    for (const edge of edges) {
+      if (edge.planned || edge.from === edge.to) continue;
+      const weight = addTie(ties, edge, SUMMARY_TIES);
+      for (const id of [edge.from, edge.to])
+        degree.set(id, (degree.get(id) ?? 0) + weight);
+    }
+    keepStrongest(ties, SUMMARY_TIES);
     const ranked = nodes
       .filter((n) => n.type !== "elsewhere")
       .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0));
     const label = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
-    const ties = code
-      .filter((e) => e.from !== e.to)
-      .sort((a, b) => sum(b) - sum(a))
-      .slice(0, 6);
     const isolated = linksPending
       ? []
       : ranked.filter((n) => !degree.get(n.id));
@@ -216,10 +215,10 @@ export function CodeGraphPanel({
           <>
             <h2>Strongest ties</h2>
             <ul className="code-graph-ranking">
-              {ties.map((e) => (
+              {ties.map(({ edge: e, weight }) => (
                 <li key={e.from + "\u0000" + e.to}>
                   {label(e.from)} → {label(e.to)}{" "}
-                  <span className="muted">{short(sum(e))}</span>
+                  <span className="muted">{short(weight)}</span>
                 </li>
               ))}
             </ul>
