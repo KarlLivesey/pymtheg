@@ -8,13 +8,22 @@ import { lookupEntity } from "./useEntityLookup";
 
 export type RecordAction =
   | { id: string; action?: never }
-  | { id: string; action: "add-function" | "edit" }
+  | { id: string; action: "add-function" }
+  | {
+      id: string;
+      action: "edit";
+      kind: "module" | "component" | "function" | "method";
+    }
   | { action: "add-module" };
 
 export type RecordRequest = RecordAction & { count: number };
 
 export function canAddFunction(kind: string | undefined) {
   return kind === "module" || kind === "component";
+}
+
+export function graphEditable(kind: string) {
+  return canAddFunction(kind) || isFunctionKind(kind);
 }
 
 /** Read the edit target or the new function's parent at the editor's
@@ -50,24 +59,22 @@ export function useGraphEditor(
     }
     const controller = new AbortController();
     const { signal } = controller;
-    const prepare = async (
-      id: string,
-      edit: boolean,
-    ): Promise<{ item: PlanItem; target?: PlanTarget }> => {
-      if (edit) {
+    const prepare = async (): Promise<{
+      item: PlanItem;
+      target?: PlanTarget;
+    }> => {
+      const { id } = request;
+      if (request.action === "edit") {
+        const { kind } = request;
         const detail = await readRecord(revision, id, signal);
         const { entity } = detail;
-        if (
-          entity.id !== id ||
-          entity.conflictOf ||
-          !isFunctionKind(entity.kind)
-        )
+        if (entity.id !== id || entity.conflictOf || entity.kind !== kind)
           throw Error(
-            "This function has changed. Reopen it in the design graph.",
+            `This ${kind} has changed. Reopen it in the design graph.`,
           );
         const { item, target } = planEdit(detail);
         if ("plan:" + item.id !== id || item.kind !== entity.kind)
-          throw Error("The stored function does not match this record.");
+          throw Error(`The stored ${kind} does not match this record.`);
         return { item, target };
       }
       const parent = await lookupEntity(revision, id, signal);
@@ -77,7 +84,7 @@ export function useGraphEditor(
         item: { ...newPlanItem(""), kind: "function", parent: parent.id },
       };
     };
-    void prepare(request.id, request.action === "edit")
+    void prepare()
       .then(({ item, target }) => {
         if (signal.aborted) return;
         handled.current = request.count;

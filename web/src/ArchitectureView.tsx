@@ -385,7 +385,7 @@ export function ArchitectureView({
   const blockedByEdit = editOpen || !!draft.restored;
   const shownNotice =
     openRecord?.action && busy && !blockedByEdit
-      ? `Opening the ${openRecord.action === "add-module" ? "module" : "function"} editor after the design refreshes…`
+      ? `Opening the ${openRecord.action === "edit" ? openRecord.kind : openRecord.action === "add-module" ? "module" : "function"} editor after the design refreshes…`
       : notice;
   useGraphEditor(
     openRecord,

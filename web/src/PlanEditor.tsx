@@ -8,6 +8,7 @@ import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 import { PlanStructureFields } from "./PlanStructureFields";
 import { FunctionDesignFields } from "./FunctionDesign";
+import { graphEditable } from "./useGraphEditor";
 import {
   codeKinds,
   keptCodeStatuses,
@@ -182,13 +183,7 @@ export function PlanEditor({
   useEffect(() => {
     head.current?.scrollIntoView({ block: fromGraph ? "start" : "nearest" });
   }, [fromGraph]);
-  const graphKind =
-    fromGraph &&
-    (item.kind === "function" ||
-      item.kind === "method" ||
-      item.kind === "module")
-      ? item.kind
-      : null;
+  const graphKind = fromGraph && graphEditable(item.kind) ? item.kind : null;
   const titleField = (
     <label>
       Short title
@@ -337,14 +332,12 @@ export function PlanEditor({
           {behaviour}
         </div>
       )}
-      {item.kind !== "module" &&
-        item.kind !== "function" &&
-        item.kind !== "method" && (
-          <p>
-            Keep one requirement, decision or open question here. Link it to the
-            parts it affects. Saving keeps the previous revision.
-          </p>
-        )}
+      {!graphEditable(item.kind) && (
+        <p>
+          Keep one requirement, decision or open question here. Link it to the
+          parts it affects. Saving keeps the previous revision.
+        </p>
+      )}
       {item.originRevision && (
         <p>
           Proposal based on stored revision{" "}

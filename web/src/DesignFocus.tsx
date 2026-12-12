@@ -4,7 +4,11 @@ import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { usePanelRead } from "./usePanelRead";
 import { isFunctionKind } from "../../src/architecture/function-design";
 import { DesignCall, type CallChange } from "./DesignCall";
-import { canAddFunction, type RecordAction } from "./useGraphEditor";
+import {
+  canAddFunction,
+  graphEditable,
+  type RecordAction,
+} from "./useGraphEditor";
 import { FunctionDesignSummary } from "./FunctionDesign";
 import type { Stop } from "./design-position";
 
@@ -196,6 +200,8 @@ export function DesignFocusView({
       </div>
     );
   if (!record) return <p role="status">Reading the design…</p>;
+  const { id, kind } = record;
+  const showAddFunction = canAddFunction(kind);
   return (
     <div className="design-focus" aria-busy={!read.data}>
       <article>
@@ -219,36 +225,44 @@ export function DesignFocusView({
         <h2 ref={heading} tabIndex={-1}>
           {record.title}
         </h2>
-        {canAddFunction(record.kind) && (
-          <button
-            className="button primary"
-            disabled={!read.data}
-            onClick={() => open({ id: record.id, action: "add-function" })}
-          >
-            Add function
-          </button>
-        )}
-        {isFunctionKind(record.kind) && (
+        {graphEditable(kind) && (
           <div className="design-actions">
+            {showAddFunction && (
+              <button
+                className="button primary"
+                aria-disabled={!read.data}
+                onClick={() => {
+                  if (read.data) open({ id, action: "add-function" });
+                }}
+              >
+                Add function
+              </button>
+            )}
             <button
-              className="button primary"
-              disabled={!read.data}
-              onClick={() => open({ id: record.id, action: "edit" })}
-            >
-              Edit {record.kind}
-            </button>
-            <button
-              className="button secondary"
-              aria-haspopup="dialog"
+              className={
+                showAddFunction ? "button secondary" : "button primary"
+              }
               aria-disabled={!read.data}
               onClick={() => {
-                if (!read.data) return;
-                setNotice("");
-                setChange({ caller: record });
+                if (read.data) open({ id, kind, action: "edit" });
               }}
             >
-              Add call
+              Edit {kind}
             </button>
+            {isFunctionKind(kind) && (
+              <button
+                className="button secondary"
+                aria-haspopup="dialog"
+                aria-disabled={!read.data}
+                onClick={() => {
+                  if (!read.data) return;
+                  setNotice("");
+                  setChange({ caller: record });
+                }}
+              >
+                Add call
+              </button>
+            )}
             {notice && <span role="status">{notice}</span>}
           </div>
         )}
