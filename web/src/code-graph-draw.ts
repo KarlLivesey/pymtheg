@@ -203,7 +203,9 @@ export function panelFor(
   if ("symbols" in data) {
     if (id === "@file") return { type: "file", path: data.path };
     if (id.startsWith("file:")) return { type: "file", path: id.slice(5) };
-    if (data.symbols.some((s) => s.id === id)) return { type: "symbol", id };
+    // Search also finds declarations folded into a parent or the overflow
+    // node. Their stored symbol IDs still open the exact detail and source.
+    if (id.startsWith("symbol:")) return { type: "symbol", id };
   } else {
     const n = data.nodes.find((x) => x.id === id);
     if (n?.type === "file") return { type: "file", path: n.path };

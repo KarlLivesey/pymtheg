@@ -67,6 +67,13 @@ try {
   await expect(page.getByText("Nothing matches")).toBeVisible();
   await search.press("Escape");
   await expect(search).toHaveValue("");
+  // A field folded into its type on the canvas still has its own source.
+  await search.fill("items");
+  await results.getByRole("option", { name: /Cart\.items field/ }).click();
+  await expect(graph.locator(".code-graph-source")).toContainText(
+    "items []int",
+  );
+  await back.click();
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
   await expect(node("main.go")).toBeVisible();
