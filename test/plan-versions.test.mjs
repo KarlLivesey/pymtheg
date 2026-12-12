@@ -69,6 +69,7 @@ import {
   registryDocument,
   sourceRegistry,
 } from "../dist/architecture/import-merge.js";
+import { editPlanned } from "../dist/studio/code-graph-planning.js";
 import { driftTitles } from "../dist/studio/drift-titles.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -4681,6 +4682,21 @@ test("planning records are rows that follow the active revision, filled for an o
     assert.equal(
       (await planItemDetail({ ...options, item: "F1" })).title,
       "Paged",
+    );
+    // An edit from the code graph goes back to the same page.
+    const graphStudio = studio.createStudioService(root);
+    try {
+      await editPlanned(
+        graphStudio,
+        { item: "F1", note: "From the graph" },
+        new AbortController().signal,
+      );
+    } finally {
+      await studio.close(graphStudio);
+    }
+    assert.equal(
+      (await planItemDetail({ ...options, item: "F1" })).note,
+      "From the graph",
     );
     // Native pages are authored work, and an import does not replace them.
     const pageDocuments = [1, 2].map((n) => ({
