@@ -4,6 +4,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   useVersionItems,
+  versionItemsPath,
   type VersionPage,
   type VersionItem,
 } from "./useVersionItems";
@@ -37,15 +38,11 @@ interface Counts {
 interface Version extends VersionPage {
   title: string;
   note: string;
-  status: "open" | "finished";
-  /** Every entry as read: sent back with a finish. */
-  entriesDigest?: string;
   progress: Counts;
   groups: { group: string; progress: Counts }[];
   /** Open version: records in the current plan whose linked code is gone. */
   missingCode: Omit<VersionItem, "group" | "state" | "reason">[];
   missingCodeTotal: number;
-  itemsTotal: number;
 }
 interface Status {
   revision: string;
@@ -94,7 +91,10 @@ export function PlanVersionsPanel({
   changedAt?: number;
 }) {
   const [selected, setSelected] = useState("");
-  const [status, setStatus] = useState<Status | null>(null);
+  const [toBuildOnly, setToBuildOnly] = useState(false);
+  const [status, setStatus] = useState<
+    (Status & { toBuildOnly: boolean }) | null
+  >(null);
   const [error, setError] = useState("");
   // A failed read can be retried separately from a failed save.
   const [readError, setReadError] = useState("");
@@ -115,22 +115,21 @@ export function PlanVersionsPanel({
   // This panel's own saves (and refused stale ones): the record picker starts
   // again with each, so a change made elsewhere keeps what is typed in it.
   const [saves, setSaves] = useState(0);
-  const shownFor = useRef(selected);
+  const shownFor = useRef({ selected, toBuildOnly });
   const versions = useRef(coalescedRead());
   const read = async () => {
-    const version = shownFor.current;
+    const choice = shownFor.current;
     try {
       const result = await api(
-        "plan-versions" +
-          (version ? "?version=" + encodeURIComponent(version) : ""),
+        versionItemsPath(choice.selected, choice.toBuildOnly),
       );
-      // Another version was chosen meanwhile: read that one.
-      if (version !== shownFor.current) return false;
-      setStatus(result as Status);
+      // A version or filter change during the read supersedes this result.
+      if (choice !== shownFor.current) return false;
+      setStatus({ ...(result as Status), toBuildOnly: choice.toBuildOnly });
       setReads((r) => r + 1);
       setReadError("");
     } catch (e) {
-      if (version !== shownFor.current) return false;
+      if (choice !== shownFor.current) return false;
       setReadError(e instanceof Error ? e.message : String(e));
     }
     return true;
@@ -140,7 +139,7 @@ export function PlanVersionsPanel({
     setSelected(id);
   }
   const readSelected = useEffectEvent(() => {
-    shownFor.current = selected;
+    shownFor.current = { selected, toBuildOnly };
     readNow(versions.current, read);
   });
   useEffect(() => {
@@ -150,7 +149,7 @@ export function PlanVersionsPanel({
       state.closed = true;
     };
   }, []);
-  useEffect(() => readSelected(), [selected]);
+  useEffect(() => readSelected(), [selected, toBuildOnly]);
   // A planning store change anywhere (counted by the caller): read again,
   // unless a read started after it was received, as the read this panel's
   // own write makes usually has by the time that write's change is shown.
@@ -206,7 +205,12 @@ export function PlanVersionsPanel({
   const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
   const bare = (id: string) => id.replace(/^plan:/, "");
-  const records = useVersionItems(switching ? null : v);
+  const filtering = status?.toBuildOnly !== toBuildOnly;
+  const records = useVersionItems(
+    switching || filtering ? null : v,
+    toBuildOnly,
+    status?.revision,
+  );
   const stale = status?.graph?.staleFiles ?? [];
   const codeIndex = useCodeIndex(reads);
   return (
@@ -247,6 +251,17 @@ export function PlanVersionsPanel({
             select={versionSelect}
             onChoose={chooseVersion}
           />
+          <label>
+            <input
+              type="checkbox"
+              checked={toBuildOnly}
+              onChange={(e) => {
+                setReadError("");
+                setToBuildOnly(e.target.checked);
+              }}
+            />{" "}
+            Show only records to build
+          </label>
         </div>
       ) : status ? (
         <p className="muted">No plan version yet.</p>
@@ -300,6 +315,10 @@ export function PlanVersionsPanel({
               </ul>
             </section>
           ) : null}
+          {filtering && !readError && <p role="status">Reading records…</p>}
+          {!filtering && toBuildOnly && !v.itemsTotal && (
+            <p role="status">No records left to build in this version.</p>
+          )}
           <table className="data-table" aria-label="Planned records">
             <thead>
               <tr>
@@ -503,10 +522,16 @@ export function PlanVersionsPanel({
           {records.nextOffset !== null ? (
             <button
               className="button secondary"
-              onClick={records.showMore}
+              onClick={
+                records.changed
+                  ? () => readNow(versions.current, read)
+                  : records.showMore
+              }
               disabled={records.loading}
             >
-              Show more records ({records.items.length} of {v.itemsTotal} shown)
+              {records.changed
+                ? "Plan changed. Refresh records"
+                : `Show more records (${records.items.length} of ${v.itemsTotal} shown)`}
             </button>
           ) : null}
           {open ? (

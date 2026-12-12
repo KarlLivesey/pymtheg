@@ -235,6 +235,8 @@ Its status is a recorded claim; it is not automatically a checker proof.
 
 In **Plan versions**, use **Older versions** and **Newer versions** to browse
 long histories. Choose a **Version** to see its records and progress.
+**Show only records to build** lists planned and unverified records across
+all pages. Progress still covers the whole version.
 In the open version, **Next to build** lists the remaining records in
 build order. Use **Next** and **Previous** to browse the list.
 **Drift** compares the plan with the code. Use **Next drift page** and
