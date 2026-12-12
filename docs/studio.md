@@ -279,6 +279,9 @@ Filter a gate with several targets by part of an ID
 or by status. Filtering keeps unfinished scores and decisions and leaves the
 gate totals unchanged. Choose a target ID to open its current record in
 **Design records**. Return to **Plan versions** to continue scoring.
+If a review document is missing, the gate lists its path. Restore the
+original content to count the scores again, or restore changed content
+and freeze a new round.
 **Drift** compares the plan with the code. Use **Next drift page** and
 **Previous drift page** to browse up to 100 results of each kind per page.
 Choose **Compare records** to read both current notes and their acceptance

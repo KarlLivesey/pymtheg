@@ -46,7 +46,7 @@ const stateText: Record<State, string> = {
   rejected: "not accepted",
   disputed: "reviewers disagree",
   reconciled: "accepted after reconciliation",
-  stale: "scored on a design that has changed since; freeze a new round",
+  stale: "previous scores no longer count",
 };
 
 interface TargetProps {

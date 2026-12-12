@@ -650,6 +650,10 @@ try {
   await expect(
     gate.getByRole("group", { name: "Reconciliation for R1" }),
   ).toContainText("Reconciled by dana · Checked the design together");
+  await rm(join(root, ".pymtheg/design/documents/requirements.md"));
+  await reopen();
+  await expect(gate.getByRole("status")).toContainText("requirements.md");
+  await expect(gate).not.toContainText(/freeze a new round/i);
   await document("# Design\n\nStart counting, then stop.\n");
   await reopen();
   await gate.getByRole("button", { name: "Freeze a new round" }).click();
