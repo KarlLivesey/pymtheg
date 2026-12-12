@@ -3,18 +3,17 @@
 // so the browser holds only what the level shows: per node, how many planned
 // items it holds and how many are built (with a short list), the planned
 // items drawn at this level, the parts folded into each node, and the
-// version's progress as totals. Each read is a bounded lookup by what is on
-// screen (the plan model's lookups by code path, planned place, parts and
-// unplaced items), not a pass over the whole version.
+// version's progress as totals. Look up code and planned locations by path. At the
+// project root, scan unplaced items once in plan order.
 import {
   planItemsWithCodeAt,
   planItemsWithCodeAtPaths,
   plannedAtPath,
   plannedAtPaths,
   plannedPartsInVersion,
-  plannedUnplaced,
   planVersionConnections,
   planVersionStatus,
+  visitUnplaced,
   type PlannedRow,
   type PlanVersionItem,
   type PlanVersionStatus,
@@ -244,11 +243,9 @@ export async function planLevel(
     if (level.dir)
       for (const item of await placedExactly(level.dir)) drawHere(item);
     else
-      for (let offset = 0; ; offset += PAGE) {
-        const page = await plannedUnplaced({ ...asked, offset, limit: PAGE });
-        for (const item of page.items) if (plannedCode(item)) drawHere(item);
-        if (offset + PAGE >= page.total) break;
-      }
+      await visitUnplaced(asked, (item) => {
+        if (plannedCode(item)) drawHere(item);
+      });
   } else if (level.type === "file") {
     for (let offset = 0; ; offset += PAGE) {
       const page = await planItemsWithCodeAt({

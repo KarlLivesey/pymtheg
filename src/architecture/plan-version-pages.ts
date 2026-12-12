@@ -7,6 +7,7 @@ import { bare } from "./plan-records-read.js";
 import { withPlan, type PlanReading } from "./plan-snapshot.js";
 import { versionShape } from "./plan-version-shape.js";
 import {
+  chunks,
   countProgress,
   emptyCounts,
   itemRow,
@@ -320,6 +321,41 @@ export async function plannedPartsInVersion(
   });
 }
 
+/** Unplaced records in plan order, from the chosen version's shape. */
+function* unplacedRecords(
+  store: ArchitectureStore,
+  plan: PlanReading,
+  code: PlanCode,
+  version: string,
+) {
+  for (const entry of table.versionEntries(store.db, version)) {
+    const record = plan.records.record(entry.item);
+    if (
+      record &&
+      !record.parent &&
+      !record.location?.path &&
+      !code.linksOf(entry.item).length
+    )
+      yield record;
+  }
+}
+
+/** Visit all unplaced rows in one read, judging one page at a time. */
+export async function visitUnplaced(
+  input: CodeLinkOptions & { version: string },
+  visit: (row: PlannedRow) => void,
+): Promise<void> {
+  await withPlan(input, false, (store, current, code) => {
+    const { version, plan } = versionShape(store, current, input.version);
+    if (!version) return;
+    const records = unplacedRecords(store, plan, code, version.id);
+    for (const page of chunks(records, 1000)) {
+      const rows = inVersionRows(store, plan, code, version.id, page);
+      for (const row of rows.items) visit(row);
+    }
+  });
+}
+
 /** One page of a version's items (the open one, else the latest) that have
  * no place yet: no active code link, no `location.path` and no parent (a
  * part goes with its parent). Rows as `plannedAtPath` gives them. */
@@ -336,15 +372,7 @@ export async function plannedUnplaced(
     if (!version) return { version: null, total: 0, items: [] };
     let total = 0;
     const page: PlanItem[] = [];
-    for (const entry of table.versionEntries(store.db, version.id)) {
-      const record = plan.records.record(entry.item);
-      if (
-        !record ||
-        record.parent ||
-        record.location?.path ||
-        code.linksOf(entry.item).length
-      )
-        continue;
+    for (const record of unplacedRecords(store, plan, code, version.id)) {
       if (total >= offset && page.length < limit) page.push(record);
       total++;
     }

@@ -256,7 +256,7 @@ function missingCode(
 }
 
 /** `entries` in runs of `size`, one run at a time. */
-function* chunks<T>(entries: Iterable<T>, size: number): Generator<T[]> {
+export function* chunks<T>(entries: Iterable<T>, size: number): Generator<T[]> {
   let run: T[] = [];
   for (const entry of entries) {
     run.push(entry);
