@@ -207,9 +207,26 @@ export function ArchitectureViewImport({
             : {
                 accept: `.json,.md,.txt,.svg,.dot,.html,${publicIdentity.extension}`,
               })}
-          onChange={(e) => {
-            setFiles(Array.from(e.target.files ?? []));
-            setError("");
+          ref={(input) => {
+            if (!input) return;
+            // Picking the same paths can replace the File objects but fire
+            // only cancel. Dismissing the picker keeps the original objects.
+            const syncSelection = () => {
+              const selected = Array.from(input.files ?? []);
+              if (
+                selected.length === files.length &&
+                selected.every((file, index) => file === files[index])
+              )
+                return;
+              setFiles(selected);
+              setError("");
+            };
+            input.addEventListener("change", syncSelection);
+            input.addEventListener("cancel", syncSelection);
+            return () => {
+              input.removeEventListener("change", syncSelection);
+              input.removeEventListener("cancel", syncSelection);
+            };
           }}
         />
       </label>
