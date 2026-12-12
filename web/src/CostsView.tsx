@@ -6,7 +6,7 @@ import { compareCost } from "../../src/reporting/compare";
 import type { AnalysisResult } from "../../src/reporting/report";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
-import { basename, object, short } from "./app-helpers";
+import { comparisonLabel, object, short } from "./app-helpers";
 import { displayValue } from "./display";
 
 function component(result: AnalysisResult) {
@@ -72,7 +72,7 @@ export function CostsView({
           <option value="">Choose a previous run to compare</option>
           {choices.map((r) => (
             <option key={r.id} value={r.id}>
-              {basename(r.request.file)} · revision {r.request.revision}
+              {comparisonLabel(runs, r)}
             </option>
           ))}
         </select>

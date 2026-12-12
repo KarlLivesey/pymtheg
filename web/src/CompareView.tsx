@@ -4,6 +4,7 @@ import { compareCost, compareReports } from "../../src/reporting/compare";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { AnalysisList } from "./AnalysisList";
+import { comparisonLabel } from "./app-helpers";
 export function CompareView({
   current,
   runs,
@@ -65,8 +66,7 @@ export function CompareView({
               .filter((r) => r.id !== current?.id && r.report)
               .map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.request.file.split("/").at(-1)} · {r.request.kind} ·{" "}
-                  {r.status} · {r.report?.snapshot.id.slice(0, 8)}
+                  {comparisonLabel(runs, r)}
                 </option>
               ))}
           </select>
