@@ -2559,9 +2559,23 @@ select {
 .architecture-import .button {
   margin: 5px 8px 0 0;
 }
+.architecture-back {
+  display: none;
+}
 @media (max-width: 1100px) {
   .architecture-browser {
-    grid-template-columns: 140px 1fr;
+    grid-template-columns: 140px minmax(0, 1fr);
+  }
+  .architecture-back {
+    display: block;
+    grid-column: 1/-1;
+    justify-self: start;
+    scroll-margin-top: 8px;
+  }
+  .architecture-back ~ .architecture-list,
+  .architecture-back ~ .architecture-owners,
+  .architecture-browser:not(:has(.architecture-back)) .architecture-detail {
+    display: none;
   }
   .architecture-detail {
     grid-column: 1/-1;

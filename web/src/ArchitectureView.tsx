@@ -170,14 +170,21 @@ export function ArchitectureView({
   );
   const planningDocuments = new Set(summary?.planningDocuments ?? []);
   const designDocumentCount = summary?.designDocumentCount ?? 0;
-  function clearFilters() {
+  function closeSelection() {
     cancelSelection();
+    // A refresh may still be checking whether to reopen this record.
+    reloads.current++;
+    restoring.current = null;
+    setDetail(null);
+    setDocument(null);
+  }
+  function clearFilters() {
+    closeSelection();
     setOwner("");
     setKind("");
     setStateFilter("");
     setConflictsOnly(false);
     setQuery("");
-    setDetail(null);
   }
   const [workspaceFileLimit, setWorkspaceFileLimit] = useState(100);
   const search = useDocumentSearch({ index, view, query, setError });
@@ -390,6 +397,7 @@ export function ArchitectureView({
     setConflictsOnly(false);
     setQuery("");
     setDetail(null);
+    setDocument(null);
     setView(openView.view);
   }
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
@@ -632,6 +640,8 @@ export function ArchitectureView({
                 key={id}
                 aria-pressed={view === id}
                 onClick={() => {
+                  if (window.matchMedia("(max-width: 1100px)").matches)
+                    closeSelection();
                   setView(id!);
                 }}
               >
@@ -721,6 +731,7 @@ export function ArchitectureView({
           ) : (
             <ArchitectureViewBrowser
               selected={detail?.entity.id ?? openedDocument?.path}
+              onBack={closeSelection}
               index={index}
               kindCounts={summary?.kinds ?? {}}
               view={view}
