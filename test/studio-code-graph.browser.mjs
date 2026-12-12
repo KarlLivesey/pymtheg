@@ -42,6 +42,10 @@ try {
     await node(id).focus();
     await page.keyboard.press("Enter");
   };
+  const history = graph.getByRole("group", { name: "Graph history" });
+  const back = history.getByRole("button", { name: "Back" });
+  const forward = history.getByRole("button", { name: "Forward" });
+  await expect(back).toBeDisabled();
   // Search with the keyboard, keeping focus in the field while choosing.
   const search = page.getByRole("combobox", { name: "Search the code graph" });
   const results = graph.getByRole("listbox", { name: "Search results" });
@@ -57,7 +61,8 @@ try {
   );
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
-  await graph.getByRole("button", { name: "Project", exact: true }).click();
+  await back.click();
+  await expect(node("service")).toBeVisible();
   await search.fill("NoSuchDeclarationAnywhere");
   await expect(page.getByText("Nothing matches")).toBeVisible();
   await search.press("Escape");
@@ -65,6 +70,7 @@ try {
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
   await expect(node("main.go")).toBeVisible();
+  await expect(forward).toBeDisabled();
   await open("pricing");
   await expect(
     graph.getByRole("navigation", { name: "Graph level" }),
@@ -82,6 +88,21 @@ try {
   await expect(panel.locator(".code-graph-fan")).toContainText("calls");
   // Focus: what touches ComputeTotal, one click.
   await panel.getByRole("button", { name: "What touches this" }).click();
+  await expect(graph.locator(".code-graph-crumbs")).toContainText(
+    "what touches ComputeTotal",
+  );
+  await expect(
+    graph.locator(".code-graph-node.type-symbol", { hasText: "main" }),
+  ).toBeVisible();
+  // Back restores the selected declaration. Forward returns to its callers.
+  await back.click();
+  await expect(panel.locator(".code-graph-source")).toContainText(
+    "func ComputeTotal",
+  );
+  await expect(graph.locator(".code-graph-crumbs strong")).toHaveText(
+    "total.go",
+  );
+  await forward.click();
   await expect(graph.locator(".code-graph-crumbs")).toContainText(
     "what touches ComputeTotal",
   );

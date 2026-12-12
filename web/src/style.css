@@ -4306,6 +4306,16 @@ select {
   gap: var(--space-4);
   align-items: flex-start;
 }
+.code-graph-heading,
+.code-graph-heading [role="group"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.code-graph-heading {
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+}
 .code-graph-crumbs {
   font-size: 20px;
   margin: 4px 0;
