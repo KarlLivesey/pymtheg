@@ -382,7 +382,8 @@ metadata are labelled as unknown. Imported document sections are surfaced beside
 native planning work and retain their declared, unverified status.
 
 The Documents and decisions list starts with authored/imported design documents.
-Open **Attachments** to read a file one page at a time. **Previous page** and
+Open **Attachments** to filter files by path, source folder or source ID.
+Choose a file to read it one page at a time. **Previous page** and
 **Next page** check that the file still matches the imported version.
 Expandable **Workspace data files** exposes the retained planning JSON and import
 metadata separately. Metadata stays readable and exportable, but changes go
