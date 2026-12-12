@@ -8,12 +8,18 @@ import { revisionView } from "./service-revision-index.js";
 import { savePlanItem, StudioError, type StudioService } from "./service.js";
 
 const id = z.string().startsWith("plan:").min(6).max(125);
-const call = z.object({
+const caller = z.object({
   revision: z.string().min(1),
   from: id,
-  to: id,
-  action: z.enum(["add", "remove"]).default("add"),
 });
+const call = z.union([
+  caller.extend({ action: z.literal("add").default("add"), to: id }),
+  // An imported link can hold a longer target than a valid record ID.
+  caller.extend({
+    action: z.literal("remove"),
+    to: z.string().startsWith("plan:").max(8192),
+  }),
+]);
 
 /** Change one explicit call in the caller's stored definition. The picker
  * and both endpoints belong to the same revision, even on a save retry. */
@@ -28,19 +34,22 @@ export async function changeDesignCall(
   const { revision, from, to, action } = request.data;
   const read = await revisionView(service.architecture, revision);
   if (!read) throw new StudioError(404, "No saved design.");
-  const records = read.view.withIdMany([from, to]);
+  // Removal matches the stored link exactly, even when its target is
+  // missing or has multiple definitions. It never edits a destination.
+  const records = read.view.withIdMany(action === "add" ? [from, to] : [from]);
   function endpoint(key: string) {
     const matches = records.get(key);
     const record = matches?.length === 1 ? matches[0] : undefined;
     if (!record || record.conflictOf || !isFunctionKind(record.kind))
       throw new StudioError(
         409,
-        "Each end of a call must be a unique function or method.",
+        "Choose a unique function or method as the " +
+          (key === from ? "caller." : "destination."),
       );
     return record;
   }
   const source = endpoint(from);
-  endpoint(to);
+  if (action === "add") endpoint(to);
   const document = readStoreDocument(read.store, revision, source.document);
   const item = planItemSchema.parse(
     architectureDetail(document, source.pointer),

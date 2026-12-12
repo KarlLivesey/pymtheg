@@ -89,7 +89,8 @@ its saved changes and keep your path through the module.
 Choose **Add call** on the caller, select a function or method by name or ID,
 then **Save call**. Follow **Called by** or **Calls** across modules.
 To undo a planned call, choose **Remove call** under **Calls** on the caller
-and confirm the destination. **Back** retraces your steps.
+and confirm the destination. You can also remove a call by its stored ID
+when the destination is missing or ambiguous. **Back** retraces your steps.
 Reloading the tab keeps your place in the graph and reads the latest design.
 
 ## See the code as a graph

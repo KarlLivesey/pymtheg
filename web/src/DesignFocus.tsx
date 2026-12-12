@@ -22,9 +22,10 @@ function LinkCard({ node, follow }: { node: Neighbour; follow: Follow }) {
       disabled={node.unresolved}
       onClick={() => follow(node.id)}
     >
-      <strong>{node.title}</strong>
+      <strong>{node.unresolved ? node.id : node.title}</strong>
       <span>
-        {node.kind} · {node.id.slice(5)}
+        {node.kind}
+        {!node.unresolved && ` · ${node.id.slice(5)}`}
       </span>
     </button>
   );
@@ -123,22 +124,23 @@ function Connections({
           {items.map((node, i) => (
             <Fragment key={`${i}:${node.id}`}>
               <LinkCard node={node} follow={follow} />
-              {removeCall &&
-                node.relation === "calls" &&
-                !node.unresolved &&
-                isFunctionKind(node.kind) && (
-                  <button
-                    className="text-link design-remove-call"
-                    aria-label={`Remove call to ${node.title} (${node.id.slice(5)})`}
-                    aria-haspopup="dialog"
-                    aria-disabled={!removeCall.ready}
-                    onClick={() => {
-                      if (removeCall.ready) removeCall.open(node);
-                    }}
-                  >
-                    Remove call
-                  </button>
-                )}
+              {removeCall && node.relation === "calls" && (
+                <button
+                  className="text-link design-remove-call"
+                  aria-label={
+                    node.unresolved
+                      ? `Remove call to ${node.id}`
+                      : `Remove call to ${node.title} (${node.id.slice(5)})`
+                  }
+                  aria-haspopup="dialog"
+                  aria-disabled={!removeCall.ready}
+                  onClick={() => {
+                    if (removeCall.ready) removeCall.open(node);
+                  }}
+                >
+                  Remove call
+                </button>
+              )}
             </Fragment>
           ))}
         </div>
