@@ -357,7 +357,10 @@ try {
     design.getByRole("navigation", { name: "Graph level" }),
   ).toContainText("Pricing");
   await expect(designList).toContainText("Compute the total");
-  const addFunction = design.getByRole("button", { name: "Add function" });
+  const addFunction = design.getByRole("button", {
+    name: "Add function",
+    disabled: false,
+  });
   await expect(addFunction).toBeInViewport({ ratio: 1 });
   await designList.getByRole("button", { name: /^Compute the total / }).click();
   const record = design.getByRole("article");
@@ -703,6 +706,21 @@ try {
   await expect(
     record.getByRole("heading", { name: "Compute the total" }),
   ).toBeVisible();
+  await expect(incoming.getByText("Zone part 21")).toBeVisible();
+  // Edit in place without resetting the current page of links.
+  // A refresh keeps the card visible. A key press on a disabled button is lost.
+  await record
+    .getByRole("button", { name: "Edit function", disabled: false })
+    .press("Enter");
+  const description = editor.getByLabel("What it does");
+  await expect(description).toBeInViewport({ ratio: 1 });
+  await description.fill("Sum all amounts after tax.");
+  await editor.getByRole("button", { name: "Save function" }).click();
+  await expect(
+    record.getByRole("heading", { name: "Compute the total" }),
+  ).toBeFocused();
+  await expect(record).toContainText("Sum all amounts after tax.");
+  await expect(record).toContainText("Ask for revised amounts.");
   await expect(incoming.getByText("Zone part 21")).toBeVisible();
   // Create a part from a module without searching for its parent again.
   await record.getByRole("button", { name: "Pricing" }).click();

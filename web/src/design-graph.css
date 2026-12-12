@@ -30,6 +30,18 @@
 .graph-editor > .plan-form-grid label {
   margin: 6px 0;
 }
+.graph-purpose > label {
+  font-weight: 600;
+}
+.graph-purpose > label :is(input, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.5;
+  padding: 8px;
+}
 .graph-parent {
   margin: 8px 0;
   padding: 8px;
@@ -50,7 +62,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 10px;
   }
-  .graph-editor > .plan-form-grid label:nth-last-child(-n + 2) {
+  .graph-editor > .plan-form-grid :is(p, label:last-child) {
     grid-column: 1 / -1;
   }
 }

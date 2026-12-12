@@ -78,9 +78,10 @@ In a module or component, **Add function** fills in **Kind** and **Part of**.
 Saving opens the new function in the graph. **Back** returns to the module.
 Its card shows the planned signature, path, symbol and **Done when**
 criteria when recorded.
-Choose **Open in Architecture** and **Edit planning record** to describe
+Choose **Edit function** or **Edit method** on its card to describe
 what a function or method does, why it exists, its inputs and outputs,
-what can go wrong and how to recover. The graph shows the details you save.
+what can go wrong and how to recover. Saving returns to the same card and
+page of links.
 Use **Back to design graph** in Architecture to reopen the function with
 its saved changes and keep your path through the module.
 Follow **Called by** or **Calls** across modules. **Back** retraces your steps.
