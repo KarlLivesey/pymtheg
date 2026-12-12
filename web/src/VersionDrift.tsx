@@ -8,7 +8,13 @@ import { usePanelRead } from "./usePanelRead";
 type Drift = PlanDrift & { titles: Record<string, string> };
 
 /** A comparison failure must leave the selected version's records usable. */
-export function VersionDrift({ reads }: { reads: number }) {
+export function VersionDrift({
+  reads,
+  onOpenRecord,
+}: {
+  reads: number;
+  onOpenRecord: (item: string) => void;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [offset, setOffset] = useState(0);
   const read = usePanelRead<Drift>(
@@ -78,7 +84,7 @@ export function VersionDrift({ reads }: { reads: number }) {
               </button>
             </div>
           )}
-          <DriftRows drift={page} />
+          <DriftRows drift={page} onOpenRecord={onOpenRecord} />
         </>
       ) : (
         <p role="status">Comparing the plan with the code…</p>
@@ -87,7 +93,13 @@ export function VersionDrift({ reads }: { reads: number }) {
   );
 }
 
-function DriftRows({ drift }: { drift: Drift }) {
+function DriftRows({
+  drift,
+  onOpenRecord,
+}: {
+  drift: Drift;
+  onOpenRecord: (item: string) => void;
+}) {
   const [selected, setSelected] = useState<DriftPair | null>(null);
   // Read only the expanded pair. Drift always compares the current plan.
   function compare(pair: DriftPair) {
@@ -107,6 +119,7 @@ function DriftRows({ drift }: { drift: Drift }) {
         {open && (
           <PlannedNotes
             heading="Current planning records"
+            onOpen={onOpenRecord}
             items={[pair.from, pair.to]}
             revision={drift.revision}
           />

@@ -242,7 +242,8 @@ build order. Use **Next** and **Previous** to browse the list.
 **Drift** compares the plan with the code. Use **Next drift page** and
 **Previous drift page** to browse up to 100 results of each kind per page.
 Choose **Compare records** to read both current notes and their acceptance
-criteria without leaving the list.
+criteria without leaving the list. Choose **Open record** beside either note
+to see the current record in **Design records**.
 
 **Import documents** retains selected text documents and unfamiliar fields.
 For a complete design folder, use `pymtheg import-architecture SOURCE --into
