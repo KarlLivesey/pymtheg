@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { Report } from "../reporting/report.js";
 import type { Span } from "../shared/identity.js";
+
+/** Groups, records or declarations on one page of the design graph. */
+export const designPageSize = 60;
+
 export interface StudioFile {
   path: string;
   text: string;

@@ -7,7 +7,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
-import type { SymbolView } from "../../src/studio/protocol";
+import {
+  designPageSize as PAGE,
+  type SymbolView,
+} from "../../src/studio/protocol";
 import { api, rememberView } from "./api";
 import {
   followRecord,
@@ -34,10 +37,30 @@ type Level = DesignPosition["level"];
 const top: Level = { group: "", label: "All groups", offset: 0 };
 /** The group of the design files' declarations, made here from the run. */
 const DESIGN = "design:files";
-const PAGE = 60;
 /** The server's nodes standing for what a level does not draw itself. */
 const MORE = "@more",
   OTHERS = "@others";
+
+/** A saved page can disappear after an edit. Count only the plan's groups
+ * at the top level, before adding the separate Design files card. */
+function availableLevel(
+  level: Level,
+  answer: Answer | null,
+  declarations: number,
+): Level {
+  let total: number;
+  if (level.group === DESIGN) {
+    // The run's declarations may still be loading after a reload.
+    if (!declarations) return level;
+    total = declarations;
+  } else {
+    if (!answer || (answer.planned && !answer.current)) return level;
+    total = answer.planned ? answer.level.total : 0;
+  }
+  if (!total) return level.group || level.offset ? top : level;
+  if (level.offset < total) return level;
+  return { ...level, offset: Math.floor((total - 1) / PAGE) * PAGE };
+}
 
 /** The design files' declarations other than plain types, a page from
  * `offset`, with their dependencies counted by kind: one whose other end is
@@ -170,6 +193,13 @@ export function DesignGraphView({
     return () => cancel.abort();
   }, [key, level, needsPage]);
   const shown = answer?.key === key ? answer.value : null;
+  if (!focus) {
+    const available = availableLevel(level, shown, declared.length);
+    if (available !== level) {
+      setSelected(null);
+      setLevel(available);
+    }
+  }
   const data = useMemo((): DesignLevel | null => {
     if (level.group === DESIGN)
       return designFilesLevel(declared, dependencies, level.offset);
@@ -331,7 +361,7 @@ export function DesignGraphView({
               )}
             </nav>
           )}
-          {!focus && data && (
+          {!focus && data && data.total > 0 && (
             <p className="muted">
               {level.group
                 ? `${level.group === DESIGN ? "Declarations" : "Records"} ${data.offset + 1}–${data.offset + data.nodes.filter((n) => n.type === "record" || n.type === "declaration").length} of ${data.total}`
@@ -380,7 +410,9 @@ export function DesignGraphView({
             again after the next planning change.
           </p>
         )}
-        {data ? (
+        {level.group === DESIGN && !declared.length ? (
+          <p>No declarations available from the current check.</p>
+        ) : data ? (
           <DesignBoard
             key={page}
             data={data}

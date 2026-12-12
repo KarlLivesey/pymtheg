@@ -693,6 +693,19 @@ try {
   const network = design.getByRole("button", { name: "Network", exact: true });
   await network.click();
   await expect(network).toBeInViewport({ ratio: 1 });
+  // Regrouping outside Studio removes the last page. Keep the layout and
+  // show the remaining groups without asking the user to page back.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: Array.from({ length: 10 }, (_, i) => ({
+      item: `Z${52 + i}`,
+      parent: "Z01",
+    })),
+  });
+  await expect(zones).toContainText("Zone 01");
+  await expect(network).toHaveAttribute("aria-pressed", "true");
   // Paging through a function's links keeps the keyboard in the list.
   await design.getByLabel("Search the design graph").fill("Compute the total");
   await design.getByRole("button", { name: /TOTAL Compute the total/ }).click();
