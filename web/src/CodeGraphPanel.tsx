@@ -2,10 +2,9 @@
 // The side panel of the code graph: what the selected node is, its note,
 // how connected it is (links in and out by kind) and, for a declaration,
 // its source. With nothing selected it ranks this level's nodes and ties.
-import { useEffect, useState } from "react";
 import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
-import { api } from "./api";
+import { usePanelRead } from "./usePanelRead";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
 import { GraphReadError } from "./GraphReadError";
@@ -30,42 +29,6 @@ export interface FocusTarget {
 }
 
 const SUMMARY_TIES = 6;
-
-/** Keep the last answer for the same node during a code refresh. A retry
- * reissues only the failed request, without changing the selection. */
-function usePanelRead<T>(path: string, codeChanges: number, revision = "") {
-  const [attempt, setAttempt] = useState(0);
-  const [read, setRead] = useState<{
-    path: string;
-    revision: string;
-    codeChanges: number;
-    attempt: number;
-    data?: T;
-    error?: string;
-  }>();
-  useEffect(() => {
-    if (!path) return;
-    const abort = new AbortController();
-    const request = { path, revision, codeChanges, attempt };
-    api(path, undefined, abort.signal)
-      .then((answer) => {
-        if (!abort.signal.aborted) setRead({ ...request, data: answer as T });
-      })
-      .catch((e: unknown) => {
-        if (!abort.signal.aborted) setRead({ ...request, error: String(e) });
-      });
-    return () => abort.abort();
-  }, [path, revision, codeChanges, attempt]);
-  const last = read?.path === path && read.revision === revision ? read : null;
-  const current =
-    last?.codeChanges === codeChanges && last.attempt === attempt ? last : null;
-  return {
-    last: last?.data,
-    data: current?.data,
-    error: current?.error ?? "",
-    retry: () => setAttempt((n) => n + 1),
-  };
-}
 
 export function CodeGraphPanel({
   linksPending,
