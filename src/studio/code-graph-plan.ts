@@ -123,6 +123,7 @@ export async function planLevel(
   const result = empty();
   /** Where each item shown here is: its node key, or `plan:<id>`. */
   const holder = new Map<string, string>();
+  let folderOf: ((paths: string[]) => string | undefined) | undefined;
   const tag = (node: string, item: PlanVersionItem) => {
     const entry = (result.nodes[node] ??= { items: 0, built: 0, list: [] });
     if (entry.list.length < NODE_LIST) entry.list.push(item);
@@ -163,11 +164,17 @@ export async function planLevel(
     // items planned under it (with counts over all of them).
     const prefix = level.dir ? level.dir + "/" : "";
     const paths = level.nodes.map((node) => prefix + node);
-    const code = await planItemsWithCodeAtPaths({
-      ...asked,
-      paths,
-      limit: NODE_LIST,
-    });
+    // A short preview must not cut off the connections of later items.
+    // Keep at most one extra page of IDs across the whole level.
+    const extra = new Map<string, string>();
+    let overflow = false;
+    const code = await planItemsWithCodeAtPaths(
+      { ...asked, paths, limit: NODE_LIST },
+      (path, item) => {
+        if (extra.size >= PAGE) overflow = true;
+        else extra.set(item, path.slice(prefix.length));
+      },
+    );
     const placed = await plannedAtPaths({ ...asked, paths, limit: NODE_LIST });
     level.nodes.forEach((node, index) => {
       const withCode = code.byPath[paths[index]!],
@@ -187,6 +194,23 @@ export async function planLevel(
       for (const item of [...(withCode?.items ?? []), ...listed])
         tag(node, item);
     });
+    // Preserve the node already chosen for any listed record. For an
+    // unlisted one, the last matching child wins, just as in tag().
+    if (overflow) {
+      const order = new Map(level.nodes.map((node, i) => [node, i]));
+      folderOf = (files) => {
+        let last = -1;
+        for (const file of files) {
+          if (!file.startsWith(prefix)) continue;
+          const node = file.slice(prefix.length).split("/")[0]!;
+          if (result.nodes[node]) last = Math.max(last, order.get(node) ?? -1);
+        }
+        return level.nodes[last];
+      };
+    } else {
+      for (const [item, node] of extra)
+        if (result.nodes[node] && !holder.has(item)) holder.set(item, node);
+    }
     // Planned below this folder where no node here holds it (its code is
     // not there yet): drawn here. Counted first, so a level whose nodes hold
     // every placed item reads no more.
@@ -294,17 +318,24 @@ export async function planLevel(
       result.parts["plan:" + item.item] = item.parts;
   // Planned connections between the nodes showing their two items.
   const joined = new Map<string, PlanLevel["connections"][number]>();
-  const join = (source: string, target: string, kind: string) => {
+  const join = (
+    source: string,
+    target: string,
+    kind: string,
+    pathsOf: (item: string) => string[],
+  ) => {
     if (kind === "part-of") return;
-    const from = holder.get(source),
-      to = holder.get(target);
-    if (!from || !to || from === to) return;
+    const from = holder.get(source) ?? folderOf?.(pathsOf(source));
+    if (!from) return;
+    const to = holder.get(target) ?? folderOf?.(pathsOf(target));
+    if (!to || from === to) return;
     const key = from + "\u0000" + to;
     const edge = joined.get(key) ?? { from, to, kinds: {} };
     edge.kinds[kind] = (edge.kinds[kind] ?? 0) + 1;
     joined.set(key, edge);
   };
-  if (holder.size > 1) await visitVersionConnections(asked, join, holder);
+  if (folderOf || holder.size > 1)
+    await visitVersionConnections(asked, join, folderOf ? undefined : holder);
   result.connections = [...joined.values()];
   const drawn = new Set(result.planned.map((i) => i.item));
   const totals: Partial<typeof first.version> = { ...first.version };

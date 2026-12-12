@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Paged views of records by connection, planned location, part or linked code. */
+import { recordLinks } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { recordsWithCodeAt, type PlanCode } from "./plan-code.js";
 import { progressContext } from "./plan-progress.js";
@@ -32,15 +33,23 @@ const pageOf = (input: PlanPageInput) => ({
 
 /** Connections in plan order with both endpoints in the chosen version
  * and, if given, among the keys of `within`. Visit each once in the same
- * read transaction, with bare record IDs. */
+ * read transaction, with bare record IDs. A visitor can look up the
+ * recorded paths of an endpoint in that same snapshot. */
 export async function visitVersionConnections(
   input: CodeLinkOptions & { version?: string },
-  visit: (from: string, to: string, kind: string) => void,
+  visit: (
+    from: string,
+    to: string,
+    kind: string,
+    pathsOf: (item: string) => string[],
+  ) => void,
   within?: ReadonlyMap<string, unknown>,
 ): Promise<void> {
   await withPlan(input, false, (store, current) => {
     const { version, plan } = versionShape(store, current, input.version);
     if (!version) return;
+    const pathsOf = (item: string) =>
+      recordLinks(store, "plan:" + item).map((link) => link.symbol.path);
     // Many connections share endpoints. Membership is stable for this
     // read transaction, so keep a bounded batch of answers, including misses.
     const membership = new Map<string, boolean>();
@@ -64,7 +73,7 @@ export async function visitVersionConnections(
       const from = bare(c.from),
         to = bare(c.to);
       if (within && (!within.has(from) || !within.has(to))) continue;
-      if (inVersion(from) && inVersion(to)) visit(from, to, c.kind);
+      if (inVersion(from) && inVersion(to)) visit(from, to, c.kind, pathsOf);
     }
   });
 }
@@ -293,6 +302,7 @@ function codeAtAnswer(
   path: string,
   offset: number,
   limit: number,
+  unlisted?: (path: string, item: string) => void,
 ): CodeAtAnswer {
   const counts = emptyCounts();
   let total = 0;
@@ -302,6 +312,7 @@ function codeAtAnswer(
     countProgress(counts, state);
     if (total >= offset && items.length < limit)
       items.push(itemRow(plan.records, entry, state, code.linksOf(entry.item)));
+    else unlisted?.(path, entry.item);
     total++;
   }
   return { total, counts, items };
@@ -323,16 +334,27 @@ export async function planItemsWithCodeAt(
   });
 }
 /** `planItemsWithCodeAt` for several paths in one read: each path's first
- * `limit` rows, total and counts. */
+ * `limit` rows, total and counts. Optionally visit IDs beyond the page
+ * as they are counted, without building their detail rows. */
 export async function planItemsWithCodeAtPaths(
   input: PlanPageInput & { paths: string[]; version?: string },
+  unlisted?: (path: string, item: string) => void,
 ): Promise<{ version: string | null; byPath: Record<string, CodeAtAnswer> }> {
   const { limit } = pageOf(input);
   return withPlan(input, false, (store, current, code) => {
     const { version, plan } = versionShape(store, current, input.version);
     const byPath: Record<string, CodeAtAnswer> = {};
     for (const path of new Set(input.paths))
-      byPath[path] = codeAtAnswer(store, plan, code, version, path, 0, limit);
+      byPath[path] = codeAtAnswer(
+        store,
+        plan,
+        code,
+        version,
+        path,
+        0,
+        limit,
+        unlisted,
+      );
     return { version: version?.id ?? null, byPath };
   });
 }
