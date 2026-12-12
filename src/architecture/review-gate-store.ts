@@ -4,7 +4,12 @@
  * gate is the document `architecture/reviews/<id>.json` of the head
  * revision, written as one checkpoint like any design document.
  */
-import { lockError, projectRoot, withStore } from "./code-links-store.js";
+import {
+  lockError,
+  projectRoot,
+  withReadStore,
+  withStore,
+} from "./code-links-store.js";
 import { fileNameProblem } from "./design-text.js";
 import { localPaths } from "./design-local.js";
 import {
@@ -143,7 +148,7 @@ export async function reviewStatus(
   );
 }
 
-/** One counted score or decision from the round Studio showed. An ordinal belongs
+/** One counted score or decision from the displayed round. An ordinal belongs
  * to that revision's totals, after excluding the target's owner. */
 export async function reviewScore(
   input: RecordWriteInput & {
@@ -155,7 +160,7 @@ export async function reviewScore(
 ) {
   const { path, target, revision, index } = input;
   const root = await projectRoot(input.root);
-  return withStore(root, false, input.writer, async (store) => {
+  return withReadStore(root, input, async (store) => {
     if (!store || storeActiveRevisionId(store) !== revision)
       return { changed: true };
     if (

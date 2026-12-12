@@ -3688,6 +3688,18 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       { offset: 0, limit: 10 },
     );
     assert.equal(disputed.revision, gated.checkpoint);
+    const scoreDetail = await reviewAnswer(
+      options,
+      {
+        op: "detail",
+        revision: disputed.revision,
+        path: disputed.gates[0].path,
+        target: "D1",
+        index: 1,
+      },
+      { offset: 0, limit: 10 },
+    );
+    assert.deepEqual(scoreDetail.points, { C1: 1 });
     await design("# Design\n\n## R14 Keep data {#keep-data}\n\nChanged.\n");
     await imported("--allow-broken-links");
     const [after] = (await reviewStatus({ ...options, gate: "design" })).gates;

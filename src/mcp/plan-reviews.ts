@@ -5,9 +5,11 @@ import { z } from "zod";
 import {
   changeReview,
   removeReview,
+  reviewScore,
   reviewStatus,
 } from "../architecture/review-gate-store.js";
 import type { GateStatus } from "../architecture/review-gate.js";
+import { textPage } from "../shared/text-pages.js";
 
 const gate = z.string().min(1).max(60);
 const record = z.string().min(1).max(120);
@@ -16,6 +18,15 @@ const name = z.string().min(1).max(120);
 export const reviewInputSchema = z
   .discriminatedUnion("op", [
     z.object({ op: z.literal("status"), gate: gate.optional() }).strict(),
+    z
+      .object({
+        op: z.literal("detail"),
+        revision: z.string().min(1).max(128),
+        path: z.string().min(1).max(4096),
+        target: record,
+        index: z.union([z.number().int().nonnegative(), z.literal("decision")]),
+      })
+      .strict(),
     z
       .object({
         op: z.literal("define"),
@@ -69,9 +80,12 @@ export const reviewInputSchema = z
       .strict(),
   ])
   .describe(
-    "review: {op: status, gate?} | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
+    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
   );
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
+
+export const isReviewRead = (review: ReviewInput) =>
+  review.op === "status" || review.op === "detail";
 
 /** A gate's status with one page of its targets. */
 const paged = (status: GateStatus, offset: number, limit: number) => ({
@@ -99,6 +113,23 @@ export async function reviewAnswer(
         ? "Each gate's accepted counts only targets accepted in its current round of a design that has not changed since it was frozen."
         : "No review gates yet: define one (review op define) with its targets, criteria, threshold, reviewers and the documents under review.",
     };
+  }
+  if (review.op === "detail") {
+    const detail = await reviewScore({ ...options, ...review });
+    if (detail.changed !== undefined)
+      return {
+        changed: true,
+        next: "Read review status again before requesting details.",
+      };
+    // Both structured and escaped text copies must fit the MCP response.
+    const { text, ...position } = textPage(
+      detail.by !== undefined ? detail.reason : detail.evidence,
+      page.offset,
+      1024,
+    );
+    return detail.by !== undefined
+      ? { by: detail.by, reason: text, ...position }
+      : { points: detail.points, evidence: text, ...position };
   }
   const source = "Saved over MCP (plan_versions)";
   if (review.op === "remove")
