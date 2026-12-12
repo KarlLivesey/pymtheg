@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Project one plan reading and its code links into version progress and
  * paged status rows. planVersionStatus opens a snapshot for standalone reads. */
+import { createHash } from "node:crypto";
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { withPlan } from "./plan-snapshot.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
@@ -89,6 +90,8 @@ export interface PlanVersionStatus {
     startedFrom: string;
     /** Every entry as read (`entriesDigest`); a finish sends it back. */
     entriesDigest: string;
+    /** Membership in the filtered list, in the same order as entriesDigest. */
+    filterDigest?: string;
     progress: ProgressCounts;
     /** Progress per group, in first-planned order (up to 100 groups). */
     groups: { group: string; progress: ProgressCounts }[];
@@ -127,6 +130,8 @@ export interface StatusPage {
   limit?: number;
   /** Page only the items still to build. */
   toBuildOnly?: boolean;
+  /** Identify the filtered set for readers that append later pages. */
+  includeFilterDigest?: boolean;
   /** Versions page, newest first (default 0 and 20). */
   versionsOffset?: number;
   versionsLimit?: number;
@@ -330,6 +335,12 @@ export function statusFrom(
     let matching = 0;
     // The entries' digest made in the same pass.
     const digest = entriesDigester();
+    // Code changes can swap two records across the filter without changing
+    // the entries or the total. One flag per entry identifies the match set.
+    const filter =
+      page.toBuildOnly && page.includeFilterDigest
+        ? createHash("sha256")
+        : null;
     for (const chunk of chunks(table.versionEntries(db, chosen.id), 256)) {
       const ids = chunk.map((entry) => entry.item);
       near = {
@@ -350,6 +361,7 @@ export function statusFrom(
           if (listedItems.length < listedToBuild) listedItems.push(entry.item);
           toBuild?.({ item: entry.item, group: entry.group, state });
         }
+        filter?.update(left ? "1" : "0");
         if (page.toBuildOnly && !left) continue;
         const index = matching++;
         if (index < offset || index >= offset + limit) continue;
@@ -412,6 +424,7 @@ export function statusFrom(
     version = {
       ...chosen,
       entriesDigest: digest.value(),
+      ...(filter ? { filterDigest: filter.digest("hex").slice(0, 16) } : {}),
       progress,
       groups: [...groups]
         .slice(0, listedGroups)

@@ -30,6 +30,7 @@ export interface VersionPage {
   id: string;
   status: "open" | "finished";
   entriesDigest: string;
+  filterDigest?: string;
   itemsTotal: number;
   items: VersionItem[];
   nextOffset: number | null;
@@ -84,6 +85,7 @@ export function useVersionItems(
           result.revision !== revision ||
           version.status !== page.first.status ||
           version.entriesDigest !== page.first.entriesDigest ||
+          version.filterDigest !== page.first.filterDigest ||
           version.itemsTotal !== page.first.itemsTotal
         ) {
           setPage({ ...page, loading: false, changed: true });

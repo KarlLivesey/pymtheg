@@ -140,6 +140,7 @@ export function planVersionRoutes(
         return send(
           await planVersionStatus({
             ...options,
+            includeFilterDigest: true,
             toBuildOnly: url.searchParams.get("toBuildOnly") === "true",
             ...(url.searchParams.get("version")
               ? { version: url.searchParams.get("version")! }
