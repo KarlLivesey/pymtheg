@@ -30,11 +30,13 @@ import {
   scenarioLimits,
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
+import type { RecordRequest } from "./useGraphFunction";
 import { CodeGraphView } from "./CodeGraphView";
 import type { GraphStart } from "./code-graph-history";
 import {
   afterDesignEdit,
   DesignGraphView,
+  followRecord,
   type DesignPosition,
 } from "./DesignGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
@@ -150,13 +152,24 @@ function App() {
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
   // Each request to open a record in Architecture, even the same one again.
-  const [openRecord, setOpenRecord] = useState<{
-    id: string;
-    count: number;
-  }>();
-  function requestRecord(id: string) {
-    setOpenRecord((ask) => ({ id, count: (ask?.count ?? 0) + 1 }));
+  const [openRecord, setOpenRecord] = useState<RecordRequest>();
+  function requestRecord(id: string, action?: "add-function") {
+    setOpenRecord((ask) => ({
+      id,
+      count: (ask?.count ?? 0) + 1,
+      addFunction: action === "add-function",
+    }));
   }
+  // Leaving while a save is in flight must not pull the user back.
+  const activeRequest =
+    openRecord?.addFunction &&
+    (!architectureOpen || graphOpen || !designPosition)
+      ? undefined
+      : openRecord;
+  const adding = useRef<RecordRequest | undefined>(undefined);
+  useLayoutEffect(() => {
+    adding.current = activeRequest;
+  }, [activeRequest]);
   // Each planning store change, with the head revision it reported and
   // when it was received (a read started later sees it).
   const [planningChange, setPlanningChange] = useState({
@@ -666,9 +679,9 @@ function App() {
               setArchitectureOpen(false);
               jump(span);
             }}
-            onOpenRecord={(entity, position) => {
+            onOpenRecord={(entity, position, action) => {
               workspaceViewChosen.current = true;
-              requestRecord(entity);
+              requestRecord(entity, action);
               leaveDesignGraph(position);
               setArchitectureVisited(true);
               setArchitectureOpen(true);
@@ -682,6 +695,16 @@ function App() {
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || graphOpen}>
             <ArchitectureView
+              onFunctionClosed={(request, id) => {
+                if (adding.current !== request) return;
+                if (id)
+                  setDesignPosition((position) =>
+                    position
+                      ? { ...position, trail: followRecord(position.trail, id) }
+                      : null,
+                  );
+                openDesignGraph();
+              }}
               onReturnToDesign={designPosition ? openDesignGraph : undefined}
               onRecordEdited={(original, id, title) =>
                 setDesignPosition((position) =>
@@ -694,7 +717,7 @@ function App() {
               }}
               refresh={architectureRefresh}
               planningChange={planningChange}
-              openRecord={openRecord}
+              openRecord={activeRequest}
               onOpenPlanRecord={(item) => requestRecord("plan:" + item)}
               openView={openView}
               onOpenSource={(file) => {

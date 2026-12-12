@@ -1,4 +1,59 @@
 /* SPDX-License-Identifier: MIT */
+.graph-draft {
+  width: min(100%, 980px);
+  margin: 8px auto;
+  font-size: var(--font-caption);
+  color: var(--ink-muted);
+}
+.plan-editor.graph-editor {
+  width: min(100%, 980px);
+  margin: 0 auto;
+  padding: clamp(12px, 2vw, 24px);
+}
+.graph-editor .plan-editor-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 8px;
+  max-height: 45vh;
+  overflow: auto;
+}
+.graph-editor :is(input, textarea, select, button) {
+  scroll-margin-top: 120px;
+}
+.graph-editor > .plan-form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.graph-editor > .plan-form-grid label {
+  margin: 6px 0;
+}
+.graph-parent {
+  margin: 8px 0;
+  padding: 8px;
+  background: var(--surface-subtle);
+  overflow-wrap: anywhere;
+}
+.graph-parent summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+@media (max-width: 700px), (max-width: 920px) and (max-height: 650px) {
+  /* On these layouts the page scrolls. An intervening scroll container
+     would take the sticky actions off screen with the rest of the form. */
+  .architecture-mode .main-workspace:has(> div:not([hidden]) .graph-editor) {
+    overflow: visible;
+  }
+  .graph-editor > .plan-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 10px;
+  }
+  .graph-editor > .plan-form-grid label:nth-last-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+}
 .design-map:not([hidden]) {
   display: contents;
 }

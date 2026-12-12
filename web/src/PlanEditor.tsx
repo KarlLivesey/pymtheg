@@ -47,6 +47,7 @@ function planValue(item: object) {
 }
 
 export function PlanEditor({
+  fromGraph = false,
   revision,
   entitiesRevision,
   revisions,
@@ -60,6 +61,7 @@ export function PlanEditor({
   onBaseChanged,
   onOpenSource,
 }: {
+  fromGraph?: boolean;
   revision: string;
   entitiesRevision: string;
   revisions: { id: string; label: string; created: string }[];
@@ -177,10 +179,12 @@ export function PlanEditor({
   // The title takes focus as the form opens, which shows the title alone:
   // its header row, with Save and Cancel, is brought into view with it.
   const head = useRef<HTMLDivElement>(null);
-  useEffect(() => head.current?.scrollIntoView({ block: "nearest" }), []);
+  useEffect(() => {
+    head.current?.scrollIntoView({ block: fromGraph ? "start" : "nearest" });
+  }, [fromGraph]);
   return (
     <section
-      className="architecture-import plan-editor"
+      className={`architecture-import plan-editor${fromGraph ? " graph-editor" : ""}`}
       aria-label="Planning record"
       inert={busy}
       aria-busy={busy}
@@ -189,7 +193,11 @@ export function PlanEditor({
           any width; a refused save says why beside them. */}
       <div className="plan-editor-head" ref={head}>
         <h2>
-          {editing ? "Edit planning record" : "What does this design need?"}
+          {editing
+            ? "Edit planning record"
+            : item.kind === "function"
+              ? "Add function"
+              : "What does this design need?"}
         </h2>
         <div className="plan-editor-actions">
           <button
@@ -250,7 +258,11 @@ export function PlanEditor({
                 .finally(() => setBusy(false));
             }}
           >
-            {busy ? "Saving record…" : "Save planning record"}
+            {busy
+              ? "Saving record…"
+              : fromGraph && item.kind === "function"
+                ? "Save function"
+                : "Save planning record"}
           </button>
           <button
             className="button secondary"
@@ -391,6 +403,7 @@ export function PlanEditor({
         </label>
       </div>
       <PlanStructureFields
+        fromGraph={fromGraph}
         item={item}
         byId={byId}
         revision={revision}

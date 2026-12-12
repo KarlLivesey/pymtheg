@@ -15,6 +15,23 @@ export interface EntityLookup {
 
 const none = new Map<string, ArchitectureEntity>();
 
+/** Resolve only the requested identity, never a competing definition. */
+export async function lookupEntity(
+  revision: string,
+  id: string,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ revision, id });
+  const answer = (await api(
+    "architecture/entities?" + query.toString(),
+    undefined,
+    signal,
+  )) as {
+    entities: ArchitectureEntity[];
+  };
+  return answer.entities.find((entity) => entity.id === id);
+}
+
 export function useEntityLookup(revision: string | undefined): EntityLookup {
   const [found, setFound] = useState<{
     revision: string | undefined;

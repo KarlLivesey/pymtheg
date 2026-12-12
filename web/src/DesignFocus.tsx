@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import { usePanelRead } from "./usePanelRead";
+import { canAddFunction } from "./useGraphFunction";
 import { FunctionDesignSummary } from "./FunctionDesign";
 
 export interface Stop {
@@ -135,7 +136,7 @@ export function DesignFocusView({
   refresh: number;
   follow: Follow;
   move: (next: Stop) => void;
-  open: Follow;
+  open: (id: string, action?: "add-function") => void;
 }) {
   const query = new URLSearchParams({
     id: stop.id,
@@ -189,6 +190,15 @@ export function DesignFocusView({
         <h2 ref={heading} tabIndex={-1}>
           {record.title}
         </h2>
+        {canAddFunction(record.kind) && (
+          <button
+            className="button primary"
+            disabled={!read.data}
+            onClick={() => open(record.id, "add-function")}
+          >
+            Add function
+          </button>
+        )}
         {record.signature && <code>{record.signature}</code>}
         {(record.path || record.symbol) && (
           <dl className="design-location">

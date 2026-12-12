@@ -9,6 +9,7 @@ import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
+import { canAddFunction } from "./useGraphFunction";
 import { DesignFocusView, type Stop } from "./DesignFocus";
 import { RecordPicker } from "./RecordPicker";
 import "./design-graph.css";
@@ -35,6 +36,9 @@ export interface DesignPosition {
   network: boolean;
   trail: Stop[];
   selectedId: string | null;
+}
+export function followRecord(history: Stop[], id: string) {
+  return [...history.slice(-49), { id, incoming: 0, outgoing: 0 }];
 }
 export function afterDesignEdit(
   position: DesignPosition | null,
@@ -133,7 +137,11 @@ export function DesignGraphView({
   onOpenDeclaration: (span: Span) => void;
   /** Opens a record (its entity ID, `plan:R1`, or `plan:R1@…` for one of
    * several definitions) in Architecture. */
-  onOpenRecord: (entity: string, position: DesignPosition) => void;
+  onOpenRecord: (
+    entity: string,
+    position: DesignPosition,
+    action?: "add-function",
+  ) => void;
   /** Opens the code graph (for a record's code links). */
   onOpenCode: () => void;
 }) {
@@ -141,10 +149,7 @@ export function DesignGraphView({
   const [trail, setTrail] = useState<Stop[]>(start?.trail ?? []);
   const focus = trail.at(-1);
   const follow = (id: string) =>
-    setTrail((history) => [
-      ...history.slice(-49),
-      { id, incoming: 0, outgoing: 0 },
-    ]);
+    setTrail((history) => followRecord(history, id));
   const [level, setLevel] = useState<Level>(start?.level ?? top);
   const [answer, setAnswer] = useState<{ key: string; value: Answer } | null>(
     null,
@@ -156,8 +161,8 @@ export function DesignGraphView({
     start?.selectedId ? { at: page, id: start.selectedId } : null,
   );
   const selectedId = selected?.at === page ? selected.id : null;
-  const inspect = (id: string) =>
-    onOpenRecord(id, { level, network, trail, selectedId });
+  const inspect = (id: string, action?: "add-function") =>
+    onOpenRecord(id, { level, network, trail, selectedId }, action);
   const key = `${level.group}\u0000${level.offset}\u0000${planningChanges}`;
   const declared = useMemo(
     () => symbols.filter((s) => s.kind !== "type"),
@@ -323,6 +328,14 @@ export function DesignGraphView({
             </p>
           )}
         </div>
+        {!focus && canAddFunction(data?.rootKind) && (
+          <button
+            className="button primary"
+            onClick={() => inspect(level.group, "add-function")}
+          >
+            Add function
+          </button>
+        )}
         {!focus && (
           <div role="group" aria-label="Graph layout" className="design-layout">
             <button aria-pressed={!network} onClick={() => setNetwork(false)}>

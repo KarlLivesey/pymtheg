@@ -20,11 +20,13 @@ const placedKinds = new Set([
 
 /** A record's place in the design: what it is part of, and where it will live. */
 export function PlanStructureFields({
+  fromGraph = false,
   item,
   byId,
   revision,
   onChange,
 }: {
+  fromGraph?: boolean;
   item: PlanItem;
   /** Records looked up by ID (the parent among them). */
   byId: Map<string, ArchitectureEntity>;
@@ -60,45 +62,55 @@ export function PlanStructureFields({
       ),
     );
   };
+  const parentFields = (
+    <fieldset className="plan-parent">
+      <legend>Part of</legend>
+      <p>
+        {item.parent
+          ? parent
+            ? `${parent.name} (${parent.kind.replaceAll("-", " ")})`
+            : `${item.parent} (not found)`
+          : "Not part of another record"}{" "}
+        {item.parent && (
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => onChange(set("parent", undefined))}
+          >
+            Remove parent
+          </button>
+        )}
+      </p>
+      <RecordPicker
+        label="Part of"
+        scope="planning"
+        revision={revision}
+        exclude={[self]}
+        placeholder="Search for the record this one is part of"
+        onPick={(r) => onChange(set("parent", r.id))}
+      />
+      <label>
+        <input
+          type="checkbox"
+          checked={item.requires === "parts"}
+          onChange={(e) =>
+            onChange(set("requires", e.target.checked ? "parts" : undefined))
+          }
+        />{" "}
+        Built only when all its parts are (its own code links do not count)
+      </label>
+    </fieldset>
+  );
   return (
     <>
-      <fieldset className="plan-parent">
-        <legend>Part of</legend>
-        <p>
-          {item.parent
-            ? parent
-              ? `${parent.name} (${parent.kind.replaceAll("-", " ")})`
-              : `${item.parent} (not found)`
-            : "Not part of another record"}{" "}
-          {item.parent && (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => onChange(set("parent", undefined))}
-            >
-              Not part of another record
-            </button>
-          )}
-        </p>
-        <RecordPicker
-          label="Part of"
-          scope="planning"
-          revision={revision}
-          exclude={[self]}
-          placeholder="Search for the record this one is part of"
-          onPick={(r) => onChange(set("parent", r.id))}
-        />
-        <label>
-          <input
-            type="checkbox"
-            checked={item.requires === "parts"}
-            onChange={(e) =>
-              onChange(set("requires", e.target.checked ? "parts" : undefined))
-            }
-          />{" "}
-          Built only when all its parts are (its own code links do not count)
-        </label>
-      </fieldset>
+      {fromGraph && item.parent ? (
+        <details className="graph-parent">
+          <summary>Part of {parent?.name ?? item.parent}</summary>
+          {parentFields}
+        </details>
+      ) : (
+        parentFields
+      )}
       <details
         className="plan-location"
         open={placedKinds.has(item.kind) || !!item.location}
