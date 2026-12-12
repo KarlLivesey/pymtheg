@@ -63,6 +63,7 @@ export const reviewInputSchema = z
         total: z.number().int().min(0),
         reason: z.string().min(1).max(10000),
         by: name,
+        expectedRevision: z.string().min(1).max(128).optional(),
       })
       .strict(),
   ])
