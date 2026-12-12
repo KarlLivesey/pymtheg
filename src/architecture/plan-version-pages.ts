@@ -30,6 +30,25 @@ const pageOf = (input: PlanPageInput) => ({
   limit: Math.max(1, pageArgument(input.limit, 100, 1000)),
 });
 
+/** Connections in plan order with both endpoints in the chosen version.
+ * Visit each once in the same read transaction, with bare record IDs. */
+export async function visitVersionConnections(
+  input: CodeLinkOptions & { version?: string },
+  visit: (from: string, to: string, kind: string) => void,
+): Promise<void> {
+  await withPlan(input, false, (store, current) => {
+    const { version, plan } = versionShape(store, current, input.version);
+    if (!version) return;
+    const inVersion = (id: string) =>
+      !!table.versionEntry(store.db, version.id, id);
+    for (const c of plan.records.planned()) {
+      const from = bare(c.from),
+        to = bare(c.to);
+      if (inVersion(from) && inVersion(to)) visit(from, to, c.kind);
+    }
+  });
+}
+
 /** One page of the planned connections between items of a version (the
  * open one, else the latest), a record's parent as `part-of`; IDs as `R1`. */
 export async function planVersionConnections(
@@ -39,21 +58,13 @@ export async function planVersionConnections(
   items: { from: string; to: string; kind: string }[];
 }> {
   const { offset, limit } = pageOf(input);
-  return withPlan(input, false, (store, current) => {
-    const { version, plan } = versionShape(store, current, input.version);
-    if (!version) return { total: 0, items: [] };
-    const inVersion = (id: string) =>
-      !!table.versionEntry(store.db, version.id, bare(id));
-    let total = 0;
-    const items: { from: string; to: string; kind: string }[] = [];
-    for (const c of plan.records.planned()) {
-      if (!inVersion(c.from) || !inVersion(c.to)) continue;
-      if (total >= offset && items.length < limit)
-        items.push({ from: bare(c.from), to: bare(c.to), kind: c.kind });
-      total++;
-    }
-    return { total, items };
+  let total = 0;
+  const items: { from: string; to: string; kind: string }[] = [];
+  await visitVersionConnections(input, (from, to, kind) => {
+    if (total >= offset && items.length < limit) items.push({ from, to, kind });
+    total++;
   });
+  return { total, items };
 }
 
 /** One path's answer: a page of the records planned there (or under it

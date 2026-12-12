@@ -11,9 +11,9 @@ import {
   plannedAtPath,
   plannedAtPaths,
   plannedPartsInVersion,
-  planVersionConnections,
   planVersionStatus,
   visitUnplaced,
+  visitVersionConnections,
   type PlannedRow,
   type PlanVersionItem,
   type PlanVersionStatus,
@@ -308,24 +308,16 @@ export async function planLevel(
       result.parts["plan:" + item.item] = item.parts;
   // Planned connections between the nodes showing their two items.
   const joined = new Map<string, PlanLevel["connections"][number]>();
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await planVersionConnections({
-      ...asked,
-      offset,
-      limit: PAGE,
-    });
-    for (const c of page.items) {
-      if (c.kind === "part-of") continue;
-      const from = holder.get(c.from),
-        to = holder.get(c.to);
-      if (!from || !to || from === to) continue;
-      const key = from + "\u0000" + to;
-      const edge = joined.get(key) ?? { from, to, kinds: {} };
-      edge.kinds[c.kind] = (edge.kinds[c.kind] ?? 0) + 1;
-      joined.set(key, edge);
-    }
-    if (offset + PAGE >= page.total) break;
-  }
+  await visitVersionConnections(asked, (source, target, kind) => {
+    if (kind === "part-of") return;
+    const from = holder.get(source),
+      to = holder.get(target);
+    if (!from || !to || from === to) return;
+    const key = from + "\u0000" + to;
+    const edge = joined.get(key) ?? { from, to, kinds: {} };
+    edge.kinds[kind] = (edge.kinds[kind] ?? 0) + 1;
+    joined.set(key, edge);
+  });
   result.connections = [...joined.values()];
   const drawn = new Set(result.planned.map((i) => i.item));
   const totals: Partial<typeof first.version> = { ...first.version };
