@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
 import type { SearchHit } from "../../src/studio/code-graph-detail";
-import { CodeLinkActions } from "./CodeLinkActions";
+import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { api } from "./api";
 import { SelectorLimit } from "./SelectorLimit";
 
@@ -20,7 +20,7 @@ export function LinkCodeSearch({
   readKey: string;
   /** Whether the code has been indexed; with no index nothing can match. */
   indexed?: boolean;
-  onOpenCode: (file: string, id: string) => void;
+  onOpenCode: OpenCode;
   onLinked: () => void;
 }) {
   // A new search or index replaces the hits, closing the old preview.

@@ -6,6 +6,7 @@ import "./schema-config";
 import React, {
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -89,6 +90,16 @@ function App() {
   const codeGraphOpen = codeGraph !== null;
   const [designGraphOpen, setDesignGraphOpen] = useState(false);
   const graphOpen = codeGraphOpen || designGraphOpen;
+  // The record stays mounted behind the graph. A refresh may have
+  // replaced its button, in which case focus stays on the view switch.
+  const graphOpener = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (codeGraphOpen) return;
+    const opener = graphOpener.current;
+    graphOpener.current = null;
+    if (architectureOpen && !designGraphOpen && opener?.isConnected)
+      opener.focus();
+  }, [architectureOpen, codeGraphOpen, designGraphOpen]);
   // Opening the architecture workspace or the code graph leaves the Overview.
   const openArchitectureScreen = () => {
     setOverviewOpen(false);
@@ -624,6 +635,8 @@ function App() {
             codeChanges={codeChanges}
             planningChanges={planningChange.count}
             onOpenRecord={(item) => {
+              // Opening a specific record is a new destination.
+              graphOpener.current = null;
               workspaceViewChosen.current = true;
               setOpenRecord((ask) => ({
                 id: "plan:" + item,
@@ -665,7 +678,10 @@ function App() {
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || graphOpen}>
             <ArchitectureView
-              onOpenCode={(file, id) => setCodeGraph({ file, id })}
+              onOpenCode={(file, id, opener) => {
+                graphOpener.current = opener;
+                setCodeGraph({ file, id });
+              }}
               refresh={architectureRefresh}
               planningChange={planningChange}
               openRecord={openRecord}

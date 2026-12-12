@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { OpenCode } from "./CodeLinkActions";
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -56,7 +57,7 @@ export function ArchitectureView({
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
   planningChange?: { count: number; revision: string | null; at: number };
-  onOpenCode: (file: string, id: string) => void;
+  onOpenCode: OpenCode;
   onOpenSource?: ((file: string) => void) | undefined;
   /** A record another screen asked to open (`plan:R1`), counted per ask. */
   openRecord?: { id: string; count: number } | undefined;
