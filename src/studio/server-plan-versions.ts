@@ -192,7 +192,10 @@ export function planVersionRoutes(
         return send(await changeReview({ ...write, change: { ...rest, id } }));
       }
       if (req.method === "GET" && url.pathname === "/api/plan-versions/drift") {
-        const drift = await planDrift(options);
+        const drift = await planDrift({
+          ...options,
+          offset: Number(url.searchParams.get("offset") ?? 0),
+        });
         return send({
           ...drift,
           titles: await driftTitles(options.root, [

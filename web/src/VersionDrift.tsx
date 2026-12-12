@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { useRef, useState } from "react";
 import type { PlanDrift } from "../../src/architecture/plan-drift";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
@@ -7,18 +8,77 @@ type Drift = PlanDrift & { titles: Record<string, string> };
 
 /** A comparison failure must leave the selected version's records usable. */
 export function VersionDrift({ reads }: { reads: number }) {
-  const read = usePanelRead<Drift>("plan-versions/drift", reads);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [offset, setOffset] = useState(0);
+  const read = usePanelRead<Drift>(
+    "plan-versions/drift" + (offset ? "?offset=" + offset : ""),
+    reads,
+  );
+  const page = read.data;
+  // Each kind has its own list, all paged at the same offset.
+  const pages = page
+    ? Math.ceil(
+        Math.max(
+          page.unplannedTotal,
+          page.missingTotal,
+          page.unconfirmedTotal,
+        ) / page.limit,
+      )
+    : 0;
+  const current = page ? offset / page.limit + 1 : 1;
+  // A refresh can remove the last page. Never report that as no drift.
+  if (page && offset && current > pages) setOffset(0);
+
+  function browse(start: number) {
+    heading.current?.focus();
+    setOffset(start);
+  }
   return (
     <section aria-labelledby="plan-drift-heading">
-      <h3 id="plan-drift-heading">Drift</h3>
+      <h3 id="plan-drift-heading" ref={heading} tabIndex={-1}>
+        Drift
+      </h3>
       {read.error ? (
-        <GraphReadError
-          error={read.error}
-          label="Retry drift comparison"
-          retry={read.retry}
-        />
-      ) : read.data ? (
-        <DriftRows drift={read.data} />
+        <>
+          <GraphReadError
+            error={read.error}
+            label="Retry drift comparison"
+            retry={() => {
+              heading.current?.focus();
+              read.retry();
+            }}
+          />
+          {offset > 0 && (
+            <button type="button" onClick={() => browse(0)}>
+              First drift page
+            </button>
+          )}
+        </>
+      ) : page ? (
+        <>
+          {pages > 1 && (
+            <div className="code-graph-actions">
+              <button
+                type="button"
+                disabled={!offset}
+                onClick={() => browse(offset - page.limit)}
+              >
+                Previous drift page
+              </button>
+              <span role="status">
+                Page {current} of {pages}
+              </span>
+              <button
+                type="button"
+                disabled={current >= pages}
+                onClick={() => browse(offset + page.limit)}
+              >
+                Next drift page
+              </button>
+            </div>
+          )}
+          <DriftRows drift={page} />
+        </>
       ) : (
         <p role="status">Comparing the plan with the code…</p>
       )}
