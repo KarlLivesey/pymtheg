@@ -147,7 +147,12 @@ try {
     fullPage: true,
   });
   // The caller lives in a different file from the focused declaration.
+  const start = graph.getByRole("group", { name: "Call path start" });
+  await panel.getByRole("button", { name: "Start a call path here" }).click();
+  await expect(start).toContainText("ComputeTotal");
   await caller.press("Space");
+  await panel.getByRole("button", { name: "Start here instead" }).click();
+  await expect(start).toContainText("service/main.go");
   const showInFile = panel.getByRole("button", { name: "Show in file" });
   await showInFile.click();
   await expect(level).toHaveText("main.go");
@@ -155,6 +160,8 @@ try {
     "func main()",
   );
   await expect(showInFile).toHaveCount(0);
+  await start.getByRole("button", { name: "Clear start" }).click();
+  await expect(start).toHaveCount(0);
   await back.click();
   await expect(level).toHaveText("what touches ComputeTotal");
   await expect(caller).toHaveAttribute("aria-pressed", "true");

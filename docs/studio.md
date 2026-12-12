@@ -83,6 +83,9 @@ two nodes by kind; dashed arrows are
 links to all of several targets. Unresolved and library-only links are counted
 on each node. Select a node to see its links in and out, its documentation
 comment where its language records one, and a declaration's stored source.
+To trace calls, choose **Start a call path here** on a declaration, then
+select a destination. The start stays above the graph while you browse.
+Choose **Clear start** there or **Start here instead** on another declaration.
 When tracing links or following a call path, select a declaration and choose
 **Show in file** to see it among its neighbours. Back returns to the trace.
 It does not index; run `pymtheg graph index` to refresh it. Folder levels read
