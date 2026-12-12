@@ -97,14 +97,13 @@ try {
     page.getByRole("button", { name: "Previous source: quote.pym" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Hide changed files" }).click();
-  await expect(
-    page.locator(".comparison-cost").filter({
-      has: page.getByRole("heading", {
-        name: "quote · remote_calls",
-        exact: true,
-      }),
+  const quote = page.locator(".comparison-cost").filter({
+    has: page.getByRole("heading", {
+      name: "quote · remote_calls",
+      exact: true,
     }),
-  ).toContainText("upper bound changed by -199");
+  });
+  await expect(quote).toContainText("upper bound changed by -199");
   await expect(
     page.getByText("Scopes, seeds, tool versions or assumptions differ.", {
       exact: false,
@@ -120,14 +119,13 @@ try {
   await page.keyboard.insertText(changed.replace("<= 200", "<= 400"));
   await page.getByRole("button", { name: /Check design/ }).click();
   await completed(requested);
-  await expect(
-    page.locator(".comparison-cost").filter({
-      has: page.getByRole("heading", {
-        name: "quote · remote_calls",
-        exact: true,
-      }),
-    }),
-  ).toContainText("Different input bounds");
+  await expect(quote).toContainText("Different input bounds");
+  await quote.getByText("Previous derivation & assumptions").press("Enter");
+  await quote.getByText("Current derivation & assumptions").press("Enter");
+  await expect(quote.locator("pre")).toHaveText([
+    /quantity.*200/,
+    /quantity.*400/,
+  ]);
   await page.getByLabel("Previous run").selectOption(systemRun);
   await expect(
     page.locator(".comparison-summary + .comparison-warning"),

@@ -270,6 +270,7 @@ export function AnalysisPane({
         )}
         {tab === "costs" && (
           <CostsView
+            root={project?.root}
             current={current}
             runs={runs}
             baseline={baseline}

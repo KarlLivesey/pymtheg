@@ -11,6 +11,7 @@ import type { Span } from "../../src/shared/identity";
 import { AnalysisList } from "./AnalysisList";
 import { relativePath } from "./app-helpers";
 import { useWorkSource } from "./useWorkSource";
+import { WorkDerivation } from "./WorkDerivation";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
 export function ComparisonWork({
@@ -30,14 +31,18 @@ export function ComparisonWork({
   const a = current.report,
     b = previous.report;
   const all = useMemo(() => {
-    const work: { r: AnalysisResult; c: ReturnType<typeof compareCost> }[] = [];
+    const work: {
+      r: AnalysisResult;
+      prior: AnalysisResult;
+      c: ReturnType<typeof compareCost>;
+    }[] = [];
     const singles: { result: AnalysisResult; side: "current" | "previous" }[] =
       [];
     if (a && b)
       matchCosts(
         a,
         b,
-        (r, prior) => work.push({ r, c: compareCost(r, prior) }),
+        (r, prior) => work.push({ r, prior, c: compareCost(r, prior) }),
         (result, side) => singles.push({ result, side }),
       );
     return { work, singles };
@@ -111,9 +116,12 @@ export function ComparisonWork({
         )
       )}
       <AnalysisList label="Work comparison pages" rows={shown}>
-        {({ r, c }) => {
+        {({ r, prior, c }) => {
           return (
-            <article className="comparison-cost" key={r.propertyId}>
+            <article
+              className="comparison-cost"
+              key={`${previous.id}:${current.id}:${r.propertyId}`}
+            >
               <h4>
                 {r.propertyId.split("#").at(-1)?.split("/cost/")[0]} ·{" "}
                 {c.metric}
@@ -146,6 +154,8 @@ export function ComparisonWork({
                   is claimed.
                 </p>
               )}
+              <WorkDerivation result={prior} side="Previous" root={root} />
+              <WorkDerivation result={r} side="Current" root={root} />
             </article>
           );
         }}
@@ -158,8 +168,11 @@ export function ComparisonWork({
             mean zero work.
           </p>
           <AnalysisList label="Unpaired work pages" rows={singles}>
-            {({ result, side }, i) => (
-              <article className="comparison-file" key={i}>
+            {({ result, side }) => (
+              <article
+                className="comparison-file"
+                key={`${side === "current" ? current.id : previous.id}:${result.propertyId}`}
+              >
                 <strong>{workLabel(root, result)}</strong>
                 <span>
                   {side === "current"
@@ -174,6 +187,11 @@ export function ComparisonWork({
                 {side === "current"
                   ? currentSource(result.propertyId)
                   : previousSource(result.propertyId)}
+                <WorkDerivation
+                  result={result}
+                  side={side === "current" ? "Current" : "Previous"}
+                  root={root}
+                />
               </article>
             )}
           </AnalysisList>
