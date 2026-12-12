@@ -31,6 +31,7 @@ const sum = (edge: DrawnEdge) =>
   Object.values(edge.kinds).reduce((t, n) => t + n, 0);
 
 export function CodeGraphPanel({
+  codeChanges,
   selected,
   nodes,
   edges,
@@ -45,6 +46,7 @@ export function CodeGraphPanel({
   planItems,
   planning,
 }: {
+  codeChanges: number;
   selected: PanelNode | null;
   nodes: DrawnNode[];
   edges: DrawnEdge[];
@@ -79,13 +81,15 @@ export function CodeGraphPanel({
   // Answers belong to the node they were read for.
   const [read, setRead] = useState<{
     key: string;
+    codeChanges: number;
     detail?: NodeDetail;
     error?: string;
-  }>({ key: "" });
-  const current = read.key === key ? read : { key };
-  const detail = current.detail ?? null,
+  }>({ key: "", codeChanges });
+  const sameNode = read.key === key ? read : null;
+  const current = sameNode?.codeChanges === codeChanges ? sameNode : null;
+  const detail = current?.detail ?? null,
     source = detail?.source ?? null,
-    error = current.error ?? "";
+    error = current?.error ?? "";
   useEffect(() => {
     if (!key) return;
     const abort = new AbortController();
@@ -93,20 +97,22 @@ export function CodeGraphPanel({
     api("code-graph/detail?" + query, undefined, abort.signal)
       .then((detail) => {
         if (!abort.signal.aborted)
-          setRead({ key, detail: detail as NodeDetail });
+          setRead({ key, codeChanges, detail: detail as NodeDetail });
       })
       .catch((e: unknown) => {
-        if (!abort.signal.aborted) setRead({ key, error: String(e) });
+        if (!abort.signal.aborted)
+          setRead({ key, codeChanges, error: String(e) });
       });
     return () => abort.abort();
-  }, [key]);
+  }, [key, codeChanges]);
   // Records linked to this code in any version: a version that finished
   // keeps its planned items and notes beside the code it built.
+  // Keep their forms mounted while the same declaration refreshes.
   const codePath =
     selected?.type === "file"
       ? selected.path
       : selected?.type === "symbol"
-        ? detail?.file
+        ? sameNode?.detail?.file
         : selected?.type === "group"
           ? selected.path
           : undefined;
@@ -131,19 +137,20 @@ export function CodeGraphPanel({
       undefined,
       abort.signal,
     )
-      .then((answer) =>
-        setLinked({
-          key: linkedKey,
-          ...(answer as { items: string[]; total: number }),
-        }),
-      )
+      .then((answer) => {
+        if (!abort.signal.aborted)
+          setLinked({
+            key: linkedKey,
+            ...(answer as { items: string[]; total: number }),
+          });
+      })
       .catch(() => {
         // The version's own items still show; the panel's reads report errors.
         if (!abort.signal.aborted)
           setLinked({ key: linkedKey, items: [], total: 0 });
       });
     return () => abort.abort();
-  }, [linkedKey]);
+  }, [linkedKey, codeChanges]);
   // Until the lookup answers, "nothing links here" would be a guess.
   const linkedPending =
     (selected?.type === "symbol" ||
@@ -255,6 +262,12 @@ export function CodeGraphPanel({
       </section>
     );
   }
+  if (selected.type === "symbol" && detail && !detail.exists)
+    return (
+      <section className="code-graph-panel" aria-label="Missing declaration">
+        <p role="status">This declaration is no longer in the code index.</p>
+      </section>
+    );
   const fan = selected.type === "group" ? selected.fan : (detail?.fan ?? []);
   const title =
     selected.type === "group"

@@ -93,8 +93,9 @@ select a destination. The start stays above the graph while you browse.
 Choose **Clear start** there or **Start here instead** on another declaration.
 When tracing links or following a call path, select a declaration and choose
 **Show in file** to see it among its neighbours. Back returns to the trace.
-It does not index; run `pymtheg graph index` to refresh it. Folder levels read
-a rollup Studio rebuilds beside the graph
+When Studio detects a new index, it refreshes the open graph, search results
+and selected source. To update the index yourself, run `pymtheg graph index`.
+Folder levels read a rollup Studio rebuilds beside the graph
 (`.pymtheg/rebuildable/code-graph-rollup.sqlite`) the first time the graph is
 opened after an index; every view reads a bounded page of it or of the graph.
 

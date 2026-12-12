@@ -442,6 +442,11 @@ try {
   await scope.selectOption("notes");
   await search.fill("adds tax");
   await expect(results).toContainText("ComputeTotal");
+  await search.press("Enter");
+  const excerpt = graph.locator(".code-graph-source");
+  await expect(excerpt).toContainText("return sum + taxFor(sum)");
+  await search.fill("adds tax");
+  await expect(results).toContainText("ComputeTotal");
   const totalFile = join(root, "service/pricing/total.go");
   await writeFile(
     totalFile,
@@ -452,6 +457,7 @@ try {
   await executeGraph({ command: "index", root });
   await expect(graph.getByText("Nothing matches “adds tax”.")).toBeVisible();
   await expect(search).toBeFocused();
+  await expect(excerpt).toContainText(/return sum\n/);
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,
