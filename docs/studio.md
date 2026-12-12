@@ -100,6 +100,8 @@ connection** in the record’s panel. To connect a new or existing item to one
 outside the current view, choose **Search all planning records**, pick a
 result by ID or title, then save the form. **How it connects** offers the
 same relationships as Architecture, including calls, imports and type uses.
+For a question, **Answered by** shows which records settled it in the
+selected version. Choose an answer to open its record in Architecture.
 Where the previews leave out linked records, **Browse linked records** lists
 active links across versions. Choose a record to open it in Architecture.
 To trace calls, choose **Start a call path here** on a declaration, then
