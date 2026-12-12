@@ -28,35 +28,67 @@ export interface VersionItem {
 
 export interface VersionPage {
   id: string;
+  status: "open" | "finished";
+  entriesDigest: string;
+  itemsTotal: number;
   items: VersionItem[];
   nextOffset: number | null;
 }
 
+/** The same filter applies before paging, including the first read. */
+export function versionItemsPath(
+  version: string,
+  toBuildOnly: boolean,
+  offset = 0,
+) {
+  const query = new URLSearchParams();
+  if (version) query.set("version", version);
+  if (toBuildOnly) query.set("toBuildOnly", "true");
+  if (offset) query.set("offset", String(offset));
+  return "plan-versions" + (query.size ? "?" + query.toString() : "");
+}
+
 /** Extra records belong to one first page. A refresh, even of the same
  * version, replaces that page and cancels any outstanding request. */
-export function useVersionItems(first: VersionPage | null) {
+export function useVersionItems(
+  first: VersionPage | null,
+  toBuildOnly: boolean,
+  revision: string | undefined,
+) {
   const [page, setPage] = useState<{
     first: VersionPage;
     items: VersionItem[];
     nextOffset: number | null;
     loading: boolean;
+    changed?: boolean;
     error: string;
   }>();
   if (page && page.first !== first) setPage(undefined);
   useEffect(() => {
     if (!page?.loading || page.nextOffset === null) return;
     const request = new AbortController();
-    const id = encodeURIComponent(page.first.id);
     api(
-      `plan-versions?version=${id}&offset=${page.nextOffset}`,
+      versionItemsPath(page.first.id, toBuildOnly, page.nextOffset),
       undefined,
       request.signal,
     )
       .then((raw) => {
         if (request.signal.aborted) return;
-        const { version } = raw as { version: VersionPage | null };
+        const result = raw as { revision: string; version: VersionPage | null };
+        const { version } = result;
         if (version?.id !== page.first.id)
           throw new Error("The requested plan version is no longer available.");
+        // A carry or disable can move the page boundary without changing
+        // the record revision or even the number of matching records.
+        if (
+          result.revision !== revision ||
+          version.status !== page.first.status ||
+          version.entriesDigest !== page.first.entriesDigest ||
+          version.itemsTotal !== page.first.itemsTotal
+        ) {
+          setPage({ ...page, loading: false, changed: true });
+          return;
+        }
         setPage({
           ...page,
           loading: false,
@@ -73,12 +105,13 @@ export function useVersionItems(first: VersionPage | null) {
         });
       });
     return () => request.abort();
-  }, [page]);
+  }, [page, toBuildOnly, revision]);
 
   const items = page?.items ?? first?.items ?? [];
   const nextOffset = page ? page.nextOffset : (first?.nextOffset ?? null);
   return {
-    items,
+    items: page?.changed ? [] : items,
+    changed: page?.changed,
     nextOffset,
     loading: !!page?.loading,
     error: page?.error,

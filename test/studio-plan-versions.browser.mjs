@@ -234,6 +234,11 @@ try {
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 carried, 1 to build",
   );
+  const remaining = panel.getByLabel("Show only records to build");
+  await remaining.check();
+  await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
+  await remaining.uncheck();
+  await expect(items.locator("tbody tr")).toHaveCount(2);
   await mark(/R1 Start/, "Drop", "start is fixed at one");
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
