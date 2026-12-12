@@ -46,54 +46,19 @@ export function RecordPicker({
   const text = value ?? own;
   const setText = (next: string) => (onChange ? onChange(next) : setOwn(next));
   const [open, setOpen] = useState(false);
-  const [page, setPage] = useState<Page | null>(null);
-  const [error, setError] = useState("");
   const list = useId();
-  const path = (offset: number) => {
-    const p = new URLSearchParams({
-      scope,
-      q: text,
-      offset: String(offset),
-      limit: "20",
-    });
-    if (revision) p.set("revision", revision);
-    if (notInVersion) p.set("notInVersion", notInVersion);
-    for (const id of exclude) p.append("exclude", id);
-    return "architecture/records?" + p.toString();
-  };
-  const key = path(0);
-  useEffect(() => {
-    if (!open) return;
-    const request = new AbortController();
-    api(key, undefined, request.signal)
-      .then((raw) => {
-        setPage(raw as Page);
-        setError("");
-      })
-      .catch((e: unknown) => {
-        if (!request.signal.aborted)
-          setError(e instanceof Error ? e.message : String(e));
-      });
-    return () => request.abort();
-  }, [key, open]);
-  const more = () => {
-    if (!page || page.nextOffset === null) return;
-    api(path(page.nextOffset))
-      .then((raw) => {
-        const next = raw as Page;
-        setPage({ ...next, items: [...page.items, ...next.items] });
-      })
-      .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : String(e)),
-      );
-  };
+  const params = new URLSearchParams({ scope, q: text, limit: "20" });
+  if (revision) params.set("revision", revision);
+  if (notInVersion) params.set("notInVersion", notInVersion);
+  for (const id of exclude) params.append("exclude", id);
+  const search = "architecture/records?" + params.toString();
   return (
     <div className="record-picker">
       <input
         className="text-input"
         aria-label={label}
         // Only while the matches are shown: a reference to no element is invalid.
-        aria-controls={open && page ? list : undefined}
+        aria-controls={open ? list : undefined}
         value={text}
         placeholder={placeholder ?? "Search records by ID or title"}
         onFocus={() => setOpen(true)}
@@ -102,9 +67,65 @@ export function RecordPicker({
           setOpen(true);
         }}
       />
+      {open && (
+        <Matches
+          key={search}
+          list={list}
+          search={search}
+          onPick={(record) => {
+            onPick(record);
+            setOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Each search owns its pages. A new query or a closed picker cancels
+ * the outstanding read, including a request for more matches. */
+function Matches({
+  list,
+  search,
+  onPick,
+}: {
+  list: string;
+  search: string;
+  onPick: (record: PickedRecord) => void;
+}) {
+  const [page, setPage] = useState<Page | null>(null);
+  const [offset, setOffset] = useState<number | null>(0);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (offset === null) return;
+    const request = new AbortController();
+    api(search + "&offset=" + offset, undefined, request.signal)
+      .then((raw) => {
+        if (request.signal.aborted) return;
+        const next = raw as Page;
+        setPage((old) =>
+          old ? { ...next, items: [...old.items, ...next.items] } : next,
+        );
+        setOffset(null);
+      })
+      .catch((e: unknown) => {
+        if (request.signal.aborted) return;
+        setError(e instanceof Error ? e.message : String(e));
+        setOffset(null);
+      });
+    return () => request.abort();
+  }, [search, offset]);
+  const next = page ? page.nextOffset : 0;
+  return (
+    <div
+      id={list}
+      role="group"
+      aria-label="Search results"
+      aria-busy={offset !== null}
+    >
       {error && <p role="alert">{error}</p>}
-      {open && page && (
-        <div id={list} role="group" aria-label="Search results">
+      {page && (
+        <>
           <p className="muted">
             {page.total} {page.total === 1 ? "match" : "matches"}
           </p>
@@ -114,22 +135,31 @@ export function RecordPicker({
                 <button
                   type="button"
                   className="text-link"
-                  onClick={() => {
-                    onPick(r);
-                    setOpen(false);
-                  }}
+                  onClick={() => onPick(r)}
                 >
                   {shownRecordId(r.id)} {r.name} ({r.kind.replaceAll("-", " ")})
                 </button>
               </li>
             ))}
           </ul>
-          {page.nextOffset !== null && (
-            <button type="button" className="button secondary" onClick={more}>
-              Show more matches
-            </button>
-          )}
-        </div>
+        </>
+      )}
+      {next !== null && (
+        <button
+          type="button"
+          className="button secondary"
+          disabled={offset !== null}
+          onClick={() => {
+            setError("");
+            setOffset(next);
+          }}
+        >
+          {offset !== null
+            ? "Loading…"
+            : page
+              ? "Show more matches"
+              : "Retry search"}
+        </button>
       )}
     </div>
   );
