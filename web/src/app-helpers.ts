@@ -8,6 +8,26 @@ export const object = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 export const short = (id: string) => id.split("#").at(-1) ?? id;
 export const basename = (path: string) => path.split("/").at(-1) ?? path;
+// Use the full history order even in pickers that omit the current run.
+export function runPosition(runs: readonly StudioRun[], run: StudioRun) {
+  const back = runs.findIndex((item) => item.id === run.id);
+  if (back < 0) return "Outside history";
+  if (back === 0) return "Latest";
+  return back === 1 ? "1 run back" : `${back} runs back`;
+}
+export function comparisonLabel(runs: readonly StudioRun[], run: StudioRun) {
+  const { file, kind, revision } = run.request;
+  return [
+    runPosition(runs, run),
+    basename(file),
+    kind,
+    `revision ${revision}`,
+    run.status,
+    run.report?.snapshot.id.slice(0, 8),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 // Callees of each caller through call and rule dependencies.
 export function callGraph(report: Report | null) {
   const outgoing = new Map<string, string[]>();
