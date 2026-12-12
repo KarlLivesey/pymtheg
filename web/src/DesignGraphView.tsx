@@ -145,6 +145,22 @@ export function DesignGraphView({
     setTrail((history) => followRecord(history, id));
   const [level, setLevel] = useState<Level>(start?.level ?? top);
   const focusRead = useDesignFocus(focus, level.group, planningChanges);
+  // Only the current read can tell us a page disappeared. Keep the other
+  // direction and all earlier stops where the user left them.
+  if (focus && focusRead.data) {
+    const { incoming, outgoing } = focusRead.data;
+    const backIn = incoming.items.length ? null : incoming.previous;
+    const backOut = outgoing.items.length ? null : outgoing.previous;
+    if (backIn !== null || backOut !== null)
+      setTrail([
+        ...trail.slice(0, -1),
+        {
+          ...focus,
+          incoming: backIn ?? focus.incoming,
+          outgoing: backOut ?? focus.outgoing,
+        },
+      ]);
+  }
   const [answer, setAnswer] = useState<{ key: string; value: Answer } | null>(
     null,
   );

@@ -115,7 +115,7 @@ function Connections({
           </>
         )}
       </div>
-      {!page.items.length && (
+      {!busy && !page.items.length && (
         <p className="muted">No {side} plan links on this page.</p>
       )}
       {[...groups].map(([name, items]) => (

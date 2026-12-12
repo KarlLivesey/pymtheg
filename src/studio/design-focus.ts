@@ -60,8 +60,18 @@ export async function designFocus(
           query + " ORDER BY priority, relation, neighbour LIMIT ? OFFSET ?",
         )
         .all({ id }, pageSize + 1, offset);
+      let previous = offset ? Math.max(0, offset - pageSize) : null;
+      // A saved offset can outlive several pages. Only count when the
+      // requested page is empty and its predecessor might also be gone.
+      if (!rows.length && offset > pageSize) {
+        const count = db
+          .prepare(`SELECT COUNT(*) AS n FROM (${query})`)
+          .get({ id });
+        const total = Number(count!.n);
+        previous = total ? Math.floor((total - 1) / pageSize) * pageSize : 0;
+      }
       return {
-        previous: offset ? Math.max(0, offset - pageSize) : null,
+        previous,
         items: rows
           .slice(0, pageSize)
           .map((r) => resolve(String(r.neighbour), String(r.relation))),
