@@ -52,7 +52,12 @@ export function useArchitectureImport({
     import("zod").infer<typeof importPreviewSchema> | null
   >(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [folderMode, setFolderMode] = useState(false);
+  const [chooseFolder, setFolderMode] = useState(false);
+  const retained = sources.find((source) => source.id === refreshSource);
+  const requiresFolder = Boolean(retained?.include || retained?.exclude);
+  const folderMode = requiresFolder || chooseFolder;
+  // The file input is replaced whenever its mode changes.
+  if (useChanged([folderMode])) setFiles([]);
   // Previews describe one choice of files and label.
   if (useChanged([files, label, folderMode, refreshSource, sourceName])) {
     setImportPreview(null);
@@ -77,7 +82,11 @@ export function useArchitectureImport({
       }));
       const inventory = folderInventory(
           candidates.map(({ file, path }) => ({ path, bytes: file.size })),
-          sources.find((source) => source.id === refreshSource)?.selection,
+          retained?.selection,
+          {
+            ...(retained?.include ? { include: retained.include } : {}),
+            ...(retained?.exclude ? { exclude: retained.exclude } : {}),
+          },
         ),
         included = new Set(inventory.included);
       return {
@@ -89,7 +98,7 @@ export function useArchitectureImport({
     } catch (error) {
       return { kind: "error" as const, message: String(error) };
     }
-  }, [files, folderMode, sources, refreshSource]);
+  }, [files, folderMode, retained]);
   async function importFiles(
     resolutions: import("zod").infer<
       typeof import("../../src/architecture/schema").importResolutionSchema
@@ -98,6 +107,8 @@ export function useArchitectureImport({
     setBusy(true);
     setError("");
     try {
+      if (refreshSource && !retained)
+        throw Error("Choose an existing source to refresh.");
       let selected = files.map((file) => ({ file, path: file.name }));
       if (folderMode) {
         if (folderSelection?.kind !== "ready")
@@ -184,20 +195,28 @@ export function useArchitectureImport({
         });
         return;
       }
-      const source = sources.find((s) => s.id === refreshSource) ?? {
-        id: "upload:" + uploadId,
-        label:
-          sourceName.trim() ||
-          (folderMode
-            ? folderSelection?.kind === "ready"
-              ? folderSelection.root
-              : "Folder"
-            : files
-                .map((f) => f.name)
-                .join(", ")
-                .slice(0, 160)),
-        kind: folderMode ? "folder" : "upload",
-      };
+      // The registry keeps the patterns. Never write back a browser copy.
+      const source = retained
+        ? {
+            id: retained.id,
+            label: retained.label,
+            kind: retained.kind,
+            ...(retained.selection ? { selection: retained.selection } : {}),
+          }
+        : {
+            id: "upload:" + uploadId,
+            label:
+              sourceName.trim() ||
+              (folderMode
+                ? folderSelection?.kind === "ready"
+                  ? folderSelection.root
+                  : "Folder"
+                : files
+                    .map((f) => f.name)
+                    .join(", ")
+                    .slice(0, 160)),
+            kind: folderMode ? "folder" : "upload",
+          };
       setImportPreview(
         importPreviewSchema.parse(
           await api("architecture/import-preview", {
@@ -260,6 +279,7 @@ export function useArchitectureImport({
   return {
     refreshSource,
     setRefreshSource,
+    requiresFolder,
     sourceName,
     setSourceName,
     historyPreview,

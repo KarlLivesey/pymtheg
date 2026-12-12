@@ -373,7 +373,15 @@ export const overviewSchema = z
     privateConflicts: z
       .array(z.object({ path: z.string(), source: z.string() }).strict())
       .optional(),
-    sources: z.array(importSourceSchema).optional(),
+    // Saved CLI patterns can exceed the limits for new upload requests.
+    sources: z
+      .array(
+        importSourceSchema.extend({
+          include: z.array(z.string()).optional(),
+          exclude: z.array(z.string()).optional(),
+        }),
+      )
+      .optional(),
   })
   .strict();
 export const bundleSchema = z
