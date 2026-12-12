@@ -665,6 +665,13 @@ async function recordedAttachments(
       .map((path) => readStoreDocument(store, revision, path)),
   );
 }
+/** A collapsed attachment list needs only the revision's recorded count. */
+export async function architectureAttachmentCount(
+  architecture: ArchitectureAccess,
+  revision: string,
+) {
+  return (await recordedAttachments(architecture, revision)).length;
+}
 /** List the recorded attachments and check each file's current state. */
 export async function architectureAttachments(
   architecture: ArchitectureAccess,

@@ -474,13 +474,17 @@ export async function architectureReadRoutes({
         url.searchParams.get("path") ?? "",
       ),
     );
-  if (req.method === "GET" && url.pathname === "/api/architecture/attachments")
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/attachments"
+  ) {
+    const revision = url.searchParams.get("revision") ?? "";
     return send(
-      await studio.architectureAttachments(
-        service,
-        url.searchParams.get("revision") ?? "",
-      ),
+      url.searchParams.get("summary") === "1"
+        ? { count: await studio.architectureAttachmentCount(service, revision) }
+        : await studio.architectureAttachments(service, revision),
     );
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture/attachment")
     return send(
       await studio.architectureAttachmentPage(
