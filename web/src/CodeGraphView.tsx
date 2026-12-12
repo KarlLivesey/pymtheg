@@ -9,7 +9,7 @@ import type {
   FolderLinks,
   FolderNodes,
 } from "../../src/studio/code-graph-folders";
-import type { SearchHit } from "../../src/studio/code-graph-detail";
+import { CodeGraphSearch } from "./CodeGraphSearch";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
 import { api } from "./api";
@@ -85,16 +85,6 @@ export function CodeGraphView({
   const [planTick, setPlanTick] = useState(0);
   // The version shown: the open one (or the latest) unless one is chosen.
   const [planVersion, setPlanVersion] = useState("");
-  const [query, setQuery] = useState("");
-  // The answer for one search text: its hits, or why the search failed.
-  const [found, setFound] = useState<{
-    text: string;
-    hits: SearchHit[];
-    error?: string;
-  }>({ text: "", hits: [] });
-  const searchText = query.trim(),
-    answered = found.text === searchText,
-    hits = answered ? found.hits : [];
   const [error, setError] = useState("");
   // The declaration a call path starts from, chosen in the panel.
   const [pathStart, setPathStart] = useState<{
@@ -200,31 +190,6 @@ export function CodeGraphView({
     }
     return () => abort.abort();
   }, [level, levelKey, status]);
-  useEffect(() => {
-    const text = query.trim();
-    if (!text) return;
-    const abort = new AbortController();
-    const timer = setTimeout(() => {
-      api(
-        "code-graph/search?text=" + encodeURIComponent(text),
-        undefined,
-        abort.signal,
-      )
-        .then((h) => setFound({ text, hits: h as SearchHit[] }))
-        .catch((e: unknown) => {
-          if (!abort.signal.aborted)
-            setFound({
-              text,
-              hits: [],
-              error: e instanceof Error ? e.message : String(e),
-            });
-        });
-    }, 200);
-    return () => {
-      clearTimeout(timer);
-      abort.abort();
-    };
-  }, [query]);
   const overlay = useMemo(
     () =>
       data && showPlan && planRead?.shape === planShape && plan?.version
@@ -313,54 +278,16 @@ export function CodeGraphView({
             </p>
           )}
         </div>
-        <div className="code-graph-search">
-          <input
-            className="search"
-            aria-label="Search the code graph"
-            placeholder="Search declarations, files and notes…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          {searchText && !answered && (
-            <p role="status" className="muted">
-              Searching…
-            </p>
-          )}
-          {answered && found.error && (
-            <p role="alert">Search failed: {found.error}</p>
-          )}
-          {searchText && answered && !found.error && !hits.length && (
-            <p role="status" className="muted">
-              Nothing matches “{searchText}”.
-            </p>
-          )}
-          {hits.length > 0 && (
-            <ul className="code-graph-hits" aria-label="Search results">
-              {hits.map((hit, i) => (
-                <li key={i}>
-                  <button
-                    onClick={() => {
-                      setQuery("");
-                      if (hit.node.type === "file")
-                        setLevel({ type: "file", path: hit.node.path });
-                      else
-                        setLevel({
-                          type: "file",
-                          path: hit.file,
-                          select: hit.node.id,
-                        });
-                    }}
-                  >
-                    <strong>{hit.name}</strong>{" "}
-                    <span className="muted">
-                      {hit.kind} · {hit.file}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <CodeGraphSearch
+          onOpen={(hit) => {
+            setChoice(null);
+            setLevel(
+              hit.node.type === "file"
+                ? { type: "file", path: hit.node.path }
+                : { type: "file", path: hit.file, select: hit.node.id },
+            );
+          }}
+        />
       </header>
       <div className="code-graph-legend" role="group" aria-label="Link kinds">
         {KIND_GROUPS.map((g) => (

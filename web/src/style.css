@@ -4318,33 +4318,42 @@ select {
 .code-graph-search .search {
   width: 100%;
 }
-.code-graph-hits {
+.code-graph-results {
   position: absolute;
   z-index: 5;
   inset: 100% 0 auto 0;
-  max-height: 360px;
-  overflow: auto;
-  margin: 4px 0 0;
-  padding: 4px;
-  list-style: none;
+  margin-top: 4px;
   background: white;
   border: 1px solid #b9cdd1;
   border-radius: 8px;
   box-shadow: 0 6px 18px rgb(23 63 73 / 0.15);
 }
-.code-graph-hits button {
-  display: block;
-  width: 100%;
-  text-align: left;
+.code-graph-hits {
+  max-height: min(360px, 45vh);
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+.code-graph-hits li {
+  cursor: pointer;
   padding: 6px 8px;
-  background: none;
-  border: 0;
   border-radius: 6px;
   overflow-wrap: anywhere;
 }
-.code-graph-hits button:hover,
-.code-graph-hits button:focus-visible {
+.code-graph-hits li:hover {
   background: #e5f2ef;
+}
+.code-graph-hits [aria-selected="true"] {
+  background: #d7eee9;
+  box-shadow: inset 3px 0 #14675d;
+}
+.code-graph-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  border-top: 1px solid #dce6e8;
 }
 .code-graph-list {
   margin: 0;

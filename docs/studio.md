@@ -71,6 +71,8 @@ state bounds still use Text.
 
 **Code graph** shows the last `pymtheg graph index` of the project one level at
 a time: the folders and files in a folder, then the declarations of a file.
+Search by declaration, file or note. Use ↑ and ↓ to choose a result, Enter to
+open it and Esc to clear the search.
 Double-click a node (or press Enter) to open it; the path above the graph goes
 back out. Arrows count the links between two nodes by kind; dashed arrows are
 links to all of several targets. Unresolved and library-only links are counted
