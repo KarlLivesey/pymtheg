@@ -36,10 +36,14 @@ export async function previewProjectDocumentation(
   options: DocumentationPreviewOptions = {},
 ) {
   const found = await projectDocumentation(root, signal);
+  // Studio pages through the captured paths. Keep the CLI summary compact.
+  const listed = options.service
+    ? found.documents
+    : found.documents.slice(0, 100);
   const base = {
     total: found.documents.length,
-    files: found.documents.slice(0, 100).map((d) => d.path),
-    filesTruncated: found.documents.length > 100,
+    files: listed.map((d) => d.path),
+    filesTruncated: listed.length < found.documents.length,
   };
   const service = options.service ?? studio.createStudioService(root);
   try {
