@@ -257,12 +257,12 @@ export function searchNodes(
   scope: SearchScope = "all",
 ): SearchHit[] {
   if (!text.trim()) return [];
-  if (scope === "files") return matchingFiles(store, text);
+  if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
   if (scope === "notes") return matchingNotes(store, text);
   const names = matchingNames(store, text);
   if (scope === "names") return [...names.values()];
   return [
-    ...matchingFiles(store, text),
+    ...matchingFiles(store, text, SEARCH_LIMIT / 4),
     ...names.values(),
     ...matchingNotes(store, text, names),
   ];
@@ -328,13 +328,19 @@ function matchingNames(store: SqliteGraphStore, text: string) {
   return found;
 }
 
-function matchingFiles(store: SqliteGraphStore, text: string) {
+function matchingFiles(store: SqliteGraphStore, text: string, limit: number) {
   store.readCheckpoint?.();
+  // Look up the exact path by key even when the substring scan stops early.
+  // UNION removes a duplicate from at most limit + 1 paths.
   return store.db
     .prepare(
-      "SELECT path FROM graph_files WHERE instr(lower(path),lower(?))>0 LIMIT ?",
+      `SELECT path FROM graph_files WHERE path=:text
+       UNION
+       SELECT path FROM (
+         SELECT path FROM graph_files WHERE instr(lower(path),lower(:text))>0 LIMIT :limit
+       )`,
     )
-    .all(text, SEARCH_LIMIT / 4)
+    .all({ text, limit })
     .map(
       (row): SearchHit => ({
         node: { type: "file", path: row.path as string },
@@ -344,8 +350,12 @@ function matchingFiles(store: SqliteGraphStore, text: string) {
       }),
     )
     .sort(
-      (a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name),
-    );
+      (a, b) =>
+        Number(b.name === text) - Number(a.name === text) ||
+        a.name.length - b.name.length ||
+        a.name.localeCompare(b.name),
+    )
+    .slice(0, limit);
 }
 
 function matchingNotes(
